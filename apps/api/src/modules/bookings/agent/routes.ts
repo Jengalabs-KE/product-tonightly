@@ -24,6 +24,8 @@ import {
 } from "./store";
 import { holdOf } from "../handoff";
 import type { Tx } from "../../../lib/db";
+import type { Deps } from "../../../deps";
+import { requireMadeUp, venueGuardOn, venueVerdicts } from "../../../lib/venue-guard";
 
 const HOUR = 3600_000;
 const WINDOW_MS = 30 * 60_000;
@@ -39,9 +41,9 @@ interface DemoPlace {
   tags: string[];
 }
 
-/** The places Tilly may book now: the demo venues still listed. */
-async function demoPlaces(tx: Tx): Promise<DemoPlace[]> {
-  return tx<DemoPlace[]>`
+/** The places Tilly may book now: the demo venues still listed. With testers on, only those the guard lets it contact. */
+async function demoPlaces(deps: Deps, tx: Tx): Promise<DemoPlace[]> {
+  const rows = await tx<DemoPlace[]>`
     select p.id as place_id, p.name, coalesce(p.subcategory, p.category) as kind, a.name as area,
            p.price_per_head_minor, p.currency,
            coalesce((select array_agg(replace(t.slug, '-', '_') order by t.slug) from public.place_tags pt
@@ -50,6 +52,9 @@ async function demoPlaces(tx: Tx): Promise<DemoPlace[]> {
       left join public.areas a on a.id = p.area_id
      where p.listing_status <> 'removed'
      order by p.name`;
+  if (!venueGuardOn(deps)) return rows;
+  const ok = await venueVerdicts(tx, rows.map((r) => r.placeId));
+  return rows.filter((r) => ok.get(r.placeId) === true);
 }
 
 /** The approval record the machine checks, read from the database. Never trusted from the app. */
@@ -119,7 +124,7 @@ function afterCommit(r: { booking: ReturnType<typeof bookingOut> } | { refused: 
 
 export const tillyBookingHandlers: AgentHandlers = {
   tillyBookablePlaces: agentHandler("tillyBookablePlaces", async ({ deps, user }) => {
-    const places = await deps.db.service(user.userId, demoPlaces);
+    const places = await deps.db.service(user.userId, (tx) => demoPlaces(deps, tx));
     return { places: places.map((p) => ({ placeId: p.placeId, name: p.name, kind: p.kind, area: p.area, pricePerHeadMinor: p.pricePerHeadMinor, currency: p.currency ?? "KES", demo: true as const })) };
   }),
 
@@ -132,7 +137,7 @@ export const tillyBookingHandlers: AgentHandlers = {
         // Members and guests who are in, as on every booking screen.
         defaults = { partySize: Math.min(Math.max((await headCountOf(tx, plan)).total, 1), 40), ...(plan.wStart ? { slot: plan.wStart.toISOString() } : {}) };
       }
-      const venues = (await demoPlaces(tx)).map((v) => ({ ...v, currency: v.currency ?? "KES" }));
+      const venues = (await demoPlaces(deps, tx)).map((v) => ({ ...v, currency: v.currency ?? "KES" }));
       const s = TB.suggestBooking({ text: body.text, venues, now: new Date(), defaults });
       return {
         reply: s.reply,
@@ -164,6 +169,7 @@ export const tillyBookingHandlers: AgentHandlers = {
       const [demo] = await tx<{ placeId: string }[]>`select d.place_id from public.demo_venues d join public.places p on p.id = d.place_id
         where d.place_id = ${body.placeId} and p.listing_status <> 'removed'`;
       if (!demo) throw notFound("Tilly can't book that place yet. Book it yourself.");
+      await requireMadeUp(deps, tx, body.placeId); // pt4: a listed venue with a contact outside the reserved range
       const slot = new Date(body.slot);
       if (slot.getTime() < Date.now() + 2 * HOUR) throw bad("The table must be at least 2 hours away for Tilly to ask the venue.");
       if (slot.getTime() > Date.now() + 90 * 24 * HOUR) throw bad("The table must be within 90 days.");

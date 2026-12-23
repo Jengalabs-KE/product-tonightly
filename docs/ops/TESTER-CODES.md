@@ -17,14 +17,23 @@ Today anyone who can open staging signs in with any phone number and no code (DE
 ## Switch over (on the server, from the repository folder)
 
 1. Deploy the version with this page. Migration first, then the API and web, as `deploy.sh` does. Give testers a phone build made from this version: older builds cannot take the longer code.
-2. If you want fresh demo plans, run the demo plans script now (`docs/ops/DEMO-PLANS.md`).
+2. If you want fresh demo plans, run the demo plans script now (`docs/ops/DEMO-PLANS.md`). Also open a real place that has a phone number, and keep its address for step 6.
 3. In `infra/staging/.env.staging`, empty the first line and set the second:
    ```
    STAGING_SEED_SIGNIN=
    TESTER_CODES=on
    ```
-4. Restart: `bash infra/staging/deploy.sh deploy --apply`. With both on, the API refuses to start and its log says why. It refuses too if a real sender is set up (WhatsApp, SMS or email keys): the log names the setting to empty. It also does not start if it cannot end the old sign-ins (for example, the database is down); Docker then keeps trying.
+4. Restart: `bash infra/staging/deploy.sh deploy --apply`. With both on, the API refuses to start and its log says why. It refuses too if a real sender is set up among the settings it is given: the log names the setting to empty. On staging it is given only `SMS_PROVIDER`. A WhatsApp or email key in `.env.staging` reaches nothing, so it sends nothing, but the API doesn't see it either. A clean start does not prove that file is clean: look for yourself. The same step replaces the web container, which throws away the place pages it had kept. It also does not start if it cannot end the old sign-ins (for example, the database is down); Docker then keeps trying.
 5. Check the door is shut. Sign in with a made-up number such as `0700 000 001`: the screen must ask for an **invite code**, and `ABCDE-23456` must be refused. A phone that was signed in before the switch must be asked to sign in again.
+6. **Check the web kept no old pages.** Open the address you kept in step 2, in a new window. It must say "Booking isn't available in this test" and show no number, no Call and no WhatsApp button, the first time. If it still shows them, replace the web container, then look again:
+   ```bash
+   docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d --no-deps --force-recreate web
+   ```
+7. Count the made-up venues that the test treats as real. This only reads, and prints one number:
+   ```bash
+   docker exec supabase_db_tonightly psql -U postgres -d tonightly_staging -tAc "select count(*) from public.demo_venues d join public.places p on p.id = d.place_id where p.name !~ '\(demo\)$' or exists (select 1 from unnest(array[p.phone, p.whatsapp]) c where btrim(c) <> '' and regexp_replace(c, '[[:space:]()-]', '', 'g') !~ '^\+?2540002[0-9]{5}$') or (btrim(p.website) <> '' and p.website !~* '^https?://([a-z0-9-]+\.)*(example|invalid|test|example\.(com|org|net))(/.*)?$')"
+   ```
+   It must be 0. A venue counted here shows "Booking isn't available in this test" and nobody can book it, Tilly included. That is safe, but testers cannot use it: give it a number in the reserved range (+254 000 2 and five digits) and a `.example` site, or none.
 
 ## Make a code for one tester
 

@@ -17,7 +17,7 @@
  *
  * The other direction (a made-up place reaching real people) is pf20's work, not this file's.
  */
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { TEST_NO_BOOKING } from "@tonightly/contracts";
 import type { Deps } from "../deps";
 import type { Tx } from "./db";
@@ -131,7 +131,23 @@ export const TEXT_KEYS: ReadonlySet<string> = new Set(["description", "address",
 const OWN_FORM_KEYS: ReadonlySet<string> = new Set(["fields"]);
 
 const DIALS = /^\s*(tel|sms|mailto|whatsapp):|(^|\/\/|\.)wa\.me\/(\+?\d|message\/)|api\.whatsapp\.com|chat\.whatsapp\.com/i;
-const IN_TEXT = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\b(?:https?:\/\/|www\.|wa\.me\/)\S+|\+?\d(?:[\s().-]{0,2}\d){8,}/gi;
+/** Kept as they are: a post box (never one that starts with 0, as a phone number does) and a full date, with its time. */
+const DAY = "(?:0?[1-9]|[12]\\d|3[01])";
+const MONTH = "(?:0?[1-9]|1[0-2])";
+const YEAR = "(?:19|20)\\d{2}";
+const KEPT = [
+  "\\bbox\\s*(?:no\\.?\\s*)?[1-9]\\d{0,5}(?:\\s*[-\\u2010-\\u2015,]\\s*\\d{5})?(?!\\d)",
+  `\\b(?:${YEAR}(?<s1>[-/.])${MONTH}\\k<s1>${DAY}|${DAY}(?<s2>[-/.])${MONTH}\\k<s2>${YEAR})(?!\\d)(?:(?:T|,?\\s+)\\d{1,2}[:.]\\d{2}(?!\\d))?`,
+].join("|");
+/** Taken out: an email, a link, a web address with no "www", an "@name", and nine digits or more however they are spaced. */
+const REACHES = [
+  "[^\\s@]+@[^\\s@]+\\.[a-z]{2,}",
+  "\\b(?:https?:\\/\\/|www\\.|wa\\.me\\/)\\S+",
+  "\\b(?:[a-z0-9][a-z0-9-]{0,62}\\.)+(?:[a-z]{2}|com|net|org|info|biz|africa|app|link|site|online|shop|store|club|bar|cafe|restaurant|menu|events|live|page|website)\\b(?:[/?](?:\\S*[^\\s.,;:!?)])?)?",
+  "@(?!\\d{1,2}(?:[:.]\\d{2})?\\s?[ap]m\\b)(?=[\\d_.]*[a-z])[a-z0-9_.]*[a-z0-9_]",
+  "\\+?\\d(?:[\\s().\\/\\u2010-\\u2015\\u2212-]{0,3}\\d){8,}",
+].join("|");
+const IN_TEXT = new RegExp(`(?<kept>${KEPT})|${REACHES}`, "gi");
 const HIDDEN = "[hidden in this test]";
 
 type Json = Record<string, unknown>;
@@ -141,7 +157,8 @@ const get = (o: Json, name: string): unknown => {
   for (const k of Object.keys(o)) if (camel(k) === name) return o[k];
   return undefined;
 };
-const cleanText = (v: string) => v.replace(IN_TEXT, (m) => (isMadeUpContact(m) ? m : HIDDEN));
+const cleanText = (v: string) =>
+  v.replace(IN_TEXT, (m, ...rest) => ((rest.at(-1) as { kept?: string }).kept !== undefined || isMadeUpContact(m) ? m : HIDDEN));
 
 /** Whether the venue an object is about may be contacted. Its own ids first, else what holds it. */
 function verdictOf(o: Json, held: boolean, v: Verdicts): boolean {
@@ -236,6 +253,8 @@ export async function guardAnswer<T>(deps: Deps, value: T, path = ""): Promise<T
   const text = JSON.stringify(value) ?? "";
   const inPath = path.match(UUIDS) ?? [];
   const ids = [...new Set([...inPath, ...(text.match(UUIDS) ?? [])].map((s) => s.toLowerCase()))].filter((s) => UUID.test(s));
+  // No ids, no venue to look up: "/health" must still answer when the database is down.
+  if (!ids.length) return withoutRealVenues(value, new Map()) as T;
   const v = await deps.db.service(null, async (tx) => {
     const m = new Map(await venueVerdicts(tx, ids));
     if (text.includes('"messageToSend"')) for (const [k, ok] of await planVerdicts(tx, ids)) m.set(k, ok);
@@ -252,6 +271,14 @@ const MAP_HOSTS: ReadonlySet<string> = new Set(["www.google.com", "maps.apple.co
 /** Staff tools show the record as it is: they are for keeping the listing right, behind the staff sign-in. */
 const STAFF_PATH = /^\/(admin|staff)(\/|$)/;
 
+/** Puts an empty answer in place of the unchecked one, so a refusal or an error in the check carries none of its body or link. */
+function setAside(c: Context): void {
+  const headers = new Headers(c.res.headers);
+  for (const h of ["location", "content-length", "content-type"]) headers.delete(h);
+  c.res = undefined;
+  c.res = new Response(null, { headers });
+}
+
 /** Around every route of the API. If the check itself fails, the answer is an error, never the unchecked body. */
 export function venueOutlet(deps: Deps): MiddlewareHandler {
   return async (c, next) => {
@@ -261,8 +288,12 @@ export function venueOutlet(deps: Deps): MiddlewareHandler {
     if (to && !to.startsWith("/")) {
       const host = URL.canParse(to) ? new URL(to).hostname : "";
       const id = c.req.path.match(UUIDS)?.[0]?.toLowerCase() ?? "";
+      const redirect = c.res;
+      setAside(c);
       const ok = MAP_HOSTS.has(host) || (id !== "" && isMadeUpContact(to) && (await deps.db.service(null, (tx) => mayContact(deps, tx, id))));
       if (!ok) throw noBookingInTest();
+      c.res = undefined;
+      c.res = redirect;
       return;
     }
     if (!(c.res.headers.get("content-type") ?? "").includes("application/json")) return;
@@ -270,6 +301,7 @@ export function venueOutlet(deps: Deps): MiddlewareHandler {
     const headers = new Headers(c.res.headers);
     headers.delete("content-length");
     const status = c.res.status;
+    setAside(c);
     const safe = JSON.stringify(await guardAnswer(deps, body, c.req.path));
     c.res = undefined;
     c.res = new Response(safe, { status, headers });

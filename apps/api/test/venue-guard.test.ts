@@ -7,13 +7,14 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { routes, TEST_NO_BOOKING, isMadeUpVenueName, type RouteDef } from "@tonightly/contracts";
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { fakePhone, isFakePhone } from "../../../packages/fixtures/src/phones";
 import { loadConfig as loadGatewayConfig } from "../../../services/whatsapp/src/config";
 import { extraRouteTables } from "../src/app";
 import { loadConfig, realSendersIn, TESTER_CODES_AND_SENDER } from "../src/config";
 import type { Deps } from "../src/deps";
-import { CONTACT_ACTIONS, CONTACT_KEYS, isMadeUpContact, LINK_LISTS, MESSAGE_KEYS, SOURCE_LISTS, VENUE_NUDGES, withoutRealVenues } from "../src/lib/venue-guard";
+import { CONTACT_ACTIONS, CONTACT_KEYS, guardAnswer, isMadeUpContact, LINK_LISTS, MESSAGE_KEYS, SOURCE_LISTS, VENUE_NUDGES, venueOutlet, withoutRealVenues } from "../src/lib/venue-guard";
 import { loadWhatsappConfig } from "../src/modules/whatsapp/config";
 import { whatsappRoutes } from "../src/modules/whatsapp/contract";
 import { FakeGraph, FetchTransport } from "../src/modules/whatsapp/lib";
@@ -140,6 +141,7 @@ describe("way out: a route that books, asks or alerts", () => {
     const body = (text: string, name: string) => text.slice(text.indexOf(`${name}: `), text.indexOf("\n  }),", text.indexOf(`${name}: `)));
     expect(body(src("bookings/self/routes.ts"), "recordSelfBooking")).toContain("requireMadeUp(");
     expect(body(src("bookings/self/routes.ts"), "approveSelfBooking")).toContain("requireMadeUp(");
+    expect(body(src("bookings/agent/routes.ts"), "draftTillyBooking")).toContain("requireMadeUp(");
     expect(body(src("bookings/self/desk.ts"), "askDesk")).toContain("requireMadeUp(");
     expect(body(src("alerts/routes.ts"), "createFreedAlert").match(/requireMadeUp\(/g)).toHaveLength(2);
     expect(src("bookings/agent/store.ts")).toMatch(/send: async \(b, a\) => \{\n[^\n]*pt4[^\n]*\n\s+if \(\(await venueVerdicts\(/);
@@ -296,6 +298,25 @@ describe("each way out is refused for a real-looking venue", () => {
     expect(out).toContain("Dinner is 2,000 - 3,000, open 10:00-23:00.");
   });
 
+  const words = (description: string) => (scrub({ place: { id: REAL, description } }) as { place: { description: string } }).place.description;
+
+  it.each([
+    "realvenue.co.ke", "Realvenue.com/book?x=1", "bit.ly/abc123", "@realvenue", "@real.venue_254", "0712–345–678", "0712—345—678", "0712/345/678",
+    "+254 712 / 345 678", "0712‑345‑678", "Box 0712345678", "P.O. Box 0712-345678",
+  ])("a way to reach it in its own words is taken out: %s", (way) => {
+    expect(words(`Book: ${way}, or walk in.`)).toBe("Book: [hidden in this test], or walk in.".replace("Book: ", way.startsWith("P.O. Box") ? "Book: P.O. Box " : way.startsWith("Box") ? "Book: Box " : "Book: "));
+  });
+
+  it.each([
+    "P.O. Box 12345-00100, Nairobi", "PO Box 12345 - 00100", "P. O. BOX 7, Karen", "New Year 2026-12-31 19:00 to 23:00", "From 31/12/2026 19:00", "On 31.12.2026, 19.30",
+    "24/7, ages 18-25", "KES 1,500/2,000", "Happy hour @ 5pm, 2 for 1 @500", "Doors @7:30pm", "Mains at 4.5 stars. Great food.Best grill, 10.30pm", "e.g. ribs vs. steak",
+  ])("ordinary words stay: %s", (text) => expect(words(text)).toBe(text));
+
+  it("a number right after a post box or a date is still taken out", () => {
+    expect(words("P.O. Box 12345-00100 0712345678")).toBe("P.O. Box 12345-00100 [hidden in this test]");
+    expect(words("31/12/2026 19:00 0712 345 678")).toBe("31/12/2026 19:00 [hidden in this test]");
+  });
+
   it("any link that dials or opens a chat, wherever it is", () => {
     for (const s of ["tel:+254712345678", "sms:+254712345678", "mailto:a@realvenue.co.ke", "https://wa.me/254712345678?text=x", "https://api.whatsapp.com/send?phone=254712345678"])
       expect(scrub({ anything: [{ to: s }] }), s).toEqual({ anything: [{ to: "" }] });
@@ -311,6 +332,42 @@ describe("each way out is refused for a real-looking venue", () => {
 
   it("what a person typed about their own venue is left alone", () =>
     expect(scrub({ submission: { fields: { phone: REAL_PHONE } } })).toEqual({ submission: { fields: { phone: REAL_PHONE } } }));
+});
+
+describe("the outlet itself", () => {
+  const down = { config: { testerCodes: true }, db: { service: async () => { throw new Error("database down"); } } } as unknown as Deps;
+  const answering = (deps: Deps) => {
+    const app = new Hono();
+    app.onError((_e, c) => c.json({ error: "refused" }, 409));
+    app.use("*", venueOutlet(deps));
+    app.get("/health", (c) => c.json({ status: "down", database: "down" }, 503));
+    app.get("/out/place/:id/venue_site", (c) => c.redirect("https://realvenue.co.ke/book"));
+    app.get("/out/place/:id/map", (c) => c.redirect("https://www.google.com/maps/dir/?api=1"));
+    app.get("/out/place/:id/made_up", (c) => c.redirect("https://venue.example/"));
+    app.get("/places/:id", (c) => c.json({ place: { id: REAL, phone: REAL_PHONE } }));
+    return app;
+  };
+
+  it("a refused link carries no address in its headers, also when the check itself fails", async () => {
+    for (const path of ["venue_site", "made_up"]) {
+      const res = await answering(down).request(`/out/place/${REAL}/${path}`);
+      expect(res.status).toBe(409);
+      expect(res.headers.get("location")).toBeNull();
+    }
+    const map = await answering(down).request(`/out/place/${REAL}/map`);
+    expect(map.status).toBe(302);
+    expect(map.headers.get("location")).toBe("https://www.google.com/maps/dir/?api=1");
+    const page = await answering(down).request(`/places/${REAL}`);
+    expect(page.status).toBe(409);
+    expect(await page.text()).not.toContain("712");
+  });
+
+  it("an answer that names no venue does not need the database", async () => {
+    const res = await answering(down).request("/health");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ status: "down", database: "down" });
+    expect(await guardAnswer(down, { phone: REAL_PHONE })).toMatchObject({ phone: null });
+  });
 });
 
 describe("what counts as made-up", () => {

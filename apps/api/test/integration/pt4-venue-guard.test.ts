@@ -53,10 +53,11 @@ async function lockedOn(placeId: string) {
 }
 
 /** Asks Tilly for a table at `placeId`, taps Send, and runs the booking's timers in order. What left, and what was refused? */
-async function tillySends(placeId: string) {
+async function tillySends(placeId: string, beforeSend?: () => Promise<unknown>) {
   const { planId, slot } = await lockedOn(placeId);
   const { booking } = await ok(me, "POST", `/plans/${planId}/tilly-booking`, { placeId, slot, partySize: 4, tableName: "Testname" }, 201);
   const { approval } = await ok(me, "POST", "/approvals", { action: "booking_send", targetTable: "bookings", targetId: booking.id, details: booking.approvalDetails.booking_send }, 201);
+  await beforeSend?.();
   await ok(me, "POST", `/plans/${planId}/tilly-booking/${booking.id}/send`, { approvalId: approval.id });
   for (let i = 0; i < 3; i++) {
     const due = await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second'
@@ -135,6 +136,7 @@ describe("a place that looks real", () => {
   it("is not linked to: its site and tickets are refused, a map is fine", async () => {
     await refusedPlainly("GET", `/out/place/${real}/venue_site`);
     await refusedPlainly("GET", `/out/event/${realEvent}/ticket`);
+    expect((await me.raw("GET", `/out/place/${real}/venue_site`)).headers.get("location")).toBeNull();
     const map = await me.raw("GET", `/out/place/${real}/directions`);
     expect(map.status).toBe(302);
     expect(map.headers.get("location")).toMatch(/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=-1\.26,36\.8$/);
@@ -200,7 +202,14 @@ describe("a made-up venue", () => {
     expect((await me.client.call("getPlace", { params: { placeId: odd } })).place).toMatchObject({ phone: null, whatsapp: null, bookingNote: TEST_NO_BOOKING });
     const { planId, slot } = await lockedOn(odd);
     await refusedPlainly("POST", `/plans/${planId}/bookings/self`, { route: "call", placeId: odd, slot, partySize: 4 });
-    const r = await tillySends(odd);
+    // Tilly neither offers it nor drafts a request there.
+    await refusedPlainly("POST", `/plans/${planId}/tilly-booking`, { placeId: odd, slot, partySize: 4, tableName: "Testname" });
+    const offered = (await ok(me, "GET", "/tilly/booking/places")).places.map((p: { placeId: string }) => p.placeId);
+    expect(offered).toContain(made);
+    expect(offered).not.toContain(odd);
+    // Its number changes after the draft: the agent's own send still refuses.
+    await env.admin.sql`update public.places set phone = ${reserved("venue", 44)}, whatsapp = ${reserved("venue", 44)} where id = ${odd}`;
+    const r = await tillySends(odd, () => env.admin.sql`update public.places set phone = ${PHONE} where id = ${odd}`);
     expect(r.sent).toBe(0);
     expect(r.refused).toBeGreaterThan(0);
   });

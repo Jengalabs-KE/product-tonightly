@@ -19,7 +19,7 @@ export interface EngineMember {
   budget?: { usual?: number; cap?: number };
   startArea?: string;
   taste: Record<string, number>;
-  is18Plus?: boolean;
+  under18?: boolean;
   notTonight?: string[];
 }
 
@@ -38,7 +38,7 @@ export function toEngineMember(key: string, opts: { joinedAt?: number; cap?: num
     budget: { usual: p.spend, ...(opts.cap !== undefined ? { cap: opts.cap } : {}) },
     startArea: areaId(p.starts[0]!),
     taste: p.likes,
-    is18Plus: age >= 18,
+    ...(age < 18 ? { under18: true } : {}),
     ...(opts.notTonight ? { notTonight: opts.notTonight } : {}),
   };
 }

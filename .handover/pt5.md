@@ -26,7 +26,7 @@ the day, mood, platform, version and any picture. No names, ids or times. It is 
 - At most 5 in 10 minutes and 20 a day for each person.
 - Deleting the account deletes that person's feedback (a database trigger).
 
-**Migration:** `supabase/migrations/20261224000200_pt5_01_feedback.sql`.
+**Migration:** `supabase/migrations/20261224020300_pt5_01_feedback.sql`.
 
 Main code: `packages/contracts/src/feedback.ts`, `apps/api/src/modules/feedback/`,
 `apps/api/src/modules/weekly/feedback.ts`, `apps/web/src/consumer/feedback/`,
@@ -93,4 +93,4 @@ Only the changed files and those beside them. No full suite, no GitHub Actions.
 - Deploy order: migration, then API, then web and console. The phone needs a new build.
 - Line for `STATUS.md`: "pt5: testers' feedback button on web and phone (testers only), kept in the
   report store (no queue), shown by screen on the admin Weekly summary page and file. Migration
-  20261224000200. Deploy migration, API, then web and console; phone needs a new build."
+  20261224020300. Deploy migration, API, then web and console; phone needs a new build."

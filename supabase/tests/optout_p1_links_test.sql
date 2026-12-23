@@ -101,7 +101,7 @@ select is(ranking.goodfor_url_key('https://WWW.Press-P1.example/Best/?igsh=1&b=2
 insert into public.source_optouts (pattern, scope) values
   ('https://m.press-p1.example/best/?igsh=1', 'url'), ('https://m.site-p1.example/', 'domain');
 select is(ranking.goodfor_link_optout('http://press-p1.example/Best'), 'https://m.press-p1.example/best/?igsh=1', 'the same page');
-select is(ranking.goodfor_link_optout('https://press-p1.example/best/of/2026'), 'https://m.press-p1.example/best/?igsh=1', 'a page under it');
+select is(ranking.goodfor_link_optout('https://press-p1.example/best/of/2026'), null, 'a page under it stays, as the README says');
 select is(ranking.goodfor_link_optout('https://press-p1.example/best-2'), null, 'a longer name is another page');
 select is(ranking.goodfor_link_optout('https://press-p1.example/best?id=7'), null, 'a real parameter is another page');
 select is(ranking.goodfor_link_optout('https://www.site-p1.example/any'), 'https://m.site-p1.example/', 'a domain typed with the mobile host');

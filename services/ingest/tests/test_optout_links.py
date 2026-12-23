@@ -14,7 +14,8 @@ PAGE = "commons.wikimedia.org/wiki/file:plansy_test_rooftop.jpg"
 
 @pytest.mark.parametrize("pattern", [
     f"https://{PAGE}", f"https://{PAGE}/", f"http://{PAGE}", f"https://www.{PAGE}", f"https://{PAGE}?utm_source=x",
-    "https://Commons.Wikimedia.ORG/wiki/File:Plansy_Test_Rooftop.jpg", "https://commons.m.wikimedia.org/wiki/file:plansy_test_rooftop.jpg",
+    "https://Commons.Wikimedia.ORG/wiki/File:Plansy_Test_Rooftop.jpg",
+    "https://commons.m.wikimedia.org/wiki/file:plansy_test_rooftop.jpg",
 ])
 def test_every_form_of_a_commons_file_page(pattern):
     assert url_opted_out(TITLE, [(pattern, "url")])

@@ -484,6 +484,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 ## Takedown and opt-out
 
 - `config/optout.json` lists opted-out domains, URLs, venues, organisers and Google place IDs. The fetcher and every adapter honour it.
+- **One rule compares links** (`src/discovery/optout_link.py`, used by every Python job; the SQL twin is `private.optout_url_key` and its neighbours). An opt-out works however the link is typed: `http` or `https`, `www.` or `m.`, capitals, a last slash, a `#` part, tracking parameters. `instagram.com/abc` does not stop `instagram.com/abcdef`. Both are tested on `tests/fixtures/optout_links.json`: change one and you must change the other. This list drops the query, so an opt-out of `/page?id=1` stops `/page` with any query.
 - `discovery takedown` hides the item and all its source links at once, closes any queue entry, logs the request and completion times, and adds the target to the opt-out list so it never comes back. It runs in well under a minute; the promise is 24 hours.
 - `discovery purge-source` removes one source everywhere. Records with other sources are rebuilt from those sources' own facts; records with only that source are hidden. This is the vendor kill switch from `docs/product/08`.
 

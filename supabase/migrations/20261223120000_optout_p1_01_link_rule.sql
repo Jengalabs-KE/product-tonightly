@@ -101,22 +101,35 @@ $$;
 -- 2. Our own place is opted out: collections (ps14), editorial (ps29), TikTok counts (pdttc) ----------------
 -- The three had the same text; now they ask one function. A venue opt-out still names an id or a name.
 
+
+-- A word of the opt-out that any link it stops must hold: the first part of its path, else the last two
+-- parts of its host, else the bare name. Null when there is none to rely on. A quick first look, so that a
+-- place is not worked out in full against every stored opt-out. pat is the trimmed text in lower case.
+create or replace function private.optout_link_word(pat text) returns text
+language sql immutable parallel safe as $$
+  select coalesce(
+    substring(pat from '^(?:[a-z][a-z0-9+.-]*:)?(?://)?[^/?#]*/@*([^/?#]+)'),
+    substring(pat from '^(?:(?:[a-z][a-z0-9+.-]*:)?//)?(?:[^/?#]*@)?(?:[^/?#:]*\.)?(?!www\.)([^./?#:@]+\.[^./?#:@]+)\.*(?::[0-9]*)?/*(?:[?#]|$)'),
+    substring(pat from '^@*([^./?#:@]+)$'))
+$$;
+
 create or replace function private.optout_place_link_listed(p_website text, p_instagram text) returns boolean
 language sql stable security definer set search_path = '' as $$
   with p as materialized (
-    select lower(coalesce(p_website, '')) as web, lower(private.optout_url_key(p_website)) as web_key,
-           lower(coalesce(p_instagram, '')) as ig, lower(private.optout_url_key(p_instagram)) as ig_key)
+    select x.*, concat_ws(E'\n', x.web, x.web_key, x.ig, x.ig_key) as hay
+      from (select lower(coalesce(p_website, '')) as web, lower(private.optout_url_key(p_website)) as web_key,
+                   lower(coalesce(p_instagram, '')) as ig, lower('instagram.com/' || private.optout_url_key(p_instagram)) as ig_key) x),
+  o as (
+    select case d.kind when 'domains' then 'domain' else 'url' end as scope, lower(btrim(d.value, E' \t\r\n')) as pat, false as both_fields
+      from public.discovery_optouts d where d.kind in ('domains', 'urls')
+    union all
+    select s.scope, lower(btrim(s.pattern, E' \t\r\n')), true
+      from public.source_optouts s where s.scope in ('domain', 'url', 'handle'))
   select exists (
-    select 1 from p, public.discovery_optouts d,
-           lateral (select lower(btrim(d.value, E' \t\r\n')) as pat, lower(private.optout_url_key(d.value)) as k offset 0) o
-     where d.kind in ('domains', 'urls') and p.web_key <> ''
-       and private.optout_key_hits(case d.kind when 'domains' then 'domain' else 'url' end, o.pat, o.k, p.web, p.web_key)
-  ) or exists (
-    select 1 from p, public.source_optouts s,
-           lateral (select lower(btrim(s.pattern, E' \t\r\n')) as pat, lower(private.optout_url_key(s.pattern)) as k offset 0) o
-     where s.scope in ('domain', 'url', 'handle') and (p.web_key <> '' or p.ig_key <> '')
-       and (private.optout_key_hits(s.scope, o.pat, o.k, p.web, p.web_key) or private.optout_key_hits(s.scope, o.pat, o.k, p.ig, p.ig_key))
-  )
+    select 1 from p, o
+     where case when strpos(p.hay, o.pat) > 0 or strpos(p.hay, coalesce(private.optout_link_word(o.pat), '')) > 0 then
+             private.optout_link_hits(o.scope, o.pat, p.web) or (o.both_fields and private.optout_link_hits(o.scope, o.pat, p.ig))
+           else false end)
 $$;
 
 create or replace function private.admin_venue_opted_out(p_place uuid) returns boolean
@@ -169,35 +182,39 @@ $$;
 -- 3. The nightly check (b08, pex20) -------------------------------------------------------------------------
 -- As before, with the rule added. The old pattern test stays for every scope but url, where it also took a
 -- page or account whose name only begins the same. A thing to do still meets a domain only as a domain.
+-- It runs often, over every live link times every opt-out, so a plain text search comes first: `hay` is all
+-- a row holds (the text, its key, and the key as an Instagram account), `core` the part of the opt-out
+-- (page, host or account) without which the rule cannot say yes. Only then is the rule itself asked.
 create or replace function private.optout_violations()
 returns table (kind text, item_id uuid, pattern text)
 language sql stable security definer set search_path = '' as $$
   with o as materialized (
-    select s.pattern, s.scope, lower(btrim(s.pattern, E' \t\r\n')) as pat, lower(private.optout_url_key(s.pattern)) as k
-      from public.source_optouts s)
-  select 'event', t.id, o.pattern
-    from (select e.id, s.url, lower(s.url) as held, lower(private.optout_url_key(s.url)) as held_key
-            from public.events e join public.event_sources s on s.event_id = e.id
-           where e.listing_status = 'live' and s.url is not null offset 0) t
-    join o on (o.scope <> 'url' and t.url ilike '%' || o.pattern || '%')
-           or private.optout_key_hits(o.scope, o.pat, o.k, t.held, t.held_key)
-  union all
-  select 'place', t.id, o.pattern
-    from (select p.id, p.website, p.instagram, lower(coalesce(p.website, '')) as web, lower(private.optout_url_key(p.website)) as web_key,
-                 lower(coalesce(p.instagram, '')) as ig, lower(private.optout_url_key(p.instagram)) as ig_key
-            from public.places p
-           where p.listing_status = 'live' and (p.website is not null or p.instagram is not null) offset 0) t
-    join o on (o.scope <> 'url' and (t.website ilike '%' || o.pattern || '%' or t.instagram ilike '%' || o.pattern || '%'))
-           or private.optout_key_hits(o.scope, o.pat, o.k, t.web, t.web_key)
-           or private.optout_key_hits(o.scope, o.pat, o.k, t.ig, t.ig_key)
-  union all
-  select 'activity', t.id, o.pattern
-    from (select a.id, l.url, lower(l.url) as held, lower(private.optout_url_key(l.url)) as held_key
-            from public.activities a join public.activity_sources l on l.activity_id = a.id
-           where a.listing_status = 'live' and l.url is not null offset 0) t
-    join o on case when o.scope = 'domain' then private.optout_key_in_domain(o.k, t.held_key)
-                   else (o.scope <> 'url' and t.url ilike '%' || o.pattern || '%')
-                        or private.optout_key_hits(o.scope, o.pat, o.k, t.held, t.held_key) end
+    select x.*, case x.scope when 'url' then x.k when 'domain' then substring(x.k from '^[^/?:]*')
+                             when 'handle' then private.optout_key_handle(x.k, true) else '' end as core,
+           x.scope <> 'url' and x.pattern ~ '[%_\\]' as wild
+      from (select s.pattern, s.scope, lower(btrim(s.pattern, E' \t\r\n')) as pat, lower(private.optout_url_key(s.pattern)) as k
+              from public.source_optouts s) x),
+  t as materialized (
+    select x.*, x.held || E'\n' || x.held_key || E'\ninstagram.com/' || x.held_key as hay
+      from (select 'event' as kind, e.id, s.url, lower(s.url) as held, lower(private.optout_url_key(s.url)) as held_key
+              from public.events e join public.event_sources s on s.event_id = e.id
+             where e.listing_status = 'live' and s.url is not null
+            union all
+            select 'place', p.id, l.url, lower(l.url), lower(private.optout_url_key(l.url))
+              from public.places p, lateral (values (p.website), (p.instagram)) l(url)
+             where p.listing_status = 'live' and l.url is not null
+            union all
+            select 'activity', a.id, l.url, lower(l.url), lower(private.optout_url_key(l.url))
+              from public.activities a join public.activity_sources l on l.activity_id = a.id
+             where a.listing_status = 'live' and l.url is not null) x)
+  select t.kind, t.id, o.pattern
+    from t join o on
+         case when t.kind = 'activity' and o.scope = 'domain' then private.optout_key_in_domain(o.k, t.held_key)
+              when o.wild and t.url ilike '%' || o.pattern || '%' then true
+              when strpos(t.hay, o.pat) = 0 and (o.core = '' or strpos(t.hay, o.core) = 0) then false
+              when o.scope = 'venue' then strpos(t.held, o.pat) > 0
+              else private.optout_key_hits(o.scope, o.pat, o.k, t.held, t.held_key) end
+   group by t.kind, t.id, o.pattern, case when t.kind = 'place' then '' else t.url end
 $$;
 
 -- 4. A link that may not be written -------------------------------------------------------------------------
@@ -221,8 +238,9 @@ begin
   return new;
 end $$;
 
--- Good-for evidence (pbp41): its own key is now the shared one. Which rows an opt-out deletes and which new
--- links are refused stay the same question, so nothing that is deleted can be written again.
+-- Good-for evidence (pbp41): its own key is now the shared one. An opt-out deletes evidence here, so a page
+-- still means that page only and not the pages below it, as supabase/README.md says. Which rows go and which
+-- new links are refused stay the same question, so nothing that is deleted can be written again.
 create or replace function ranking.goodfor_url_key(u text) returns text
 language sql immutable set search_path = '' as $$
   select lower(private.optout_url_key(u))
@@ -235,7 +253,7 @@ language sql stable security definer set search_path = '' as $$
     from public.source_optouts o
    where p_link !~ '^[^/?#]*//[^/?#:]*\.([:/?#]|$)'
      and ((o.scope = 'domain' and private.optout_domain_covers(o.pattern, p_link))
-       or (o.scope = 'url' and private.optout_link_covered(o.pattern, p_link)))
+       or (o.scope = 'url' and ranking.goodfor_url_key(p_link) = ranking.goodfor_url_key(o.pattern)))
    limit 1
 $$;
 
@@ -253,7 +271,7 @@ begin
       delete from public.good_for_evidence e
        where e.link is not null
          and case p_scope when 'domain' then private.optout_domain_covers(p_pattern, e.link)
-                          else private.optout_link_covered(p_pattern, e.link) end
+                          else ranking.goodfor_url_key(e.link) = ranking.goodfor_url_key(p_pattern) end
       returning e.kind, e.item_id, e.tag_key)
     select kind, item_id, array_agg(distinct tag_key) as tags, count(*) as c from gone group by kind, item_id
   loop
@@ -289,7 +307,7 @@ end $$;
 revoke execute on function private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
   private.optout_key_handle(text, boolean), private.optout_key_hits(text, text, text, text, text),
   private.optout_link_covered(text, text), private.optout_domain_covers(text, text), private.optout_link_hits(text, text, text),
-  private.optout_place_link_listed(text, text)
+  private.optout_link_word(text), private.optout_place_link_listed(text, text)
   from public, anon, authenticated;
 grant execute on function private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
   private.optout_link_covered(text, text), private.optout_domain_covers(text, text)

@@ -1,5 +1,23 @@
 # Status
 
+## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
+
+Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.
+
+## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
+
+Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.
+
+## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
+
+Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.
+
+## 23 Dec 2026: one count of who is coming (pf35a), checked and ready to land
+
+Review `.review/pf35a-r1.md`: no blockers, no majors, nine minors. Guests in the browser now count in the header, the night page and the phone's table size.
+
+Open until pf20 lands: the plan page's decided card and the booking sheet still count account holders only, so one page can show two numbers. The plan page is within 0.2 KB of its 300 KB limit: pf20 must save weight before it lands.
+
 ## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
 
 `docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.

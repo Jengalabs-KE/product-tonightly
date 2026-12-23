@@ -64,6 +64,18 @@ describe("the night card", () => {
     expect(c.title).toBe("Dinner");
   });
 
+  it("counts browser guests from the plan's own count, names them, and keeps them out of the people list (the bill adds them itself)", () => {
+    const names = [{ firstName: "Amani", guest: false }, { firstName: "Akinyi", guest: true }, { firstName: "Baraka", guest: true }];
+    const solo = { members: plan().members.slice(0, 1) };
+    const c = card({ plan: { ...solo, coming: { count: 3, maybe: 0, setByHand: false, names } } });
+    expect(whoLine(c)).toBe("3 going, with Akinyi and Baraka");
+    expect(c.people).toHaveLength(1);
+    expect(whoLine(readCard(JSON.stringify(c))!)).toBe("3 going, with Akinyi and Baraka");
+    expect(whoLine(card({ plan: { ...solo, coming: { count: 8, maybe: 1, setByHand: true, names: names.slice(0, 1) } } }))).toBe("8 going · 1 maybe");
+    // A card saved by the version before this one has no count.
+    expect(whoLine(readCard(JSON.stringify({ ...card(), coming: undefined }))!)).toBe("2 going · 1 maybe · 1 can't make it");
+  });
+
   it("falls back to the window when nothing is booked, and ignores an ended booking", () => {
     const c = card({ booking: booking({ state: "declined" }) });
     expect(c.booking).toBeNull();

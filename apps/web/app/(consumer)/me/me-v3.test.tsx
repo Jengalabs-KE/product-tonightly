@@ -41,4 +41,10 @@ describe("Me on the web (v3)", () => {
     expect(chosen).toHaveLength(1);
     expect(chosen[0]).toContain("System");
   });
+
+  it("holds a row for the signed-in devices until the list lands", () => {
+    const html = renderToStaticMarkup(<Me />);
+    expect(html).toContain('data-testid="devices-loading"');
+    expect(html).toContain('aria-label="Loading your devices"');
+  });
 });

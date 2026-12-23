@@ -103,6 +103,13 @@ export function mergePage(a: SeenFeed | null, b: SeenFeed): SeenFeed {
   return { ...b, items: [...a.items, ...b.items.filter((i) => !seen.has(i.id))] };
 }
 
+/** Reads the feed again from the top, as far as it had been read (`upTo` is the old next page, null at the end). */
+export async function readFeedAgain(fetchPage: (page: number) => Promise<SeenFeed>, upTo: number | null, max = 20): Promise<SeenFeed> {
+  let feed = await fetchPage(0);
+  for (let n = 0; n < max && feed.nextPage !== null && (upTo === null || feed.nextPage < upTo); n++) feed = mergePage(feed, await fetchPage(feed.nextPage));
+  return feed;
+}
+
 /** Pulls a token out of a full link, a path, or the bare token. */
 export function tokenFrom(text: string): string | null {
   let t = text;

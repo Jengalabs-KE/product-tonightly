@@ -3,6 +3,7 @@
  * Moved out of `screens/Booking.tsx` as it was; the state and the taps are in `useBookingForm.ts`, which
  * the booking sheet (`Sheet.tsx`) shares. Calm and exact: numbers first, every detail before the tap.
  */
+import { tableSizeOf } from "@tonightly/contracts";
 import { Badge, Button, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
@@ -22,13 +23,12 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   const plan = d.plan;
   const day = plan.planDate ?? "";
   const window = plan.agreedWindow ?? plan.proposedWindow;
-  const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
   const me = s.status === "signedIn" ? s.user : null;
   const iOrganise = plan.myRole === "organiser";
   const venue = pitch.target?.name ?? place?.name ?? "the venue";
   const f = useBookingForm({
     place, venue, day, window, planId: plan.id, pitchId: pitch.id, decision: d.result?.lockedAt ?? null,
-    size0: Math.max(1, going.length), name0: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "", self, onSent,
+    size0: tableSizeOf(plan), name0: me?.firstName ?? plan.members.find((m) => m.userId === q.myId)?.firstName ?? "", self, onSent,
   });
   const { details, route, why, size, time, name, notes, times, busy, err, opened, ready, phoneOnly } = f;
   const clock = formatClock;

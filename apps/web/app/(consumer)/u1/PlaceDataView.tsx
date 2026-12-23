@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Badge, Illustration, Notice, Stars, Text } from "@tonightly/ui-web";
 import { buildEventView, buildPlaceView, type PlaceRecord } from "@tonightly/contracts";
 import { ButtonLink } from "@/src/consumer/components/links";
+import { ClaimThisPage, ReportProblem } from "@/src/consumer/components/PlaceActions";
 import type { U1Data } from "../_lib/u1/load";
 
 type Ready = Extract<U1Data, { status: "ready" }>;
@@ -173,6 +174,10 @@ export function PlaceSourcesView({ data, placeId, now }: { data: U1Data; placeId
           ))}
         </ul>
       </Group>
+      <div className="c-stack" style={{ marginTop: "1rem", gap: 4, alignItems: "flex-start" }}>
+        <ReportProblem name={v.name} target={{ kind: "place", id: placeId }} />
+        <ClaimThisPage placeId={placeId} name={v.name} />
+      </div>
       <Text variant="caption" color="muted" as="p" style={{ marginTop: "1rem" }}><Link href="/sources">All our sources</Link></Text>
     </div>
   );

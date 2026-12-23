@@ -1,8 +1,7 @@
 # pf20-fix1: the high-harm screen claims
 
 Status: finished
-Model: opus. Effort: medium.
-Branch: `claude/pf20-fix1-place-check-l4m4ta` (assigned by the session; its name breaks rule 8 of CLAUDE.md, so rename it when merged). `origin/main` at 71d9a0ed is merged in.
+Branch: `pf20-fix1-place-check-l4m4ta` (assigned by the session; its name breaks rule 8 of CLAUDE.md, so rename it when merged). `origin/main` at 71d9a0ed is merged in.
 
 ## Founder said
 

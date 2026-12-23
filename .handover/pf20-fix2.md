@@ -2,9 +2,8 @@
 
 Status: finished
 
-Model and effort: as set in the brief (effort medium).
 
-Branch `claude/pf20-fix2-ygybux`: the pf20-fix1 branch, with `main` merged in, then the fixes. The review is copied to `.review/pf20-fix1-r1.md`.
+Branch `pf20-fix2-ygybux`: the pf20-fix1 branch, with `main` merged in, then the fixes. The review is copied to `.review/pf20-fix1-r1.md`.
 
 `main` gained pf21, pfp1 and pfw5 during the work, so it was merged a second time. Four files conflicted and three things needed a decision, worth a reviewer's look:
 

@@ -285,12 +285,12 @@ function withoutComments(text: string): string {
 
 /**
  * A static named import from `net` or `node:net` whose names are all address checkers (`isIP`,
- * `isIPv4`, `isIPv6`, with or without `as` aliases). Those only parse a string and open no
+ * `isIPv4`, `isIPv6`, `BlockList`, with or without `as` aliases). Those only parse a string and open no
  * connection, so the import is taken out of the text before the network match. Any other form
  * (default, namespace, `connect`, a mix, `export ... from`) is left in and still counts.
  */
 const ADDRESS_ONLY_NET_IMPORT =
-  /\bimport\s*\{\s*(?:isIP|isIPv4|isIPv6)(?:\s+as\s+[\w$]+)?(?:\s*,\s*(?:isIP|isIPv4|isIPv6)(?:\s+as\s+[\w$]+)?)*\s*,?\s*\}\s*from\s*['"](?:node:)?net['"]\s*;?/g;
+  /\bimport\s*\{\s*(?:isIP|isIPv4|isIPv6|BlockList)(?:\s+as\s+[\w$]+)?(?:\s*,\s*(?:isIP|isIPv4|isIPv6|BlockList)(?:\s+as\s+[\w$]+)?)*\s*,?\s*\}\s*from\s*['"](?:node:)?net['"]\s*;?/g;
 
 /**
  * True when the text calls a bare `fetch(...)`: `void fetch(u)`, `fetch(u).then(...)` at the start
@@ -684,6 +684,7 @@ describe('cost map: calls outside the agents package fail the check too', { time
     const path = 'apps/api/src/made-up-ip.ts';
     const cases = [
       'import { isIP } from "node:net";\nexport const ok = (s: string) => isIP(s) !== 0;\n',
+      'import { BlockList, isIP } from "node:net";\nexport const list = new BlockList();\n',
       "import { isIPv4 } from 'net';\n",
       "import { isIPv6 } from 'node:net'\n",
       'import { isIP as checkIp, isIPv6 as checkV6 } from "node:net";\n',

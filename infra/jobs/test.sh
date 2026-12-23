@@ -29,6 +29,11 @@ check "then one FAIL alert" '[ "$(alerts FAIL "$T/r1")" = 1 ]' "$(cat "$T/r1")"
 check "the run record says failed after 3 tries" 'tail -1 "$T/state/runs.tsv" | awk -F"\t" '"'"'$2=="demo" && $3=="failed" && $4==3 && $6==3 {ok=1} END {exit !ok}'"'" "$(cat "$T/state/runs.tsv")"
 run demo -- bash -c 'exit 3' >"$T/r2" 2>&1
 check "failing again sends no second alert" '[ "$(alerts FAIL "$T/r2")" = 0 ] && grep -q "already sent" "$T/r2"' "$(cat "$T/r2")"
+# the health check trusts the mark only while it is renewed (by its modification time)
+touch -d '5 hours ago' "$T/state/demo.failing"; cp "$T/state/demo.failing" "$T/mark.before"
+run demo -- bash -c 'exit 3' >"$T/r2b" 2>&1
+check "a run that still fails renews the mark's time, sends nothing and keeps its contents" \
+  '[ $(( $(date +%s) - $(stat -c %Y "$T/state/demo.failing") )) -lt 60 ] && [ "$(alerts FAIL "$T/r2b")" = 0 ] && cmp -s "$T/mark.before" "$T/state/demo.failing"' "$(cat "$T/r2b"; ls -l "$T/state/demo.failing")"
 run demo -- true >"$T/r3" 2>&1; rc=$?
 check "the next good run exits 0 and says RECOVERED once" '[ $rc = 0 ] && [ "$(alerts RECOVERED "$T/r3")" = 1 ]' "$(cat "$T/r3")"
 check "last_ok is written, the failing mark is gone" '[ -s "$T/state/demo.last_ok" ] && [ ! -e "$T/state/demo.failing" ]'
@@ -312,6 +317,83 @@ check "tick.sh accepts a private discovery env file" '[ $rc != 2 ] && ! grep -q 
 PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=0 bash "$T/ig/deploy/trends-tick.sh" nairobi >/dev/null 2>&1; rc=$?
 check "trends-tick.sh accepts a private trends env file" '[ $rc = 0 ]'
 
+echo "searchtrends: a dead job is a failed run, not a healthy one"
+mkdir -p "$T/st/deploy" "$T/st/.venv/bin"; cp "$ROOT/services/discovery/deploy/search-trends.sh" "$T/st/deploy/"
+printf '#!/usr/bin/env bash\necho x >>"%s"\nexit "${FAKE_ST_RC:-0}"\n' "$T/st.n" >"$T/st/.venv/bin/discovery"; chmod +x "$T/st/.venv/bin/discovery"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$T/st.env"; chmod 600 "$T/st.env"
+st() { DISCOVERY_ENV_FILE="$T/st.env" bash "$T/st/deploy/search-trends.sh" run nairobi >"$T/sto" 2>&1; }
+for code in 0 1 3 7; do
+  FAKE_ST_RC=$code st; rc=$?
+  check "search-trends.sh exits $code when the job exits $code" '[ $rc = '"$code"' ]' "$(cat "$T/sto")"
+done
+: >"$T/st.n"
+chmod 644 "$T/st.env"; st; rc=$?
+check "search-trends.sh refuses a settings file readable by others, nothing run" '[ $rc = 2 ] && grep -q "mode 600" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+chmod 600 "$T/st.env"
+for line in "# DISCOVERY_DATABASE_URL=x" "DISCOVERY_DATABASE_URL=" 'DISCOVERY_DATABASE_URL="  "'; do
+  echo "$line" >"$T/st.env"; (unset DISCOVERY_DATABASE_URL; st); rc=$?
+  check "search-trends.sh refuses settings with no database address ($line), nothing run" '[ $rc = 1 ] && grep -q "DISCOVERY_DATABASE_URL is empty" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+done
+rm -f "$T/st.env"; st; rc=$?
+check "search-trends.sh refuses a missing settings file, nothing run" '[ $rc = 1 ] && grep -q "missing" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$T/st.env"; chmod 600 "$T/st.env"
+FC=$(grep "^searchtrends|" "$HERE/sources.conf" | awk -F"|" '{print $5}')
+check "searchtrends entry: failed (exit 1) and blocked (exit 3) are final (never retried)" '[ "$FC" = 1,3 ]'
+rm "$T/st/.venv/bin/discovery"
+DISCOVERY_ENV_FILE="$T/st.env" JOB_ATTEMPTS=1 run searchdead -- bash "$T/st/deploy/search-trends.sh" run nairobi >"$T/sto" 2>&1; rc=$?
+check "with no program installed the run is failed, alerts, and writes no last_ok" '[ $rc = 1 ] && [ "$(alerts FAIL "$T/sto")" = 1 ] && [ ! -e "$T/state/searchdead.last_ok" ]' "$(cat "$T/sto")"
+echo "source jobs broken on purpose: one alert at a log and a stand-in receiver, then recovered"
+bash "$HERE/alert-drill.sh" >"$T/drill" 2>&1; rc=$?
+check "the alert drill passes: 3 broken runs give one FAIL, the repair one RECOVERED" \
+  '[ $rc = 0 ] && grep -q "Drill passed" "$T/drill"' "$(cat "$T/drill")"
+# The two hourly discovery scripts, in a copy of the service folder with a fake discovery command, under the real
+# runner and sources.conf rules. The alert goes to a log file and a stand-in receiver on 127.0.0.1.
+B="$T/broken"; mkdir -p "$B/infra/jobs" "$B/infra/monitoring" "$B/services/discovery/deploy" "$B/services/discovery/.venv/bin"
+cp "$HERE/run-job.sh" "$HERE/sources.conf" "$B/infra/jobs/"
+cp "$ROOT/infra/monitoring/alert.sh" "$ROOT/infra/monitoring/standin-receiver.py" "$B/infra/monitoring/"
+cp "$ROOT/services/discovery/deploy/reddit-counts.sh" "$ROOT/services/discovery/deploy/search-trends.sh" "$B/services/discovery/deploy/"
+cat >"$B/services/discovery/.venv/bin/discovery" <<'EOF'
+#!/usr/bin/env bash
+echo "$1 covers=[${PLANSY_JOB_ALERT_COVERS:-}]" >>"$FAKE_DIR/discovery.calls"
+[ -e "$FAKE_DIR/repaired" ]
+EOF
+chmod +x "$B/services/discovery/.venv/bin/discovery"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$B/disc.env"; chmod 600 "$B/disc.env"
+python3 "$B/infra/monitoring/standin-receiver.py" --out "$B/received.jsonl" --port-file "$B/port" &
+RECEIVER=$!
+trap 'kill "$RECEIVER" 2>/dev/null; rm -rf "$T"' EXIT
+for _ in $(seq 100); do [ -s "$B/port" ] && break; sleep 0.1; done
+src() { # src <name>: one hourly run of a source job, alerts for real to the log and the stand-in receiver only
+  FAKE_DIR="$B" DISCOVERY_ENV_FILE="$B/disc.env" JOBS_SOURCES_ON="reddit searchtrends" JOBS_STATE_DIR="$B/state" \
+  ALERT_DRY_RUN=0 ALERT_ROUTES=log,ntfy NTFY_URL="http://127.0.0.1:$(cat "$B/port")" NTFY_TOPIC=drill ALERT_LOG="$B/alerts.log" \
+  MONITORING_STATE_DIR="$B/mon" no_proxy=127.0.0.1 NO_PROXY=127.0.0.1 bash "$B/infra/jobs/run-job.sh" "$@" >>"$B/out" 2>&1
+}
+got() { grep -c -- "\"title\": \"\[$1\] Plansy job $2" "$B/received.jsonl" 2>/dev/null || true; }
+logged() { grep -c -- " $1 Plansy job $2" "$B/alerts.log" 2>/dev/null || true; }
+for job in reddit searchtrends; do
+  rm -f "$B/repaired"; : >"$B/discovery.calls"
+  src "src-$job"; rc1=$?; calls=$(wc -l <"$B/discovery.calls"); src "src-$job"; src "src-$job"
+  check "$job broken: the run fails (exit 1) and is not asked again within the run" '[ $rc1 = 1 ] && [ "$calls" = 1 ]' "$(cat "$B/out")"
+  check "$job broken for 3 runs: one FAIL in the log and one at the receiver" \
+    '[ "$(logged FAIL src-$job)" = 1 ] && [ "$(got FAIL src-$job)" = 1 ]' "$(cat "$B/alerts.log" "$B/received.jsonl")"
+  touch "$B/repaired"; src "src-$job"; rc=$?; src "src-$job"
+  check "$job repaired: the next run is good and RECOVERED arrives once" \
+    '[ $rc = 0 ] && [ "$(logged RECOVERED src-$job)" = 1 ] && [ "$(got RECOVERED src-$job)" = 1 ]' "$(cat "$B/out" "$B/received.jsonl")"
+done
+check "nothing else was sent: 2 jobs, 4 messages" '[ "$(wc -l <"$B/received.jsonl")" = 4 ]' "$(cat "$B/received.jsonl")"
+check "under the runner with a paging route, the job is told not to post the same failure itself" \
+  'grep -qx "search-trends covers=\[source_failed source_blocked\]" "$B/discovery.calls"' "$(cat "$B/discovery.calls")"
+: >"$B/discovery.calls"; rm -f "$B/repaired"
+FAKE_DIR="$B" DISCOVERY_ENV_FILE="$B/disc.env" JOBS_SOURCES_ON="reddit" JOBS_STATE_DIR="$B/state2" ALERT_LOG="$B/alerts2.log" \
+  ALERT_DRY_RUN=0 MONITORING_STATE_DIR="$B/mon" bash "$B/infra/jobs/run-job.sh" src-reddit >>"$B/out" 2>&1
+check "log route only (tells nobody): the job keeps its own webhook notice" 'grep -qx "reddit-counts covers=\[\]" "$B/discovery.calls"' "$(cat "$B/discovery.calls")"
+rm -f "$B/repaired"
+FAKE_DIR="$B" DISCOVERY_ENV_FILE="$B/disc.env" bash "$B/services/discovery/deploy/reddit-counts.sh" nairobi >/dev/null 2>&1; rc=$?
+check "reddit-counts.sh alone passes the job's exit code on" '[ $rc = 1 ]'
+FAKE_DIR="$B" DISCOVERY_ENV_FILE="$B/disc.env" bash "$B/services/discovery/deploy/search-trends.sh" run nairobi >/dev/null 2>&1; rc=$?
+check "search-trends.sh alone passes the job's exit code on" '[ $rc = 1 ]'
+kill "$RECEIVER" 2>/dev/null; wait "$RECEIVER" 2>/dev/null
+
 echo "runbook: every switch command runs as --print or a dry run"
 RB="$ROOT/docs/runbooks/scheduled-jobs.md"
 while IFS= read -r cmd; do
@@ -319,7 +401,7 @@ while IFS= read -r cmd; do
   case "$cmd" in
     "bash infra/jobs/install-cron.sh"|"bash infra/jobs/install-cron.sh --remove") try="$cmd --print"; try=${try/ --remove --print/ --print} ;;
     "bash infra/jobs/install-cron.sh --print") try="$cmd" ;;
-    "bash infra/jobs/run-job.sh "*|*"infra/jobs/takedown-drill.sh"*) try="$cmd --dry-run" ;;
+    "bash infra/jobs/run-job.sh "*|*"infra/jobs/takedown-drill.sh"*|"bash infra/jobs/alert-drill.sh") try="$cmd --dry-run" ;;
     *) fail "runbook: no dry-run form known for: $cmd"; continue ;;
   esac
   if (cd "$ROOT" && PATH="$T/bin:$PATH" eval "$try") >"$T/rb" 2>&1; then pass "runbook: $try"; else fail "runbook: $try" "$(cat "$T/rb")"; fi

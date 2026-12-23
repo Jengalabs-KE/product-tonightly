@@ -131,8 +131,8 @@ export class DbHuddleClient implements HuddleClient {
       if (!p) return null;
       // A pitch that is gone is not offered. A decided Plan still names the one it decided on.
       const decided = isOpen(p.status) ? null : p.winner;
-      const pitches = await tx<{ pitchId: string; placeName: string; area: string | null; priceMinor: number | null; currency: string | null }[]>`
-        select x.id as pitch_id, coalesce(pl.name, e.title, ac.title, 'A spot') as place_name, a.name as area,
+      const pitches = await tx<{ pitchId: string; placeName: string; area: string | null; priceMinor: number | null; currency: string | null; eventStatus: string | null }[]>`
+        select x.id as pitch_id, e.status as event_status, coalesce(pl.name, e.title, ac.title, 'A spot') as place_name, a.name as area,
                pl.price_per_head_minor as price_minor, coalesce(c.currency, 'KES') as currency
           from public.pitches x
           left join public.places pl on pl.id = x.place_id
@@ -151,7 +151,10 @@ export class DbHuddleClient implements HuddleClient {
       }));
       const start = p.ws ?? p.deadline ?? new Date();
       const end = p.we ?? new Date(start.getTime() + 3 * 3600_000);
-      const winner = p.winner ? summary.find((x) => x.pitchId === p.winner) : undefined;
+      const won = p.winner ? summary.find((x) => x.pitchId === p.winner) : undefined;
+      // An event cancelled or postponed since is not "on": it is told as called off, never as the winner.
+      const status = pitches.find((x) => x.pitchId === p.winner)?.eventStatus;
+      const how = status === "cancelled" || status === "postponed" ? status : null;
       return {
         planId: p.id,
         code: p.linkCode ?? p.keycode ?? "",
@@ -163,7 +166,7 @@ export class DbHuddleClient implements HuddleClient {
         deadline: p.deadline ?? start,
         status: statusOf(p.status),
         pitches: summary,
-        ...(winner ? { winner } : {}),
+        ...(won ? (how ? { calledOff: { name: won.placeName, how } } : { winner: won }) : {}),
         inCount: p.inCount,
         maxMembers: p.maxMembers,
       };
@@ -301,24 +304,52 @@ function toWaVote(v: "love" | "in" | "maybe" | "pass"): Vote {
 
 // ---- Tilly: what happened on WhatsApp, for the booking agent and plan manager -----------------------
 
-/** Writes each event to whatsapp_agent_events; B29 (booking) and B28 (plan manager) consume them. */
+interface AgentEventRow {
+  stream: "booking" | "member";
+  type: string;
+  bookingRef?: string;
+  planRef?: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * What a unit of work tells the agents. Held in memory and written to whatsapp_agent_events in the
+ * same transaction as the unit's save (runtime.ts), so a unit that fails after telling them leaves
+ * nothing behind and its retry writes each event once.
+ */
+export class AgentOutbox {
+  private rows: AgentEventRow[] = [];
+
+  add(row: AgentEventRow): void {
+    this.rows.push({ ...row, payload: jsonable(row.payload) });
+  }
+
+  /** The unit is saved, or failed: nothing waits. */
+  clear(): void {
+    this.rows = [];
+  }
+
+  async write(tx: Tx): Promise<void> {
+    for (const r of this.rows) {
+      await tx`
+        insert into public.whatsapp_agent_events (stream, type, booking_ref, plan_ref, payload)
+        values (${r.stream}, ${r.type}, ${r.bookingRef ?? null}, ${r.planRef ?? null}, ${tx.json(r.payload as never)})`;
+    }
+  }
+}
+
+/** Each event becomes a whatsapp_agent_events row; B29 (booking) and B28 (plan manager) consume them. */
 export class DbTillyClient implements TillyClient {
-  constructor(private readonly deps: Deps) {}
+  constructor(private readonly outbox: AgentOutbox) {}
 
   async bookingEvent(e: BookingEvent): Promise<void> {
-    const { type, at, ...rest } = e;
-    const bookingRef = "bookingId" in e ? e.bookingId : null;
-    await this.deps.db.service(null, (tx) => tx`
-      insert into public.whatsapp_agent_events (stream, type, booking_ref, payload)
-      values ('booking', ${type}, ${bookingRef}, ${tx.json(jsonable({ ...rest, at }) as never)})`);
+    const { type, ...payload } = e;
+    this.outbox.add({ stream: "booking", type, ...("bookingId" in e ? { bookingRef: e.bookingId } : {}), payload });
   }
 
   async memberEvent(e: MemberEvent): Promise<void> {
-    const { type, at, ...rest } = e;
-    const planRef = "planId" in e ? e.planId : null;
-    await this.deps.db.service(null, (tx) => tx`
-      insert into public.whatsapp_agent_events (stream, type, plan_ref, payload)
-      values ('member', ${type}, ${planRef}, ${tx.json(jsonable({ ...rest, at }) as never)})`);
+    const { type, ...payload } = e;
+    this.outbox.add({ stream: "member", type, ...("planId" in e ? { planRef: e.planId } : {}), payload });
   }
 }
 

@@ -118,6 +118,17 @@ describe("v2 tokens (Cobalt, prototype v2)", () => {
     expect(time("gentle")).toBeLessThan(time("smooth"));
   });
 
+  it("no curve ends with a jump, which would show as a snap on a long move", () => {
+    for (const [name, c] of Object.entries(tokens.motion.springCurve)) {
+      const p = c.easing.slice("linear(".length, -1).split(", ").map(Number);
+      const last = Math.abs(p[24]! - p[23]!);
+      const before = Math.abs(p[23]! - p[22]!);
+      // Rounded to three places, so one thousandth of room. On a 480 px sheet the last step is under 3 px.
+      expect(last, name).toBeLessThanOrEqual(before + 0.001);
+      expect(last * 480, name).toBeLessThan(3);
+    }
+  });
+
   it("the curve follows the spring's physics", () => {
     const critical = { damping: 20, stiffness: 100, mass: 1 };
     expect(springAt(critical, 0)).toBe(0);

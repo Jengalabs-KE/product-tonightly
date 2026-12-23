@@ -7,17 +7,19 @@
  * or Pass; locked plans take no votes but still take a join, in or out and a name; and option totals
  * follow GD-10 in the open vote (after your own vote).
  *
- * Codes: FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
+ * Codes: ASKGROUP1 ("I decide", plan/25: one place, yes, no or suggest), ASKWASON1 (the same, was on and is over), FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type Suggest, type VoteValue } from "./contract";
+import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type JoinAnswer, type Suggest, type VoteValue } from "./contract";
+import { iDecideMockCard, iDecideMockInstant } from "./mock-i-decide";
+import { GUEST_WORDS_MAX, GUEST_WORDS_PER_PLAN, tidyWords, wordCount, type IDecideSuggestion } from "@tonightly/contracts";
 import type { GuestBackend } from "./backend";
 import { fail, ok, type Outcome } from "./outcome";
 import { takesAnswers } from "./present";
 
 type Place = { id: string; name: string; meta: string };
 type Seed = { in: number; maybe: number; pass: number };
-type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null; pitched?: boolean; asks?: number };
+type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null; pitched?: boolean; asks?: number; rev?: number; suggestion?: IDecideSuggestion; words?: string; typed?: number };
 
 /** Made-up places a guest can look for and suggest. */
 const MORE = [
@@ -26,6 +28,7 @@ const MORE = [
   { id: "p-mango", name: "Mango Terrace", meta: "Rooftop · Westlands" },
 ];
 export const MOCK_ASKS_A_DAY = 10;
+const CHANGED = "The time has just changed. Have a look, then answer.";
 
 function suggestOf(plan: Plan, guest: Guest | null): Suggest {
   if (!isOpenStatus(plan.status)) return "closed";
@@ -39,6 +42,8 @@ type Plan = {
   title: string; area: string; organiser: string; window: { start: string; end: string };
   cutoff: string | null; places: Place[]; seeds: Record<string, Seed>; members: string[]; winnerId: string | null;
   guests: Map<string, Guest>; // key: token hash
+  /** plan/25: the version of the question. */
+  ask?: { rev: number };
 };
 
 /** In, out, a name and joining follow the API (every mock plan is a group-loop plan): all but a happened or ended plan. */
@@ -51,9 +56,17 @@ const LANTERN = { id: "p-lantern", name: "Lantern House", meta: "Rooftop grill �
 const KIKO = { id: "p-kiko", name: "Kiko's Kitchen", meta: "Street food · KSh 900" };
 const FRI = { start: "2026-12-04T17:00:00Z", end: "2026-12-04T20:00:00Z" }; // 8pm to 11pm in Nairobi
 
+/** A week from now at 7pm in Nairobi, so the made-up question is never over. */
+const inAWeek = (hourUtc: number) => new Date(Math.floor(Date.now() / 86_400_000 + 7) * 86_400_000 + hourUtc * 3_600_000).toISOString();
+const FRI_NEXT = { start: inAWeek(16), end: inAWeek(19) };
+
 function seedWorld(): Map<string, Plan> {
   const mk = (p: Omit<Plan, "guests" | "planId">): Plan => ({ ...p, planId: `plan-${p.code.toLowerCase()}`, guests: new Map() });
   const plans = [
+    mk({ code: "ASKGROUP1", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI_NEXT, cutoff: null,
+      places: [{ id: "p-mlima", name: "Mlima Rooftop", meta: "Rooftop grill · Westlands" }], seeds: {}, members: ["Amani"], winnerId: null, ask: { rev: 1 } }),
+    mk({ code: "ASKWASON1", status: "locked", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: null,
+      places: [{ id: "p-mlima", name: "Mlima Rooftop", meta: "Rooftop grill · Westlands" }], seeds: {}, members: ["Amani"], winnerId: "p-mlima", ask: { rev: 1 } }),
     mk({ code: "FRIDINNER", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: "2026-12-04T15:00:00Z",
       places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 3, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: null }),
     mk({ code: "OPENVOTE1", status: "voting", mode: "open", shape: "pick_place", title: "Birthday drinks", area: "Kilimani", organiser: "Wanjiru", window: FRI, cutoff: "2026-12-04T15:00:00Z",
@@ -124,6 +137,7 @@ function cardOf(plan: Plan, guest: Guest | null): GuestCard {
     names: isIn ? [...plan.members, ...[...plan.guests.values()].filter((g) => g.state === "in").map((g) => g.name)] : null,
     plusGuests: 0,
     suggest: suggestOf(plan, guest),
+    ...(plan.ask ? { iDecide: iDecideMockCard({ status: plan.status, window: plan.window, area: plan.area, place: plan.places[0]!.name, rev: plan.ask.rev, inCount: inCount(plan), guest }) } : {}),
   };
 }
 
@@ -133,14 +147,16 @@ export function mockBackend(): GuestBackend {
       const f = find(code, token);
       return f.ok ? ok(cardOf(f.value.plan, f.value.guest)) : f;
     },
-    join: async (code, firstName) => {
+    join: async (code, firstName, first?: JoinAnswer) => {
       const f = find(code, null);
       if (!f.ok) return f;
       const { plan } = f.value;
       if (!takesPeople(plan.status)) return fail("closed");
       if (plan.guests.size >= 40) return fail("closed", "This plan is full.");
+      if (first && !plan.ask) return fail("bad_request");
+      if (first && first.rev !== plan.ask!.rev) return fail("refused", CHANGED);
       const token = randomBytes(24).toString("base64url");
-      const guest: Guest = { id: `guest-${plan.guests.size + 1}`, name: cleanFirstName(firstName) ?? DEFAULT_GUEST_NAME, state: "invited", votes: new Map(), pick: null };
+      const guest: Guest = { id: `guest-${plan.guests.size + 1}`, name: cleanFirstName(firstName) ?? DEFAULT_GUEST_NAME, state: first?.state ?? "invited", votes: new Map(), pick: null };
       plan.guests.set(hash(token), guest);
       return ok({ token, card: cardOf(plan, guest) });
     },
@@ -162,13 +178,14 @@ export function mockBackend(): GuestBackend {
       if (value === "in") guest.state = "in";
       return ok(cardOf(plan, guest));
     },
-    answer: async (code, token, state) => {
+    answer: async (code, token, state, rev) => {
       const f = find(code, token);
       if (!f.ok) return f;
       const { plan, guest } = f.value;
       if (!guest) return fail("bad_token");
       if (state !== "in" && state !== "out") return fail("bad_request");
       if (!takesPeople(plan.status)) return fail("closed");
+      if (rev !== undefined && plan.ask && rev !== plan.ask.rev) return fail("refused", CHANGED);
       // Out clears the pick, also after the lock; the guest is not counted while out.
       if (state === "out") guest.pick = null;
       guest.state = state;
@@ -205,6 +222,44 @@ export function mockBackend(): GuestBackend {
       if (suggestOf(plan, guest) !== "open") return fail("refused", "On this plan you can't add a place now.");
       plan.places.push(place);
       guest.pitched = true;
+      return ok(cardOf(plan, guest));
+    },
+    suggest: async (code, token, body) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (!plan.ask) return fail("refused", "On this plan you can't suggest something else.");
+      if (!isOpenStatus(plan.status)) return fail("closed", "This Plan is decided or closed. Changes are off.");
+      const place = "placeId" in body ? MORE.find((p) => p.id === body.placeId) : undefined;
+      if ("placeId" in body && !place) return fail("refused", "That place isn't listed.");
+      guest.suggestion = { id: "00000000-0000-4000-8000-000000000001", by: guest.name, start: "when" in body ? iDecideMockInstant(body.when) : null, placeName: place?.name ?? null };
+      delete guest.words;
+      return ok(cardOf(plan, guest));
+    },
+    sayWords: async (code, token, raw) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (!plan.ask) return fail("refused", "On this plan you can't suggest something else.");
+      if (!isOpenStatus(plan.status)) return fail("closed", "It's on, so suggestions are closed.");
+      const text = tidyWords(raw);
+      if (text === "") return fail("bad_request", "Type something first.");
+      if (wordCount(text) > GUEST_WORDS_MAX) return fail("bad_request", `Keep it to ${GUEST_WORDS_MAX} characters.`);
+      if (text === guest.words) return ok(cardOf(plan, guest));
+      if ((guest.typed ?? 0) >= GUEST_WORDS_PER_PLAN) return fail("refused", `You have typed ${GUEST_WORDS_PER_PLAN} suggestions on this plan, and that is the most.`);
+      guest.typed = (guest.typed ?? 0) + 1;
+      guest.words = text;
+      delete guest.suggestion;
+      return ok(cardOf(plan, guest));
+    },
+    deleteWords: async (code, token) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      delete guest.words;
       return ok(cardOf(plan, guest));
     },
     // The mock plans have no "most people", so nobody is ever in line.

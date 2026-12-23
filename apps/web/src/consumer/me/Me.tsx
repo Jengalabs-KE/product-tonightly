@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconTile, ListGroup, ListRow, Text as Text3 } from "@tonightly/ui-web/v2";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Avatar, Button, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { Avatar, Button, Notice, Skeleton, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { useLowData } from "../components/LowDataSwitch";
 import { applyLowData, readChoice, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
 import { ago } from "../lib/format";
@@ -57,7 +57,7 @@ export function Me() {
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   // Me renders only in the browser (after the session loads), so reading storage here is safe.
   const [theme, setTheme] = useState<Theme>(() => (typeof window === "undefined" ? "system" : readTheme()));
-  const [sessions, setSessions] = useState<Sess[]>([]);
+  const [sessions, setSessions] = useState<Sess[] | null>(null);
   const [saves, setSaves] = useState<{ n?: number; failed?: boolean }>({});
   const [crews, setCrews] = useState<{ n?: number; failed?: boolean }>({});
   const router = useRouter();
@@ -65,9 +65,9 @@ export function Me() {
 
   useEffect(() => {
     let gone = false;
-    api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => undefined);
+    api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => !gone && setSessions([]));
     // Saves are members only: a guest gets no Want to go row, rather than a "–" that looks like an error.
-    if (me?.kind === "member") api.call("listSaves").then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
+    if (me?.kind === "member") api.call("listSaves", { query: { things: "1" } }).then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
     api.call("listCrews").then((r) => !gone && setCrews({ n: r.crews.length }), () => !gone && setCrews({ failed: true }));
     return () => { gone = true; };
   }, [api, me?.kind]);
@@ -102,7 +102,7 @@ export function Me() {
   const end = async (id: string) => {
     try {
       await api.call("endSession", { params: { sessionId: id } });
-      setSessions((s) => s.filter((x) => x.id !== id));
+      setSessions((s) => (s ?? []).filter((x) => x.id !== id));
     } catch (e) {
       setMsg({ tone: "error", text: errorText(e) });
     }
@@ -150,7 +150,13 @@ export function Me() {
       </Card>
       <Card id="devices" title="Signed in on" note="Sign out anywhere you don't recognise.">
         <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>
-          {sessions.map((s) => (
+          {sessions === null ? (
+            // This browser is always one of them: hold its row until the list lands.
+            <li className="c-soft" data-testid="devices-loading" role="progressbar" aria-label="Loading your devices" aria-busy="true" style={{ padding: "0.625rem 0.875rem", minHeight: 62, display: "flex", flexDirection: "column", justifyContent: "center", gap: 8 }}>
+              <Skeleton width="45%" height={14} />
+              <Skeleton width="65%" height={12} />
+            </li>
+          ) : sessions.map((s) => (
             <li key={s.id} className="c-row-between c-soft" style={{ padding: "0.625rem 0.875rem" }}>
               <span>
                 <Text variant="label" as="span" style={{ display: "block" }}>{s.platform === "ios" ? "iPhone" : s.platform === "android" ? "Android" : "Web browser"}{s.current ? " (this one)" : ""}</Text>

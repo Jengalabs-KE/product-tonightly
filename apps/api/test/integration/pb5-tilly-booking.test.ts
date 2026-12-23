@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Worker } from "../../src/worker/worker";
 import { deliverDemo } from "../../src/modules/bookings/agent/jobs";
+import { replyModel, setReplyModelForTests } from "../../src/modules/bookings/agent/store";
 import { nairobi, signIn, testEnv, type TestEnv } from "../helpers";
 import { call, lockedPlan, ok, planStatus, refused, type Crew, type Person } from "../contract/bookings-self-helpers";
 
@@ -326,6 +327,44 @@ describe("the booking agent on demo venues", () => {
     const again = await env.deps.db.service(null, (tx) => deliverDemo(tx, d.id, t!.id));
     expect(again).toEqual({ action: "repeat" });
     expect(await rows(d.id)).toEqual(before);
+  });
+});
+
+describe("the live reply reader and hosts that have not passed (PF30)", () => {
+  /** A free-host chain with a made-up key and nobody on the booking list. No call leaves the server. */
+  function liveReaderWithNoPassedHost() {
+    setReplyModelForTests(null);
+    vi.stubEnv("TILLY_BOOKING_READER", "live");
+    vi.stubEnv("TILLY_MODEL_PROVIDER", "openai-compat");
+    vi.stubEnv("TILLY_MODEL_CHAIN", "groq");
+    vi.stubEnv("GROQ_API_KEY", "made-up-key");
+    vi.stubEnv("TILLY_GROQ_MODEL", "made-up-model");
+    vi.stubEnv("TILLY_BOOKING_HOSTS", "");
+  }
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    setReplyModelForTests(null);
+  });
+
+  it("is built once, so what the chain learns about a host is kept", () => {
+    liveReaderWithNoPassedHost();
+    expect(replyModel()).toBe(replyModel());
+  });
+
+  it("asks the venue for YES or NO instead of losing a reply it cannot read, and calls no host", async () => {
+    liveReaderWithNoPassedHost();
+    const fetched = vi.spyOn(globalThis, "fetch");
+    const c = await lockedPlan(env);
+    const d = await draft(c, await demoVenue("unsure"));
+    await send(c, d);
+    expect((await runUntil(c, d.id, "clarifying")).state).toBe("clarifying");
+    const [first] = await env.admin.sql<{ parsedAnswer: string }[]>`select parsed_answer from public.booking_messages
+      where booking_id = ${d.id} and direction = 'inbound' order by created_at limit 1`;
+    expect(first!.parsedAnswer).toBe("unclear");
+    // The venue's plain "Yes confirmed" is read by the rules.
+    expect((await runUntil(c, d.id, "confirmed")).state).toBe("confirmed");
+    expect(fetched).not.toHaveBeenCalled();
   });
 });
 

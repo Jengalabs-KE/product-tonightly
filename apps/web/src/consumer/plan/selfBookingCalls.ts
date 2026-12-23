@@ -2,19 +2,24 @@
 // contract's own table (packages/contracts/src/bookings.ts), not yet in the shared route table the
 // session's client reads, so this small caller reads that table directly. Same rules as the client:
 // bearer token, JSON in and out, the API's error body turned into an ApiCallError.
-import { ApiCallError, ErrorBody, fillPath, selfBookingRoutes, type Booking } from "@tonightly/contracts";
+import { ApiCallError, type selfBookingRoutes } from "@tonightly/contracts";
 
-export type SelfCaller = { getToken: () => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
+export type SelfCaller = { getToken: (refused?: string) => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
 
-type Name = "planBooking" | "recordSelfBooking" | "answerSelfBooking";
+type Name = "planBooking" | "recordSelfBooking" | "answerSelfBooking" | "tellNameChange";
 type Out<T extends { parse: (v: unknown) => unknown }> = ReturnType<T["parse"]>;
 type Routes = typeof selfBookingRoutes;
 type Params = { planId: string; bookingId?: string };
-type Req<N extends Name> = N extends "planBooking" ? { params: Params } : { params: Params; body: Out<Routes[Exclude<N, "planBooking">]["body"]> };
+type NoBody = "planBooking" | "tellNameChange";
+type Req<N extends Name> = N extends NoBody ? { params: Params } : { params: Params; body: Out<Routes[Exclude<N, NoBody>]["body"]> };
 type Res<N extends Name> = Out<Routes[N]["response"]>;
 
 export async function callSelf<N extends Name>(c: SelfCaller, name: N, req: Req<N>): Promise<Res<N>> {
-  const def = selfBookingRoutes[name];
+  // The schemas download with the first call, not with the first screen (as in ../lib/lazy-client).
+  const { ErrorBody, fillPath, selfBookingRoutes: table } = await import("@tonightly/contracts").catch((e: unknown) => {
+    throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
+  });
+  const def = table[name];
   const r = req as { params: Record<string, string>; body?: unknown };
   const headers: Record<string, string> = { accept: "application/json", ...c.headers };
   const token = await c.getToken();
@@ -37,6 +42,7 @@ export async function callSelf<N extends Name>(c: SelfCaller, name: N, req: Req<
     const parsed = ErrorBody.safeParse(json);
     if (parsed.success) {
       const e = parsed.data.error;
+      if (e.code === "session_ended" && token) void c.getToken(token); // the sign-in is over: the session clears it
       throw new ApiCallError(res.status, e.code, e.message, e.retryAfterSeconds, e.issues);
     }
     throw new ApiCallError(res.status, "internal", `HTTP ${res.status}`);
@@ -44,19 +50,4 @@ export async function callSelf<N extends Name>(c: SelfCaller, name: N, req: Req<
   return def.response.parse(json) as Res<N>;
 }
 
-export type SelfBooking = Booking;
-
-/** What the screen shows for the plan's latest booking. */
-export type Phase = "start" | "ask" | "waiting_ok" | "done" | "none";
-
-const DEAD = new Set(["declined", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "expired", "no_reply", "venue_opted_out", "send_failed"]);
-
-/** Which part of the screen to draw: start one, answer "Did they say yes?", or show the result. */
-export function phaseOf(planStatus: string, booking: Booking | null): Phase {
-  if (booking && !DEAD.has(booking.state)) {
-    if (booking.state === "handed_off") return "ask";
-    if (booking.approvalNeeded || booking.state === "draft" || booking.state === "counter_offered") return "waiting_ok";
-    return "done";
-  }
-  return planStatus === "locked" ? "start" : "none";
-}
+export { phaseOf, type Phase, type SelfBooking } from "./selfBookingPhase";

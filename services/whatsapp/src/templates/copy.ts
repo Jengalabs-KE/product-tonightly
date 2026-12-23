@@ -33,6 +33,7 @@ export const copy = {
     `Got it: ${vote === 'in' ? "you're in on" : vote === 'maybe' ? 'maybe on' : 'pass on'} ${place}. ` +
     `So far: ${tally.in} in, ${tally.maybe} maybe, ${tally.pass} pass.`,
   voteLocked: (place: string) => `Voting has closed. It's on at ${place}.`,
+  voteCalledOff: (event: string, how: 'cancelled' | 'postponed') => `Voting has closed, but ${event} was ${how}. Check with the organiser.`,
   noPitches: 'Nobody has pitched a spot yet. Pitch the first one in the app.',
   cantMakeIt: (occasion: string) => `No worries, you're out of the ${occasion} plan. Tap below if that changes.`,
   backIn: (occasion: string) => `Welcome back. You're in the ${occasion} plan again.`,
@@ -98,5 +99,11 @@ export const copy = {
     `Thanks. ${venue} is already claimed on Plansy, so our team will check your claim and reply on the venue page within a day.`,
   optInConfirmed: (venue: string) =>
     `Thanks. ${AI} will now send booking requests for ${venue} to this number, 9am to 9pm. Reply STOP any time to stop them.`,
+  optInCodeRight: (venue: string) => `Thanks. That's the right code for ${venue}.`,
+  /** Added when the number sent STOP before: the code does not lift it. */
+  claimStillStopped: (startLink?: string) =>
+    startLink
+      ? `This number sent STOP, so we won't send booking requests to it. To turn them on, send START here: ${startLink}`
+      : "This number sent STOP, so we won't send booking requests to it. Reply START to turn them on.",
   claimUnknown: "That claim code didn't work or has expired. Start again on the venue page to get a new one.",
 } as const;

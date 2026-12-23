@@ -30,6 +30,8 @@ ENV_FILE="${DISCOVERY_ENV_FILE:-$HOME/.config/plansy/discovery-$CITY.env}"
 bash -eu -c '. "$1"' _ "$ENV_FILE" >/dev/null 2>&1 \
   || { echo "$ENV_FILE could not be read (put values in single quotes); not started." >&2; exit 2; }
 set -a; source "$ENV_FILE"; set +a
+# Under run-job.sh with a route that reaches a person, the runner's one alert covers this job's failures.
+[[ "${PLANSY_JOB_PAGES:-0}" != 1 ]] || export PLANSY_JOB_ALERT_COVERS="reddit_counts"
 mkdir -p "$HERE/var/log"
 LOG="$HERE/var/log/reddit-counts-$CITY-$(date +%F).log"
 cd "$HERE"
@@ -42,3 +44,5 @@ if [[ $status -ne 0 ]]; then
   echo "$(date -Iseconds) reddit-counts run ended with $status; the next hourly run retries" >>"$LOG"
 fi
 find "$HERE/var/log" -name "reddit-counts-$CITY-*.log" -mtime +14 -delete 2>/dev/null || true
+# The exit code goes back to whoever started it, so infra/jobs/run-job.sh (JOBS_SOURCES_ON="reddit") can alert.
+exit "$status"

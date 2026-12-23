@@ -12,18 +12,30 @@ const ms = (v: string) => Number.parseInt(v, 10);
 
 type Row = { name: string; value: string; duration: number; easing: string; kind: "slide" | "pop" };
 
-/** The web has no springs: a sheet or card that springs on the phone uses the standard curve at 240 ms here. */
+const timed = (name: string, value: string): Row => ({ name: `duration.${name}`, value, duration: ms(value), easing: bez(m.easing.standard), kind: "slide" });
+const spring = (name: keyof typeof MOTION.spring): Row => ({ name: `spring.${name}`, value: `web: linear() curve · ${MOTION.spring[name].duration}ms`, ...MOTION.spring[name], kind: name === "pop" ? "pop" : "slide" });
+
 export const MOTION_ROWS: readonly Row[] = [
-  { name: "duration.press", value: m.duration.press, duration: ms(m.duration.press), easing: bez(m.easing.standard), kind: "slide" },
-  { name: "duration.state", value: m.duration.state, duration: ms(m.duration.state), easing: bez(m.easing.standard), kind: "slide" },
-  { name: "duration.move", value: m.duration.move, duration: ms(m.duration.move), easing: bez(m.easing.standard), kind: "slide" },
-  { name: "duration.reduced", value: m.duration.reduced, duration: ms(m.duration.reduced), easing: bez(m.easing.standard), kind: "slide" },
+  timed("press", m.duration.press),
+  timed("state", m.duration.state),
+  timed("move", m.duration.move),
+  timed("reduced", m.duration.reduced),
+  timed("slow", m.duration.slow),
+  timed("celebrate", m.duration.celebrate),
   { name: "easing.standard", value: bez(m.easing.standard), duration: MOTION.move, easing: bez(m.easing.standard), kind: "slide" },
   { name: "easing.exit", value: `${bez(m.easing.exit)} · 180ms`, duration: MOTION.state, easing: bez(m.easing.exit), kind: "slide" },
   { name: "easing.pop", value: `${bez(m.easing.pop)} · 240ms`, duration: MOTION.move, easing: bez(m.easing.pop), kind: "pop" },
-  { name: "spring.gentle", value: "phone spring; web: standard · 240ms", duration: MOTION.move, easing: bez(m.easing.standard), kind: "slide" },
-  { name: "spring.pop", value: "phone spring; web: pop · 240ms", duration: MOTION.move, easing: bez(m.easing.pop), kind: "pop" },
+  spring("snappy"),
+  spring("smooth"),
+  spring("gentle"),
+  spring("pop"),
 ];
+
+/** A browser without linear() throws on a spring curve in element.animate: give it the plain one. */
+function playable(r: Row): string {
+  if (!r.easing.startsWith("linear(") || window.CSS?.supports?.("animation-timing-function", r.easing)) return r.easing;
+  return r.kind === "pop" ? MOTION.popCurve : MOTION.curve;
+}
 
 /** Lists each motion token with a demo; Replay runs them all once. Reduce Motion: each demo fades in 150 ms. */
 export function MotionStory({ reduceMotion }: { reduceMotion?: boolean }) {
@@ -38,7 +50,7 @@ export function MotionStory({ reduceMotion }: { reduceMotion?: boolean }) {
         : r.kind === "pop"
           ? [{ opacity: 0, transform: "scale(1.12)" }, { opacity: 1, transform: "none" }]
           : [{ opacity: 0, transform: "translateX(-24px)" }, { opacity: 1, transform: "none" }];
-      el.animate(frames, { duration: reduced ? MOTION.reduced : r.duration, easing: reduced ? MOTION.curve : r.easing, fill: "backwards" });
+      el.animate(frames, { duration: reduced ? MOTION.reduced : r.duration, easing: reduced ? MOTION.curve : playable(r), fill: "backwards" });
     });
   };
   return (

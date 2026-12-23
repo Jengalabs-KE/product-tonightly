@@ -9,6 +9,7 @@
  */
 import { ApiCallError, ErrorBody, fillPath, type NightView } from "@tonightly/contracts";
 import type { SessionStore } from "@/src/shell/session";
+import { asOneAccount } from "@/src/shell/oneAccount";
 import type * as T from "../../../../api/src/modules/takes/contract";
 
 type Out<S> = S extends { _zod: { output: infer O } } ? O : never;
@@ -59,16 +60,7 @@ export function makeDidYouGoClient(session: SessionStore, deviceId: string, base
     return json;
   }
   async function call<R>(name: keyof typeof didYouGoRoutes, params: Record<string, string> = {}, body?: unknown): Promise<R> {
-    const token = await session.getAccessToken();
-    try {
-      return (await once(name, params, body, token)) as R;
-    } catch (e) {
-      if (!(e instanceof ApiCallError) || e.status !== 401 || !token || session.getState().status !== "signedIn") throw e;
-      session.invalidateAccess(token);
-      const fresh = await session.getAccessToken();
-      if (!fresh || fresh === token) throw e;
-      return (await once(name, params, body, fresh)) as R;
-    }
+    return (await asOneAccount(session, (token) => once(name, params, body, token))) as R;
   }
   return {
     get: () => call<DidYouGoResponse>("getDidYouGo"),

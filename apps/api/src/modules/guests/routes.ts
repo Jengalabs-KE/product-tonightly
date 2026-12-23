@@ -7,20 +7,25 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import { eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
+import { GUEST_JOINS_PER_HOUR, eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
-import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
+import { ApiError, bad, conflict } from "../../lib/errors";
 import { handler, type Handler, type Handlers } from "../../lib/http";
-import { GUEST, GUEST_LINK_MISSES, ipKey, type Limit } from "../../lib/limits";
+import { GUEST, type Limit } from "../../lib/limits";
+import { countingLinkMisses } from "../../lib/link-misses";
 import type { Deps } from "../../deps";
 import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
-import { lockPlanRow } from "../plans/engine";
+import { isOpen, lockPlanRow } from "../plans/engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
+import { suggest, requireSeen } from "../plans/i-decide";
+import { guestIDecide, iDecideOf, isIDecide, READABLE_AFTER_END_MS, readIDecide, requireTime } from "../plans/i-decide-state";
+import { deleteWords, guestWords, sayWords } from "../plans/i-decide-words";
+import { queueLateCheck } from "../plans/routes";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
 
@@ -39,10 +44,30 @@ const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
 const LATE_JOIN = true;
 
 /**
- * Guest joins per plan per hour, counted under the plan row lock. Every guest reaches the API through
- * the page's own server, so an address limit would be one bucket for the whole site.
+ * At most GUEST_JOINS_PER_HOUR (contracts) link joins per plan per hour, counted under the plan row lock.
+ * Every guest reaches the API through the page's own server, so an address limit would be one bucket for
+ * the whole site. Refused in words that say when the oldest of them is an hour old and the next can join.
+ *
+ * Each join is counted as it happens, in the caller's transaction, so one that fails later counts for
+ * nothing. The count is the plan's, not the guests' rows: a guest who deletes their data takes the row away.
  */
-const JOIN_PER_PLAN_HOUR = 20;
+async function takeJoinRoom(tx: Tx, planId: string): Promise<void> {
+  const [oldest] = await tx<{ wait: number }[]>`
+    select ceil(extract(epoch from t + interval '1 hour' - now()))::int as wait
+      from public.plan_guest_counts c cross join lateral unnest(c.joined_at) t
+     where c.plan_id = ${planId} and t > now() - interval '1 hour'
+     order by t desc offset ${GUEST_JOINS_PER_HOUR - 1} limit 1`;
+  if (!oldest) {
+    await tx`
+      insert into public.plan_guest_counts as c (plan_id, joined_at) values (${planId}, array[now()])
+      on conflict (plan_id) do update
+        set joined_at = array(select t from unnest(c.joined_at) t where t > now() - interval '1 hour' order by t) || now()`;
+    return;
+  }
+  const wait = Math.max(1, oldest.wait);
+  const minutes = Math.ceil(wait / 60);
+  throw new ApiError(429, "rate_limited", `Many people joined this plan in the last hour. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`, wait);
+}
 
 export interface PlanRow {
   id: string;
@@ -56,7 +81,8 @@ export interface PlanRow {
   deadline: Date | null;
   organiser: string | null;
   decidedPitchId: string | null;
-  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string; hide_votes?: boolean };
+  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string; hide_votes?: boolean; i_decide?: unknown };
+  organiserId?: string | null;
   maxMembers: number;
   linkResetAt: Date | null;
 }
@@ -80,17 +106,40 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
  * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
+ *
+ * An "I decide" plan (plan/25): `reading` also opens a called-off one, so everyone who opened the link
+ * sees that it is off. The link ends two days after the start time, when the plan expires. A called-off
+ * plan keeps its page until two days after its end. A plan that happened keeps its page.
  */
-export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
+export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
-           u.first_name as organiser, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
+           u.first_name as organiser, p.organiser_id, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
-  if (!p || p.status === ("draft" as string) || p.status === "cancelled" || p.status === "expired") throw gone();
+  const asked = p !== undefined && isIDecide(p);
+  if (!p || p.status === ("draft" as string) || (p.status === "cancelled" && !asked) || p.status === "expired") throw gone();
+  if (asked && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
   if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
+  if (p.status === "cancelled" && !reading) throw new ApiError(409, "plan_closed", "This plan was called off.");
   return p;
+}
+
+/** When the plan's window ends; a plan with none never does. */
+const endOf = (p: Pick<PlanRow, "window">): number => {
+  const w = windowOf(p.window);
+  return w ? Date.parse(w.end) : Infinity;
+};
+
+const NO_VOTE = "There is no vote on this one: say yes or no, or suggest something.";
+
+/** plan/25: a yes (or a place on the page to suggest from) needs room. People who said no take none. */
+async function requireRoom(tx: Tx, p: PlanRow, except: string | null = null): Promise<void> {
+  const [n] = await tx<{ n: number }[]>`
+    select (select count(*) from public.plan_members where plan_id = ${p.id} and state <> 'out')::int
+         + (select count(*) from public.plan_guests where plan_id = ${p.id} and state <> 'out' and id is distinct from ${except}::uuid)::int as n`;
+  if (n!.n >= p.maxMembers) throw new ApiError(409, "plan_full", `This plan is full (${p.maxMembers} people).`);
 }
 
 /** ps34 T40: the guest behind a plan link and token, for the guest's Square up (modules/squareup). */
@@ -130,7 +179,7 @@ export function windowOf(w: string | null): GuestCard["window"] {
 const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : null);
 
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
-export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
+export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
   const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
     select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
@@ -158,12 +207,18 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     select (select count(*) from public.plan_members m where m.plan_id = ${p.id} and m.join_approved and m.state = 'in')::int
          + (select count(*) from public.plan_guests x where x.plan_id = ${p.id} and x.join_approved and x.state = 'in')::int as n`;
 
+  // plan/25: one place, no vote. The organiser's name is on the link only if they agreed to it.
+  const mark = iDecideOf(p);
+  const asked = mark ? await readIDecide(tx, p.id) : null;
+  const hideOrganiser = mark !== null && !mark.show_name;
+
   let names: string[] | null = null;
   let plus = 0;
-  if (g && g.state === "in" && g.joinApproved) {
+  if (g && g.state === "in" && g.joinApproved && p.status !== "cancelled") {
     const rows = await tx<{ n: string }[]>`
       select u.first_name as n from public.plan_members m join public.users u on u.id = m.user_id
        where m.plan_id = ${p.id} and m.join_approved and m.state = 'in' and u.first_name is not null
+         ${hideOrganiser ? tx`and m.user_id is distinct from ${p.organiserId ?? null}::uuid` : tx``}
       union all
       select x.first_name from public.plan_guests x
        where x.plan_id = ${p.id} and x.join_approved and x.state = 'in' and (x.kind = 'light' or x.they_know)`;
@@ -220,7 +275,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     date: p.planDate,
     window: windowOf(p.window),
     cutoff: p.deadline ? p.deadline.toISOString() : null,
-    organiser: p.organiser,
+    organiser: hideOrganiser ? null : p.organiser,
     inCount: n!.n,
     options: cardOpts,
     winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null } : null,
@@ -233,6 +288,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id, g.state) } : {}),
     ...(votesHidden ? { votesHidden: true } : {}),
     ...(seats ? { seats } : {}),
+    ...(asked ? { iDecide: { ...guestIDecide(asked, g?.id ?? null), words: await guestWords(tx, p.id, asked, g?.id ?? null, deps.config.iDecideWords) } } : {}),
   };
 }
 
@@ -286,7 +342,9 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   const p = await loadPlan(tx, code, true);
   const g = await loadGuest(tx, p, header);
   if (!g) throw badToken();
+  requireTime(p, endOf(p));
   if (what === "vote") {
+    if (isIDecide(p)) throw conflict("conflict", NO_VOTE);
     if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
     if (p.status === "happened") throw over();
     if (!OPEN.includes(p.status)) throw votesClosed();
@@ -402,9 +460,9 @@ const linkHandlers = {
 
   getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
-      const p = await loadPlan(tx, params.linkCode);
+      const p = await loadPlan(tx, params.linkCode, false, true);
       const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
-      return buildCard(tx, p, g);
+      return buildCard(deps, tx, p, g);
     })),
 
   joinGuestPlan: handler("joinGuestPlan", ({ deps, params, body }) =>
@@ -412,29 +470,35 @@ const linkHandlers = {
       const p = await loadPlan(tx, params.linkCode, true);
       // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
       if (!takesIn(p)) throw over();
+      requireTime(p, endOf(p));
+      const asked = isIDecide(p);
+      if (body?.state !== undefined && !asked) throw bad("Say your answer after you join this plan.");
+      if (asked) requireSeen(p, body?.rev);
       // Nothing tells the organiser a guest is waiting yet, so a held guest could stay held: refuse first.
       if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
-      const [recent] = await tx<{ n: number }[]>`
-        select count(*)::int as n from public.plan_guests
-         where plan_id = ${p.id} and joined_via = 'link' and created_at > now() - interval '1 hour'`;
-      if (recent!.n >= JOIN_PER_PLAN_HOUR) throw rateLimited(600);
+      await takeJoinRoom(tx, p.id);
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
              + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;
-      if (c!.n >= p.maxMembers) throw new ApiError(409, "plan_full", `A plan has at most ${p.maxMembers} people.`);
+      // plan/25: a No needs no room, so a full plan still hears it.
+      const first = asked ? (body?.state ?? "in") : "in";
+      if (asked) {
+        if (first !== "out") await requireRoom(tx, p);
+      } else if (c!.n >= p.maxMembers) throw new ApiError(409, "plan_full", `A plan has at most ${p.maxMembers} people.`);
       const tok = token("gst", 24);
-      const add = (t: Tx, state: "in" | "invited") => t<GuestRow[]>`
+      const add = (t: Tx, state: "in" | "out" | "invited") => t<GuestRow[]>`
         insert into public.plan_guests (plan_id, kind, first_name, token_hash, state, joined_via, join_approved, answered_at)
         values (${p.id}, 'light', ${body?.firstName ?? "Guest"}, ${sha256(tok)}, ${state}, 'link', true, now())
         returning id, first_name, state, join_approved, created_at`;
       let g: GuestRow | undefined;
       // T36: with its most people going, the guest joins and waits in line for a seat.
-      if (!(await takeSeatOr(tx, async (sp) => { [g] = await add(sp, "in"); }))) {
+      if (first !== "in") [g] = await add(tx, first);
+      else if (!(await takeSeatOr(tx, async (sp) => { [g] = await add(sp, "in"); }))) {
         [g] = await add(tx, "invited");
         await joinLine(tx, p.id, { guestId: g!.id });
       }
       if (body?.limits) await saveGuestLimits(tx, p, g!.id, body.limits);
-      return { token: tok, card: await buildCard(tx, p, g!) };
+      return { token: tok, card: await buildCard(deps, tx, p, g!) };
     })),
 
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
@@ -468,7 +532,8 @@ const linkHandlers = {
           g.state = "in";
         else await joinLine(tx, p.id, { guestId: g.id });
       }
-      return buildCard(tx, p, g);
+      await queueLateCheck(tx, p.id);
+      return buildCard(deps, tx, p, g);
     })),
 
   answerGuestSlots: handler("answerGuestSlots", ({ deps, params, body, c }) =>
@@ -482,12 +547,16 @@ const linkHandlers = {
         else await joinLine(tx, p.id, { guestId: g.id });
       }
       await answerSlots(tx, p.id, { guestId: g.id }, body.slotIds);
-      return buildCard(tx, p, g);
+      return buildCard(deps, tx, p, g);
     })),
 
   answerGuestPlan: handler("answerGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), body.state === "in" ? "in" : "answer");
+      if (isIDecide(p)) {
+        requireSeen(p, body.rev);
+        if (body.state === "in" && g.state === "out") await requireRoom(tx, p, g.id);
+      }
       // A claim never marks a name out (plan/12 1.4): only the organiser removes a name.
       if (body.state === "out" && g.kind === "named")
         throw conflict("conflict", "The organiser added your name. Ask them if you can't make it.");
@@ -507,13 +576,41 @@ const linkHandlers = {
         // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
         await keepMatchingStillComing(tx, p.id, { guestId: g.id }, body.state);
         await joinLine(tx, p.id, { guestId: g.id });
-        return buildCard(tx, p, g);
+        return buildCard(deps, tx, p, g);
       }
       await keepMatchingStillComing(tx, p.id, { guestId: g.id }, body.state);
       g.state = body.state;
       if (body.state === "out") await leaveLine(tx, p.id, { guestId: g.id });
       if (was === "in" && body.state !== "in") await settleSeats(tx, p.id);
-      return buildCard(tx, p, g);
+      if (isOpen(p.status)) await queueLateCheck(tx, p.id);
+      return buildCard(deps, tx, p, g);
+    })),
+
+  // plan/25: another time or another listed place, for the organiser to take or leave.
+  suggestGuestPlan: handler("suggestGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      if (!g.joinApproved) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      await suggest(tx, p.id, g.id, body);
+      return buildCard(deps, tx, p, g);
+    })),
+
+  sayGuestWords: handler("sayGuestWords", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      if (!g.joinApproved) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      await sayWords(tx, p.id, g.id, body.text, deps.config.iDecideWords);
+      return buildCard(deps, tx, p, g);
+    })),
+
+  // Their own words, whatever they answered and however the plan stands, for as long as the link opens it.
+  deleteGuestWords: handler("deleteGuestWords", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const p = await loadPlan(tx, params.linkCode, true, true);
+      const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
+      if (!g) throw badToken();
+      await deleteWords(tx, g.id);
+      return buildCard(deps, tx, p, g);
     })),
 
   takeGuestSeat: handler("takeGuestSeat", ({ deps, params, c }) =>
@@ -521,7 +618,7 @@ const linkHandlers = {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "in");
       await takeOfferedSeat(tx, p.id, { guestId: g.id });
       g.state = "in";
-      return buildCard(tx, p, g);
+      return buildCard(deps, tx, p, g);
     })),
 
   leaveGuestLine: handler("leaveGuestLine", ({ deps, params, c }) =>
@@ -529,7 +626,7 @@ const linkHandlers = {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
       if (!(await leaveLine(tx, p.id, { guestId: g.id }))) throw new ApiError(404, "not_found", "You're not in line for this plan.");
       await settleSeats(tx, p.id);
-      return buildCard(tx, p, g);
+      return buildCard(deps, tx, p, g);
     })),
 
   // T35: "Still coming? Yes / No / Late" from the guest's own link. Rules: plans/night.ts.
@@ -539,7 +636,7 @@ const linkHandlers = {
       if (!g.joinApproved) throw conflict("conflict", "The organiser has not let you in yet.");
       await answerGuestStillComing(tx, p.id, g, body.answer);
       const [now] = await tx<GuestRow[]>`select id, first_name, state, join_approved, created_at, kind from public.plan_guests where id = ${g.id}`;
-      return buildCard(tx, p, now!);
+      return buildCard(deps, tx, p, now!);
     })),
 
   claimGuestName: handler("claimGuestName", ({ deps, params, body, c }) =>
@@ -547,6 +644,7 @@ const linkHandlers = {
       const p = await loadPlan(tx, params.linkCode, true);
       if (await loadGuest(tx, p, c.req.header("x-guest-token"))) throw conflict("conflict", "You're already on this plan.");
       if (!takesIn(p)) throw over();
+      requireTime(p, endOf(p));
       // A claim is not checked against anyone, so it must not get past the organiser's approval.
       if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
       const [chip] = await tx<{ claimed: boolean }[]>`
@@ -563,7 +661,7 @@ const linkHandlers = {
       const [g] = await tx<GuestRow[]>`
         select id, first_name, state, join_approved, created_at from public.plan_guests where id = ${body.chipId}`;
       // TODO(plg3n2): tell the organiser someone joined from the link under this name.
-      return { token: tok, card: await buildCard(tx, p, g!) };
+      return { token: tok, card: await buildCard(deps, tx, p, g!) };
     })),
 
   renameGuest: handler("renameGuest", ({ deps, params, body, c }) =>
@@ -571,7 +669,7 @@ const linkHandlers = {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
       await tx`update public.plan_guests set first_name = ${body.firstName}, updated_at = now() where id = ${g.id}`;
       g.firstName = body.firstName;
-      return buildCard(tx, p, g);
+      return buildCard(deps, tx, p, g);
     })),
 
   // plan/12 T11: a guest who is in says "We're here". The plan has happened; a guest has no account, so no visit row.
@@ -585,7 +683,7 @@ const linkHandlers = {
       // Not before the night opens: a link holder must not end the plan days ahead (review plg3i-r1, finding 2).
       if (!(await nightHasOpened(tx, p.id))) throw conflict("conflict", "It's too early to say you're here. Try again closer to the time.");
       await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
-      return buildCard(tx, { ...p, status: "happened" }, g);
+      return buildCard(deps, tx, { ...p, status: "happened" }, g);
     })),
 
   // Listed places by name, the plan's area first. For a guest who is on the plan, to suggest one.
@@ -619,7 +717,7 @@ const linkHandlers = {
       if (p.status === "happened") throw over();
       await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
       await addGuestPitch(tx, p.id, g, body);
-      return buildCard(tx, { ...p, status: "voting" }, g);
+      return buildCard(deps, tx, { ...p, status: "voting" }, g);
     })),
 
   askGuestPlan: handler("askGuestPlan", async ({ deps, params, body, c }) => {
@@ -636,20 +734,12 @@ const linkHandlers = {
 } satisfies Handlers;
 
 /**
- * Every guest-link route, guarded against guessing link codes: an address past GUEST_LINK_MISSES gets
- * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address.
+ * Every guest-link route, guarded against guessing link codes: an address past its limit (`linkMissLimit`) gets
+ * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address. The limit
+ * holds for requests sent together too (lib/link-misses.ts).
  */
 export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {
-  return async (ctx) => {
-    const subject = `ip:${ipKey(ctx.ip)}`;
-    await ctx.deps.limiter.check(GUEST_LINK_MISSES, subject);
-    try {
-      return await fn(ctx);
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "link_gone") await ctx.deps.limiter.hit([GUEST_LINK_MISSES], subject).catch(() => undefined);
-      throw e;
-    }
-  };
+  return (ctx) => countingLinkMisses(ctx.deps.limiter, ctx.ip, async () => fn(ctx), "link_gone");
 }
 
 export const guestHandlers: Handlers = Object.fromEntries(

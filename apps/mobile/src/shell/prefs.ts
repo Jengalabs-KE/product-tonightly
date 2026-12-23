@@ -1,12 +1,14 @@
 import type { Kv } from "./kv";
 
-const FIRST_OPEN = "tonightly.first-open-seen";
-const PENDING = "tonightly.onboarding-pending";
+export const FIRST_OPEN_KEY = "tonightly.first-open-seen";
+export const PENDING_KEY = "tonightly.onboarding-pending";
 
 /** Keys for answers kept on the phone, one set per account, so a second person never sees them. */
 export const accountKeys = {
   onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
   localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
+  /** When they said "Not now" to the 18 or older question. */
+  ageLater: (userId: string) => `plansy.age-later.${userId}`,
 };
 
 /** Small flags kept on the phone. */
@@ -21,26 +23,17 @@ export interface Prefs {
 export function makePrefs(store: Kv): Prefs {
   return {
     async firstOpenSeen() {
-      return (await store.get(FIRST_OPEN).catch(() => null)) === "1";
+      return (await store.get(FIRST_OPEN_KEY).catch(() => null)) === "1";
     },
     async markFirstOpenSeen() {
-      await store.set(FIRST_OPEN, "1").catch(() => undefined);
+      await store.set(FIRST_OPEN_KEY, "1").catch(() => undefined);
     },
     async onboardingPendingFor() {
-      return store.get(PENDING).catch(() => null);
+      return store.get(PENDING_KEY).catch(() => null);
     },
     async setOnboardingPending(userId) {
-      if (userId) await store.set(PENDING, userId).catch(() => undefined);
-      else await store.remove(PENDING).catch(() => undefined);
+      if (userId) await store.set(PENDING_KEY, userId).catch(() => undefined);
+      else await store.remove(PENDING_KEY).catch(() => undefined);
     },
   };
-}
-
-/** Everything the phone kept for an account, removed when its session ends here. */
-export async function forgetAccount(store: Kv, userId: string): Promise<void> {
-  await Promise.all([
-    store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),
-    store.remove(accountKeys.localAnswers(userId)).catch(() => undefined),
-  ]);
-  if ((await store.get(PENDING).catch(() => null)) === userId) await store.remove(PENDING).catch(() => undefined);
 }

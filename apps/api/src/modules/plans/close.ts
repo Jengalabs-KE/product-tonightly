@@ -3,17 +3,20 @@
  * (plan/12 sections 2.5 and 2.7).
  *
  * Group-loop Plans only get the new rules. An older (B09) Plan is cancelled as before, and its
- * re-open stays in modules/votes/routes.ts. Nothing here sends anything to a venue.
+ * re-open stays in modules/votes/routes.ts. For a booking the organiser made, nothing here goes to the
+ * venue: they get the text to send. A request of the booking agent gets its closing note from the agent.
  *
  * Lock order, as in the booking routes: the Plan row first, then its bookings.
  */
 import { effectiveDeadline, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
+import { bookingsLeftBehind } from "../bookings/agent/handover";
 import { cancelText, changeBooking, COLUMNS, FINAL_STATES, isSelfRoute, type BookingRow } from "../bookings/self/routes";
 import { isLoop, loadPlanState, lockPlanRow, OPEN_STATUSES, type PlanRow } from "./engine";
+import { isIDecide, noVoteHere } from "./i-decide-state";
 import { scheduleTimers } from "./lock";
-import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop } from "./loop";
+import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop, storeFreshCutoff } from "./loop";
 import { requireOrganiser } from "./read";
 
 /** Decision D4 is open: on "Re-open the vote" the old votes stay. `false` clears them. */
@@ -32,7 +35,7 @@ export interface ToSend {
 }
 
 /** The Plan's bookings that still hold something with a venue: any live attempt, or a confirmed table. */
-async function liveBookings(tx: Tx, planId: string): Promise<BookingRow[]> {
+export async function liveBookings(tx: Tx, planId: string): Promise<BookingRow[]> {
   return tx<BookingRow[]>`
     select ${COLUMNS(tx)} from public.bookings
      where plan_id = ${planId} and (state = 'confirmed' or state not in ${tx(FINAL_STATES as unknown as string[])})
@@ -43,10 +46,18 @@ async function liveBookings(tx: Tx, planId: string): Promise<BookingRow[]> {
 const bookingSheet = () =>
   new ApiError(409, "conflict", "The booking assistant has this booking. Cancelling it goes through the booking sheet.");
 
-/** Stops every pending timer of the Plan and of its bookings, whatever the kind. */
+/** The booking agent's own timers and the demo venue's answers (`bookings/agent/jobs.ts`). */
+const AGENT_TIMERS = ["booking_agent", "demo_venue_delivery"];
+
+/**
+ * Stops every pending timer of the Plan and of its bookings, whatever the kind. When the vote is opened
+ * again ("replaced"), a request the venue may still answer stays open, so the booking agent's timers stay
+ * too: its hard stop is what ends the request and tells the venue. The agent asks the plan before it acts.
+ */
 async function stopAllTimers(tx: Tx, planId: string, result: "cancelled" | "replaced"): Promise<void> {
   await tx`update public.job_timers set fired_at = now(), result = ${result}, updated_at = now()
             where fired_at is null
+              and not (${result === "replaced"} and kind = any(${AGENT_TIMERS}::text[]))
               and (target_id = ${planId} or target_id in (select id from public.bookings where plan_id = ${planId}))`;
 }
 
@@ -98,6 +109,8 @@ export async function closePlan(tx: Tx, planId: string, userId: string): Promise
   await tx`update public.plans set status = 'cancelled', settings = settings || ${tx.json(calledOff(row.status, live.length > 0))}::jsonb,
              state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
   await stopAllTimers(tx, row.id, "cancelled");
+  // A request with no answer yet, or one that failed, is still open: it is closed now, and the venue is told if it has it.
+  await bookingsLeftBehind(tx, row.id);
   await dropDeskRequests(tx, row.id);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${row.id}, 'cancel', ${userId}, 'The organiser called this Plan off.')`;
@@ -114,6 +127,7 @@ export async function closePlan(tx: Tx, planId: string, userId: string): Promise
  * cutoff is one hour from now, never after the table time.
  */
 export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDeadline?: string): Promise<ToSend[]> {
+  noVoteHere(row);
   if (row.shape === "rsvp") throw new ApiError(409, "conflict", "This plan has one place and no vote. Cancel it or start a new one.");
   const booked = () =>
     new ApiError(409, "plan_closed", "There is a booking on this Plan. Cancel the booking first, then open the vote again.");
@@ -304,7 +318,8 @@ export async function restorePlan(tx: Tx, planId: string, userId: string): Promi
 
 /**
  * An open Plan coming back keeps its cutoff when that is still at least 20 minutes ahead. Otherwise
- * the cutoff is one hour from now, never after its time starts; the one-off extension is given back.
+ * the cutoff is one hour from now, and at least 15 minutes (K2) before its time starts, or half-way
+ * there when it starts within 30 minutes. The one-off extension is given back.
  */
 async function freshCutoff(tx: Tx, row: PlanRow, now: number, table: number): Promise<void> {
   let current: number | undefined;
@@ -314,10 +329,7 @@ async function freshCutoff(tx: Tx, row: PlanRow, now: number, table: number): Pr
   } else {
     current = effectiveDeadline((await loadPlanState(tx, row.id, { forUpdate: true })).plan);
   }
-  if (current !== undefined && current >= now + MIN_RESTORE_CUTOFF_MS && current <= table) return;
-  if (isLoop(row) && row.shape === "rsvp") return;
-  const cutoff = Math.min(now + 3600_000, table);
-  await tx`update public.plans set deadline = ${new Date(cutoff)}, extended = false,
-             settings = settings || '{"custom_deadline": true}'::jsonb, updated_at = now()
-           where id = ${row.id}`;
+  if (current !== undefined && current >= now + MIN_RESTORE_CUTOFF_MS && current <= (v2.lastCutoff(now, table) ?? table)) return;
+  if (isLoop(row) && (row.shape === "rsvp" || isIDecide(row))) return;
+  await storeFreshCutoff(tx, row.id, now, table);
 }

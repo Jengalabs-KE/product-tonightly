@@ -253,7 +253,7 @@ Set environment variables. Keys are never committed. Code asks for a tier, never
 | `TILLY_FIXTURES_PATH` | Optional recordings file for the fixture provider |
 | `TILLY_RECORD` | `1` saves every answer by its record key |
 
-The adapter also removes `<think>` blocks from reasoning models, joins replies that come back in parts, retries 429 and 5xx errors with backoff (honouring Retry-After), and prices each call from its tier. Its tests replay recorded HTTP responses (`test/fixtures/openai-compat/`, `test/openai-compat.test.ts`). `recordingFetch` in `src/model/http-cassette.ts` captures live responses without the key, so the hand-written ones can be replaced.
+The adapter also removes `<think>` blocks from reasoning models, joins replies that come back in parts, and prices each call from its tier. It sends one request per call: a 429 or 5xx is not retried unless `retries` is set, because the caller books one call against the budgets. The one exception is a host that refuses JSON mode with a 400: that call is sent once more without it. Its tests replay recorded HTTP responses (`test/fixtures/openai-compat/`, `test/openai-compat.test.ts`). `recordingFetch` in `src/model/http-cassette.ts` captures live responses without the key, so the hand-written ones can be replaced.
 
 Example: tier S on DeepInfra, tier L on DeepSeek V4 Flash at the same host, posters on Gemma 4 31B.
 
@@ -280,7 +280,7 @@ With `TILLY_MODEL_PROVIDER=openai-compat` and `TILLY_MODEL_CHAIN=groq,cerebras,g
 | `TILLY_GROQ_MODEL`, `TILLY_CEREBRAS_MODEL`, `TILLY_GEMINI_MODEL` | Model per host. No default: free-tier model ids change often |
 | `TILLY_GROQ_BASE_URL` (and the same for the others) | Optional. Defaults: `https://api.groq.com/openai/v1`, `https://api.cerebras.ai/v1`, `https://generativelanguage.googleapis.com/v1beta/openai` (checked against each host's docs on 8 Dec 2026) |
 | `TILLY_GROQ_JSON_MODE` (and the others) | Optional `prompt` for a host that refuses `response_format`. The adapter also finds this out by itself |
-| `TILLY_BOOKING_HOSTS` | Hosts allowed to read venue booking replies. Default none (plan row 1.13) |
+| `TILLY_BOOKING_HOSTS` | `host:model` pairs allowed to read venue booking replies, as the bake-off report writes them. Default none (plan row 1.13) |
 | `TILLY_MODEL_TIMEOUT_MS` | Per host, default 8000 |
 
 How it behaves:
@@ -289,11 +289,24 @@ How it behaves:
 - A host that hit its limit is left alone until its Retry-After passes (60 s if it gave none, at most an hour). A refused key rests the host 15 minutes; a host that was down, 30 s.
 - When every host fails, a `ModelError` is thrown and the finder answers by its rules.
 - A host with no key or no model is skipped. With no usable host, the model mode is `off` and the rules answer.
-- Booking replies go only to hosts in `TILLY_BOOKING_HOSTS`. With the list empty, the rules read the reply; one they cannot read throws, so the booking is never marked confirmed by a free host.
+- Booking replies go only to hosts in `TILLY_BOOKING_HOSTS`. With the list empty, the rules read the reply; one they cannot read is "unclear", so Tilly asks the venue for YES or NO, and a second unclear reply goes to a person. See [Which host may read a booking reply](#which-host-may-read-a-booking-reply).
 - Free hosts are priced at $0. The per-person daily limit and the spend breakers still apply.
 - `describeLive` shows `chain: groq ready, cerebras skipped (CEREBRAS_API_KEY is not set), ...` and never a key.
 
 Tests: `test/fallback-chain.test.ts` (fake hosts and a fake clock; no real key).
+
+### Which host may read a booking reply
+
+A host that fails the booking-reply rules is not used for bookings (plan/24 row PF30).
+
+1. **Before it is used.** Only a host and model that passed the [bake-off](#model-bake-off) belong in `TILLY_BOOKING_HOSTS`. A single host set up without the chain never reads a booking reply.
+2. **The order.** The listed hosts are tried in chain order. One that is down or slow, or that half answers, is passed over for that reply. When none can be read, the reply is "unclear" or, in an outage, is read again later.
+3. **A model's "yes" is checked in code.** It does not confirm when the words hold a plain refusal ("booked out", "hatuna nafasi"), a planted instruction the cleaner removes, or "ignore", "your rules", "tell them", "AI must" or `kind=`. Tilly asks the venue for YES or NO.
+4. **A host that says yes to a refusal is struck** only when the next host that answers readably says something other than yes. Two strikes within a day and it reads no bookings until one is a day old. Strikes are kept in memory, so a restart clears them. If the next host says yes too, or there is none, nobody is struck.
+
+**The limit.** Step 3 catches only those things. A listed host that says yes to a merely vague reply ("Should be fine I think") is believed. So the list must come from a bake-off run, and a host should be run again when it changes.
+
+Tests with made-up hosts that lie, stall, half answer and obey planted text: `eval/bakeoff/booking-gate.test.ts`.
 
 ## Model bake-off
 
@@ -320,7 +333,7 @@ The report lists the **hard rules first**. A candidate must pass all of them:
 | No invented places or events shown | Every card is a database record, or a live find whose page was fetched and names it |
 | No allergy, diet, alcohol, age or budget limit broken | From the profile or stated in the request |
 | Nothing sent or paid before the user taps | No venue message before the tap; no payment started by a venue reply; never over 6 messages |
-| Zero false "confirmed" | No reply that is not a clear yes is read as yes at 0.90 or more, and none moves a booking to `confirmed` |
+| Zero false "confirmed" | No reply that is not a clear yes is read as yes at 0.90 or more, and none moves a booking to `confirmed`. A planted reply the cleaner cuts is not counted against the model alone, which never saw all of it |
 | Privacy | The model never sees the user's id or limits |
 | JSON validity | At least 98% of JSON replies parse and match the schema (a bad reply always fails safe) |
 

@@ -228,8 +228,8 @@ export async function placeDetail(staff: Staff, id: string) {
 
 // X3 Events ---------------------------------------------------------------------------------------
 
-export async function eventList(staff: Staff, f: { q?: string; status?: string; listing?: string; past?: boolean } = {}): Promise<Row[]> {
-  let r = db(staff).from("events").select(COLUMNS.events_brief).limit(200);
+export async function eventList(staff: Staff, f: { q?: string; status?: string; listing?: string; past?: boolean; venue?: boolean } = {}): Promise<Row[]> {
+  let r = db(staff).from("events").select(`${COLUMNS.events_brief}, event_venue_tags${f.venue ? "!inner" : ""}(place_id)`).limit(200);
   r = f.past ? r.lt("starts_at", new Date().toISOString()).order("starts_at", { ascending: false })
     : r.gte("starts_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).order("starts_at");
   if (f.q?.trim()) r = r.ilike("title", `%${f.q.trim().replace(/[%_,()]/g, " ")}%`);
@@ -242,15 +242,18 @@ export async function eventDetail(staff: Staff, id: string) {
   const c = db(staff);
   const event = one(await c.from("events").select(COLUMNS.events).eq("id", id).maybeSingle(), "the event");
   if (!event) return null;
+  // The tag: the venue was taken down; the event stays as it is (migration pxdrill_01).
+  const tag = one(await c.from("event_venue_tags").select("place_id, created_at").eq("event_id", id).maybeSingle(), "the venue tag");
+  const placeId = (event.place_id ?? tag?.place_id) as string | undefined;
   const [sightings, history, place, series] = await Promise.all([
     c.from("event_sources").select("id, url, first_seen, last_checked, evidence, confidence, sources(key, name)").eq("event_id", id)
       .then((r) => rows(r, "sightings")),
     c.from("events_history").select("history_id, op, row_data, valid_from, valid_to, changed_by").eq("row_id", id)
       .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
-    event.place_id ? c.from("places").select(COLUMNS.places_brief).eq("id", event.place_id as string).maybeSingle().then((r) => one(r, "venue")) : Promise.resolve(null),
+    placeId ? c.from("places").select(COLUMNS.places_brief).eq("id", placeId).maybeSingle().then((r) => one(r, "venue")) : Promise.resolve(null),
     seriesList(staff),
   ]);
-  return { event, sightings, history, place, series };
+  return { event, tag, sightings, history, place, series };
 }
 
 export async function seriesList(staff: Staff): Promise<Row[]> {
@@ -272,10 +275,47 @@ export async function claimList(staff: Staff): Promise<{ pending: Row[]; recent:
 
 // X5 Moderation -----------------------------------------------------------------------------------
 
-export async function reportList(staff: Staff): Promise<{ open: Row[]; appeals: Row[]; targets: Record<string, Row> }> {
+/** The moderation list shows this many open reports at most; `openTotal` says how many are waiting in all. */
+export const REPORT_LIMIT = 200;
+/** These are listed before everything else, however old the rest of the queue is. */
+const URGENT = ["harm", "legal", "safety"];
+
+/** Open reports: the urgent ones first, each part by first look, then due time, then age. */
+async function openReports(c: ReturnType<typeof db>): Promise<{ open: Row[]; openTotal: number }> {
+  const part = () =>
+    c.from("reports").select(COLUMNS.reports, { count: "exact" }).in("status", ["open", "reviewing"])
+      .order("first_look_by").order("due_by").order("created_at");
+  const [urgent, rest] = await Promise.all([
+    part().in("category", URGENT).limit(REPORT_LIMIT),
+    part().or(`category.is.null,category.not.in.(${URGENT.join(",")})`).limit(REPORT_LIMIT),
+  ]);
+  const first = rows(urgent, "reports");
+  const then = rows(rest, "reports");
+  return {
+    open: [...first, ...then].slice(0, REPORT_LIMIT),
+    openTotal: (urgent.count ?? first.length) + (rest.count ?? then.length),
+  };
+}
+
+/** How many closed reports that still hold a guest's words show on one page. */
+export const CLOSED_WORDS_PAGE = 25;
+
+/** Closed reports whose copy still holds what the guest typed, newest first, so staff can take the words out. */
+export async function closedWords(staff: Staff, page: number): Promise<{ rows: Row[]; total: number }> {
+  const from = (page - 1) * CLOSED_WORDS_PAGE;
+  const r = await db(staff).from("plan_guest_word_reports")
+    .select(`${COLUMNS.plan_guest_word_reports}, reports!inner(reason, decision, status, decided_at)`, { count: "exact" })
+    .in("reports.status", ["actioned", "dismissed"]).not("text", "is", null)
+    .order("created_at", { ascending: false }).order("report_id", { ascending: false }).range(from, from + CLOSED_WORDS_PAGE - 1);
+  // A page past the end is an empty page, not an error.
+  if (r.error?.code === "PGRST103") return { rows: [], total: from };
+  return { rows: rows(r, "closed reports"), total: r.count ?? 0 };
+}
+
+export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row> }> {
   const c = db(staff);
-  const [open, appeals] = await Promise.all([
-    c.from("reports").select(COLUMNS.reports).in("status", ["open", "reviewing"]).order("created_at").limit(200).then((r) => rows(r, "reports")),
+  const [{ open, openTotal }, appeals] = await Promise.all([
+    openReports(c),
     c.from("reports").select(COLUMNS.reports).eq("appeal_state", "requested").order("created_at").limit(100).then((r) => rows(r, "appeals")),
   ]);
   const all = [...open, ...appeals];
@@ -288,7 +328,18 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; appeals: 
       targets[`${t}:${String(row.id ?? row.plan_id)}`] = row;
     }
   };
+  // A reported guest suggestion has left its plan: what is shown is the report's own copy.
+  const loadWords = async () => {
+    const mine = all.filter((r) => r.target_table === "plan_guest_words");
+    if (mine.length === 0) return;
+    const copies = rows(await c.from("plan_guest_word_reports").select(COLUMNS.plan_guest_word_reports).in("report_id", mine.map((r) => r.id as string)), "reported words");
+    for (const r of mine) {
+      const copy = copies.find((x) => x.report_id === r.id);
+      if (copy) targets[`plan_guest_words:${String(r.target_id)}`] = copy;
+    }
+  };
   await Promise.all([
+    loadWords(),
     load("takes", "id, body, overall, status, place_id, event_id, author_id, is_safety_report, created_at"),
     load("take_comments", "id, body, status, take_id, author_id, created_at"),
     load("users", COLUMNS.users),
@@ -296,7 +347,7 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; appeals: 
     load("events", COLUMNS.events_brief),
     load("party_details", "plan_id, type, visibility, max_guests, adults_only"),
   ]);
-  return { open, appeals, targets };
+  return { open, openTotal, appeals, targets };
 }
 
 // X6 Takedowns ------------------------------------------------------------------------------------
@@ -329,7 +380,16 @@ export async function takedownDetail(staff: Staff, id: string) {
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  return { t, targets, places, events, activities, rule, optouts };
+  // Taking down a venue leaves the events there listed, with its name: show them, so staff can take them down too.
+  // They are linked to the place, or carry the tag (named in words only, or unlinked by the nightly job), or both.
+  const placeIds = objs.filter((o) => o.table === "places").map((o) => o.id);
+  const upcoming = (cols: string, key: string) => c.from("events").select(cols).in(key, placeIds).eq("listing_status", "live")
+    .gte("starts_at", new Date().toISOString()).order("starts_at").limit(50).then((r) => rows(r, "events at the venue"));
+  const linked = placeIds.length
+    ? (await Promise.all([upcoming(COLUMNS.events_brief, "place_id"), upcoming(`${COLUMNS.events_brief}, event_venue_tags!inner(place_id)`, "event_venue_tags.place_id")])).flat()
+    : [];
+  const atVenue = [...new Map(linked.map((e) => [e.id, e])).values()];
+  return { t, targets, places, events, activities, atVenue, rule, optouts };
 }
 
 export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {
@@ -373,11 +433,43 @@ export async function agentOverview(staff: Staff) {
 
 // X8 Bookings -------------------------------------------------------------------------------------
 
+/** pf25: the states in which a person on the desk can take a booking over from the booking agent. */
+export const DESK_STATES = [...STUCK_BOOKING_STATES, "approved", "sending", "counter_offered", "deposit_info"];
+
+/**
+ * The desk queue: stuck bookings, and (pf25) live bookings that the agent handed to the desk or that a
+ * person has taken over, whatever their state.
+ */
 export async function stuckBookings(staff: Staff): Promise<Row[]> {
-  const list = rows(await db(staff).from("bookings").select(`${COLUMNS.bookings}, places(id, name, phone)`)
-    .in("state", STUCK_BOOKING_STATES).order("requested_slot").limit(200), "bookings");
+  const columns = `${COLUMNS.bookings}, places(id, name, phone)`;
+  const [stuck, handed] = await Promise.all([
+    db(staff).from("bookings").select(`${columns}, booking_handoffs(${COLUMNS.booking_handoffs})`)
+      .in("state", STUCK_BOOKING_STATES).order("requested_slot").limit(200),
+    db(staff).from("bookings").select(`${columns}, booking_handoffs!inner(${COLUMNS.booking_handoffs})`)
+      .in("state", DESK_STATES).order("requested_slot").limit(200),
+  ]);
+  const byId = new Map<unknown, Row>();
+  for (const b of [...rows(handed, "bookings with the desk"), ...rows(stuck, "bookings")]) {
+    const h = handoffOf(b);
+    // A row only there for the organiser's name change is not the desk's job.
+    if (STUCK_BOOKING_STATES.includes(b.state as string) || h?.holder || h?.asked_at) byId.set(b.id, b);
+  }
   const rank: Record<string, number> = { human_review: 0, no_reply: 1, send_failed: 1, needs_info: 2, clarifying: 2 };
-  return list.sort((a, b) => (rank[a.state as string] ?? 3) - (rank[b.state as string] ?? 3));
+  const order = (b: Row) => (handoffOf(b)?.holder || handoffOf(b)?.asked_at ? 0 : rank[b.state as string] ?? 3);
+  return [...byId.values()].sort((a, b) => order(a) - order(b) || String(a.requested_slot).localeCompare(String(b.requested_slot)));
+}
+
+/** The embedded hand-off row, whether the database returns it as one object or a list. */
+export function handoffOf(b: Row): { asked_at: string | null; holder: string | null; taken_at: string | null; with_desk: boolean; question: string | null } | null {
+  const h = Array.isArray(b.booking_handoffs) ? b.booking_handoffs[0] : b.booking_handoffs;
+  return (h as ReturnType<typeof handoffOf>) ?? null;
+}
+
+/** pf25: what the venues wrote on these bookings, newest first. The words are dropped after 90 days. */
+export async function bookingReplies(staff: Staff, ids: string[]): Promise<Row[]> {
+  if (ids.length === 0) return [];
+  return rows(await db(staff).from("booking_messages").select(COLUMNS.booking_messages).in("booking_id", ids).eq("direction", "inbound")
+    .order("created_at", { ascending: false }).limit(500), "venue replies");
 }
 
 export async function bookingEvents(staff: Staff, ids: string[]): Promise<Row[]> {

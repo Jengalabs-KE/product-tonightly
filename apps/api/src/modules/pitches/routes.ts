@@ -4,6 +4,7 @@ import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { isIDecide, noVoteHere } from "../plans/i-decide-state";
 import { loadCards, readActivities, targetOf } from "../plans/from-request";
 import { advisePlanPlaces, hiddenAreas } from "../advisory/apply";
 import { askRuntime } from "../ask/runtime";
@@ -14,7 +15,7 @@ import { makeRoomOnList } from "./room";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
 import { withTableStatus } from "./table-status";
-import { queueLockCheck } from "../plans/routes";
+import { queueLateCheck, queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
   id: string;
@@ -235,6 +236,7 @@ export async function addLoopPitch(
   if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
   // One budget cap hiding most of the open list: that person is asked, privately (plan/12 1.5).
   if (row.mode === "open") await askLimitChecks(tx, planId);
+  await queueLateCheck(tx, planId);
   // What is left to add: the list's room for a host, the one suggestion for anyone else.
   const allowance = host ? { limit: max, used, left: Math.max(0, max - used) } : { limit: 1, used: 1, left: 0 };
   return { id: created!.id, replacedPitchId, allowance };
@@ -245,6 +247,10 @@ export const pitchHandlers: Handlers = {
     const loopRow = await deps.db.service(user.userId, (tx) => tx<{ settings: Record<string, unknown> }[]>`
       select settings from public.plans where id = ${params.planId}`);
     if (loopRow[0] && isLoop(loopRow[0])) {
+      if (isIDecide(loopRow[0])) {
+        await deps.db.service(user.userId, (tx) => requireMember(tx, params.planId, user.userId));
+        noVoteHere(loopRow[0]);
+      }
       const added = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
       const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [added.id]));
       const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withFactsNow(tx, params.planId, await withActivities(tx, [toPitch(p!, new Set([added.id]))]))));
@@ -359,6 +365,7 @@ export const pitchHandlers: Handlers = {
       const state = await loadPlanState(tx, params.planId, { forUpdate: true });
       await requireMember(tx, params.planId, user.userId);
       requireOpen(state.row);
+      noVoteHere(state.row);
       const rows = await tx`update public.pitches set status = 'withdrawn', updated_at = now()
                              where id = ${params.pitchId} and plan_id = ${params.planId} and pitched_by = ${user.userId}
                                and status = 'active' returning id`;

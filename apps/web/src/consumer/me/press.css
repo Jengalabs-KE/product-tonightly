@@ -1,0 +1,7 @@
+/* The one press (design/MOTION.md) for what the kits' classes do not reach: a star, a detail dot, a payment choice and
+   the photo's remove button. A box answers for the button or radio inside it. Under Reduce Motion only the dim is left. */
+.c-press { transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.c-press:active:not(:disabled) { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: reduce) {
+  .c-press:active:not(:disabled) { transform: none; }
+}

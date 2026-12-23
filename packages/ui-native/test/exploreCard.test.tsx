@@ -104,8 +104,8 @@ describe("one tag", () => {
 
   it("a warning this build has no words for still hides the buzz", () => {
     for (const odd of ["closed-down", "constructor", "toString"]) {
-      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ })).toBeNull();
-      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ, unconfirmed: true })?.text).toBe("Unconfirmed");
+      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ })?.kind).toBe("warning");
+      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ, unconfirmed: true })?.text).not.toBe(BUZZ.pill);
     }
   });
 });
@@ -266,8 +266,8 @@ describe("social line", () => {
     expect(label(container)).toContain("Kamau and Nia going.");
   });
 
-  it("a line marked not personal shows on a shared screen", () => {
-    const { container } = draw({ social: { people: [], text: "Hosted by the venue", personal: false }, shared: true });
+  it("a line about nobody shows on a shared screen", () => {
+    const { container } = draw({ social: { publicText: "Hosted by the venue" }, shared: true });
     expect(part(container, "social")?.textContent).toBe("Hosted by the venue");
   });
 
@@ -289,7 +289,7 @@ describe("social line", () => {
     };
     expect(text({ rating: 4.5, source: "Google", count: 860 })).toBe("4.5 Google (860)");
     expect(text({ rating: 4.5, source: "Google", count: 1290 })).toBe("4.5 Google (1.2k)");
-    expect(text({ rating: 5, source: "Google", count: 0 })).toBe("5.0 Google");
+    expect(text({ rating: 5, source: "Google", count: 0 })).toBeNull();
     expect(text({ rating: Number.NaN, source: "Google", count: 3 })).toBeNull();
     expect(text({ rating: 7, source: "Google", count: 3 })).toBeNull();
     expect(text({ rating: 4, source: " ", count: 3 })).toBeNull();
@@ -611,8 +611,9 @@ describe("a11y", () => {
       }
       unmount();
     }
-    // 15 cards with a card button, three actions and More; 3 collapsed rows with Undo; the menu's four rows.
-    expect(seen).toBe(15 * 5 + 3 + 4 + 5);
+    // 15 cards with a card button, three actions and More (the sold out event has one action fewer);
+    // 3 collapsed rows with Undo; the menu's four rows.
+    expect(seen).toBe(15 * 5 - 1 + 3 + 4 + 5);
   });
 });
 
@@ -719,8 +720,8 @@ describe("parity", () => {
   it("the props list the same names, but for onPress here and onClick on the web", () => {
     const mine = propNames(read("src/v2/exploreCard.tsx"));
     expect(mine).toContain("onPress");
-    // The 27 props of the brief (26 named below and onPress), and menuInline for the open-menu story.
-    expect(mine).toHaveLength(29);
+    // The 27 props of the brief (26 named below and onPress), menuInline for the open-menu story, and itemId.
+    expect(mine).toHaveLength(30);
     expect(mine.map((p) => (p === "onPress" ? "onClick" : p))).toEqual(propNames(web("src/v2/exploreCard.tsx")));
     for (const p of ["kind", "title", "verified", "photo", "meta", "reasons", "shared", "personalised", "locationOn", "social", "warning", "unconfirmed", "buzz", "isNew", "loading", "onBook", "onTickets", "onDirections", "onPlanThis", "onSave", "saved", "onWhy", "onNotForMe", "onUndo", "onShare", "onReport", "hidden"]) expect(mine).toContain(p);
   });

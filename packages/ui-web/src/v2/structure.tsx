@@ -1,4 +1,5 @@
 import { Children, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useSheetMotion, WhileOpen } from "../lib/sheetMotion";
 import { Button, GlassButton, Icon, Skeleton, Text, type IconName } from "./base";
 
 /* ---------------- tab bar: decision 41's five tabs ---------------- */
@@ -126,9 +127,10 @@ export type SheetProps = {
   inline?: boolean;
 };
 
-/** Form sheet with grabber: Esc and the dimmed area close it; focus moves in and goes back on close. */
+/** Form sheet with grabber: Esc and the dimmed area close it; focus moves in and goes back on close.
+ *  It comes up on a spring, follows a finger on its grab bar or title, and moves away on close (lib/sheetMotion.tsx). */
 export function Sheet({ open, title, onClose, detent = "medium", grouped, loading, emptyText = "Nothing here yet.", children, inline }: SheetProps) {
-  const ref = useRef<HTMLDivElement>(null);
+  const { wrap, sheet: ref, present, leaving, handlers } = useSheetMotion({ open, inline, onClose });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
@@ -143,13 +145,14 @@ export function Sheet({ open, title, onClose, detent = "medium", grouped, loadin
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
     };
-  }, [open]);
-  if (!open) return null;
+  }, [open, ref]);
+  if (!present) return null;
   const hasContent = Children.count(children) > 0;
   return (
-    <div className={inline ? "sheet-wrap inline" : "sheet-wrap"}>
+    <div ref={wrap} inert={leaving || undefined} className={inline ? "sheet-wrap inline" : "sheet-wrap"}>
       <button type="button" className="scrim-btn" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={["sheet", detent, grouped ? "grouped" : ""].filter(Boolean).join(" ")}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={["sheet", detent, grouped ? "grouped" : ""].filter(Boolean).join(" ")} {...handlers}>
+        <WhileOpen open={open}>
         <div className="grab" aria-hidden />
         <div className="sheet-h">
           <span style={{ width: 36 }} />
@@ -157,6 +160,7 @@ export function Sheet({ open, title, onClose, detent = "medium", grouped, loadin
           <GlassButton icon="x" label="Close" small onClick={onClose} />
         </div>
         {loading ? <LoadingState label={`Loading ${title}`} /> : hasContent ? <div className="body">{children}</div> : <EmptyState title={emptyText} compact />}
+        </WhileOpen>
       </div>
     </div>
   );
@@ -192,15 +196,42 @@ export function EmptyState({ title, body, action, onAction, icon = "moon-stars",
 export function LoadingState({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
   return (
     <div className="loading-rows" role="progressbar" aria-label={label} aria-busy="true">
-      {Array.from({ length: rows }, (_, i) => (
-        <div className="row" key={i}>
-          <Skeleton width={48} height={48} radius={12} />
-          <div className="lines">
-            <Skeleton width="70%" height={14} radius={7} />
-            <Skeleton width="45%" height={12} radius={6} />
-          </div>
-        </div>
-      ))}
+      {Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}
+    </div>
+  );
+}
+
+/** One list row on its way. Alone it says nothing to a screen reader: put it in LoadingState or PageSkeleton. */
+export function RowSkeleton() {
+  return (
+    <div className="row">
+      <Skeleton width={48} height={48} radius={12} />
+      <div className="lines">
+        <Skeleton width="70%" height={14} radius={7} />
+        <Skeleton width="45%" height={12} radius={6} />
+      </div>
+    </div>
+  );
+}
+
+/** One picture card on its way: the picture, a name and one line. */
+export function CardSkeleton({ width = "100%", height = 160 }: { width?: number | string; height?: number }) {
+  return (
+    <div className="card-skel" aria-hidden style={{ width }}>
+      <Skeleton height={height} radius={16} />
+      <Skeleton width="60%" height={16} radius={8} />
+      <Skeleton width="80%" height={12} radius={6} />
+    </div>
+  );
+}
+
+/** A whole page on its way: its title, one card and a few rows. Announced once as loading. */
+export function PageSkeleton({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
+  return (
+    <div className="loading-rows page-skel" role="progressbar" aria-label={label} aria-busy="true">
+      <Skeleton width="50%" height={32} radius={8} />
+      <CardSkeleton />
+      {Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}
     </div>
   );
 }

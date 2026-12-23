@@ -8,6 +8,7 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { composeHref } from "../_lib/compose";
 import { askLine, didYouGoCalls, type DidYouGoAsk } from "../_lib/takes";
+import { AskSkeleton } from "./Skeletons";
 
 /** The session provider's stored session (SessionProvider.tsx `KEY`). It keeps the token fresh. */
 const SESSION_KEY = "tn.session.v1";
@@ -84,7 +85,7 @@ export function DidYouGoView({ view, busy, error, onRetry, onAnswer }: {
   onRetry: () => void;
   onAnswer: (went: boolean) => void;
 }) {
-  if (view.kind === "loading") return <div className="c-wrap" style={{ paddingTop: "3rem" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
+  if (view.kind === "loading") return <AskSkeleton />;
   if (view.kind === "error") return <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }} data-testid="dyg-error"><ErrorState kind="broke" onAction={onRetry} /></div>;
   if (view.kind === "none") {
     return (

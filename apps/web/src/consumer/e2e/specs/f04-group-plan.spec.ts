@@ -29,6 +29,9 @@ test.describe("F-4 Group plan", () => {
     await expect(organiser.getByRole("group", { name: "Day" }).getByRole("button", { pressed: true })).toHaveCount(1);
     await organiser.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     await organiser.getByLabel("Name it (optional)").fill("Test dinner");
+    // This flow is the full vote; a new plan is "Simply decide" unless this is picked.
+    await organiser.getByText("More options").click();
+    await organiser.getByRole("button", { name: "Vote together" }).click();
     await organiser.getByRole("button", { name: "Start the plan" }).click();
     await expect(organiser.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
     planUrl = organiser.url().replace(/\?.*$/, "");
@@ -134,10 +137,11 @@ test.describe("F-4 Group plan", () => {
     await organiser.getByRole("link", { name: "Square up" }).click();
     await expect(organiser.getByRole("heading", { level: 1, name: "Square up" })).toBeVisible();
     await organiser.getByLabel("Bill total (KSh)").fill("3000");
-    await organiser.getByRole("button", { name: "Work it out" }).click();
-    const shares = organiser.locator("#shares-h").locator("..");
+    // The night's Square up works the shares out as you type; no tip is set until you pick one.
+    await organiser.getByRole("group", { name: "Tip" }).getByRole("button", { name: "10%" }).click();
+    const shares = organiser.getByTestId("split-lines");
     await expect(shares.getByText("KSh 1,100")).toHaveCount(3);
-    await expect(shares.getByText(/= KSh 3,300/)).toBeVisible();
+    await expect(shares.getByText(/^Total KSh 3,300, including a KSh 300 tip\./)).toBeVisible();
 
     // The friend sees the same decision.
     await friend.goto(planUrl);

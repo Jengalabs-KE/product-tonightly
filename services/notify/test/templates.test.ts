@@ -19,6 +19,8 @@ const plan = (o: Partial<RenderPlan> = {}): RenderPlan => ({
   inCount: 5,
   votedCount: 3,
   partySize: 6,
+  ask: "vote",
+  canAddPlaces: true,
   ...o,
 });
 const ctx = (type: string, o: Partial<RenderCtx> = {}): RenderCtx => ({
@@ -44,6 +46,7 @@ const VARIANTS: Record<string, Record<string, unknown>[]> = {
   thursday_plan: [{ ideas: [{ title: "Hornbill Taproom" }, { title: "Salsa night" }, { title: "Saffron Yard" }] }, { ideas: [{ title: "Hornbill Taproom" }] }],
   plan_changed: [{ change: "note" }, { change: "time" }, { change: "place" }, { change: "booking" }, {}],
   booking_counter_offer: [{ offeredAt: zoned("2027-02-05", "20:45", TZ).toISOString() }],
+  plan_booking_handoff: ["desk", "desk_question", "desk_confirmed", "desk_declined", "desk_expired", "desk_expired_yes", "desk_venue_stop", "plan_moved_yes", "plan_moved_reply", "plan_moved_unsent", "you_organise"].map((handoff) => ({ handoff })),
 };
 
 function allRenders() {
@@ -100,6 +103,21 @@ describe("the brand samples", () => {
     expect(render(ctx("plan_table_lost")).body).toBe("The table at Saffron Yard fell through. Walk-in places are on the plan.");
     expect(render(ctx("plan_checkin")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
   });
+  it("pf25: a venue that replied yes is never told as not confirming, and a venue's STOP is told", () => {
+    const venue = { ...ctx("plan_booking_handoff").place, name: "Test Terrace" };
+    const body = (handoff: string) => render(ctx("plan_booking_handoff", { place: venue as never, payload: { handoff } })).body;
+    expect(body("desk_expired_yes")).toContain("replied yes");
+    expect(body("desk_expired_yes")).not.toContain("didn't confirm");
+    expect(body("desk_venue_stop")).toContain("nothing is booked");
+  });
+  it("a reply for a plan that moved says nothing is booked", () => {
+    const venue = { ...ctx("plan_booking_handoff").place, name: "Test Terrace" };
+    const words = (handoff: string) => render(ctx("plan_booking_handoff", { place: venue as never, payload: { handoff } })).body;
+    expect(words("plan_moved_yes")).toMatch(/said yes.*Nothing is booked/);
+    expect(words("plan_moved_reply")).toMatch(/replied.*Nothing is booked/);
+    expect(words("plan_moved_unsent")).toContain("didn't send");
+  });
+
   it("K12 asks about the booked place, in the spec's words", () => {
     const booked = { id: "00000000-0000-4000-8000-000000000002", name: "Mama Rocks" } as NonNullable<RenderCtx["place"]>;
     const c = render(ctx("plan_self_check", { place: booked }));

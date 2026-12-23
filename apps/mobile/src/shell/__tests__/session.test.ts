@@ -4,7 +4,9 @@ import { makeClient, messageFor, sessionClient } from "../api";
 import { deviceId } from "../device";
 import { decideStart } from "../Gate";
 import { memoryKv } from "../kv.web";
-import { accountKeys, forgetAccount, makePrefs } from "../prefs";
+import { LeavingKv } from "../leaving";
+import { phoneData } from "../phoneKeys";
+import { accountKeys, makePrefs } from "../prefs";
 import { SessionStore } from "../session";
 import { fakeApi } from "./fakeApi";
 
@@ -14,10 +16,9 @@ function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => nu
   const deps = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
   const signedOut: string[] = [];
   const store = new SessionStore({
-    kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
+    kv: LeavingKv.of(kv, phoneData), deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
     onSignedOut: async (id) => {
       signedOut.push(id);
-      await forgetAccount(kv, id);
     },
     onSignedIn: async (s, isNew) => {
       if (isNew) await makePrefs(kv).setOnboardingPending(s.user.id);
@@ -110,6 +111,26 @@ describe("phone sign-in and the session", () => {
     api.failNext(503, "unavailable", "Down for a moment.");
     expect(await store.refresh()).toBe(false);
     expect(store.getState().status).toBe("signedIn");
+  });
+
+  it.each([
+    [401, "unavailable", "signedIn"], // a proxy's page: the client could not read it
+    [403, "unavailable", "signedIn"],
+    [403, "internal", "signedIn"], // another service's JSON
+    [404, "internal", "signedIn"],
+    [401, "internal", "signedIn"], // the same, or an empty body
+    [401, "unauthorised", "signedIn"], // not what our API says to a refresh
+    [403, "session_ended", "signedIn"],
+    [401, "session_ended", "signedOut"],
+    [400, "bad_request", "signedOut"],
+  ])("a refresh answered %i %s leaves the phone %s", async (status, code, after) => {
+    const { api, store } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    api.failNext(status, code, "Made-up answer.");
+    expect(await store.refresh()).toBe(false);
+    expect(store.getState().status).toBe(after);
   });
 
   it("signs out on the API and on the phone", async () => {
@@ -244,7 +265,12 @@ describe("where the app opens", () => {
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: null, pendingFor: null })).toBe("/tonight");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1" })).toBe("/name");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", hasName: true })).toBe("/taste");
-    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u2", pendingFor: "u1" })).toBe("/tonight");
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u2", pendingFor: "u1", hasName: true })).toBe("/tonight");
+    // No name means sign-up was not finished, whatever the mark says.
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: null })).toBe("/name");
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: null, deletionPending: true })).toBe("/settings?page=delete");
+    // A pending deletion comes first: nothing else works for that account.
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", deletionPending: true })).toBe("/settings?page=delete");
   });
 
   it("keeps a stable device ID and the flags", async () => {

@@ -197,3 +197,36 @@ describe("T40 a guest's part outlives the guest", () => {
     expect(rows.map((r) => r.firstName)).toEqual([null, null]);
   });
 });
+
+describe("pf37a the person who paid is gone", () => {
+  const read = (t: Awaited<ReturnType<typeof table>>) => t.guest.call("getGuestSquareUp", { params: { linkCode: t.linkCode } });
+
+  it("a guest with a part still reads the bill, without a number or any id, and cannot mark it", async () => {
+    for (const how of ["leaves", "deletes"] as const) {
+      const t = await table();
+      await t.b.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.b.userId, t.c.userId, t.guestId], totalCents: 300_000 }) });
+      if (how === "leaves") await env.admin.sql`delete from public.plan_members where plan_id = ${t.planId} and user_id = ${t.b.userId}`;
+      else await env.admin.sql`select private.delete_account(${t.b.userId})`;
+      const su = (await read(t)).squareUp!;
+      expect(su).toMatchObject({ payerGone: true, status: "open", payTo: null, totalShillings: 3000 });
+      expect(su.lines.find((l) => l.you)).toMatchObject({ name: "Guest1", due: 1000, state: "owed" });
+      for (const x of [t.b.userId, t.c.userId, NUMBER]) expect(JSON.stringify(su)).not.toContain(x);
+      await expectApiError(t.guest.call("guestPaidSquareUp", { params: { linkCode: t.linkCode }, body: { paidIn: "cash" } }), 404);
+      // Once someone starts a new one, the guest sees that.
+      await t.c.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.c.userId, t.guestId], totalCents: 200_000 }) });
+      const next = (await read(t)).squareUp!;
+      expect(next.payTo).toEqual({ kind: "mpesa", number: NUMBER });
+      expect(next).not.toHaveProperty("payerGone");
+    }
+  });
+
+  it("a guest with no part in it, and one the payer dropped by hand, show nothing", async () => {
+    const t = await table();
+    await t.b.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.b.userId, t.guestId], totalCents: 200_000 }) });
+    await t.b.client.call("discardSquareUp", { params: { planId: t.planId } });
+    expect(await read(t)).toEqual({ squareUp: null });
+    await t.b.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.b.userId, t.c.userId], totalCents: 200_000 }) });
+    await env.admin.sql`delete from public.plan_members where plan_id = ${t.planId} and user_id = ${t.b.userId}`;
+    expect(await read(t)).toEqual({ squareUp: null });
+  });
+});

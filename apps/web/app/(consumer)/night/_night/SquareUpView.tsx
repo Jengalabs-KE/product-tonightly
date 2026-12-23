@@ -10,11 +10,11 @@ import { useId, useMemo, useRef, useState } from "react";
 import type { SquareUpView as View } from "@tonightly/contracts";
 import { Button, Chip, ChipRow, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
-import type { NightCard } from "./card";
+import { guestsLeftOut, type NightCard } from "./card";
 import { whatsappShareUrl } from "./links";
 import { Section } from "./parts";
 import {
-  MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, computeSplit, formatKsh, formatPhone, modeLine, normalisePhone, orderMembers, outstanding, reminderMessage,
+  MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, closedLine, computeSplit, formatKsh, formatPhone, modeLine, normalisePhone, orderMembers, outstanding, reminderMessage,
   shareLine, splitMessage, withGuestNames, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent,
 } from "./split";
 import type { LinkGuest, ShareAction } from "./load";
@@ -32,12 +32,16 @@ export function SquareHead({ card, planId }: { card: NightCard; planId: string }
   );
 }
 
+/** Who paid the bill, by name. Someone who has deleted their account, or left before everyone paid, has no ID here. */
+const collectorName = (su: View, names: Record<string, string>): string =>
+  su.collectorId === null ? "A former member" : names[su.collectorId] ?? "The organiser";
+
 /** What the message in the plan chat says, from the route's answer. */
 export function messageFromView(su: View, memberNames: Record<string, string>): string {
   const names = withGuestNames(memberNames, su.lines);
   return splitMessage({
     venue: su.venueName,
-    collector: names[su.collectorId] ?? "The organiser",
+    collector: collectorName(su, names),
     payTo: su.payTo ? formatPhone(su.payTo.number) : "their M-Pesa",
     total: su.totalShillings,
     lines: su.lines.map((l) => ({ name: names[l.userId] ?? "Friend", amount: l.state === "owed" || l.state === "marked_paid" ? l.due : 0, collector: l.userId === su.collectorId })),
@@ -98,6 +102,7 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo = normalisePhone(number);
+  const leftOut = guestsLeftOut(card, paidBy);
   const removed = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {
@@ -183,6 +188,7 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
               {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onClick={() => toggle(p.id)}>{p.name}</Chip>)}
             </ChipRow>
             {guestsError ? <div style={{ marginTop: "0.5rem" }}><Notice tone="warning">Guests who joined by the link didn&apos;t load, so they aren&apos;t listed. {guestsError} Reload this page to add them.</Notice></div> : null}
+            {leftOut ? <div style={{ marginTop: "0.5rem" }} data-testid="guests-left-out"><Notice tone="warning">{leftOut}</Notice></div> : null}
             {removed.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{removed.join(", ")} {removed.length === 1 ? "isn't" : "aren't"} in the split.</Text> : null}
           </Section>
         </div>
@@ -347,7 +353,7 @@ export function CollectorView(p: CollectorProps) {
                   canRemind(selected) ? (
                     // A plain link to the person's own WhatsApp (Plansy has no one's number). The tap also notes the reminder.
                     <a className="tn-btn tn-btn-secondary tn-btn-full" target="_blank" rel="noopener noreferrer"
-                      href={whatsappShareUrl(reminderMessage({ name: names[selected.userId] ?? "", amount: selected.due, collector: names[su.collectorId] ?? "me", payTo, venue: su.venueName }))}
+                      href={whatsappShareUrl(reminderMessage({ name: names[selected.userId] ?? "", amount: selected.due, collector: (su.collectorId && names[su.collectorId]) || "me", payTo, venue: su.venueName }))}
                       onClick={() => p.onAct(selected.userId, "remind")}>
                       <span>Send a reminder ({MAX_REMINDERS - selected.remindersSent} left)</span><span className="tn-sr"> (opens in a new tab)</span>
                     </a>
@@ -389,6 +395,42 @@ export function CollectorView(p: CollectorProps) {
   );
 }
 
+// The person who paid is gone --------------------------------------------------------------------------
+
+/** pf37a: they left the plan or deleted their account before everyone had paid. Read only; anyone here can start a new one. */
+export function PayerGoneView({ card, su, names: memberNames, onStartNew }: { card: NightCard; su: View; names: Record<string, string>; onStartNew: () => void }) {
+  const names = withGuestNames(memberNames, su.lines);
+  const mine = su.lines.find((l) => l.userId === card.myId);
+  return (
+    <div className="c-wrap nt-page c-stack" data-testid="square-up-payer-gone">
+      <SquareHead card={card} planId={card.planId} />
+      <Notice tone="warning">The person who paid this bill left the plan or deleted their account. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
+      <div className="nt-split">
+        <div className="nt-col">
+          <Section id="sq-shares" title="Who pays what" note={`Bill ${formatKsh(su.totalShillings)}${su.tipShillings ? `, with a ${formatKsh(su.tipShillings)} tip` : ""}`}>
+            <ul className="nt-list" data-testid="shares">
+              {su.lines.map((l) => (
+                <li key={l.userId} className="nt-row" data-testid={`share-${l.userId}`}>
+                  <span><Text variant="label" as="p">{l.userId === card.myId ? "You" : names[l.userId] ?? "A former member"}{l.guest ? " (guest)" : ""}</Text><Text variant="caption" color="muted" as="p">{closedLine(l)}</Text></span>
+                  <Text variant="label" as="span" className="nt-num">{formatKsh(l.due)}</Text>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </div>
+        <div className="nt-col nt-sticky">
+          <section className="c-panel-flat c-stack">
+            {mine ? <Text variant="label" as="p">Your part: {formatKsh(mine.due)}. {closedLine(mine)}.</Text> : null}
+            <Text variant="body" color="text-2" as="p">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
+            {card.myRole !== "organiser" && su.lines.some((l) => l.guest) ? <Text variant="body" color="text-2" as="p">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
+            <Button full onClick={onStartNew}>Start a new one</Button>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // A payer's view ---------------------------------------------------------------------------------------
 
 export interface PayerProps {
@@ -410,7 +452,7 @@ export function PayerView(p: PayerProps) {
   const [copied, setCopied] = useState<"number" | "amount" | "failed" | null>(null);
   const mine = su.lines.find((l) => l.userId === card.myId);
   const names = withGuestNames(p.names, su.lines);
-  const collector = names[su.collectorId] ?? "The organiser";
+  const collector = collectorName(su, names);
   const name = (id: string) => (id === card.myId ? "You" : names[id] ?? "Friend");
   const amount = mine ? formatKsh(mine.due) : "";
   const number = su.payTo?.number ?? "";

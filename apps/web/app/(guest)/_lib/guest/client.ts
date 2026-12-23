@@ -4,7 +4,7 @@
  */
 import {
   isAskAnswer, isGuestCard, isSpotList,
-  type AskAnswer, type GuestCard, type GuestErrorCode, type PitchTarget, type Spot, type VoteValue,
+  type AskAnswer, type GuestCard, type GuestErrorCode, type IDecideSuggest, type JoinAnswer, type PitchTarget, type Spot, type VoteValue,
 } from "./contract";
 
 export class GuestCallError extends Error {
@@ -53,8 +53,14 @@ async function call(code: string, method: "GET" | "POST" | "PUT", path: string, 
 export const guestClient = {
   card: (code: string) => call(code, "GET", ""),
   join: (code: string, firstName?: string) => call(code, "POST", "/join", firstName ? { firstName } : {}),
+  /** "I decide": the first tap joins with the answer. */
+  joinWith: (code: string, first: JoinAnswer, firstName?: string) => call(code, "POST", "/join", { ...first, ...(firstName ? { firstName } : {}) }),
+  suggest: (code: string, body: IDecideSuggest) => call(code, "POST", "/suggest", body),
+  /** plan/25, in your own words: say it, or take it back. */
+  sayWords: (code: string, text: string) => call(code, "POST", "/words", { text }),
+  deleteWords: (code: string) => call(code, "POST", "/delete-words", {}),
   vote: (code: string, pitchId: string, value: VoteValue) => call(code, "PUT", "/vote", { pitchId, value }),
-  answer: (code: string, state: "in" | "out") => call(code, "PUT", "/answer", { state }),
+  answer: (code: string, state: "in" | "out", rev?: number) => call(code, "PUT", "/answer", rev === undefined ? { state } : { state, rev }),
   rename: (code: string, firstName: string) => call(code, "PUT", "/name", { firstName }),
   pitch: (code: string, target: PitchTarget) => call(code, "POST", "/pitch", target),
   takeSeat: (code: string) => call(code, "POST", "/seat", {}),

@@ -1,4 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { canAnimate, prefersStill, Speed, SPRINGS, springPath } from "../lib/spring";
 import { cx } from "../lib/util";
 import type { ArtKind } from "../art/svg";
 import { Illustration } from "./Art";
@@ -73,39 +75,146 @@ export type SwipeCardProps = {
   stamp?: "in" | "pass" | null;
 };
 
-/** The top card of the Huddle swipe stack. Drag left to pass, right for in; arrow keys do the same. */
+/** Past this share of the card's width it is a vote: exactly where the IN / PASS stamp comes up. */
+const VOTE_AT = 0.3;
+const tilt = (dx: number) => `translateX(${dx.toFixed(1)}px) rotate(${(-1.5 + dx / 20).toFixed(2)}deg)`;
+const AT_REST = tilt(0);
+const offsetOf = (el: HTMLElement) => {
+  const t = getComputedStyle(el).transform;
+  return t && t !== "none" ? new DOMMatrixReadOnly(t).m41 : 0;
+};
+
+/** The top card of the Huddle swipe stack. Drag left to pass, right for in; arrow keys do the same.
+ *  It follows the finger, leaves or springs back at the finger's speed, and a new touch catches it (design/MOTION.md). */
 export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons, onVote, stamp }: SwipeCardProps) {
-  const [dx, setDx] = useState(0);
-  const start = useRef<number | null>(null);
-  const width = useRef(320);
-  const shown = stamp ?? (dx > width.current * 0.3 ? "in" : dx < -width.current * 0.3 ? "pass" : null);
-  const end = () => {
-    if (start.current === null) return;
-    start.current = null;
-    if (Math.abs(dx) > width.current * 0.3) onVote?.(dx > 0 ? "in" : "pass");
-    setDx(0);
+  const card = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"in" | "pass" | null>(null);
+  const shown = stamp ?? side;
+  const drag = useRef<{ id: number; start: number; from: number; dx: number; speed: Speed } | null>(null);
+  const playing = useRef<Animation | null>(null);
+  // The vote of a card on its way out. It is cast when the card has left, or sooner if anything else happens.
+  const pending = useRef<(() => void) | null>(null);
+
+  const sideOf = (el: HTMLElement, dx: number) => (Math.abs(dx) > (el.offsetWidth || 320) * VOTE_AT ? (dx > 0 ? "in" : "pass") : null);
+  const stop = () => {
+    playing.current?.cancel();
+    playing.current = null;
+  };
+  const cast = () => {
+    const vote = pending.current;
+    pending.current = null;
+    vote?.();
+  };
+  useEffect(() => {
+    // A press anywhere else (a vote button, a tab) comes after this vote, not before it. A keyboard or a
+    // screen reader presses with no pointerdown, so keys and clicks count too.
+    const onAct = (e: Event) => {
+      const at = e.target as Element;
+      if (!pending.current || card.current?.contains(at)) return;
+      // This card's own round button, while its place is still on the screen: the press is the vote for that place,
+      // so the swipe's vote is dropped and the card comes back. From the start of the press, or the card could
+      // leave before the click and the click would land on the next place.
+      if (at.closest?.(".tn-round") && card.current?.parentElement?.parentElement?.contains(at)) {
+        if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
+        pending.current = null;
+        stop();
+        card.current.style.transform = AT_REST;
+        setSide(null);
+        return;
+      }
+      cast();
+    };
+    // Phones often send no pagehide when the app is swiped away; this is the last thing they do send.
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") cast();
+    };
+    const acts = ["pointerdown", "keydown", "click"];
+    for (const a of acts) document.addEventListener(a, onAct, true);
+    // A reload or a closed tab while the card is still leaving: the vote goes now.
+    window.addEventListener("pagehide", cast);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      for (const a of acts) document.removeEventListener(a, onAct, true);
+      window.removeEventListener("pagehide", cast);
+      document.removeEventListener("visibilitychange", onHidden);
+      cast();
+    };
+  }, []);
+
+  const release = (el: HTMLElement, dx: number, v: number, voted: "in" | "pass" | null) => {
+    const still = !canAnimate(el) || prefersStill();
+    const home = () => {
+      stop();
+      el.style.transform = AT_REST;
+      setSide(null);
+    };
+    if (!voted) {
+      home();
+      if (still) return;
+      const path = springPath(dx, 0, v, SPRINGS.smooth);
+      const back = el.animate(path.points.map((x) => ({ transform: tilt(x) })), { duration: path.duration });
+      back.onfinish = stop;
+      playing.current = back;
+      return;
+    }
+    // The next card is drawn before this one comes back to the middle, so the old one is never seen there.
+    pending.current = () => {
+      flushSync(() => onVote?.(voted));
+      home();
+    };
+    if (still) return cast();
+    const path = springPath(dx, Math.sign(dx) * el.offsetWidth * 1.4, v, SPRINGS.smooth);
+    const last = path.points.length - 1;
+    const away = el.animate(path.points.map((x, i) => ({ transform: tilt(x), opacity: Math.min(1, 2 * (1 - i / last)) })), { duration: path.duration, fill: "forwards" });
+    away.onfinish = cast;
+    playing.current = away;
+  };
+  const end = (e: PointerEvent<HTMLDivElement>, letGo: boolean) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    release(e.currentTarget, d.dx, d.speed.read(e.timeStamp), letGo ? sideOf(e.currentTarget, d.dx) : null);
   };
   const handlers = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      start.current = e.clientX;
-      width.current = e.currentTarget.offsetWidth || 320;
-      e.currentTarget.setPointerCapture?.(e.pointerId);
+      if (drag.current || e.button !== 0) return;
+      const el = e.currentTarget;
+      // Catches a card that is still moving, and takes back a vote that has not been cast.
+      const from = playing.current ? offsetOf(el) : 0;
+      pending.current = null;
+      stop();
+      el.style.transform = tilt(from);
+      setSide(sideOf(el, from));
+      el.setPointerCapture?.(e.pointerId);
+      const speed = new Speed();
+      speed.add(e.clientX, e.timeStamp);
+      drag.current = { id: e.pointerId, start: e.clientX, from, dx: from, speed };
     },
-    onPointerMove: (e: PointerEvent<HTMLDivElement>) => start.current !== null && setDx(e.clientX - start.current),
-    onPointerUp: end,
-    onPointerCancel: end,
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      d.dx = d.from + e.clientX - d.start;
+      d.speed.add(e.clientX, e.timeStamp);
+      e.currentTarget.style.transform = tilt(d.dx);
+      setSide(sideOf(e.currentTarget, d.dx));
+    },
+    onPointerUp: (e: PointerEvent<HTMLDivElement>) => end(e, true),
+    // The browser took the touch (a page scroll): that is not a vote.
+    onPointerCancel: (e: PointerEvent<HTMLDivElement>) => end(e, false),
     onKeyDown: (e: KeyboardEvent) => {
       const v: Vote | null = e.key === "ArrowRight" ? "in" : e.key === "ArrowLeft" ? "pass" : e.key === "ArrowUp" ? "maybe" : null;
-      if (v) { e.preventDefault(); onVote?.(v); }
+      if (!v) return;
+      e.preventDefault();
+      if (!pending.current) onVote?.(v);
     },
   };
   return (
     <div className="tn-swipe">
       <div className="tn-card tn-swipe-ghost" style={{ transform: "rotate(-4deg)", opacity: 0.5 }} aria-hidden />
       <div className="tn-card tn-swipe-ghost" style={{ inset: "8px 8px auto", height: "96%", transform: "rotate(3deg)", opacity: 0.8 }} aria-hidden />
-      <div className="tn-card tn-swipe-top tn-focus" tabIndex={0} role="group"
+      <div ref={card} className="tn-card tn-swipe-top tn-focus" tabIndex={0} role="group"
         aria-label={`${name}. ${meta}. Swipe or press right arrow for In, left for Pass, up for Maybe.`}
-        style={{ transform: `translateX(${dx}px) rotate(${-1.5 + dx / 20}deg)`, transition: start.current === null ? "transform 240ms cubic-bezier(.2,0,0,1)" : "none" }}
+        style={{ transform: AT_REST }}
         {...handlers}>
         <Illustration kind={art} variant={artVariant} style={{ height: "60%" }} topLeft={badge} />
         {shown ? (

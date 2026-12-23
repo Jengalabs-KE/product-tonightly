@@ -10,6 +10,22 @@ export interface EmbeddingJobResult {
 }
 
 /**
+ * One person at a time, holding the lock of their personalisation answer (the API's `latestConsent`
+ * takes the same one). So a "no" waits for one person at most, and a list is never written back after
+ * it. The lock is taken before the refresh reads the profile: a target list runs left to right.
+ */
+async function refreshTasteNeighbours(db: Queryable): Promise<number> {
+  let total = 0;
+  for (const p of (await db.query<{ id: string }>("select user_id as id from public.taste_profiles order by user_id")).rows) {
+    const { rows } = await db.query<{ n: number }>(
+      `select pg_advisory_xact_lock_shared(hashtext('personalisation:' || $1::text)) as locked,
+              ranking.refresh_taste_neighbours($1::uuid, 100) as n`, [p.id]);
+    total += Number(rows[0]?.n ?? 0);
+  }
+  return total;
+}
+
+/**
  * Embeds documents whose text changed (and taste profiles without a vector) in batches. The worker
  * runs it after `ranking.refresh_dirty()`; heavy first runs go at night (plan/05). A vector is only
  * stored if the text it was made from is still the document's text.
@@ -44,7 +60,7 @@ export async function runEmbeddingJob(
   }
   // Each person's nearest places by taste vector, for For You (only when vectors changed).
   if (result.embedded.place + result.embedded.event + result.embedded.taste > 0) {
-    result.tasteNeighbours = Number((await db.query<{ n: number }>("select ranking.refresh_taste_neighbours(null, 100) as n")).rows[0]?.n ?? 0);
+    result.tasteNeighbours = await refreshTasteNeighbours(db);
   }
   return result;
 }

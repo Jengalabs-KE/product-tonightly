@@ -1,6 +1,6 @@
 // schema.org structured data for place and event pages (search engines read it as JSON-LD).
 // Only facts we hold; no ratings until we have our own (we never re-publish another site's).
-import { isPlaceStale, type ResponseOf } from "@tonightly/contracts";
+import { isPlaceStale, webLink, type ResponseOf } from "@tonightly/contracts";
 import { dateKey, parseHours, specialDays } from "./hours";
 import { safeHttpUrl } from "./safe-url";
 
@@ -88,7 +88,7 @@ export function eventJsonLd(e: Event, venue: { name: string; address: string | n
       price: (e.priceFromMinor / 100).toFixed(0),
       priceCurrency: e.currency ?? "KES",
       ...(e.status === "sold_out" ? { availability: "https://schema.org/SoldOut" } : {}),
-      url: safeHttpUrl(e.ticketUrl) ?? url,
+      url: webLink(e.ticketUrl) ?? url,
     };
   return safeJson(data);
 }

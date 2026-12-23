@@ -16,7 +16,7 @@ type Card = TodayData["rows"][number]["cards"][number];
 /** "92% match" and the engine's reason, only when the engine ranked the card. */
 export function matchLine(c: Pick<Card, "match">): string | undefined {
   if (!c.match) return undefined;
-  return `${Math.round(c.match.score)}% match · ${c.match.reason}`;
+  return `${Math.round(c.match.score * 100)}% match · ${c.match.reason}`;
 }
 
 /** "Sold out", "Hours not checked yet", then when we last checked. Said on every card, never dropped. */

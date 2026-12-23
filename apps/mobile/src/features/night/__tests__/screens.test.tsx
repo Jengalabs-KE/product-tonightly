@@ -1,10 +1,12 @@
 import { ApiCallError } from "@tonightly/contracts";
 import { ThemeProvider } from "@tonightly/ui-native";
+import { HapticsProvider, MOTION, ReduceMotionProvider } from "@tonightly/ui-native/v2";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
 import { BookingPortProvider } from "../../plan/data/bookingPort";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { localBookings } from "../../plan/data/booking";
@@ -18,6 +20,7 @@ import { stopHomeSafeRetries } from "../data/homeSafeTell";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
 import { HomeSafeScreen } from "../screens/HomeSafe";
+import { forgetNightSends, HERE_WAIT_MS } from "../data/useNightMarks";
 import { PlanDirectionsScreen } from "../screens/Night";
 import { SquareUpScreen } from "../screens/SquareUp";
 
@@ -98,6 +101,7 @@ function withPorts(h: Harness, ports: NightPorts) {
 beforeEach(() => {
   vi.clearAllMocks();
   forgetPlanMemory();
+  forgetNightSends();
   env.params = {};
   env.net = { isConnected: true, isInternetReachable: true };
 });
@@ -403,6 +407,30 @@ describe("home safe", () => {
     // Nothing more goes out once told.
     await new Promise((r) => setTimeout(r, 50));
     expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+  });
+
+  it("'I'm home' with no answer stops saying Sending after 30 seconds, and 'Try again now' sends a new one", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    const open = holdRoute(night, "nightHomeSafe");
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    const btn = await find("im-home");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(btn);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(id("home-done-line").textContent).toBe("Sending to your crew…");
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(id("home-done-line").textContent).toContain("hasn't been told yet");
+    fireEvent.click(id("tell-again"));
+    await waitFor(() => expect(id("home-done-line").textContent).toBe("Sending to your crew…"));
+    await open();
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+    await waitFor(() => expect(id("home-done-line").textContent).toContain("Your crew can see it"));
   });
 
   it("409 on 'I'm home' says the plan isn't on right now (never 'called off'), and sends nothing more by itself", async () => {
@@ -781,6 +809,31 @@ describe("Square up with guests who came by the plan link", () => {
     expect(screen.queryByTestId("guests-error")).toBeNull();
   });
 
+  it("a member is told what to do about guests who aren't in the split, by who paid the bill", async () => {
+    const { h, start, night } = await withGuests();
+    // The same plan, organised by Wanjiru, with the server's count of who is coming.
+    const names = [{ firstName: "Amani", guest: false }, { firstName: "Testguest", guest: true }];
+    nights.set(h, { ...night, routed: (base, as) => {
+      const api = night.routed(base, as);
+      return { call: async (name: never, req: never) => {
+        const out = (await api.call(name, req)) as { plan?: { members: Array<{ userId: string; role: string }> } };
+        return name !== "getPlan" ? out : { plan: { ...out.plan, organiserId: WANJIRU, myRole: "member", coming: { count: 4, maybe: 0, setByHand: false, names },
+          members: out.plan!.members.map((m) => ({ ...m, role: m.userId === WANJIRU ? "organiser" : "member" })) } };
+      } } as unknown as typeof api;
+    } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    const pay = (name: string) => fireEvent.click(within(screen.getByLabelText("Who paid the bill")).getByText(name));
+    const iPaid = "Guest Testguest isn't in this split. Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.";
+    expect((await find("guests-left-out")).textContent).toBe(iPaid);
+    pay("Wanjiru");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Only Wanjiru can add them: ask Wanjiru to share the split.");
+    pay("Otieno");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Take their part off the bill to see your right share. Otieno needs to do the same, and ask them for it directly.");
+    pay("I did");
+    expect(id("guests-left-out").textContent).toBe(iPaid);
+    expect(night.callsTo("listPlanGuests")).toHaveLength(0);
+  });
+
   it("a payer sees which line is a guest's", async () => {
     const { h, planId, start, night } = await withGuests();
     night.as(WANJIRU).call("createSquareUp", {
@@ -864,6 +917,50 @@ describe("Square up on the routes", () => {
     // The organiser's own phone reads the same Square up.
     const seen = night.as(WANJIRU).call("getSquareUp", { params: { planId } }) as { squareUp: { lines: Array<{ userId: string; state: string }> } };
     expect(seen.squareUp.lines.find((l) => l.userId === ME)!.state).toBe("marked_paid");
+  });
+
+  it("the payer is gone: everyone else still reads the bill, nobody can pay on it, and anyone can start a new one (pf37a)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME, OTIENO], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.as(OTIENO).call("squareUpShare", { params: { planId, userId: OTIENO }, body: { action: "mark_paid" } });
+    night.payerGoes();
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("payer-gone")).textContent).toContain("left the plan or deleted their account");
+    expect(id("payer-gone").textContent).not.toContain("no longer in the plan"); // wrong once they come back (pxbill)
+    expect(screen.queryByTestId("guests-organiser-only")).toBeNull(); // no guests in this one
+    expect(id("my-part").textContent).toBe("Your part: KSh 3,000. Not paid yet.");
+    expect(id(`share-${OTIENO}`).textContent).toContain("Says paid, not confirmed");
+    expect(screen.queryByTestId("ive-paid")).toBeNull();
+    expect(document.body.textContent).not.toContain("+254");
+    fireEvent.click(id("start-new"));
+    fireEvent.change(await find("bill-total"), { target: { value: "6,000" } });
+    fireEvent.change(id("pay-number"), { target: { value: "0000 345 678" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
+    fireEvent.click(id("review-split"));
+    fireEvent.click(await find("share-split"));
+    await waitFor(() => expect(id("collector-head")).toBeTruthy());
+    expect(night.callsTo("createSquareUp")).toHaveLength(2);
+  });
+
+  it.each([[true, "the organiser"], [false, "another member"]])("the payer is gone from a bill with a guest by link, organiser %s: %s reads who can include the guest (pxbill)", async (organiser) => {
+    const { h, planId, start } = await decidedPlan();
+    const guest = "66666666-0000-4000-8000-000000000001";
+    const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], linkGuests: [{ guestId: guest, firstName: "Testguest", state: "in" }] });
+    nights.set(h, night);
+    env.params = { planId };
+    if (!organiser) for (const m of h.api.plans.get(planId)!.members) m.role = m.userId === WANJIRU ? "organiser" : "member";
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME, guest], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.payerGoes();
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    await find("payer-gone");
+    expect(id(`share-${guest}`).textContent).toContain("Testguest (guest)");
+    if (organiser) expect(screen.queryByTestId("guests-organiser-only")).toBeNull();
+    else expect(id("guests-organiser-only").textContent).toBe("Only the organiser can include guests who came by the link. Ask them to start the new one.");
   });
 
   it("a failed I've paid shows the error in the sheet and Try again sends it", async () => {
@@ -1197,5 +1294,416 @@ describe("Home safe? asks the crew", () => {
     render(withPorts(h, { device: fakeDevice(), now: () => clock })(<HomeSafeScreen />));
     await find("contact-form");
     expect(screen.queryByTestId("im-home")).toBeNull();
+  });
+});
+
+/* ---------------- premium feel, group P6: M3-15, M8-05, M9-05 ---------------- */
+
+/** A screen with the haptics the app would play written down. */
+function felt(played: (k: string) => void, ui: ReactNode, reduced = false) {
+  return <HapticsProvider engine={played}><ReduceMotionProvider on={reduced}>{ui}</ReduceMotionProvider></HapticsProvider>;
+}
+/** Holds the named night route until `open()`, so the screen can be read while it waits. */
+function holdRoute(night: ReturnType<typeof fakeNightApi>, route: string) {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const routed = night.routed;
+  night.routed = (base, as) => {
+    const c = routed(base, as);
+    return { ...c, call: (async (name: string, req: never) => { if (name === route) await gate; return (c.call as (n: string, q: never) => Promise<unknown>)(name, req); }) as typeof c.call };
+  };
+  return () => act(async () => open());
+}
+/** The button once a tap on it will be heard: drawn, the night read, and the screen's effects run. */
+async function hereButton(night: ReturnType<typeof fakeNightApi>) {
+  const btn = await find("were-here");
+  await waitFor(() => expect(night.callsTo("getNight").length).toBeGreaterThan(0));
+  await act(async () => undefined);
+  return btn;
+}
+/** The same for any other button that was just drawn. */
+async function tappable(testID: string) {
+  const el = await find(testID);
+  await act(async () => undefined);
+  return el;
+}
+const press = (el: HTMLElement) => fireEvent.mouseDown(el, { button: 0 });
+const release = (el: HTMLElement) => fireEvent.mouseUp(el, { button: 0 });
+const dim = (el: HTMLElement) => Number(el.style.opacity || "1");
+const shrink = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? "1");
+/** Pressed: dimmed, and shrunk unless it is a full-width row. Let go: back. */
+async function answersTouch(el: HTMLElement, scales = true) {
+  press(el);
+  await waitFor(() => expect(dim(el)).toBeCloseTo(MOTION.pressOpacity, 2));
+  expect(shrink(el)).toBeCloseTo(scales ? MOTION.pressScale : 1, 2);
+  release(el);
+  await waitFor(() => expect(dim(el)).toBeCloseTo(1, 2));
+}
+
+describe("M3-15: the night answers a touch", () => {
+  it("action tiles, with no haptic; under Reduce Motion they dim and do not shrink", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 2 * H })(felt(played, <PlanDirectionsScreen />)));
+    await answersTouch(await find("act-directions"));
+    fireEvent.click(id("act-directions"));
+    // The one tap felt is the directions sheet opening (design/MOTION.md), not the tile.
+    await find("directions-sheet");
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["light"]);
+    cleanup();
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 2 * H })(felt(played, <PlanDirectionsScreen />, true)));
+    const tile = await find("act-ride");
+    press(tile);
+    await waitFor(() => expect(dim(tile)).toBeCloseTo(MOTION.pressOpacity, 2));
+    expect(shrink(tile)).toBe(1);
+    release(tile);
+  });
+
+  it("the morning-after stars, with a selection tap", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 14 * H })(felt(played, <PlanDirectionsScreen />)));
+    await answersTouch(await find("star-4"));
+    fireEvent.click(id("star-4"));
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["selection"]);
+  });
+
+  it("a Square up row highlights and keeps its size", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    await squareUps.create(planId, me, [me, WANJIRU], {
+      collectorName: "Amani", names: { [WANJIRU]: "Wanjiru", [me]: "Amani" }, venue: null,
+      payTo: { kind: "mpesa", number: "+254000345678" }, draft: { mode: "even", total: "6,000", tip: 0, members: [me, WANJIRU], fixed: {}, items: [] },
+    });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    const row = await find(`share-${WANJIRU}`);
+    const rest = row.style.backgroundColor;
+    press(row);
+    await waitFor(() => expect(row.style.backgroundColor).not.toBe(rest));
+    expect(shrink(row)).toBe(1);
+    release(row);
+  });
+});
+
+describe("M8-05: the tap shows at once", () => {
+  it("We're here ticks with one success tap before the server answers, and only then says the crew sees it", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    const open = holdRoute(night, "nightHere");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(felt(played, <PlanDirectionsScreen />)));
+    const btn = await find("were-here");
+    await waitFor(() => expect(night.callsTo("getNight")).toHaveLength(1));
+    await act(async () => undefined);
+    fireEvent.click(btn);
+    expect(screen.queryByTestId("were-here")).toBeNull();
+    expect(screen.getByText("You're here.")).toBeTruthy();
+    expect(screen.queryByText(/Your crew can see it/)).toBeNull();
+    expect(id("here-list").textContent).toBe("Here now: You");
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success"]);
+    await open();
+    expect(await screen.findByText("You're here. Your crew can see it.")).toBeTruthy();
+    expect(id("here-list").textContent).toBe("Here now: You");
+    expect(played).toHaveBeenCalledTimes(1);
+  });
+
+  it("is taken back with an error tap when the server says no", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.failNext("nightHere");
+    const open = holdRoute(night, "nightHere");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(felt(played, <PlanDirectionsScreen />)));
+    fireEvent.click(await hereButton(night));
+    expect(screen.getByText("You're here.")).toBeTruthy();
+    await open();
+    expect((await find("here-error")).textContent).toContain("Try again in a moment");
+    expect(screen.queryByText("You're here.")).toBeNull();
+    expect(screen.queryByTestId("here-list")).toBeNull();
+    expect(id("were-here").textContent).toContain("Try again");
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success", "error"]);
+  });
+
+  it("asking the crew says Sending until the server has it", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    const open = holdRoute(night, "nightAskHomeSafe");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(felt(played, <PlanDirectionsScreen />)));
+    fireEvent.click(await find("ask-crew-go"));
+    expect(id("ask-sending").textContent).toBe("Sending to your crew…");
+    expect(screen.queryByTestId("ask-note")).toBeNull();
+    expect(played).not.toHaveBeenCalled();
+    await open();
+    await find("ask-note");
+    expect(screen.queryByTestId("ask-sending")).toBeNull();
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success"]);
+  });
+
+  it("home safe says Sending, never that the crew was told, until the server has it", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    const open = holdRoute(night, "nightHomeSafe");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + MIN })(felt(played, <HomeSafeScreen />)));
+    fireEvent.click(await find("im-home"));
+    await waitFor(() => expect(id("home-done-line").textContent).toBe("Sending to your crew…"));
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    expect(screen.queryByTestId("home-note")).toBeNull();
+    expect(played.mock.calls.map((c) => c[0])).not.toContain("success");
+    await open();
+    await waitFor(() => expect(id("home-done-line").textContent).toContain("Your crew can see it"));
+    expect(played.mock.calls.map((c) => c[0]).filter((k) => k === "success")).toHaveLength(1);
+  });
+
+  it("home safe with no success tap when it could not be sent", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    night.failNext("nightHomeSafe");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + MIN })(felt(played, <HomeSafeScreen />)));
+    fireEvent.click(await find("im-home"));
+    await find("tell-again");
+    expect(id("home-done-line").textContent).toContain("hasn't been told yet");
+    expect(played.mock.calls.map((c) => c[0])).not.toContain("success");
+  });
+});
+
+describe("M9-05: loading shapes, not spinners", () => {
+  it.each([
+    ["the night", <PlanDirectionsScreen key="n" />, "night-skeleton", "night-venue"],
+    ["home safe", <HomeSafeScreen key="h" />, "home-safe-skeleton", "contact-form"],
+    ["square up", <SquareUpScreen key="s" />, "square-up-skeleton", "bill-total"],
+  ])("%s", async (_name, ui, shape, content) => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(ui));
+    expect(id(shape).getAttribute("role")).toBe("progressbar");
+    expect(screen.queryByTestId(content)).toBeNull();
+    await find(content);
+    expect(screen.queryByTestId(shape)).toBeNull();
+  });
+
+  it("home safe keeps the shape until the phone has read its settings, with the emergency numbers already there", async () => {
+    const { h, planId, start } = await decidedPlan();
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const get = h.kv.get.bind(h.kv);
+    h.kv.get = async (k: string) => { if (k.startsWith("tonightly.night.homesafe.")) await gate; return get(k); };
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<HomeSafeScreen />));
+    await screen.findByText("Home safe?");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(id("home-safe-skeleton")).toBeTruthy();
+    expect(screen.queryByText("Trusted contact")).toBeNull();
+    expect(id("emergency")).toBeTruthy();
+    await act(async () => open());
+    await find("contact-form");
+    expect(screen.getAllByTestId("emergency")).toHaveLength(1);
+    expect(screen.queryByTestId("home-safe-skeleton")).toBeNull();
+  });
+});
+
+/* ---------------- phone night, fix round (.review/pfp6-r1.md) ---------------- */
+
+/** Holds every read of the phone's storage whose key starts with `prefix`. It never answers. */
+function hangReads(h: Harness, prefix: string) {
+  const get = h.kv.get.bind(h.kv);
+  h.kv.get = async (k: string) => { if (k.startsWith(prefix)) await new Promise<never>(() => undefined); return get(k); };
+}
+
+describe("emergency numbers never wait", () => {
+  it("can be tapped while the phone's storage never answers", async () => {
+    const { h, planId, start } = await decidedPlan();
+    hangReads(h, "tonightly.night.");
+    const device = fakeDevice();
+    env.params = { planId };
+    render(withPorts(h, { device, now: () => start + 4 * H })(<HomeSafeScreen />));
+    await find("call-999");
+    // Tapped again until heard: the block is drawn once while the plan is read and again with the plan.
+    await waitFor(() => {
+      fireEvent.click(id("call-999"));
+      expect(device.opened.at(-1)).toBe("tel:999");
+    });
+  });
+
+  it("show while the plan itself is still being read", async () => {
+    const { h, planId, start } = await decidedPlan();
+    hangReads(h, "tonightly.night.");
+    h.deps = { ...h.deps, api: { ...h.deps.api, call: (() => new Promise<never>(() => undefined)) as typeof h.deps.api.call } };
+    nights.delete(h);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<HomeSafeScreen />));
+    expect(await find("home-safe-skeleton")).toBeTruthy();
+    expect(id("emergency")).toBeTruthy();
+  });
+});
+
+describe("We're here, when it does not get through", () => {
+  const onTheNight = async () => {
+    const p = await decidedPlan();
+    env.params = { planId: p.planId };
+    const played = vi.fn();
+    const app = () => withPorts(p.h, { device: fakeDevice(), now: () => p.start + 10 * MIN })(felt(played, <PlanDirectionsScreen />));
+    return { ...p, played, app };
+  };
+
+  it("says Sending while it is on its way", async () => {
+    const { night, app } = await onTheNight();
+    const open = holdRoute(night, "nightHere");
+    render(app());
+    fireEvent.click(await hereButton(night));
+    expect(id("here-sending").textContent).toBe("Sending to your crew…");
+    await open();
+    await screen.findByText("You're here. Your crew can see it.");
+    expect(screen.queryByTestId("here-sending")).toBeNull();
+  });
+
+  it("says so plainly on return, after the person left before the answer, with no buzz elsewhere", async () => {
+    const { night, app, played } = await onTheNight();
+    night.failNext("nightHere");
+    const open = holdRoute(night, "nightHere");
+    const first = render(app());
+    fireEvent.click(await hereButton(night));
+    first.unmount();
+    await open();
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success"]);
+    render(app());
+    expect((await find("here-error")).textContent).toMatch(/We're here.*(didn't|wasn't)/);
+    expect(id("were-here").textContent).toContain("Try again");
+  });
+
+  it("shows Sending to a person who comes back first, then the failure, and never sends twice", async () => {
+    const { night, app } = await onTheNight();
+    night.failNext("nightHere");
+    const open = holdRoute(night, "nightHere");
+    const first = render(app());
+    fireEvent.click(await hereButton(night));
+    first.unmount();
+    render(app());
+    expect((await find("here-sending")).textContent).toBe("Sending to your crew…");
+    await open();
+    expect((await find("here-error")).textContent).toContain("Try again in a moment");
+    expect(night.callsTo("nightHere")).toHaveLength(0 + 1);
+  });
+
+  it("stops saying Sending when no answer comes, says so, and a later answer still counts", async () => {
+    const { night, app } = await onTheNight();
+    const open = holdRoute(night, "nightHere");
+    render(app());
+    const btn = await hereButton(night);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(btn);
+      await act(async () => { await vi.advanceTimersByTimeAsync(HERE_WAIT_MS); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.queryByTestId("here-sending")).toBeNull();
+    expect(id("here-error").textContent).toContain("hasn't reached Plansy yet");
+    expect(id("were-here").textContent).toContain("Try again");
+    await open();
+    await screen.findByText("You're here. Your crew can see it.");
+    expect(screen.queryByTestId("here-error")).toBeNull();
+  });
+
+  it("keeps the mark when the first answer arrives late", async () => {
+    const { night, app } = await onTheNight();
+    let late!: () => void;
+    const gate = new Promise<void>((r) => (late = r));
+    const routed = night.routed;
+    night.routed = (base, as) => {
+      const c = routed(base, as);
+      return { ...c, call: (async (name: string, req: never) => {
+        // The first read is worked out before the tap and only arrives after it.
+        const answer = (c.call as (n: string, q: never) => Promise<unknown>)(name, req);
+        if (name === "getNight") await gate;
+        return answer;
+      }) as typeof c.call };
+    };
+    render(app());
+    fireEvent.click(await hereButton(night));
+    await screen.findByText("You're here. Your crew can see it.");
+    await act(async () => late());
+    expect(screen.getByText("You're here. Your crew can see it.")).toBeTruthy();
+    expect(screen.queryByTestId("were-here")).toBeNull();
+  });
+});
+
+describe.each(["ios", "android"] as const)("spoken by the screen reader on %s", (os) => {
+  const was = Platform.OS;
+  let say: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    Platform.OS = os;
+    say = vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    Platform.OS = was;
+    say.mockRestore();
+  });
+  const said = () => say.mock.calls.map((c: unknown[]) => c[0] as string);
+
+  it("We're here: sending, then that the crew can see it, once each", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    const open = holdRoute(night, "nightHere");
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(<PlanDirectionsScreen />));
+    fireEvent.click(await hereButton(night));
+    await waitFor(() => expect(said()).toEqual(["You're here. Sending to your crew…"]));
+    await open();
+    await waitFor(() => expect(said()).toEqual(["You're here. Sending to your crew…", "You're here. Your crew can see it."]));
+  });
+
+  it("We're here: that it did not get through", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.failNext("nightHere");
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(<PlanDirectionsScreen />));
+    fireEvent.click(await hereButton(night));
+    const shown = (await find("here-error")).textContent!;
+    await waitFor(() => expect(said().at(-1)).toBe(shown));
+  });
+
+  it("says nothing just for opening a night already marked", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(ME).call("nightHere", { params: { planId } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(<PlanDirectionsScreen />));
+    await screen.findByText("You're here. Your crew can see it.");
+    expect(said()).toEqual([]);
+  });
+
+  it("Ask the crew and home safe", async () => {
+    const { h, planId, clock } = await nightAt((s) => s + 30 * MIN);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    fireEvent.click(await tappable("ask-crew-go"));
+    const note = (await find("ask-note")).textContent!;
+    await waitFor(() => expect(said()).toEqual(["Sending to your crew…", note]));
+    cleanup();
+    say.mockClear();
+    const other = await nightAt((s) => s + 30 * MIN);
+    other.night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId: other.planId } });
+    env.params = { planId: other.planId };
+    render(withPorts(other.h, { device: fakeDevice(), now: () => other.clock + MIN })(<HomeSafeScreen />));
+    await find("contact-form");
+    expect(said()).toEqual([]);
+    fireEvent.click(await tappable("not-yet"));
+    await waitFor(() => expect(said().at(-1)).toBe("We'll ask again in 30 minutes."));
+  });
+
+  it("home safe: that the crew can see it", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + MIN })(<HomeSafeScreen />));
+    fireEvent.click(await tappable("im-home"));
+    await waitFor(() => expect(said().at(-1)).toContain("Your crew can see it"));
+    expect(said().filter((x: string) => x.includes("Your crew can see it"))).toHaveLength(1);
   });
 });

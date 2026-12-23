@@ -70,7 +70,7 @@ function SignedInHome() {
     <div className="v-stack">
       {state.status === "signed-in" ? <Text variant="caption" color="muted" as="p">Signed in{state.me.firstName ? ` as ${state.me.firstName}` : ""}.</Text> : null}
       {error ? <Notice tone="error">{error} <Button variant="ghost" size="xs" onClick={() => void load()}>Try again</Button></Notice> : null}
-      {venues === null && !error ? <Loading label="Loading your venues" /> : null}
+      {venues === null && !error ? <Loading shape="rows" label="Loading your venues" /> : null}
       {venues && venues.length > 0 ? (
         <section className="v-card" aria-labelledby="v-yours">
           <Text variant="title-3" as="h2" id="v-yours">Your venues</Text>

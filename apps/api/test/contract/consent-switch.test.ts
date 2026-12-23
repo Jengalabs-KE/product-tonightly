@@ -293,7 +293,7 @@ describe("the very next request (GET /feeds/for_you)", () => {
 
     await answer(a, false);
     expect(await forYou(a)).toEqual(signedOut);
-    expect(await copy(a.userId)).toBe(false);
+    expect(await copy(a.userId)).toBeNull(); // a no through the app deletes the profile (C-PER)
 
     // Neither the onboarding save nor a direct write brings the personal order back.
     await env.deps.db.service(a.userId, (tx) => tx`select ranking.set_onboarding_taste(${a.userId}, ${tx.json({ wellness: 1 })}, '{}', true)`);

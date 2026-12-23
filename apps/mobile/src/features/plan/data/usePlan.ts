@@ -15,6 +15,7 @@ import { messageFor } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useSession, useShell } from "@/src/shell/Shell";
 import type { Kv } from "@/src/shell/kv";
+import { signedInAs } from "@/src/shell/session";
 import { voteMap, type AppVote } from "../logic/huddle";
 import { isDecided } from "../logic/rules";
 import type { AvailabilityList, Pitch, Plan, PlanStatus, Result, Totals } from "../logic/types";
@@ -136,13 +137,13 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
 
   const flush = useCallback(async (): Promise<number> => {
     if (!myId) return 0;
-    const r = await flushOutbox(api, kv, myId, planId);
+    const r = await flushOutbox(api, kv, myId, planId, undefined, signedInAs(session, myId));
     if (!alive.current) return r.left;
     setQueued(r.left);
     if (r.dropped.length) setNote(`A vote made offline couldn't be saved: ${r.dropped[0]!.message}`);
     if (r.sent || r.dropped.length) await refresh();
     return r.left;
-  }, [api, kv, myId, planId, refresh]);
+  }, [api, kv, session, myId, planId, refresh]);
 
   // First load, and again when the account changes.
   useEffect(() => {
@@ -218,7 +219,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       }
       const at = Date.now();
       try {
-        const r = await sendVote(api, kv, myId, planId, pitchId, { value, via, at });
+        const r = await sendVote(api, kv, myId, planId, pitchId, { value, via, at }, undefined, signedInAs(session, myId));
         setQueued(r.left);
         if (r.status === "queued") {
           if (!offline) void flush();
@@ -241,7 +242,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         return { ok: false, message: messageFor(e) };
       }
     },
-    [api, kv, myId, planId, k, store, live, offline, flush, refresh, askTotals],
+    [api, kv, session, myId, planId, k, store, live, offline, flush, refresh, askTotals],
   );
 
   const patch = useCallback(

@@ -1,15 +1,25 @@
 "use client";
 // The action row of place, event and thing-to-do pages: Save, Suggest to a plan (only with an open
 // plan), Share, Directions.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Notice, Sheet, Text } from "@tonightly/ui-web";
+import { Button, Chip, ChipRow, Notice, Sheet, Text, TextField, Toggle } from "@tonightly/ui-web";
+import {
+  ApiCallError, LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS_VERSION, webLink,
+  type ListingKind, type ListingReportReason, type PageClaimRole,
+} from "@tonightly/contracts";
 import { errorText, useSession } from "../session/SessionProvider";
+import { useHere } from "../session/useHere";
 import { browserStore, keptId, saveBody, toggleBrowserSave, useBrowserSaves, type KeptTarget } from "../session/browserKept";
 import { isOpen, planTitle, windowText, type PlanSummary } from "../plan/words";
 import { ButtonLink } from "./links";
 
 type Target = KeptTarget;
+
+/** Drawn only when a save has been kept in this browser, which is known only there. */
+function CreateAccountLink() {
+  return <a href={`/sign-in?mode=create&next=${encodeURIComponent(useHere())}`}>Create an account</a>;
+}
 
 export function SaveButton({ target, name, size = "sm" }: { target: Target; name: string; size?: "sm" | "xs" }) {
   const { state, api } = useSession();
@@ -26,7 +36,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   useEffect(() => {
     if (!member) return;
     let gone = false;
-    api.call("listSaves").then((r) => {
+    api.call("listSaves", { query: { things: "1" } }).then((r) => {
       if (gone) return;
       const hit = r.saves.find((s) => s.placeId === targetId || s.eventId === targetId || s.activityId === targetId);
       setSaved(hit?.id ?? null);
@@ -34,9 +44,14 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
     return () => { gone = true; };
   }, [api, member, targetId]);
 
+  // Not the button's `loading`: that disables it, and a disabled button drops the keyboard's focus.
+  const sending = useRef(false);
+
   const toggle = async () => {
     if (signedOut) return void toggleBrowserSave(browserStore(), target, name);
     if (state.status !== "signed-in") return router.push(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -50,6 +65,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
     } catch (e) {
       setError(errorText(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -57,12 +73,12 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   const on = signedOut ? kept : !!saved;
   return (
     <>
-      <Button size={size} variant="ghost" icon="heart" iconWeight={on ? "fill" : "regular"} onClick={toggle} loading={busy} aria-pressed={on} aria-label={on ? `Saved ${name}. Unsave` : `Save ${name}`}>
+      <Button size={size} variant="ghost" icon="heart" iconWeight={on ? "fill" : "regular"} onClick={toggle} className={busy ? "tn-btn-busy" : undefined} aria-busy={busy || undefined} aria-pressed={on} aria-label={on ? `Saved ${name}. Unsave` : `Save ${name}`}>
         {on ? "Saved" : "Save"}
       </Button>
       {signedOut && kept ? (
         <span className="c-muted" role="status">
-          Saved in this browser. <a href={`/sign-in?mode=create&next=${encodeURIComponent(typeof location === "undefined" ? "/" : location.pathname + location.search)}`}>Create an account</a> to keep it everywhere.
+          Saved in this browser. <CreateAccountLink /> to keep it everywhere.
         </span>
       ) : null}
       {error ? <span className="c-error" role="alert">{error}</span> : null}
@@ -159,19 +175,159 @@ export function DirectionsLink({ lat, lng, name, size = "sm" }: { lat: number; l
   );
 }
 
-/** "Report a problem" (C11). Reports need an API route that does not exist yet (STATUS.md). */
-export function ReportProblem({ name }: { name: string }) {
+/** Where "Sign in" comes back to: the page the sheet was opened on. */
+const signInHref = () => `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`;
+
+/** Both sheets need a full account; a web guest is asked to make one too. */
+function SignInFirst({ why, onClose }: { why: string; onClose: () => void }) {
+  return (
+    <>
+      <Text variant="body" color="text-2">{why}</Text>
+      <ButtonLink href={signInHref()} full>Sign in</ButtonLink>
+      <Button variant="ghost" onClick={onClose}>Not now</Button>
+    </>
+  );
+}
+
+/** An API older than this web build has no such route: say that nothing was sent, in plain words. */
+export const sendError = (e: unknown) =>
+  e instanceof ApiCallError && e.status === 404 && /endpoint/i.test(e.message) ? "We couldn't send this yet. Nothing was sent." : errorText(e);
+
+export const reportDoneText = (done: { repeat: boolean; checked?: boolean }) =>
+  done.checked ? "We checked your last report on this page. You can send another a day after that one."
+    : done.repeat ? "We already have your report on this page. A person on our team will check it."
+      : "Thanks. A person on our team checks every report.";
+
+type ReportTarget = { kind: ListingKind; id: string };
+
+/** "Report a problem" (C11): bottom of the place and event pages. A person checks every report.
+ * With no target (a list of results) it says where to report instead. */
+export function ReportProblem({ name, target }: { name: string; target?: ReportTarget }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="c-link-btn" onClick={() => setOpen(true)}>Report a problem</button>
       <Sheet open={open} title={`Something wrong with ${name}?`} onClose={() => setOpen(false)}>
-        <div className="c-stack">
-          <Text variant="body" color="text-2">Wrong hours, closed for good, a bad address, or something that should not be here: our team checks every report.</Text>
-          <Notice tone="dusk">Reports from the web open soon. Until then, if this is your venue, claim the page to fix it yourself.</Notice>
-          <Button variant="secondary" onClick={() => setOpen(false)}>Close</Button>
-        </div>
+        {target ? (
+          <ReportForm target={target} onClose={() => setOpen(false)} />
+        ) : (
+          <div className="c-stack">
+            <Text variant="body" color="text-2">Open the place or event that is wrong and use Report a problem there, so our team knows which one you mean.</Text>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Close</Button>
+          </div>
+        )}
       </Sheet>
     </>
+  );
+}
+
+/** Mounted only while the sheet is open, so it starts clean each time. */
+export function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => void }) {
+  const { state, api } = useSession();
+  const [reason, setReason] = useState<ListingReportReason | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ repeat: boolean; checked?: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (state.status === "loading") return <Text variant="body" color="muted">One moment…</Text>;
+  if (state.status !== "signed-in" || state.me.kind !== "member")
+    return <div className="c-stack"><SignInFirst why="Sign in to report a problem." onClose={onClose} /></div>;
+  if (done)
+    return (
+      <div className="c-stack">
+        <Notice tone="success">{reportDoneText(done)}</Notice>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+      </div>
+    );
+
+  const send = async () => {
+    if (!reason) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.call("reportListing", { body: { kind: target.kind, id: target.id, reason, ...(note.trim() ? { note: note.trim() } : {}) } });
+      setDone({ repeat: r.repeat, checked: r.checked });
+    } catch (e) {
+      setError(sendError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="c-stack">
+      <ChipRow label="What's wrong">
+        {LISTING_REPORT_REASONS[target.kind].map((r) => <Chip key={r.key} selected={reason === r.key} onClick={() => setReason(r.key)}>{r.label}</Chip>)}
+      </ChipRow>
+      <TextField label="Tell us more (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={LISTING_NOTE_MAX} outline />
+      <Text variant="caption" color="muted" as="p">{"Don't include phone numbers or anyone's personal details."}</Text>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <Button onClick={send} loading={busy} disabled={!reason}>Send report</Button>
+    </div>
+  );
+}
+
+/** "Claim this page" (a place not claimed yet). Sends a request a person checks; it gives no access. */
+export function ClaimThisPage({ placeId, name }: { placeId: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="c-link-btn" onClick={() => setOpen(true)}>Is this your venue? Claim this page</button>
+      <Sheet open={open} title={`Claim ${name}`} onClose={() => setOpen(false)}>
+        <ClaimForm placeId={placeId} onClose={() => setOpen(false)} />
+      </Sheet>
+    </>
+  );
+}
+
+function ClaimForm({ placeId, onClose }: { placeId: string; onClose: () => void }) {
+  const { state, api } = useSession();
+  const [role, setRole] = useState<PageClaimRole>("owner");
+  const [link, setLink] = useState("");
+  const [terms, setTerms] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ repeat: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (state.status === "loading") return <Text variant="body" color="muted">One moment…</Text>;
+  if (state.status !== "signed-in" || state.me.kind !== "member")
+    return <div className="c-stack"><SignInFirst why="Sign in with your own phone number to ask for this page." onClose={onClose} /></div>;
+  if (done)
+    return (
+      <div className="c-stack">
+        <Notice tone="success">{done.repeat ? "Your request is already waiting. A person checks it before anything changes." : "Request received. A person checks it before anything changes."}</Notice>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+      </div>
+    );
+
+  // A bare "saffron.co.ke" is what people type: read it as https.
+  const full = !link.trim() || /^[a-z][a-z0-9+.-]*:/i.test(link.trim()) ? link.trim() : `https://${link.trim()}`;
+  const good = webLink(full) !== null;
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.call("requestPageClaim", { params: { placeId }, body: { role, link: full, termsVersion: VENUE_TERMS_VERSION } });
+      setDone({ repeat: r.repeat });
+    } catch (e) {
+      setError(sendError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="c-stack">
+      <Text variant="body" color="text-2">Claiming is free. Show us a page that links you to this place. A person checks every request, and you get no access until they say yes.</Text>
+      <ChipRow label="Your role">
+        <Chip selected={role === "owner"} onClick={() => setRole("owner")}>Owner</Chip>
+        <Chip selected={role === "manager"} onClick={() => setRole("manager")}>Manager</Chip>
+      </ChipRow>
+      <TextField label="Website or social page of the place" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" maxLength={480} outline
+        error={link.trim() && !good ? "That doesn't look like a web address." : undefined} />
+      <Toggle label="I accept the venue terms" checked={terms} onChange={setTerms} />
+      <a href="/venues/terms" target="_blank" rel="noopener noreferrer">Read the venue terms</a>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <Button onClick={send} loading={busy} disabled={!good || !terms}>Send request</Button>
+    </div>
   );
 }

@@ -48,7 +48,7 @@ describe("the journeys", () => {
     expect(html(<PlusCompareView />)).toContain(`href="${plusHref.upgrade}"`);
     expect(html(<PlusUpgradeView />)).toContain(`href="${plusHref.notOpen}"`);
     expect(html(<TillyLimitPanel member perDay={20} />)).toContain(`href="${plusHref.compare}"`);
-    // The web Ask is anonymous: no Plus offer and no number there, a sign-up instead.
+    // A visitor: no Plus offer and no number, a sign-up instead.
     expect(html(<TillyLimitPanel />)).not.toContain(`href="${plusHref.compare}"`);
     expect(html(<TillyLimitPanel />)).toContain("Create a free account for more asks");
     expect(html(<PlanRow />)).toContain(`href="${plusHref.plan}"`);

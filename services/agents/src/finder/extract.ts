@@ -20,6 +20,7 @@ export const ExtractedItemSchema = z.object({
   avgSpendKes: z.number().nonnegative().max(1_000_000).optional(),
   priceMinKes: z.number().nonnegative().max(1_000_000).optional(),
   start: z.string().max(40).optional(), // ISO with offset, for events
+  startAsWritten: z.string().max(40).optional(), // set below, never by the model: a start that is not year first
   venueName: z.string().max(80).optional(),
   ageMin: z.number().int().min(0).max(25).optional(),
   evidence: z.string().max(300), // short quote from the text
@@ -83,7 +84,7 @@ export async function extractFromText(
       dropped.push({ name: it.name, reason: 'name not in source text' });
       continue;
     }
-    const kept: ExtractedItem = { ...it };
+    const kept: ExtractedItem = readableStart(it);
     if (kept.avgSpendKes !== undefined && !priceInText(kept.avgSpendKes, clean.text)) delete kept.avgSpendKes;
     if (kept.priceMinKes !== undefined && !priceInText(kept.priceMinKes, clean.text)) delete kept.priceMinKes;
     if (kept.start !== undefined && !startInText(kept.start, clean.text, ctx.postedAt)) delete kept.start;
@@ -107,9 +108,9 @@ const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** A start counts only when the text has both its day (a date, that weekday, or "tonight") and its time. */
 export function startInText(start: string, text: string, postedAt?: string): boolean {
-  const m = start.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  const m = start.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})|$)/);
   if (!m) return false;
-  const [y, mo, d, h, min] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const [y, mo, d, h, min] = m.slice(1).map((x) => Number(x ?? 0)) as [number, number, number, number, number];
   const t = text.toLowerCase();
   const has = (re: string) => new RegExp(re, 'i').test(t);
   const month = `${MONTHS[mo - 1]}[a-z]*\\.?`;
@@ -122,6 +123,7 @@ export function startInText(start: string, text: string, postedAt?: string): boo
     has(`(?<!\\d)0?${d}[/.-]0?${mo}(?!\\d)`) || has(`${y}-${m[2]}-${m[3]}`) ||
     has(`\\b${DAYS[dow]}(?:s|nes|rs|ur)?(?:day)?s?\\b`) || has('\\b(?:daily|every (?:day|night))\\b') ||
     (has('\\b(?:tonight|today|this evening|tomorrow|leo|kesho)\\b') && (Number.isNaN(soon) || Math.abs(soon) <= 1));
+  if (m[4] === undefined) return dayOk; // a day alone claims no time
   const h12 = h % 12 || 12;
   const mm = m[5];
   const half = h < 12 ? 'a' : 'p';
@@ -131,6 +133,16 @@ export function startInText(start: string, text: string, postedAt?: string): boo
     (min === 0 && (has(`(?:from|at|@|till|doors|start(?:s|ing)?(?: at)?)\\s*0?${h12}(?![\\d:.])`) || has(`(?<!\\d)0?${h12}\\s*(?:-|–|to)\\s*\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]m`))) ||
     (h === 12 && min === 0 && has('\\bnoon\\b')) || (h === 0 && min === 0 && has('\\bmidnight\\b'));
   return dayOk && timeOk;
+}
+
+/** A start is read only when it begins year-month-day: 05/03/2027 is 5 March here and 3 May to a computer. */
+export const yearFirst = (s: string): boolean => /^\s*\d{4}-\d{1,2}-\d{1,2}(?=t|\s|$)/i.test(s);
+
+/** A start in any other form is not a time: it is kept as words for the curator, who asks or looks. */
+function readableStart({ startAsWritten: _, ...it }: ExtractedItem): ExtractedItem {
+  if (!it.start || yearFirst(it.start)) return it;
+  const { start, ...rest } = it;
+  return { ...rest, startAsWritten: start };
 }
 
 function squash(s: string): string {

@@ -40,9 +40,10 @@ export function QuickReactions({ takeId, authorId, counts: initial }: { takeId: 
     try {
       await api.call("getMe").catch(() => undefined); // refreshes the token when it is old
       const token = storedToken();
+      const device = deviceId();
       const res = await fetch(`${API_URL.replace(/\/$/, "")}/takes/${encodeURIComponent(takeId)}/reactions/${kind}`, {
         method: next.on ? "PUT" : "DELETE",
-        headers: { accept: "application/json", "x-device-id": deviceId(), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        headers: { accept: "application/json", ...(device ? { "x-device-id": device } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
         cache: "no-store",
       });
       const json = (await res.json().catch(() => ({}))) as { counts?: Record<string, number>; mine?: string[]; error?: { message?: string } };

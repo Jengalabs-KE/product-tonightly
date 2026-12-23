@@ -29,7 +29,24 @@ export interface RenderPlan {
   inCount: number;
   votedCount: number;
   partySize: number | null;
+  /** What the plan lets a friend do about its places. */
+  ask: PlanAsk;
+  /** Whether this recipient may add a place. */
+  canAddPlaces: boolean;
 }
+
+/**
+ * `vote`: add a place and vote. `pick`: pick one of the organiser's places (Simply decide).
+ * `pick_or_add`: the same, and add one. `see_plan`: nothing to choose here (one place, "I decide", or no place to pick yet).
+ */
+export type PlanAsk = "vote" | "pick" | "pick_or_add" | "see_plan";
+
+const ASK: Record<PlanAsk, string> = {
+  vote: "Pitch and vote",
+  pick: "Pick the place that works for you",
+  pick_or_add: "Pitch a spot or pick one",
+  see_plan: "See the plan",
+};
 
 export interface RenderCtx {
   type: string;
@@ -120,11 +137,16 @@ const RENDER: Record<string, Renderer> = {
     const who = clean(c.personFirstName) || "Someone";
     return fit("Someone wants in", `${who} asked to join your ${occasion(c.plan)} plan. Let them in?`, planUrl(c.plan, "/members"));
   },
+  plan_added_name_joined: (c) => fit("Check who's coming", `Someone using a name you added to ${occasion(c.plan)} has answered as themself. The name still counts too.`, planUrl(c.plan, "/members")),
   plan_seat_offer: (c) => {
     const until = typeof c.payload.until === "string" ? ` Take it by ${clockLabel(new Date(c.payload.until), c.tz)}.` : "";
     return fit("A seat came free", `You're first in line for the ${occasion(c.plan)} plan.${until}`, planUrl(c.plan));
   },
-  plan_join_approved: (c) => fit("You're in", `You're in the ${occasion(c.plan)} plan. Pitch a spot or vote.`, planUrl(c.plan)),
+  plan_join_approved: (c) => {
+    const ask = c.plan?.ask ?? "vote";
+    const next = ask === "vote" ? "Pitch a spot or vote" : ASK[ask];
+    return fit("You're in", `You're in the ${occasion(c.plan)} plan. ${next}.`, planUrl(c.plan));
+  },
   plan_nudge: (c) => {
     const missing = Array.isArray(c.payload.missing) ? (c.payload.missing as unknown[]) : [];
     const close = c.plan?.deadline ? ` Polls close at ${clockLabel(c.plan.deadline, c.tz)}.` : "";
@@ -133,6 +155,10 @@ const RENDER: Record<string, Renderer> = {
     }
     if (missing.includes("answer_time")) {
       return fit("When works for you?", `Can you make ${occasion(c.plan)}? Tap to answer.${close}`, planUrl(c.plan));
+    }
+    // The API sends this to nobody who cannot add a place; a row queued before that rule still reads true.
+    if (c.plan && !c.plan.canAddPlaces) {
+      return fit("No places yet", `No places for ${occasion(c.plan)} yet. The organiser adds them.`, planUrl(c.plan));
     }
     return fit("Got a spot in mind?", `Pitch a place for ${occasion(c.plan)}.${close}`, planUrl(c.plan, "/pitch"));
   },
@@ -153,7 +179,11 @@ const RENDER: Record<string, Renderer> = {
   plan_reopened: (c) => {
     const who = clean(c.plan?.organiserFirstName) || "The organiser";
     const close = c.plan?.deadline ? ` before ${clockLabel(c.plan.deadline, c.tz)}` : "";
-    return fit("Back to the vote", `${who} opened the plan again. Pitch and vote${close}.`, planUrl(c.plan, "/vote"));
+    const ask = c.plan?.ask ?? "vote";
+    const title = ask === "vote" ? "Back to the vote" : "Open again";
+    // Nothing to choose on a one-place or "I decide" plan, so no time to choose by either.
+    const by = ask === "see_plan" ? "" : close;
+    return fit(title, `${who} opened the plan again. ${ASK[ask]}${by}.`, planUrl(c.plan, ask === "see_plan" ? "" : "/vote"));
   },
   plan_cancelled: (c) => {
     const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
@@ -234,6 +264,24 @@ const RENDER: Record<string, Renderer> = {
   plan_option_turned_down: (c) => fit("Next best is up", `The top pick for ${occasion(c.plan)} was turned down. Have a look.`, planUrl(c.plan, "/vote")),
   // K12. The place is the booked one (payload.placeId), which can differ from the Plan's pick.
   plan_self_check: (c) => fit("Did they say yes?", `Did ${clean(c.place?.name) || "the venue"} say yes?`, planUrl(c.plan, "/booking")),
+  // pf25 booking hand-offs: the desk or a new organiser. A table is only "booked" on the venue's yes.
+  plan_booking_handoff: (c) => {
+    const venue = clean(c.place?.name) || "the venue";
+    const url = planUrl(c.plan, "/booking");
+    switch (c.payload.handoff) {
+      case "desk": return fit("Our desk has your booking", `A person is now handling your request to ${venue}. Nothing is booked until they say yes.`, url);
+      case "desk_question": return fit("A question about your booking", `Our desk has a question about ${venue}. See the booking.`, url);
+      case "desk_confirmed": return fit("You're booked", `Our desk got a yes from ${venue}. See the booking.`, url);
+      case "desk_declined": return fit("Not confirmed", `${venue} can't take you. Try another time or place.`, url);
+      case "desk_expired": return fit("Not confirmed in time", `${venue} didn't confirm the table. Call them, or walk in.`, url);
+      case "desk_expired_yes": return fit("Check your table", `${venue} replied yes, but our desk did not confirm it in time. Call them before you go.`, url);
+      case "desk_venue_stop": return fit("Not confirmed", `${venue} takes no messages from us, so nothing is booked. Call them, or pick another place.`, url);
+      case "plan_moved_yes": return fit("Not booked", `${venue} said yes, but your plan changed after we asked. Nothing is booked. See the booking.`, url);
+      case "plan_moved_reply": return fit("The venue replied", `${venue} replied, but your plan changed after we asked. Nothing is booked. See the booking.`, url);
+      case "plan_moved_unsent": return fit("Request not sent", `Your plan changed before we asked ${venue}, so we didn't send the request.`, url);
+      default: return fit("You run this plan now", `The booking for ${occasion(c.plan)} is yours now. See what's left to do.`, url);
+    }
+  },
   plan_reminder: (c) => reminder(c, "plan"),
   party_reminder: (c) => reminder(c, "party"),
   booking_confirmed: (c) => {

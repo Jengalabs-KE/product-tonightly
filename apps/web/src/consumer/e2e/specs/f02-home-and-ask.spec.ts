@@ -9,7 +9,10 @@ test.describe("F-2 Home and Ask", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "What's on tonight?" })).toBeVisible();
     await expect(page.getByRole("search").first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: /^Events (tonight|this week)$/ })).toBeVisible();
+    // Events are on the Today feed (pb3): its events row, and at least one event to open. Which row holds
+    // one depends on the hour, so the card is looked for anywhere on the page.
+    await expect(page.getByRole("heading", { level: 2, name: "What's on nearby" })).toBeVisible();
+    await expect(page.getByRole("main").locator('a[href^="/events/"]:visible').first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Collections for every occasion" })).toBeVisible();
   });
 
@@ -18,7 +21,9 @@ test.describe("F-2 Home and Ask", () => {
     if (slow) await lowEnd(page);
     await page.goto("/");
     const ask = page.locator("#hero-ask");
-    await ask.fill("rooftop for 6 tonight");
+    // "This weekend", not "tonight": Ask keeps to opening hours, so before dawn nothing matches "tonight"
+    // and the page rightly shows "Closest we have" instead of a pick.
+    await ask.fill("rooftop for 6 this weekend");
     const started = Date.now();
     await ask.press("Enter");
     await expect(page.getByRole("heading", { name: "Tilly's pick" })).toBeVisible();

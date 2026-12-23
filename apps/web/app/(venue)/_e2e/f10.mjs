@@ -289,16 +289,18 @@ for (const path of ["", "/menu", "/bookings", "/takes", "/help"]) {
   await p2.getByRole("heading", { name: "This page is for the venue's team" }).waitFor();
 }
 await shot("refused-member-light", p2);
-const asOther = (path, init = {}) => fetch(`${WEB}/venues/mock-api${path}`, { ...init, headers: { authorization: `Bearer ${other.accessToken}`, "content-type": "application/json" } });
-for (const [path, init] of [[`/venues/${placeId}/listing`, {}], [`/venues/${placeId}/listing`, { method: "PATCH", body: JSON.stringify({ phone: "0712 000 000" }) }], [`/venues/${placeId}/bookings?when=upcoming`, {}]]) {
-  const r = await asOther(path, init);
+// The listing is served by the real API; bookings are still the local mock.
+const asOther = (base, path, init = {}) => fetch(`${base}${path}`, { ...init, headers: { authorization: `Bearer ${other.accessToken}`, "content-type": "application/json" } });
+const mock = `${WEB}/venues/mock-api`;
+for (const [base, path, init] of [[API, `/venues/${placeId}/listing`, {}], [API, `/venues/${placeId}/listing`, { method: "PATCH", body: JSON.stringify({ phone: "0712 000 000" }) }], [mock, `/venues/${placeId}/bookings?when=upcoming`, {}]]) {
+  const r = await asOther(base, path, init);
   if (r.status !== 403) fail(`member got ${r.status} on ${init.method ?? "GET"} ${path}`);
 }
 const w = await fetch(`${API}/venues/${placeId}/whatsapp`, { headers: { authorization: `Bearer ${other.accessToken}` } });
 if (w.status !== 403 && w.status !== 404) fail(`member got ${w.status} on the real WhatsApp opt-in route`);
 const rr = await fetch(`${API}/takes/${(await tk.clone().json()).take.id}/reply`, { method: "PUT", headers: { authorization: `Bearer ${other.accessToken}`, "content-type": "application/json" }, body: JSON.stringify({ body: "Fake reply" }) });
 if (rr.ok) fail("a member could reply as the venue");
-step("A member trying the venue URLs is refused (pages, mock routes 403, real opt-in and reply routes refused)");
+step("A member trying the venue URLs is refused (pages, listing and bookings routes 403, real opt-in and reply routes refused)");
 await ctx2.close();
 
 await browser.close();

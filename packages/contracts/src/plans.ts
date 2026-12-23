@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { PlanComing } from "./coming";
 import { CurrencyCode, IsoDate, IsoTime, LatLng, TimeRange, Uuid } from "./common";
+import { IDecideView } from "./i-decide";
 
 export const Occasion = z.enum([
   "breakfast",
@@ -175,6 +177,8 @@ export const PlanLoop = z.object({
    * before the table, or once the caller's plan reminder has gone out, DECISIONS #49). `answer`: theirs, or null.
    */
   stillComing: StillComingState.optional(),
+  /** Present on an "I decide" Plan only (plan/25): one place, no vote, the organiser decides. */
+  iDecide: IDecideView.optional(),
 });
 
 /** One person waiting for a seat, as the organiser sees the line (T36). */
@@ -322,8 +326,8 @@ export const Plan = z.object({
   myRole: MemberRole,
   myState: MemberState,
   members: z.array(PlanMember),
-  /** People going now, members and guests together: a count only. */
-  going: z.number().int().nonnegative().optional(),
+  /** Who is coming, link guests and plus-ones included. Left out by older servers: read it with `comingOf`. */
+  coming: PlanComing.optional(),
   pitchAllowance: PitchAllowance,
   version: z.number().int(),
   createdAt: IsoTime,
@@ -375,6 +379,8 @@ export const PlanSummary = z.object({
   myRole: MemberRole,
   myState: MemberState,
   memberCount: z.number().int(),
+  /** True on an "I decide" Plan (plan/25): nobody votes on it. */
+  iDecide: z.boolean().optional(),
 });
 export const PlanList = z.object({ plans: z.array(PlanSummary) });
 export const PlanListQuery = z.strictObject({ status: PlanStatus.optional() });
@@ -586,16 +592,26 @@ export const PlanPreview = z.object({
   approvalNeeded: z.boolean(),
 });
 
+const JoinExtras = {
+  /** T14: the answer to "Leave Wanjiru's plan?". Only read when the Plan is a fork of a Plan you are in. */
+  leaveFirst: z.boolean().optional(),
+  /** The answer to `guestPlaceQuestion`. A guest place moves on "mine" and on nothing else. */
+  guestPlace: z.enum(["mine", "not_mine"]).optional(),
+  /**
+   * What the join says. Left out: in. "out": a No. It never asks to join, and takes back a request that waits.
+   * "keep": only move the guest place, with what the guest said; without one that is theirs, nobody is added.
+   */
+  answer: z.enum(["in", "out", "keep"]).optional(),
+};
 /** Join by the share link's code, or by the 6-letter keycode said out loud (docs/product/04 step 2). */
 export const JoinPlanBody = z.union([
   z.strictObject({
     linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/),
-    /** T14: the answer to "Leave Wanjiru's plan?". Only read when the Plan is a fork of a Plan you are in. */
-    leaveFirst: z.boolean().optional(),
+    ...JoinExtras,
   }),
   z.strictObject({
     keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)),
-    leaveFirst: z.boolean().optional(),
+    ...JoinExtras,
   }),
 ]);
 /** T14: asked when you join a fork of a live Plan you are already in. Nothing has changed when you see it. */
@@ -621,12 +637,39 @@ export const JoinPlanResponse = z.object({
    * If the fork needs approval, `true` is refused with 409 and nothing changes.
    */
   leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
+  /**
+   * Set instead of joining: this browser holds a guest place on the plan, and the person has not said whether
+   * it is theirs (browsers are shared). Call again with `guestPlace`. Nothing has changed. Read this first.
+   * `addedByOrganiser`: it is a name the organiser added, so it stays on the plan whatever the answer.
+   */
+  guestPlaceQuestion: z.object({ firstName: z.string(), addedByOrganiser: z.literal(true).optional() }).optional(),
+  /**
+   * Set after "mine" for a name the organiser added: that name did not move. It stays on the plan, only the
+   * organiser takes it off, and the person's answer is about themself. The organiser is told when they are on the plan.
+   */
+  addedName: z.object({ firstName: z.string() }).optional(),
+  /**
+   * Set when the person is not on the plan after this call: a No with nothing to say no to, a No that took back
+   * their request to join, or "keep" with no guest place that is theirs.
+   */
+  notOnPlan: z.enum(["nothing_to_cancel", "request_withdrawn", "no_guest_place"]).optional(),
   /** T36: the plan had its most people going, so you joined and wait in line (1 is first). */
   waitingPosition: z.number().int().min(1).nullable().optional(),
+  /**
+   * Set when the join took over the joiner's own guest place (they had said "I'm in" from the link before they
+   * signed in): their votes and answers are now theirs as a member and the guest is gone. `sentAt`: which token in
+   * `x-guest-tokens` it was (0 first), so the site can forget that cookie. `foodNeedsMoved` false: the guest had
+   * food needs or allergies, and the account has not said yes to keeping such things, so they must be added again.
+   */
+  guestPlace: z.object({ sentAt: z.number().int().min(0), foodNeedsMoved: z.boolean() }).optional(),
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });
-export const SetMyStateBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
+export const SetMyStateBody = z.strictObject({
+  state: z.enum(["in", "maybe", "out"]),
+  /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
+});
 export const MembershipResponse = z.object({
   member: PlanMember,
   /** T36: you said you're in, but the plan has its most people going: you wait in line (1 is first). */
@@ -811,12 +854,15 @@ export const VoteValue = z.enum(["love", "in", "maybe", "pass"]);
 export const CastVoteBody = z.strictObject({
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]).default("list"),
+  /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
 });
 export const VoteKind = z.enum(["pick", "vote", "repick"]);
 export const MyVote = z.object({
   pitchId: Uuid,
   value: VoteValue,
-  via: z.enum(["list", "swipe", "whatsapp"]),
+  /** `guest_page`: made on the plan link before they had an account, and moved to them when they joined. Read only: nobody sends it. */
+  via: z.enum(["list", "swipe", "whatsapp", "guest_page"]),
   castAt: IsoTime,
   /** Group loop: a Simple-mode pick, an open vote, or a quick re-pick vote. */
   kind: VoteKind.optional(),

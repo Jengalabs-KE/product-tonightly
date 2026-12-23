@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from urllib.parse import urlsplit
+from urllib.parse import quote_plus, urlsplit
 
 from ._reuse import categories, hours, pii, price, privacy
 
@@ -22,13 +22,40 @@ LICENCE_CLASS = "public_page"
 CREDIT = "Google Maps"
 EXTRACT_VERSION = "gmaps-shape-1"
 STATUSES = ("open", "closed_temporarily", "closed_permanently")
-PLACE_ID = re.compile(r"^[A-Za-z0-9_-]{10,300}$")
+# A Google place ID ("ChIJ..."), or, when a page shows none, its feature ID ("0x1a2b:0x3c4d").
+PLACE_ID = re.compile(r"^(?:[A-Za-z0-9_-]{10,300}|0x[0-9a-f]{1,16}:0x[0-9a-f]{1,16})$")
+HOST = "www.google.com"
+PLACE_PATH = "/maps/place/"
+SEARCH_PATH = "/maps/search/"
 
 
 def place_url(google_place_id: str) -> str:
-    """The public place page for an ID. Built by us, never taken from the page, so it is always under
-    /maps/place/ (the only path robots.txt allows us)."""
-    return f"https://www.google.com/maps/place/?q=place_id:{google_place_id}"
+    """The public place page for an ID, used when we have no page link of our own."""
+    return f"https://{HOST}{PLACE_PATH}?q=place_id:{google_place_id}"
+
+
+def search_url(name: str, area: str | None, city: str | None, lat: float, lng: float) -> str:
+    """One search by our place's name and area, centred on where we have it. Always under
+    /maps/search/, which robots.txt allows. "?" and "#" in a name cannot change the path."""
+    words = " ".join(x for x in (name, area, city) if x)
+    return f"https://{HOST}{SEARCH_PATH}{quote_plus(words)}/@{lat:.6f},{lng:.6f},17z?hl=en"
+
+
+def page_url(url: object) -> str | None:
+    """A place page link we will open or store: https, on www.google.com, under /maps/place/, with
+    the query and fragment removed. Anything else is None."""
+    if not isinstance(url, str):
+        return None
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or parts.hostname != HOST or parts.username or port not in (None, 443):
+        return None
+    if not parts.path.startswith(PLACE_PATH) or len(parts.path) == len(PLACE_PATH) or "/../" in parts.path:
+        return None
+    return f"https://{HOST}{parts.path}"
 
 
 @dataclass(frozen=True)
@@ -119,7 +146,8 @@ def shape(raw: dict, fetched_at: datetime | None = None) -> GmapsPlace:
         raise Refused(f"{gid}: no valid location")
 
     when = (fetched_at or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
-    prov = Provenance(SOURCE, gid, place_url(gid), LICENCE_CLASS, CREDIT, when, EXTRACT_VERSION)
+    prov = Provenance(SOURCE, gid, page_url(raw.get("url")) or place_url(gid), LICENCE_CLASS, CREDIT, when,
+                      EXTRACT_VERSION)
     rec = GmapsPlace(google_place_id=gid, name=name, lat=lat, lng=lng, provenance=prov)
 
     address = _text(raw, "address")

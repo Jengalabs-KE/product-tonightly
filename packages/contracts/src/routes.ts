@@ -16,6 +16,8 @@ import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./
 import { notifyRoutes } from "./notify";
 import { tierRoutes } from "./tiers";
 import { guestAdminRoutes, guestRoutes } from "./guests";
+import { guestDataRoutes } from "./guest-data";
+import * as Id from "./i-decide";
 import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
@@ -23,6 +25,8 @@ import { submissionRoutes } from "./submissions";
 import { editorialRoutes } from "./editorial";
 // pt28 table and ticket alerts
 import { freedAlertRoutes } from "./alerts";
+// pf22 report a problem, claim this page
+import { listingRoutes } from "./listings";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -69,6 +73,7 @@ export interface RouteDef {
 const r = <const T extends RouteDef>(def: T): T => def;
 
 const PlanParams = z.strictObject({ planId: Uuid });
+const WordsParams = z.strictObject({ planId: Uuid, wordsId: Uuid });
 const PitchParams = z.strictObject({ planId: Uuid, pitchId: Uuid });
 const PlanUserParams = z.strictObject({ planId: Uuid, userId: Uuid });
 const CrewParams = z.strictObject({ crewId: Uuid });
@@ -185,6 +190,26 @@ export const routes = {
   confirmTillyPick: r({ method: "POST", path: "/tilly/plan-pick/confirm", access: "member", limit: "plan_create", body: Pn.TillyPickConfirmBody,
     response: Pn.TillyPickConfirmResponse, status: 200,
     summary: "Share Tilly's pick: makes the RSVP plan, locked as concierge_pick. An expired or used token gets a fresh pick." }),
+  // plan/25, "I decide": one place, the group says yes or no, the organiser decides.
+  createIDecide: r({ method: "POST", path: "/plans/i-decide", access: "member", limit: "plan_create", body: Id.CreateIDecideBody,
+    response: Pn.PlanResponse, status: 201, summary: "Ask the group about one place or event. No vote and no list of options." }),
+  confirmIDecide: r({ method: "POST", path: "/plans/:planId/i-decide/on", access: "user", limit: "write", params: PlanParams, body: Id.IDecideRevBody,
+    response: Pn.PlanResponse, status: 200, summary: "\"It's on\" (organiser). A second tap changes nothing; an old version is 409." }),
+  changeIDecideTime: r({ method: "POST", path: "/plans/:planId/i-decide/time", access: "user", limit: "write", params: PlanParams, body: Id.IDecideTimeBody,
+    response: Pn.PlanResponse, status: 200, summary: "A new day or time (organiser), before or after \"It's on\". Old answers are kept and shown as old." }),
+  takeIDecideSuggestion: r({ method: "POST", path: "/plans/:planId/i-decide/suggestions/:suggestionId/take", access: "user", limit: "write",
+    params: z.strictObject({ planId: Uuid, suggestionId: Uuid }), body: Id.IDecideRevBody, response: Pn.PlanResponse, status: 200,
+    summary: "Use a guest's suggestion: the plan takes its time or its place (organiser), before \"It's on\"." }),
+  changeIDecidePlace: r({ method: "POST", path: "/plans/:planId/i-decide/place", access: "user", limit: "write", params: PlanParams, body: Id.IDecidePlaceBody,
+    response: Pn.PlanResponse, status: 200, summary: "Ask about another listed place (organiser), before \"It's on\"." }),
+  listIDecideWords: r({ method: "GET", path: "/plans/:planId/i-decide/words", access: "user", limit: "read", params: PlanParams,
+    response: Id.IDecideWordsList, status: 200, summary: "What guests suggested in their own words (organiser only)." }),
+  hideIDecideWords: r({ method: "PUT", path: "/plans/:planId/i-decide/words/:wordsId", access: "user", limit: "write", params: WordsParams, body: Id.HideWordsBody,
+    response: Id.IDecideWordsList, status: 200, summary: "Hide a typed suggestion, or show it again (organiser)." }),
+  removeIDecideWords: r({ method: "DELETE", path: "/plans/:planId/i-decide/words/:wordsId", access: "user", limit: "write", params: WordsParams,
+    response: Id.IDecideWordsList, status: 200, summary: "Delete a typed suggestion for good (organiser)." }),
+  reportIDecideWords: r({ method: "POST", path: "/plans/:planId/i-decide/words/:wordsId/report", access: "user", limit: "write", params: WordsParams, body: Id.ReportWordsBody,
+    response: Id.IDecideWordsList, status: 200, summary: "Report a typed suggestion to the staff desk (organiser). It leaves the plan at once; the desk keeps a copy." }),
   listPlans: r({ method: "GET", path: "/plans", access: "user", limit: "read", query: Pn.PlanListQuery,
     response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
   getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,
@@ -309,8 +334,8 @@ export const routes = {
     body: Pn.PostMessageBody, response: Pn.PlanMessageResponse, status: 201, summary: "Say something in the Plan chat." }),
 
   // Saves and follows ----------------------------------------------------------------------------
-  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", response: P.SaveList, status: 200,
-    summary: "Your saved places, events and things to do." }),
+  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", query: P.SaveListQuery, response: P.SaveList, status: 200,
+    summary: "Your saved places and events, and with things=1 the things to do." }),
   createSave: r({ method: "PUT", path: "/me/saves", access: "member", limit: "write", body: P.SaveTarget,
     response: P.SaveResponse, status: 200, summary: "Save a place, event or thing to do (saving twice is fine)." }),
   deleteSave: r({ method: "DELETE", path: "/me/saves/:saveId", access: "member", limit: "write",
@@ -418,6 +443,10 @@ export const routes = {
   ...tierRoutes,
   // pt28: "tell me if a table or ticket frees up" (packages/contracts/src/alerts.ts)
   ...freedAlertRoutes,
+  // pf22: "Report a problem" and "Claim this page" (packages/contracts/src/listings.ts)
+  ...listingRoutes,
+  // pfgdel: a guest with only a link sees and deletes what we keep about them (packages/contracts/src/guest-data.ts)
+  ...guestDataRoutes,
 } as const;
 
 export type Routes = typeof routes;
@@ -430,12 +459,3 @@ export type RequestOf<N extends RouteName> = (Routes[N] extends { params: infer 
   (Routes[N] extends { query: infer Q } ? { query?: In<Q> } : { query?: never }) &
   (Routes[N] extends { body: infer B } ? { body: In<B> } : { body?: never });
 export type ResponseOf<N extends RouteName> = Out<Routes[N]["response"]>;
-
-/** Fills ":name" segments of a path. */
-export function fillPath(path: string, params: Record<string, string> | undefined): string {
-  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => {
-    const v = params?.[k];
-    if (v === undefined) throw new Error(`missing path parameter ${k}`);
-    return encodeURIComponent(v);
-  });
-}

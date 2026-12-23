@@ -43,9 +43,16 @@ describe("evidence highlighting (F-11 step 2)", () => {
 
   it("reads quotes given as strings or as { quote } and ignores junk", () => {
     expect(parseEvidence({ text: "x", fields: { a: "one", b: { quote: "two" }, c: 3, d: { q: 1 } } })).toEqual({
-      text: "x", url: undefined, poster_url: undefined, organiser_contact: undefined, fields: { a: "one", b: "two" },
+      text: "x", url: undefined, poster_url: undefined, organiser_contact: undefined, notes: [], fields: { a: "one", b: "two" },
     });
     expect(parseEvidence(null).fields).toEqual({});
+  });
+
+  it("keeps the writer's notes, and drops what is not text", () => {
+    const note = "may be a removed listing: check before publishing";
+    expect(parseEvidence({ notes: [note, "", 3, null, "new venue"] }).notes).toEqual([note, "new venue"]);
+    expect(parseEvidence({ notes: note }).notes).toEqual([note]);
+    expect(parseEvidence({ notes: { a: 1 } }).notes).toEqual([]);
   });
 
   it("keeps the two places of a duplicate question", () => {
@@ -61,6 +68,11 @@ describe("edits typed by a curator", () => {
     expect(coerceEdit("title", "  Taarab night ")).toBe("Taarab night");
     expect(coerceEdit("title", "  ")).toBeNull();
     expect(() => coerceEdit("age_limit", "eighteen")).toThrow();
+  });
+
+  it("a start typed day first with slashes is refused, not read as another month (pxdrill)", () => {
+    for (const v of ["05/03/2027", "05/03/2027 19:00", "5.3.2027 19:00"]) expect(() => coerceEdit("starts_at", v)).toThrow(/year first/);
+    expect(coerceEdit("starts_at", "2027-03-05T19:00:00+03:00")).toBe("2027-03-05T16:00:00.000Z");
   });
 
   it("the form converts shillings, dollars, yes/no and Nairobi times", () => {

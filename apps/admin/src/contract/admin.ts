@@ -122,8 +122,15 @@ export const adminActions = {
   },
   "report.decide": {
     roles: ["moderator", "founder"],
-    input: z.object({ reportId: uuid, action: z.enum(REPORT_ACTIONS), reason }),
-    sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason"] },
+    // seen: the report's updated_at as the page loaded it. Refused if the report has changed since.
+    input: z.object({ reportId: uuid, action: z.enum(REPORT_ACTIONS), reason, seen: isoTime }),
+    sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason", "seen"] },
+  },
+  // Closed reports on a guest's typed suggestion only: the words leave the desk's copy, the rest stays.
+  "report.removeWords": {
+    roles: ["moderator", "founder"],
+    input: z.object({ reportId: uuid, reason }),
+    sql: { fn: "admin_report_words_remove", args: ["reportId", "reason"] },
   },
   "report.appeal": {
     roles: ["moderator", "founder"],
@@ -187,6 +194,16 @@ export const adminActions = {
       })
       .refine((v) => v.outcome !== "confirm" || v.slot !== undefined, { message: "Give the confirmed time.", path: ["slot"] }),
     sql: { fn: "admin_booking_resolve", args: ["bookingId", "outcome", "expectedVersion", "slot:timestamptz", "note"] },
+  },
+  "booking.takeOver": {
+    roles: ["ops", "founder"],
+    input: z.object({ bookingId: uuid, expectedVersion: z.number().int().nonnegative() }),
+    sql: { fn: "admin_booking_take_over", args: ["bookingId", "expectedVersion"] },
+  },
+  "booking.release": {
+    roles: ["ops", "founder"],
+    input: z.object({ bookingId: uuid, expectedVersion: z.number().int().nonnegative() }),
+    sql: { fn: "admin_booking_release", args: ["bookingId", "expectedVersion"] },
   },
   "budget.cap": {
     roles: ["founder"],

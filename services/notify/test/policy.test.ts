@@ -503,6 +503,9 @@ describe("a winning event that is off (pf20-fix3)", () => {
     expect(decide(facts("plan_locked", { plan: tonightPlan() }), cfg)).toMatchObject({ action: "send", channel: "push" });
     expect(decide(facts("plan_locked", { ...onWhatsApp, plan: tonightPlan() }), cfg)).toMatchObject({ action: "send", channel: "whatsapp" });
   });
+  it("\"New time\" still goes: it names no event, and a plan moved off a postponed one must reach the group (pf20-fix4)", () => {
+    expect(sent(facts("plan_changed", { plan: { ...tonightPlan(), eventOff: true } }))).toBe(true);
+  });
   it("\"Plan called off\" still goes", () => {
     expect(sent(facts("plan_cancelled", { plan: { ...tonightPlan("cancelled"), eventOff: true } }))).toBe(true);
   });

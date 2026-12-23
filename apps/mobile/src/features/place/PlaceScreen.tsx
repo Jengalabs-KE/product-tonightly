@@ -1,12 +1,13 @@
 /**
  * The place page (screen 16, flow F-3): photo, name, badges, category, area, price, open now;
  * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save, Review,
- * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" at the bottom.
+ * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" and "Claim this page" at the bottom.
  */
 import type { ResponseOf } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { Linking, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Linking, Platform, Share, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useOffline } from "@/src/shell/OfflineBanner";
@@ -15,14 +16,14 @@ import { Button, Credential, IconButton, Notice, ProofLine, Segmented, Surface, 
 import { ApiCallError, isPlaceStale, takesPlansyBookings } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
-import { LoadError, Loading } from "../explore/components/Parts";
+import { LoadError } from "../explore/components/Parts";
 import { isMissingRoute } from "../explore/hub/call";
 import { fromContractEvent, fromContractPlace, type EventItem } from "../explore/hub/cards";
 import { openState, weekLines } from "../explore/hub/hours";
 import { useLowData } from "../explore/hub/lowData";
 import { LowDataBanner, LowDataPhoto } from "../settings/LowDataParts";
 import { openItem, type ViewFrom } from "../explore/hub/nav";
-import type { MenuResponse, PlaceRatings } from "../explore/hub/routes";
+import type { MenuResponse, PlaceRatings, Take } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { agoText, shortDate } from "../explore/hub/time";
@@ -32,11 +33,13 @@ import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { heroPhoto } from "./photo";
 import { MenuTab, useMyAllergies } from "./MenuTab";
-import { outsideOf, outsideTile, ratingsLinkOf, ReviewsTab } from "./ReviewsTab";
+import { outsideOf, outsideTile, ratingsLinkOf, useTakesTab } from "./ReviewsTab";
+import { useTabFade } from "./tabFade";
 import { PlaceVibes } from "./Vibes";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
-import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
+import { ClaimSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
+import { Appear, List, ListRowSkeleton, Photo, PlacePageSkeleton, Pressable, SharedPhoto } from "@/src/ui";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Tab = "overview" | "menu" | "reviews" | "events";
@@ -45,6 +48,8 @@ type Tab = "overview" | "menu" | "reviews" | "events";
 const HERO_HEIGHT = space[16] * 4;
 /** The still map under Overview. */
 const MAP_HEIGHT = space[16] * 3;
+
+const takeKey = (t: Take) => t.id;
 
 const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"];
 
@@ -91,7 +96,7 @@ export function PlaceScreen() {
       </View>
     );
   }
-  if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[10] }}><Loading label="Loading the place" /></View>;
+  if (!data.data) return <PlaceLoading placeId={placeId} />;
   // Native deep links drop the query (shell/links.ts); on the web a crafted link could carry a fake
   // offer, so the offer card shows only in the app until there is a deal route (B09 request).
   const offer: Offer | null = Platform.OS !== "web" && typeof p.deal === "string" && p.deal
@@ -100,6 +105,24 @@ export function PlaceScreen() {
   // Pitch sources the contract knows: right_now, feed, search (a pasted link counts as link_paste).
   const pitchSource = p.feed === "right_now" ? "right_now" : from === "search" ? "search" : from === "link" ? "link_paste" : "feed";
   return <PlaceBody place={data.data.place} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
+}
+
+/** The place page's shape while it loads: the photo box is there at once, so a card's photo has something to grow into. */
+function PlaceLoading({ placeId }: { placeId: string }) {
+  const insets = useSafeAreaInsets();
+  const c = useTheme().colors;
+  const router = useRouter();
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <SharedPhoto kind="place" id={placeId}>
+        <Photo height={HERO_HEIGHT} radius={space[0]} alt="Photo" quiet />
+      </SharedPhoto>
+      <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter }}>
+        <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+      </View>
+      <PlacePageSkeleton label="Loading the place" photo={0} />
+    </View>
+  );
 }
 
 /** A short quote cut at a word, with "…" when cut. */
@@ -144,7 +167,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   // Each "See safe dishes" tap opens the menu filtered, even when the Menu tab is already open.
   const [safeOnly, setSafeOnly] = useState(0);
   const notTrading = place.status === "closed_temporarily" || place.status === "closed_permanently" || place.status === "opening_soon";
-  const [sheet, setSheet] = useState<"pitch" | "report" | null>(null);
+  const [sheet, setSheet] = useState<"pitch" | "report" | "claim" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
   const signedIn = session.status === "signedIn";
@@ -175,6 +198,8 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   });
   const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const open = pitchablePlans(plans.data?.plans ?? []);
+  const takes = useTakesTab({ target: { placeId: place.id }, ratings: ratings.data ?? null, where: place.name, on: tab === "reviews" });
+  const fade = useTabFade(tab);
 
   // A place that is not open (closed for now, closed for good, opening soon) never says "Open now".
   const hours = place.status === "open" ? openState(place.hours, now, place.lastVerified) : null;
@@ -214,15 +239,18 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const summary = menuData && mine.loaded && allergies.length ? allergySummary(menuData.items, allergies) : null;
   const allergyDate = menuData ? agoText(menuData.confirmedByVenueAt ?? menuData.fetchedAt, now, "").trim() : null;
   const friendTakes = friends.data ?? [];
+  const renderRow = takes.renderRow;
+  const row = useCallback((t: Take) => <Animated.View style={[{ paddingHorizontal: space.gutter, paddingTop: space[3] }, fade]}>{renderRow(t)}</Animated.View>, [renderRow, fade]);
 
-  return (
-    <View style={{ flex: 1, backgroundColor: c.bg }} testID="place">
-      <ScrollView testID="place-scroll" contentContainerStyle={{ paddingBottom: space[6] }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
+  const header = (
+      <View>
         {/* ps204: the first free photo (venue, venue website, Take), credited. None: the kit's
             "No photo yet" fallback stands in, never a stock picture. */}
         {/* pu1b: with low data on, the photo waits for a tap; the drawn fallback (small) shows meanwhile. */}
-        <LowDataPhoto lowData={lowData} height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} credit={hero?.creditLine ?? null} topScrim={!!hero}
-          alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
+        <SharedPhoto kind="place" id={place.id}>
+          <LowDataPhoto lowData={lowData} height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} credit={hero?.creditLine ?? null} topScrim={!!hero}
+            alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
+        </SharedPhoto>
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
@@ -231,7 +259,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             <IconButton icon="heart" onPhoto selected={saved} label={saved ? `Saved: ${place.name}. Tap to unsave` : `Save ${place.name}`} onPress={toggleSave} />
           </View>
         </View>
-        <View style={{ paddingHorizontal: space.gutter, marginTop: space[4], gap: space[3] }}>
+        <Appear rise={0} style={{ paddingHorizontal: space.gutter, marginTop: space[4], gap: space[3] }}>
           {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           {offer ? <OfferCard offer={offer} /> : null}
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
@@ -258,7 +286,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {summary ? (
             <View style={{ gap: space[2] }} testID="allergy-notice">
               <Notice tone={summary.contains + summary.may_contain + summary.unknown > 0 ? "warning" : "success"} icon="warning-circle">{allergyNotice(summary, allergies, allergyDate)}</Notice>
-              <Pressable role="button" onPress={() => { setSafeOnly((n) => n + 1); setTab("menu"); }} hitSlop={space[2]} style={{ alignSelf: "flex-start", minHeight: TAP, justifyContent: "center" }}>
+              <Pressable role="button" feedback="dim" onPress={() => { setSafeOnly((n) => n + 1); setTab("menu"); }} hitSlop={space[2]} style={{ alignSelf: "flex-start", minHeight: TAP, justifyContent: "center" }}>
                 <Text variant="headline" color="primary-text">See safe dishes</Text>
               </Pressable>
             </View>
@@ -274,7 +302,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
             <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
-            <Button size="sm" kind="tinted" icon="heart" onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
+            <Button size="sm" kind="tinted" icon="heart" selected={saved} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
             <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
@@ -284,18 +312,48 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             <Segmented label="Place sections" value={tab} onChange={setTab}
               options={[{ value: "overview", label: "Overview" }, { value: "menu", label: "Menu" }, { value: "reviews", label: "Takes" }, { value: "events", label: "Events" }]} />
           </View>
-          <View style={{ marginTop: space[1] }}>
+          <Animated.View style={[{ marginTop: space[1] }, fade]}>
             {tab === "overview" ? <Overview place={place} width={width - space.gutter * 2} /> : null}
             {tab === "menu" ? <MenuTab key={safeOnly} menu={menu} placeName={place.name} startSafeOnly={safeOnly > 0} mine={mine} /> : null}
-            {tab === "reviews" ? <ReviewsTab target={{ placeId: place.id }} ratings={ratings.data ?? null} where={place.name} /> : null}
+            {tab === "reviews" ? takes.head : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
-          </View>
+          </Animated.View>
+        </Appear>
+      </View>
+  );
+  const footer = (
+    <View style={{ paddingHorizontal: space.gutter, marginTop: space[3], gap: space[3] }}>
+      {tab === "reviews" ? <Animated.View style={fade}>{takes.foot}</Animated.View> : null}
+      <Pressable role="button" feedback="dim" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
+        <Text variant="headline" color="primary-text">Report a problem</Text>
+      </Pressable>
+      {place.isClaimed ? null : (
+        <Pressable role="button" feedback="dim" onPress={() => setSheet("claim")} hitSlop={space[2]} style={{ alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="claim-page">
+          <Text variant="headline" color="primary-text">Is this your venue? Claim this page</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 
-          <Pressable role="button" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
-            <Text variant="headline" color="primary-text">Report a problem</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }} testID="place">
+      {/* The page is one recycling list, so a long run of Takes stays quick: the page above, one row per Take, the rest below. */}
+      <View style={{ flex: 1 }}>
+        <List
+          testID="place-scroll"
+          data={tab === "reviews" ? takes.rows : []}
+          keyOf={takeKey}
+          extraData={takes.rowState}
+          renderItem={row}
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          contentContainerStyle={{ paddingBottom: space[6] }}
+          onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
+          maintainVisibleContentPosition={{ disabled: true }}
+        />
+      </View>
       <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {notTrading ? (
           <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? `Not open yet${place.opensOn ? `: opens ${shortDate(place.opensOn)} (date may change)` : ""}. Save it to hear when it opens.` : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
@@ -311,6 +369,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       <BookingSheetHost />
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={pitchSource} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "place", id: place.id }} name={place.name} />
+      <ClaimSheet open={sheet === "claim"} onClose={() => setSheet(null)} placeId={place.id} name={place.name} />
     </View>
   );
 }
@@ -333,7 +392,7 @@ function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings |
   const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
   return (
     <View style={{ gap: space[2], marginTop: space[1] }}>
-      <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
+      <Pressable role="button" feedback="dim" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
         {tiles.map((t) => (
           <View key={t.source} testID={`rating-tile-${t.source}`} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
             <Text variant="footnote" color="text-muted">{t.source}</Text>
@@ -393,7 +452,7 @@ function PlaceEvents({ placeId, lowData, onOpen }: { placeId: string; lowData: b
   const now = useMemo(() => new Date(), []);
   const data = useAsync(`events:${placeId}`, () => api.call("listEvents", { query: { placeId, from: now.toISOString(), to: new Date(now.getTime() + 60 * 86_400_000).toISOString(), limit: 30 } }));
   if (data.status === "error" && !data.data) return <LoadError error={data.error} onRetry={data.reload} />;
-  if (!data.data) return <Loading label="Loading events" height={80} />;
+  if (!data.data) return <ListRowSkeleton label="Loading events" rows={3} lead={76} />;
   const items = data.data.events.filter((e) => e.status !== "cancelled").map((e) => fromContractEvent(e, now));
   if (!items.length) return <Text variant="body" color="text-2">No events listed here in the next two months.</Text>;
   return <View style={{ gap: space[3] }} testID="events-tab">{items.map((e, i) => <ItemRow key={e.key} item={e} lowData={lowData} onPress={() => onOpen(e, i)} />)}</View>;

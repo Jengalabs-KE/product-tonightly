@@ -1,26 +1,54 @@
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
+import { moveIn } from "../moveIn";
+import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
-import { recordTerms } from "../terms";
+import { readPhoneSaves } from "../phoneKept";
+import { readPhonePlans } from "../phonePlans";
+import { readTerms, recordTerms, TERMS_BOX } from "../terms";
 import { AuthPage } from "../v3";
 import { useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
- * `terms=1`: the number was new but came in through Sign in, so the terms were not ticked yet; the
- * same unticked box is asked here before going on (docs/legal/07).
+ * With no acceptance kept for this account (the number was new but came in through Sign in), or no 18 or older answer on it, the same
+ * unticked box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
  */
 export function NameScreen() {
   const router = useRouter();
   const { api, session, kv } = useShell();
   const s = useSession();
   const me = s.status === "signedIn" ? s.user : null;
-  const needsTerms = useLocalSearchParams<{ terms?: string }>().terms === "1";
+  // Null until read: Next waits for it.
+  const [accepted, setAccepted] = useState<boolean | null>(null);
+  // Asked too when the account has no 18 or older answer: the box says both.
+  const needsTerms = accepted === false || (accepted !== null && me?.declared18Plus === false);
+  const userId = me?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void readTerms(kv, userId).then((t) => live && setAccepted(t !== null));
+    return () => {
+      live = false;
+    };
+  }, [kv, userId]);
+  const { setMoved, setMovedPlans, setPhone, setTermsTickedAt } = useOnboarding();
+  // Signing out clears what is kept on this phone, so say so first.
+  const [holds, setHolds] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const holdsAny = useCallback(async () => (await readPhonePlans(kv)).length + (await readPhoneSaves(kv)).length > 0, [kv]);
+  useEffect(() => {
+    let live = true;
+    void holdsAny().then((h) => live && setHolds(h));
+    return () => {
+      live = false;
+    };
+  }, [holdsAny]);
   const [name, setName] = useState(me?.firstName ?? "");
   const [agreedAt, setAgreedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +56,7 @@ export function NameScreen() {
   const inFlight = useRef(false);
   useSignedInGuard();
 
-  const ok = name.trim().length > 0 && (!needsTerms || agreedAt !== null);
+  const ok = name.trim().length > 0 && accepted !== null && (!needsTerms || agreedAt !== null);
   const next = async () => {
     if (!ok || inFlight.current || !me) return;
     inFlight.current = true;
@@ -36,8 +64,13 @@ export function NameScreen() {
     setError(null);
     try {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
-      const updated = await api.call("updateMe", { body: { firstName: name.trim() } });
+      const updated = await api.call("updateMe", { body: { firstName: name.trim(), ...(needsTerms && agreedAt ? { declared18Plus: true } : {}) } });
       await session.setUser(updated);
+      // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
+      // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.
+      const { plans, saves } = await moveIn(api, kv, me.id);
+      if (plans.length > 0) setMovedPlans(plans);
+      if (saves.length > 0) setMoved(saves);
       router.push("/taste");
     } catch (e) {
       setError(messageFor(e));
@@ -47,16 +80,53 @@ export function NameScreen() {
     }
   };
 
+  // Out of the step without finishing it, as on the web: signed out (the guard goes to Welcome), and nothing is
+  // left for the next person.
+  const anotherNumber = async (sure: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      // Read at the tap, so a quick one cannot get past the question.
+      if (!sure && (await holdsAny())) {
+        setHolds(true);
+        setAsking(true);
+        return;
+      }
+      setPhone(null);
+      setTermsTickedAt(null);
+      setMoved([]);
+      setMovedPlans([]);
+      await session.signOut();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
   return (
     <AuthPage testID="name" title="What do friends call you?" lead="Shown on plans and Takes."
-      bottom={<Button full loading={busy} disabled={busy || !ok} onPress={() => void next()} testID="next">Next</Button>}>
+      bottom={
+        <View style={{ gap: space[2] }}>
+          <Button full loading={busy} disabled={busy || !ok} onPress={() => void next()} testID="next">Next</Button>
+          {holds ? <Text variant="footnote" color="text-2" style={{ textAlign: "center" }}>This also clears the plans and saves kept on this phone.</Text> : null}
+          {asking ? (
+            <>
+              <Button full variant="secondary" disabled={busy} onPress={() => void anotherNumber(true)} testID="another-number-sure">Clear them and use another number</Button>
+              <Button full variant="ghost" disabled={busy} onPress={() => setAsking(false)} testID="keep-them">Keep them</Button>
+            </>
+          ) : (
+            <Button full variant="ghost" disabled={busy} onPress={() => void anotherNumber(false)} testID="another-number">Use another number</Button>
+          )}
+        </View>
+      }>
       <View style={{ gap: space[4] }}>
         <TextField label="First name" placeholder="Your first name" autoComplete="given-name" textContentType="givenName" autoFocus maxLength={40}
           value={name} onChangeText={(t) => { setName(t); if (error) setError(null); }} onSubmitEditing={() => void next()} testID="name-input" />
         {needsTerms ? (
           <View style={{ gap: space[1] }} testID="terms-line">
             <Text variant="footnote" color="text-2">This number is new to Plansy, so this makes your account.</Text>
-            <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label="I agree to the Terms of use and Community rules" testID="terms-agree" />
+            <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label={TERMS_BOX} testID="terms-agree" />
             <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
               <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
             </Pressable>

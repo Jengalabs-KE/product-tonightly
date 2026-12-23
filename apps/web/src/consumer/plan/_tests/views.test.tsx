@@ -122,8 +122,8 @@ describe("each state says the right thing", () => {
   });
   it("New plan", () => {
     const t = words("new-plan");
-    for (const w of ["New plan", "Pick a time, invite your crew, then everyone pitches and votes.", "What for?", "Dinner", "Which day?", "Tonight", "Tomorrow", "Another day", "Name it (optional)", "Friday crew (6)", "Ask me before someone joins", "When voting closes", "Start the plan"]) expect(t).toContain(w);
-    expect(words("new-plan-from-place")).toContain("Starting with Saffron Yard as the first pitch. Your crew can add more.");
+    for (const w of ["New plan", "Pick a time, add your places, then your crew picks one.", "What for?", "Dinner", "Which day?", "Tonight", "Tomorrow", "Another day", "Name it (optional)", "Friday crew (6)", "Ask me before someone joins", "When voting closes", "How do we decide?", "Simply decide", "More options", "Vote together", "Start the plan"]) expect(t).toContain(w);
+    expect(words("new-plan-from-place")).toContain("Starting with Saffron Yard as the first pitch. You can add 2 more.");
   });
   it("the plan page, voting", () => {
     const t = words("plan-voting");
@@ -203,6 +203,25 @@ describe("each state says the right thing", () => {
     expect(words("plan-swipe")).toContain("3 left to vote on");
     const sheet = block(inner(draw("plan-pitch-search")), /<div [^>]*role="dialog"/)!;
     for (const w of ["Pitch a spot", "Search", "Add a note (optional)", "Pitched Mango Tree Kitchen. 1 left.", "Saffron Yard", "Already pitched", "Mango Tree Kitchen"]) expect(text(sheet)).toContain(w);
+  });
+  it("Simply decide: friends are told only what the plan lets them do", () => {
+    const shared = (name: string) => decodeURIComponent(/href="https:\/\/wa\.me\/\?text=([^"]*)"/.exec(draw(name))![1]!);
+    expect(shared("plan-simple-made")).toContain("Pick the place that works for you: ");
+    expect(shared("plan-simple-made")).not.toMatch(/pitch|vote/i);
+    expect(shared("plan-voting")).toContain("Pitch a spot and vote: ");
+
+    const organiser = words("plan-simple-made");
+    expect(organiser).toContain("Your plan is ready. Share the link so the crew can pick a place.");
+    expect(organiser).toContain("3 pitches left You can add up to 3.");
+    expect(organiser).not.toContain("Everyone gets");
+    expect(words("plan-no-pitches")).toContain("Everyone gets 3.");
+
+    const friend = words("plan-simple-member-no-places");
+    expect(friend).toContain("No places yet. The organiser adds them.");
+    for (const w of ["Pitch a spot", "Pitch the first spot", "pitches left", "Everyone gets", "One tap"]) expect(friend).not.toContain(w);
+
+    const alone = words("plan-simple-alone-time-up");
+    expect(alone).toContain("Add a place, then lock it. Or invite friends to pick.");
   });
   it("chat", () => {
     const chat = block(inner(draw("plan-voting")), /<div class="plw-chat"/)!;

@@ -17,7 +17,7 @@
  * - the collector can start over only while nobody else has paid.
  */
 import type { Kv } from "@/src/shell/kv";
-import { nightKeys, rememberPlan } from "./store";
+import { keepForPlan, nightKeys } from "./store";
 import {
   ShareError,
   canRemind,
@@ -39,7 +39,8 @@ export type PayTo = { kind: "mpesa"; number: string };
 export interface SquareUp {
   id: string;
   planId: string;
-  collectorId: string;
+  /** Null once the person who paid has deleted their account (or, with `payerGone`, left). */
+  collectorId: string | null;
   collectorName: string;
   /** Names as the plan shows them, for the share lines. */
   names: Record<string, string>;
@@ -55,6 +56,8 @@ export interface SquareUp {
   guestIds?: string[];
   /** Every share is paid or let off: the collector's number is no longer shown. */
   settled?: boolean;
+  /** The person who paid left the plan or deleted their account before everyone paid: read only, no number (pf37a). */
+  payerGone?: boolean;
   /** When the split reached the plan chat; null when it hasn't yet (offline, or the post failed). */
   postedAt: number | null;
   createdAt: number;
@@ -216,16 +219,16 @@ export function localSquareUps(opts: { kv: Kv; now?: () => number; shared?: bool
   const subs = new Map<string, Set<{ viewerId: string; cb: (s: SquareUp | null) => void }>>();
   const emit = (planId: string) => subs.get(planId)?.forEach((s) => s.cb(mem.get(key(s.viewerId, planId)) ?? null));
   const persist = async (su: SquareUp) => {
-    mem.set(key(su.collectorId, su.planId), su);
-    await opts.kv.set(nightKeys.squareUp(su.collectorId, su.planId), JSON.stringify(su)).catch(() => undefined);
-    await rememberPlan(opts.kv, su.collectorId, su.planId).catch(() => undefined);
+    const owner = su.collectorId ?? ""; // always set here: the account that made it
+    mem.set(key(owner, su.planId), su);
+    await keepForPlan(opts.kv, owner, su.planId, nightKeys.squareUp(owner, su.planId), JSON.stringify(su)).catch(() => undefined);
     emit(su.planId);
     return su;
   };
   const load = async (planId: string, viewerId: string) => {
     const m = mem.get(key(viewerId, planId));
     // Removed from storage (expired, or signed out) since it was read: gone here too.
-    if (m && (opts.shared || (await opts.kv.get(nightKeys.squareUp(m.collectorId, planId)).catch(() => null)) !== null)) return m;
+    if (m && (opts.shared || (await opts.kv.get(nightKeys.squareUp(m.collectorId ?? "", planId)).catch(() => null)) !== null)) return m;
     if (m) mem.delete(key(viewerId, planId));
     const stored = readSquareUp(await opts.kv.get(nightKeys.squareUp(viewerId, planId)).catch(() => null));
     if (!stored || stored.planId !== planId || stored.collectorId !== viewerId) return null;

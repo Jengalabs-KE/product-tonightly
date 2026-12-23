@@ -1203,6 +1203,7 @@ export class Finder {
       q.partySize ? Math.ceil(q.partySize / 5) : 0,
       [...l.diet].sort(),
       [...l.allergies].sort(),
+      [...(l.cantTravelAreaIds ?? [])].sort(),
       l.noAlcohol,
       l.ageYears ?? 'age?',
       user.signedIn && user.phoneVerified && this.limits.deepPerDay > 0,

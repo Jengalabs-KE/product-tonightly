@@ -2,9 +2,8 @@
 
 Status: finished
 
-Model and effort: Opus, effort medium, as the brief asked.
 
-Branch `claude/pf20-fix3-4oxzai`: `claude/pf20-fix2-ygybux`, with `main` at `e6318315` (pfjobs) merged in, then the fixes. The round 2 check is copied to `.review/pf20-c1.md`.
+Branch `pf20-fix3-4oxzai`: `pf20-fix2-ygybux`, with `main` at `e6318315` (pfjobs) merged in, then the fixes. The round 2 check is copied to `.review/pf20-c1.md`.
 
 In short: an event that is cancelled or postponed can no longer send "It's on" or "The plan changed", by push or WhatsApp. The merge settles cleanly.
 

@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { CurrencyCode, Uuid } from "./common";
+import { GuestIDecide, GuestSuggestBody, GuestWordsBody } from "./i-decide";
 import type { RouteDef } from "./routes";
+
+/**
+ * People who can join one plan from its link in an hour, whoever they are. The one place it is set
+ * (Nilay, 22 Dec 2026: "we can do 20"). Each join counts for its hour, also when that guest has since
+ * deleted their data or was removed. A new link starts a new count.
+ */
+export const GUEST_JOINS_PER_HOUR = 20;
 
 /**
  * Guest-token routes (guest plan page v2). A guest has no account. They get a browser token the
@@ -13,9 +21,9 @@ import type { RouteDef } from "./routes";
  *  - the link opens plans on the group loop only (`kind` is `plan`, `settings.loop` is `v2`); a
  *    party, an old-style plan, or a link the organiser switched off, is 404 on all five routes,
  *    for guests who joined earlier too;
- *  - joining: at most 20 link joins per plan per hour (counted per plan, not per address, because
- *    the guest page's server is the only caller): the next one is 429 rate_limited and writes
- *    nothing. On a plan where the organiser approves joins, a link join is refused with
+ *  - joining: at most GUEST_JOINS_PER_HOUR link joins per plan per hour (counted per plan, not per address, because
+ *    the guest page's server is the only caller): the next one is 429 rate_limited, says
+ *    when to try again and writes nothing. On a plan where the organiser approves joins, a link join is refused with
  *    409 join_needs_approval and writes nothing: no route lets the organiser approve a guest yet;
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
@@ -54,13 +62,23 @@ import type { RouteDef } from "./routes";
  *    places only. A guest who is out cannot suggest. The organiser's Tilly's picks setting does not
  *    change this: a guest's place can be added and counts with picks off, and its hard limits are
  *    still checked. The answer never says whose needs a place does or does not fit.
- *    No free text from the guest is stored. Removing a guest, or taking back their token, withdraws
+ *    No free text comes with a suggested place. Removing a guest, or taking back their token, withdraws
  *    their place (a winning place stays). The card's `suggest` says whether this reader can suggest;
+ *  - an "I decide" plan (plan/25; `iDecide` on the card) has one place and no vote: a vote and a pitch
+ *    are 409 conflict. The first answer can be No (`state` on the join), and a No needs no room on a
+ *    full plan. POST /suggest keeps one time or one listed place per guest. POST /words keeps, in
+ *    its place, up to 140 characters the guest types: plain text, at most 5 per guest per plan, seen by
+ *    the organiser and that guest only, never read by code. DELETE /words takes it back, for as long as
+ *    the link works, whatever the guest answered. The organiser's name is on the card only if they agreed to it. A cancelled one can still be read
+ *    until two days after its end, so everyone who opened the link sees that it is off; it takes no
+ *    change. Past its end time it takes no answer (409 plan_closed);
  *  - asking Tilly (POST /ask): any guest of the plan with a token (in or out), until it has
  *    happened. Answered from our listings with the rules only: no model call, nothing booked,
  *    nothing stored but the daily count. It searches the plan's own area and time; no member's
  *    needs, budget, place or history is read. A fair daily limit per guest and per plan (429
  *    rate_limited, nothing runs);
+ *  - someone signed in is not a guest: the page joins them with `joinPlan`, which also takes over the guest
+ *    place this browser holds (header `x-guest-tokens`; apps/api plans/guest-place.ts);
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
  *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
@@ -145,6 +163,8 @@ export const GuestCard = z.strictObject({
       you: z.strictObject({ position: z.number().int().min(1), offerUntil: z.string().nullable() }).nullable(),
     })
     .optional(),
+  /** Only on an "I decide" plan (plan/25). Such a plan takes no vote and no pitch. */
+  iDecide: GuestIDecide.optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
 /** PUT /guest/plans/:linkCode/still-coming. "No" is for a light guest only. */
@@ -171,10 +191,21 @@ export const PutGuestLimitsBody = z.strictObject({
   consent: z.boolean().optional(),
 });
 export const GuestLimitsResponse = z.strictObject({ limits: GuestLimits.nullable() });
-export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional(), limits: PutGuestLimitsBody.optional() });
+export const GuestJoinBody = z.strictObject({
+  firstName: GuestFirstName.optional(),
+  limits: PutGuestLimitsBody.optional(),
+  /** "I decide" plans only: the first answer. "invited" joins to suggest, with no answer yet. Left out: in. */
+  state: z.enum(["in", "out", "invited"]).optional(),
+  /** "I decide" plans: the `rev` the guest was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
+});
 export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card: GuestCard });
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
-export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
+export const GuestAnswerBody = z.strictObject({
+  state: z.enum(["in", "out"]),
+  /** As on the join: the `rev` of the "I decide" question this answers. */
+  rev: z.number().int().min(0).optional(),
+});
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
 /** The slots that work for this guest. Replaces their earlier taps; an empty list clears them. */
 export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
@@ -188,7 +219,7 @@ export const GuestSpotList = z.strictObject({
 });
 export type GuestSpotList = z.infer<typeof GuestSpotList>;
 
-/** A guest suggests one listed place or event. No note: a guest's words are never stored. */
+/** A guest suggests one listed place or event. No note goes with it. */
 export const GuestPitchBody = z
   .strictObject({ placeId: z.uuid().optional(), eventId: z.uuid().optional() })
   .refine((b) => (b.placeId === undefined) !== (b.eventId === undefined), "Send one of placeId or eventId.");
@@ -270,6 +301,14 @@ export const guestRoutes = {
     query: GuestSpotsQuery, response: GuestSpotList, status: 200, summary: "Listed places by name, for a guest to suggest (header x-guest-token)." }),
   pitchGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/pitches", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestPitchBody, response: GuestCard, status: 201, summary: "A guest suggests a place or event (header x-guest-token)." }),
+  suggestGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/suggest", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestSuggestBody, response: GuestCard, status: 200,
+    summary: "\"I decide\" plans: a guest suggests another time or another listed place (header x-guest-token). Replaces their last." }),
+  sayGuestWords: r({ method: "POST", path: "/guest/plans/:linkCode/words", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestWordsBody, response: GuestCard, status: 200,
+    summary: "\"I decide\" plans: a guest suggests something in their own words, for the organiser only (header x-guest-token). Replaces their last." }),
+  deleteGuestWords: r({ method: "DELETE", path: "/guest/plans/:linkCode/words", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "\"I decide\" plans: a guest deletes what they typed (header x-guest-token)." }),
   takeGuestSeat: r({ method: "POST", path: "/guest/plans/:linkCode/seat", access: "public", limit: "write", params: GuestLinkParams,
     response: GuestCard, status: 200, summary: "A guest in line takes the seat offered to them (header x-guest-token; T36)." }),
   leaveGuestLine: r({ method: "DELETE", path: "/guest/plans/:linkCode/line", access: "public", limit: "write", params: GuestLinkParams,

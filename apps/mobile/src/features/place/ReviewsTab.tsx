@@ -1,10 +1,10 @@
 /** Screen 18: Takes on a place or event, network or public view, with verification badges. */
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useSession } from "@/src/shell/Shell";
-import { Button, Chip, ChipRow, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/ui";
+import { Button, Chip, ChipRow, ListRowSkeleton, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/ui";
 import { isMissingRoute } from "../explore/hub/call";
 import type { PlaceRatings, PopularDishes, Take, TakeList } from "../explore/hub/routes";
 import { useB17 } from "../me/data/client";
@@ -149,7 +149,24 @@ export function RatingSpread({ r }: { r: PlaceRatings }) {
   );
 }
 
-export function ReviewsTab({ target, ratings, where = "this place" }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null; where?: string }) {
+export type TakesTab = {
+  /** What sits above the Takes: the spread, popular dishes, whose Takes, and any state (loading, none, sign in). */
+  head: ReactElement;
+  /** The Takes to draw, as rows of the page's list. */
+  rows: Take[];
+  renderRow: (t: Take) => ReactElement;
+  /** What changes a row without changing its Take. Give it to the list as `extraData`. */
+  rowState: unknown;
+  /** What sits under the Takes: errors, "More Takes" and outside excerpts. */
+  foot: ReactElement;
+};
+
+/**
+ * The Takes tab of a place or event page, as parts of that page's list, so a long run of Takes recycles its rows
+ * (the kit list may never sit inside a scroll view). `on`: the tab is showing; nothing is asked for until it is.
+ * What the person picked here is kept when they look at another tab and come back.
+ */
+export function useTakesTab({ target, ratings, where = "this place", on }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null; where?: string; on: boolean }): TakesTab {
   const src = useHubSource();
   const b17 = useB17();
   const session = useSession();
@@ -158,7 +175,7 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
   const [busy, setBusy] = useState(false);
   const signedIn = session.status === "signedIn";
   const key = `${"placeId" in target ? target.placeId : target.eventId}:${view}:${signedIn}`;
-  const list = useAsync(key, async (): Promise<TakeList | null> => {
+  const list = useAsync(on ? key : null, async (): Promise<TakeList | null> => {
     try {
       const r = "placeId" in target
         ? await src.hub("listPlaceTakes", { params: { placeId: target.placeId }, query: { view, limit: 20 } })
@@ -170,7 +187,7 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
     }
   });
   const placeId = "placeId" in target ? target.placeId : null;
-  const dishes = useAsync(placeId ? `dishes:${placeId}` : null, async (): Promise<PopularDishes["dishes"]> => {
+  const dishes = useAsync(on && placeId ? `dishes:${placeId}` : null, async (): Promise<PopularDishes["dishes"]> => {
     try {
       return (await src.hub("getPopularDishes", { params: { placeId: placeId! } })).dishes;
     } catch {
@@ -192,6 +209,11 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
       setReactError(brandWords(messageFor(e)));
     }
   };
+  // A row is drawn again only when its Take or a reaction changes, so it calls the newest `react` through here.
+  const reactRef = useRef(react);
+  useEffect(() => {
+    reactRef.current = react;
+  });
   // Older pages, for this list only.
   const [older, setOlder] = useState<{ key: string; takes: Take[]; next: string | null }>({ key: "", takes: [], next: null });
   // The cursor comes only from this list's own answer, never from a list still on screen from before.
@@ -215,14 +237,59 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
       setBusy(false);
     }
   };
-  const now = new Date();
-  const takes = ready ? [...(list.data?.takes ?? []), ...more] : [];
-  return (
+  // Coming back to the tab reads the first page again: a Take can then be on it and on an older page. Show it once.
+  const first = ready ? list.data?.takes ?? [] : [];
+  const rows = ready ? [...first, ...more.filter((m) => !first.some((t) => t.id === m.id))] : [];
+
+  const renderRow = useCallback((t: Take) => {
+    const now = new Date();
+    return (
+      <View style={{ gap: space[2] }}>
+        {/* The kit's Take card sits in the page gutter itself, so it steps out of this block's padding. */}
+        <View style={{ marginHorizontal: -space.gutter }}>
+          <TakeCard
+            author={{ name: authorName(t) }}
+            place={where}
+            when={takeContext(t, now)}
+            kind={t.verification.level !== "v0" ? "Verified visit" : undefined}
+            rating={t.overall ?? undefined}
+            criteria={Object.keys(t.criteria).length ? Object.entries(t.criteria).slice(0, 2).map(([k, v]) => `${k[0]!.toUpperCase()}${k.slice(1)} ${v}`).join(" · ") : undefined}
+            text={t.text ?? (t.tags.length ? t.tags.map((x) => x.replace(/-/g, " ")).join(", ") : "Rated without words.")}
+          />
+        </View>
+        {dishLine(t) ? <Text variant="footnote" color="text-2">{dishLine(t)!}</Text> : null}
+        {!t.mine ? (
+          <ChipRow label="React to this Take">
+            {QUICK_REACTIONS.map((r) => {
+              const sum = reacted[t.id] ?? t.reactions;
+              const n = sum.counts[r.kind] ?? 0;
+              return (
+                <Chip key={r.kind} icon={r.icon} selected={sum.mine.includes(r.kind)} onPress={() => void reactRef.current(t, r.kind)}>
+                  {n ? `${r.label} · ${n}` : r.label}
+                </Chip>
+              );
+            })}
+          </ChipRow>
+        ) : null}
+        {t.reply ? (
+          <View style={{ marginLeft: space[4] }}>
+            <Surface flat raised style={{ padding: space[3], gap: space[1] }}>
+              <Text variant="footnote" weight={600}>The venue replied</Text>
+              <Text variant="body">{t.reply.body}</Text>
+            </Surface>
+          </View>
+        ) : null}
+      </View>
+    );
+  }, [reacted, where]);
+
+  const signInFirst = view === "network" && !signedIn;
+  const head = (
     <View style={{ gap: space[3] }} testID="reviews-tab">
       {ratings && ratings.tonightly.count > 0 ? <RatingSpread r={ratings} /> : null}
       {dishes.status === "ready" ? <PopularHere dishes={dishes.data} /> : null}
       <Segmented label="Whose Takes" value={view} onChange={setView} options={[{ value: "all", label: "Everyone" }, { value: "network", label: "People I follow" }]} />
-      {view === "network" && !signedIn ? (
+      {signInFirst ? (
         <View style={{ gap: space[2] }}>
           <Text variant="body" color="text-2">Sign in to see Takes from people you follow.</Text>
           <Button kind="tinted" onPress={() => router.push("/welcome")}>Sign in</Button>
@@ -233,57 +300,27 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
           <Button kind="tinted" size="sm" onPress={list.reload}>Try again</Button>
         </View>
       ) : list.status === "loading" ? (
-        <Text variant="body" color="text-muted">Loading Takes…</Text>
+        <View style={{ marginHorizontal: -space.gutter }}><ListRowSkeleton label="Loading Takes" rows={3} lead={36} round /></View>
       ) : list.data === null ? (
         <Notice tone="plain" icon="info">Takes aren't switched on in this version yet.</Notice>
-      ) : takes.length === 0 ? (
+      ) : rows.length === 0 ? (
         <Text variant="body" color="text-2">{view === "network" ? "Nobody you follow has a Take here yet." : "No Takes yet. Be the first after you go."}</Text>
-      ) : (
+      ) : null}
+    </View>
+  );
+  const shown = signInFirst ? [] : rows;
+  const outside = outsideOf(ratings);
+  const foot = (
+    <View style={{ gap: space[3] }}>
+      {shown.length ? (
         <>
-          {takes.map((t) => (
-            <View key={t.id} style={{ gap: space[2] }}>
-              {/* The kit's Take card sits in the page gutter itself, so it steps out of this block's padding. */}
-              <View style={{ marginHorizontal: -space.gutter }}>
-                <TakeCard
-                  author={{ name: authorName(t) }}
-                  place={where}
-                  when={takeContext(t, now)}
-                  kind={t.verification.level !== "v0" ? "Verified visit" : undefined}
-                  rating={t.overall ?? undefined}
-                  criteria={Object.keys(t.criteria).length ? Object.entries(t.criteria).slice(0, 2).map(([k, v]) => `${k[0]!.toUpperCase()}${k.slice(1)} ${v}`).join(" · ") : undefined}
-                  text={t.text ?? (t.tags.length ? t.tags.map((x) => x.replace(/-/g, " ")).join(", ") : "Rated without words.")}
-                />
-              </View>
-              {dishLine(t) ? <Text variant="footnote" color="text-2">{dishLine(t)!}</Text> : null}
-              {!t.mine ? (
-                <ChipRow label="React to this Take">
-                  {QUICK_REACTIONS.map((r) => {
-                    const sum = reacted[t.id] ?? t.reactions;
-                    const n = sum.counts[r.kind] ?? 0;
-                    return (
-                      <Chip key={r.kind} icon={r.icon} selected={sum.mine.includes(r.kind)} onPress={() => void react(t, r.kind)}>
-                        {n ? `${r.label} · ${n}` : r.label}
-                      </Chip>
-                    );
-                  })}
-                </ChipRow>
-              ) : null}
-              {t.reply ? (
-                <View style={{ marginLeft: space[4] }}>
-                  <Surface flat raised style={{ padding: space[3], gap: space[1] }}>
-                    <Text variant="footnote" weight={600}>The venue replied</Text>
-                    <Text variant="body">{t.reply.body}</Text>
-                  </Surface>
-                </View>
-              ) : null}
-            </View>
-          ))}
           {reactError ? <Notice tone="error" icon="warning-circle">{reactError}</Notice> : null}
           {moreError ? <Notice tone="error" icon="warning-circle">{moreError}</Notice> : null}
           {next ? <Button kind="tinted" loading={busy} onPress={() => void loadMore()}>More Takes</Button> : null}
         </>
-      )}
-      {outsideOf(ratings) ? <OutsideExcerpts outside={outsideOf(ratings)!} /> : null}
+      ) : null}
+      {outside ? <OutsideExcerpts outside={outside} /> : null}
     </View>
   );
+  return { head, rows: shown, renderRow, rowState: reacted, foot };
 }

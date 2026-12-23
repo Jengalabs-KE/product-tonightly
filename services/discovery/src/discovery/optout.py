@@ -12,11 +12,12 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote_to_bytes, urlsplit
 
 from .models import RawItem
 
 KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles", "terms")  # terms: search-trend takedowns
+ORGANISER_OPTED_OUT = "organiser_opted_out"  # set by an adapter that checks the name and then forgets it (Luma)
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "tiktok.com", "x.com", "twitter.com", "threads.net")
 
 
@@ -57,13 +58,90 @@ def handle_of(url: str | None) -> str:
     return norm_handle(url)
 
 
+def _one_luma(host: str) -> str:
+    return "luma.com" if host == "lu.ma" else host
+
+
 def norm_url(url: str | None) -> str:
-    """URL without scheme, www, query string, fragment or trailing slash."""
+    """URL without scheme, www, query string, fragment or trailing slash. lu.ma/x is luma.com/x: one event."""
     if not url:
         return ""
     parts = urlsplit(url if "://" in url else f"https://{url}")
     host = (parts.hostname or "").lower().removeprefix("www.")
-    return f"{host}{parts.path.rstrip('/')}"
+    return f"{_one_luma(host)}{parts.path.rstrip('/')}"
+
+
+_SCHEME = re.compile(r"^(?:[a-z][a-z0-9+.-]*:(?=[\\/]))?[\\/]+", re.I)
+_ESCAPES = re.compile(r"(?:%[0-9a-f]{2})+", re.I)
+
+
+def _read_escapes(m: re.Match[str]) -> str:
+    raw = unquote_to_bytes(m.group())
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")  # as older sites write them
+
+
+def _plain(text: str) -> str:
+    """Escapes read (a few rounds: an escape can itself be escaped), one form per accented letter, lower case."""
+    for _ in range(5):
+        text, before = _ESCAPES.sub(_read_escapes, text), text
+        if text == before:
+            break
+    return unicodedata.normalize("NFC", text).lower()
+
+
+def _plain_host(host: str) -> str:
+    """One spelling per host: letters, not their "xn--" code; no "www.", no closing dot. A leading "*." stays."""
+    text = unicodedata.normalize("NFKC", _plain(host)).replace("\u3002", ".")
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    labels = []
+    for label in text.rstrip(".").split("."):
+        if label.startswith("xn--"):
+            try:
+                label = label[4:].encode("ascii").decode("punycode")
+            except (UnicodeError, ValueError):
+                pass  # not a real code: compared as it is
+        labels.append(label)
+    out = ".".join(labels)
+    star = "*." if out.startswith("*.") else ""
+    return star + out.lstrip("*.").removeprefix("www.")
+
+
+def _no_dots(path: str) -> str:
+    """"/a/../bar" is "/bar", as a browser or a server reads it."""
+    out: list[str] = []
+    for part in path.split("/")[1:]:
+        if part == "..":
+            out = out[:-1]
+        elif part != ".":
+            out.append(part)
+    return "/" + "/".join(out) if out else ""
+
+
+def optout_form(url: str | None) -> tuple[str, str]:
+    """(host, path) in the one spelling opt-outs and pages are compared in: no scheme, "www.", port, query or
+    fragment; escapes read, lower case, "\\" as "/", no doubled or closing slash, no closing "*". Two spellings
+    that could be one page are treated as one: this may block a little more, never less. The Ask's page reader
+    keeps the same rules (services/agents/src/live/opt-out.ts)."""
+    if not url:
+        return "", ""
+    parts = urlsplit("https://" + _SCHEME.sub("", url.strip()))
+    path = _no_dots(re.sub(r"[\\/]+", "/", _plain(parts.path))).rstrip("/* \t\r\n\xa0")
+    # Kept escaped, so a saved entry reads back the same.
+    return _plain_host(parts.hostname or ""), path.replace("?", "%3f").replace("#", "%23")
+
+
+def _in_domain(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def _covers(entry: str, host: str, path: str) -> bool:
+    """A stored URL opt-out ("host/path", or "*.host/path" for its subdomains too) covers this page."""
+    ehost, slash, rest = entry.partition("/")
+    same = _in_domain(host, ehost[2:]) if ehost.startswith("*.") else _one_luma(host) == _one_luma(ehost)
+    return same and (path == slash + rest or path.startswith(slash + rest + "/"))
 
 
 @dataclass
@@ -96,14 +174,16 @@ class OptOutList:
         if kind not in KINDS:
             raise ValueError(f"unknown opt-out kind {kind!r}")
         if kind == "domains":
-            value = host_of(value) or value.lower()
+            value = optout_form(value.replace("\\", "/"))[0].removeprefix("*.")  # a domain covers its subdomains anyway
         elif kind == "urls":
-            value = norm_url(value)
+            host, path = optout_form(value.replace("\\", "/"))
+            value = host + path if host.removeprefix("*.") else ""
         elif kind in ("venues", "organisers", "terms"):
             value = norm_name(value)
         elif kind == "handles":
             value = norm_handle(value)
-        getattr(self, kind).add(value)
+        if value or kind not in ("domains", "urls"):
+            getattr(self, kind).add(value)
 
     def save(self) -> None:
         if self.path is None:
@@ -115,12 +195,11 @@ class OptOutList:
     def url_blocked(self, url: str | None) -> bool:
         if not url:
             return False
-        host = host_of(url)
-        if any(host == d or host.endswith("." + d) for d in self.domains):
-            return True
-        nu = norm_url(url)
-        if any(nu == u or nu.startswith(u + "/") for u in self.urls):
-            return True
+        # A "\\" before the first "/" is read two ways, as part of the host or as a "/": both are checked.
+        for reading in {url, url.replace("\\", "/")}:
+            host, path = optout_form(reading)
+            if any(_in_domain(host, d) for d in self.domains) or any(_covers(u, host, path) for u in self.urls):
+                return True
         h = handle_of(url)
         return bool(h) and h in self.handles
 
@@ -145,7 +224,7 @@ class OptOutList:
         for key in ("venue_name", "name"):
             if self.venue_blocked(f.get(key)):
                 return "opted-out venue"
-        if self.organiser_blocked(f.get("organiser")):
+        if ORGANISER_OPTED_OUT in raw.flags or self.organiser_blocked(f.get("organiser")):
             return "opted-out organiser"
         if f.get("google_place_id") and f["google_place_id"] in self.place_ids:
             return "opted-out place"

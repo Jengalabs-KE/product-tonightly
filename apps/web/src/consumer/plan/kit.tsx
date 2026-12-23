@@ -141,9 +141,9 @@ export function LinkButton({ href, children, external, "aria-label": ariaLabel, 
 /* ---------------- chips ---------------- */
 
 /** A choice chip. `selected` is announced as pressed; leave it out for an action chip. */
-export function Chip({ children, icon, selected, disabled, onClick }: { children: ReactNode; icon?: IconName; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
+export function Chip({ children, icon, selected, disabled, onClick, "aria-label": ariaLabel }: { children: ReactNode; icon?: IconName; selected?: boolean; disabled?: boolean; onClick?: () => void; "aria-label"?: string }) {
   return (
-    <button type="button" className="plw-chip t-label" aria-pressed={selected === undefined ? undefined : selected} disabled={disabled} onClick={onClick}>
+    <button type="button" className="plw-chip t-label" aria-label={ariaLabel} aria-pressed={selected === undefined ? undefined : selected} disabled={disabled} onClick={onClick}>
       {icon ? <Icon name={icon} size={17} /> : null}
       {children}
     </button>
@@ -236,9 +236,9 @@ export function Disc({ icon, tone = "primary", size = 56 }: { icon: IconName; to
 }
 
 /** The kit's empty state with the brand's words for that case. */
-export function Empty({ kind, onAction }: { kind: EmptyKind; onAction?: () => void }) {
+export function Empty({ kind, onAction, body }: { kind: EmptyKind; onAction?: () => void; body?: string }) {
   const c = EMPTY_COPY[kind];
-  return <KitEmptyState title={c.title} body={c.body} action={c.action} onAction={onAction} icon={kind === "no-plans" ? "calendar-check" : "map-pin"} />;
+  return <KitEmptyState title={c.title} body={body ?? c.body} action={c.action} onAction={onAction} icon={kind === "no-plans" ? "calendar-check" : "map-pin"} />;
 }
 
 /** Error state: calm, plain, announced to screen readers. The first action is tinted, so the
@@ -292,7 +292,7 @@ export function Sheet({ children, ...rest }: SheetProps) {
 /* ---------------- plan parts ---------------- */
 
 /** Dots for used pitches: "1 pitch left". */
-export function PitchCounter({ used, total }: { used: number; total: number }) {
+export function PitchCounter({ used, total, note = `Everyone gets ${total}. Make it count.` }: { used: number; total: number; note?: string }) {
   const left = Math.max(0, total - used);
   return (
     <div className="plw-counter">
@@ -303,7 +303,7 @@ export function PitchCounter({ used, total }: { used: number; total: number }) {
       </div>
       <div className="plw-grow">
         <div className="t-label">{left === 0 ? "No pitches left" : `${left} pitch${left === 1 ? "" : "es"} left`}</div>
-        <div className="t-footnote c-muted">Everyone gets {total}. Make it count.</div>
+        <div className="t-footnote c-muted">{note}</div>
       </div>
     </div>
   );

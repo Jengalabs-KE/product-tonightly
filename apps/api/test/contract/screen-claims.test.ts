@@ -79,12 +79,12 @@ describe("who is going (pf20-fix2)", () => {
     const [placeId] = await seedPlaces(env, 1);
     const p = await planWith({ placeId: placeId! });
     const read = async () => (await p.org.client.call("getPlan", { params: { planId: p.plan.id } })).plan;
-    expect((await read()).going).toBe(1);
+    expect((await read()).coming?.count).toBe(1);
     for (const name of ["Made-up One", "Made-up Two", "Made-up Three", "Made-up Four"]) {
       await env.admin.sql`insert into public.plan_guests (plan_id, first_name, kind, state, join_approved) values (${p.plan.id}, ${name}, 'named', 'in', true)`;
     }
     const got = await read();
-    expect(got.going).toBe(5);
+    expect(got.coming?.count).toBe(5);
     expect(got.seats ?? null).toBeNull(); // no seat limit: the count is sent all the same
     expect(got.members).toHaveLength(1);
     expect(JSON.stringify(got)).not.toContain("Made-up One");
@@ -147,7 +147,8 @@ describe("turning personalised picks off (U23)", () => {
     await say(true);
     expect(await taste(me.userId)).toMatchObject({ categoryWeights: { food: 1 }, topTags: ["rooftop"], v: true, personalisation: true });
     await say(false);
-    expect(await taste(me.userId)).toEqual({ categoryWeights: {}, topTags: [], v: false, personalisation: false });
+    // The "no" takes the whole row away (consents/switch.ts), so nothing worked out is left.
+    expect(await taste(me.userId)).toBeUndefined();
   });
 });
 

@@ -129,7 +129,7 @@ export async function crew(
   const day = tableDay();
   const { plan } = await org.client.call("createPlan", {
     body: {
-      occasion: "dinner", ...day, preset: "simple", ...(mode ? { mode } : {}), options: ids,
+      occasion: "dinner", ...day, preset: "simple", ...(mode ? { mode } : {}), ...(ids.length > 0 ? { options: ids } : {}),
       ...(shape === "pick_place" ? {} : { shape, slots: slotTimes(day) }),
     },
   });
@@ -262,6 +262,12 @@ export class ApiWalk {
       this.walk.arm(name, due!);
       this.armed.set(name, due!);
     }
+  }
+
+  /** K2 passed and no place could win: the next look (K2 again) waits 5 minutes before the start (the leading slot on shape C). */
+  async armNextLook(slot?: string): Promise<void> {
+    await this.arm("K2");
+    expect(Math.abs(this.armed.get("K2")! - ((slot ? Date.parse(slot) : await this.tableTime()) - HOUR / 12)), "the next look is 5 minutes before the start").toBeLessThan(1000);
   }
 
   /** The walk no longer needs these timers; `check` then requires the API to have stopped them too. */

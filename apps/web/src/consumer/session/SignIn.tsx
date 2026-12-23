@@ -1,13 +1,17 @@
 "use client";
 // Create account and sign in, built to prototype v3 (DECISIONS #48): phone number, the six-digit
 // code, then for a new account a first name, the taste pick and three quick taps, then a stop that
-// names what moved from this browser. /sign-in?mode=create is Create account (with the terms box);
+// names what moved from this browser (saves, and plans kept without an account). /sign-in?mode=create is Create account (with the terms box);
 // /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
 // (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
 // before any food need is saved, both with the exact docs/legal/07 words.
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
+import { ApiCallError, inviteCodeComplete, keptPlanPassed, keptPlanTitle, tidyInviteCode } from "@tonightly/contracts";
+import { moveBrowserPlans } from "../kept/browserPlans";
+import { useKeptPlans } from "../kept/useKept";
+import { occasionLabel } from "../plan/words";
 import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
 import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, sensitiveFromNeeds, toggle, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
@@ -33,6 +37,23 @@ export function safeNext(raw: string | null): string {
   return u.pathname + u.search + u.hash;
 }
 
+/** "Your 1 plan and 2 saves in this browser move to your account." */
+export function moveLine(plans: number, saves: number): string {
+  const count = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? "" : "s"}` : null);
+  const what = [count(plans, "plan"), count(saves, "save")].filter(Boolean).join(" and ");
+  return `Your ${what} in this browser move${plans + saves === 1 ? "s" : ""} to your account.`;
+}
+
+/**
+ * After sign-in: what was kept in this browser goes into the account, plans first. Returns what moved, by name.
+ * Anything that could not move stays in the browser, and Plans offers to add it again.
+ */
+export async function moveEverything(api: Parameters<typeof moveBrowserSaves>[0], store = browserStore()): Promise<string[]> {
+  const plans = await moveBrowserPlans(api, store).then((r) => r.moved, () => []);
+  const saves = await moveBrowserSaves(api, store).catch(() => []);
+  return [...plans.map((m) => `Plan: ${keptPlanTitle(m.plan, occasionLabel(m.plan.occasion))}`), ...saves];
+}
+
 const CODE_SECONDS = 300;
 const SURFACE = "web.onboarding";
 
@@ -41,11 +62,33 @@ export function termsKey(userId: string): string {
   return `tonightly.terms.${userId}`;
 }
 
-/** The answers the API has no place for yet (usual spend, start areas), kept in this browser. */
+function hasTerms(userId: string): boolean {
+  try {
+    return localStorage.getItem(termsKey(userId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The answers the API has no place for yet (usual spend, start areas), kept in this browser until the sign-in ends:
+ * SessionProvider.tsx removes them by this name. */
 export const LOCAL_ANSWERS_KEY = "tonightly.web.answers";
 
+/**
+ * The form starts afresh whenever the account it was filled in for is gone (ended by the API, signed out here or in
+ * another tab, or now someone else's): the next person must not see, or send as theirs, anything the last one typed
+ * or picked. A new answer kept in the form needs nothing more for this.
+ */
 export function SignIn() {
-  const { state, api, signedIn, setMe } = useSession();
+  const { state } = useSession();
+  const id = state.status === "signed-in" ? state.me.id : null;
+  const [form, setForm] = useState({ id, round: 0 });
+  if (form.id !== id) setForm({ id, round: form.id ? form.round + 1 : form.round });
+  return <SignInForm key={form.round} />;
+}
+
+function SignInForm() {
+  const { state, api, signedIn, setMe, signOut } = useSession();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -65,16 +108,37 @@ export function SignIn() {
   const [foodTick, setFoodTick] = useState(false);
   const [moved, setMoved] = useState<string[]>([]);
   const [isNew, setIsNew] = useState(false);
+  /** Signed in but left at the name step (a reload, a restart): whether the terms were accepted then. */
+  const [resumed, setResumed] = useState<{ accepted: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codeWrong, setCodeWrong] = useState(false);
+  /** The test group (pt1): nothing was texted; the person types their own invite code. */
+  const [invite, setInvite] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const kept = useBrowserSaves().length;
+  const allKeptPlans = useKeptPlans();
+  // A plan whose time has passed stays here, so it is not promised a move.
+  const keptPlans = allKeptPlans.filter((p) => !keptPlanPassed(p, new Date(now))).length;
+  // Signing out clears the lot, passed plans too.
+  const holds = kept + allKeptPlans.length > 0;
+  const [asking, setAsking] = useState(false);
 
+  // A signed-in account with no name goes back to the name step; anyone else signed in goes on.
+  const unnamed = state.status === "signed-in" && !state.me.firstName && !state.me.deleteAt;
+  if (unnamed && step === "phone") {
+    // The box also says "I am 18 or older": with no such answer on the account, it is asked again.
+    setResumed({ accepted: hasTerms(state.me.id) && state.me.declared18Plus !== false });
+    setIsNew(true);
+    setStep("name");
+  }
   useEffect(() => {
-    if (state.status === "signed-in" && step === "phone") router.replace(next);
-  }, [state.status, step, next, router]);
+    if (state.status === "signed-in" && !unnamed && step === "phone") router.replace(next);
+  }, [state.status, unnamed, step, next, router]);
+  const agreed = terms || (resumed?.accepted ?? false);
+  // Create account ticked the box before the code; Sign in, or a resumed step with no record, asks here.
+  const askTerms = resumed ? !resumed.accepted : !create;
   useEffect(() => {
     if (step !== "code") return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -97,6 +161,7 @@ export function SignIn() {
     const r = await api.call("otpStart", { body: { phone: phone.trim(), deviceId: deviceId() } });
     setResendAt(Date.now() + r.resendAfterSeconds * 1000);
     setCodeWrong(false);
+    setInvite(r.codeKind === "invite");
     setStep("code");
   });
 
@@ -107,7 +172,12 @@ export function SignIn() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
-      const names = s.user.deleteAt ? [] : await moveBrowserSaves(api, browserStore()).catch(() => []);
+      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. If this fails, the
+      // name step sends it again, and an account that already has a name is asked on its plans.
+      if (terms && !s.user.deleteAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then(setMe, () => undefined);
+      // A new account from Sign in has not accepted the terms yet, so nothing moves into it here.
+      const held = !s.user.firstName && !terms;
+      const names = s.user.deleteAt || held ? [] : await moveEverything(api);
       setMoved(names);
       const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
@@ -117,16 +187,27 @@ export function SignIn() {
       else router.replace(next);
     } catch (e) {
       setCodeWrong(true);
-      setError(errorText(e));
+      // For a wrong code the page's own words say what the API's would, so only one of them shows.
+      setError(!invite && e instanceof ApiCallError && e.code === "code_wrong" ? "" : errorText(e));
     } finally {
       setBusy(false);
     }
   };
 
+  // Out of the name step without finishing it: signing out starts the form afresh (SignIn above).
+  const anotherNumber = () => run(signOut);
+
   const saveName = () => run(async () => {
-    const me = await api.call("updateMe", { body: { firstName: name.trim() } });
+    if (!agreed) return;
+    const declare = terms && !(state.status === "signed-in" && state.me.declared18Plus);
+    const me = await api.call("updateMe", { body: { firstName: name.trim(), ...(declare ? { declared18Plus: true } : {}) } });
     setMe(me);
     if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+    // Whatever waited for the terms, or for the name, moves now. A second run must not empty the list.
+    if (agreed) {
+      const names = await moveEverything(api);
+      if (names.length > 0) setMoved(names);
+    }
     setStep("taste");
   });
 
@@ -180,7 +261,7 @@ export function SignIn() {
               I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
             </label>
           ) : null}
-          {kept > 0 ? <Notice tone="plain">{`Your ${kept} save${kept === 1 ? "" : "s"} in this browser move to your account.`}</Notice> : null}
+          {kept + keptPlans > 0 ? <Notice tone="plain">{moveLine(keptPlans, kept)}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
           <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy">privacy at a glance</a>.</Text>
           <Text variant="body" as="p" className="c-center">
@@ -191,19 +272,23 @@ export function SignIn() {
       ) : step === "code" ? (
         <form className="c-form" data-step="code" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
           <div>
-            <Text variant="title-1" as="h1">Enter the code</Text>
-            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>We sent six digits to {phone}. It works for {Math.round(CODE_SECONDS / 60)} minutes.</Text>
+            <Text variant="title-1" as="h1">{invite ? "Enter your invite code" : "Enter the code"}</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>{invite
+              ? `Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number (${phone}). We don't text you one.`
+              : `We sent six digits to ${phone}. It works for ${Math.round(CODE_SECONDS / 60)} minutes.`}</Text>
           </div>
-          <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-          {codeWrong && error ? (
+          {invite ? (
+            <TextField autoFocus label="Invite code" name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCDE-23456" value={code} onChange={(e) => setCode(tidyInviteCode(e.target.value))} />
+          ) : <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />}
+          {codeWrong && error !== null ? (
             <Notice tone="warning">
-              <strong>That code didn&apos;t work.</strong> {error} {codeHelp(CODE_SECONDS)}
+              <strong>That code didn&apos;t work.</strong> {error}{invite ? null : ` ${codeHelp(CODE_SECONDS)}`}
             </Notice>
           ) : null}
-          <Button type="submit" full loading={busy} disabled={code.length !== 6}>{create ? "Create account" : "Sign in"}</Button>
+          <Button type="submit" full loading={busy} disabled={invite ? !inviteCodeComplete(code) : code.length !== 6}>{create ? "Create account" : "Sign in"}</Button>
           <div className="c-row-between">
             <button type="button" className="c-link-btn" onClick={() => { setStep("phone"); setCode(""); setError(null); setCodeWrong(false); }}>Change number</button>
-            <button type="button" className="c-link-btn" disabled={wait > 0 || busy} onClick={() => void sendCode()}>{wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}</button>
+            {invite ? null : <button type="button" className="c-link-btn" disabled={wait > 0 || busy} onClick={() => void sendCode()}>{wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}</button>}
           </div>
         </form>
       ) : step === "name" ? (
@@ -213,14 +298,23 @@ export function SignIn() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Your first name shows on plans you join.</Text>
           </div>
           <TextField label="First name" name="firstName" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} error={error ?? undefined} />
-          {!create ? (
+          {askTerms ? (
             // A new account made from Sign in hasn't seen the terms yet.
             <label className="c-check" data-testid="terms">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
               I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
             </label>
           ) : null}
-          <Button type="submit" full loading={busy} disabled={!name.trim() || !terms}>Next</Button>
+          <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>
+          {holds ? <Notice tone="plain">This also clears the plans and saves kept in this browser.</Notice> : null}
+          {holds && asking ? (
+            <>
+              <Button variant="secondary" type="button" disabled={busy} onClick={() => void anotherNumber()}>Clear them and use another number</Button>
+              <Button variant="ghost" type="button" disabled={busy} onClick={() => setAsking(false)}>Keep them</Button>
+            </>
+          ) : (
+            <Button variant="ghost" type="button" disabled={busy} onClick={() => (holds ? setAsking(true) : void anotherNumber())}>Use another number</Button>
+          )}
         </form>
       ) : step === "taste" ? (
         <form className="c-form" data-step="taste" onSubmit={(e) => { e.preventDefault(); void saveTaste(); }}>

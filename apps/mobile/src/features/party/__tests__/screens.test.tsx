@@ -1,5 +1,6 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { ThemeProvider } from "@tonightly/ui-native";
+import { HapticsProvider, MOTION } from "@tonightly/ui-native/v2";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Linking, Share } from "react-native";
@@ -114,6 +115,17 @@ describe("Host a party (createParty)", () => {
     expect(screen.getAllByText("Food?")).toHaveLength(1);
   });
 
+  it("the cross that removes a question is a 44 point target", async () => {
+    const h = await harness();
+    render(h.wrap(<NewPartyScreen now={NOW} />));
+    fireEvent.change(id("party-question"), { target: { value: "Food?" } });
+    fireEvent.click(id("party-question-add"));
+    const cross = screen.getByRole("button", { name: "Remove: Food?" });
+    const pad = parseFloat(getComputedStyle(cross).paddingLeft);
+    // The icon is 16 points wide.
+    expect(16 + 2 * pad).toBeGreaterThanOrEqual(44);
+  });
+
   it("stops a party with no name or one that starts too soon, in plain words, without calling the API", async () => {
     const h = await harness();
     render(h.wrap(<NewPartyScreen now={NOW} />));
@@ -199,5 +211,78 @@ describe("Your parties (listMyParties)", () => {
     h.api.fail(null);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     await find("parties-empty");
+  });
+});
+
+/* ---------------- premium feel, group P6: M3-15, M6-07, M9-05 ---------------- */
+
+async function answersTouch(el: HTMLElement) {
+  fireEvent.mouseDown(el, { button: 0 });
+  await waitFor(() => expect(Number(el.style.opacity || "1")).toBeCloseTo(MOTION.pressOpacity, 2));
+  await waitFor(() => expect(Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? "1")).toBeCloseTo(MOTION.pressScale, 2));
+  fireEvent.mouseUp(el, { button: 0 });
+}
+const aParty = { title: "Amani's 30th", type: "birthday", planDate: "2030-01-04", window: { start: "2030-01-04T19:00:00+03:00", end: "2030-01-04T23:00:00+03:00" } } as const;
+
+describe("M3-15: parties answer a touch", () => {
+  it("the kind tiles (a selection tap, none on the one already picked) and removing a question (a warning tap)", async () => {
+    const h = await harness();
+    const played = vi.fn();
+    render(h.wrap(<HapticsProvider engine={played}><NewPartyScreen now={NOW} /></HapticsProvider>));
+    await answersTouch(id("party-type-house_party"));
+    fireEvent.click(id("party-type-house_party"));
+    fireEvent.click(id("party-type-house_party"));
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["selection"]);
+    fireEvent.change(id("party-question"), { target: { value: "Food?" } });
+    fireEvent.click(id("party-question-add"));
+    const remove = screen.getByRole("button", { name: "Remove: Food?" });
+    await answersTouch(remove);
+    played.mockClear();
+    fireEvent.click(remove);
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["warning"]);
+    expect(screen.queryByText("Food?")).toBeNull();
+  });
+
+  it("a party row, with no haptic", async () => {
+    const h = await harness();
+    const mine = await h.client.call("createParty", { body: aParty });
+    const played = vi.fn();
+    render(h.wrap(<HapticsProvider engine={played}><PartiesScreen /></HapticsProvider>));
+    const row = await find(`party-row-${mine.party.planId}`);
+    await answersTouch(row);
+    fireEvent.click(row);
+    expect(played).not.toHaveBeenCalled();
+  });
+});
+
+describe("M6-07 and M9-05: from a party row to its page", () => {
+  it("draws the row's title and day at once over a loading shape, then the party", async () => {
+    const h = await harness();
+    const mine = await h.client.call("createParty", { body: aParty });
+    render(h.wrap(<PartiesScreen />));
+    expect(id("parties-loading").getAttribute("role")).toBe("progressbar");
+    fireEvent.click(await find(`party-row-${mine.party.planId}`));
+    cleanup();
+
+    env.params = { planId: mine.party.planId };
+    render(h.wrap(<PartyScreen />));
+    expect(screen.getByText("Amani's 30th")).toBeTruthy();
+    expect(id("party-loading").textContent).toContain("Jan");
+    expect(screen.getByRole("progressbar").getAttribute("aria-label")).toBe("Opening the party");
+    await find("party-status");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getAllByText("Amani's 30th")).toHaveLength(1);
+  });
+
+  it("never shows one party's title on another's page", async () => {
+    const h = await harness();
+    const mine = await h.client.call("createParty", { body: aParty });
+    render(h.wrap(<PartiesScreen />));
+    fireEvent.click(await find(`party-row-${mine.party.planId}`));
+    cleanup();
+    env.params = { planId: h.api.seedOthers().planId };
+    render(h.wrap(<PartyScreen />));
+    expect(screen.queryByText("Amani's 30th")).toBeNull();
+    await find("party-missing");
   });
 });

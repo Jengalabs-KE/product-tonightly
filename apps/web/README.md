@@ -25,7 +25,8 @@ Sign in with a fake number (`+254 000 xxx xxx`); the API's mock SMS prints the c
 
 Settings: `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_TONIGHTLY_API_URL` (the API as browsers reach it; the guest
 pages read the first, consumer pages either), `API_URL` or `TONIGHTLY_API_URL` (as this server reaches it, optional), `NEXT_PUBLIC_SITE_URL` (canonical links and share cards; **set it in every deployed
-build**), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map styles, OpenFreeMap by default).
+build**), `NEXT_PUBLIC_LANDING_URL` (the landing site, for the full notices and the removal form; not set: the app's own
+`/privacy` and the support email), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map styles, OpenFreeMap by default).
 
 ## How the consumer web works
 
@@ -46,6 +47,7 @@ build**), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map 
 pnpm --filter @tonightly/web lint
 pnpm --filter @tonightly/web typecheck
 pnpm --filter @tonightly/web test            # unit tests, then the first-screen check below
+pnpm --filter @tonightly/web test <file>     # that file only
 pnpm --filter @tonightly/web first-screen    # builds, then fails if any page's first screen passes 300 KB
 pnpm --filter @tonightly/web e2e             # Playwright F-2, F-3, F-4, small phones (starts or reuses API, worker, web)
 E2E_PROD=1 pnpm --filter @tonightly/web e2e  # against `next build && next start` on 5180: adds page weight

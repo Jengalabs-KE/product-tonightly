@@ -15,6 +15,8 @@
 
 **Token.** The first tap calls `POST /guest-api/<code>/join`; this site's server stores the token in an httpOnly, SameSite=Lax cookie (`pgt_<code>`, 30 days) and never sends it to the page's scripts. Every later call reads the cookie and passes it on as `x-guest-token`. A token that does not match this plan (reset link, removed guest, another plan's token, a malformed cookie) is refused even with a good link.
 
+**Signed in.** When someone is signed in to Plansy in this browser, the page says so and their tap joins them as themself (`_components/guest/AsSelf.tsx`, loaded with the tap), then opens the plan in their account. The join goes through `POST /guest-api/join`, for the link here and for the 6-letter code on Plans: it sends the guest tokens this browser holds, and the API moves the guest place one of them proves into the account. No token, no move. A browser can be shared, so the API answers with `guestPlaceQuestion` first and moves nothing until the join says `guestPlace: "mine"`; the page asks "Is that you?". On a no the guest stays and the person joins on their own.
+
 **Where the data comes from.** The page calls the real guest routes on the API: `GET /guest/plans/<code>`, `POST .../join`, `PUT .../vote`, `PUT .../answer`, `PUT .../name`. They live in the API's guest module (`apps/api/src/modules/guests` on `main`; `modules/guest` on `oracle/plg3g` has the same paths; merge only one). `_lib/guest/contract.ts` holds the card shape and error codes the page expects. This branch does not carry that module; the page was checked against `main`'s.
 - Once a plan is decided (locked, booking, booked; an RSVP plan from the start) the vote is closed (409 `plan_closed`), but a guest can still join, say in or out and set a name, so "It's on" offers those. "Out" clears the guest's pick, also after the lock. A vote on an RSVP plan is refused (409 `conflict`). Every link the API opens is a group-loop plan; any other plan is a 404. A happened plan takes nothing and says "Answers are closed". A refusal with a code the page does not map (a 409 `conflict`, say) shows the API's own message.
 - Rate limit: this site's server calls the API for every guest. When `GUEST_GATEWAY_SECRET` is set on both this site and the API, this site sends `x-guest-gateway` and `x-guest-client-ip` (the browser's address from `x-forwarded-for`) so guests do not share one limit. Without the setting nothing is sent. Set it on both sites before launch.
@@ -31,6 +33,10 @@ PW_CHROMIUM=/opt/pw-browsers/chromium npx playwright test -c "app/(guest)/_e2e/p
 PW_CHROMIUM=/opt/pw-browsers/chromium node "app/(guest)/_e2e/shoot-v2.mjs" --web http://127.0.0.1:5186 --out "app/(guest)/_e2e/shots"
 ```
 `PW_CHROMIUM` is only for machines where the Playwright browser for the pinned version is not installed.
+
+**Found again without an account.** The page keeps the link's code, the plan's title and day, and when it was opened in `localStorage` (`_lib/linkPlans.ts`, at most 20). The consumer site's Plans and Activity list them for someone with no account, and each can be removed there. No names and no answers are kept, and the list is never shown on `/p/<code>`, so one link never shows another.
+
+**See and delete my data (pfgdel).** `/p/<code>/my-data` lists what Plansy keeps about this browser's guest for this plan, says what goes and what stays, and deletes it. It reads the same cookie, works after the plan has ended or its link is switched off, and shows no plan data to anyone else with the link. After the delete the cookie and the entry in `linkPlans` go. Files: `p/[code]/my-data/page.tsx`, `guest-api/[code]/my-data/route.ts`, `_lib/guest/my-data.ts`, `_components/guest/MyData.tsx`, `_tests/guest-my-data.test.ts`, `_e2e/my-data.e2e.ts`. A new thing a guest can add must show in `rows()` too.
 
 **Files.** `_lib/guest/` (contract, outcome, backend, mock, session cookie, http helpers, browser client, words), `_components/guest/` (GuestApp, Parts, Message, Frame, Logo, Icons), `guest-api/[code]/` (this site's routes), `_styles/guest-v2.css` (Plansy Cobalt, light and dark, scoped to `.pg`), tests `_tests/guest-*.test.ts` and `_e2e/guest-v2.spec.ts`, screenshots `_e2e/shots/v2-*.png`. The party pages and the earlier plan components are untouched.
 
@@ -140,7 +146,7 @@ shared `postgres` database.
 | `NEXT_PUBLIC_GET_APP_URL` | build | Where "Get the app" goes. Default `/` until store links exist. |
 | `GUEST_PARTY_MOCK` | server | `1` turns on the local party mock, and only when `TONIGHTLY_ENV` is `local` or `test` (unset means off). |
 | `TONIGHTLY_ENV` | server | `local`, `test`, `staging` or `production`. |
-| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy`). Default `http://127.0.0.1:5184`. |
+| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy`). Not set: the link opens this app's own `/privacy`. |
 
 ## Not done here (needs someone else)
 

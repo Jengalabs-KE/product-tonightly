@@ -279,7 +279,9 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
     bg=rgba(243,244,246,0.09)
       ink=rgb(211,214,220) "Ended"
     role=heading ink=rgb(243,244,246) "Stand-up night"
-    ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
+    id=event-venue
+      ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi"
+    ink=rgb(211,214,220) "Fri 27 Nov · 8pm – 2am"
     bg=rgb(32,34,39)
       ink=rgb(243,244,246) "Tickets"
       ink=rgb(243,244,246) "From KSh 800"
@@ -333,7 +335,9 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
     bg=rgba(23,24,28,0.07)
       ink=rgb(71,74,81) "Ended"
     role=heading ink=rgb(23,24,28) "Stand-up night"
-    ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
+    id=event-venue
+      ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi"
+    ink=rgb(71,74,81) "Fri 27 Nov · 8pm – 2am"
     bg=rgb(255,255,255)
       ink=rgb(23,24,28) "Tickets"
       ink=rgb(23,24,28) "From KSh 800"
@@ -933,6 +937,8 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       ink=rgb(158,162,170) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
     role=button id=report-problem
       ink=rgb(147,178,255) "Report a problem"
+    role=button id=claim-page
+      ink=rgb(147,178,255) "Is this your venue? Claim this page"
   bg=rgb(23,24,28)
     role=button id=pitch name="Pitch to Friday dinner" bg=rgb(42,44,50)
       id=phosphor-react-native-paper-plane-tilt-regular
@@ -1025,6 +1031,8 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       ink=rgb(103,106,114) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
     role=button id=report-problem
       ink=rgb(27,70,209) "Report a problem"
+    role=button id=claim-page
+      ink=rgb(27,70,209) "Is this your venue? Claim this page"
   bg=rgb(245,246,248)
     role=button id=pitch name="Pitch to Friday dinner" bg=rgb(236,237,241)
       id=phosphor-react-native-paper-plane-tilt-regular

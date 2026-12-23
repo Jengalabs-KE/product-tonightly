@@ -19,6 +19,7 @@ import { chainFromEnv, chainNames, providerFromEnv, providerName } from '../mode
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import { withRedaction } from '../model/redact.js';
 import type { PageExtract, WebSearch } from '../tools/interfaces.js';
+import { optedOut } from './opt-out.js';
 import { PoliteReader } from './page-reader.js';
 import { CompatSpeechToText, FixtureSpeechToText, type SpeechToText } from './stt.js';
 import { BraveWebSearch } from './web-search.js';
@@ -44,7 +45,10 @@ function mode(v: string | undefined, live: string[], name: string): Mode {
   throw new ModelError(`${name} must be one of fixture, off, ${live.join(', ')}`, 'config');
 }
 
-export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOptedOut?: (host: string, url: string) => boolean | Promise<boolean> } = {}): LiveSetup {
+export function liveFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  opts: { isOptedOut?: (host: string, url: string) => boolean | Promise<boolean>; evaluation?: boolean } = {},
+): LiveSetup {
   let modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http', 'openai-compat'], 'TILLY_MODEL_PROVIDER');
   // The free-host chain with no host that has both a key and a model: no model, so the rules answer.
   if (modelMode === 'live' && isCompat(env) && chainNames(env).length && !chainFromEnv(env).provider) modelMode = 'off';
@@ -53,7 +57,7 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
   const sttMode = mode(env.TILLY_STT_PROVIDER, ['compat'], 'TILLY_STT_PROVIDER');
 
   // Wrapped here too, so a caller that uses `LiveSetup.model` directly (not through createTilly) is covered.
-  const model = withRedaction(providerFromEnv(env));
+  const model = withRedaction(providerFromEnv(env, { evaluation: opts.evaluation }));
 
   let web: WebSearch | undefined;
   if (searchMode === 'live') {
@@ -62,13 +66,13 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
 
   let pages: PageExtract | undefined;
   if (pagesMode === 'live') {
-    const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
+    const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').filter((d: string) => d.trim()).map((value: string) => ({ scope: 'domain' as const, value }));
     // The reader always says who it is: a different name would disguise it (hard rule 1).
     const ua = env.TILLY_READER_USER_AGENT;
     if (ua !== undefined && !/^PlansyReader\/\S+ \(/.test(ua)) throw new ModelError('TILLY_READER_USER_AGENT must start with "PlansyReader/<version> (" and give a contact', 'config');
     pages = new PoliteReader({
       userAgent: ua,
-      isOptedOut: async (host, url) => optOut.some((d) => host === d || host.endsWith(`.${d}`)) || Boolean(await opts.isOptedOut?.(host, url)),
+      isOptedOut: async (host, url) => optedOut(optOut, host, url) || Boolean(await opts.isOptedOut?.(host, url)),
     });
   }
 
@@ -118,7 +122,8 @@ export function describeLive(env: NodeJS.ProcessEnv = process.env): Record<strin
   if (isCompat(env) && chainNames(env).length) {
     const c = chainFromEnv(env);
     chain.chain = [...c.used.map((h) => `${h} ready`), ...c.skipped.map((s) => `${s.host} skipped (${s.why})`)].join(', ') || 'none';
-    chain.bookingHosts = chainNames({ TILLY_MODEL_CHAIN: env.TILLY_BOOKING_HOSTS }).join(', ') || 'none (rules or a person)';
+    chain.bookingHosts = c.bookingHosts.join(', ') || 'none (rules or a person)';
+    if (c.bookingRefused.length) chain.bookingRefused = c.bookingRefused.map((r) => `${r.host} (${r.why})`).join(', ');
   }
   return {
     model: `${providerName(env.TILLY_MODEL_PROVIDER)}${env.TILLY_MODEL_BASE_URL ? ` @ ${host(env.TILLY_MODEL_BASE_URL)}` : ''}`,

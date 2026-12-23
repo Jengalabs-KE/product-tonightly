@@ -384,9 +384,9 @@ describe("no reminder for a called-off event (pf20-fix2)", () => {
   });
 
   // pf20-fix3: an event called off during the vote can still win; the lock's own message must not say it is on.
-  const told = async (status: string, type: string) => {
+  const told = async (status: string, type: string, extra: Record<string, string> = {}) => {
     const { g, p } = await eventPlan(status);
-    await owner()`insert into public.notifications (user_id, type, payload, created_at) values (${g.otieno.id}, ${type}, ${owner().json({ planId: p.id })}, ${at("14:00")})`;
+    await owner()`insert into public.notifications (user_id, type, payload, created_at) values (${g.otieno.id}, ${type}, ${owner().json({ planId: p.id, ...extra })}, ${at("14:00")})`;
     const push = new MockPush();
     await new Notifier({ db: service(), push, clock: () => at("14:01"), config: cfg }).drain(100, { userId: g.otieno.id });
     return (await rows(g.otieno.id))[0]!;
@@ -396,6 +396,10 @@ describe("no reminder for a called-off event (pf20-fix2)", () => {
     for (const type of ["plan_locked", "plan_place_changed"]) {
       expect(await told(status, type)).toMatchObject({ type, state: "suppressed", suppressionReason: "stale" });
     }
+  });
+
+  it.each(["cancelled", "postponed"])("%s: a move to a new day still reaches the group (pf20-fix4)", async (status) => {
+    expect(await told(status, "plan_changed", { change: "time" })).toMatchObject({ type: "plan_changed", state: "sent", channel: "push" });
   });
 
   it.each(["scheduled", "sold_out"])("%s: both still go", async (status) => {

@@ -17,7 +17,7 @@ export async function loadToday(s: HubSource, where: Where, chip?: TodayChipKey,
 
 /** "87% match · Open now": only when the engine ranked the card; otherwise nothing, never a made-up number. */
 export function matchLine(c: Pick<TodayCard, "match">): string | null {
-  return c.match ? `${Math.round(c.match.score)}% match · ${c.match.reason}` : null;
+  return c.match ? `${Math.round(c.match.score * 100)}% match · ${c.match.reason}` : null;
 }
 
 /** "Sold out · Checked 3 hours ago": the card's warnings and its last check. Always said, never dropped. */

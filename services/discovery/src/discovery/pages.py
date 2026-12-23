@@ -15,6 +15,8 @@ fetched (a 304, or a sitemap date that did not move), feeds are parsed again fro
 long as the parser has not changed since.
 
 What is remembered is facts after the privacy rules: no page text, no organiser that may be a person.
+A source that names private people in its text (Luma) is remembered by its hash and dates only: no text,
+no items, and no conditional request, so each run reads the real feed and checks today's opt-outs.
 It goes when the source is purged and when a takedown reaches the page (migration b26_01, store.py).
 """
 
@@ -172,6 +174,7 @@ def cache_form(raw: RawItem, city) -> RawItem:
                   "performers": list(ev.performers)})
         flags |= ev.flags
     f.pop("_text", None)
+    f.pop("_title", None)
     f.pop("description", None)
     f = {k: _scrub_value(k, v) for k, v in f.items()}
     return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, f, dict(raw.evidence),
@@ -325,15 +328,20 @@ class PageStates:
         return now - _as_dt(r[1]) < timedelta(days=30)
 
     def read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
-             lastmod: str | None = None, city=None, parser_version: str = "1") -> list[RawItem]:
-        """Fetch only what may have changed. Fetch errors propagate to the adapter (and are noted here)."""
+             lastmod: str | None = None, city=None, parser_version: str = "1", keep: bool = True) -> list[RawItem]:
+        """Fetch only what may have changed. Fetch errors propagate to the adapter (and are noted here).
+
+        `keep=False`: remember nothing that was read, only that it was (its hash and dates)."""
         from .budget import BudgetSpent
         from .fetch import Blocked, FetchError, HostResting, PageRefused, SourceBlocked
 
+        if not keep and self.write:  # text kept by an earlier version goes first, even when tonight's read fails
+            self.db.execute("""update discovery_page_state set body = null, items = '[]', etag = null, last_modified = null,
+                                 sitemap_lastmod = null where url_hash = ?""", (url_key(url),))
         if self.refused(url, now):
             raise Blocked(f"{url}: refused us or asked for a login before; not asked again for 30 days")
         try:
-            return self._read(fetcher, source_id, url, parse, now, lastmod, city, parser_version)
+            return self._read(fetcher, source_id, url, parse, now, lastmod, city, parser_version, keep)
         except (HostResting, Blocked, BudgetSpent):
             raise  # nothing was asked of this page: nothing to note
         except PageRefused:
@@ -347,9 +355,9 @@ class PageStates:
             raise
 
     def _read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
-              lastmod: str | None, city, parser_version: str) -> list[RawItem]:
+              lastmod: str | None, city, parser_version: str, keep: bool = True) -> list[RawItem]:
         st = self.get(url)
-        usable = st is not None and st.content_hash and st.parser_version == parser_version
+        usable = keep and st is not None and st.content_hash and st.parser_version == parser_version
 
         def from_memory() -> list[RawItem]:
             if st.body:  # a feed: read it again, today
@@ -358,7 +366,10 @@ class PageStates:
 
         if usable and lastmod and st.sitemap_lastmod == lastmod:
             self.count(source_id, "lastmod_skip")
-            return from_memory()
+            items = from_memory()
+            if self.leave_out(st, city, now):
+                self.save(st, now, changed=False)
+            return items
         headers = {}
         if usable:
             if st.etag:
@@ -370,16 +381,53 @@ class PageStates:
         if usable and resp.not_modified:
             self.count(source_id, "not_modified")
             st.sitemap_lastmod = lastmod or st.sitemap_lastmod
+            items = from_memory()
+            self.leave_out(st, city, now)
             self.save(st, now, changed=False)
-            return from_memory()
+            return items
         h = content_hash(resp)
         items = parse(resp)  # rules are free; a model reading of the same text comes from the model queue
         self.count(source_id, "same_text" if st is not None and st.content_hash == h else "changed")
+        if not keep:
+            self.save(PageState(url, source_id, content_hash=h, parser_version=parser_version), now,
+                      changed=st is None or st.content_hash != h)
+            return items
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
         body = clean_feed_body(resp.text) if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.
-        self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
-                            None if waiting else h,
-                            [_raw_to_json(cache_form(i, city) if city is not None else i) for i in items],
-                            parser_version, body), now, changed=st is None or st.content_hash != h)
+        new = PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
+                        None if waiting else h,
+                        [_raw_to_json(cache_form(i, city) if city is not None else i) for i in items],
+                        parser_version, body)
+        self.leave_out(new, city, now)
+        self.save(new, now, changed=st is None or st.content_hash != h)
         return items
+
+    def leave_out(self, st: PageState, city, now: datetime) -> bool:
+        """Takes what is taken down out of a page before it is remembered. A feed's own text cannot be cut safely,
+        so it is not kept, and the feed is read in full next time. True when something was left out."""
+        if city is None or not st.items:
+            return False
+        from .normalise import normalise
+
+        ids: list[str | None] = []
+        for raw in st.replay(now):
+            try:
+                ids.append(normalise(raw, city).id)
+            except Exception:  # noqa: BLE001 (an item the normaliser cannot read is never listed)
+                ids.append(None)
+        known = sorted({i for i in ids if i})
+        gone: set[str] = set()
+        for n in range(0, len(known), 500):
+            part = known[n:n + 500]
+            marks = ",".join("?" * len(part))
+            gone |= {r[0] for r in self.db.execute(
+                f"""select id from discovery_items where visibility = 'taken_down' and id in ({marks})
+                    union select s.member_id from discovery_item_sources s join discovery_items i on i.id = s.item_id
+                     where i.visibility = 'taken_down' and s.member_id in ({marks})""", (*part, *part)).fetchall()}
+        if not gone:
+            return False
+        st.items = [d for d, i in zip(st.items, ids, strict=True) if i not in gone]
+        if st.body:
+            st.body = st.etag = st.last_modified = st.sitemap_lastmod = None
+        return True

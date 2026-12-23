@@ -7,8 +7,14 @@ import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
-import { forgetAccount, makePrefs, type Prefs } from "./prefs";
-import { SessionStore, type SessionState } from "./session";
+import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
+import { dropNotTold, keepNotTold, loadNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
+import { LeavingKv } from "./leaving";
+import { clearAlerts } from "./notifications";
+import { phoneData } from "./phoneKeys";
+import { makePrefs, type Prefs } from "./prefs";
+import { dropPush, settlePush, stopPush } from "./push";
+import { SessionStore, signedInAs, type SessionState } from "./session";
 
 export interface ShellDeps {
   api: Client;
@@ -23,9 +29,11 @@ const Ctx = createContext<ShellDeps | null>(null);
 
 /** Builds the app's services: device ID, session (restored from the keychain), API client, analytics. */
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
-  const kv = opts.kv ?? defaultKv;
+  // Every screen reads and writes through this, so nothing of an account that left is shown or kept again.
+  const kv = LeavingKv.of(opts.kv ?? defaultKv, phoneData);
   const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
+  await loadNotTold(kv);
   const clientDeps = { deviceId: id, fetch: opts.fetch, baseUrl: opts.baseUrl };
   let analytics: Analytics | null = null;
   const session = new SessionStore({
@@ -35,19 +43,47 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     makeClient: (t) => makeClient(t, clientDeps),
     // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
     onSignedIn: async (s, isNew) => {
+      await takeBackNotTold(kv, s.user.id);
       await prefs.markFirstOpenSeen();
-      if (isNew) await prefs.setOnboardingPending(s.user.id);
+      // No name: sign-up was left at the name step, so the rest of it is still to come.
+      if (isNew || !s.user.firstName) await prefs.setOnboardingPending(s.user.id);
       analytics?.newSession();
     },
-    // Events of this account leave under its own session, before it ends.
-    beforeSignOut: async () => analytics?.flush(),
-    onSignedOut: async (userId) => {
-      await forgetAccount(kv, userId);
+    // Under the account's own session, before it ends: its events leave, and the API forgets this phone's push address.
+    beforeSignOut: async () => {
+      const id = session.accountId();
+      await Promise.allSettled([analytics?.flush(), id ? dropPush(api, kv, id) : undefined]);
+    },
+    clearAlerts,
+    stopPush: () => stopPush(kv),
+    // Not their choice: an "I'm home" still waiting is kept for them, and they are told.
+    onLeaving: (userId, how, kept) => (how === "ended" ? keepNotTold(kept, userId) : dropNotTold(kept, userId)),
+    // What the phone kept for the account is cleared by the session store itself.
+    onSignedOut: async () => {
       analytics?.newSession();
     },
   });
   await session.restore();
   const api = sessionClient(session, clientDeps);
+  // An "I'm home" still waiting goes out whatever screen is open: from here on, and after every sign-in.
+  const sendWaiting = () => {
+    const st = session.getState();
+    if (st.status === "signedIn") startHomeSafeRetries(api, kv, st.user.id, signedInAs(session, st.user.id));
+  };
+  // Plan alerts come to this phone for whoever is signed in, and to nobody else: at app start, and after every sign-in.
+  let pushFor: string | null | undefined;
+  const settle = () => {
+    const st = session.getState();
+    const id = st.status === "signedIn" ? st.user.id : null;
+    if (id === pushFor) return;
+    // A sign-out stops the pushes itself.
+    if (id !== null || pushFor === undefined) void settlePush(api, kv, id);
+    pushFor = id;
+  };
+  session.subscribe(sendWaiting);
+  session.subscribe(settle);
+  sendWaiting();
+  settle();
   analytics = makeAnalytics(() => session.getAccessToken());
   analytics.newSession();
   return { api, session, analytics, prefs, kv, deviceId: id };

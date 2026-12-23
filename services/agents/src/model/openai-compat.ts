@@ -10,14 +10,17 @@
  *
  * What it handles that hosts differ on:
  * - JSON: `response_format: json_object` by default. A host that rejects it
- *   (HTTP 400 naming response_format) is retried once without it, and that
- *   tier then stays in "prompt" mode. The JSON is still checked by the caller.
+ *   (HTTP 400 naming response_format) is asked once more without it, and that
+ *   tier then stays in "prompt" mode. So that one booked call sends two requests;
+ *   hosts do not normally bill a 400. The JSON is still checked by the caller.
  * - Reasoning models: `<think>...</think>` blocks are removed from the reply;
  *   a separate `reasoning_content` field is ignored.
  * - Content as an array of parts is joined into one string.
- * - 429 and 5xx: retried with backoff (Retry-After honoured, capped). With `retries: 0` (the free-host
- *   chain in fallback-provider.ts) nothing is retried and nothing sleeps: the error carries the status,
- *   Retry-After and whether it was a quota refusal, and the chain moves to the next host.
+ * - 429 and 5xx: not retried by default. Every caller books one call against the budgets before it
+ *   asks, and a host may bill each attempt, so a retry would pass the budget. Nothing sleeps: the error
+ *   carries the status, Retry-After and whether it was a quota refusal, and the caller (or the free-host
+ *   chain in fallback-provider.ts) decides. `retries` turns on backoff where no budget is at stake
+ *   (the bake-off on free hosts).
  * - No key: allowed, for a local server. Keys come from the environment at
  *   run time and are never logged or stored in recordings.
  */
@@ -26,6 +29,7 @@ import {
   ModelError,
   estimateTokens,
   priceCall,
+  refuseBookingReply,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -57,13 +61,15 @@ export interface OpenAICompatConfig {
   /** Endpoint for requests that carry images. Defaults to the request's tier if that tier has vision. */
   vision?: CompatEndpoint;
   timeoutMs?: number;
-  /** Retries after a 429, a 5xx or a network error. Default 2. */
+  /** Retries after a 429, a 5xx or a network error. Default 0: each attempt may be billed, the caller books one. The JSON-mode step down (a 400) is not counted. */
   retries?: number;
   /** Injected for tests. */
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   /** Name shown in reports, for example "deepinfra" or "local-llama". */
   name?: string;
+  /** False: this host has not passed the booking-reply rules, so it is never sent a booking reply. */
+  bookingReplies?: boolean;
 }
 
 interface ChatChoice {
@@ -105,10 +111,11 @@ export class OpenAICompatProvider implements ModelProvider {
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
+    if (this.cfg.bookingReplies === false) refuseBookingReply(req);
     const ep = this.endpointFor(req);
     const epKey = `${ep.baseUrl}|${ep.model}`;
     let useJsonFormat = req.json && (ep.jsonMode ?? 'json_object') === 'json_object' && !this.promptJson.has(epKey);
-    const retries = this.cfg.retries ?? 2;
+    const retries = this.cfg.retries ?? 0;
 
     // One attempt budget for every kind of retry (network, timeout, 429, 5xx). The JSON-mode fallback does not use it.
     for (let attempt = 0; ; attempt++) {

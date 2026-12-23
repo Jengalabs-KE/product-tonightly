@@ -84,7 +84,7 @@ Other commands:
 | `discovery queue` | List items waiting for a person |
 | `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability. `--resolution merged --same-as OTHER_ID` merges a duplicate into the other item |
 | `discovery undo-merge --item ID --reviewer ops-1` | Split a wrong merge back into its records; they are never merged again automatically |
-| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list. An Instagram `--url` in any form (any `*.instagram.com` host, any case, location URL with slug) also deletes the trends rows for that tag, location or account and writes the canonical entry; a post or reel URL says it matched no trends target |
+| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list. An Instagram `--url` in any form (any `*.instagram.com` host, any case, location URL with slug) also deletes the trends rows for that tag, location or account and writes the canonical entry; a post or reel URL says it matched no trends target. `--organiser` cannot match a stored Luma event (no organiser is stored) and says so: use `--url` with its Luma link, or `--item`, to take it down now. The next Luma run also takes down that organiser's stored events that are still in the feed |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
 | `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
@@ -110,7 +110,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 
 | Adapter | Source | Notes |
 | --- | --- | --- |
-| `luma` | Luma city and calendar iCal feeds | Public. Nairobi: `What's Happening in Nairobi`. The event link comes from the description; the description itself is never stored (it often names private people). |
+| `luma` | Luma city and calendar iCal feeds | Public. Nairobi: `What's Happening in Nairobi`. The event link comes from the description; the description itself is never stored (it often names private people). No host name is stored: it is checked against the organiser opt-outs first, then forgotten, and a "Hosted by ..." part is cut from the title, after the safety checks have read the whole title. A title that starts with "Hosted by ..." keeps only the words after a colon, or after the closing bracket of "(Hosted by ...)"; otherwise the event is rejected with "no title". The page memory keeps a hash and dates only, so every run reads the real feed. |
 | `ical` / `rss` | Any venue or organiser `.ics`, RSS or Atom feed | Format is detected per feed. Handles time zones, all-day events, simple repeat rules (daily, weekly with days, monthly), exceptions and cancelled events. RSS dates come from the RSS event module (`ev:startdate`). |
 | `jsonld` | Our public-page reader: schema.org `Event`, `LocalBusiness`, `Restaurant` and similar, plus menu and booking links, on venue pages in a seed list | **Only sites cleared one by one** (below). robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
@@ -196,7 +196,7 @@ promoters and cleared venue pages first; the big ticket sites wait for a feed or
 | --- | --- | --- |
 | Venue and promoter submissions, forwarded posters | **On** (the T51 fallback) | already on |
 | Venues' own event feeds (`ical:venues`, `rss:organisers`) | Off; none cleared | site by site, once each feed is cleared |
-| Luma city feed (`luma:nairobi`) | **Off** | Nilay says yes (D6); feed only, never page reads |
+| Luma city feed (`luma:nairobi`) | **On** (DECISIONS #53, 22 Dec 2026) | already on; feed only, never page reads |
 | Ticketsasa, Quicket Kenya | Off | D5: written permission or a feed |
 | Mookh | Off | Mookh's written consent (its terms bar copying) |
 | KenyaBuzz, Madfun, Myjiji, Hustlesasa, EatOut, Nairobi Restaurant Week | Never read (no parser) | written permission; we may link out meanwhile |
@@ -219,8 +219,9 @@ form (`apps/api/src/modules/submissions/queue.ts`) applies the same rule, becaus
 
 1. Keep the written yes somewhere safe (not in git if it names people).
 2. In `config/cities/nairobi.toml`, in that source's block, set `enabled = true` and add
-   `permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the yes is kept" }`.
-   Without all three, the source is refused before any fetch.
+   `permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the yes is kept", kind = "founder_decision" or "site_consent" }`.
+   A ticket site needs `site_consent`, the site's own yes.
+   Without all four, the source is refused before any fetch.
 3. Run `uv run discovery run --source <source id> --city nairobi --dry-run` and check the events.
 4. Commit the config change; the next night reads it.
 
@@ -570,9 +571,9 @@ always a stray quote that has swallowed the next rows.
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.
 
-## Search-trend counts (pdgtr, off)
+## Search-trend counts (pdgtr, on)
 
-An hourly job of its own records how much Kenya searches for known places, venues, live events and going-out words. It gives counts, not events: the nightly run never reads it (`NOT_CRAWLED`, and `select` skips it). It ships switched off (`gtrends:nairobi`, `enabled = false`). Code: `src/discovery/search_trends.py`; table: `discovery_search_trends` (SQLite here, migration `pdgtr_01` on Postgres).
+An hourly job of its own records how much Kenya searches for known places, venues, live events and going-out words. It gives counts, not events: the nightly run never reads it (`NOT_CRAWLED`, and `select` skips it). It is switched on (`gtrends:nairobi`, `enabled = true`, DECISIONS #53, 22 Dec 2026). Code: `src/discovery/search_trends.py`; table: `discovery_search_trends` (SQLite here, migration `pdgtr_01` on Postgres).
 
 **The route and its verdict (read 8 Dec 2026).** The public "Trending now" feed, `https://trends.google.com/trending/rss?geo=KE`.
 - robots.txt on `trends.google.com` disallows only `/explore?` and `/trends/explore?`, so `/trending/rss` is allowed.
@@ -590,7 +591,7 @@ discovery search-trends --city nairobi --print-status   # last good hour, failur
 bash deploy/search-trends.sh --print                    # the hourly cron line, for a person to add; installs nothing
 ```
 
-- **Switch on** (Nilay's call): set `enabled = true` in the `gtrends:nairobi` block of `config/cities/nairobi.toml`, then add the printed cron line with `crontab -e`.
+- **Schedule:** on the server, `searchtrends` in `JOBS_SOURCES_ON` (`infra/jobs/jobs.env`, see `docs/runbooks/scheduled-jobs.md`). Use that or the printed cron line, never both.
 - **Switch off:** set `enabled = false` (no request from the next run), or `refused = "<date>: why"` to refuse the route outright. Staff can pause or opt out the source in the console; a paused or opted-out source asks nothing.
 - **Purge (kill switch):** `discovery purge-source --source gtrends:nairobi --reason "..."` deletes every row and keeps the source opted out, so it asks nothing again. On Postgres, `private.purge_source` does the same through a trigger.
 - **Take down:** `discovery search-trends-takedown --term "..." --reason "..."` deletes every row whose term contains it and adds it to the opt-out list (`terms`). `discovery takedown --venue "..."` also deletes that venue's trend rows. A staff opt-out made elsewhere is applied at the start of the next hourly run.

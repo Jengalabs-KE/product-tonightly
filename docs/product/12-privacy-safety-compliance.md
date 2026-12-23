@@ -34,6 +34,8 @@ Rules: never bundle consents into the terms; ask at the moment of use; allow wit
 ### Data subject rights
 In Settings → Privacy: **download my data**, **correct**, **delete my account**, **withdraw consent**, **object to personalisation**. Deletion removes the account, reviews (or anonymises them if the user chooses to keep them public as "former user"), plans and warehouse rows within 14 days, as reg. 12 of the Data Protection (General) Regulations 2021 requires (aggregates stay; backups expire on their own schedule, see docs/legal). We answer requests within the legal time limit (check with the lawyer; plan for 7–14 days).
 
+**A person who joined a plan by its link, with no account,** sees what we keep about them for that plan and deletes it at `/p/<code>/my-data`, at once and at any stage of the plan. The proof is the guest session their browser got when they joined; the link alone never opens or deletes anyone's data. Their name, answers, votes, times, needs, suggestions, photos and part of a bill go, also from the bill message in the plan chat. The plan goes on: a decided plan stays decided, counts drop, and nobody is told who deleted. A name the organiser typed stays on the organiser's list, without anything said under it. Its part of a bill stays too, under the name the organiser typed: anyone with the link can take that name, and must not be able to clear what is owed on it.
+
 ### Breaches
 - Notify the ODPC within 72 hours of becoming aware of a breach that risks people's rights, and affected users without delay where the risk is high.
 - Breach plan, owner and contacts written before launch.
@@ -52,6 +54,7 @@ In Settings → Privacy: **download my data**, **correct**, **delete my account*
 | Raw finder request text | 90 days |
 | Exact location points | Not stored; area level only in analytics; verified-visit checks keep only the result |
 | Plan chat | 12 months after the plan, then deleted unless saved as a memory |
+| A suggestion typed from a plan link, no account (`plan/25`) | 30 days after the plan date, or until the writer deletes it. Seen by the organiser and the writer only. A reported one: a copy for the safety desk, 3 years; its words go sooner if they hold a phone number or private details. DRAFT for the advocate |
 | Party guest lists | 90 days after the party unless saved as a crew |
 | Booking details shared with venues | Venue must delete after 90 days unless the guest opts in |
 | Raw app events | 24 months, then aggregated |
@@ -100,7 +103,7 @@ The founder's written and dated risk acceptance goes in the company files. A law
 | Emergency help (L5) | One tap to call emergency services (999 / 112 in Kenya) and send the location to the trusted contact. | V1 |
 | Night Safe mark (C14) | Venues that meet a public safety checklist. | V1 |
 | Safety tags and reports (B12) | Lighting, security, parking, women-friendly; safety reports in reviews are checked quickly. | MVP |
-| Block and report (L4) | Users, reviews, parties, events. | MVP |
+| Block and report (L4) | Users, reviews, parties, events, and what guests type on a plan link. | MVP |
 | Private parties hidden (`09`) | Addresses only after RSVP; never in discovery. | MVP |
 | Location privacy | No public check-ins with exact times by default; friends see "went to X" only after the visit, if the user shares. | MVP |
 

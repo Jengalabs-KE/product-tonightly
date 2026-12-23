@@ -4,7 +4,7 @@ Blockers: 0
 Majors: 5
 
 Reviewed: the pf20-fix1 branch at `5fd60b79` on a local merge with `origin/main` at `71d9a0ed` (clean merge, not pushed). 125 files.
-Reviewer: a fresh session that did not write this code. Model opus, effort high. Report only, nothing fixed.
+Reviewer: a fresh session that did not write this code. Report only, nothing fixed.
 
 ## Findings
 

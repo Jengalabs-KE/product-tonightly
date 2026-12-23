@@ -4,7 +4,7 @@
 // Built from v2 kit parts and the v2 theme only. packages/ui-web has the same part with the same props
 // (onClick there, onPress here). The block between the two "rules" markers is the same text in both kits.
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
 import { AvatarStack, Icon, Photo, Skeleton, Tag, Text, type IconName } from "./base";
 import { Pressable } from "./press";
@@ -20,11 +20,13 @@ export type ExploreCardWarning = "sold-out" | "cancelled" | "not-rechecked" | "h
 /** The buzz label in the shape ranking.buzzText() gives: the pill's words and the sentence a screen reader says. */
 export type ExploreCardBuzz = { pill: string; spoken: string };
 /**
- * The line under the reasons: faces and a line ("Wanjiru went"), or one rating from one source.
- * Faces are about the viewer's friends, so that form counts as personal unless `personal` is false.
+ * The line under the reasons: faces and a line ("Wanjiru went"), a line about nobody ("Hosted by the venue"),
+ * or one rating from one source. Faces are about the viewer's friends, so that form is always personal:
+ * `personal` is not read. Put only words that name no person in `publicText`; it shows on a shared card.
  */
 export type ExploreCardSocial =
   | { people: Person[]; text: string; personal?: boolean }
+  | { publicText: string }
   | { rating: number; source: string; count: number };
 /** The one tag a card draws. `spoken` is what a screen reader says for it. */
 export type ExploreCardTag = { kind: "warning" | "unconfirmed" | "buzz" | "new"; text: string; spoken: string };
@@ -38,16 +40,16 @@ const WARNING_WORDS: Record<ExploreCardWarning, string> = {
 
 /**
  * The ONE tag to draw, or null. First that applies wins: a warning, then Unconfirmed, then the buzz pill,
- * then New this week. A card with a warning never shows buzz, even a warning this build has no words for.
+ * then New this week. A warning this build has no words for is still a warning: the card was flagged.
  */
 export function cardTag(props: { warning?: ExploreCardWarning; unconfirmed?: boolean; buzz?: ExploreCardBuzz | null; isNew?: boolean }): ExploreCardTag | null {
   const { warning, unconfirmed, buzz, isNew } = props;
-  if (warning && Object.hasOwn(WARNING_WORDS, warning)) {
-    const text = WARNING_WORDS[warning];
+  if (warning) {
+    const text = Object.hasOwn(WARNING_WORDS, warning) ? WARNING_WORDS[warning] : "Check before you go";
     return { kind: "warning", text, spoken: text };
   }
   if (unconfirmed) return { kind: "unconfirmed", text: "Unconfirmed", spoken: "Unconfirmed" };
-  const pill = !warning && buzz && typeof buzz.pill === "string" ? buzz.pill.trim() : "";
+  const pill = buzz && typeof buzz.pill === "string" ? buzz.pill.trim() : "";
   if (pill) return { kind: "buzz", text: pill, spoken: typeof buzz?.spoken === "string" && buzz.spoken.trim() ? buzz.spoken.trim() : pill };
   if (isNew) return { kind: "new", text: "New this week", spoken: "New this week" };
   return null;
@@ -67,14 +69,16 @@ export function cardReasons(reasons: readonly ExploreReason[] | undefined, opts:
   return shownReasons(given, { shared: opts.shared, personalised: opts.personalised, locationOn: opts.locationOn }).slice(0, MAX_CARD_REASONS);
 }
 
-/** The social line that may be drawn: a rating always, a personal line under the same rule as personal reasons. */
+/** The social line that may be drawn: a rating of 1 to 5 from at least one person, a friends line under the same rule as personal reasons. */
 function shownSocial(social: ExploreCardSocial | undefined, opts: Audience): ExploreCardSocial | null {
   if (!social) return null;
   if ("people" in social) {
     if (typeof social.text !== "string" || social.text.trim() === "") return null;
-    return social.personal === false || mayShowPersonal(opts) ? social : null;
+    return mayShowPersonal(opts) ? social : null;
   }
-  const ok = Number.isFinite(social.rating) && social.rating >= 0 && social.rating <= 5 && typeof social.source === "string" && social.source.trim() !== "";
+  if ("publicText" in social) return typeof social.publicText === "string" && social.publicText.trim() !== "" ? social : null;
+  const rated = Number.isFinite(social.rating) && social.rating >= 1 && social.rating <= 5 && Number.isFinite(social.count) && social.count >= 1;
+  const ok = rated && typeof social.source === "string" && social.source.trim() !== "";
   return ok ? social : null;
 }
 
@@ -92,7 +96,7 @@ function socialSpoken(social: ExploreCardSocial | null): string {
     const count = countText(social.count);
     return `Rated ${social.rating.toFixed(1)} out of 5 on ${social.source.trim()}${count ? `, ${count} ${count === "1" ? "rating" : "ratings"}` : ""}`;
   }
-  return social.text;
+  return "publicText" in social ? social.publicText : social.text;
 }
 
 const sentence = (s: string) => {
@@ -109,13 +113,17 @@ function cardLabel(p: { title: string; verified?: boolean; meta: string; reasons
 }
 
 type CardAction = { key: string; label: string; icon: IconName; run: () => void; on?: boolean };
-type ActionProps = { kind: ExploreCardKind; onBook?: () => void; onTickets?: () => void; onDirections?: () => void; onPlanThis?: () => void; onSave?: () => void; saved?: boolean };
+type ActionProps = { kind: ExploreCardKind; warning?: ExploreCardWarning; onBook?: () => void; onTickets?: () => void; onDirections?: () => void; onPlanThis?: () => void; onSave?: () => void; saved?: boolean };
 
-/** Each kind has its own first action, then Plan this and Save. An action with no callback is not drawn. */
+/**
+ * Each kind has its own first action, then Plan this and Save. An action with no callback is not drawn,
+ * and a sold out or cancelled card offers nothing to book or buy.
+ */
 function cardActions(p: ActionProps): CardAction[] {
   const list: CardAction[] = [];
-  if (p.kind === "place" && p.onBook) list.push({ key: "book", label: "Book", icon: "calendar-check", run: p.onBook });
-  if (p.kind === "event" && p.onTickets) list.push({ key: "tickets", label: "Get tickets", icon: "ticket", run: p.onTickets });
+  const closed = p.warning === "sold-out" || p.warning === "cancelled";
+  if (p.kind === "place" && p.onBook && !closed) list.push({ key: "book", label: "Book", icon: "calendar-check", run: p.onBook });
+  if (p.kind === "event" && p.onTickets && !closed) list.push({ key: "tickets", label: "Get tickets", icon: "ticket", run: p.onTickets });
   if (p.kind === "thing" && p.onDirections) list.push({ key: "directions", label: "Directions", icon: "navigation-arrow", run: p.onDirections });
   if (p.onPlanThis) list.push({ key: "plan", label: "Plan this", icon: "users-three", run: p.onPlanThis });
   if (p.onSave) list.push({ key: "save", label: "Save", icon: "bookmark-simple", run: p.onSave, on: !!p.saved });
@@ -125,50 +133,73 @@ function cardActions(p: ActionProps): CardAction[] {
 /** How long "Hidden. Undo" stays before the app is told. */
 const UNDO_MS = 5000;
 
+type NotForMeBox = { timer: ReturnType<typeof setTimeout> | null; told: boolean; onNotForMe?: () => void; onUndo?: () => void };
+
+/** Ends a running Undo wait now and tells the app. False when no wait was running. */
+function tellNow(b: NotForMeBox): boolean {
+  if (b.timer === null) return false;
+  clearTimeout(b.timer);
+  b.timer = null;
+  b.told = true;
+  b.onNotForMe?.();
+  return true;
+}
+
 /**
  * Not for me: the card hides at once and the app is told only when the Undo time ends. Undo inside that
- * time brings the card back and the app never hears of it. If the card leaves the screen while the time
- * is still running, the choice stands and the app is told then.
+ * time brings the card back and the app never hears of it. If the card leaves the screen, or is given
+ * another item, while the time is still running, the choice stands and the app is told then.
+ * `item` names what the card is showing: the hidden state belongs to it, not to the mounted card.
  */
-function useNotForMe(onNotForMe: (() => void) | undefined, onUndo: (() => void) | undefined) {
-  const [state, setState] = useState<"shown" | "undo" | "told">("shown");
-  const box = useRef<{ timer: ReturnType<typeof setTimeout> | null; onNotForMe?: () => void; onUndo?: () => void }>({ timer: null });
+function useNotForMe(item: string, onNotForMe: (() => void) | undefined, onUndo: (() => void) | undefined) {
+  const [at, setAt] = useState<{ item: string; phase: "shown" | "undo" | "told" }>({ item, phase: "shown" });
+  const state = at.item === item ? at.phase : "shown";
+  const box = useRef<NotForMeBox>({ timer: null, told: false });
   useEffect(() => {
     box.current.onNotForMe = onNotForMe;
     box.current.onUndo = onUndo;
   });
+  // On an item change this clean-up runs before the effect above stores the new callbacks, so the old item's are told.
   useEffect(() => {
     const b = box.current;
     return () => {
-      if (b.timer === null) return;
-      clearTimeout(b.timer);
-      b.timer = null;
-      b.onNotForMe?.();
+      if (tellNow(b)) setAt({ item, phase: "told" });
+      b.told = false;
     };
-  }, []);
+  }, [item]);
   const hide = () => {
     const b = box.current;
     if (b.timer !== null) return;
-    setState("undo");
+    b.told = false;
+    setAt({ item, phase: "undo" });
     b.timer = setTimeout(() => {
       b.timer = null;
-      setState("told");
+      b.told = true;
+      setAt({ item, phase: "told" });
       b.onNotForMe?.();
     }, UNDO_MS);
   };
   const undo = () => {
     const b = box.current;
+    // The time can end before Undo leaves the screen. The app has been told then, so there is nothing to undo.
+    if (b.told) return;
     if (b.timer !== null) clearTimeout(b.timer);
     b.timer = null;
-    setState("shown");
+    setAt({ item, phase: "shown" });
     b.onUndo?.();
   };
-  return { state, hide, undo };
+  /** The page or the app is going away: the choice stands, so the app is told now. */
+  const flush = () => {
+    if (tellNow(box.current)) setAt({ item, phase: "told" });
+  };
+  return { state, hide, undo, flush };
 }
 
 /* ---- rules: the same text in both kits (end) ---- */
 
 export type ExploreCardProps = {
+  /** Names the place, event or thing shown. A screen that reuses a mounted card must pass it; left out, kind and title stand in. */
+  itemId?: string;
   kind: ExploreCardKind;
   title: string;
   /** A small seal after the title. Never a tag. */
@@ -249,8 +280,16 @@ export function ExploreCard(props: ExploreCardProps) {
   const { title, verified, photo, meta, reasons, shared, personalised, locationOn, social, loading, onPress, onWhy, onNotForMe, onUndo, onShare, onReport, hidden, menuInline } = props;
   const c = useTheme().colors;
   const [menuOpen, setMenuOpen] = useState(false);
-  const notForMe = useNotForMe(onNotForMe, onUndo);
+  const notForMe = useNotForMe(props.itemId ?? `${props.kind}\n${title}`, onNotForMe, onUndo);
   const [photoFailed, onPhotoError] = usePhotoFailed(loading ? null : photo);
+  // An app in the background may be killed without unmounting the card. Listens only while Undo is offered.
+  useEffect(() => {
+    if (notForMe.state !== "undo") return;
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "background") notForMe.flush();
+    });
+    return () => sub.remove();
+  });
 
   if (loading) {
     return (
@@ -325,6 +364,8 @@ export function ExploreCard(props: ExploreCardProps) {
                 <Text variant="footnote" weight={600}>{line.rating.toFixed(1)}</Text> {line.source.trim()}{count ? ` (${count})` : ""}
               </Text>
             </>
+          ) : "publicText" in line ? (
+            <Text variant="footnote" color="text-muted" lines={1} style={{ flexShrink: 1 }}>{line.publicText}</Text>
           ) : (
             <>
               {Array.isArray(line.people) && line.people.length ? <AvatarStack people={line.people} size={20} max={3} ring={c.bg} /> : null}

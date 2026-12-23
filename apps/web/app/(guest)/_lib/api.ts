@@ -24,6 +24,8 @@ setAccessSink((token, expiresAt) => {
 const headers = () => ({ "x-device-id": deviceId() });
 /** A stalled request on a bad connection gives up after 15 s, so it never holds the refresh lock. */
 const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(15_000) });
+/** A vote already sent still arrives if the page is reloaded or closed. Never the renewal: its new token must be stored. */
+const keptFetch: typeof fetch = (input, init) => timedFetch(input, { ...init, keepalive: true });
 const bare = (): Client =>
   createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, validate: process.env.NODE_ENV !== "production" });
 
@@ -39,6 +41,12 @@ async function refreshOnce(): Promise<string | null> {
       if (!stored) return null;
       try {
         const s = await bare().call("refresh", { body: { refreshToken: stored.refreshToken } });
+        // Signed out while this was on its way: the answer is dropped, and what it renewed ends at the API.
+        const now = readSession();
+        if (now?.refreshToken !== stored.refreshToken) {
+          if (!now) void signOutWith(s.accessToken);
+          return null;
+        }
         saveSession(s);
         return s.accessToken;
       } catch (e) {
@@ -59,6 +67,20 @@ async function refreshOnce(): Promise<string | null> {
   };
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   return locks ? locks.request("tn-guest-refresh", run) : run();
+}
+
+const signOutWith = (token: string): Promise<unknown> =>
+  createClient({ baseUrl: apiBase(), fetch: keptFetch, getToken: () => token }).call("signOut").catch(() => undefined);
+
+/** The main sign-in of the same account ended, and this one went from storage with it: forgets it here, and at the API. */
+export async function endLinkSession(refreshToken: string): Promise<void> {
+  // A renewal under way for it ends what it renewed itself.
+  const renewing = inflight;
+  if (!readSession()) clearSession();
+  if (renewing) return;
+  // No device ID: reading it would make a new one here.
+  const s = await createClient({ baseUrl: apiBase(), fetch: keptFetch }).call("refresh", { body: { refreshToken } });
+  await signOutWith(s.accessToken);
 }
 
 /** A valid access token, refreshing when it has under 30 seconds left. Null when signed out. */
@@ -85,7 +107,7 @@ export async function refreshAccess(): Promise<string | null> {
  * fails too, the session is cleared and the error is thrown (the page goes back to sign-in).
  */
 export async function call<N extends RouteName>(name: N, req?: RequestOf<N>): Promise<ResponseOf<N>> {
-  const client = createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
+  const client = createClient({ baseUrl: apiBase(), headers: headers(), fetch: name === "castVote" ? keptFetch : timedFetch, getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
   try {
     return await client.call(name, req);
   } catch (e) {

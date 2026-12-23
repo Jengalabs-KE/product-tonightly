@@ -114,6 +114,15 @@ export function createBody(d: Draft, target: Target, planId?: string) {
   };
 }
 
+/**
+ * pxbill: a refused post names each cleared photo by its place in what was sent (`body.photos.1.path`). This
+ * marks those on the form by path, as photos that can't be posted: the form may show others that were not sent.
+ */
+export function markCleared(d: Draft, sent: readonly { path: string }[] | undefined, issues: readonly { path: string }[] | undefined): Draft {
+  const gone = new Set((issues ?? []).flatMap((i) => sent?.[Number(/^body\.photos\.(\d+)\.path$/.exec(i.path)?.[1])]?.path ?? []));
+  return gone.size ? { ...d, photos: d.photos.map((p) => (p.path && gone.has(p.path) ? { ...p, state: "failed" as const } : p)) } : d;
+}
+
 const VIBE_SLUGS: readonly string[] = VIBE_TAGS.map((v) => v.slug);
 const VIBE_LABEL = new Map<string, string>(VIBE_TAGS.map((v) => [v.slug, v.label]));
 
@@ -152,12 +161,13 @@ type Fetch = typeof fetch;
 export type UploadLink = { bucket: string; path: string; uploadUrl: string; method: "PUT"; headers: Record<string, string>; expiresAt: string; maxBytes: number };
 
 /** The calls the composer makes. `getToken` gives the signed-in person's current access token. */
-export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: Fetch = fetch) {
+export function composeCalls(base: string, getToken: (refused?: string) => Promise<string | null>, deviceId: string | undefined, f: Fetch = fetch) {
   const root = base.replace(/\/$/, "");
   async function call<R>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signedIn = true): Promise<R> {
-    const headers: Record<string, string> = { accept: "application/json", "x-device-id": deviceId };
+    const headers: Record<string, string> = { accept: "application/json", ...(deviceId ? { "x-device-id": deviceId } : {}) };
+    let token: string | null = null;
     if (signedIn) {
-      const token = await getToken();
+      token = await getToken();
       if (!token) throw new CallError(401, "Sign in first.");
       headers.authorization = `Bearer ${token}`;
     }
@@ -168,8 +178,9 @@ export function composeCalls(base: string, getToken: () => Promise<string | null
     } catch {
       throw new CallError(0, "We can't reach Plansy right now.");
     }
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    if (!res.ok) throw new CallError(res.status, json.error?.message ?? `HTTP ${res.status}`);
+    const json = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string; issues?: { path: string }[] } };
+    if (token && json.error?.code === "session_ended") void getToken(token); // the sign-in is over: the session clears it
+    if (!res.ok) throw new CallError(res.status, json.error?.message ?? `HTTP ${res.status}`, json.error?.issues);
     return json as R;
   }
   const targetQuery = (t: Target) => `${t.kind === "place" ? "placeId" : "eventId"}=${encodeURIComponent(t.id)}`;

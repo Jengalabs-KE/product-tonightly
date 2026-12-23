@@ -16,7 +16,7 @@ from typing import Any, Callable
 from ..config import CityConfig, SourceConfig
 from ..fetch import Fetcher, FetchError, Response
 from ..models import RawItem
-from ..optout import OptOutList
+from ..optout import ORGANISER_OPTED_OUT, OptOutList
 
 
 @dataclass
@@ -36,6 +36,9 @@ class CollectResult:
     items: list[RawItem] = field(default_factory=list)
     dropped: list[tuple[str, str]] = field(default_factory=list)  # (what, why)
     errors: list[str] = field(default_factory=list)
+    #: external ids of events by an opted-out organiser whose name we do not keep (Luma): the run takes
+    #: down the stored ones too, because nothing stored says whose they are
+    organiser_opted_out: list[str] = field(default_factory=list)
 
 
 class BaseAdapter(ABC):
@@ -43,6 +46,8 @@ class BaseAdapter(ABC):
     name: str = ""
     #: bump when the adapter reads pages differently, so remembered pages are read again
     parser_version: str = "1"
+    #: False: the page memory keeps nothing that was read (pages.py), because the text names private people
+    remembers_pages: bool = True
 
     def __init__(self, source: SourceConfig, ctx: AdapterContext):
         self.source = source
@@ -69,6 +74,8 @@ class BaseAdapter(ABC):
             items = []
         result.errors.extend(self.errors)
         for raw in items:
+            if ORGANISER_OPTED_OUT in raw.flags and raw.external_id:
+                result.organiser_opted_out.append(raw.external_id)
             why = self.ctx.optout.item_blocked(raw)
             if why:
                 result.dropped.append((raw.fields.get("title") or raw.fields.get("name") or raw.url, why))
@@ -81,7 +88,8 @@ class BaseAdapter(ABC):
         if self.ctx.pages is None:
             return parse(self.ctx.fetcher.get(url))
         return self.ctx.pages.read(self.ctx.fetcher, self.source.id, url, parse, self.ctx.now, lastmod=lastmod,
-                                   city=self.ctx.city, parser_version=f"{self.name}:{self.parser_version}")
+                                   city=self.ctx.city, parser_version=f"{self.name}:{self.parser_version}",
+                                   keep=self.remembers_pages)
 
     def path(self, value: str) -> Path:
         p = Path(value)

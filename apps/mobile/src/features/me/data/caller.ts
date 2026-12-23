@@ -4,6 +4,7 @@
  */
 import { ApiCallError, ErrorBody, fillPath } from "@tonightly/contracts";
 import type { SessionStore } from "@/src/shell/session";
+import { asOneAccount } from "@/src/shell/oneAccount";
 import { b17Routes, type B17RouteName, type B17RouteTypes } from "./routes";
 
 type Req<N extends B17RouteName> = Omit<B17RouteTypes[N], "res">;
@@ -48,7 +49,7 @@ async function once(name: B17RouteName, req: { params?: Record<string, string>; 
   }
   if (!res.ok) {
     const parsed = ErrorBody.safeParse(json);
-    if (parsed.success) throw new ApiCallError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.retryAfterSeconds);
+    if (parsed.success) throw new ApiCallError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.retryAfterSeconds, parsed.data.error.issues);
     throw new ApiCallError(res.status, "internal", `HTTP ${res.status}`);
   }
   return json;
@@ -62,16 +63,7 @@ export function makeB17Client(session: SessionStore, deviceId: string, baseUrl: 
   return {
     async call(name, ...args) {
       const req = args[0] as Parameters<typeof once>[1];
-      const token = await session.getAccessToken();
-      try {
-        return (await once(name, req, token, deviceId, baseUrl)) as never;
-      } catch (e) {
-        if (!(e instanceof ApiCallError) || e.status !== 401 || !token || session.getState().status !== "signedIn") throw e;
-        session.invalidateAccess(token);
-        const fresh = await session.getAccessToken();
-        if (!fresh || fresh === token) throw e;
-        return (await once(name, req, fresh, deviceId, baseUrl)) as never;
-      }
+      return (await asOneAccount(session, (token) => once(name, req, token, deviceId, baseUrl))) as never;
     },
   };
 }

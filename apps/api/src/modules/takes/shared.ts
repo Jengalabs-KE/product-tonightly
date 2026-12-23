@@ -126,7 +126,7 @@ export async function systemReport(
   const [row] = await tx<{ id: string }[]>`
     insert into public.reports (reporter_id, target_table, target_id, reason, category, source, detail, due_by, first_look_by)
     values (null, ${r.table}, ${r.id}, ${r.reason}, ${category}, ${r.source}, ${tx.json((r.detail ?? {}) as never)}, ${dueBy}, ${firstLookBy})
-    on conflict (target_table, target_id, reason) where status in ('open', 'reviewing') and reporter_id is null
+    on conflict (target_table, target_id, reason) where status in ('open', 'reviewing') and reporter_id is null and source in ('auto', 'pattern')
     do update set detail = excluded.detail, updated_at = now()
     returning id`;
   return row?.id ?? null;

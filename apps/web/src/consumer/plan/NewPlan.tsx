@@ -1,15 +1,20 @@
 "use client";
 // New plan (screen 21): occasion, day, time window, who can join. Defaults are set so one tap works.
+// It is "Simply decide" unless the full vote is picked under "More options" (decision 36).
 // Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
+// With no account (`keep`), the same form keeps the plan in this browser: nothing is sent, so there is no crew,
+// join approval or voting time to choose yet.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiCallError } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
 import { planWhen, thingWindow } from "../lib/things";
+import { keepPlan } from "../kept/browserPlans";
+import { browserStore } from "../session/browserKept";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, TimeRangeSlider, Toggle } from "./kit";
+import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, LinkButton, TimeRangeSlider, Toggle } from "./kit";
 import { deadlineChoices } from "./PlanSections";
 import { OCCASIONS, type Occasion } from "./words";
 
@@ -17,8 +22,14 @@ type Day = "today" | "tomorrow" | "other";
 type Crew = { id: string; name: string; memberCount: number };
 type Target = { name: string; category: string };
 
+/** A name for one entry in this browser's list; it means nothing anywhere else. */
+const newKeptId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+export const KEEP_FULL = "This browser already keeps as many plans as it can. Remove one in Plans first.";
+export const KEEP_FAILED = "This browser won't keep it. Check that storage is on, or make an account.";
+
 /** `initial` starts the form without the API (tests and the screenshot script); pages never pass it. */
-export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew[] } } = {}) {
+export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?: Target; crews?: Crew[] }; /** plan/25: "Ask the group" is switched on. */ askOn?: boolean; keep?: boolean } = {}) {
   const { api } = useSession();
   const router = useRouter();
   const sp = useSearchParams();
@@ -34,6 +45,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
   const [day, setDay] = useState<Day>(lateNow ? "tomorrow" : "today");
   const [otherDate, setOtherDate] = useState(cityDate(now, 2));
   const [window, setWindow] = useState<[number, number]>([19 * 60, 22 * 60]);
+  const [mode, setMode] = useState<"simple" | "open">("simple");
   const [approval, setApproval] = useState(false);
   const [crews, setCrews] = useState<Crew[]>(initial?.crews ?? []);
   const [crewId, setCrewId] = useState("");
@@ -45,7 +57,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
 
   useEffect(() => {
     let gone = false;
-    api.call("listCrews").then((r) => !gone && setCrews(r.crews), () => undefined);
+    if (!keep) api.call("listCrews").then((r) => !gone && setCrews(r.crews), () => undefined);
     if (placeId)
       api.call("getPlace", { params: { placeId } }).then((r) => {
         if (gone) return;
@@ -83,7 +95,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
         else setError(errorText(e));
       });
     return () => { gone = true; };
-  }, [api, placeId, eventId, activityId, now]);
+  }, [api, keep, placeId, eventId, activityId, now]);
 
   const planDate = day === "today" ? cityDate(now) : day === "tomorrow" ? cityDate(now, 1) : otherDate;
   const startIso = wallToIso(planDate, window[0]);
@@ -92,15 +104,38 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
   const picked = choices.find((c) => c.label === deadline);
   const deadlineOk = !deadline || !!picked;
 
+  const keepHere = () => {
+    const card = placeId ? { placeId } : eventId ? { eventId } : activityId && !noThing ? { activityId } : null;
+    const kept = keepPlan(browserStore(), {
+      id: newKeptId(),
+      title: title.trim() || undefined,
+      // Shown in the list only; the thing's name is never copied into the plan itself.
+      targetName: card ? target?.name.slice(0, 80) : undefined,
+      occasion,
+      mode,
+      tillyPicks: false,
+      planDate,
+      window: { start: startIso, end: wallToIso(planDate, window[1]) },
+      cards: card ? [card] : [],
+      savedAt: new Date().toISOString(),
+    });
+    if (kept === "kept") {
+      // Stays busy until Plans opens, so a second tap can't keep it twice.
+      setBusy(true);
+      router.push("/plans");
+    } else setError(kept === "full" ? KEEP_FULL : KEEP_FAILED);
+  };
+
   const create = async () => {
+    if (keep) return keepHere();
     setBusy(true);
     setError(null);
     try {
       const { plan } = await api.call("createPlan", {
         body: {
           occasion,
-          // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
-          mode: "open",
+          // Always sent, either way: a plan made with no mode has no page behind its guest link.
+          mode,
           // The thing's own name is never copied in: a takedown must be able to remove it from the plan.
           title: title.trim() || undefined,
           ...planWhen(noThing ? null : activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
@@ -131,9 +166,21 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
       <div className="plw-pad">
         <Heading level={1} variant="large-title">New plan</Heading>
         <Text variant="body" color="2" as="p" className="plw-intro">
-          {target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
+          {keep
+            ? <>{target ? <>Starting with <b>{target.name}</b>. </> : null}No account yet: this plan stays in this browser. Make an account to invite friends and vote.</>
+            : target ? <>Starting with <b>{target.name}</b> as the first pitch. {mode === "open" ? "Your crew can add more." : "You can add 2 more."}</>
+            : mode === "open" ? "Pick a time, invite your crew, then everyone pitches and votes." : "Pick a time, add your places, then your crew picks one."}
         </Text>
       </div>
+      {askOn && !activityId ? (
+        <div className="plw-card plw-between">
+          <div className="plw-grow">
+            <Text variant="label" as="p">Already know where?</Text>
+            <Text variant="footnote" color="muted" as="p">Ask who&apos;s in. No list and no vote: you decide.</Text>
+          </div>
+          <LinkButton href={`/plans/ask${placeId ? `?placeId=${encodeURIComponent(placeId)}` : eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`} kind="tinted" size="sm">Ask the group</LinkButton>
+        </div>
+      ) : null}
       <div className="plw-card plw-stack">
         <fieldset className="plw-fieldset">
           <legend className="plw-label t-overline">What for?</legend>
@@ -170,18 +217,28 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
             </select>
           </div>
         ) : null}
-        <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />
-        <div>
+        {keep ? null : <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />}
+        {keep ? null : <div>
           <label className="plw-label t-overline" htmlFor="plan-deadline">When voting closes</label>
           <select id="plan-deadline" className="plw-select t-body-lg" value={deadlineOk ? deadline : ""} onChange={(e) => setDeadline(e.target.value)}>
             <option value="">We&apos;ll pick a fair time (recommended)</option>
             {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
           <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.</Text>
-        </div>
+        </div>}
+        <fieldset className="plw-fieldset">
+          <legend className="plw-label t-overline">How do we decide?</legend>
+          <Chip selected={mode === "simple"} onClick={() => setMode("simple")}>Simply decide</Chip>
+          <Text variant="footnote" color="muted" as="p" className="plw-intro">You choose up to 3 places. Each person picks the one that works for them.</Text>
+          <details>
+            <summary className="t-label" style={{ padding: "12px 0", cursor: "pointer" }}>{mode === "open" ? "More options: Vote together is picked" : "More options"}</summary>
+            <Chip selected={mode === "open"} onClick={() => setMode("open")}>Vote together</Chip>
+            <Text variant="footnote" color="muted" as="p" className="plw-intro">Everyone votes In, Maybe or Pass. It decides when time is up.</Text>
+          </details>
+        </fieldset>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>Start the plan</ActionButton></div>
+      <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>{keep ? "Keep it in this browser" : "Start the plan"}</ActionButton></div>
     </form>
   );
 }

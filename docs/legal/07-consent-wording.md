@@ -1,6 +1,6 @@
 # 07. Consent wording, by type and version
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (C-WAC, C-WAG and C-WAG-T added for decision 36, WG3).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 23 Dec 2026 (N-GW added); version 0.3, 30 Nov 2026 (C-WAC, C-WAG and C-WAG-T added for decision 36, WG3).
 
 Every consent the app asks for is written here, word for word, with an ID and a version. **The app must show exactly these words**, and store the consent ID and version with each answer (`consents.type`, `consents.wording_version` in `plan/02`). B37's "done" test: every consent in the app matches a version here.
 
@@ -219,6 +219,17 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **If neither:** the photo is saved but only you can see it: "Only you can see this photo. Tell us who is in it to share it."
 - **Note:** not a data consent from the people in the photo; it records the author's statement, with the time and this version, on `take_media.people_consent` (`no_people` or `people_agreed`; `unset` until answered). Answering never lifts a hide set after a report: that is a separate staff-only state (`hidden_by_report`, `docs/product/23` section 3.2). Whether this is enough under s.32 is advocate question 2 in `docs/product/23`.
 
+## N-GW v1: a guest types a suggestion on a plan link (a notice, not a consent)
+
+> **DRAFT for the advocate.** Added 23 Dec 2026 (`plan/25`). Behind the switches `I_DECIDE` and `I_DECIDE_WORDS`, both off in production.
+
+- **Drafted:** 23 Dec 2026. **Status:** draft.
+- **Shown:** on the guest page of an "I decide" plan, above the box "In your own words", before anything is typed.
+- **Body:** [Organiser's first name, or "The organiser"] sees this, with your first name or "Guest". Other people on the plan don't. It is deleted 30 days after the plan's date, or when you delete it. If it is reported, our safety desk keeps a copy for 3 years. **Please do not add phone numbers or private details.**
+- **Buttons:** [Send my suggestion]; later [Edit] [Delete]
+- **To the organiser, when they report one:** It leaves this plan at once, for you and for the person who wrote it. Our safety desk keeps a copy for 3 years.
+- **Note:** no yes is asked for or stored: the person chooses to type and send. Whether notice is enough here, or a consent is needed, is for the advocate. The numbers come from one place in the code (`packages/contracts/src/i-decide.ts`); change them there and here together.
+
 ## C-WL v1: waitlist (landing site)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
@@ -246,3 +257,4 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | 30 Nov 2026 | C-WAC v1, C-WAG v1, C-WAG-T v1 (new, draft for the advocate); C-WAR "asked when" now includes the 1:1 chat | Decision 36: free 1:1 WhatsApp planning, Plan groups, hand-run test (audit B48 s.4) | WG3 |
 | 8 Dec 2026 | C-AI v1 (new, draft) | App store review: name the AI services and ask before the first question to Tilly | Store readiness |
 | 8 Dec 2026 | C-PHO v1 (new, draft for the advocate) | T32: the line an author sees when adding a photo to a Take (`docs/product/23`) | ps32 |
+| 23 Dec 2026 | N-GW v1 (new, draft for the advocate) | The note a guest reads before typing a suggestion on a plan link (`plan/25`) | idecide-suggest |

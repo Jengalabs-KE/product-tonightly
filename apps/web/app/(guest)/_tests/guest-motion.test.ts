@@ -53,4 +53,8 @@ describe("the tick and the moon", () => {
     // No hand-written time, no bounce curve, and nothing loops.
     for (const css of [v1, v2]) for (const a of css.match(/animation:[^;}]*[;}]/g) ?? []) expect(a).not.toMatch(/\d+m?s\b|cubic-bezier|bounce|infinite/);
   });
+
+  it("a page or card that arrives still fades under Reduce Motion", () => {
+    expect(motionBlocks(v1, "reduce").inside).toContain(".tn-root .g-arrive { animation: g-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }");
+  });
 });

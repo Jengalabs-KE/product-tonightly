@@ -22,9 +22,9 @@ function limits(c: Crew, over: Record<string, unknown> = {}) {
   return { maxPartySize: 6, maxSpendPerHeadMinor: 250_000, currency: "KES", earliest: hours(c.slot, -1), latest: hours(c.slot, 2), ...over };
 }
 
-async function withLimits(over: Record<string, unknown> = {}) {
+async function withLimits(over: Record<string, unknown> | ((c: Crew) => Record<string, unknown>) = {}) {
   const c = await lockedPlan(env, { priceMinor: 200_000 });
-  const r = await ok(c.org, "PUT", sa(c), limits(c, over));
+  const r = await ok(c.org, "PUT", sa(c), limits(c, typeof over === "function" ? over(c) : over));
   return { c, standingId: r.standingApproval.id as string };
 }
 
@@ -60,7 +60,7 @@ describe("standing approvals: inside the limits a booking goes through", () => {
 });
 
 describe("standing approvals: outside any limit the organiser is asked", () => {
-  async function outside(over: Record<string, unknown>, expected: string[], lim: Record<string, unknown> = {}) {
+  async function outside(over: Record<string, unknown>, expected: string[], lim: Parameters<typeof withLimits>[0] = {}) {
     const { c } = await withLimits(lim);
     const r = await ok(c.org, "POST", `/plans/${c.planId}/bookings/self`, record(c, { saidYes: true, ...over }), 201);
     expect(r.booking).toMatchObject({ state: "draft", label: "Waiting for your OK", approvalNeeded: { reasons: expected }, insideStandingApproval: false });
@@ -89,7 +89,8 @@ describe("standing approvals: outside any limit the organiser is asked", () => {
   });
 
   it("a table time outside the window asks the organiser", async () => {
-    await outside({}, ["time_window"], { earliest: hours(new Date(Date.now() + 86_400_000).toISOString(), 10), latest: hours(new Date(Date.now() + 86_400_000).toISOString(), 12) });
+    // Counted from the slot, not from the clock: the window never covers it, whatever time the test runs.
+    await outside({}, ["time_window"], (c) => ({ earliest: hours(c.slot, 10), latest: hours(c.slot, 12) }));
   });
 
   it("several limits at once are all named", async () => {

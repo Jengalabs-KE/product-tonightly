@@ -217,12 +217,20 @@ describe("groups stepper", () => {
     expect(chip("Groups of 6").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("a size outside 2 to 20 is brought inside it", () => {
-    const { unmount } = render(<GoodForChips value={["groups"]} groupSize={50} onChange={() => undefined} />);
-    expect(chip("Groups of 20")).toBeTruthy();
-    unmount();
-    render(<GoodForChips value={[]} groupSize={0} onChange={() => undefined} initialSheetOpen inline />);
-    expect(count()).toBe("2");
+  it("a size that is not a whole number from 2 to 20 is not shown: the chip reads Groups and the sheet starts at 4", () => {
+    for (const bad of [50, 21, 1, 0, -3, 6.5, Number.NaN, Number.POSITIVE_INFINITY, "6" as unknown as number, null, undefined]) {
+      const on = render(<GoodForChips value={["groups"]} groupSize={bad} onChange={() => undefined} />);
+      expect(chip("Groups").getAttribute("aria-pressed"), String(bad)).toBe("true");
+      on.unmount();
+      const off = render(<GoodForChips value={[]} groupSize={bad} onChange={() => undefined} initialSheetOpen inline />);
+      expect(count(), String(bad)).toBe("4");
+      off.unmount();
+    }
+    for (const good of [2, 20]) {
+      const r = render(<GoodForChips value={["groups"]} groupSize={good} onChange={() => undefined} />);
+      expect(chip(`Groups of ${good}`)).toBeTruthy();
+      r.unmount();
+    }
   });
 
   it("a tap on the chosen Groups chip turns it off without opening the sheet", () => {
@@ -234,6 +242,29 @@ describe("groups stepper", () => {
     expect(onGroupSize).not.toHaveBeenCalled();
     expect(dialog()).toBeNull();
     expect(chip("Groups").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("a second tap on Groups while the sheet is open keeps the number", () => {
+    render(<Host inline />);
+    fireEvent.click(chip("Groups"));
+    fireEvent.click(chip("One more"));
+    fireEvent.click(chip("One more"));
+    fireEvent.click(chip("Groups"));
+    expect(dialog()).toBeTruthy();
+    expect(count()).toBe("6");
+  });
+
+  it("value and groupSize changing while the sheet is open: Done keeps the person's number and adds groups to the newest list", () => {
+    const onChange = vi.fn(), onGroupSize = vi.fn();
+    const at = (value: GoodForId[], groupSize: number) => <GoodForChips value={value} groupSize={groupSize} onChange={onChange} onGroupSize={onGroupSize} inline />;
+    const { rerender } = render(at([], 4));
+    fireEvent.click(chip("Groups"));
+    fireEvent.click(chip("One more"));
+    rerender(at(["kids"], 9));
+    expect(count()).toBe("5");
+    fireEvent.click(chip("Done"));
+    expect(onGroupSize).toHaveBeenCalledWith(5);
+    expect(onChange).toHaveBeenCalledWith(["kids", "groups"]);
   });
 
   it("the stepper says its number to screen readers", () => {

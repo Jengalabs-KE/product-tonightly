@@ -4,7 +4,8 @@
  * account and per Plan, small enough for the keychain (at most 12 places in a Plan).
  */
 import { ApiCallError, type Client } from "@tonightly/contracts";
-import type { Kv } from "@/src/shell/kv";
+import { removeKeys, type Kv } from "@/src/shell/kv";
+import { inTurn } from "@/src/shell/turns";
 import type { AppVote } from "../logic/huddle";
 
 export interface QueuedVote {
@@ -17,10 +18,13 @@ export type PlanOutbox = Record<string, QueuedVote>;
 
 const key = (userId: string, planId: string) => `tonightly.plan.outbox.${userId}.${planId}`;
 const indexKey = (userId: string) => `tonightly.plan.outbox.${userId}`;
+export const outboxKeys = { votes: key, index: indexKey };
 
+/** Throws when the phone will not read it: an index taken for empty would leave votes nobody can find. */
 async function planIndex(kv: Kv, userId: string): Promise<string[]> {
+  const raw = await kv.get(indexKey(userId));
   try {
-    const v = JSON.parse((await kv.get(indexKey(userId))) ?? "[]") as unknown;
+    const v = JSON.parse(raw ?? "[]") as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
     return [];
@@ -38,15 +42,23 @@ export async function readOutbox(kv: Kv, userId: string, planId: string): Promis
 }
 
 async function writeOutbox(kv: Kv, userId: string, planId: string, box: PlanOutbox): Promise<void> {
-  const plans = new Set(await planIndex(kv, userId));
-  if (Object.keys(box).length) {
-    await kv.set(key(userId, planId), JSON.stringify(box)).catch(() => undefined);
-    plans.add(planId);
-  } else {
-    await kv.remove(key(userId, planId)).catch(() => undefined);
-    plans.delete(planId);
+  // The index names the plan before its votes are there and until they are gone, so sign-out always finds them.
+  const keepIndex = (inIt: boolean) => inTurn(kv, indexKey(userId), async () => {
+    const plans = await planIndex(kv, userId);
+    if (plans.includes(planId) === inIt) return;
+    await kv.set(indexKey(userId), JSON.stringify(inIt ? [...plans, planId] : plans.filter((p) => p !== planId)));
+  });
+  try {
+    if (Object.keys(box).length) {
+      await keepIndex(true);
+      await kv.set(key(userId, planId), JSON.stringify(box));
+    } else {
+      await kv.remove(key(userId, planId));
+      await keepIndex(false);
+    }
+  } catch {
+    // The phone would not store it: the vote still sends when there is a connection.
   }
-  await kv.set(indexKey(userId), JSON.stringify([...plans])).catch(() => undefined);
 }
 
 /** One change at a time per plan, so a vote queued during a flush is never written over. */
@@ -85,7 +97,7 @@ export type SendOutcome = { status: "sent" | "queued"; left: number };
  * later can never be queued behind (and then sent over) a newer tap. While older votes wait, this
  * one waits behind them. Throws only when the API refuses the vote for good.
  */
-export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote, timeoutMs = VOTE_TIMEOUT_MS): Promise<SendOutcome> {
+export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote, timeoutMs = VOTE_TIMEOUT_MS, isCurrent: () => boolean = () => true): Promise<SendOutcome> {
   return serial(key(userId, planId), async () => {
     const box = await readOutbox(kv, userId, planId);
     const waiting = Object.keys(box).length > 0;
@@ -94,7 +106,8 @@ export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pi
     if (!box[pitchId] || box[pitchId]!.at <= v.at) box[pitchId] = v;
     await writeOutbox(kv, userId, planId, box);
     const left = () => Object.keys(box).length;
-    if (waiting) return { status: "queued" as const, left: left() };
+    // Someone else signed in while this waited its turn: it must not go out as their vote.
+    if (waiting || !isCurrent()) return { status: "queued" as const, left: left() };
     try {
       await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
       delete box[pitchId];
@@ -137,16 +150,18 @@ export interface FlushResult {
   left: number;
 }
 
-/** Sends queued votes in the order they were cast. Stops at the first network failure. */
-export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS): Promise<FlushResult> {
-  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs));
+/** Sends queued votes in the order they were cast. Stops at the first network failure, or once `userId` is no longer signed in. */
+export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS, isCurrent: () => boolean = () => true): Promise<FlushResult> {
+  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs, isCurrent));
 }
 
-async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number): Promise<FlushResult> {
+async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number, isCurrent: () => boolean): Promise<FlushResult> {
   const box = await readOutbox(kv, userId, planId);
   const out: FlushResult = { sent: 0, dropped: [], left: 0 };
   const entries = Object.entries(box).sort((a, b) => a[1].at - b[1].at);
   for (const [pitchId, v] of entries) {
+    // The API speaks for whoever is signed in now: the rest are not theirs to send.
+    if (!isCurrent()) break;
     try {
       await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
       out.sent++;
@@ -164,11 +179,11 @@ async function flushNow(api: Client, kv: Kv, userId: string, planId: string, tim
 }
 
 /**
- * Removes every queued vote of an account from this phone. B12's sign-out should call it (request in
- * STATUS.md); the Plan screens also never send another account's queue.
+ * Removes every queued vote of an account from this phone. The session store calls it whenever a session ends
+ * (shell/phoneKeys.ts). Throws when something may be left; the index then stays, so another try finds the rest.
  */
 export async function forgetPlanData(kv: Kv, userId: string): Promise<void> {
   const plans = await planIndex(kv, userId);
-  await Promise.all(plans.map((p) => kv.remove(key(userId, p)).catch(() => undefined)));
-  await kv.remove(indexKey(userId)).catch(() => undefined);
+  await removeKeys(kv, plans.map((p) => key(userId, p)));
+  await kv.remove(indexKey(userId));
 }

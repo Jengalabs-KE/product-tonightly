@@ -59,7 +59,7 @@ describe("the plan page, organiser, voting", () => {
     expect(attr(b[0]!.open, "type")).toBe("submit");
   });
   it("text Voting deadline changed. The crew sees the new time.", () => expect(text(view("plan-deadline-changed"))).toContain("Voting deadline changed. The crew sees the new time."));
-  it("text N coming · N of N answered the time", () => expect(text(html)).toMatch(/2 coming · 1 maybe · 2 of 3 answered the time/));
+  it("text N coming · N maybe · N of N answered the time", () => expect(text(html)).toMatch(/2 coming · 1 maybe · 2 of 3 answered the time/));
   it("li.c-pitch rows, each with a radio In that says if it is checked", () => {
     const rows = [...html.matchAll(/<li class="c-pitch">/g)].map((m) => block(html.slice(m.index), /<li class="c-pitch">/)!);
     expect(rows).toHaveLength(3);
@@ -218,9 +218,18 @@ describe("what is private stays private", () => {
 });
 
 describe("a plan made on the web", () => {
-  // A shared link opens only a group-loop plan, and the web's buttons are In, Maybe and Pass.
-  it("asks for the open vote", () => {
+  // Decision 36. A shared link opens only a group-loop plan, so the mode is always sent (apps/api/test/guests/web-plan.test.ts).
+  it("is Simply decide unless changed, and says which it sends", () => {
     const source = readFileSync(new URL("../NewPlan.tsx", import.meta.url), "utf8");
-    expect(source).toMatch(/call\("createPlan",[\s\S]{0,300}mode: "open"/);
+    expect(source).toContain('useState<"simple" | "open">("simple")');
+    expect(source).toMatch(/call\("createPlan",[\s\S]{0,300}\n {10}mode,\n/);
+  });
+  it("shows Simply decide picked, and the full vote under More options, not picked", () => {
+    const html = view("new-plan");
+    const more = block(html, /<details>/) ?? "";
+    expect(attr(buttons(html, "Simply decide")[0]!.open, "aria-pressed")).toBe("true");
+    expect(text(more)).toContain("More options");
+    expect(attr(buttons(more, "Vote together")[0]!.open, "aria-pressed")).toBe("false");
+    expect(buttons(more, "Simply decide")).toHaveLength(0);
   });
 });

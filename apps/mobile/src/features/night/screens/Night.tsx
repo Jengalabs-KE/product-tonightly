@@ -7,11 +7,12 @@
 import { eventStatusWord } from "@tonightly/contracts";
 import { Button, Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
+import { Appear, useHaptics } from "@/src/ui";
 import { dayOf, dayText } from "../../plan/logic/time";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
@@ -27,6 +28,7 @@ import { loadContact, loadHomeSafe, loadTravel, saveTravel } from "../data/store
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
 import { LiveNightAlbum } from "../ui/Album";
+import { liveOnWeb, useSpoken } from "../ui/spoken";
 import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
 
 export function PlanDirectionsScreen() {
@@ -155,12 +157,33 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   // someone else still in hasn't said they're home.
   const askable = decided && !calledOff && !n.fromCache && (phase === "on" || phase === "after" || phase === "morning");
   const ask = askOffer(card.people, marks.view, now);
+  const play = useHaptics();
   const askCrew = async () => {
     setAskNote(null);
     const r = await marks.askCrew();
-    if (r) setAskNote({ text: askNoteText(r, card), sent: r.outcome === "sent" });
+    if (!r) return;
+    if (r.outcome === "sent") play("success");
+    setAskNote({ text: askNoteText(r, card), sent: r.outcome === "sent" });
   };
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((p) => p.id === id)?.name ?? "A friend");
+  // "We're here" ticks at once and is taken back if the server says no (M8-05). The crew is only said
+  // to see it once the server has it.
+  const hereSaved = !!marks.view?.me.hereAt;
+  // The error tap is for this screen only: felt somewhere else it says nothing. The words wait here.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => void (onScreen.current = false);
+  }, []);
+  const sayHere = async () => {
+    if (marks.hereBusy) return;
+    play("success");
+    if ((await marks.imHere()) === false && onScreen.current) play("error");
+  };
+  useSpoken(marks.hereError ?? (hereSaved ? "You're here. Your crew can see it." : marks.hereBusy ? "You're here. Sending to your crew…" : null), marks.hereBusy || marks.hereError !== null);
+  useSpoken(marks.askBusy ? "Sending to your crew…" : marks.askError ?? askNote?.text ?? null, true);
+  const hereNow = marks.view?.here.map((x) => x.userId) ?? [];
+  if (marks.view && marks.hereBusy && !hereNow.includes(card.myId)) hereNow.push(card.myId);
 
   /** Opens another app. Tracks the kind only (never the address or a number). */
   const open = async (url: string, what: "directions" | "ride" | "phone_call" | "share") => {
@@ -196,197 +219,203 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
         right={decided && !calledOff && !afterNight && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
       <SavedCopyNotice n={n} now={now} />
 
-      {!decided ? (
-        <View style={{ gap: 12 }} testID="night-not-decided">
-          <Notice tone="plain" icon="clock">The crew is still deciding. The plan card fills in once it's on.</Notice>
-          <Button full onPress={() => router.push(`/plan/${card.planId}` as never)}>Back to the plan</Button>
-        </View>
-      ) : (
-        <>
-          {(phase === "morning" || phase === "past") && v && me?.state === "in" ? (
-            <Card style={{ padding: 16, marginBottom: 14 }}>
-              <View testID="take-prompt" style={{ gap: 10, alignItems: "center" }}>
-                <Text variant="title-3" heading>{`How was ${v.name}?`}</Text>
-                <Text variant="caption" color="muted">One tap to rate. Add a few words or a voice note after.</Text>
-                <StarPicker label={`Rate ${v.name}`} onPick={(stars) => {
-                  router.push(`/plan/${card.planId}/take?rating=${stars}` as never);
-                }} />
+      <Appear>
+        {!decided ? (
+          <View style={{ gap: 12 }} testID="night-not-decided">
+            <Notice tone="plain" icon="clock">The crew is still deciding. The plan card fills in once it's on.</Notice>
+            <Button full onPress={() => router.push(`/plan/${card.planId}` as never)}>Back to the plan</Button>
+          </View>
+        ) : (
+          <>
+            {(phase === "morning" || phase === "past") && v && me?.state === "in" ? (
+              <Card style={{ padding: 16, marginBottom: 14 }}>
+                <View testID="take-prompt" style={{ gap: 10, alignItems: "center" }}>
+                  <Text variant="title-3" heading>{`How was ${v.name}?`}</Text>
+                  <Text variant="caption" color="muted">One tap to rate. Add a few words or a voice note after.</Text>
+                  <StarPicker label={`Rate ${v.name}`} onPick={(stars) => {
+                    router.push(`/plan/${card.planId}/take?rating=${stars}` as never);
+                  }} />
+                </View>
+              </Card>
+            ) : null}
+
+            <Card style={{ padding: 18 }}>
+              <View testID="night-card" style={{ gap: 6 }}>
+                <Text variant="caption" color="muted" weight={700}>{overline(card, now)}</Text>
+                <Text variant="title-1" heading testID="night-venue">{v?.name ?? "Place to be confirmed"}</Text>
+                <Text variant="body" color="text-2" testID="night-when">
+                  {[
+                    card.startMin !== null ? `${card.timeFrom === "window" ? "From " : ""}${formatClock(card.startMin)}` : null,
+                    b?.confirmed ? `Table for ${b.partySize}` : whoLine(card),
+                  ].filter(Boolean).join(" · ")}
+                </Text>
+                {changed && !calledOff ? <View testID="event-changed" style={{ marginTop: 8 }}><Notice tone="warning">{`${changed}. The event page says so now. Check before you go.`}</Notice></View> : null}
+                {line ? (
+                  <View style={{ gap: 8, marginTop: 8 }}>
+                    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }} testID="phase-line">
+                      <Icon name={line.icon} size={20} color={c["primary-text"]} />
+                      <Text variant="label" style={{ flex: 1 }}>{line.text}</Text>
+                    </View>
+                    {line.leaveNow && v ? <Button full icon="navigation-arrow" onPress={() => setSheet("directions")} testID="leave-now-go">Leave now: directions</Button> : null}
+                  </View>
+                ) : null}
+                <View style={{ height: 1, backgroundColor: c.line, marginVertical: 10 }} />
+                {b?.confirmed ? (
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }} testID="booking-block">
+                    <View style={{ flex: 1 }}>
+                      <Text variant="caption" color="muted">Booking code</Text>
+                      <Text variant="title-3" testID="booking-code" style={{ fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }), letterSpacing: 1 }}>{b.code ?? "None given"}</Text>
+                      <Text variant="caption" color="muted">{b.by === "tilly" ? "Booked by Tilly on WhatsApp" : "Booked directly with the venue"}{b.name ? ` · name ${b.name}` : ""}</Text>
+                    </View>
+                    {b.freeCancelUntil ? (
+                      <View style={{ alignItems: "flex-end" }}>
+                        <Text variant="caption" color="muted">Free cancellation</Text>
+                        <Text variant="label">{b.freeCancelUntil}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : (
+                  <View style={{ gap: 8 }} testID="not-booked">
+                    <Text variant="label">{b ? "Booking request sent. Waiting for the venue." : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
+                    {phase !== "called_off" && !afterNight && (b || (card.status !== "booked" && card.status !== "booking")) ? (
+                      <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
+                    ) : null}
+                  </View>
+                )}
               </View>
             </Card>
-          ) : null}
 
-          <Card style={{ padding: 18 }}>
-            <View testID="night-card" style={{ gap: 6 }}>
-              <Text variant="caption" color="muted" weight={700}>{overline(card, now)}</Text>
-              <Text variant="title-1" heading testID="night-venue">{v?.name ?? "Place to be confirmed"}</Text>
-              <Text variant="body" color="text-2" testID="night-when">
-                {[
-                  card.startMin !== null ? `${card.timeFrom === "window" ? "From " : ""}${formatClock(card.startMin)}` : null,
-                  b?.confirmed ? `Table for ${b.partySize}` : whoLine(card),
-                ].filter(Boolean).join(" · ")}
-              </Text>
-              {changed && !calledOff ? <View testID="event-changed" style={{ marginTop: 8 }}><Notice tone="warning">{`${changed}. The event page says so now. Check before you go.`}</Notice></View> : null}
-              {line ? (
-                <View style={{ gap: 8, marginTop: 8 }}>
-                  <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }} testID="phase-line">
-                    <Icon name={line.icon} size={20} color={c["primary-text"]} />
-                    <Text variant="label" style={{ flex: 1 }}>{line.text}</Text>
-                  </View>
-                  {line.leaveNow && v ? <Button full icon="navigation-arrow" onPress={() => setSheet("directions")} testID="leave-now-go">Leave now: directions</Button> : null}
-                </View>
-              ) : null}
-              <View style={{ height: 1, backgroundColor: c.line, marginVertical: 10 }} />
-              {b?.confirmed ? (
-                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }} testID="booking-block">
-                  <View style={{ flex: 1 }}>
-                    <Text variant="caption" color="muted">Booking code</Text>
-                    <Text variant="title-3" testID="booking-code" style={{ fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }), letterSpacing: 1 }}>{b.code ?? "None given"}</Text>
-                    <Text variant="caption" color="muted">{b.by === "tilly" ? "Booked by Tilly on WhatsApp" : "Booked directly with the venue"}{b.name ? ` · name ${b.name}` : ""}</Text>
-                  </View>
-                  {b.freeCancelUntil ? (
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text variant="caption" color="muted">Free cancellation</Text>
-                      <Text variant="label">{b.freeCancelUntil}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ) : (
-                <View style={{ gap: 8 }} testID="not-booked">
-                  <Text variant="label">{b ? "Booking request sent. Waiting for the venue." : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
-                  {phase !== "called_off" && !afterNight && (b || (card.status !== "booked" && card.status !== "booking")) ? (
-                    <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
-                  ) : null}
-                </View>
-              )}
-            </View>
-          </Card>
-
-          {v && phase !== "called_off" ? (
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
-              <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
-              <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />
-              <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />
-              <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
-            </View>
-          ) : null}
-          {calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null}
-
-          {v ? (
-            <>
-              <SectionLabel>Getting there</SectionLabel>
-              <Row left={<IconTile icon="map-pin" />} title={v.address ?? "Address not listed yet"} detail={v.address ? null : "Use Directions: the map has the pin."} testID="address" />
-              <Row left={<IconTile icon="car-simple" tone="plain" />} title={v.parking ? `Parking: ${v.parking}` : "Parking: not known yet"}
-                detail={v.parking ? null : v.phone ? "Ask the venue when you call." : "Ask the venue before you go."} testID="parking" />
-              {v.credits.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Place details: ${v.credits.join(", ")}`}</Text> : null}
-            </>
-          ) : null}
-
-          {hasTime && !afterNight && phase !== "on" ? (
-            <View testID="travel" style={{ gap: 8, marginTop: 10 }}>
-              <Text variant="caption" color="muted">How long does it take you to get there? We use it for "leave now".</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {TRAVEL_CHOICES.map((m) => (
-                  <Chip key={m} selected={(travel ?? DEFAULT_TRAVEL_MIN) === m} onPress={() => pickTravel(m)}>{`${m} min`}</Chip>
-                ))}
+            {v && phase !== "called_off" ? (
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+                <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
+                <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />
+                <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />
+                <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
               </View>
-            </View>
-          ) : null}
+            ) : null}
+            {calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null}
 
-          {onTheNight ? (
-            <>
-              <SectionLabel>On the night</SectionLabel>
-              <View style={{ gap: 8 }} testID="on-the-night">
-                {marks.view?.me.hereAt ? (
-                  <Notice tone="success" icon="check-circle">{`You're here. Your crew can see it.`}</Notice>
-                ) : phase === "soon" || phase === "on" ? (
-                  <Button full variant="secondary" loading={marks.hereBusy} onPress={() => void marks.imHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
-                ) : null}
-                {marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null}
-                {marks.view && marks.view.here.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${marks.view.here.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
-                {marks.view && marks.view.homeSafe.length ? <Text variant="caption" color="muted" testID="home-safe-list">{`Home safe: ${marks.view.homeSafe.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
-                {askable && ask.kind === "ready" ? (
-                  <View style={{ gap: 6 }} testID="ask-crew">
-                    <Button full variant="secondary" loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
-                    <Text variant="caption" color="muted">{`A Plansy notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven't said they're home. It reaches them only if their notifications are on.${ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn't check on anyone by itself.`}</Text>
-                  </View>
-                ) : null}
-                {askable && ask.kind === "guests" ? (
-                  <Text variant="caption" color="muted" testID="ask-guests">Guests without the app {"aren't"} asked: message them yourself.</Text>
-                ) : null}
-                {askable && ask.kind === "wait" && !askNote ? (
-                  <Text variant="caption" color="muted" testID="ask-wait">{`Your crew was asked at ${whenText(ask.lastAt, card.planDate, card.tz)}. You can ask again at ${whenText(ask.nextAt, card.planDate, card.tz)}.`}</Text>
-                ) : null}
-                {askNote ? <View testID="ask-note"><Notice tone={askNote.sent ? "success" : "plain"}>{askNote.text}</Notice></View> : null}
-                {marks.askError ? <View testID="ask-error"><Notice tone="error">{marks.askError}</Notice></View> : null}
-                {marks.error && !marks.view ? (
-                  <View style={{ gap: 6 }} testID="marks-error">
-                    <Notice tone="warning" icon="wifi-slash">{"Can't check who's here right now."}</Notice>
-                    <Button size="sm" variant="secondary" onPress={marks.reload} testID="marks-retry">Try again</Button>
-                  </View>
-                ) : null}
-              </View>
-            </>
-          ) : null}
+            {v ? (
+              <>
+                <SectionLabel>Getting there</SectionLabel>
+                <Row left={<IconTile icon="map-pin" />} title={v.address ?? "Address not listed yet"} detail={v.address ? null : "Use Directions: the map has the pin."} testID="address" />
+                <Row left={<IconTile icon="car-simple" tone="plain" />} title={v.parking ? `Parking: ${v.parking}` : "Parking: not known yet"}
+                  detail={v.parking ? null : v.phone ? "Ask the venue when you call." : "Ask the venue before you go."} testID="parking" />
+                {v.credits.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Place details: ${v.credits.join(", ")}`}</Text> : null}
+              </>
+            ) : null}
 
-          {goingHome ? (
-            <>
-              <SectionLabel>Going home</SectionLabel>
-              <View style={{ gap: 8 }} testID="going-home">
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {rideLinks(v, { home: true }).map((r) => (
-                    <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" icon="car-simple" onPress={() => void open(r.url, "ride")} testID={`going-home-ride-${r.key}`}>{r.label}</Button>
+            {hasTime && !afterNight && phase !== "on" ? (
+              <View testID="travel" style={{ gap: 8, marginTop: 10 }}>
+                <Text variant="caption" color="muted">How long does it take you to get there? We use it for "leave now".</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {TRAVEL_CHOICES.map((m) => (
+                    <Chip key={m} selected={(travel ?? DEFAULT_TRAVEL_MIN) === m} onPress={() => pickTravel(m)}>{`${m} min`}</Chip>
                   ))}
                 </View>
-                <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live.</Text>
-                <View style={{ gap: 8, marginTop: 6 }} testID="share-trip">
-                  <Text variant="label">Share my trip</Text>
-                  <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-trip-text">{tripText}</Text></View>
-                  {contact ? (
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
-                      <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(contact.phone, tripText), "share")} testID="trip-contact-sms">Text instead</Button>
+              </View>
+            ) : null}
+
+            {onTheNight ? (
+              <>
+                <SectionLabel>On the night</SectionLabel>
+                <View style={{ gap: 8 }} testID="on-the-night">
+                  {hereSaved || marks.hereBusy ? (
+                    <View style={{ gap: 6 }} aria-live={liveOnWeb()}>
+                      <Notice tone="success" icon="check-circle">{hereSaved ? "You're here. Your crew can see it." : "You're here."}</Notice>
+                      {!hereSaved ? <Text variant="caption" color="muted" testID="here-sending">Sending to your crew…</Text> : null}
                     </View>
-                  ) : (
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
-                      <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(null, tripText), "share")} testID="trip-sms">Send a text</Button>
+                  ) : phase === "soon" || phase === "on" ? (
+                    <Button full variant="secondary" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
+                  ) : null}
+                  {marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null}
+                  {hereNow.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${hereNow.map(nameOf).join(", ")}`}</Text> : null}
+                  {marks.view && marks.view.homeSafe.length ? <Text variant="caption" color="muted" testID="home-safe-list">{`Home safe: ${marks.view.homeSafe.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
+                  {askable && ask.kind === "ready" ? (
+                    <View style={{ gap: 6 }} testID="ask-crew">
+                      <Button full variant="secondary" loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
+                      {marks.askBusy ? <Text variant="caption" color="muted" testID="ask-sending" aria-live={liveOnWeb()}>Sending to your crew…</Text> : null}
+                      <Text variant="caption" color="muted">{`A Plansy notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven't said they're home. It reaches them only if their notifications are on.${ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn't check on anyone by itself.`}</Text>
                     </View>
-                  )}
-                  <Text variant="caption" color="muted">Plansy doesn't share where you are and tells nobody by itself. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
+                  ) : null}
+                  {askable && ask.kind === "guests" ? (
+                    <Text variant="caption" color="muted" testID="ask-guests">Guests without the app {"aren't"} asked: message them yourself.</Text>
+                  ) : null}
+                  {askable && ask.kind === "wait" && !askNote ? (
+                    <Text variant="caption" color="muted" testID="ask-wait">{`Your crew was asked at ${whenText(ask.lastAt, card.planDate, card.tz)}. You can ask again at ${whenText(ask.nextAt, card.planDate, card.tz)}.`}</Text>
+                  ) : null}
+                  {askNote ? <View testID="ask-note"><Notice tone={askNote.sent ? "success" : "plain"}>{askNote.text}</Notice></View> : null}
+                  {marks.askError ? <View testID="ask-error"><Notice tone="error">{marks.askError}</Notice></View> : null}
+                  {marks.error && !marks.view ? (
+                    <View style={{ gap: 6 }} testID="marks-error">
+                      <Notice tone="warning" icon="wifi-slash">{"Can't check who's here right now."}</Notice>
+                      <Button size="sm" variant="secondary" onPress={marks.reload} testID="marks-retry">Try again</Button>
+                    </View>
+                  ) : null}
                 </View>
-              </View>
-            </>
-          ) : null}
+              </>
+            ) : null}
 
-          <SectionLabel>{`Who's coming · ${whoLine(card)}`}</SectionLabel>
-          {card.people.filter((p) => p.state !== "invited").map((p) => (
-            <Row key={p.id} title={`${p.name}${p.me ? " (you)" : ""}`}
-              detail={p.state === "in" ? (p.organiser ? "Coming · organiser" : "Coming") : p.state === "maybe" ? "Maybe" : "Can't make it"}
-              detailTone={p.state === "in" ? "success" : p.state === "out" ? "warning" : "muted"} testID={`person-${p.id}`} />
-          ))}
+            {goingHome ? (
+              <>
+                <SectionLabel>Going home</SectionLabel>
+                <View style={{ gap: 8 }} testID="going-home">
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {rideLinks(v, { home: true }).map((r) => (
+                      <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" icon="car-simple" onPress={() => void open(r.url, "ride")} testID={`going-home-ride-${r.key}`}>{r.label}</Button>
+                    ))}
+                  </View>
+                  <Text variant="caption" color="muted">Set where you're going in the ride app: Plansy never asks where you live.</Text>
+                  <View style={{ gap: 8, marginTop: 6 }} testID="share-trip">
+                    <Text variant="label">Share my trip</Text>
+                    <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-trip-text">{tripText}</Text></View>
+                    {contact ? (
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, tripText), "share")} testID="trip-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
+                        <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(contact.phone, tripText), "share")} testID="trip-contact-sms">Text instead</Button>
+                      </View>
+                    ) : (
+                      <View style={{ flexDirection: "row", gap: 8 }}>
+                        <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(tripText), "share")} testID="trip-whatsapp">Pick a WhatsApp chat</Button>
+                        <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void open(smsUrl(null, tripText), "share")} testID="trip-sms">Send a text</Button>
+                      </View>
+                    )}
+                    <Text variant="caption" color="muted">Plansy doesn't share where you are and tells nobody by itself. For live location, use the ride app's own "share trip" or WhatsApp.</Text>
+                  </View>
+                </View>
+              </>
+            ) : null}
 
-          {reminders.length && !afterNight ? (
-            <>
-              <SectionLabel>Reminders</SectionLabel>
-              <View testID="reminders">
-                {reminders.map((r) => <TimelineRow key={r.key} title={r.title} detail={r.detail} when={whenText(r.at, card.planDate, card.tz)} state={r.state} testID={`reminder-${r.key}`} />)}
-              </View>
-              <Text variant="caption" color="muted" style={{ marginTop: 4 }}>Change what you get in Me, Settings, Notifications.</Text>
-            </>
-          ) : null}
+            <SectionLabel>{`Who's coming · ${whoLine(card)}`}</SectionLabel>
+            {card.people.filter((p) => p.state !== "invited").map((p) => (
+              <Row key={p.id} title={`${p.name}${p.me ? " (you)" : ""}`}
+                detail={p.state === "in" ? (p.organiser ? "Coming · organiser" : "Coming") : p.state === "maybe" ? "Maybe" : "Can't make it"}
+                detailTone={p.state === "in" ? "success" : p.state === "out" ? "warning" : "muted"} testID={`person-${p.id}`} />
+            ))}
 
-          <SectionLabel>After</SectionLabel>
-          <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
-            detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
-            onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
-          <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
-            onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
-          {/* pt41: the shared album once the plan has happened (not from the saved copy). */}
-          {card.status === "happened" && !n.fromCache ? <LiveNightAlbum planId={card.planId} /> : null}
+            {reminders.length && !afterNight ? (
+              <>
+                <SectionLabel>Reminders</SectionLabel>
+                <View testID="reminders">
+                  {reminders.map((r) => <TimelineRow key={r.key} title={r.title} detail={r.detail} when={whenText(r.at, card.planDate, card.tz)} state={r.state} testID={`reminder-${r.key}`} />)}
+                </View>
+                <Text variant="caption" color="muted" style={{ marginTop: 4 }}>Change what you get in Me, Settings, Notifications.</Text>
+              </>
+            ) : null}
 
-          {!afterNight && !n.fromCache ? <CantMakeIt plan={{ id: card.planId, myState: card.myState, status: card.status }} onChanged={() => void n.q.refresh()} /> : null}
-        </>
-      )}
+            <SectionLabel>After</SectionLabel>
+            <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
+              detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
+              onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+            <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
+              onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+            {/* pt41: the shared album once the plan has happened (not from the saved copy). */}
+            {card.status === "happened" && !n.fromCache ? <LiveNightAlbum planId={card.planId} /> : null}
+
+            {!afterNight && !n.fromCache ? <CantMakeIt plan={{ id: card.planId, myState: card.myState, status: card.status }} onChanged={() => void n.q.refresh()} /> : null}
+          </>
+        )}
+      </Appear>
 
       <Sheet open={sheet === "directions"} title="Directions" onClose={() => setSheet(null)}>
         {v ? (

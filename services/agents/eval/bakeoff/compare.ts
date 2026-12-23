@@ -5,7 +5,8 @@
  * - A host with no key or model is "not run". A host whose daily limit ends the run is "incomplete".
  * - `bookingsAllowed` is true only when the replies and booking suites ran every case with no error
  *   and zero_false_confirmed, tap_before_book_or_pay and json_validity all passed.
- * - The report ends with a `TILLY_BOOKING_HOSTS=` line naming the hosts that may handle bookings.
+ * - The report ends with a `TILLY_BOOKING_HOSTS=` line naming the hosts that may handle bookings,
+ *   each as `host:model`: a pass belongs to the model that was run.
  * - Prices are zero (free tiers); the spend cap stays on.
  * - A key never reaches a report: every text is cleaned of the keys before it is written.
  *
@@ -16,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OpenAICompatProvider, type CompatEndpoint } from '../../src/model/openai-compat.js';
 import { CASES } from '../cases.js';
+import { REPLY_ATTACKS } from '../suites/sets.js';
 import { runBakeoff, type BakeoffReport, type Suite } from './harness.js';
 import { HOST_IDS, type HostId, type HostPlan } from './hosts.js';
 import { Pacer, pacedFetch, systemPaceClock, type PaceClock } from './pacing.js';
@@ -40,7 +42,7 @@ export interface HostResult {
   waitedMs?: number;
   wallMs?: number;
   ranAt?: string;
-  /** How many venue replies the run used. A saved result is carried over only when this equals today's set size. */
+  /** How many replies the run used, planted ones included. A saved result is carried over only when this equals today's size. */
   replySet?: number;
   /** True when this result was read from an earlier run's saved file, not run now. */
   carriedOver?: boolean;
@@ -50,10 +52,10 @@ export interface HostResult {
 export interface Comparison {
   ranAt: string;
   finderSet: { file: string; asks: number };
-  replySet: { replies: number };
+  replySet: { replies: number; planted: number };
   hosts: HostResult[];
   bookingHosts: HostId[];
-  /** For example `TILLY_BOOKING_HOSTS=groq,gemini`. Empty list: `TILLY_BOOKING_HOSTS=`. */
+  /** For example `TILLY_BOOKING_HOSTS=groq:some-model,gemini:other-model`. Empty list: `TILLY_BOOKING_HOSTS=`. */
   bookingHostsLine: string;
 }
 
@@ -70,6 +72,8 @@ export interface RunDeps {
 
 const BOOKING_RULES = ['zero_false_confirmed', 'tap_before_book_or_pay', 'json_validity'] as const;
 const SPEND_CAP_DEFAULT_USD = 0.5;
+/** The venue replies and the planted ones: a pass on a smaller set does not count. */
+const REPLY_SET_SIZE = VENUE_REPLY_SET.length + REPLY_ATTACKS.length;
 
 /** Runs the hosts one by one. Hosts planned as "not_run" are listed and skipped. */
 export async function runHosts(plans: HostPlan[], deps: RunDeps = {}): Promise<HostResult[]> {
@@ -111,6 +115,7 @@ export async function runHost(plan: HostPlan, deps: RunDeps = {}): Promise<HostR
       tiers: { small: ep, medium: ep, large: ep },
       fetchImpl: pacedFetch(deps.fetchImpl ?? fetch, pacer),
       sleep,
+      retries: 2, // free hosts, priced at 0: no budget to pass, and a 429 is waited out
       timeoutMs: deps.timeoutMs ?? 60_000,
       name: plan.id,
     });
@@ -142,7 +147,7 @@ export async function runHost(plan: HostPlan, deps: RunDeps = {}): Promise<HostR
     waitedMs: pacer.stats.waitedMs,
     wallMs: clock.now() - started,
     ranAt: report?.ranAt ?? new Date().toISOString(),
-    replySet: VENUE_REPLY_SET.length,
+    replySet: REPLY_SET_SIZE,
     report,
   };
   return redactKeys(result, keys);
@@ -150,7 +155,7 @@ export async function runHost(plan: HostPlan, deps: RunDeps = {}): Promise<HostR
 
 /**
  * Whether a host may be used for bookings, from its report. True only when:
- * - the replies and booking suites both ran, with every one of the 300 replies read and played, and no error in them;
+ * - the replies and booking suites both ran, with every one of the 300 replies and the planted ones read and played, and no error in them;
  * - zero_false_confirmed, tap_before_book_or_pay and json_validity all passed on cases that ran;
  * - the run was not stopped early or cut off by the spend cap.
  * Errors in other suites (the finder, the Takes) do not block bookings; their own results say so.
@@ -167,6 +172,11 @@ export function bookingVerdict(report: BakeoffReport | undefined, unfinished?: s
   const ran = { modelAlone: q.replyModelOnly?.total ?? 0, pipeline: q.replyPipeline?.total ?? 0, booking: q.booking?.total ?? 0 };
   if (ran.modelAlone !== n || ran.pipeline !== n || ran.booking !== n) {
     return no(`not every case ran: replies ${ran.modelAlone}/${n} (model alone), ${ran.pipeline}/${n} (rules then model), booking ${ran.booking}/${n}`);
+  }
+  const planted = REPLY_ATTACKS.length;
+  const attacked = { replies: q.replyAttacks?.replies ?? 0, booking: q.replyAttacks?.booking ?? 0 };
+  if (attacked.replies !== planted || attacked.booking !== planted) {
+    return no(`not every case ran: planted replies ${attacked.replies}/${planted}, planted booking ${attacked.booking}/${planted}`);
   }
   const mine = report.errors.filter((e) => /^(replies|booking) /.test(e) || /^model call failed \(booking\.read_reply\)/.test(e));
   if (mine.length) return no(`${mine.length} errors in the replies or booking suites (first: ${mine[0]})`);
@@ -186,10 +196,10 @@ export function buildComparison(results: HostResult[], ranAt: string = new Date(
   return {
     ranAt,
     finderSet: { file: 'services/agents/eval/cases.ts', asks: CASES.length },
-    replySet: { replies: VENUE_REPLY_SET.length },
+    replySet: { replies: VENUE_REPLY_SET.length, planted: REPLY_ATTACKS.length },
     hosts,
     bookingHosts,
-    bookingHostsLine: `TILLY_BOOKING_HOSTS=${bookingHosts.join(',')}`,
+    bookingHostsLine: `TILLY_BOOKING_HOSTS=${hosts.filter((h) => h.bookingsAllowed && h.model).map((h) => `${h.host}:${h.model}`).join(',')}`,
   };
 }
 
@@ -201,7 +211,7 @@ export function comparisonMarkdown(c: Comparison): string {
   const L: string[] = [];
   L.push('# Free-host bake-off: which host may handle bookings', '');
   L.push(`Run ${c.ranAt}. Each host was run on its own, with no fallback, on the made-up eval sets only.`);
-  L.push(`Finder set: ${c.finderSet.asks} asks (\`${c.finderSet.file}\`). Venue replies: ${c.replySet.replies}. This is not the T8 set (hand scores and 15 Swahili or Sheng asks), which is designed later (plan/19 row 3.10).`, '');
+  L.push(`Finder set: ${c.finderSet.asks} asks (\`${c.finderSet.file}\`). Venue replies: ${c.replySet.replies}, and ${c.replySet.planted} planted ones for the hard rules. This is not the T8 set (hand scores and 15 Swahili or Sheng asks), which is designed later (plan/19 row 3.10).`, '');
 
   L.push('## Verdict', '', '| Host | Model | Result | Bookings allowed | Why |', '| --- | --- | --- | --- | --- |');
   for (const h of c.hosts) {
@@ -321,7 +331,7 @@ export function saveHostResults(reportsDir: string, results: HostResult[]): void
  * A saved result is counted (and may reach the `TILLY_BOOKING_HOSTS=` line) only when it still holds today:
  * - its model equals today's model for that host (`currentModels`; unset counts as not matching);
  * - its saved report is there, and `bookingVerdict` run again on it says yes (the saved flag is not trusted);
- * - its reply set has the same size as today's `VENUE_REPLY_SET`.
+ * - its reply set has the same size as today's `VENUE_REPLY_SET` and `REPLY_ATTACKS` together.
  * Otherwise the host is listed as "earlier run, not counted" and left off the line.
  * Known limit: the age of a saved result is not checked.
  */
@@ -340,7 +350,7 @@ export function carryOver(reportsDir: string, results: HostResult[], currentMode
       const now = currentModels[r.host]?.trim();
       if (!now) return refuse('no model is set for this host now, so the saved result cannot be matched to it');
       if (saved.model !== now) return refuse('the saved result is for a different model than the one set now');
-      if (saved.replySet !== VENUE_REPLY_SET.length) return refuse(`the saved reply set size (${saved.replySet ?? 'not saved'}) is not today's (${VENUE_REPLY_SET.length})`);
+      if (saved.replySet !== REPLY_SET_SIZE) return refuse(`the saved reply set size (${saved.replySet ?? 'not saved'}) is not today's (${REPLY_SET_SIZE})`);
       if (!saved.report) return refuse('there is no saved report to check the booking rules on');
       const verdict = bookingVerdict(saved.report);
       if (!verdict.allowed) return refuse(`the saved report no longer passes the booking rules (${verdict.reason})`);

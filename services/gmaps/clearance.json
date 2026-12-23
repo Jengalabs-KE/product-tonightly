@@ -27,6 +27,13 @@
     ],
     "note": "Collecting place names, hours and ratings page by page into our places database is building or augmenting a business listings database from Google Maps content. The terms forbid it."
   },
-  "allowed": false,
+  "owner_decision": {
+    "who": "Nilay",
+    "date": "2026-12-22",
+    "words": "we need to get that data form our scraper, we need to ensure that scraper get all taht infor along with trending social media gogle greviews etc",
+    "decision": "DECISIONS #46",
+    "context": "Said in the server session after being told that Google's terms forbid this and that it risks a block or a legal letter. DECISIONS #46 (8 Dec 2026) had already accepted the terms risk, with guardrails, which stay."
+  },
+  "allowed": true,
   "expires_after_days": 30
 }

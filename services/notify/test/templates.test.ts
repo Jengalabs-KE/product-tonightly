@@ -89,6 +89,12 @@ describe("every type has words", () => {
 });
 
 describe("the brand samples", () => {
+  it("a new organiser is announced without a name, whoever has one: this text is kept, and either can delete their account", () => {
+    expect(render(ctx("plan_new_organiser")).body).toMatch(/^There's a new organiser for .+\. See the plan\.$/);
+    expect(render(ctx("plan_new_organiser", { recipientIsOrganiser: true }))).toMatchObject({ title: "You run this plan now" });
+    const named = { ...ctx("plan_new_organiser").plan!, organiserFirstName: "Zawadi" };
+    for (const recipientIsOrganiser of [true, false]) expect(JSON.stringify(render(ctx("plan_new_organiser", { plan: named, recipientIsOrganiser })))).not.toContain("Zawadi");
+  });
   it("It's on", () => {
     expect(render(ctx("plan_locked")).body).toBe("It's on: Tonight, 8pm at Saffron Yard. Table for 6.");
   });

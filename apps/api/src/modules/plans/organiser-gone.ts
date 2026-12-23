@@ -93,13 +93,15 @@ async function tellEveryone(tx: Tx, planId: string, organiserId: string, goneId:
   await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
            values (${planId}, 'system', 'new_organiser', ${NEW_ORGANISER_LINE})`;
   // With a booking to take over, the new organiser has just been told by that message (bookings/agent/handover.ts).
+  const [knows] = await tx`
+    select 1 from public.notifications
+     where user_id = ${organiserId} and type = 'plan_booking_handoff' and created_at = now()
+       and payload ->> 'planId' = ${planId} and payload ->> 'handoff' = 'you_organise'`;
   await tx`insert into public.notifications (user_id, type, payload)
            select m.user_id, 'plan_new_organiser', ${tx.json({ planId })}
              from public.plan_members m join public.users u on u.id = m.user_id
             where m.plan_id = ${planId} and m.join_approved and m.user_id is distinct from ${goneId}::uuid
               and u.status = 'active' and u.deleted_at is null
               and (m.state <> 'out' or m.user_id = ${organiserId})
-              and not (m.user_id = ${organiserId} and exists (
-                select 1 from public.notifications n where n.user_id = m.user_id and n.type = 'plan_booking_handoff'
-                   and n.payload ->> 'planId' = ${planId} and n.payload ->> 'handoff' = 'you_organise' and n.created_at = now()))`;
+              and m.user_id is distinct from ${knows ? organiserId : null}::uuid`;
 }

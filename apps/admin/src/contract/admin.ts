@@ -114,9 +114,10 @@ export const adminActions = {
   "claim.decide": {
     roles: ["curator", "ops", "founder"],
     input: z
-      .object({ claimId: uuid, decision: z.enum(["verify", "reject"]), placeId: uuid.optional(), reason: optionalReason })
-      .refine((v) => v.decision !== "reject" || v.reason !== undefined, { message: "A reject needs a reason.", path: ["reason"] }),
-    sql: { fn: "admin_claim_decide", args: ["claimId", "decision", "placeId", "reason"] },
+      .object({ claimId: uuid, decision: z.enum(["verify", "reject"]), placeId: uuid.optional(), reason: optionalReason, checkedAnotherWay: z.boolean().optional() })
+      .refine((v) => v.decision !== "reject" || v.reason !== undefined, { message: "A reject needs a reason.", path: ["reason"] })
+      .refine((v) => v.checkedAnotherWay !== true || v.reason !== undefined, { message: "Say how you checked it in the reason.", path: ["reason"] }),
+    sql: { fn: "admin_claim_decide", args: ["claimId", "decision", "placeId", "reason", "checkedAnotherWay"] },
   },
   "report.decide": {
     roles: ["moderator", "founder"],

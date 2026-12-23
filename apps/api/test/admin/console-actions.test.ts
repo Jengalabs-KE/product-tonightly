@@ -111,7 +111,9 @@ describe("each action works through the API and is logged under the person who d
     await run("curator", "series.save", { seriesId: s.id, fields: { usual_month: 4 } }, "admin.series.edit");
     const claimId = await id(`insert into public.venue_claims (place_id, user_id, method, terms_version, channel)
       values ('${a}', '${staff.member}', 'code', 'v1', 'app') returning id`);
-    await run("curator", "claim.decide", { claimId, decision: "verify" }, "admin.claim.verify");
+    await refusedBy("curator", "claim.decide", { claimId, decision: "verify", reason: R }, "conflict");
+    expect(await rows(`select status from public.venue_claims where id = '${claimId}'`)).toEqual([{ status: "pending" }]);
+    await run("curator", "claim.decide", { claimId, decision: "verify", checkedAnotherWay: true, reason: R }, "admin.claim.verify");
   });
 
   it("reports: the version staff read must match to the microsecond, and it does", async () => {

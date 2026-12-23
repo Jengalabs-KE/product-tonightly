@@ -77,7 +77,7 @@ describe("venue claims (X4)", () => {
     const owner = db.world.users.member;
     const c1 = await db.one<{ id: string }>(`insert into public.venue_claims (place_id, user_id, method, terms_version, channel)
       values ($1, $2, 'code', 'v1', 'app') returning id`, [db.world.place, owner]);
-    expectOk(await db.act("curator", "claim.decide", { claimId: c1.id, decision: "verify" }));
+    expectOk(await db.act("curator", "claim.decide", { claimId: c1.id, decision: "verify", checkedAnotherWay: true, reason: "Phoned the venue" }));
     expect(await db.q(`select role from public.venue_staff where place_id = $1 and user_id = $2`, [db.world.place, owner])).toEqual([{ role: "owner" }]);
     expect((await db.one<{ is_claimed: boolean }>(`select is_claimed from public.places where id = $1`, [db.world.place])).is_claimed).toBe(true);
     expect(codeOf(await db.act("curator", "claim.decide", { claimId: c1.id, decision: "verify" }))).toBe("conflict");

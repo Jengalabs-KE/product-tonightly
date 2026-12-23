@@ -8,6 +8,13 @@ import { parseDecision } from "./model.ts";
 export interface DecisionState {
   ok?: boolean;
   message?: string;
+  /** What was typed, kept in the form when the decision was refused. */
+  typed?: { reason: string; placeId: string; checkedAnotherWay: boolean };
+}
+
+function typedIn(form: FormData): DecisionState["typed"] {
+  const value = (name: string) => String(form.get(name) ?? "");
+  return { reason: value("reason"), placeId: value("placeId"), checkedAnotherWay: value("checkedAnotherWay") === "yes" };
 }
 
 /**
@@ -19,9 +26,9 @@ export interface DecisionState {
 export async function decideClaim(_prev: DecisionState, form: FormData): Promise<DecisionState> {
   const staff = await requireStaff("claims");
   const parsed = parseDecision(form);
-  if (!parsed.ok) return { ok: false, message: parsed.message };
+  if (!parsed.ok) return { ok: false, message: parsed.message, typed: typedIn(form) };
   const result = await runAction(staff, "claim.decide", parsed.input);
-  if (!result.ok) return { ok: false, message: result.error.message };
+  if (!result.ok) return { ok: false, message: result.error.message, typed: typedIn(form) };
   revalidatePath("/", "layout");
   return { ok: true, message: parsed.input.decision === "verify" ? "Claim approved." : "Claim rejected." };
 }

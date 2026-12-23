@@ -15,7 +15,7 @@ export const samples = (id: string): Record<keyof typeof consoleActions, Record<
   "merge.undo": { mergeId: id, reason: R },
   "event.edit": { eventId: id, changes: { status: "cancelled" }, reason: R },
   "series.save": { seriesId: null, fields: { title: "Test series" } },
-  "claim.decide": { claimId: id, decision: "reject", placeId: id, reason: R },
+  "claim.decide": { claimId: id, decision: "reject", placeId: id, reason: R, checkedAnotherWay: true },
   "report.decide": { reportId: id, action: "dismiss", reason: R, seen: "2026-12-01T10:00:00.123456+00:00" },
   "report.removeWords": { reportId: id, reason: R },
   "report.appeal": { reportId: id, outcome: "upheld", reason: R },

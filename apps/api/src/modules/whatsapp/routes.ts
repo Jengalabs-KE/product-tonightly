@@ -31,6 +31,7 @@ interface ClaimRow {
   evidencePaths: string[];
   claimantFirstName: string | null;
   userId: string | null;
+  codeCameBack: boolean;
 }
 
 const claimView = (c: ClaimRow) => ({
@@ -48,7 +49,8 @@ const claimView = (c: ClaimRow) => ({
 async function loadClaim(tx: Tx, claimId: string): Promise<ClaimRow | null> {
   const [c] = await tx<ClaimRow[]>`
     select vc.id, vc.place_id, p.name as place_name, vc.method, vc.role, vc.status, vc.whatsapp_bookings, vc.created_at, vc.verified_at,
-           vc.venue_link, vc.evidence_paths, u.first_name as claimant_first_name, vc.user_id
+           vc.venue_link, vc.evidence_paths, u.first_name as claimant_first_name, vc.user_id,
+           exists (select 1 from public.whatsapp_claim_codes k where k.claim_id = vc.id and k.purpose = 'claim' and k.used_at is not null) as code_came_back
       from public.venue_claims vc join public.places p on p.id = vc.place_id left join public.users u on u.id = vc.user_id
      where vc.id = ${claimId} and vc.channel = 'app'`;
   return c ?? null;
@@ -176,7 +178,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         return Promise.all(ids.map(async (r) => (await loadClaim(tx, r.id))!));
       });
       return {
-        claims: claims.map((c) => ({ ...claimView(c), siteLink: c.venueLink, documentPaths: c.evidencePaths ?? [], claimantFirstName: c.claimantFirstName })),
+        claims: claims.map((c) => ({ ...claimView(c), siteLink: c.venueLink, documentPaths: c.evidencePaths ?? [], claimantFirstName: c.claimantFirstName, codeCameBack: c.method === "code" && c.codeCameBack })),
       };
     },
 
@@ -185,10 +187,18 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const c = await loadClaim(tx, params.claimId);
         if (!c) throw notFound("No such claim.");
         if (c.status !== "pending") throw conflict("conflict", "This claim was already decided.");
+        const needsCheck = body.decision === "verify" && c.method === "code" && !c.codeCameBack;
+        if (needsCheck && !(body.checkedAnotherWay && body.reason)) {
+          throw conflict("conflict", "The code has not come back from the listed number. Check the claim another way, then say so and give a reason.");
+        }
         if (body.decision === "verify") await verifyClaim(tx, c.id, c.placeId, c.userId, c.role);
         else await tx`update public.venue_claims set status = 'rejected', ended_at = now(), updated_at = now() where id = ${c.id}`;
         await tx`delete from public.whatsapp_claim_codes where claim_id = ${c.id} and used_at is null`;
-        await audit(tx, `venue_claim.${body.decision === "verify" ? "verified" : "rejected"}`, "venue_claims", c.id, { by: "staff" });
+        await audit(tx, `venue_claim.${body.decision === "verify" ? "verified" : "rejected"}`, "venue_claims", c.id, {
+          by: "staff",
+          ...(body.reason ? { reason: body.reason } : {}),
+          ...(needsCheck ? { checked_another_way: true } : {}),
+        });
         return { claim: claimView((await loadClaim(tx, c.id))!), whatsappCode: null };
       }),
 

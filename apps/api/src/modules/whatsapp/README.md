@@ -41,7 +41,7 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 | --- | --- | --- |
 | `POST /venue-claims` | member | Claim a venue: `code` (send `CLAIM <code>` from the listed WhatsApp), `site_link` or `documents` (staff check). Optional `whatsappBookings` with `code`. |
 | `GET /me/venue-claims`, `POST /venue-claims/:id/code`, `DELETE /venue-claims/:id` | member | Your claims, a new code, withdraw. |
-| `GET /staff/venue-claims`, `POST /staff/venue-claims/:id/decision` | curator, ops, founder | Check site-link and document claims. |
+| `GET /staff/venue-claims`, `POST /staff/venue-claims/:id/decision` | curator, ops, founder | Check claims. The list says whether a code came back (yes or no). Approving a code claim whose code has not come back needs `checkedAnotherWay` and a `reason`, both kept in the audit trail. |
 | `GET/PUT/DELETE /venues/:placeId/whatsapp` | venue owner or manager | Booking requests on WhatsApp: a number already proven by the venue switches on at once; a new number is pending until the venue sends the code from it. Off closes open requests. The confirm code is shown only in the PUT answer; after a reload, PUT again for a new one (the old one stops working). |
 | `POST /staff/venues/:placeId/whatsapp`, `.../pause` | ops, founder | Record a yes given by phone or email (refused after the venue's STOP); pause and resume. |
 | `GET/PUT/DELETE /me/whatsapp` | user (PUT: member) | Plan updates on WhatsApp to the account's number. |

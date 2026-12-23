@@ -278,7 +278,7 @@ describe("approve and reject each need a reason", () => {
     fd.set("claimId", ID_A);
     fd.set("decision", "verify");
     fd.set("reason", "Licence matches");
-    expect(await decideClaim({}, fd)).toEqual({ ok: false, message: "this place already has a verified claim; end that one first" });
+    expect(await decideClaim({}, fd)).toMatchObject({ ok: false, message: "this place already has a verified claim; end that one first" });
   });
 });
 
@@ -368,7 +368,7 @@ describe("the claimant's contact is never shown", () => {
 describe("the decision view keeps the confirmation after the claim is decided", () => {
   const view = (status: string, st: { ok?: boolean; message?: string }) =>
     renderToStaticMarkup(
-      <DecisionView claimId={ID_A} needsPlace={false} status={status} state={st} pending={false} action={() => {}} />,
+      <DecisionView claimId={ID_A} needsPlace={false} needsCheck={false} status={status} state={st} pending={false} action={() => {}} />,
     );
   const noForm = (html: string) => {
     expect(html).not.toContain("<form");
@@ -469,5 +469,123 @@ describe("the audit trail on the detail", () => {
         ["eq", "target_id", ID_A],
       ]),
     );
+  });
+});
+
+describe("a code claim says whether the code came back", () => {
+  const NOT_BACK = "Not proven: the code has not come back from the listed number. Check this one another way.";
+  const detail = async (id = ID_A) => renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id }) }));
+  const back = (over: Record<string, unknown> = {}) => ({ claim_id: ID_A, status: "pending", code_came_back: true, ...over });
+
+  it("the list says not proven until the code came back", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "code" }), row({ id: ID_B, method: "code", created_at: "2026-12-02T08:00:00Z" })];
+    state.data.admin_claim_codes = [back({ code_came_back: false }), back({ claim_id: ID_B })];
+    const rows = renderToStaticMarkup(await Claims()).split('data-testid="claim-row"').slice(1);
+    expect(rows[0]).toContain("WhatsApp code, not proven");
+    expect(rows[0]).not.toContain("code to the listed number");
+    expect(rows[1]).toContain("WhatsApp code, came back from the listed number");
+    expect(rows[1]).not.toContain("not proven");
+  });
+
+  it("the claim says not proven, asks for another check, and offers the tick", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "code" })];
+    state.data.admin_claim_codes = [back({ code_came_back: false })];
+    const html = await detail();
+    expect(html).toContain(NOT_BACK);
+    expect(html).toContain("I checked this another way");
+    expect(html).not.toContain("How they proved it");
+  });
+
+  it("with no answer from the server it is not proven", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "code" })];
+    expect(await detail()).toContain(NOT_BACK);
+    expect(renderToStaticMarkup(await Claims())).toContain("WhatsApp code, not proven");
+  });
+
+  it("a code that came back says so and needs no tick", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "code" })];
+    state.data.admin_claim_codes = [back()];
+    const html = await detail();
+    expect(html).toContain("came back from the listed number");
+    expect(html).not.toContain("Not proven");
+    expect(html).not.toContain("I checked this another way");
+  });
+
+  it("other kinds of claim show no tick, and a decided claim does not ask for a check", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "site_link", venue_link: "https://grill.example.test" }), row({ id: ID_B, method: "code", status: "verified" })];
+    expect(await detail(ID_A)).not.toContain("I checked this another way");
+    const decided = await detail(ID_B);
+    expect(decided).not.toContain("Check this one another way");
+    expect(decided).toContain("No record here that the code came back");
+  });
+
+  it("asks the server for a yes or no only", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "code" })];
+    await Claims();
+    await detail();
+    const asked = state.calls.filter((c) => c.table === "admin_claim_codes");
+    expect(asked).toHaveLength(2);
+    for (const c of asked) expect(["claim_id", "code_came_back"]).toContain(c.select);
+    expect(state.calls.map((c) => c.table)).not.toContain("whatsapp_claim_codes");
+  });
+
+  const send = (o: Record<string, string>) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ claimId: ID_A, decision: "verify", reason: "Phoned the number on its website", ...o })) fd.set(k, v);
+    return decideClaim({}, fd);
+  };
+
+  it("sends the tick with an approval, and never without it or with a reject", async () => {
+    await send({ checkedAnotherWay: "yes" });
+    await send({});
+    await send({ checkedAnotherWay: "yes", decision: "reject" });
+    const sent = state.runAction.mock.calls.map((c) => c[2] as Record<string, unknown>);
+    expect(sent[0]).toEqual({ claimId: ID_A, decision: "verify", reason: "Phoned the number on its website", checkedAnotherWay: true });
+    expect(sent[1]).not.toHaveProperty("checkedAnotherWay");
+    expect(sent[2]).not.toHaveProperty("checkedAnotherWay");
+  });
+
+  it("a refusal keeps what was typed", async () => {
+    state.runAction.mockResolvedValue({ ok: false, error: { code: "conflict", message: "Not yet" } });
+    const st = await send({ checkedAnotherWay: "yes", placeId: place.id });
+    const html = renderToStaticMarkup(<DecisionView claimId={ID_A} needsPlace needsCheck status="pending" state={st} pending={false} action={() => {}} />);
+    expect(html).toContain("Phoned the number on its website</textarea>");
+    expect(html).toContain(`value="${place.id}"`);
+    expect(html).toMatch(/<input[^>]*name="checkedAnotherWay"[^>]*checked=""/);
+  });
+
+  it("the trail says when a claim was checked another way", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "code", status: "verified" })];
+    state.data.audit_log = [
+      { target_table: "venue_claims", target_id: ID_A, action: "admin.claim.verify", detail: { reason: "Phoned them", staff_role: "curator", checked_another_way: true }, created_at: "2026-12-02T09:00:00Z" },
+    ];
+    expect((await detail()).replace(/<!-- -->/g, "")).toContain("Checked another way: Phoned them");
+  });
+});
+
+describe("the contract takes the tick only with a reason", () => {
+  it("claim.decide", async () => {
+    const { adminActions } = await import("../../src/contract/admin.ts");
+    const { input, sql } = adminActions["claim.decide"];
+    const base = { claimId: ID_A, decision: "verify" };
+    expect(input.safeParse({ ...base, checkedAnotherWay: true }).success).toBe(false);
+    expect(input.safeParse({ ...base, checkedAnotherWay: true, reason: "Phoned them" }).data).toMatchObject({ checkedAnotherWay: true });
+    expect(input.safeParse(base).success).toBe(true);
+    expect(sql.args).toContain("checkedAnotherWay");
+  });
+});
+
+describe("documents that cannot be opened here", () => {
+  it("the claim says so, and what to do", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "documents", evidence_paths: ["claims/u/licence.pdf"] })];
+    const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
+    expect(html).toContain("cannot be opened here");
+    expect(html).toContain("before you approve");
+    expect(renderToStaticMarkup(await Claims())).toContain("1 document (cannot be opened here)");
+  });
+
+  it("a claim with no documents does not", async () => {
+    state.data.venue_claims = [row({ id: ID_A, method: "site_link" })];
+    expect(renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }))).not.toContain("cannot be opened here");
   });
 });

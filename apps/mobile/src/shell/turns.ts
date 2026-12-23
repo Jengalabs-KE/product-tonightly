@@ -14,6 +14,12 @@ export function inTurn<T>(kv: Kv, key: string, fn: () => Promise<T>): Promise<T>
   return next;
 }
 
+/** For a read: waits for the writes already asked for, so a screen opened right after a save sees it. Takes no turn itself. */
+export async function afterTurns(kv: Kv, key: string): Promise<void> {
+  const before = lines.get(kv)?.get(key);
+  if (before) await settledOrLate(before);
+}
+
 function settledOrLate(p: Promise<unknown>): Promise<void> {
   return new Promise((go) => {
     const t = setTimeout(go, WAIT_MS);

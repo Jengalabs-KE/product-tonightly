@@ -3,7 +3,6 @@ import type { AppPlatform } from "./config";
 import { removeExportFiles } from "../features/settings/rights";
 import type { Kv } from "./kv";
 import { LeavingKv } from "./leaving";
-import { clearAlerts } from "./notifications";
 
 export type SessionState =
   | { status: "loading" }
@@ -37,7 +36,7 @@ export interface SessionStoreOptions {
   beforeSignOut?: () => Promise<unknown>;
   /** Deletes downloaded data exports from the phone. Defaults to the settings feature's cleaner. */
   removeExports?: () => Promise<void>;
-  /** Cancels the alerts set on this phone. Defaults to the shell's (notifications.ts). */
+  /** Cancels the alerts set on this phone (notifications.ts). */
   clearAlerts?: () => Promise<void>;
   /** The longest a sign-out, a sign-in or the app's start waits for the phone to clear the last session. */
   clearLimitMs?: number;
@@ -283,7 +282,7 @@ export class SessionStore {
   /** No downloaded copy of the account, no alert and no kept answer stays. What fails is tried again later. */
   private async wipe(): Promise<void> {
     await (this.opts.removeExports ?? removeExportFiles)().catch(() => undefined);
-    await (this.opts.clearAlerts ?? clearAlerts)().catch(() => undefined);
+    await this.opts.clearAlerts?.().catch(() => undefined);
     await this.kv.finish();
   }
 

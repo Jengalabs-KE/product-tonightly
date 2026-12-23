@@ -20,7 +20,7 @@ import { LOW_DATA_KEY } from "@/src/features/settings/lowData";
 import { afterSaveKeys } from "@/src/features/suggest/afterSave/controller";
 import { DEVICE_ID_KEY } from "./device";
 import { removeKeys, type Kv } from "./kv";
-import { LEAVING_KEY } from "./leaving";
+import { LEAVING_KEY, type PhoneData } from "./leaving";
 import { accountKeys, FIRST_OPEN_KEY, PENDING_KEY } from "./prefs";
 import { SESSION_KEY } from "./session";
 
@@ -85,13 +85,13 @@ export function phoneKeys(): PhoneKey[] {
 }
 
 /** Keys with no account in their name that the last person may have left. */
-export const sharedKeys = (): string[] => phoneKeys().filter((x) => x.scope === "shared").map((x) => x.key("", ""));
+const sharedKeys = (): string[] => phoneKeys().filter((x) => x.scope === "shared").map((x) => x.key("", ""));
 
 /**
  * Removes everything the phone keeps for one account, and its home-safe alerts. Every part is tried even when another
  * fails; it throws when anything may still be there, so the caller tries again later.
  */
-export async function forgetAccountData(kv: Kv, userId: string): Promise<void> {
+async function forgetAccount(kv: Kv, userId: string): Promise<void> {
   const indexes = new Set([nightKeys.index(userId), outboxKeys.index(userId)]); // the two features remove these last
   const owned = async (key: string) => {
     const v = await kv.get(key);
@@ -107,3 +107,6 @@ export async function forgetAccountData(kv: Kv, userId: string): Promise<void> {
   const failed = done.find((d) => d.status === "rejected");
   if (failed) throw failed.reason;
 }
+
+/** What the app's store clears when a session ends (`bootShell` hands it over). */
+export const phoneData: PhoneData = { forgetAccount, sharedKeys };

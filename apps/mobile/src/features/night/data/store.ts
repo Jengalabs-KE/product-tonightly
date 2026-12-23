@@ -10,7 +10,7 @@
  * Native: the keychain or keystore (B12's `kv`). Web preview: localStorage.
  */
 import { removeKeys, type Kv } from "@/src/shell/kv";
-import { inTurn } from "@/src/shell/turns";
+import { afterTurns, inTurn } from "@/src/shell/turns";
 import { phoneDevice, type NightDevice } from "./device";
 import { stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
@@ -39,24 +39,28 @@ async function readIndex(kv: Kv, userId: string): Promise<string[]> {
   }
 }
 
-/** Call before the plan's own key is written: the index is what sign-out uses to find everything to delete. */
-function addToIndex(kv: Kv, userId: string, planId: string): Promise<void> {
+/**
+ * Keeps one value for a plan. The index names the plan first, because it is what sign-out uses to find everything to
+ * delete, and both writes are one turn, so a sweep cannot take the plan off the index between them.
+ */
+export function keepForPlan(kv: Kv, userId: string, planId: string, key: string, value: string): Promise<void> {
   return inTurn(kv, nightKeys.index(userId), async () => {
     const ids = await readIndex(kv, userId);
     if (!ids.includes(planId)) await kv.set(nightKeys.index(userId), JSON.stringify([...ids, planId]));
+    await kv.set(key, value);
   });
 }
 
 export async function saveCard(kv: Kv, card: NightCard): Promise<void> {
   try {
-    await addToIndex(kv, card.myId, card.planId);
-    await kv.set(nightKeys.card(card.myId, card.planId), JSON.stringify(card));
+    await keepForPlan(kv, card.myId, card.planId, nightKeys.card(card.myId, card.planId), JSON.stringify(card));
   } catch {
     // Storage full or blocked: the card still shows; it just won't open offline.
   }
 }
 
 export async function loadCard(kv: Kv, userId: string, planId: string, now: number): Promise<NightCard | null> {
+  await afterTurns(kv, nightKeys.index(userId));
   const card = readCard(await kv.get(nightKeys.card(userId, planId)).catch(() => null));
   if (!card || card.myId !== userId || card.planId !== planId) return null;
   if (!stillUseful(card, now)) {
@@ -126,6 +130,7 @@ function squareUpExpired(raw: string | null, card: NightCard | null, now: number
 }
 
 export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings> {
+  await afterTurns(kv, nightKeys.index(userId));
   try {
     const v = JSON.parse((await kv.get(nightKeys.homeSafe(userId, planId))) ?? "null") as Partial<HomeSafeSettings> | null;
     if (!v || typeof v.on !== "boolean") return HOME_SAFE_OFF;
@@ -137,11 +142,11 @@ export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Prom
 }
 
 export async function saveHomeSafe(kv: Kv, userId: string, planId: string, s: HomeSafeSettings): Promise<void> {
-  await addToIndex(kv, userId, planId);
-  await kv.set(nightKeys.homeSafe(userId, planId), JSON.stringify(s));
+  await keepForPlan(kv, userId, planId, nightKeys.homeSafe(userId, planId), JSON.stringify(s));
 }
 
 export async function loadTravel(kv: Kv, userId: string, planId: string): Promise<number | null> {
+  await afterTurns(kv, nightKeys.index(userId));
   try {
     return cleanTravelMin(JSON.parse((await kv.get(nightKeys.travel(userId, planId))) ?? "null"));
   } catch {
@@ -151,10 +156,7 @@ export async function loadTravel(kv: Kv, userId: string, planId: string): Promis
 
 export async function saveTravel(kv: Kv, userId: string, planId: string, min: number | null): Promise<void> {
   if (min === null) await kv.remove(nightKeys.travel(userId, planId));
-  else {
-    await addToIndex(kv, userId, planId);
-    await kv.set(nightKeys.travel(userId, planId), JSON.stringify(min));
-  }
+  else await keepForPlan(kv, userId, planId, nightKeys.travel(userId, planId), JSON.stringify(min));
 }
 
 export async function loadContact(kv: Kv, userId: string): Promise<TrustedContact | null> {
@@ -192,5 +194,3 @@ export async function forgetNightData(kv: Kv, userId: string, device: Pick<Night
   if (failed) throw failed.reason;
   await kv.remove(nightKeys.index(userId));
 }
-
-export { addToIndex as rememberPlan };

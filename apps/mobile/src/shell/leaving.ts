@@ -1,5 +1,13 @@
 import type { Kv } from "./kv";
-import { forgetAccountData, sharedKeys } from "./phoneKeys";
+
+/** What there is to clear (shell/phoneKeys.ts). Passed in, so this file and the session store load no screen. */
+export interface PhoneData {
+  /** Removes everything kept for one account; throws when some of it may be left. */
+  forgetAccount(kv: Kv, userId: string): Promise<void>;
+  /** Keys with no account in their name that the last person may have left. */
+  sharedKeys(): string[];
+}
+const NOTHING: PhoneData = { forgetAccount: async () => undefined, sharedKeys: () => [] };
 
 /** Written before anything is cleared and removed when all of it is gone, so a clearing cut short is finished later. */
 export const LEAVING_KEY = "tonightly.leaving";
@@ -16,10 +24,11 @@ export class LeavingKv implements Kv {
   /** Keys with no account in their name, not removed yet. */
   private readonly hidden = new Set<string>();
 
-  private constructor(private readonly base: Kv) {}
+  private constructor(private readonly base: Kv, private readonly data: PhoneData) {}
 
-  static of(kv: Kv): LeavingKv {
-    return kv instanceof LeavingKv ? kv : new LeavingKv(kv);
+  /** The app always passes `data` (Shell.tsx `bootShell`); without it only the sign-in itself is cleared. */
+  static of(kv: Kv, data: PhoneData = NOTHING): LeavingKv {
+    return kv instanceof LeavingKv ? kv : new LeavingKv(kv, data);
   }
 
   private closed = (key: string) => key.split(".").some((part) => this.gone.has(part));
@@ -68,7 +77,7 @@ export class LeavingKv implements Kv {
   async begin(userId: string): Promise<void> {
     this.gone.add(userId);
     this.ids.add(userId);
-    for (const key of sharedKeys()) this.hidden.add(key);
+    for (const key of this.data.sharedKeys()) this.hidden.add(key);
     await this.note();
   }
 
@@ -76,7 +85,7 @@ export class LeavingKv implements Kv {
   async finish(): Promise<void> {
     await Promise.all([
       ...[...this.hidden].map((key) => this.base.remove(key).then(() => this.hidden.delete(key), () => false)),
-      ...[...this.ids].map((id) => forgetAccountData(this.base, id).then(() => this.ids.delete(id), () => false)),
+      ...[...this.ids].map((id) => this.data.forgetAccount(this.base, id).then(() => this.ids.delete(id), () => false)),
     ]);
     await this.note();
   }

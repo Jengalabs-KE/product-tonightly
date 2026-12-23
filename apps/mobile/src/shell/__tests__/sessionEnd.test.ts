@@ -3,13 +3,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { nightKeys, saveCard, saveContact, saveHomeSafe, saveTravel, loadContact } from "@/src/features/night/data/store";
+import { nightKeys, saveCard, saveContact, saveHomeSafe, saveTravel, loadContact, loadTravel, sweepNight } from "@/src/features/night/data/store";
 import { localSquareUps } from "@/src/features/night/data/squareUp";
 import { CARD_VERSION } from "@/src/features/night/logic/card";
 import { readPhoneSaves, togglePhoneSave } from "@/src/features/onboarding/phoneKept";
 import { recordTerms } from "@/src/features/onboarding/terms";
 import { queueVote, readOutbox } from "@/src/features/plan/data/outbox";
 import { memoryKv, type Kv } from "../kv.web";
+import * as notifications from "../notifications";
 import { bootShell } from "../Shell";
 import { fakeApi } from "./fakeApi";
 
@@ -205,6 +206,21 @@ describe("pxforget: clearing that fails or is cut short", () => {
     expect(left(mem.data)).toEqual([]);
   });
 
+  it("a sweep of old nights while a card is being saved does not lose track of it", async () => {
+    const mem = memoryKv();
+    const { shell, id } = await signIn(mem);
+    await Promise.all([sweepNight(shell.kv, id, 1), saveTravel(shell.kv, id, PLAN, 40), sweepNight(shell.kv, id, 1), use(shell.kv, id), sweepNight(shell.kv, id, 1)]);
+    await shell.session.signOut();
+    expect(left(mem.data)).toEqual([]);
+  });
+
+  it("a screen opened right after a save, not waiting for it, sees it", async () => {
+    const mem = memoryKv();
+    await saveTravel(mem, NEXT, PLAN2, 10);
+    void saveTravel(mem, NEXT, PLAN, 40);
+    expect(await loadTravel(mem, NEXT, PLAN)).toBe(40);
+  });
+
   it("a read of the phone's store that never answers does not hold up a later save for long", async () => {
     const mem = memoryKv();
     let hang = true;
@@ -252,6 +268,13 @@ describe("pxforget: a proxy's refusal does not end a session", () => {
 });
 
 describe("pxforget: alerts set for the last person", () => {
+  it("the app's own session store clears the phone's alerts", async () => {
+    const clear = vi.mocked(notifications.clearAlerts).mockClear();
+    const { shell } = await signIn(memoryKv());
+    await shell.session.signOut();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   const os = Platform.OS;
   afterEach(() => { Platform.OS = os; });
   it("each home-safe alert is cancelled by its own ID on a phone, and one that will not go is tried again", async () => {
@@ -273,6 +296,7 @@ describe("pxforget: alerts set for the last person", () => {
   });
 });
 
+vi.mock("../notifications", { spy: true });
 vi.mock("expo-notifications", () => ({
   cancelScheduledNotificationAsync: vi.fn(async () => undefined),
   cancelAllScheduledNotificationsAsync: vi.fn(async () => undefined),

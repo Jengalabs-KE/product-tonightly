@@ -9,7 +9,7 @@ import { LeavingKv } from "../leaving";
 // The native file by its full name: in tests the .web.ts twin wins otherwise.
 import { clearAlerts } from "../notifications.ts";
 import { makeClient } from "../api";
-import { phoneKeys } from "../phoneKeys";
+import { phoneData, phoneKeys } from "../phoneKeys";
 import { SessionStore } from "../session";
 import { fakeApi } from "./fakeApi";
 
@@ -56,6 +56,7 @@ const WRITERS = [
   "src/features/night/data/store.ts: nightKeys.card(card.myId, card.planId)",
   "src/features/night/data/store.ts: nightKeys.contact(userId)",
   "src/features/night/data/store.ts: nightKeys.homeSafe(userId, planId)",
+  "src/features/night/data/store.ts: key",
   "src/features/night/data/store.ts: nightKeys.index(userId)",
   "src/features/night/data/store.ts: nightKeys.travel(userId, planId)",
   "src/features/onboarding/Onboarding.tsx: accountKeys.onboardingDraft(userId)",
@@ -102,7 +103,7 @@ describe("every key on the phone is on the list", () => {
 
   it("each place that writes to the store", () => {
     const found = new Set<string>();
-    for (const { file, text } of files) for (const m of text.matchAll(/\b(?:\w*[kK]v|\w*[sS]tore|base)\??\.set\(/g)) found.add(`${file}: ${firstArg(text.slice(m.index + m[0].length))}`);
+    for (const { file, text } of files) for (const m of text.matchAll(/\b(?:\w*[kK]v|\w*[sS]tore|base)\??\.set\(|(?<!function )\bkeepForPlan\((?:[^,]+,){3}/g)) found.add(`${file}: ${firstArg(text.slice(m.index + m[0].length))}`);
     expect([...found].sort()).toEqual([...WRITERS].sort());
   });
 
@@ -126,7 +127,7 @@ describe("each key does what the list says", () => {
     const kv = memoryKv();
     const deps = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test" };
     const alerts = vi.fn(async () => undefined);
-    const store = new SessionStore({ kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), clearAlerts: alerts });
+    const store = new SessionStore({ kv: LeavingKv.of(kv, phoneData), deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), clearAlerts: alerts });
     await store.restore();
     await store.startPhone(api.phone);
     const { user } = await store.verifyPhone(api.phone, "123456");
@@ -161,7 +162,7 @@ describe("each key does what the list says", () => {
       "tonightly.session": JSON.stringify({ refreshToken: "r", sessionId: "s", user: { id: "me" } }),
     });
     const alerts = vi.fn(async () => undefined);
-    const store = new SessionStore({ kv, deviceId: "d", platform: "ios", makeClient: () => ({ call: async () => { throw new Error("no"); } }) as never, clearAlerts: alerts });
+    const store = new SessionStore({ kv: LeavingKv.of(kv, phoneData), deviceId: "d", platform: "ios", makeClient: () => ({ call: async () => { throw new Error("no"); } }) as never, clearAlerts: alerts });
     await store.restore();
     expect(store.getState().status).toBe("signedIn");
     expect(alerts).not.toHaveBeenCalled();
@@ -174,7 +175,7 @@ describe("each key does what the list says", () => {
     const key = (id: string) => `tonightly.night.contact.${id}`;
     const kv = { get: mem.get, set: mem.set, remove: (k: string) => (k.includes("contact") ? new Promise<void>(() => undefined) : mem.remove(k)) };
     const make = () => {
-      const wrapped = LeavingKv.of(kv);
+      const wrapped = LeavingKv.of(kv, phoneData);
       return { wrapped, store: new SessionStore({ kv: wrapped, deviceId: "device-abc-123", platform: "ios", clearLimitMs: 20, clearAlerts: async () => undefined, makeClient: (t) => makeClient(t, { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test" }) }) };
     };
     const a = make();

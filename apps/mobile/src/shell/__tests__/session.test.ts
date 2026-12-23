@@ -4,6 +4,8 @@ import { makeClient, messageFor, sessionClient } from "../api";
 import { deviceId } from "../device";
 import { decideStart } from "../Gate";
 import { memoryKv } from "../kv.web";
+import { LeavingKv } from "../leaving";
+import { phoneData } from "../phoneKeys";
 import { accountKeys, makePrefs } from "../prefs";
 import { SessionStore } from "../session";
 import { fakeApi } from "./fakeApi";
@@ -14,7 +16,7 @@ function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => nu
   const deps = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
   const signedOut: string[] = [];
   const store = new SessionStore({
-    kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
+    kv: LeavingKv.of(kv, phoneData), deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
     onSignedOut: async (id) => {
       signedOut.push(id);
     },

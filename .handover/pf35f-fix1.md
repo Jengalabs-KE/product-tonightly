@@ -2,7 +2,6 @@
 
 Status: finished
 
-Model: sonnet. Effort: medium. Started from the pf35f build branch at `895c87105`, with `origin/main` at `3892a1512` merged in (clean). The first review is copied to `.review/pf35f-r1.md`.
 
 ## What changed
 

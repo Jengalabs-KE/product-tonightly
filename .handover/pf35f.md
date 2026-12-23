@@ -2,7 +2,6 @@
 
 Status: finished
 
-Model: as named in the brief (sonnet). Effort: medium. Started from `origin/main` at 8b122059. `main` has since moved by two commits (`pxterms`, `pvven`); they touch none of the files changed here, and they are not merged in.
 
 ## For Nilay: should a full tie ask the organiser before it locks?
 

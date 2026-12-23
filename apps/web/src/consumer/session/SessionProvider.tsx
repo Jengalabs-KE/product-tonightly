@@ -112,13 +112,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // A bare client for the refresh call itself (no token, no retry loop).
   const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
 
-  const refresh = useCallback(async (): Promise<Stored | null> => {
+  /** `refused`: the access token the API just refused, so its end time says nothing. */
+  const refresh = useCallback(async (refused?: string): Promise<Stored | null> => {
     if (inflight.current) return inflight.current;
     const run = withLock(async () => {
       // Another tab may have refreshed while we waited for the lock.
       const latest = read();
       if (!latest) return null;
-      if (Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
+      if (refused ? latest.accessToken !== refused : Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
       try {
         const s = await bare.call("refresh", { body: { refreshToken: latest.refreshToken } });
         const next: Stored = { accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user };
@@ -162,15 +163,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // getToken reads refs when a call is made, never during render.
   const api = useMemo(
-    () =>
+    (): Client => {
       // eslint-disable-next-line react-hooks/refs
-      createLazyClient({
+      const c = createLazyClient({
         baseUrl: API_URL,
         getToken,
         headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },
         validate: process.env.NODE_ENV !== "production",
-      }),
-    [getToken],
+      });
+      return {
+        call: (name, req) =>
+          c.call(name, req).catch((e: unknown) => {
+            // The session was ended elsewhere (staff, another phone, a cancelled invite code): the refresh is refused
+            // too, so this browser signs out now and not when the token runs out.
+            const token = current.current?.accessToken;
+            if (e instanceof ApiCallError && e.code === "session_ended" && token) void refresh(token);
+            throw e;
+          }),
+      };
+    },
+    [getToken, refresh],
   );
 
   useEffect(() => {

@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
-import { keptPlanPassed, keptPlanTitle } from "@tonightly/contracts";
+import { inviteCodeComplete, keptPlanPassed, keptPlanTitle, tidyInviteCode } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel } from "../plan/words";
@@ -99,6 +99,8 @@ export function SignIn() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codeWrong, setCodeWrong] = useState(false);
+  /** The test group (pt1): nothing was texted; the person types their own invite code. */
+  const [invite, setInvite] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const kept = useBrowserSaves().length;
@@ -140,6 +142,7 @@ export function SignIn() {
     const r = await api.call("otpStart", { body: { phone: phone.trim(), deviceId: deviceId() } });
     setResendAt(Date.now() + r.resendAfterSeconds * 1000);
     setCodeWrong(false);
+    setInvite(r.codeKind === "invite");
     setStep("code");
   });
 
@@ -253,19 +256,23 @@ export function SignIn() {
       ) : step === "code" ? (
         <form className="c-form" data-step="code" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
           <div>
-            <Text variant="title-1" as="h1">Enter the code</Text>
-            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>We sent six digits to {phone}. It works for {Math.round(CODE_SECONDS / 60)} minutes.</Text>
+            <Text variant="title-1" as="h1">{invite ? "Enter your invite code" : "Enter the code"}</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>{invite
+              ? `Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number (${phone}). We don't text you one.`
+              : `We sent six digits to ${phone}. It works for ${Math.round(CODE_SECONDS / 60)} minutes.`}</Text>
           </div>
-          <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          {invite ? (
+            <TextField autoFocus label="Invite code" name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCDE-23456" value={code} onChange={(e) => setCode(tidyInviteCode(e.target.value))} />
+          ) : <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />}
           {codeWrong && error ? (
             <Notice tone="warning">
-              <strong>That code didn&apos;t work.</strong> {error} {codeHelp(CODE_SECONDS)}
+              <strong>That code didn&apos;t work.</strong> {error}{invite ? null : ` ${codeHelp(CODE_SECONDS)}`}
             </Notice>
           ) : null}
-          <Button type="submit" full loading={busy} disabled={code.length !== 6}>{create ? "Create account" : "Sign in"}</Button>
+          <Button type="submit" full loading={busy} disabled={invite ? !inviteCodeComplete(code) : code.length !== 6}>{create ? "Create account" : "Sign in"}</Button>
           <div className="c-row-between">
             <button type="button" className="c-link-btn" onClick={() => { setStep("phone"); setCode(""); setError(null); setCodeWrong(false); }}>Change number</button>
-            <button type="button" className="c-link-btn" disabled={wait > 0 || busy} onClick={() => void sendCode()}>{wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}</button>
+            {invite ? null : <button type="button" className="c-link-btn" disabled={wait > 0 || busy} onClick={() => void sendCode()}>{wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}</button>}
           </div>
         </form>
       ) : step === "name" ? (

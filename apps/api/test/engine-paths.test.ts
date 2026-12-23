@@ -141,6 +141,13 @@ describe("one engine, four paths", () => {
     expect(r.ideas.find((i) => i.id === unknown.id)!.flags).toContain("hours not confirmed");
   });
 
+  it("Pitch a spot: the age limit reads as the plain label", () => {
+    const adult = { ...row(1), flags: ["adults_only"] };
+    const older = { ...row(2), flags: ["age_limit:21"] };
+    const { ideas } = pitchIdeasFrom([adult, older], { at: AT, window: WINDOW }, []);
+    expect(Object.fromEntries(ideas.map((i) => [i.id, i.flags.filter((x) => x !== "hours not confirmed")]))).toEqual({ [adult.id]: ["18+, bring ID"], [older.id]: ["21+, bring ID"] });
+  });
+
   it("other feeds keep the SQL's order and gain nothing", () => {
     const out = rankFeed("friends", ROWS, { at: AT }).items;
     expect(out.map((x) => x.id)).toEqual(ROWS.map((x) => x.id));

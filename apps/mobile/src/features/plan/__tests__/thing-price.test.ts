@@ -27,5 +27,9 @@ describe("a pitched thing to do's price", () => {
     const p = { reason: "Close to everyone", note: null, flags: [word], target: { category: "music", eventStatus } } as unknown as Pitch;
     expect(pitchReasons(p).map((r) => r.text)).toEqual([word, "Close to everyone"]);
   });
+  it("an 18+ or 21+ place says to bring ID", () => {
+    const at = (ageLimit: number) => ({ target: { category: "drinks", priceBand: null, pricePerHeadMinor: null, currency: "KES", ageLimit } }) as unknown as Pitch;
+    expect([pitchMeta(at(18)), pitchMeta(at(21))]).toEqual(["Drinks · 18+, bring ID", "Drinks · 21+, bring ID"]);
+  });
   it("a place keeps its own words", () => expect(plain(pitchMeta(pitch(240_000)))).toBe("Outdoors · KSh 2,400 a head"));
 });

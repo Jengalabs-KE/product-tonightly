@@ -58,4 +58,9 @@ describe("a pitched thing to do's price", () => {
     const place = { name: "Test Kitchen One", category: "food", areaId: null, priceBand: null, pricePerHeadMinor: 240_000, currency: "KES", startsAt: null, label: null };
     expect(pitchMeta(place)).toBe("Food · KSh 2,400 a head");
   });
+  it.each([[18, "18+, bring ID"], [21, "21+, bring ID"]])("a %i+ place says so, for guests and members", (ageLimit, words) => {
+    const place = { ...target(50_000, 50_000), ageLimit };
+    expect(pitchMeta(place)).toBe(`Outdoors · KSh 500 a head · ${words}`);
+    expect(memberPitchMeta({ target: place } as unknown as Parameters<typeof memberPitchMeta>[0])).toBe(`Outdoors · KSh 500 a head · ${words}`);
+  });
 });

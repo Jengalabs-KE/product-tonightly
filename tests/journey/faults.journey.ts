@@ -127,11 +127,10 @@ test("F7, fixed: a full tie the organiser locks does not still say they pick", a
   await expect(decided).not.toContainText("Wanjiru picks.", SOON);
 });
 
-test("KNOWN FAULT F8: the web's New plan has no \"Simply decide\" (apps/web/src/consumer/plan/NewPlan.tsx:103)", async ({ crowd }) => {
+test("F8, fixed: the web's New plan is \"Simply decide\", with the full vote under \"More options\"", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   await organiser.page.goto("/plans/new");
   await expect(organiser.page.getByRole("button", { name: "Start the plan" })).toBeVisible();
-  test.fail(true, "F8: decision 36 makes Simple mode the default; the web always sends mode \"open\"");
   await expect(organiser.page.getByText(/Simply decide|More options/).first()).toBeVisible(SOON);
 });
 

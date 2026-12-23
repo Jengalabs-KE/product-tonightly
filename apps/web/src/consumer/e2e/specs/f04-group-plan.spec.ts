@@ -29,6 +29,9 @@ test.describe("F-4 Group plan", () => {
     await expect(organiser.getByRole("group", { name: "Day" }).getByRole("button", { pressed: true })).toHaveCount(1);
     await organiser.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
     await organiser.getByLabel("Name it (optional)").fill("Test dinner");
+    // This flow is the full vote; a new plan is "Simply decide" unless this is picked.
+    await organiser.getByText("More options").click();
+    await organiser.getByRole("button", { name: "Vote together" }).click();
     await organiser.getByRole("button", { name: "Start the plan" }).click();
     await expect(organiser.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
     planUrl = organiser.url().replace(/\?.*$/, "");

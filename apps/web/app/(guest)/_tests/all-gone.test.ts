@@ -30,6 +30,15 @@ describe("every option is no longer listed, on the plan link", () => {
     expect(html).not.toContain('data-testid="all-gone"');
   });
 
+  // pf35e: the web offers the link before any place is added.
+  it("a Simply decide plan with no place yet asks who is coming", () => {
+    const html = page(card("simple", { options: [] }));
+    expect(html).toContain("The places are on their way.");
+    expect(html).toContain('data-testid="coming"');
+    expect(html).not.toContain("One tap. You");
+    expect(html).not.toContain('data-testid="all-gone"');
+  });
+
   it("points to Pitch a spot only where suggesting is open", () => {
     const you = { state: "in" } as unknown as GuestCard["you"];
     const open = "open" as const;

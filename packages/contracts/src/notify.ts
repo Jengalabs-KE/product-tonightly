@@ -46,6 +46,7 @@ export const PLAN_NOTIFICATION_TYPES = [
   "plan_option_turned_down",
   "plan_self_check",
   "plan_booking_handoff",
+  "plan_added_name_joined",
 ] as const;
 
 export type PlanNotificationType = (typeof PLAN_NOTIFICATION_TYPES)[number];

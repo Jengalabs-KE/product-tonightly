@@ -109,6 +109,10 @@ export const VIEWS: Record<string, View> = {
   "plan-unanswered": { el: () => home({ data: makeData({ planOver: { members: [member(ME), member(NJERI, { answered: false, state: "invited" })] } }) }) },
   "plan-unanswered-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", members: [member(ME), member(NJERI, { answered: false, state: "invited" })], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
   "plan-time-up": { el: () => home({ data: makeData({ planOver: { extended: true, deadline: "2026-01-01T00:00:00.000Z" } }) }) },
+  // pf35e: Simply decide, the web's default. Only the organiser adds places, so a friend's limit is 0.
+  "plan-simple-made": { search: "invite=1", el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", members: [member(ME)], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
+  "plan-simple-member-no-places": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", pitchAllowance: { limit: 0, used: 0, left: 0 } } }) }) },
+  "plan-simple-alone-time-up": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", members: [member(ME)], extended: true, deadline: "2026-01-01T00:00:00.000Z", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
 };
 
 export type ViewName = keyof typeof VIEWS;

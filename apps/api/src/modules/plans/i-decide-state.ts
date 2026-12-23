@@ -115,7 +115,8 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
   const kind = p.eventId ? "event" as const : "place" as const;
   const start = p.start.toISOString();
 
-  const byGuest = new Map(rows.filter((r) => r.guest).map((r) => [r.id, r.name ?? "Guest"]));
+  // By person, not only by guest: a guest who has since joined as themself keeps their suggestion (guest-place.ts).
+  const byGuest = new Map(rows.map((r) => [r.id, r.name ?? "Guest"]));
   const kept = mark.suggestions.filter((s) => byGuest.has(s.guest_id));
   const placeIds = kept.flatMap((s) => (s.place_id ? [s.place_id] : []));
   const placeNames = new Map(placeIds.length === 0 ? [] : (await tx<{ id: string; name: string }[]>`

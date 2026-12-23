@@ -7,7 +7,7 @@
 
 alter table public.reports drop constraint if exists reports_target_table_check;
 alter table public.reports add constraint reports_target_table_check
-  check (target_table in ('takes', 'take_comments', 'venue_replies', 'users', 'party_details', 'events', 'places', 'app'));
+  check (target_table in ('takes', 'take_comments', 'venue_replies', 'users', 'party_details', 'events', 'places', 'plan_guest_words', 'app'));
 alter table public.reports drop constraint if exists reports_status_check;
 alter table public.reports add constraint reports_status_check
   check (status in ('open', 'reviewing', 'actioned', 'dismissed', 'noted'));

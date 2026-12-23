@@ -291,7 +291,10 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                 except NotCleared as e:  # a redirect hop left the cleared pages
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
                                                  f"skipped: not cleared ({e.why})"))
+                    # The site was asked, so the hour counts: the weekend check ignores next_check_at.
+                    asked[page] = asked[item.id] = now
                     if not dry_run:
+                        store.record_recheck(item.id, now, page, None, before, False)
                         store.update_item(item, now, next_check_at=now + timedelta(days=1))
                     continue
                 except SourceBlocked as e:

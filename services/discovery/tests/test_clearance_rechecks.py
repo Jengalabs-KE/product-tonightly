@@ -3,7 +3,7 @@ venue-page sources vouch for is re-read only when its page is cleared, redirect 
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import timedelta, timezone
 
 from discovery.clearance import Clearance, VenueGate, load_clearance, parse_clearance
 from discovery.dedupe import dedupe
@@ -101,6 +101,44 @@ def test_a_redirect_out_of_the_cleared_pages_is_not_followed_by_the_re_check(mak
     res = run_rechecks(store, _fetcher(web), OptOutList(), now, gate=_gate(CLEAR))
     assert [r.action for r in res][0].startswith("skipped: not cleared")
     assert not any("elsewhere.example" in u for u in web.asked)
+
+
+REDIRECTING = "https://kahawa.example/events/a"
+
+
+def _redirecting_web():
+    return Web({REDIRECTING: (301, "", "https://elsewhere.example/a"), "https://elsewhere.example/a": (200, PAGE)})
+
+
+def _asked_at(store, web, gate, begin, length):
+    """Run the job every 15 minutes; the times the redirecting page was asked."""
+    times, at = [], begin
+    while at < begin + length:
+        before = web.asked.count(REDIRECTING)
+        run_rechecks(store, _fetcher(web), OptOutList(), at, gate=gate)
+        times += [at] * (web.asked.count(REDIRECTING) - before)
+        at += timedelta(minutes=15)
+    return times
+
+
+def test_a_redirect_off_the_cleared_list_is_asked_at_most_hourly_over_a_weekend(make_store, now):
+    store = make_store()  # NOW is a Thursday 09:00; the event is on Saturday evening
+    _event(store, now, "sat", "x", [_venue_link(REDIRECTING, now)])
+    web = _redirecting_web()
+    times = _asked_at(store, web, _gate(CLEAR), now, timedelta(days=2))
+    assert times
+    assert [b - a for a, b in zip(times, times[1:]) if b - a < timedelta(hours=1)] == []
+
+
+def test_three_events_on_a_redirecting_page_bring_one_request_in_an_hour(make_store, now):
+    store = make_store()
+    for i, key in enumerate("abc"):
+        _event(store, now, key, "x", [_venue_link(REDIRECTING, now)])
+        store.db.execute("update discovery_items set next_check_at = ? where id = ?",
+                         ((now + i * timedelta(minutes=15)).astimezone(timezone.utc).isoformat(), f"evt_{key}"))
+    store.db.commit()
+    web = _redirecting_web()
+    assert len(_asked_at(store, web, _gate(CLEAR), now, timedelta(hours=1))) == 1
 
 
 def _top_places(store, now):

@@ -128,15 +128,7 @@ export async function isOptedOut(deps: Deps, host: string, url?: string): Promis
     union
     select case o.kind when 'domains' then 'domain' else 'url' end, o.value
       from public.discovery_optouts o where o.kind in ('domains', 'urls')`);
-  if (optedOut(rules, host, url)) return true;
-  const [row] = await deps.db.service(null, (tx) => tx<{ n: number }[]>`
-    select count(*)::int as n from (
-      select o.scope, o.pattern from public.source_optouts o
-      union all
-      select case o.kind when 'domains' then 'domain' when 'urls' then 'url' end, o.value from public.discovery_optouts o) o
-     where (o.scope = 'domain' and private.optout_domain_covers(o.pattern, ${host}))
-        or (o.scope = 'url' and private.optout_link_covered(o.pattern, ${url ?? ""}))`);
-  return (row?.n ?? 0) > 0;
+  return optedOut(rules, host, url);
 }
 
 const runtimes = new WeakMap<Deps, Promise<AskRuntime>>();

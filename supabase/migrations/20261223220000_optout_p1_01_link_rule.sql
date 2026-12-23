@@ -2,12 +2,15 @@
 --
 -- An opt-out (public.source_optouts, scope url, domain or handle) is often typed a little differently from
 -- the link we hold. These now count as the same link everywhere: http or https, with or without `www.` or
--- `m.`, capitals, a last slash, a `#...` part, and tracking parameters (utm_*, igsh, fbclid, gclid). A
--- parameter that names the page (?id=7) is kept. private.admin_add_optout stores patterns in lower case,
--- so links are compared without case.
+-- `m.`, a port, capitals, `\` for `/`, a doubled or last slash, a closing `*`, `..`, a `#...` part, accents and
+-- spaces against their escapes (%C3%A9, %20), a host in letters against its xn-- code, and tracking parameters
+-- (utm_*, igsh, fbclid, gclid, ref). A leading `*.` means the subdomains too. A parameter that names the page
+-- (?id=7) is kept: an opt-out with one stops only that page; one without stops the page with any parameter.
+-- private.admin_add_optout stores patterns in lower case, so a key is always in lower case.
 --
--- The same rule in Python is services/discovery/src/discovery/optout_link.py. Both are tested against
--- services/discovery/tests/fixtures/optout_links.json: change one and you must change the other.
+-- The same rule in Python is services/discovery/src/discovery/optout_link.py, and in TypeScript
+-- services/agents/src/live/opt-out.ts. All three are tested against
+-- services/discovery/tests/fixtures/optout_links.json: change one and you must change the others.
 --
 -- Additive: new functions, and the functions that compare links are replaced by ones that use them. No
 -- stored row is read or written here; an opt-out that is already stored works because it is compared by
@@ -15,62 +18,231 @@
 
 -- 1. The rule ---------------------------------------------------------------------------------------------
 
--- The link without what does not matter. The path keeps its case; compare keys in lower case.
-create or replace function private.optout_url_key(u text) returns text
-language sql immutable parallel safe set search_path = '' as $$
-  select regexp_replace(regexp_replace(
-           regexp_replace(regexp_replace(regexp_replace(regexp_replace(lower(split_part(b.page, '/', 1)),
-             '^.*@', ''), ':(80|443)$', ''), '\.+$', ''), '^www\.', ''),
-           -- `m.` is the mobile copy of the same host, but m.me and m.co.ke are hosts of their own.
-           '^m\.(?=[^.]+\.[^.]+)(?!(co|com|org|net|gov|edu|ac|or|ne|go|sc|me|mil|ltd|plc|sch|nic|info|biz)\.[a-z]{2}(:|$))', ''),
-           '^([a-z-]+)\.m\.(wikipedia|wikimedia)\.org(?=:|$)', '\1.\2.org')
-         || coalesce('/' || nullif(rtrim(substring(b.page from '/(.*)$'), '/'), ''), '')
-         || case when b.q is null then '' else
-              coalesce('?' || nullif((select string_agg(p, '&' order by lower(p) collate "C")
-                                        from unnest(string_to_array(b.q, '&')) p
-                                       where p <> '' and p !~* '^(utm_[^=]*|igsh|igshid|fbclid|gclid)(=|$)'), ''), '') end
-    from (select split_part(a.v, '?', 1) as page, substring(a.v from '\?(.*)$') as q
-            from (select split_part(regexp_replace(btrim(coalesce(u, ''), E' \t\r\n'), '^([a-z][a-z0-9+.-]*:)?//', '', 'i'), '#', 1) as v) a) b
-$$;
-comment on function private.optout_url_key(text) is
-  'optout-p1: a link without scheme, www., m., last slash, fragment and tracking parameters. The Python twin is discovery/optout_link.py.';
+-- Escapes read (a few rounds: an escape can itself be escaped), one form for each accented letter, lower case.
+-- Bytes that are not UTF-8 are read as Latin-1, as older sites write them.
+create or replace function private.optout_plain(t text) returns text
+language plpgsql immutable parallel safe set search_path = '' as $$
+declare
+  rest text;
+  done text;
+  run text;
+  hex text;
+begin
+  if strpos(t, '%') = 0 and octet_length(t) = length(t) then
+    return lower(t);   -- the usual link: nothing to read
+  end if;
+  for round in 1..5 loop
+    exit when strpos(t, '%') = 0 or t !~ '%[0-9A-Fa-f]{2}';
+    rest := t;
+    done := '';
+    loop
+      run := substring(rest from '(?:%[0-9A-Fa-f]{2})+');
+      exit when run is null;
+      hex := replace(replace(lower(run), '%00', ''), '%', '');
+      done := done || left(rest, strpos(rest, run) - 1) || convert_from(decode(hex, 'hex'), case when hex ~
+        '^([0-7][0-9a-f]|(c[2-9a-f]|d[0-9a-f])[89ab][0-9a-f]|(e0[ab]|e[1-9a-cef][89ab]|ed[89])[0-9a-f][89ab][0-9a-f]|(f0[9ab]|f[1-3][89ab]|f48)[0-9a-f]([89ab][0-9a-f]){2})*$'
+        then 'UTF8' else 'LATIN1' end);
+      rest := substr(rest, strpos(rest, run) + length(run));
+    end loop;
+    t := done || rest;
+  end loop;
+  return lower(normalize(t, NFC));
+end $$;
 
--- The parts below take keys that are already in lower case, so a check over many links works each key out once.
+-- One part of a host: xn--caf-dma as café (RFC 3492). One that is not a real code is compared as it is.
+create or replace function private.optout_letters(p_label text) returns text
+language plpgsql immutable parallel safe set search_path = '' as $$
+declare
+  code text := substr(p_label, 5);
+  cut int := length(code) - strpos(reverse(code), '-');   -- letters before the last "-"
+  outp int[] := '{}';
+  at int;
+  n bigint := 128;
+  i bigint := 0;
+  old_i bigint;
+  w bigint;
+  k int;
+  digit int;
+  edge int;
+  bias int := 72;
+  delta bigint;
+  size int;
+begin
+  if left(p_label, 4) <> 'xn--' or code = '' or code !~ '^[a-z0-9-]+$' then
+    return p_label;
+  end if;
+  if strpos(code, '-') = 0 then
+    at := 1;
+  else
+    for j in 1..cut loop outp := outp || ascii(substr(code, j, 1)); end loop;
+    at := cut + 2;
+  end if;
+  if at > length(code) then
+    return p_label;
+  end if;
+  while at <= length(code) loop
+    old_i := i;
+    w := 1;
+    k := 36;
+    loop
+      digit := strpos('abcdefghijklmnopqrstuvwxyz0123456789', substr(code, at, 1)) - 1;
+      if at > length(code) or digit < 0 then return p_label; end if;
+      at := at + 1;
+      i := i + digit * w;
+      edge := greatest(1, least(26, k - bias));
+      exit when digit < edge;
+      w := w * (36 - edge);
+      k := k + 36;
+      if i > 2147483647 or w > 2147483647 then return p_label; end if;
+    end loop;
+    size := cardinality(outp) + 1;
+    delta := case when old_i = 0 then (i - old_i) / 700 else (i - old_i) / 2 end;
+    delta := delta + delta / size;
+    k := 0;
+    while delta > 455 loop
+      delta := delta / 35;
+      k := k + 36;
+    end loop;
+    bias := k + (36 * delta / (delta + 38))::int;
+    n := n + i / size;
+    i := i % size;
+    if n > 1114111 or n between 55296 and 57343 then return p_label; end if;
+    outp := outp[1:i::int] || n::int || outp[i::int + 1:];
+    i := i + 1;
+  end loop;
+  return (select string_agg(chr(c), '' order by o) from unnest(outp) with ordinality u(c, o));
+end $$;
 
--- A url opt-out covers its page and the pages under it. One for a bare host covers the host.
-create or replace function private.optout_key_covers(k text, held text) returns boolean
-language sql immutable parallel safe as $$
-  select k <> '' and held <> ''
-     and (k = held
-          or (strpos(k, '?') = 0 and (starts_with(split_part(held, '?', 1), k || '/')
-                                      or (strpos(k, '/') = 0 and split_part(held, '?', 1) = k))))
-$$;
+-- The host: no user name, port, closing dot, `www.` or `m.`, and in letters. A leading `*.` stays.
+create or replace function private.optout_host(h text) returns text
+language plpgsql immutable parallel safe set search_path = '' as $$
+declare
+  star text;
+begin
+  if h ~ '^[a-z0-9_-]+(\.[a-z0-9_-]+)+$' and h !~ '^(www|m)\.|\.m\.|xn--' then
+    return h;   -- the usual host, already in this spelling
+  end if;
+  h := private.optout_plain(regexp_replace(regexp_replace(h, '^.*@', ''), ':[0-9]*$', ''));
+  if octet_length(h) <> length(h) then
+    h := regexp_replace(replace(lower(normalize(h, NFKC)), E'\u3002', '.'),
+                        '[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]', '', 'g');
+  end if;
+  h := rtrim(h, '.');
+  if strpos(h, 'xn--') > 0 then
+    h := (select string_agg(private.optout_letters(l), '.' order by o) from unnest(string_to_array(h, '.')) with ordinality u(l, o));
+  end if;
+  star := case when starts_with(h, '*.') then '*.' else '' end;
+  h := regexp_replace(ltrim(h, '*.'), '^www\.', '');
+  -- `m.` is the mobile copy of the same host, but m.me and m.co.ke are hosts of their own.
+  if starts_with(h, 'm.') then
+    h := regexp_replace(h, '^m\.(?=[^.]+\.[^.]+)(?!(co|com|org|net|gov|edu|ac|or|ne|go|sc|me|mil|ltd|plc|sch|nic|info|biz)\.[a-z]{2}$)', '');
+  end if;
+  if strpos(h, '.m.wiki') > 0 then
+    h := regexp_replace(h, '^([a-z-]+)\.m\.(wikipedia|wikimedia)\.org$', '\1.\2.org');
+  end if;
+  return case when h = '' then '' else star || replace(replace(replace(h, '/', '%2f'), '?', '%3f'), '#', '%23') end;
+end $$;
 
--- A domain opt-out covers the host and its subdomains. Plain text, no wildcards.
-create or replace function private.optout_key_in_domain(k text, held text) returns boolean
-language sql immutable parallel safe as $$
-  select substring(k from '^[^/?:]*') <> ''
-     and (substring(held from '^[^/?:]*') = substring(k from '^[^/?:]*')
-          or right(substring(held from '^[^/?:]*'), length(substring(k from '^[^/?:]*')) + 1) = '.' || substring(k from '^[^/?:]*'))
-$$;
-
--- The account named by a name or a profile link; '' when it names none.
+-- The account named by a name or a profile link (as its key); '' when it names none. On a social site some first
+-- words of a path name no account: facebook.com/profile.php?id=7, facebook.com/p/..., instagram.com/p/...
 create or replace function private.optout_key_handle(k text, any_host boolean) returns text
 language sql immutable parallel safe as $$
   select case
     when strpos(k, '/') = 0 then case when strpos(k, '?') > 0 then '' else ltrim(k, '@') end
-    when any_host or split_part(k, '/', 1) ~ '(^|\.)(instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|threads\.net)$'
-      then ltrim(substring(k from '/([^/?]*)'), '@')
+    when split_part(k, '/', 1) ~ '(^|\.)(instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|threads\.net)$' then
+      case when split_part(k, '?', 1) ~ ('^([^/]*\.)?('
+          || 'facebook\.com/(p|people|pages|pg|groups|events|watch|photo|photos|videos|share|sharer|reel|reels|stories|hashtag|media|marketplace|search|places|public|login)'
+          || '|instagram\.com/(p|reel|reels|tv|explore|stories|accounts|direct|s|share|web)'
+          || '|tiktok\.com/(t|v|tag|music|discover|search|place|video|embed|login)'
+          || '|(x|twitter)\.com/(i|search|hashtag|intent|share|home|explore|login)'
+          || '|threads\.net/(t|search|login)'
+          || '|[^/]*/[^/]*\.php)(/|$)')
+        then '' else ltrim(substring(k from '/([^/?]*)'), '@') end
+    when any_host then ltrim(substring(k from '/([^/?]*)'), '@')
     else '' end
+$$;
+
+-- The link in the one spelling opt-outs and links are compared in: host/path?params, or '' for no link.
+create or replace function private.optout_url_key(u text) returns text
+language plpgsql immutable parallel safe set search_path = '' as $$
+declare
+  v text := split_part(regexp_replace(
+              btrim(translate(coalesce(u, ''), E'\t\r\n', ''),
+                    E' \x0b\x0c\u0085\u00a0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u200b\u2028\u2029\u202f\u205f\u3000\ufeff'),
+              '^([a-z][a-z0-9+-]*:(?=[\\/]))?[\\/]+', '', 'i'), '#', 1);
+  q text := substring(v from '\?(.*)$');
+  page text := replace(split_part(v, '?', 1), '\', '/');
+  k text := private.optout_host(split_part(page, '/', 1));
+  parts text[] := '{}';
+  part text;
+begin
+  if k = '' then
+    return '';
+  end if;
+  if strpos(page, '/') > 0 then
+    page := replace(private.optout_plain(substr(page, strpos(page, '/') + 1)), '\', '/');
+    if starts_with(page, '/') or starts_with(page, '.') or strpos(page, '//') > 0 or strpos(page, '/.') > 0 then
+      foreach part in array string_to_array(page, '/') loop
+        if part = '..' then
+          parts := parts[1:cardinality(parts) - 1];
+        elsif part not in ('', '.') then
+          parts := parts || part;
+        end if;
+      end loop;
+      page := array_to_string(parts, '/');
+    end if;
+    -- Kept escaped, so a saved entry reads back the same.
+    page := replace(replace(rtrim(page, E'/* \t\r\n\x0b\x0c\u00a0'), '?', '%3f'), '#', '%23');
+    k := k || case when page = '' then '' else '/' || page end;
+  end if;
+  -- On a social site the path names the account, so no parameter (?hl=en) makes it another page.
+  if q is null or (strpos(k, '/') > 0 and private.optout_key_handle(k, false) <> '') then
+    return k;
+  end if;
+  -- `id=*` is "any id". `ref` says where a visitor came from, as the tracking parameters do.
+  q := (select string_agg(distinct y.p, '&' order by y.p)
+          from (select replace(replace(replace(rtrim(x.p, E'/* \t\r\n\x0b\x0c\u00a0'), '&', '%26'), '#', '%23'), '+', '%2b') collate "C" as p
+                  from (select private.optout_plain(replace(r, '+', ' ')) as p from unnest(string_to_array(q, '&')) r) x
+                 where x.p !~ '=\*+$') y
+         where y.p <> '' and y.p !~ '^(utm_[^=]*|igsh|igshid|fbclid|gclid|ref)(=|$)');
+  return k || coalesce('?' || q, '');
+end $$;
+comment on function private.optout_url_key(text) is
+  'optout-p1: a link in the one spelling opt-outs are compared in, in lower case. The twins are discovery/optout_link.py and agents/src/live/opt-out.ts.';
+
+-- The parts below take keys, so a check over many links works each key out once.
+
+-- A domain opt-out covers the host and its subdomains (a leading `*.` says the same).
+create or replace function private.optout_key_in_domain(k text, held text) returns boolean
+language sql immutable parallel safe as $$
+  select substring(k from '^(?:\*\.)?([^/?]*)') <> ''
+     and (substring(held from '^(?:\*\.)?([^/?]*)') = substring(k from '^(?:\*\.)?([^/?]*)')
+          or right(substring(held from '^(?:\*\.)?([^/?]*)'), length(substring(k from '^(?:\*\.)?([^/?]*)')) + 1)
+             = '.' || substring(k from '^(?:\*\.)?([^/?]*)'))
+$$;
+
+-- A url opt-out covers its page, with any parameters, and the pages under it. One for a bare host covers the
+-- host. One with a parameter that names the page covers only that page, with that parameter and value.
+create or replace function private.optout_key_covers(k text, held text) returns boolean
+language sql immutable parallel safe as $$
+  select k <> '' and held <> ''
+     and case when starts_with(k, '*.') then private.optout_key_in_domain(k, substring(held from '^[^/?]*'))
+              else substring(held from '^[^/?]*') = substring(k from '^[^/?]*') end
+     and case when strpos(k, '?') = 0
+              then strpos(k, '/') = 0 or starts_with(coalesce(substring(held from '^[^?/]*(/[^?]*)'), '') || '/', substring(k from '/.*$') || '/')
+              else coalesce(substring(held from '^[^?/]*(/[^?]*)'), '') = coalesce(substring(k from '^[^?/]*(/[^?]*)'), '')
+                   and string_to_array(coalesce(substring(held from '\?(.*)$'), ''), '&') @> string_to_array(substring(k from '\?(.*)$'), '&') end
 $$;
 
 -- The importers' test: does this opt-out name what one field of a place holds? The rule above, or the
 -- opt-out sits somewhere inside the text (the older test, kept so that nothing it stops gets through).
 -- One exception: a url opt-out for a page does not reach a page or account whose name only begins the
--- same. An Instagram field may hold only the name (@abc). pat and held are the lower-case texts.
+-- same. An Instagram field may hold only the name (@abc). pat and held are the lower-case texts. A handle
+-- opt-out typed as a link that names no account is read as a url opt-out for that link.
 create or replace function private.optout_key_hits(p_scope text, pat text, k text, held text, held_key text) returns boolean
 language sql immutable parallel safe as $$
-  select pat <> '' and btrim(held, E' \t\r\n') <> '' and case p_scope
+  select pat <> '' and btrim(held, E' \t\r\n') <> ''
+     and case case when p_scope = 'handle' and strpos(k, '/') > 0 and private.optout_key_handle(k, true) = '' then 'url' else p_scope end
     when 'url' then private.optout_key_covers(k, held_key)
       or (strpos(k, '/') > 0 and strpos(held, '/') = 0 and private.optout_key_covers(k, 'instagram.com/' || held_key))
       or (strpos(held, pat) > 0
@@ -83,19 +255,23 @@ language sql immutable parallel safe as $$
     else false end
 $$;
 
--- The same three questions, asked with the opt-out and the link as they are written.
+-- The same three questions, asked with the opt-out and the link as they are written. "offset 0" keeps the
+-- planner from working a key out again for each time it is used.
 create or replace function private.optout_link_covered(p_pattern text, p_link text) returns boolean
 language sql immutable parallel safe set search_path = '' as $$
-  select private.optout_key_covers(lower(private.optout_url_key(p_pattern)), lower(private.optout_url_key(p_link)))
+  select private.optout_key_covers(x.k, x.held_key)
+    from (select private.optout_url_key(p_pattern) as k, private.optout_url_key(p_link) as held_key offset 0) x
 $$;
 create or replace function private.optout_domain_covers(p_domain text, p_link text) returns boolean
 language sql immutable parallel safe set search_path = '' as $$
-  select private.optout_key_in_domain(lower(private.optout_url_key(p_domain)), lower(private.optout_url_key(p_link)))
+  select private.optout_key_in_domain(x.k, x.held_key)
+    from (select private.optout_url_key(p_domain) as k, private.optout_url_key(p_link) as held_key offset 0) x
 $$;
 create or replace function private.optout_link_hits(p_scope text, p_pattern text, p_text text) returns boolean
 language sql immutable parallel safe set search_path = '' as $$
-  select private.optout_key_hits(p_scope, lower(btrim(coalesce(p_pattern, ''), E' \t\r\n')), lower(private.optout_url_key(p_pattern)),
-                                 lower(coalesce(p_text, '')), lower(private.optout_url_key(p_text)))
+  select private.optout_key_hits(p_scope, x.pat, x.k, x.held, x.held_key)
+    from (select lower(btrim(coalesce(p_pattern, ''), E' \t\r\n')) as pat, private.optout_url_key(p_pattern) as k,
+                 lower(coalesce(p_text, '')) as held, private.optout_url_key(p_text) as held_key offset 0) x
 $$;
 
 -- 2. Our own place is opted out: collections (ps14), editorial (ps29), TikTok counts (pdttc) ----------------
@@ -103,14 +279,15 @@ $$;
 
 
 -- A word of the opt-out that any link it stops must hold: the first part of its path, else the last two
--- parts of its host, else the bare name. Null when there is none to rely on. A quick first look, so that a
+-- parts of its host, else the bare name. Null when there is none to rely on, as in an opt-out typed with an
+-- escape, an accent, a `\`, a `*` or a `..`: that one is worked out in full. A quick first look, so that a
 -- place is not worked out in full against every stored opt-out. pat is the trimmed text in lower case.
 create or replace function private.optout_link_word(pat text) returns text
 language sql immutable parallel safe as $$
-  select coalesce(
+  select case when pat !~ '[^!-~]|[%*\\]|xn--|/\.\.?(/|$|[?#])' then coalesce(
     substring(pat from '^(?:[a-z][a-z0-9+.-]*:)?(?://)?[^/?#]*/@*([^/?#]+)'),
     substring(pat from '^(?:(?:[a-z][a-z0-9+.-]*:)?//)?(?:[^/?#]*@)?(?:[^/?#:]*\.)?(?!www\.)([^./?#:@]+\.[^./?#:@]+)\.*(?::[0-9]*)?/*(?:[?#]|$)'),
-    substring(pat from '^@*([^./?#:@]+)$'))
+    substring(pat from '^@*([^./?#:@]+)$')) end
 $$;
 
 create or replace function private.optout_place_link_listed(p_website text, p_instagram text) returns boolean
@@ -184,13 +361,15 @@ $$;
 -- page or account whose name only begins the same. A thing to do still meets a domain only as a domain.
 -- It runs often, over every live link times every opt-out, so a plain text search comes first: `hay` is all
 -- a row holds (the text, its key, and the key as an Instagram account), `core` the part of the opt-out
--- (page, host or account) without which the rule cannot say yes. Only then is the rule itself asked.
+-- (page, host or account) without which the rule cannot say yes. Only then is the rule itself asked. Both are
+-- cut from the keys, so an address typed or held with a `\`, an accent or an escape is found too.
 create or replace function private.optout_violations()
 returns table (kind text, item_id uuid, pattern text)
 language sql stable security definer set search_path = '' as $$
   with o as materialized (
-    select x.*, case x.scope when 'url' then x.k when 'domain' then substring(x.k from '^[^/?:]*')
-                             when 'handle' then private.optout_key_handle(x.k, true) else '' end as core,
+    select x.*, case when x.scope = 'domain' then substring(x.k from '^(?:\*\.)?([^/?]*)')
+                     when x.scope = 'handle' and private.optout_key_handle(x.k, true) <> '' then private.optout_key_handle(x.k, true)
+                     when x.scope in ('url', 'handle') then substring(x.k from '^(?:\*\.)?([^?]*)') else '' end as core,
            x.scope <> 'url' and x.pattern ~ '[%_\\]' as wild
       from (select s.pattern, s.scope, lower(btrim(s.pattern, E' \t\r\n')) as pat, lower(private.optout_url_key(s.pattern)) as k
               from public.source_optouts s) x),
@@ -240,18 +419,21 @@ end $$;
 
 -- Good-for evidence (pbp41): its own key is now the shared one. An opt-out deletes evidence here, so a page
 -- still means that page only and not the pages below it, as supabase/README.md says. Which rows go and which
--- new links are refused stay the same question, so nothing that is deleted can be written again.
+-- new links are refused stay the same question, so nothing that is deleted can be written again. For the same
+-- reason another port (not 80 or 443) is another page here, as before, so it is put back behind the key.
 create or replace function ranking.goodfor_url_key(u text) returns text
 language sql immutable set search_path = '' as $$
-  select lower(private.optout_url_key(u))
+  select private.optout_url_key(u)
+         || coalesce(' port ' || nullif(nullif(substring(u from '^\s*(?:[A-Za-z][A-Za-z0-9+-]*:)?[\\/]*[^\\/?#]*:([0-9]+)(?:[\\/?#]|\s*$)'), '80'), '443'), '')
 $$;
 
--- A host that ends in a dot is left to the table's own check, which refuses every such link (23514).
+-- A host that ends in a dot, or holds a "%" or a "\", is left to the table's own check, which refuses every such
+-- link (23514).
 create or replace function ranking.goodfor_link_optout(p_link text) returns text
 language sql stable security definer set search_path = '' as $$
   select o.pattern
     from public.source_optouts o
-   where p_link !~ '^[^/?#]*//[^/?#:]*\.([:/?#]|$)'
+   where p_link !~ '^[^/?#]*//([^/?#:]*\.([:/?#]|$)|[^/?#]*[%\\])'
      and ((o.scope = 'domain' and private.optout_domain_covers(o.pattern, p_link))
        or (o.scope = 'url' and ranking.goodfor_url_key(p_link) = ranking.goodfor_url_key(o.pattern)))
    limit 1
@@ -307,8 +489,12 @@ end $$;
 revoke execute on function private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
   private.optout_key_handle(text, boolean), private.optout_key_hits(text, text, text, text, text),
   private.optout_link_covered(text, text), private.optout_domain_covers(text, text), private.optout_link_hits(text, text, text),
-  private.optout_link_word(text), private.optout_place_link_listed(text, text)
+  private.optout_link_word(text), private.optout_place_link_listed(text, text),
+  private.optout_plain(text), private.optout_letters(text), private.optout_host(text)
   from public, anon, authenticated;
-grant execute on function private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
+-- url_key asks the four helpers as whoever calls it.
+grant execute on function private.optout_plain(text), private.optout_letters(text), private.optout_host(text),
+  private.optout_key_handle(text, boolean),
+  private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
   private.optout_link_covered(text, text), private.optout_domain_covers(text, text)
   to service_role;

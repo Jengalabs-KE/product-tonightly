@@ -51,6 +51,34 @@ select is(pg_temp.stopped('domain', 'http://www.test-rooftop.example/'), '1:CETN
 select is(pg_temp.stopped('domain', 'rooftop.example'), '1:CETN 2:CETN', 'part of a host is still caught, as before');
 select is(pg_temp.stopped('handle', '@testrooftop'), '1:CETN 2:CETN', 'a handle: the link, and still any longer name after "@", as before');
 
+-- Other spellings of the same address, and a handle typed as a link that names no account ------------------
+select is(pg_temp.stopped('url', 'https://test-rooftop.example\nairobi'), '1:CETN 2:----', 'a backslash for the slash');
+select is(pg_temp.stopped('url', 'https://test-rooftop.example//x/../nairobi/*'), '1:CETN 2:----', 'doubled slash, "..", closing star');
+select is(pg_temp.stopped('url', 'https://test-rooftop.example:8443/n%61irobi'), '1:CETN 2:----', 'a port and an escape');
+select is(pg_temp.stopped('url', '*.rooftop.example./nairobi'), '1:---- 2:----', 'subdomains of another host');
+select is(pg_temp.stopped('domain', '*.test-rooftop.example.'), '1:CETN 2:CETN', 'a domain with "*." and a closing dot');
+select is(pg_temp.stopped('url', 'https://test-rooftop.example/?p=1'), '1:---- 2:----', 'one ?p= page does not stop the whole host');
+
+update public.places set website = case id when pg_temp.n(1) then 'https://www.facebook.com/profile.php?id=1000001'
+                                           else 'https://www.facebook.com/profile.php?id=2000002' end where id in (pg_temp.n(1), pg_temp.n(2));
+select is(pg_temp.stopped(s, 'https://m.facebook.com/profile.php?fbclid=x&id=1000001'), '1:CETN 2:----', 'a ?id= link stops that page only: ' || s)
+  from unnest(array['url', 'handle']) s;
+select is(pg_temp.stopped('handle', 'https://www.facebook.com/profile.php?id=100'), '1:---- 2:----', 'a shorter id is another page');
+select is(pg_temp.stopped('url', 'https://facebook.com/profile.php'), '1:CETN 2:CETN', 'without a parameter: the page with any');
+update public.places set website = case id when pg_temp.n(1) then 'https://www.facebook.com/' || w || '/Test-Rooftop/1000001/'
+                                           else 'https://www.facebook.com/' || w || '/Other-Venue/2000002/' end
+  from (values ('people')) v(w) where id in (pg_temp.n(1), pg_temp.n(2));
+select is(pg_temp.stopped('handle', 'https://facebook.com/people/test-rooftop/1000001'), '1:CETN 2:----', 'a /people/ link');
+update public.places set website = case id when pg_temp.n(1) then 'https://xn--caf11-dsa.example/caf%C3%A9%20bar'
+                                           else 'https://www.instagram.com/p/XyZ789/' end where id in (pg_temp.n(1), pg_temp.n(2));
+select is(pg_temp.stopped('url', E'https://m.caf\u00e911.example/caf\u00e9 bar'), '1:CETN 2:----', 'accents and spaces against their codes');
+select is(pg_temp.stopped('domain', E'caf\u00e911.example'), '1:CETN 2:----', 'a host in letters');
+select is(pg_temp.stopped('handle', 'https://instagram.com/p/AbC123/'), '1:---- 2:----', 'a post is not an account');
+update public.places set website = E'https://test-rooftop.example\\nairobi' where id = pg_temp.n(1);
+select is(pg_temp.stopped('url', 'https://test-rooftop.example/nairobi'), '1:CETN 2:----', 'the link we hold has the backslash');
+update public.places set website = 'https://test-rooftop.example/nairobi' || case when id = pg_temp.n(2) then '-west' else '' end
+ where id in (pg_temp.n(1), pg_temp.n(2));
+
 -- The discovery list, read by the same three functions against the website.
 insert into public.discovery_optouts (kind, value) values ('urls', 'http://www.test-rooftop.example/nairobi/');
 select is((select string_agg(private.admin_venue_opted_out(id)::text || private.editorial_venue_opted_out(id)::text

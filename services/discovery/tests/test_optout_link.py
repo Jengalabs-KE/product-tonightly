@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import random
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from discovery.models import ItemKind, RawItem, SourceType
-from discovery.optout import OptOutList
-from discovery.optout_link import domain_covers, link_covered, link_hits, url_key
+from discovery.optout import OptOutList, norm_handle
+from discovery.optout_link import NO_ACCOUNT, domain_covers, link_covered, link_hits, url_key
 
 EXAMPLES = json.loads((Path(__file__).parent / "fixtures" / "optout_links.json").read_text())
 HELD = "https://www.instagram.com/testrooftop"
@@ -36,6 +37,42 @@ def test_hits(scope, pattern, text, want):
     assert link_hits(scope, pattern, text) is want
 
 
+@pytest.mark.parametrize("link, key", EXAMPLES["keys"])
+def test_a_key_reads_back_as_itself(link, key):
+    assert url_key(key) == key
+
+
+def test_the_words_that_name_no_account_are_the_shared_ones():
+    assert {site: set(words) for site, words in EXAMPLES["no_account"].items()} == {s: set(w) for s, w in NO_ACCOUNT.items()}
+
+
+# Pieces that links are made of, put together in every way: Python and SQL must give the same key and answer.
+HOSTS = ["pages.example", "https://WWW.Pages.example:8443", "*.pages.example", "m.caf\u00e911.example", "https:\\\\xn--caf11-dsa.example",
+         "facebook.com", "https://m.instagram.com."]
+PATHS = ["", "/", "/bar", "//Bar/*", "\\b%61r\\menu", "/x/../bar", "/caf%C3%A9%20bar", "/caf\u00e9 bar/", "/caf%E9 bar", "/profile.php", "/p/Ab1", "/barn"]
+QUERIES = ["", "?id=1", "?b=2&id=1&utm_source=x", "?id=12", "?ref=1", "?id=*", "?q=%C3%89+a%26b", "#top"]
+LINKS = [h + p + q for h in HOSTS for p in PATHS for q in QUERIES]
+
+
+@pytest.mark.postgres
+def test_the_sql_rule_gives_the_same_answers_on_made_up_links():
+    url = os.environ.get("DISCOVERY_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("DISCOVERY_TEST_DATABASE_URL is not set")
+    psycopg = pytest.importorskip("psycopg")
+    rng = random.Random(20261223)
+    pairs = [(rng.choice(["url", "domain", "handle"]), rng.choice(LINKS), rng.choice(LINKS)) for _ in range(5000)]
+    with psycopg.connect(url) as conn:
+        rows = conn.execute("select v, private.optout_url_key(v) from unnest(%s::text[]) v", (LINKS,)).fetchall()
+        assert [(v, k, url_key(v)) for v, k in rows if k != url_key(v)] == []
+        got = conn.execute(
+            """select s, p, l, private.optout_link_hits(s, p, l), private.optout_link_covered(p, l), private.optout_domain_covers(p, l)
+                 from unnest(%s::text[], %s::text[], %s::text[]) t(s, p, l)""", tuple(map(list, zip(*pairs)))).fetchall()
+        conn.rollback()
+    wrong = [r for r in got if r[3:] != (link_hits(*r[:3]), link_covered(r[1], r[2]), domain_covers(r[1], r[2]))]
+    assert wrong == [] and sum(r[4] for r in got) > 100
+
+
 @pytest.mark.postgres
 def test_the_sql_rule_gives_the_same_answers():
     url = os.environ.get("DISCOVERY_TEST_DATABASE_URL")
@@ -57,6 +94,11 @@ def test_the_sql_rule_gives_the_same_answers():
             got = conn.execute("select private.optout_link_hits(%s, %s, %s)", (scope, pattern, text)).fetchone()[0]
             if got is not want:
                 wrong.append((scope, pattern, text, want, got))
+        for site, words in EXAMPLES["no_account"].items():
+            for word in [*words, "testrooftop"]:
+                got = conn.execute("select private.optout_key_handle(%s, true)", (f"{site}/{word}",)).fetchone()[0]
+                if got != ("testrooftop" if word == "testrooftop" else ""):
+                    wrong.append((site, word, got))
         conn.rollback()
     assert wrong == []
 
@@ -97,6 +139,56 @@ def test_discovery_reads_the_instagram_field_too(pattern, instagram):
 def test_a_domain_optout_of_a_social_site_does_not_take_every_venue_with_an_account():
     for kind in ("domains", "urls"):
         assert listed(kind, "https://www.instagram.com/").item_blocked(item(name="X", instagram="@testrooftop")) is None
+
+
+@pytest.mark.parametrize("scope, pattern, link, want", EXAMPLES["covers"])
+def test_the_saved_discovery_list_gives_the_shared_answers(scope, pattern, link, want, tmp_path):
+    out = OptOutList(path=tmp_path / "optout.json")
+    out.add(f"{scope}s", pattern)
+    out.save()
+    again = OptOutList.load(out.path)
+    assert again == out
+    assert out.url_blocked(link) is want and again.url_blocked(link) is want
+
+
+def test_an_old_saved_list_blocks_as_before(tmp_path):
+    path = tmp_path / "optout.json"  # as main wrote it: no query, "?" kept escaped
+    path.write_text(json.dumps({"urls": ["pages.example/venue.php", "other.example", "*.star.example/bar", "pages.example/who%3f"],
+                                "domains": ["gone.example"], "handles": ["testrooftop", "profile.php"]}))
+    out = OptOutList.load(path)
+    for link in ("https://pages.example/venue.php?id=7", "https://other.example/any?p=2", "https://a.star.example/bar/menu",
+                 "https://pages.example/who%3F", "https://www.gone.example/", "https://instagram.com/testrooftop",
+                 "https://facebook.com/profile.php?id=7"):
+        assert out.url_blocked(link), link
+    assert not out.url_blocked("https://pages.example/other")
+
+
+NO_NAME = [("https://facebook.com/profile.php?id=1000001", "https://m.facebook.com/profile.php?id=1000001&fbclid=x", "https://www.facebook.com/profile.php?id=2000002"),
+           ("https://facebook.com/p/Test-Rooftop-1000001/", "http://facebook.com/p/Test-Rooftop-1000001", "https://www.facebook.com/p/Other-Venue-2000002/"),
+           ("https://facebook.com/people/Test-Rooftop/1000001/", "https://facebook.com/people/test-rooftop/1000001", "https://www.facebook.com/people/Other-Venue/2000002/"),
+           ("https://facebook.com/pages/Test-Rooftop/1000001", "https://facebook.com/pages/Test-Rooftop/1000001/", "https://www.facebook.com/pages/Other-Venue/2000002"),
+           ("https://instagram.com/p/AbC123/", "https://www.instagram.com/p/AbC123", "https://www.instagram.com/p/XyZ789/")]
+
+
+@pytest.mark.parametrize("typed, same, other", NO_NAME)
+def test_a_handle_typed_as_a_link_that_names_no_account(typed, same, other, tmp_path):
+    assert norm_handle(typed) == ""
+    out = OptOutList(path=tmp_path / "optout.json")
+    out.add("handles", typed)
+    out.save()
+    for listed_ in (out, OptOutList.load(out.path)):
+        assert listed_.url_blocked(same) and listed_.item_blocked(item(name="X", website=same))
+        assert not listed_.url_blocked(other) and listed_.item_blocked(item(name="X", website=other)) is None
+        assert listed_.item_blocked(item(name="X", instagram="@othervenue")) is None
+
+
+def test_norm_handle_reads_a_profile_link():
+    assert norm_handle("https://www.TikTok.com/@TestRooftop?x=1") == norm_handle("@TestRooftop") == norm_handle("instagram.com\\testrooftop") == "testrooftop"
+
+
+def test_a_host_read_two_ways_is_blocked_either_way():
+    for link in ("https://fine.example\\@gone.example/x", "https://gone.example\\@fine.example/x"):
+        assert listed("domains", "gone.example").url_blocked(link)
 
 
 def test_discovery_domain_typed_with_the_mobile_host():

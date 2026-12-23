@@ -1,6 +1,9 @@
 /** Open minors of the WhatsApp gateway closed on 23 Dec 2026. Each test failed before its fix. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { enqueueWhatsapp } from "../jobs";
+import { enqueue } from "../../../worker/queue";
+import { Worker } from "../../../worker/worker";
+import { enqueueWhatsapp, whatsappJobHandlers } from "../jobs";
+import { WhatsappRuntime } from "../runtime";
 import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
@@ -103,5 +106,39 @@ describe("a unit of work whose save failed, then retried", () => {
     await e.drain();
     expect(await month()).toBe(n + 1);
     expect(e.graph.to(who)).toHaveLength(1);
+  });
+});
+
+describe("a job handed back because the lease moved", () => {
+  it("runs once, also when the worker dies right after handing it back", async () => {
+    await e.say(waNumber(), "help"); // e.rt holds the lease
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.tick", { probe: "handback-crash" }, { maxAttempts: 3 }));
+    const jobs = () => e.admin.sql<{ id: number; state: string; attempts: number; result: Record<string, unknown> | null }[]>`
+      select id, state, attempts, result from public.jobs where payload ->> 'probe' = 'handback-crash' order by id`;
+    const standby = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-dies", clock: e.clock });
+    const handlers = whatsappJobHandlers(standby);
+    const w = new Worker(e.deps, handlers, {});
+    const job = (await w.claim())!;
+    expect(job.payload).toEqual({ probe: "handback-crash" });
+    await handlers["whatsapp.tick"]!(e.deps, job);
+    // The worker dies here: it never marks the job it took as finished.
+    expect((await jobs()).filter((j) => j.state === "queued" || j.state === "running")).toHaveLength(1);
+    await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${job.id}`;
+    await e.drain();
+    const all = await jobs();
+    expect(all.every((j) => j.state === "done")).toBe(true);
+    expect(all.filter((j) => j.result?.ok === true)).toHaveLength(1);
+  });
+
+  it("a worker that wakes up late does not hand back a job someone else already took over", async () => {
+    await e.say(waNumber(), "help");
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.tick", { probe: "handback-late" }, { maxAttempts: 3 }));
+    const standby = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-late", clock: e.clock });
+    const handlers = whatsappJobHandlers(standby);
+    const job = (await new Worker(e.deps, handlers, {}).claim())!;
+    await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${job.id}`;
+    await e.drain(); // the stale lock is released and the job runs
+    await handlers["whatsapp.tick"]!(e.deps, job);
+    expect(await e.admin.sql`select 1 from public.jobs where payload ->> 'probe' = 'handback-late'`).toHaveLength(1);
   });
 });

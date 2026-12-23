@@ -408,6 +408,21 @@ function intentClass(ev: InboundEvent): string | null {
 }
 
 /**
+ * Puts a job this worker took back in the queue without spending one of its tries. The copy goes in
+ * and the original ends in one statement, so a crash leaves one of them, never both. If someone else
+ * took the job over meanwhile (this worker was too slow), nothing changes.
+ */
+async function putBack(deps: Deps, job: Job, runAt: Date | null = null): Promise<void> {
+  await deps.db.service(null, (tx) => tx`
+    with taken as (
+      update public.jobs set state = 'done', result = '{"handedBack":true}'::jsonb, finished_at = now(), locked_by = null, updated_at = now()
+       where id = ${job.id} and state = 'running' and attempts = ${job.attempts}
+      returning kind, payload, run_at, priority, max_attempts)
+    insert into public.jobs (kind, payload, run_at, priority, max_attempts)
+    select kind, payload, coalesce(${runAt}::timestamptz, run_at), priority, max_attempts from taken`);
+}
+
+/**
  * The lease moved while this job waited or ran (another worker holds the gateway now): put the
  * same job back at once, without spending one of its tries, so a STOP or a vote is never lost to
  * a hand-over. Nothing of the unit was saved (the save checks the lease).
@@ -419,9 +434,7 @@ function handBack(handler: JobHandler): JobHandler {
     } catch (e) {
       if (!(e instanceof NotLeader) && !(e instanceof LostLease)) throw e;
       // The copy keeps the job's place in the queue (priority and time), so one person's events stay in order.
-      await deps.db.service(null, (tx) => tx`
-        insert into public.jobs (kind, payload, run_at, priority, max_attempts)
-        select kind, payload, run_at, priority, max_attempts from public.jobs where id = ${job.id}`);
+      await putBack(deps, job);
       return { handedBack: true };
     }
   };

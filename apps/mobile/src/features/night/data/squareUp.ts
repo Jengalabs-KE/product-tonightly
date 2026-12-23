@@ -221,8 +221,8 @@ export function localSquareUps(opts: { kv: Kv; now?: () => number; shared?: bool
   const persist = async (su: SquareUp) => {
     const owner = su.collectorId ?? ""; // always set here: the account that made it
     mem.set(key(owner, su.planId), su);
-    await opts.kv.set(nightKeys.squareUp(owner, su.planId), JSON.stringify(su)).catch(() => undefined);
-    await rememberPlan(opts.kv, owner, su.planId).catch(() => undefined);
+    // In the index first: sign-out finds the pay-to number through it.
+    await rememberPlan(opts.kv, owner, su.planId).then(() => opts.kv.set(nightKeys.squareUp(owner, su.planId), JSON.stringify(su))).catch(() => undefined);
     emit(su.planId);
     return su;
   };

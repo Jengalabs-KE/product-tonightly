@@ -22,6 +22,18 @@ export async function setupNotificationChannels(): Promise<void> {
   });
 }
 
+/**
+ * When a session ends here: alerts already set, and those still showing, were the last person's. The phone also stops
+ * taking pushes until someone who allows them registers it again (plan/ui/NotifyAsk), because the server still has it
+ * under the old account. Each is best effort.
+ */
+export async function clearAlerts(): Promise<void> {
+  await Promise.allSettled([
+    (async () => Notifications.cancelAllScheduledNotificationsAsync())(),
+    (async () => Notifications.dismissAllNotificationsAsync())(),
+    (async () => Notifications.unregisterForNotificationsAsync())(),
+  ]);
+}
 
 /** Calls `onTap` once for each tapped notification, including the one that opened the app. */
 export function useNotificationTaps(onTap: (tap: NotificationTap) => void): void {

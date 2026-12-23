@@ -43,6 +43,13 @@ export const kv: Kv = {
   },
 };
 
+/** Removes every key, trying each one; throws when any of them may still be there. */
+export async function removeKeys(store: Kv, keys: readonly string[]): Promise<void> {
+  const done = await Promise.allSettled(keys.map((key) => store.remove(key)));
+  const failed = done.find((d) => d.status === "rejected");
+  if (failed) throw failed.reason;
+}
+
 export function memoryKv(seed: Record<string, string> = {}): Kv & { data: Record<string, string> } {
   const data = { ...seed };
   return {

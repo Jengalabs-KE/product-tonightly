@@ -7,9 +7,8 @@ import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
-import { writePhoneSaves } from "@/src/features/onboarding/phoneKept";
-import { clearPhonePlans } from "@/src/features/onboarding/phonePlans";
-import { forgetAccount, makePrefs, type Prefs } from "./prefs";
+import { LeavingKv } from "./leaving";
+import { makePrefs, type Prefs } from "./prefs";
 import { SessionStore, type SessionState } from "./session";
 
 export interface ShellDeps {
@@ -25,7 +24,8 @@ const Ctx = createContext<ShellDeps | null>(null);
 
 /** Builds the app's services: device ID, session (restored from the keychain), API client, analytics. */
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
-  const kv = opts.kv ?? defaultKv;
+  // Every screen reads and writes through this, so nothing of an account that left is shown or kept again.
+  const kv = LeavingKv.of(opts.kv ?? defaultKv);
   const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
   const clientDeps = { deviceId: id, fetch: opts.fetch, baseUrl: opts.baseUrl };
@@ -44,11 +44,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     },
     // Events of this account leave under its own session, before it ends.
     beforeSignOut: async () => analytics?.flush(),
-    onSignedOut: async (userId) => {
-      await forgetAccount(kv, userId);
-      // Anything still kept from before the account must not move into the next one that signs in here.
-      await clearPhonePlans(kv);
-      await writePhoneSaves(kv, []);
+    // What the phone kept for the account is cleared by the session store itself.
+    onSignedOut: async () => {
       analytics?.newSession();
     },
   });

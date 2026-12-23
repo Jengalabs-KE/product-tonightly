@@ -169,9 +169,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Whatever is stored now stands: a sign-out or a newer sign-in meanwhile, and after a conflict any of it.
         const now = read();
         if (conflict || now?.refreshToken !== latest.refreshToken) return now;
-        // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
-        // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
-        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return now;
+        // Only our API's own refusal ends the session (the phone's rule, shell/session.ts): 401 session_ended, or 400
+        // bad_request for a malformed token. A proxy's 401, 403 or 404 keeps it, to try again later, whatever its body.
+        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request")))) return now;
         endSession();
         return null;
       }

@@ -98,7 +98,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     await saveHomeSafe(kv, card.myId, card.planId, next).catch(() => undefined);
     const times = alertTimes(next);
     if (times.length) setAlertsOn(await device.scheduleAlerts(card.planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url }));
-    else await device.cancelAlerts(card.planId);
+    else await device.cancelAlerts(card.planId).catch(() => undefined);
   };
 
   const turnOn = async (offset: number) => {

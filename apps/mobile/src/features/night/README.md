@@ -159,7 +159,7 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 
 ## Not done here
 
-- **Sign-out** must call `forgetNightData(kv, userId)` (B12's `forgetAccount`, outside this folder).
+- **Sign-out:** the session store calls `forgetNightData(kv, userId)` whenever a session ends (`src/shell/phoneKeys.ts`).
   It removes the cards, home-safe settings, the contact, the trip times and any Square up copies, and
   cancels the home-safe alerts. Until it is wired in, they stay on the phone after sign-out.
 - **App start**: B12 could call `retryHomeSafe(api, kv, userId)` at start, so a waiting "I'm home"

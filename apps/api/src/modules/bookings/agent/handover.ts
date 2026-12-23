@@ -26,11 +26,11 @@ export async function bookingsChangeHands(tx: Tx, planId: string, organiserId: s
   // The agent takes orders from the organiser it has on record: without this the new one is refused.
   await tx`update public.bookings set agent_memory = jsonb_set(agent_memory, '{organiserId}', to_jsonb(${organiserId}::text)), updated_at = now()
             where plan_id = ${planId} and agent_memory is not null`;
-  // Never sent (a draft, tapped and waiting for 9am, or failed to send): it goes under the new
-  // organiser's name. Not once the desk has it: a person may already have rung the venue.
-  const unsent = tx`((state = 'draft' or (state in ('approved', 'send_failed') and message_count = 0))
+  // The venue never got it (a draft, tapped and waiting for 9am, or failed, also after sending): it goes
+  // under the new organiser's name, and an open desk page is out of date. Not once the desk has it: a person may already have rung the venue.
+  const unsent = tx`((state in ('draft', 'send_failed') or (state = 'approved' and message_count = 0))
     and not exists (select 1 from public.booking_handoffs d where d.booking_id = bookings.id and d.with_desk))`;
-  await tx`update public.bookings set table_name = ${who.firstName},
+  await tx`update public.bookings set table_name = ${who.firstName}, state_version = state_version + 1,
              agent_memory = jsonb_set(agent_memory, '{details,tableName}', to_jsonb(${who.firstName}::text))
             where plan_id = ${planId} and agent_memory is not null and ${unsent}`;
   if (who.closed) return false;

@@ -44,7 +44,7 @@ const VARIANTS: Record<string, Record<string, unknown>[]> = {
   thursday_plan: [{ ideas: [{ title: "Hornbill Taproom" }, { title: "Salsa night" }, { title: "Saffron Yard" }] }, { ideas: [{ title: "Hornbill Taproom" }] }],
   plan_changed: [{ change: "note" }, { change: "time" }, { change: "place" }, { change: "booking" }, {}],
   booking_counter_offer: [{ offeredAt: zoned("2027-02-05", "20:45", TZ).toISOString() }],
-  plan_booking_handoff: ["desk", "desk_question", "desk_confirmed", "desk_declined", "desk_expired", "desk_expired_yes", "desk_venue_stop", "you_organise"].map((handoff) => ({ handoff })),
+  plan_booking_handoff: ["desk", "desk_question", "desk_confirmed", "desk_declined", "desk_expired", "desk_expired_yes", "desk_venue_stop", "plan_moved_yes", "plan_moved_reply", "plan_moved_unsent", "you_organise"].map((handoff) => ({ handoff })),
 };
 
 function allRenders() {
@@ -107,6 +107,13 @@ describe("the brand samples", () => {
     expect(body("desk_expired_yes")).toContain("replied yes");
     expect(body("desk_expired_yes")).not.toContain("didn't confirm");
     expect(body("desk_venue_stop")).toContain("nothing is booked");
+  });
+  it("a reply for a plan that moved says nothing is booked", () => {
+    const venue = { ...ctx("plan_booking_handoff").place, name: "Test Terrace" };
+    const words = (handoff: string) => render(ctx("plan_booking_handoff", { place: venue as never, payload: { handoff } })).body;
+    expect(words("plan_moved_yes")).toMatch(/said yes.*Nothing is booked/);
+    expect(words("plan_moved_reply")).toMatch(/replied.*Nothing is booked/);
+    expect(words("plan_moved_unsent")).toContain("didn't send");
   });
 
   it("K12 asks about the booked place, in the spec's words", () => {

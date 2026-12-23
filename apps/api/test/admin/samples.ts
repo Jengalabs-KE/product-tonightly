@@ -1,0 +1,50 @@
+/** One good input for every console action served from console.ts, all made up. `id` is used wherever an ID goes. */
+import type { consoleActions } from "../../src/modules/admin/console";
+
+const R = "A reason for the test";
+
+export const samples = (id: string): Record<keyof typeof consoleActions, Record<string, unknown>> => ({
+  "queue.take": { itemId: id },
+  "queue.release": { itemId: id },
+  "queue.decide": { itemId: id, decision: "edit_publish", edits: { title: "Test night" }, mergeInto: id, reason: R },
+  "queue.spotCheck": { checkId: id, correct: false, errorType: "wrong date" },
+  "place.edit": { placeId: id, changes: { website: "https://x.example.test" }, reason: R },
+  "placeKind.set": { placeId: id, kind: "outside", reason: R },
+  "listing.status": { table: "places", id, status: "hidden", reason: R },
+  "merge.create": { kind: "place", keptId: id, mergedId: id, reason: R },
+  "merge.undo": { mergeId: id, reason: R },
+  "event.edit": { eventId: id, changes: { status: "cancelled" }, reason: R },
+  "series.save": { seriesId: null, fields: { title: "Test series" } },
+  "claim.decide": { claimId: id, decision: "reject", placeId: id, reason: R },
+  "report.decide": { reportId: id, action: "dismiss", reason: R, seen: "2026-12-01T10:00:00.123456+00:00" },
+  "report.removeWords": { reportId: id, reason: R },
+  "report.appeal": { reportId: id, outcome: "upheld", reason: R },
+  "takedown.targets": { requestId: id, targets: ["https://x.example.test/1", { table: "events", id }] },
+  "takedown.act": { requestId: id, action: "hide", reason: R, optoutPattern: "x.example.test", optoutScope: "domain" },
+  "takedown.replySent": { requestId: id },
+  "pause.set": { scope: "venue", target: id, reason: R, until: "2099-01-01T10:00:00Z" },
+  "pause.lift": { pauseId: id, reason: R },
+  "booking.resolve": { bookingId: id, outcome: "confirm", expectedVersion: 0, slot: "2099-01-01T10:00:00+03:00", note: R },
+  "booking.takeOver": { bookingId: id, expectedVersion: 0 },
+  "booking.release": { bookingId: id, expectedVersion: 0 },
+  "budget.cap": { day: "2099-01-01", service: "none", capMicroUsd: 1, reason: R },
+  "source.update": { sourceId: id, changes: { human_only: true, schedule: null, market_switches: { KE: false } }, reason: R },
+  "source.purge": { sourceId: id, requestId: id, reason: R },
+  "optout.add": { pattern: "never.example.test", scope: "domain", requestId: id, reason: R },
+  "switch.set": { scope: "city:nowhere-test", key: "own_review_text", on: false, reason: R },
+  "own.takedown": { sourceId: id, kind: "place", itemId: id, requestId: id, reason: R },
+  "handCheck.draw": { cityId: id, size: 100 },
+  "handCheck.record": { itemId: id, isOpen: true, rightSpot: true, rightCategory: false, hoursRight: true, note: "Shut on Mondays" },
+  "staff.set": { userId: id, role: "curator", grant: true },
+  "advisory.raise": { areaId: id, firstDay: "2099-01-01", lastDay: "2099-01-14", level: "hide", message: "A made-up closure for the test" },
+  "advisory.lift": { advisoryId: id, reason: R },
+  "editorial.add": { areaId: id, month: "2099-01-01", placeId: id, reason: "  A reason   for the\n test pick " },
+  "editorial.edit": { pickId: id, reason: "A reason for the test pick" },
+  "editorial.remove": { pickId: id, why: R },
+  "editorial.publish": { areaId: id, month: "2099-01-01" },
+  "editorial.unpublish": { areaId: id, month: "2099-01-01", why: R },
+  "trending.list": { status: "waiting", cityId: id },
+  "trending.decide": { entryId: id, decision: "reject", reason: R },
+});
+
+export const STAFF_ROLES = ["curator", "moderator", "ops", "founder"] as const;

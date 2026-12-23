@@ -40,9 +40,11 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 
 - `packages/contracts` is not on `main` yet. The contract is `src/contract/admin.ts`, written to the
   shape in plan/01; it should move to `packages/contracts/admin` unchanged (B09).
-- Until B09 serves `POST /admin/actions/{name}`, a local stand-in (`src/server/api/local.ts`) does what
-  that endpoint must: check the token, take the staff ID from it, run the function with the service
-  role's rights. It is refused in production. B09 can lift `runSqlAction` as it is.
+- With `ADMIN_API_URL` set, the API runs every staff action (`POST /admin/actions/{name}`,
+  `apps/api/src/modules/admin`), Trending included. Without it, on a developer machine only, a local
+  stand-in (`src/server/api/local.ts`) does the same: it checks the token, takes the staff ID from it and
+  runs the same database function. It is refused in production. A new action goes in the contract here and
+  in the API's copy; a parity test fails if one is missing.
 - Replies to takedown requesters: the contact is sealed, so the API must send them (B09 with B24).
   Until then the founder replies from the team inbox and marks it sent.
 
@@ -59,7 +61,7 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
    production the console verifies the gateway's signed token on every request and refuses without it.
    Never set app_config `admin.require_aal2` = false outside local stacks (`scripts/db-apply.sh` sets it
    locally because TOTP is off there).
-4. B09: `POST /admin/actions/{name}` per the contract, refusing tokens without `aal2` (outside local
+4. Done (the API serves every action). `POST /admin/actions/{name}` per the contract, refusing tokens without `aal2` (outside local
    runs) and of suspended accounts. The API's own tokens (issuer `tonightly-api`) carry no `aal`, so
    they get no staff access at all; staff use Supabase Auth sessions with the second factor. B09's
    `Db.asUser` sets claims without `iss`, which `is_staff` treats as a database-internal session: add

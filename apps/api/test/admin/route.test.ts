@@ -7,10 +7,12 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { Deps } from "../../src/deps";
 import { adminApp, buildAdminCall, type AdminOptions } from "../../src/modules/admin";
+import { consoleActions } from "../../src/modules/admin/console";
 import { loadAdminAuth } from "../../src/modules/admin/auth";
 import { signAccessToken } from "../../src/modules/auth/tokens";
 import { loadConfig, type Config } from "../../src/config";
 import { ANON_KEY, AUTH_URL, authFetch, staffToken } from "./fake-auth";
+import { samples, STAFF_ROLES } from "./samples";
 
 const STAFF = randomUUID();
 const CONSUMER = randomUUID();
@@ -139,7 +141,7 @@ describe("refusals: nothing runs", () => {
   });
 
   it("an unknown action, including names every object has", async () => {
-    for (const name of ["collection.delete", "queue.take", "constructor", "__proto__", "admin_collection_publish"])
+    for (const name of ["collection.delete", "queue.delete", "constructor", "__proto__", "admin_collection_publish"])
       expect(await refused(world(), await staffToken(STAFF), 400, "invalid", name)).toBe("Unknown action.");
   });
 
@@ -157,6 +159,31 @@ describe("refusals: nothing runs", () => {
     expect(loadAdminAuth({ ADMIN_AUTH_URL: "  ", ADMIN_AUTH_ANON_KEY: ANON_KEY })).toBeNull();
     expect(loadAdminAuth({ ADMIN_AUTH_URL: `${AUTH_URL}/`, ADMIN_AUTH_ANON_KEY: ANON_KEY })).toEqual(auth);
     await refused(world({ opts: { auth: null } }), await staffToken(STAFF), 503, "unavailable");
+  });
+});
+
+describe("every other console action (B1 and B2 of the staff walk)", () => {
+  for (const name of Object.keys(consoleActions) as (keyof typeof consoleActions)[]) {
+    it(`${name}: runs for its roles, as the signed-in person; every other role is refused and nothing runs`, async () => {
+      const spec = consoleActions[name];
+      const input = samples(randomUUID())[name];
+      for (const role of STAFF_ROLES) {
+        const w = world({ roles: [role] });
+        if ((spec.roles as readonly string[]).includes(role)) {
+          expect(await post(w, await staffToken(STAFF), name, { ...input, actorId: CONSUMER }), role).toMatchObject(
+            name === "placeKind.set" ? { status: 400 } : { status: 200, body: { ok: true } },
+          );
+          expect((await post(w, await staffToken(STAFF), name, input)).status, role).toBe(200);
+          expect(w.ran.at(-1), role).toMatchObject({ actor: STAFF, text: expect.stringContaining(`private.${spec.sql.fn}(`) });
+          expect(w.ran.at(-1)!.values[0], role).toBe(STAFF);
+        } else expect(await refused(w, await staffToken(STAFF), 403, "forbidden", name, input), role).toBe("Your role cannot do that.");
+      }
+      await refused(world(), await staffToken(CONSUMER), 403, "forbidden", name, input);
+    });
+  }
+
+  it("trending.refresh: a curator and a moderator are refused", async () => {
+    for (const role of ["curator", "moderator"]) await refused(world({ roles: [role] }), await staffToken(STAFF), 403, "forbidden", "trending.refresh", {});
   });
 });
 
@@ -185,5 +212,11 @@ describe("the SQL call", () => {
       text: "select private.admin_collection_add($1::uuid, $2, $3, array(select jsonb_array_elements_text($4::text::jsonb))) as result",
       values: [STAFF, "c", "p", '["must:0"]'],
     });
+  });
+
+  it("sends a time as text, so none of it is cut off", () => {
+    const seen = "2026-12-01T10:00:00.123456+00:00";
+    const call = buildAdminCall("report.decide", STAFF, { reportId: "r", action: "hide", reason: "why", seen });
+    expect(call).toEqual({ text: "select private.admin_report_decide($1::uuid, $2, $3, $4, $5::text::timestamptz) as result", values: [STAFF, "r", "hide", "why", seen] });
   });
 });

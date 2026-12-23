@@ -1,7 +1,7 @@
 /**
  * Trending now in the console, on the database (pltrend review round 1, finding 2). The /trending page
  * reads the queue through private.admin_trending_list and publishes through
- * private.admin_trending_decide, as the service role, with the staff member's ID (src/server/trending.ts;
+ * private.admin_trending_decide, as the service role, with the staff member's ID (src/server/trending.ts, trending.list and trending.decide;
  * the API calls the same functions). GET /trending reads ranking.trending_feed.
  *
  * Needs the Trending migration in the test database. Everything runs in one rolled-back transaction.
@@ -18,7 +18,7 @@ afterEach(() => db.rollbackTo());
 
 type Out = { ok: true; result: unknown } | { ok: false; code: string; message: string };
 
-/** One console call, the way src/server/trending.ts makes it: service role, actor first. */
+/** One console call, the way src/server/api/local.ts makes it: service role, actor first. */
 async function call(who: Who, text: string, values: unknown[]): Promise<Out> {
   await db.client.query("savepoint trending_call");
   try {

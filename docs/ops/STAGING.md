@@ -210,11 +210,11 @@ It prints `places`, `filled`, `no_text` and `unparsed`. `filled` 0 is normal str
 
 It **loses everything done on staging after the backup**, not only the OpenStreetMap load. People deleted since stay deleted.
 
-## Staff actions (publishing collections)
+## Staff actions (the admin console)
 
-The API serves the admin console's collection actions at `POST /admin/actions/{name}`. It is **closed** until both settings below are filled. Staging does not run the console, and **the console cannot yet be pointed at staging** (see the last point), so filling these settings does not by itself put any collection on staging.
+The API serves every action of the admin console at `POST /admin/actions/{name}`. It is **closed** until both settings below are filled. Staging does not run the console, and **the console cannot yet be pointed at staging** (see the last point), so filling these settings does not by itself put any collection on staging.
 
-What the API checks on every call: the token with the auth server; an active account with the curator or founder role in `tonightly_staging`; and a second factor (`aal2`). The app's own sign-in, including the seeded sign-in, is never accepted.
+What the API checks on every call: the token with the auth server; an active account in `tonightly_staging` with a staff role the action allows; and a second factor (`aal2`). The app's own sign-in, including the seeded sign-in, is never accepted.
 
 | Where | Name | What to put (values stay on the server) |
 | --- | --- | --- |

@@ -7,9 +7,11 @@ import type { AlbumView } from "@tonightly/contracts";
 import { ApiCallError } from "@tonightly/contracts";
 import { Button, Card, Icon, Notice, Text, useTheme } from "@tonightly/ui-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";
+import { Photo, Pressable } from "@/src/ui";
 import { AlbumError, liveAlbum, type AlbumPort } from "../data/album";
+import { AlbumSkeleton } from "./skeletons";
 
 function words(e: unknown): string {
   if (e instanceof AlbumError) return e.message;
@@ -73,7 +75,7 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
     <Card style={{ padding: 16, marginTop: 10 }}>
       <View testID="album" style={{ gap: 10 }}>
         <Text variant="title-3" heading>The album</Text>
-        {loading && !a ? <Text variant="body" color="text-2">Loading the photos…</Text> : null}
+        {loading && !a ? <AlbumSkeleton /> : null}
         {a && !a.switchedOn ? <View testID="album-off"><Notice tone="plain">Photos are not switched on here yet.</Notice></View> : null}
         {a && a.switchedOn ? (
           <>
@@ -84,7 +86,7 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
                 {a.photos.map((ph) => (
                   <View key={ph.photoId} testID={`album-photo-${ph.photoId}`} style={{ width: "48%" }}>
                     {ph.url ? (
-                      <Image source={{ uri: ph.url }} style={{ width: "100%", aspectRatio: 1, borderRadius: 12 }} accessibilityLabel={`Photo added by ${who(ph)}`} />
+                      <Photo uri={ph.url} height={0} radius={12} alt={`Photo added by ${who(ph)}`} style={{ height: "auto", aspectRatio: 1 }} />
                     ) : (
                       <View style={{ aspectRatio: 1, borderRadius: 12, backgroundColor: c["surface-2"], alignItems: "center", justifyContent: "center" }}>
                         <Text variant="caption" color="muted">Photo not available just now</Text>
@@ -110,7 +112,7 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
             )}
             {a.canAdd ? (
               <View testID="album-add" style={{ gap: 8 }}>
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent((v) => !v)} testID="album-consent"
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} feedback="dim" haptic="selection" onPress={() => setConsent((v) => !v)} testID="album-consent"
                   style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
                   <Icon name="check-circle" weight={consent ? "fill" : "regular"} color={consent ? c.primary : c["text-muted"]} />
                   <View style={{ flex: 1 }}><Text variant="body">The people in this photo are happy for it to be shared.</Text></View>

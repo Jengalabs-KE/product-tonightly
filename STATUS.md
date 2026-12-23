@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
+
+Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.
+
 ## 23 Dec 2026: one count of who is coming (pf35a), checked and ready to land
 
 Review `.review/pf35a-r1.md`: no blockers, no majors, nine minors. Guests in the browser now count in the header, the night page and the phone's table size.

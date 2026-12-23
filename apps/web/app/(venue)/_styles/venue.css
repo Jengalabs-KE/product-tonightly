@@ -45,7 +45,8 @@
 .v-actions-stack { flex-direction: column; align-items: stretch; }
 .v-save { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .v-status { min-height: 1rem; margin: 0; }
-.v-loading { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; }
+.v-loading { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) 0; }
+.v-skel-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .v-empty { display: flex; align-items: center; gap: var(--space-3); color: var(--text-muted); }
 .v-badges { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .v-problems { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -143,8 +144,12 @@
 .v-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 
 /* ---------- checklist ---------- */
-.v-meter { height: 0.5rem; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
-.v-meter > span { display: block; height: 100%; background: var(--primary); border-radius: inherit; transition: width var(--duration-base) var(--ease-standard); }
+.v-meter { height: 0.5rem; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; isolation: isolate; }
+/* The bar is full width and slides in from the left, so its round end keeps its shape and no layout runs. */
+.v-meter > span { display: block; width: 100%; height: 100%; background: var(--primary); border-radius: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .v-meter > span { transition: transform var(--motion-duration-state) var(--motion-easing-standard); }
+}
 .v-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .v-checklist > li + li { border-top: 1px solid var(--line); }
 .v-check-row { display: flex; align-items: center; gap: var(--space-3); min-height: 3.25rem; padding: var(--space-2) 0; color: var(--text); text-decoration: none; }
@@ -263,11 +268,26 @@
   .v-menu { padding-bottom: 6rem; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .v-meter > span { transition: none; }
-}
-
 /* ---------- full terms ---------- */
 .v-terms { gap: var(--space-4); }
 .v-terms-list { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: var(--space-2); }
 .v-focus-target:focus { outline: none; }
+
+/* ---------- press ----------
+   The kit's one answer to a finger (design/MOTION.md) for the venue's own tappable things; its buttons, tabs, segments
+   and chips have it from the kit already. A row in a list is highlighted, not scaled. Under Reduce Motion only the dim
+   and the highlight are left. */
+:where(.v-option, .v-file, .v-details > summary, .v-brand, .v-link-row, .v-check-row, .v-check) {
+  transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard), background-color var(--motion-duration-state) var(--motion-easing-standard);
+}
+.v-link-row, .v-check-row { margin: 0 calc(-1 * var(--space-2)); padding-inline: var(--space-2); }
+.v-check-row { border-radius: var(--radius-sm); }
+:is(.v-option:not(:disabled), .v-file:not(.v-file-busy, :has(input:disabled)), .v-details > summary, .v-brand):active {
+  transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press);
+}
+:is(.v-link-row, .v-check-row, .v-check:not(:has(input:disabled))):active { background: var(--surface-2); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+:is(.v-page, .v-app, .v-narrow) a:not([class]):active { opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  /* The same list as above, or it is weaker than the rule it undoes and the scale stays. */
+  :is(.v-option:not(:disabled), .v-file:not(.v-file-busy, :has(input:disabled)), .v-details > summary, .v-brand):active { transform: none; }
+}

@@ -12,7 +12,7 @@ export interface Call {
   deviceId: string | null;
 }
 
-export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; declared18Plus?: boolean; deleteAt?: string } = {}) {
+export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; declared18Plus?: boolean; deleteAt?: string } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
   const codes = new Map<string, string>();
@@ -66,8 +66,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       return err(f.status, f.code, f.message);
     }
     if (path === "/auth/otp/start") {
-      codes.set(body.phone, "123456");
-      return json(202, { sent: true, expiresInSeconds: 300, resendAfterSeconds: 30 });
+      codes.set(body.phone, opts.invite ?? "123456");
+      return json(202, { sent: true, expiresInSeconds: 300, resendAfterSeconds: opts.invite ? 0 : 30, ...(opts.invite ? { codeKind: "invite" } : {}) });
     }
     if (path === "/auth/otp/verify") {
       if (codes.get(body.phone) !== body.code) return err(400, "bad_request", "That code didn't work. Check it, or ask for a new one.");

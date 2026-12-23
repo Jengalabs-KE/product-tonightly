@@ -28,6 +28,8 @@ export const SCREENS = {
   cost: { path: "/cost", title: "Cost", code: "X10", roles: ["ops", "founder"] },
   sources: { path: "/sources", title: "Sources", code: "X11", roles: ["curator", "ops", "founder"] },
   activity: { path: "/activity", title: "Activity log", roles: ["ops", "founder"] },
+  // Invite codes for the test group (pt1).
+  testers: { path: "/testers", title: "Tester codes", roles: ["founder"] },
   staff: { path: "/staff", title: "Staff", roles: ["founder"] },
 } as const satisfies Record<string, { path: string; title: string; code?: string; roles: readonly StaffRole[] }>;
 

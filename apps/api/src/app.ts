@@ -22,6 +22,7 @@ import { areaHandlers } from "./modules/freshness/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { albumHandlers } from "./modules/night/album";
 import { guestHandlers } from "./modules/guests/routes";
+import { guestDataHandlers } from "./modules/guests/my-data";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { listingHandlers } from "./modules/listings/routes";
 import { partyHandlers } from "./modules/parties/routes";
@@ -90,6 +91,7 @@ export const allHandlers: Handlers = {
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
   ...freedAlertHandlers, // pt28 "tell me if a table or ticket frees up"
   ...listingHandlers, // pf22 "Report a problem" and "Claim this page"
+  ...guestDataHandlers, // pfgdel a guest with only a link: see and delete what we keep
 };
 
 /**

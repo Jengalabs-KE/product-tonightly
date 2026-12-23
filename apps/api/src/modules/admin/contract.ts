@@ -93,6 +93,21 @@ export const collectionActions = {
   },
 } as const satisfies Record<string, ActionSpec>;
 
+/**
+ * Tester invite codes (pt1), run by the API itself: the code is made and hashed here, with the API's own
+ * key, so the database never sees it. The console's copy: apps/admin/src/testers/contract.ts.
+ */
+export const testerActions = {
+  "tester.list": { roles: ["founder"], input: z.object({}) },
+  "tester.make": {
+    roles: ["founder"],
+    input: z.object({ label: z.string().trim().min(2, "Give the code a short label.").max(40), phone: z.string().trim().min(9, "Enter the tester's phone number.").max(20), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the last day.") }),
+  },
+  "tester.cancel": { roles: ["founder"], input: z.object({ id: uuid }) },
+} as const satisfies Record<string, Omit<ActionSpec, "sql">>;
+
+export type TesterActionName = keyof typeof testerActions;
+
 export type CollectionActionName = keyof typeof collectionActions;
 
 /** Postgres error codes raised by private.admin_* → contract codes. */

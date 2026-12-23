@@ -27,7 +27,7 @@ import { AuthPage, TextLink } from "../v3";
 function PhoneForm({ flow }: { flow: Flow }) {
   const router = useRouter();
   const { session, analytics, kv } = useShell();
-  const { setPhone, setTermsTickedAt, setResendAt, setCodeSeconds, setFlow } = useOnboarding();
+  const { setPhone, setTermsTickedAt, setResendAt, setCodeSeconds, setInvite, setFlow } = useOnboarding();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,6 +67,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
       setTermsTickedAt(signup ? agreedAt : null);
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
       setCodeSeconds(r.expiresInSeconds);
+      setInvite(r.codeKind === "invite");
       router.push("/code");
     } catch (e) {
       setError(messageFor(e));

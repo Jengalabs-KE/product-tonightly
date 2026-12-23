@@ -1,8 +1,8 @@
-import { Button, Notice, space, Text } from "../../me/kit";
+import { Button, Notice, space, Text, TextField } from "../../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { nav } from "@/src/features/me/nav";
 import { messageFor } from "@/src/shell/api";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
@@ -20,13 +20,14 @@ import { AuthPage, CodeCells, TextLink } from "../v3";
  * - an account with no name, new or left at the name step before, goes on to the name (then the taste pick);
  * - an account that has its name goes to Tonight, through "Moved to your account" when this phone had
  *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
+ * The test group (pt1) types a personal invite code here instead: nothing was texted, so nothing is sent again.
  * In both cases the plans and saves kept on this phone move into the account first. A new account from Sign in has
  * not accepted the terms yet, so nothing moves here: the name screen asks, then moves them.
  */
 export function CodeScreen() {
   const router = useRouter();
   const { session, kv, api } = useShell();
-  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved, setMovedPlans } = useOnboarding();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, invite, setInvite, setMoved, setMovedPlans } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,7 @@ export function CodeScreen() {
       else router.replace("/tonight");
     } catch (e) {
       setError(messageFor(e));
-      setCode("");
+      if (!invite) setCode(""); // an invite code is long: keep it, to fix one letter
       sent.current = null;
       // Too many tries: the wait the API asked for is the earliest a new code helps.
       if (e instanceof ApiCallError && e.status === 429 && e.retryAfterSeconds) setResendAt(Date.now() + e.retryAfterSeconds * 1000);
@@ -95,6 +96,7 @@ export function CodeScreen() {
       const r = await session.startPhone(phone);
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
       setCodeSeconds(r.expiresInSeconds);
+      setInvite(r.codeKind === "invite");
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -105,6 +107,40 @@ export function CodeScreen() {
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const mins = Math.max(1, Math.round(codeSeconds / 60));
   const back = () => (router.canGoBack() ? router.back() : router.replace(flow === "signin" ? "/sign-in" : "/phone"));
+  if (invite) {
+    const ready = inviteCodeComplete(code);
+    return (
+      <AuthPage
+        testID="code"
+        title="Enter your invite code"
+        lead={
+          <View style={{ gap: space[1], marginTop: space[2] }}>
+            <Text variant="body" color="text-2">{`Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number (${phone ? formatPhone(phone) : ""}). We don't text you one.`}</Text>
+            <TextLink onPress={back} testID="change-number">Change number</TextLink>
+          </View>
+        }
+        onBack={back}
+        bottom={<Button full loading={busy} disabled={busy || !ready} onPress={() => void verify(code)} testID="check-invite">Continue</Button>}
+      >
+        <TextField
+          label="Invite code"
+          placeholder="ABCDE-23456"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          autoFocus
+          value={code}
+          onChangeText={(t) => {
+            setCode(tidyInviteCode(t));
+            if (error) setError(null);
+          }}
+          onSubmitEditing={() => { if (ready) void verify(code); }}
+          error={error ?? undefined}
+          testID="invite-input"
+        />
+      </AuthPage>
+    );
+  }
   return (
     <AuthPage
       testID="code"

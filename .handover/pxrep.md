@@ -16,7 +16,7 @@ All four findings of `.review/pf22-c1.md` were still true on main. Nothing was s
 3. **Moving up to safety** writes the first fact in the note ("Also: It has closed.").
 4. **The freshness check** counts different people per listing (`private.field_report_people`). The discovery role gets a number only and still cannot read who reported.
 
-Migration: `20261223160000_pxrep_01_reports.sql`. Main's newest is `20261223110000`; `20261223120000` is used by another branch (pt1). Safe to run again.
+Migration: `20261223160000_pxrep_01_reports.sql`. Main's newest is `20261223110000`; `20261223200000` is used by another branch (pt1). Safe to run again.
 
 ## For whoever lands it
 

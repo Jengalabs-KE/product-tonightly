@@ -8,12 +8,15 @@ import { PlanTheme } from "../kit";
 import type { IDecideView, IDecideWords } from "@tonightly/contracts";
 import { AskGroup } from "../AskGroup";
 import { NewPlan } from "../NewPlan";
-import { PlanHome, type PlanHomeInitial } from "../PlanHome";
+import { PlanHome, preloadPlanParts, type PlanHomeInitial } from "../PlanHome";
 import { PlansList } from "../PlansList";
 import { SquareUp } from "../SquareUp";
 import { ME, PITCH_A, PITCH_B, PITCH_C, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeShares, makeSummaries, member, NJERI, OTIENO, world } from "./world";
 
 type View = { as?: string; search?: string; el: () => ReactElement };
+
+// The views are drawn without effects, so the parts that load after the first screen are fetched first.
+await preloadPlanParts();
 
 const home = (initial: PlanHomeInitial) => <PlanHome planId={PLAN} initial={{ time: { list: makeAvailability(), answer: "works" }, needs: { saved: "none" }, chat: { messages: makeMessages() }, ...initial }} />;
 const locked = { status: "locked" as const, agreedWindow: makePlan().proposedWindow, deadline: null };

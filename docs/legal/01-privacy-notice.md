@@ -139,6 +139,7 @@ Our servers are in [region, country]. Some providers are in other countries, inc
 | **Move** your data to another service (portability) | support@nucleus.business | Within 30 days; free |
 | **Correct** it | Edit your profile, or Settings → Privacy → Correct | Within 14 days for requests by email |
 | **Delete** your account | Settings → Privacy → Delete my account; or on the web at the Plansy website's `/delete-account` page (no app needed); or support@nucleus.business | Within 14 days (see below) |
+| **See and delete** what you added to a plan by its link, with no account | The plan's link, then `/my-data`, in the browser you joined with. If the organiser typed your name, that name and its part of a bill stay with them | At once |
 | **Restrict** our use while a complaint or correction is checked | support@nucleus.business | We pause that use while we check |
 | **Withdraw consent** | Settings → Privacy → Permissions. Each switch turns one use off. On WhatsApp: send STOP, or leave a Plan group [DRAFT for the advocate] | At once |
 | **Object** to personalisation or marketing | Settings → Privacy → Personalisation; "STOP" in any marketing message | At once |

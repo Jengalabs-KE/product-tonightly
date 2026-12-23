@@ -6,6 +6,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { Gate } from "@/src/shell/Gate";
+import { SessionStore } from "@/src/shell/session";
+import { ShellProvider } from "@/src/shell/Shell";
 import { ActivityScreen } from "../../activity";
 import { saveStore, useSaves } from "../../explore/hub/saves";
 import { SettingsPageView as SettingsScreen } from "../../settings";
@@ -637,6 +640,24 @@ describe("Settings and privacy", () => {
     press(tid("deletion-leave"));
     await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
     expect(await h.kv.get("tonightly.session")).toBeNull();
+  });
+
+  it("the first open after asking to delete goes to Keep my account, not Today", async () => {
+    const h = await b17Harness();
+    const me = h.deps.session.getState() as { user: Parameters<typeof h.deps.session.setUser>[0] };
+    await h.deps.session.setUser({ ...me.user, firstName: "Amani" });
+    render(h.wrap(<SettingsScreen page="delete" />));
+    press(await screen.findByTestId("delete-start"));
+    fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
+    press(tid("delete-confirm"));
+    await screen.findByTestId("account-deletion-pending");
+    cleanup();
+    // The app is closed and opened again: only what the phone kept is known.
+    const next = new SessionStore({ kv: h.kv, deviceId: h.deps.deviceId, platform: "ios", makeClient: () => h.deps.api });
+    await next.restore();
+    const wrapped = { ...h.deps, session: next };
+    const view = render(<ShellProvider deps={wrapped}><Gate /></ShellProvider>);
+    await waitFor(() => expect(view.container.textContent).toBe("redirect:/settings?page=delete"));
   });
 
   it("Keep my account cancels a pending deletion", async () => {

@@ -88,6 +88,9 @@ export function DeletePage() {
     try {
       const r = await b17.call("requestAccountDeletion", { body: { confirm: "DELETE", keepTakes } });
       setConfirm(false);
+      // Saved on the phone too: the next start reads it to open on "Keep my account", not Today.
+      const state = session.getState();
+      if (state.status === "signedIn") await session.setUser({ ...state.user, deleteAt: r.deleteAt });
       status.setData(() => r);
     } catch (e) {
       setConfirm(false);

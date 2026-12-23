@@ -37,14 +37,29 @@ const str = (v: unknown): string => {
 };
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
+/**
+ * The jobs that decide an open Plan when its time is up. Nothing else ever would, so the worker never
+ * drops one after its tries: it raises one alarm and keeps trying (worker.ts, `runJob`).
+ */
+export const DEADLINE_JOBS: ReadonlySet<string> = new Set(["plan.deadline", "plan.lock_confirm"]);
+
+/**
+ * A try after the alarm no longer asks for the Plan's old version: the Plan may have changed while the
+ * job was failing, with no new timer. The rules read the deadline the Plan has now, so one that was
+ * moved ahead stays open.
+ */
+const deadline: JobHandler = (deps, job) =>
+  deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), {
+    trigger: "deadline",
+    expectedVersion: job.attempts > job.maxAttempts ? null : num(job.payload.expectedVersion),
+  }));
+
 export const jobHandlers: Record<string, JobHandler> = {
   /** A Plan's deadline timer fired: lock, extend once, or lock asking the organiser to confirm. */
-  "plan.deadline": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+  "plan.deadline": (deps, job) => deadline(deps, job),
 
   /** K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied). */
-  "plan.lock_confirm": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+  "plan.lock_confirm": (deps, job) => deadline(deps, job),
 
   /** K4 of a shape D plan: prompt the organiser for the final number. No state change. */
   "plan.rsvp_by": (deps, job) => deps.db.service(null, (tx) => rsvpPrompt(tx, str(job.payload.planId))),

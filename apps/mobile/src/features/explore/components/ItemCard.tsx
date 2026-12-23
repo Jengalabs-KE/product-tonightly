@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
-import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/ui";
+import { View } from "react-native";
+import { Credential, Icon, IconButton, Photo, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/ui";
 import { listCountText, matchText, type HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
@@ -219,7 +219,7 @@ function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; o
   const name = title(item);
   return (
     <Surface style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
+      <Pressable role="button" feedback="dim" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
         {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600} lines={1}>{item.when}</Text> : null}
         <Text variant="headline" lines={2}>{name}</Text>
         <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
@@ -238,7 +238,7 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
   const offline = useOffline();
   return (
     <Surface style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[2] }}>
+      <Pressable role="button" feedback="dim" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[2] }}>
         <Text variant="headline" lines={1}>{item.author}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{item.kind === "visit" ? `Went to ${item.target}` : `On ${item.target}`}</Text>
         {item.verified ? <Credential>Verified visit</Credential> : null}
@@ -260,8 +260,8 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
   return (
     <Surface style={{ marginHorizontal: space.gutter }}>
       <View style={{ flexDirection: "row", gap: space[3], padding: space[3], alignItems: "flex-start" }}>
-        <Pressable role="button" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress}
-          style={({ pressed }) => [{ flex: 1, flexDirection: "row", gap: space[3] }, pressed && { opacity: 0.85 }]}>
+        <Pressable role="button" feedback="dim" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress}
+          style={{ flex: 1, flexDirection: "row", gap: space[3] }}>
           {lowData ? null : <Photo uri={null} width={76} height={76} radius={radius.md} quiet />}
           <View style={{ flex: 1, gap: space[1] }}>
             {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600}>{item.when}</Text> : null}

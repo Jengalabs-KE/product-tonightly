@@ -1,8 +1,9 @@
 // Small parts shared by the pb3b Explore screens (phone). Kit parts and tokens only; the rules come from @tonightly/contracts.
 import { areaPointer, offlineRow, rowLines, type AreaCount, type ExplorePlace, type OpenTone, type SavedPlace } from "@tonightly/contracts";
-import { Art, ChipRow, Chip, GlassButton, Icon, IconTile, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
+import { Art, ChipRow, Chip, GlassButton, Icon, IconTile, MatchScore, Pressable, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { PinSize } from "../components/PinSize";
 
 const { space } = tokens;
 
@@ -50,7 +51,7 @@ export function PlaceRow({ place, now, located, onPress, noPhoto }: { place: Exp
   const c = useTheme().colors;
   const l = rowLines(place, now, located);
   return (
-    <Pressable role="button" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onPress?.(place.id)}
+    <Pressable role="button" feedback="dim" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onPress?.(place.id)}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: 72, paddingVertical: space[2], paddingHorizontal: tokens.space.gutter }}>
       {noPhoto ? <IconTile icon="map-pin" /> : <Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} />}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -68,7 +69,7 @@ export function PlaceRow({ place, now, located, onPress, noPhoto }: { place: Exp
 export function SavedRow({ place, savedAt, onPress }: { place: SavedPlace; savedAt: string; onPress?: (id: string) => void }) {
   const r = offlineRow(place, savedAt);
   return (
-    <Pressable role="button" aria-label={`${r.name}, ${r.meta}, ${r.status}`} onPress={() => onPress?.(r.id)}
+    <Pressable role="button" feedback="dim" aria-label={`${r.name}, ${r.meta}, ${r.status}`} onPress={() => onPress?.(r.id)}
       style={{ minHeight: 64, justifyContent: "center", paddingVertical: space[2], paddingHorizontal: tokens.space.gutter }}>
       <Text variant="headline" lines={1}>{r.name}</Text>
       <Text variant="footnote" color="text-muted" lines={1}>{r.meta}</Text>
@@ -98,7 +99,8 @@ export function MapCanvas({ pins, selected, height, onPin, decorative }: { pins:
     <View style={{ height, backgroundColor: c["surface-2"], overflow: "hidden" }}>
       {pins.map((p, i) => {
         const on = p.id === selected;
-        const dot = <View testID={p.kind === "event" ? "pin-event" : "pin-place"} style={{ width: on ? 22 : 14, height: on ? 22 : 14, borderRadius: p.kind === "event" ? tokens.radius.sm : tokens.radius.pill, backgroundColor: on ? c["primary-fill"] : c.text, borderWidth: 2, borderColor: c.bg }} />;
+        const size = on ? 22 : 14;
+        const dot = <PinSize size={size}><View testID={p.kind === "event" ? "pin-event" : "pin-place"} style={{ width: size, height: size, borderRadius: p.kind === "event" ? tokens.radius.sm : tokens.radius.pill, backgroundColor: on ? c["primary-fill"] : c.text, borderWidth: 2, borderColor: c.bg }} /></PinSize>;
         const pos = { position: "absolute", left: `${12 + ((i * 29) % 60)}%`, top: `${30 + ((i * 17) % 40)}%`, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" } as const;
         if (decorative) return <View key={p.id} aria-hidden style={pos}>{dot}{on ? <Text variant="footnote-em" lines={1}>{p.label}</Text> : null}</View>;
         return (

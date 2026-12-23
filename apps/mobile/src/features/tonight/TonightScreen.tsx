@@ -5,7 +5,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import {
@@ -17,7 +17,7 @@ import { TillyPicks } from "./TillyPicks";
 import { TodayRows } from "./today/TodayRows";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
-import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "../explore/components/Parts";
+import { Empty, FollowCrew, LoadError, ModeNote, RowsLoading } from "../explore/components/Parts";
 import { nav } from "@/src/features/me/nav";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
@@ -59,28 +59,35 @@ function Tonight() {
   const c = useTheme().colors;
   const { collapsed, onScroll } = useCollapsingTitle();
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(insets.top + space[12]);
+  const above = (
+    <>
+      <LargeTitleHeader title="Today" part="title" />
+      <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
+      <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
+        <AskBar />
+      </View>
+      <View style={{ marginTop: space[3] }}>
+        <ChipRow scroll label="Ask Plansy">
+          {ASK_CHIPS.map((t) => <Chip key={t} tilly icon="sparkle" onPress={() => router.push(`/ask?q=${encodeURIComponent(t)}` as never)}>{t}</Chip>)}
+        </ChipRow>
+      </View>
+      <LivePlan />
+      <TillyPicks />
+    </>
+  );
+  const below = (
+    <>
+      <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
+        <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
+      </View>
+      {tab === "for_you" ? <ForYou /> : <Seen />}
+    </>
+  );
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tonight">
-      <ScrollView refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
-        <LargeTitleHeader title="Today" part="title" />
-        <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
-        <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
-          <AskBar />
-        </View>
-        <View style={{ marginTop: space[3] }}>
-          <ChipRow scroll label="Ask Plansy">
-            {ASK_CHIPS.map((t) => <Chip key={t} tilly icon="sparkle" onPress={() => router.push(`/ask?q=${encodeURIComponent(t)}` as never)}>{t}</Chip>)}
-          </ChipRow>
-        </View>
-        <LivePlan />
-        <TillyPicks />
-        <TodayRows />
-        <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
-          <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
-        </View>
-        {tab === "for_you" ? <ForYou /> : <Seen />}
-      </ScrollView>
+      {pull.ring}
+      <TodayRows above={above} below={below} refreshControl={pull.control} onScroll={(e) => { pull.onScroll(e); onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }} />
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>
@@ -140,7 +147,7 @@ function ForYou() {
     analytics.track("feed_viewed", { feed: "for_you" });
   }, [analytics]);
   if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (!data.data) return <Loading label="Loading For you" height={240} />;
+  if (!data.data) return <View style={{ marginTop: space[4] }}><RowsLoading label="Loading For you" rows={3} picture={!lowData} /></View>;
   const items = data.data.items;
   if (!items.length) return <Empty title="Nothing for you yet." body="Save a few places or vote in a plan and this fills up." action="Explore" onAction={() => router.push("/explore")} />;
   return (
@@ -175,7 +182,7 @@ function Seen() {
     return <Empty kind="quiet-feed" title="See where friends went." body="Sign in and follow friends to see their Takes here." action="Sign in" onAction={() => router.push("/welcome")} />;
   }
   if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (!data.data) return <Loading label="Loading Seen" height={240} />;
+  if (!data.data) return <View style={{ marginTop: space[4] }}><RowsLoading label="Loading Seen" rows={3} picture={false} /></View>;
   if (data.data.mode === "none") return <Empty kind="quiet-feed" title="Seen is coming soon." body="Friends' Takes show here once our new feeds are switched on." />;
   const items = data.data.items;
   const noFollows = data.data.coldStart === "no_follows";

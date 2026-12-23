@@ -32,6 +32,12 @@ export const lockedNotices = (planId: string) =>
 export const bookingRow = (planId: string) =>
   sql(`select state || ',' || party_size from public.bookings where plan_id = ${uuid(planId)} order by created_at desc limit 1`)[0];
 
+/** One more made-up guest, in the plan by name, as if they joined this second. */
+export function addGuest(planId: string, name: string): void {
+  if (!/^[A-Za-z]+$/.test(name)) throw new Error(`not a first name: ${name}`);
+  sql(`insert into public.plan_guests (plan_id, kind, first_name, state) values (${uuid(planId)}, 'named', '${name}', 'in')`);
+}
+
 /** The night is days away when a plan is made. This brings it to "now", so "go" can be tried. */
 export function makeItTonight(planId: string): void {
   const id = uuid(planId);

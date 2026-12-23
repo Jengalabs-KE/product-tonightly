@@ -4,16 +4,16 @@
  */
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics } from "@/src/shell/Shell";
-import { Button, IconButton, Notice, Text, space, useTheme, type IconName } from "@/src/ui";
+import { Button, IconButton, List, Notice, Text, space, useTheme, type IconName } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
 import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
-import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "./components/Parts";
+import { Empty, FollowCrew, LoadError, ModeNote, RowsLoading } from "./components/Parts";
 import { nav } from "@/src/features/me/nav";
-import type { HubItem } from "./hub/cards";
+import { itemKey, itemKind, type HubItem } from "./hub/cards";
 import { loadFeed, type FeedPage, type Mode } from "./hub/feeds";
 import { useHubLocation, type LocationState } from "./hub/location";
 import { useLowData } from "./hub/lowData";
@@ -70,7 +70,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const c = useTheme().colors;
   const ready = !meta.usesLocation || loc.state.kind !== "loading";
   const who = useWho();
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(insets.top + space[2]);
   // A pull starts the later pages again: only page 0 is reloaded in place.
   const epoch = useRefresh()?.epoch ?? 0;
   const key = ready ? `${who}:${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
@@ -113,7 +113,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
     if (f) analytics.track("feed_viewed", { feed: f });
   }, [analytics, feed]);
 
-  const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
+  const renderItem = useCallback((item: HubItem, index: number) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     const notify = feed === "opening_soon" && item.kind === "place";
     return (
@@ -174,7 +174,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
 
   const isCollection = feed === "collections" && !!(collectionId || occasion);
   const empty = loading ? (
-    <Loading label={`Loading ${meta.title}`} />
+    <RowsLoading label={`Loading ${meta.title}`} picture={!lowData} />
   ) : error ? (
     <LoadError error={error} onRetry={retry} />
   ) : mode === "none" ? (
@@ -189,24 +189,23 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID={`feed-${feed}`}>
-      <FlatList
+      {pull.ring}
+      <List
         data={items}
-        keyExtractor={(i) => i.key}
+        keyOf={itemKey}
         renderItem={renderItem}
+        getItemType={itemKind}
+        maintainVisibleContentPosition={{ disabled: true }}
         extraData={saves.version}
         ListHeaderComponent={header}
-        refreshControl={pull}
-        onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
+        refreshControl={pull.control}
+        onScroll={(e) => { pull.onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }}
         scrollEventThrottle={16}
         ListEmptyComponent={empty}
-        ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
+        ListFooterComponent={items.length ? (loading ? <RowsLoading rows={2} picture={!lowData} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
         contentContainerStyle={{ paddingBottom: space[8] }}
         onEndReached={() => void more()}
         onEndReachedThreshold={0.6}
-        initialNumToRender={6}
-        maxToRenderPerBatch={6}
-        windowSize={7}
-        removeClippedSubviews={Platform.OS === "android"}
       />
     </View>
   );

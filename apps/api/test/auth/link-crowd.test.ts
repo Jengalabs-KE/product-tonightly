@@ -90,7 +90,6 @@ describe("many good calls at the same moment from one address", () => {
 
 describe("a link that has ended, opened by a crowd on one network", () => {
   const endings = {
-    "a plan that was called off": `update public.plans set status = 'cancelled' where id = $1`,
     "a plan that expired": `update public.plans set status = 'expired' where id = $1`,
     "a link that was switched off": `update public.plans set settings = settings || '{"anyone_with_link": false}'::jsonb where id = $1`,
   };
@@ -116,6 +115,27 @@ describe("a link that has ended, opened by a crowd on one network", () => {
       expect(await open(ip, code)).toBe(429);
     });
   }
+
+  it("a plan that was called off: uses up no tries on any route", async () => {
+    const { id, code } = await livePlan();
+    await env.admin.sql`update public.plans set status = 'cancelled' where id = ${id}`;
+    const ip = visitorIp();
+    const statuses = await together(MAX + 20, () => open(ip, code));
+    expect(times(statuses, 429)).toBe(0);
+    const c = caller(env, { ip });
+    for (const path of ["/guest/plans/CODE", "/guest/plans/CODE/album", "/guest/plans/CODE/my-data", "/guest/plans/CODE/square-up", "/plans/link/CODE"]) {
+      const ended = await c.raw("GET", path.replace("CODE", code));
+      expect([path, ended.status === 429]).toEqual([path, false]);
+      const before = await counted(ip);
+      expect((await c.raw("GET", path.replace("CODE", bogus()))).status).toBe(404);
+      expect([path, await counted(ip)]).toEqual([path, before + 1]);
+    }
+    // Only the five wrong codes above are counted, and wrong codes still run out.
+    expect(await counted(ip)).toBe(5);
+    await missed(ip, MAX - 5);
+    expect(await open(ip, bogus())).toBe(429);
+    expect(await open(ip, code)).toBe(429);
+  });
 
   it("a party that was called off, or whose link is off: the same", async () => {
     const host = await signIn(env);

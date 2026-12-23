@@ -55,8 +55,10 @@ Change nothing until you know the case. Save the logs first if you might want th
 **F. Jobs are late or failing.** The failed kinds are in the check line. Look at the errors, which carry IDs only:
 ```bash
 docker exec -i supabase_db_tonightly psql -U postgres -d tonightly_staging -c \
-  "select id, kind, attempts, left(last_error, 120) as error from public.jobs where state = 'failed' order by finished_at desc limit 10"
+  "select id, kind, attempts, left(last_error, 120) as error from public.jobs where state = 'failed' or attempts >= max_attempts order by updated_at desc limit 10"
 ```
+`plan.deadline` or `plan.lock_confirm` here means a plan is past its deadline and still open. The worker tries it again every 5 minutes, so fix the cause and the plan locks by itself; the alert then says RECOVERED. If the plan's own time has started by then, it does not lock and nobody is told "It's on": the job ends as `started`, the plan's own chat says once that its time came, the alert still says RECOVERED, and the plan stays open for its organiser.
+
 One kind failing over and over is a code or provider fault: note the kind and error text in `STATUS.md` and tell the owner of that area. Many kinds failing is usually the database or the disk (cases A or [full-disk.md](full-disk.md)). A queue that is only slow and not failing usually means the worker is busy or small: check `worker` first.
 
 **G. The server itself.** If SSH does not answer, it is not something a script can fix. Tell Nilay. The cron that sends alerts lives on that server, so you may hear about this from a person and not from an alert (this is why the optional dead-man's switch exists; see `infra/monitoring/README.md`).

@@ -272,7 +272,8 @@ export const voteHandlers: Handlers = {
       // Everyone votes again: the old votes decided the old result and would lock it again at once.
       await tx`delete from public.votes where plan_id = ${row.id}`;
       await tx`update public.plans set status = 'voting', decided_pitch_id = null, extended = false, deadline = ${new Date(deadline)},
-                 settings = settings || '{"custom_deadline": true}'::jsonb, state_version = state_version + 1, updated_at = now()
+                 settings = settings || ${tx.json({ custom_deadline: true, reopened_at: new Date(t!.now).toISOString() })}::jsonb,
+                 state_version = state_version + 1, updated_at = now()
                where id = ${row.id}`;
       await scheduleTimers(tx, await loadPlanState(tx, row.id, { forUpdate: true }));
       await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)

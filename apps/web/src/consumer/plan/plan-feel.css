@@ -1,0 +1,21 @@
+/* Touch and waiting on the /plans pages (premium feel, group W3). Its own file, not plan.css: Me, Takes and
+   Activity load plan.css too, and Me has no room to spare (first-screen budget). */
+
+/* M8-10: the answer is in, and "It's on" settles into place once, for someone who was watching. */
+@media (prefers-reduced-motion: no-preference) {
+  .p2 .plw-settle { animation: plw-settle var(--motion-spring-smooth-duration) var(--motion-spring-smooth) both; }
+}
+@keyframes plw-settle { from { opacity: 0; transform: translateY(24px); } }
+
+/* M9-11: the line under New plan says more once the place has loaded; it has the room from the start. */
+.p2 .plw-two-lines { min-height: 2lh; }
+
+/* M4-08: what the kit's press rule does not reach, "More options" and the tick rows, answers like its buttons.
+   Under Reduce Motion only the dim is left. */
+.p2 summary, .p2 label.plw-row input { transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.p2 summary:active,
+.p2 label.plw-row:active input:not(:disabled) { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: reduce) {
+  .p2 summary:active,
+  .p2 label.plw-row:active input:not(:disabled) { transform: none; }
+}

@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { EMPTY_COPY, ERROR_COPY, Icon as OldIcon, Text as OldText, type EmptyKind, type ErrorKind, type IconName } from "@tonightly/ui-web";
-import { EmptyState as KitEmptyState, Sheet as KitSheet, Skeleton, ThemeProvider, kitV3, tokens, type SheetProps } from "@tonightly/ui-web/v2";
+import { EmptyState as KitEmptyState, Sheet as KitSheet, ThemeProvider, kitV3, tokens, type SheetProps } from "@tonightly/ui-web/v2";
 
 export type { IconName };
 /** The plan's icon. It draws with the shell's icon set and keeps the `p2-icon` class that plan.css
@@ -20,20 +20,9 @@ export function Icon({ name, size = 20, fill }: { name: IconName; size?: number;
 export { Countdown, HuddleVote, RoundVoteButtons, SwipeCard, TimeRangeSlider, type Vote } from "@tonightly/ui-web";
 // Home's "Your plans" strip (MyPlansStrip) sits outside the plans layout, where v2.css is not
 // loaded. It stays on the old kit until Home is re-skinned.
-export { EmptyState as HomeEmptyState, PlanCard as HomePlanCard, Skeleton as HomeSkeleton } from "@tonightly/ui-web";
+export { EmptyState as HomeEmptyState, PlanCard as HomePlanCard } from "@tonightly/ui-web";
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
-
-/* ---------- waiting ---------- */
-
-/** A page on its way, drawn as blocks the size of what is coming, so nothing moves when it lands (M9-11). */
-export function PageShape({ label, blocks, className }: { label: string; blocks: number[]; className: string }) {
-  return (
-    <div className={className} role="progressbar" aria-label={label} aria-busy>
-      {blocks.map((height, i) => <div key={i} className="plw-pad"><Skeleton height={height} radius={16} /></div>)}
-    </div>
-  );
-}
 
 /* ---------- cards ---------- */
 

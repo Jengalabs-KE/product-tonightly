@@ -6,7 +6,7 @@ import { Section } from "../components/Section";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
 // Home is not on the v2 kit yet, so this strip draws with the old kit's parts, through kit.tsx.
-import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard, HomeSkeleton as Skeleton } from "./kit";
+import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard } from "./kit";
 import { recall, remember } from "./lastAnswer";
 import { isActive, onTheNight, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
@@ -66,8 +66,8 @@ export function MyPlansStrip() {
       <>
         {/* The script above may have opened this before the page came alive: React leaves that be. */}
         <div className="c-section" data-strip-hold aria-hidden hidden={state.status !== "signed-in"} style={state.status === "signed-in" ? { minHeight: lastHeight() } : undefined} suppressHydrationWarning>
-          <Skeleton width={160} height={28} />
-          <div style={{ marginTop: "1rem" }}><Skeleton height={180} radius={16} /></div>
+          <span className="tn-skel" style={{ width: 160, height: 28 }} />
+          <span className="tn-skel" style={{ height: 180, marginTop: "1rem" }} />
         </div>
         {state.status === "loading" ? <script dangerouslySetInnerHTML={{ __html: HOLD }} /> : null}
       </>

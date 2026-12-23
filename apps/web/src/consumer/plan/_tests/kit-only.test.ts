@@ -37,7 +37,7 @@ describe("kit-only imports", () => {
     const old = [...src.matchAll(/(?:import|export)\s*\{([^}]*)\}\s*from\s+"@tonightly\/ui-web";/g)].flatMap((m) => m[1]!.split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!));
     // "Icon" and "IconName": nav.test.ts bans the v2 kit's Icon in consumer files (the shell does not
     // ship that icon map), so the plan's Icon wraps the old kit's Icon and keeps the p2-icon class.
-    expect(old.sort()).toEqual(["Countdown", "EMPTY_COPY", "ERROR_COPY", "EmptyKind", "EmptyState", "ErrorKind", "HuddleVote", "Icon", "IconName", "PlanCard", "RoundVoteButtons", "Skeleton", "SwipeCard", "Text", "TimeRangeSlider", "Vote"]);
+    expect(old.sort()).toEqual(["Countdown", "EMPTY_COPY", "ERROR_COPY", "EmptyKind", "EmptyState", "ErrorKind", "HuddleVote", "Icon", "IconName", "PlanCard", "RoundVoteButtons", "SwipeCard", "Text", "TimeRangeSlider", "Vote"]);
   });
 
   it("pages outside /plans that borrow from the plan folder get what they got before", () => {
@@ -50,7 +50,7 @@ describe("kit-only imports", () => {
     expect(oldCard).toContain('<OldText variant="title-3" as="h2" id={`${id}-h`}>');
     expect(oldCard).not.toMatch(/plw-|t-title|Heading/);
     const strip = read("MyPlansStrip.tsx");
-    expect(strip).toContain('import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard, HomeSkeleton as Skeleton } from "./kit";');
+    expect(strip).toContain('import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard } from "./kit";');
     expect(strip).not.toMatch(/plw-|ui-web\/v2/);
     // Every other import of the plan folder from outside it is one of the four /plans pages, the
     // plans layout, or logic (words, deadlineChoices), which did not change.

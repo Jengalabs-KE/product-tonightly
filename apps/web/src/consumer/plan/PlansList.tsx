@@ -10,7 +10,8 @@ import { alreadyHere, IF_ADDED_NAME, IF_THATS_YOU } from "../../../app/(guest)/_
 import { StillInBrowser } from "./KeptPlans";
 import { joinPlan, type Joined } from "./joinPlan";
 import { forgetPlans, recall, remember } from "./lastAnswer";
-import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, Notice, PageShape, TextField } from "./kit";
+import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, Notice, TextField } from "./kit";
+import { PageShape } from "./PageShape";
 import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */

@@ -185,13 +185,13 @@ describe("motion obeys the reduced-motion setting", () => {
   const css = (p: string) => readFileSync(join(__dirname, "../../../..", p), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("the settle runs only when motion is welcome", () => {
-    const plan = css("src/consumer/plan/plan.css");
+    const plan = css("src/consumer/plan/plan-feel.css");
     expect(plan).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.p2 \.plw-settle \{ animation: plw-settle /);
     expect(plan.match(/animation: plw-settle/g)).toHaveLength(1);
   });
 
   it("M4-08: the press rules drop their movement and keep the dim under Reduce Motion", () => {
-    expect(css("src/consumer/plan/plan.css")).toMatch(/\.p2 label\.plw-row:active input:not\(:disabled\) \{ transform: scale\(0\.97\); opacity: 0\.85;[\s\S]*prefers-reduced-motion: reduce[\s\S]*label\.plw-row:active input:not\(:disabled\) \{ transform: none; \}/);
+    expect(css("src/consumer/plan/plan-feel.css")).toMatch(/\.p2 label\.plw-row:active input:not\(:disabled\) \{ transform: scale\(0\.97\); opacity: 0\.85;[\s\S]*prefers-reduced-motion: reduce[\s\S]*label\.plw-row:active input:not\(:disabled\) \{ transform: none; \}/);
     expect(css("app/(consumer)/night/_night/night.css")).toMatch(/\.nt-tick:active:not\(:has\(:disabled\)\) \{ opacity: 0\.85;[\s\S]*prefers-reduced-motion: reduce[\s\S]*\.nt-tick:active input \{ transform: none/);
   });
 });

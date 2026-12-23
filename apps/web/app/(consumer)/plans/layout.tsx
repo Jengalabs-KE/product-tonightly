@@ -3,6 +3,7 @@
 // plan.css reads <html data-theme>, which the root layout sets before the first paint.
 import "@tonightly/ui-web/v2.css";
 import "@/src/consumer/plan/plan.css";
+import "@/src/consumer/plan/plan-feel.css";
 import { PlanTheme } from "@/src/consumer/plan/kit";
 
 export default function PlansLayout({ children }: { children: React.ReactNode }) {

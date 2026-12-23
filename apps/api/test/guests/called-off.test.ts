@@ -129,6 +129,17 @@ describe("a friend with an account", () => {
     expect((await p.friend.client.call("getPlan", { params: { planId: p.id } })).plan.status).toBe("cancelled");
   });
 
+  it("still waiting to be let in: told it is off, not that they are waiting; they can still withdraw", async () => {
+    const p = await plan();
+    await settings(p, { approval_needed: true });
+    const f = await signIn(env);
+    expect(await f.client.call("joinPlan", { body: p.link })).toMatchObject({ joinApproved: false });
+    await p.callOff();
+    expect(await refusal(f.client.call("joinPlan", { body: p.link }))).toEqual(SAID);
+    expect(await refusal(f.client.call("joinPlan", { body: { keycode: p.keycode } }))).toEqual(SAID);
+    expect(await f.client.call("joinPlan", { body: { ...p.link, answer: "out" } })).toMatchObject({ notOnPlan: "request_withdrawn" });
+  });
+
   it("removed, blocked, or the link switched off: told what they were told before, not who", async () => {
     const p = await plan();
     await p.org.client.call("removeMember", { params: { planId: p.id, userId: p.friend.userId } });

@@ -413,7 +413,8 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
       const tokens = c.req.header(GUEST_TOKENS_HEADER);
-      if (existing) {
+      // Someone still waiting to be let in to a called-off Plan is told it is off, like anyone not on it.
+      if (existing && (existing.joinApproved || row.status !== "cancelled" || body.answer === "out")) {
         // Someone the organiser added who also said "I'm in" from the link: their guest place becomes this one.
         const own = existing.joinApproved && takesJoins(row) ? await ownGuestPlace(tx, row.id, tokens) : null;
         if (own && !body.guestPlace)

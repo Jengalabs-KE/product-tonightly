@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: WhatsApp service, order, retries and STOP (pvwa), checked and ready to land
+
+Second check (`.review/pvwa-c2.md`): no blockers, no majors. A STOP is now lifted only by a START sent at the same time or later, and a venue claim no longer lifts it.
+
+Open: the nine minors in the review.
+
 ## 23 Dec 2026: opted-out addresses and the AI spend cap (pvai), checked and ready to land
 
 Second check (`.review/pvai-c2.md`): no blockers, no majors. A model call that fails after it was sent now keeps its estimate, and an opted-out address is matched in its standard form in the Ask and in discovery.

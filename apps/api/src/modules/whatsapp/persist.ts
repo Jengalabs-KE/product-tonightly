@@ -106,6 +106,8 @@ function compactRow(o: Record<string, unknown>): Record<string, unknown> {
 export interface WriteContext {
   /** The plain number for a hash, from the gateway's vault (a venue row needs it). */
   phoneOf(hash: string): string | undefined;
+  /** The number (hash) a venue had when the gateway last loaded or saved it. */
+  venueHashBefore(placeId: string): string | undefined;
   /** Rows the gateway keeps that this database refuses (for example a venue id that is not a place). */
   skipped: string[];
 }
@@ -206,6 +208,12 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
         w.skipped.push(`venue ${c.key}: not a place id`);
         return;
       }
+      // The number was changed in the table (venue page or staff) since the gateway last read it, and the
+      // command that tells the gateway is still waiting. What the gateway holds is about the old number:
+      // the row stays as it is, and the command brings the gateway to it.
+      const [row] = await tx<{ phoneHash: string | null }[]>`
+        select phone_hash from public.venue_messaging_optins where place_id = ${c.key} and channel = 'whatsapp' for update`;
+      if (row?.phoneHash && row.phoneHash !== v.phoneHash && row.phoneHash !== w.venueHashBefore(c.key)) return;
       const how = HOW_TO_DB[String(v.method)] ?? "claim_flow";
       const optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
       const offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";

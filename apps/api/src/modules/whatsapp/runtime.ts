@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
-import { DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
+import { AgentOutbox, DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
 import type { WhatsappConfig } from "./config";
 import { Lease, PgSendKeys } from "./lease";
 import {
@@ -18,7 +18,7 @@ import {
   type TemplateName,
   templateSubmission,
 } from "./lib";
-import { loadSnapshot, writeChanges } from "./persist";
+import { loadSnapshot, type WriteContext, writeChanges } from "./persist";
 import { DbBookingPort, diffPeople, loadPeople, writePeople } from "./people";
 import { FixtureSuggestions, PeopleGateway } from "../../../../../services/whatsapp/src/people/index";
 
@@ -56,6 +56,8 @@ export class WhatsappRuntime {
   private saved: Snapshot | null = null;
   /** The plans of the 1:1 flow as last loaded or saved (kind peopleSession), to write only what changed. */
   private savedPeople: Map<string, unknown> | null = null;
+  /** What this unit of work tells the agents: written with its save. */
+  private readonly outbox = new AgentOutbox();
   private approved = new Set<string>();
   private approvedAt = 0;
   private readonly clock: Clock;
@@ -109,6 +111,7 @@ export class WhatsappRuntime {
     this.gw = null;
     this.saved = null;
     this.savedPeople = null;
+    this.outbox.clear();
   }
 
   private build(): PeopleGateway {
@@ -119,16 +122,16 @@ export class WhatsappRuntime {
       logger: gatewayLogger(deps),
       transport: this.transport,
       huddle: new DbHuddleClient(deps, access),
-      tilly: new DbTillyClient(deps),
+      tilly: new DbTillyClient(this.outbox),
       discovery: new DbDiscoveryQueue(deps),
       claims: new DbClaimClient(deps),
       media: new DbMediaStore(deps, this.blobs, this.cfg.posterBucket),
-      sendKeys: new PgSendKeys(deps.db, this.lease),
+      sendKeys: new PgSendKeys(deps.db, this.lease, (tx, id) => this.saveSent(tx, id)),
       ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
       // The 1:1 plan flow. Tilly's words are fixed copy and rules; the suggestions are the fixture ones (no model, no key).
       // "Book" hands over through one agent-event row and never reaches a venue.
-      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(deps), suggestions: new FixtureSuggestions() },
+      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(this.outbox), suggestions: new FixtureSuggestions() },
     });
   }
 
@@ -155,6 +158,15 @@ export class WhatsappRuntime {
     this.approvedAt = 0;
   }
 
+  private writeContext(gw: PeopleGateway, skipped: string[]): WriteContext {
+    const saved = this.saved;
+    return {
+      phoneOf: (h) => gw.ctx.vault.get(h as never),
+      venueHashBefore: (id) => (saved?.venue.get(id) as { phoneHash?: string } | undefined)?.phoneHash,
+      skipped,
+    };
+  }
+
   private async save<T>(result: T, after?: (tx: Tx, result: T) => Promise<void>): Promise<void> {
     const gw = this.gw!;
     if (!this.saved) throw new Error("the gateway did not load completely");
@@ -169,14 +181,35 @@ export class WhatsappRuntime {
       await this.lease.fence(tx);
       // Rows this transaction deletes are the gateway's own: the deletion triggers need not queue a forget.
       await tx`select set_config('tonightly.wa_writer', 'on', true)`;
-      await writeChanges(tx, changes, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped });
+      await writeChanges(tx, changes, this.writeContext(gw, skipped));
       await writePeople(tx, peopleChanges);
+      await this.outbox.write(tx);
       await writeBudget(tx, report);
       if (after) await after(tx, result);
     });
     this.saved = next;
     this.savedPeople = nextPeople;
+    this.outbox.clear();
     if (skipped.length) this.deps.log.warn("whatsapp rows not saved", { count: skipped.length, first: skipped[0] });
+  }
+
+  /**
+   * A message went out: its delivery and cost rows are saved now, with its send key, not with the unit
+   * of work. If the unit's save fails, the retry finds the key and sends nothing, so nothing else
+   * would write them and the day's spend would be too low. The unit's own save writes the same rows again.
+   */
+  private async saveSent(tx: Tx, messageId: string): Promise<void> {
+    const gw = this.gw;
+    if (!gw) return;
+    // The month's count is one shared row: only the lease holder may write it.
+    const holder = await this.lease.holds(tx);
+    const rows = gw.sentRows(messageId).filter((c) => holder || c.kind !== "serviceMonth");
+    try {
+      await tx.savepoint((sp) => writeChanges(sp, rows, this.writeContext(gw, [])));
+    } catch (e) {
+      // The key must still be marked sent; the unit's save tries these rows again.
+      this.deps.log.warn("whatsapp sent rows not saved yet", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
+    }
   }
 
   /** Which templates Meta approved (message_templates), read at most once a minute. */

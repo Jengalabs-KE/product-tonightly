@@ -366,7 +366,10 @@ class PageStates:
 
         if usable and lastmod and st.sitemap_lastmod == lastmod:
             self.count(source_id, "lastmod_skip")
-            return from_memory()
+            items = from_memory()
+            if self.leave_out(st, city, now):
+                self.save(st, now, changed=False)
+            return items
         headers = {}
         if usable:
             if st.etag:
@@ -378,8 +381,10 @@ class PageStates:
         if usable and resp.not_modified:
             self.count(source_id, "not_modified")
             st.sitemap_lastmod = lastmod or st.sitemap_lastmod
+            items = from_memory()
+            self.leave_out(st, city, now)
             self.save(st, now, changed=False)
-            return from_memory()
+            return items
         h = content_hash(resp)
         items = parse(resp)  # rules are free; a model reading of the same text comes from the model queue
         self.count(source_id, "same_text" if st is not None and st.content_hash == h else "changed")
@@ -390,8 +395,39 @@ class PageStates:
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
         body = clean_feed_body(resp.text) if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.
-        self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
-                            None if waiting else h,
-                            [_raw_to_json(cache_form(i, city) if city is not None else i) for i in items],
-                            parser_version, body), now, changed=st is None or st.content_hash != h)
+        new = PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
+                        None if waiting else h,
+                        [_raw_to_json(cache_form(i, city) if city is not None else i) for i in items],
+                        parser_version, body)
+        self.leave_out(new, city, now)
+        self.save(new, now, changed=st is None or st.content_hash != h)
         return items
+
+    def leave_out(self, st: PageState, city, now: datetime) -> bool:
+        """Takes what is taken down out of a page before it is remembered. A feed's own text cannot be cut safely,
+        so it is not kept, and the feed is read in full next time. True when something was left out."""
+        if city is None or not st.items:
+            return False
+        from .normalise import normalise
+
+        ids: list[str | None] = []
+        for raw in st.replay(now):
+            try:
+                ids.append(normalise(raw, city).id)
+            except Exception:  # noqa: BLE001 (an item the normaliser cannot read is never listed)
+                ids.append(None)
+        known = sorted({i for i in ids if i})
+        gone: set[str] = set()
+        for n in range(0, len(known), 500):
+            part = known[n:n + 500]
+            marks = ",".join("?" * len(part))
+            gone |= {r[0] for r in self.db.execute(
+                f"""select id from discovery_items where visibility = 'taken_down' and id in ({marks})
+                    union select s.member_id from discovery_item_sources s join discovery_items i on i.id = s.item_id
+                     where i.visibility = 'taken_down' and s.member_id in ({marks})""", (*part, *part)).fetchall()}
+        if not gone:
+            return False
+        st.items = [d for d, i in zip(st.items, ids, strict=True) if i not in gone]
+        if st.body:
+            st.body = st.etag = st.last_modified = st.sitemap_lastmod = None
+        return True

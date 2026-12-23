@@ -6,19 +6,22 @@
  */
 import {
   isAskAnswer, isGuestCard, isLinkCode, isSpotList,
-  type AskAnswer, type GuestCard, type GuestErrorCode, type JoinResult, type PitchTarget, type Spot, type VoteValue,
+  type AskAnswer, type GuestCard, type GuestErrorCode, type IDecideSuggest, type JoinAnswer, type JoinResult, type PitchTarget, type Spot, type VoteValue,
 } from "./contract";
 import { fail, ok, REASON_OF, type Outcome } from "./outcome";
 
 export interface GuestBackend {
   card(code: string, token: string | null): Promise<Outcome<GuestCard>>;
-  join(code: string, firstName: string | null): Promise<Outcome<JoinResult>>;
+  /** `first`: an "I decide" guest's first answer, joined with it. */
+  join(code: string, firstName: string | null, first?: JoinAnswer): Promise<Outcome<JoinResult>>;
   vote(code: string, token: string, pitchId: string, value: VoteValue): Promise<Outcome<GuestCard>>;
-  answer(code: string, token: string, state: "in" | "out"): Promise<Outcome<GuestCard>>;
+  answer(code: string, token: string, state: "in" | "out", rev?: number): Promise<Outcome<GuestCard>>;
   rename(code: string, token: string, firstName: string): Promise<Outcome<GuestCard>>;
   spots(code: string, token: string, q: string): Promise<Outcome<{ spots: Spot[] }>>;
   pitch(code: string, token: string, target: PitchTarget): Promise<Outcome<GuestCard>>;
   ask(code: string, token: string, question: string): Promise<Outcome<AskAnswer>>;
+  /** plan/25: another time or another listed place, for the organiser to take or leave. */
+  suggest(code: string, token: string, body: IDecideSuggest): Promise<Outcome<GuestCard>>;
   /** T36: take the seat offered from the line. */
   takeSeat(code: string, token: string): Promise<Outcome<GuestCard>>;
   /** T36: leave the line, or turn down the seat offered. */
@@ -125,14 +128,15 @@ function asCard(o: Outcome<unknown>): Outcome<GuestCard> {
 export function apiBackend(f: Fetch = fetch): GuestBackend {
   return {
     card: async (code, token) => asCard(await send(f, code, "", "GET", token)),
-    join: async (code, firstName) => {
-      const o = await send(f, code, "/join", "POST", null, firstName ? { firstName } : {});
+    join: async (code, firstName, first) => {
+      const o = await send(f, code, "/join", "POST", null, { ...(firstName ? { firstName } : {}), ...first }, first ? { ownWords: true } : {});
       if (!o.ok) return o;
       const v = o.value as { token?: unknown; card?: unknown };
       return typeof v.token === "string" && v.token.length >= 16 && isGuestCard(v.card) ? ok({ token: v.token, card: v.card }) : fail("unavailable");
     },
     vote: async (code, token, pitchId, value) => asCard(await send(f, code, "/vote", "PUT", token, { pitchId, value })),
-    answer: async (code, token, state) => asCard(await send(f, code, "/answer", "PUT", token, { state })),
+    answer: async (code, token, state, rev) =>
+      asCard(await send(f, code, "/answer", "PUT", token, rev === undefined ? { state } : { state, rev }, rev === undefined ? {} : { ownWords: true })),
     rename: async (code, token, firstName) => asCard(await send(f, code, "/name", "PUT", token, { firstName })),
     spots: async (code, token, q) => {
       const o = await send(f, code, `/spots?q=${encodeURIComponent(q)}`, "GET", token, undefined, { ownWords: true });
@@ -140,6 +144,7 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
       return isSpotList(o.value) ? ok(o.value) : fail("unavailable");
     },
     pitch: async (code, token, target) => asCard(await send(f, code, "/pitches", "POST", token, target, { ownWords: true })),
+    suggest: async (code, token, body) => asCard(await send(f, code, "/suggest", "POST", token, body, { ownWords: true })),
     takeSeat: async (code, token) => asCard(await send(f, code, "/seat", "POST", token, undefined, { ownWords: true })),
     leaveLine: async (code, token) => asCard(await send(f, code, "/line", "DELETE", token, undefined, { ownWords: true })),
     ask: async (code, token, question) => {

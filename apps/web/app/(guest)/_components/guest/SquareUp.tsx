@@ -53,11 +53,12 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
   const mine = squareUp.lines.find((l) => l.you);
   if (!mine) return null;
   const amount = ksh(mine.due);
-  const owes = squareUp.status === "open" && mine.state === "owed" && mine.due > 0;
+  const gone = squareUp.payerGone === true;
+  const owes = !gone && squareUp.status === "open" && mine.state === "owed" && mine.due > 0;
   const number = squareUp.payTo ? formatPhone(squareUp.payTo.number) : null;
   const mineWords =
     mine.state === "confirmed" ? `Your ${amount} is paid${mine.paidIn === "cash" ? " in cash" : ""}.`
-    : mine.state === "marked_paid" ? `You said you paid ${amount}${mine.paidIn === "cash" ? " in cash" : ""}. The person who paid the bill confirms it.`
+    : mine.state === "marked_paid" ? `You said you paid ${amount}${mine.paidIn === "cash" ? " in cash" : ""}. ${gone ? "It was not confirmed." : "The person who paid the bill confirms it."}`
     : mine.state === "waived" ? "You were let off: nothing to pay."
     : mine.due > 0 ? `Your part is ${amount}.` : "Nothing to pay.";
 
@@ -69,6 +70,7 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
         {squareUp.status === "settled" ? " Everyone is squared up." : ""}
       </p>
       <p className="pg-note" role="status" data-testid="my-part">{mineWords}</p>
+      {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill left the plan or deleted their account, so nobody can pay or confirm on it any more. If money is still owed, ask the organiser to start a new one.</p> : null}
       {owes ? (
         <>
           {number ? <p className="pg-sub" data-testid="pay-to">Send {amount} on M-Pesa to {number}, the number of the person who paid the bill. Or hand them cash.</p> : null}

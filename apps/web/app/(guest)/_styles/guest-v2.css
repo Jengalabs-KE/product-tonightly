@@ -282,3 +282,20 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-msg { margin: 56px 16px 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .pg-msg-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--pg-surface-2); color: var(--pg-text-2); }
 .pg-msg .pg-btn { margin-top: 10px; }
+
+/* ---------- "I decide" (plan/25): the question on its drawing ---------- */
+.pg-hero--ask { min-height: 340px; background-position: right center; }
+/* The logo sits on top of the hero: a very long name must grow the hero, not run under it. */
+@media (max-width: 39.99rem) { .pg-hero--ask { padding-top: 56px; } }
+.pg-hero--ask::before { background: linear-gradient(180deg, #17181C66 0%, #17181CCC 100%); }
+.pg-ask-title { font: 800 34px/38px var(--pg-font-display); letter-spacing: -0.6px; overflow-wrap: anywhere; }
+.pg-btn--said { background: var(--pg-text-2); color: var(--pg-surface); }
+.pg-mine { color: var(--pg-text); font-weight: 600; }
+.pg-ask > * { min-width: 0; }
+.pg-hero--ask + .pg-section > .pg-note + .pg-panel { margin-top: 12px; }
+.pg-ask .pg-btn { gap: 6px; }
+.pg .pg-ask-foot { margin-top: 16px; }
+.pg .pg-ask + .pg-error { margin-top: 10px; }
+@media (min-width: 40rem) {
+  .pg-ask-title { font: 800 44px/48px var(--pg-font-display); }
+}

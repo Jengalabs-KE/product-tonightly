@@ -3,10 +3,12 @@
  * and guest routes, the guest site's shared secret, and coming back while deletion is pending.
  * Needs the database: `pnpm --filter @tonightly/api test:db`.
  */
+import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { configWarnings, loadConfig } from "../../src/config";
 import { jobHandlers } from "../../src/worker/handlers";
-import { GUEST_LINK_MISSES } from "../../src/lib/limits";
+import { hmac } from "../../src/lib/crypto";
+import { GUEST_LINK_MISSES, GUEST_LINK_MISSES_SHARED, OTP } from "../../src/lib/limits";
 import { requireConsent } from "../../src/modules/consents/routes";
 import { caller, expectApiError, fakeIp, fakePhone, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -110,21 +112,153 @@ describe("sign-in rate limits", () => {
     expect(e.retryAfterSeconds).toBeGreaterThan(0);
   });
 
-  it("guessing codes for one number answers 429 past the limit, from any address", async () => {
-    const phone = fakePhone();
+  const bucketOf = async (limit: string, phone: string) => {
+    const [h] = await env.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
+    return hmac(env.config.hashKey, `${limit}:phone:${h!.h}`).slice(0, 40);
+  };
+  const hits = async (limit: string, phone: string) => {
+    const [r] = await env.admin.sql<{ n: number }[]>`
+      select coalesce(sum(hits), 0)::int as n from public.rate_limits where bucket = ${await bucketOf(limit, phone)}`;
+    return r!.n;
+  };
+  const clear = async (limit: string, phone: string) => {
+    await env.admin.sql`delete from public.rate_limits where bucket = ${await bucketOf(limit, phone)}`;
+  };
+  /** A new code for the number, without the 30-second wait. */
+  const newCode = async (phone: string) => {
+    await clear("otp.phone.30s", phone);
     await caller(env).client.call("otpStart", { body: { phone } });
-    let limited = false;
-    for (let i = 0; i < 20 && !limited; i++) {
-      // A new address every try: the per-number limit still holds.
-      try {
-        await caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code: "000000" } });
-      } catch (e) {
-        if ((e as { status: number }).status === 429) limited = true;
+    return env.sms.lastCode(phone)!;
+  };
+  const other = (code: string) => (code === "000000" ? "111111" : "000000");
+  /** One try from an address of its own. */
+  const tryCode = (phone: string, code: string) => caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code } });
+  const verifyLimit = OTP.verifyPerPhone[0];
+
+  it("tries at live codes for one number answer 429 past the limit, from any address", async () => {
+    const phone = fakePhone();
+    let code = "";
+    for (let i = 0; i < verifyLimit.max; i++) {
+      // A code dies after its own 5 tries, so a fresh one is needed to keep going. The caps on codes
+      // sent would stop this first, so they are cleared here to reach the limit behind them.
+      if (i % OTP.maxAttempts === 0) {
+        for (const l of OTP.perPhone) await clear(l.name, phone);
+        code = await newCode(phone);
       }
+      await expectApiError(tryCode(phone, other(code)), 400, "code_wrong");
     }
-    expect(limited).toBe(true);
+    for (const l of OTP.perPhone) await clear(l.name, phone);
+    code = await newCode(phone);
+    await expectApiError(tryCode(phone, code), 429, "rate_limited");
+    // The refused try was counted too, and did not use the code.
+    expect(await hits(verifyLimit.name, phone)).toBe(verifyLimit.max + 1);
+  });
+
+  it("the caps on codes and on tries per code always stop guessing before the per-number limit", async () => {
+    const perHour = OTP.perPhone.find((l) => l.windowSeconds === verifyLimit.windowSeconds)!.max;
+    // One more code can still be open from the hour before.
+    expect(verifyLimit.max).toBeGreaterThanOrEqual((perHour + 1) * OTP.maxAttempts);
+
+    // Every code but the hour's last is used up by wrong tries; the owner still signs in with the last.
+    const phone = fakePhone();
+    for (let n = 1; n < perHour; n++) {
+      const code = await newCode(phone);
+      for (let i = 0; i < OTP.maxAttempts; i++) await expectApiError(tryCode(phone, other(code)), 400, "code_wrong");
+    }
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("tries sent together are counted only while the code is live, and the owner then signs in", async () => {
+    const phone = fakePhone();
+    const code = await newCode(phone);
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, () => tryCode(phone, other(code)).then(() => "signed in", (e: { status: number; code: string }) => `${e.status} ${e.code}`)),
+    );
+    expect(new Set(answers)).toEqual(new Set(["400 code_wrong"]));
+    expect(await hits(verifyLimit.name, phone)).toBe(OTP.maxAttempts);
+    // The code itself is dead, even with the right digits; a new one works.
+    await expectApiError(tryCode(phone, code), 400, "code_wrong");
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("the right code sent many times together signs in once", async () => {
+    const phone = fakePhone();
+    const code = await newCode(phone);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => tryCode(phone, code).then(() => true, () => false)));
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(await hits(verifyLimit.name, phone)).toBe(1);
+  });
+
+  it("gives one answer for a wrong code, a used-up code, an expired code and no code", async () => {
+    const answer = async (phone: string, code: string) => {
+      const res = await caller(env, { ip: fakeIp() }).raw("POST", "/auth/otp/verify", { phone, code });
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      return { status: res.status, code: error.code, message: error.message };
+    };
+    const none = await answer(fakePhone(), "000000");
+    expect(none).toMatchObject({ status: 400, code: "code_wrong" });
+    const phone = fakePhone();
+    const code = await newCode(phone);
+    for (let i = 0; i < OTP.maxAttempts + 1; i++) expect(await answer(phone, other(code))).toEqual(none);
+    const second = await newCode(phone);
+    await env.admin.sql`update public.auth_codes set created_at = now() - interval '6 minutes', expires_at = now() - interval '1 minute'
+                         where phone_hash = private.phone_hash(${phone})`;
+    expect(await answer(phone, second)).toEqual(none);
+  });
+
+  it("a refused request for a code uses up none of the number's, the device's or the company's allowance", async () => {
+    const phone = fakePhone();
+    const deviceId = `device-refused-${Date.now()}`;
+    const total = async () => (await env.admin.sql<{ n: number }[]>`
+      select coalesce(sum(hits), 0)::int as n from public.rate_limits where bucket = ${hmac(env.config.hashKey, "otp.global.day:global").slice(0, 40)}`)[0]!.n;
+    const before = await total();
+    const ask = () => caller(env, { ip: fakeIp() }).client.call("otpStart", { body: { phone, deviceId } }).then(() => null, (e: { status: number }) => e.status);
+    const answers = await Promise.all(Array.from({ length: 12 }, ask));
+    expect(answers).toContain(429);
+    const sent = env.sms.count(phone);
+    expect(sent).toBeLessThan(3);
+    expect(await hits("otp.phone.hour", phone)).toBe(sent);
+    expect(await hits("otp.phone.day", phone)).toBe(sent);
+    expect((await total()) - before).toBe(sent);
+    const [d] = await env.admin.sql<{ n: number }[]>`
+      select coalesce(sum(hits), 0)::int as n from public.rate_limits where bucket = ${hmac(env.config.hashKey, `otp.device.hour:device:${deviceId}`).slice(0, 40)}`;
+    expect(d!.n).toBe(sent);
+    // The owner asks for a code afterwards and signs in.
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("tries with no live code leave the number's limit alone, and its owner signs in", async () => {
+    const phone = fakePhone();
+    const tryOnce = () => expectApiError(tryCode(phone, "000000"), 400, "code_wrong");
+    const many = verifyLimit.max + 5;
+    // No code was ever sent.
+    for (let i = 0; i < many; i++) await tryOnce();
+    // A code was sent but has run out.
+    await caller(env).client.call("otpStart", { body: { phone } });
+    const [h] = await env.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
+    await env.admin.sql`update public.auth_codes set created_at = now() - interval '6 minutes', expires_at = now() - interval '1 minute'
+                         where phone_hash = ${h!.h}`;
+    for (let i = 0; i < many; i++) await tryOnce();
+
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("tries with no live code still count against the address", async () => {
+    const ip = fakeIp();
+    const max = OTP.verifyPerIp[0].max;
+    for (let i = 0; i < max; i++) {
+      await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 400, "code_wrong");
+    }
+    await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 429, "rate_limited");
   });
 });
+
+/** A visitor's own address on the internet. `fakeIp` is one of our own machines' (10.x), which has the shared limit. */
+const visitorIp = () => `198.${18 + randomInt(0, 2)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
 
 describe("guest link guessing", () => {
   async function liveLink(): Promise<string> {
@@ -137,7 +271,7 @@ describe("guest link guessing", () => {
 
   it("an address past the miss limit gets 429 on every guest link, real ones too; others are not affected", async () => {
     const code = await liveLink();
-    const prober = caller(env, { ip: fakeIp() });
+    const prober = caller(env, { ip: visitorIp() });
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
       await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 404, "link_gone");
     }
@@ -146,18 +280,105 @@ describe("guest link guessing", () => {
     await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
     await expectApiError(prober.client.call("joinGuestPlan", { params: { linkCode: code }, body: {} }), 429, "rate_limited");
     // Someone else still opens the link.
-    const card = await caller(env, { ip: fakeIp() }).client.call("getGuestPlan", { params: { linkCode: code } });
+    const card = await caller(env, { ip: visitorIp() }).client.call("getGuestPlan", { params: { linkCode: code } });
     expect(card.status).toBeDefined();
   });
 
   it("the guest album routes count misses and are shut by the same limit", async () => {
     const code = await liveLink();
-    const prober = caller(env, { ip: fakeIp() });
+    const prober = caller(env, { ip: visitorIp() });
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
       await expectApiError(prober.client.call("getGuestAlbum", { params: { linkCode: bogus() } }), 404, "link_gone");
     }
     await expectApiError(prober.client.call("getGuestAlbum", { params: { linkCode: code } }), 429, "rate_limited");
     await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  /** `n` wrong codes on the guest route from this address, which fills the shared bucket that far. */
+  async function miss(c: ReturnType<typeof caller>, n: number) {
+    for (let i = 0; i < n; i++) await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 404, "link_gone");
+  }
+
+  it("a wrong code on the plan or party preview counts as a miss, and past the limit both previews are shut", async () => {
+    const code = await liveLink();
+    const prober = caller(env, { ip: visitorIp() });
+    await miss(prober, GUEST_LINK_MISSES.max - 2);
+    await expectApiError(prober.client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    await expectApiError(prober.client.call("partyPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    await expectApiError(prober.client.call("planPreview", { params: { linkCode: code } }), 429, "rate_limited");
+    await expectApiError(prober.client.call("partyPreview", { params: { linkCode: bogus() } }), 429, "rate_limited");
+  });
+
+  it("opening a real link on a preview uses up nothing", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 1);
+    for (let i = 0; i < 5; i++) expect((await c.client.call("planPreview", { params: { linkCode: code } })).status).toBeDefined();
+    await expectApiError(c.client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    await expectApiError(c.client.call("planPreview", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("wrong codes sent all at once get no more answers than are left", async () => {
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 5);
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => c.raw("GET", `/${i % 2 ? "plans" : "parties"}/link/${bogus()}`).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 404)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+  });
+
+  it("wrong codes sent all at once on the guest routes get no more answers than are left either", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 5);
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => c.raw("GET", `/guest/plans/${bogus()}${i % 2 ? "" : "/album"}`).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 404)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+    await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("opening a real link on a guest route, or failing for another reason, uses up nothing", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 1);
+    for (let i = 0; i < 5; i++) {
+      expect((await c.client.call("getGuestPlan", { params: { linkCode: code } })).status).toBeDefined();
+      await expectApiError(c.client.call("getGuestAlbum", { params: { linkCode: code } }), 401);
+    }
+    await miss(c, 1);
+    await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("a forged forwarded address, left of the one our front door wrote, buys no more tries", async () => {
+    const ip = visitorIp();
+    for (let i = 0; i < GUEST_LINK_MISSES.max; i++) await miss(caller(env, { ip: `203.0.113.${i + 1}, ${ip}` }), 1);
+    const forged = caller(env, { ip: `203.0.113.200, ${ip}` });
+    await expectApiError(forged.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    await expectApiError(forged.client.call("planPreview", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    // Claiming to be one of our own machines does not get the shared limit either.
+    await expectApiError(caller(env, { ip: `10.0.0.1, ${ip}` }).client.call("partyPreview", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    // The address they named is untouched.
+    await expectApiError(caller(env, { ip: "203.0.113.200" }).client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+  });
+
+  it("visitors who can only be seen as one of our own machines are not shut out by a visitor's limit, but still have one", async () => {
+    await env.admin.sql`delete from public.rate_limits`;
+    const code = await liveLink();
+    const shared = caller(env, { ip: fakeIp() });
+    await miss(shared, GUEST_LINK_MISSES.max + 5);
+    expect((await shared.client.call("getGuestPlan", { params: { linkCode: code } })).status).toBeDefined();
+    expect((await shared.client.call("planPreview", { params: { linkCode: code } })).status).toBeDefined();
+    await expectApiError(shared.client.call("partyPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    // Up to the shared limit itself: the same count, moved on to its end.
+    const bucket = hmac(env.config.hashKey, `${GUEST_LINK_MISSES_SHARED.name}:ip:${shared.ip}`).slice(0, 40);
+    const full = await env.admin.sql`update public.rate_limits set hits = ${GUEST_LINK_MISSES_SHARED.max} where bucket = ${bucket} and hits = ${GUEST_LINK_MISSES.max + 6} returning 1`;
+    expect(full).toHaveLength(1);
+    await expectApiError(shared.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+    await expectApiError(shared.client.call("planPreview", { params: { linkCode: code } }), 429, "rate_limited");
   });
 });
 
@@ -171,8 +392,9 @@ describe("guest site shared secret", () => {
   afterAll(async () => site.close());
 
   const SITE_IP = "10.250.0.1"; // the guest web server: every guest's request comes from here
-  const viaSite = (guestIp: string, secret: string | null) =>
-    caller(site, { ip: SITE_IP, headers: { ...(secret === null ? {} : { "x-guest-gateway": secret }), "x-guest-client-ip": guestIp } });
+  const OUTSIDE_IP = "203.0.113.50"; // someone calling the API directly from the internet
+  const viaSite = (guestIp: string, secret: string | null, ip = SITE_IP) =>
+    caller(site, { ip, headers: { ...(secret === null ? {} : { "x-guest-gateway": secret }), "x-guest-client-ip": guestIp } });
 
   it("two guests behind the site, with the secret, are counted apart", async () => {
     await site.admin.sql`delete from public.rate_limits`;
@@ -183,16 +405,27 @@ describe("guest site shared secret", () => {
     await expectApiError(viaSite("198.51.100.11", SECRET).client.call("getGuestPlan", { params: { linkCode: "zzBfirst" } }), 404, "link_gone");
   });
 
+  it("previews read through the site are counted by the guest's address too", async () => {
+    await site.admin.sql`delete from public.rate_limits`;
+    const one = viaSite("198.51.100.30", SECRET);
+    for (let i = 0; i < GUEST_LINK_MISSES.max; i++) await expectApiError(one.client.call("getGuestPlan", { params: { linkCode: `zzD${String(i).padStart(5, "0")}` } }), 404);
+    await expectApiError(one.client.call("planPreview", { params: { linkCode: "zzDfinal" } }), 429, "rate_limited");
+    await expectApiError(one.client.call("partyPreview", { params: { linkCode: "zzDfinal" } }), 429, "rate_limited");
+    await expectApiError(viaSite("198.51.100.31", SECRET).client.call("planPreview", { params: { linkCode: "zzEfirst" } }), 404, "not_found");
+  });
+
   it("a wrong or missing secret does not let a caller choose their address", async () => {
     await site.admin.sql`delete from public.rate_limits`;
     // Without the right secret the header is ignored: every try counts against the caller's own address,
     // however many addresses they claim.
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
       const secret = i % 2 === 0 ? "wrong-secret-wrong-secret-wrong-secret" : null;
-      await expectApiError(viaSite(`198.51.100.${(i % 200) + 20}`, secret).client.call("getGuestPlan", { params: { linkCode: `zzC${String(i).padStart(5, "0")}` } }), 404);
+      await expectApiError(viaSite(`198.51.100.${(i % 200) + 20}`, secret, OUTSIDE_IP).client.call("getGuestPlan", { params: { linkCode: `zzC${String(i).padStart(5, "0")}` } }), 404);
     }
-    await expectApiError(viaSite("203.0.113.99", "wrong").client.call("getGuestPlan", { params: { linkCode: "zzCfinal" } }), 429, "rate_limited");
-    await expectApiError(viaSite("203.0.113.98", null).client.call("getGuestPlan", { params: { linkCode: "zzCfinal2" } }), 429, "rate_limited");
+    await expectApiError(viaSite("203.0.113.99", "wrong", OUTSIDE_IP).client.call("getGuestPlan", { params: { linkCode: "zzCfinal" } }), 429, "rate_limited");
+    await expectApiError(viaSite("203.0.113.98", null, OUTSIDE_IP).client.call("getGuestPlan", { params: { linkCode: "zzCfinal2" } }), 429, "rate_limited");
+    // Naming one of our own machines does not get the shared limit.
+    await expectApiError(viaSite("10.0.0.1", null, OUTSIDE_IP).client.call("planPreview", { params: { linkCode: "zzCfinal3" } }), 429, "rate_limited");
   });
 });
 

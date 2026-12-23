@@ -1,12 +1,14 @@
 import { EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
+import { Pressable } from "@/src/ui";
 import { PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
+import { NightCardSkeleton } from "./skeletons";
 
 export { PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
 
@@ -22,7 +24,7 @@ export function savedAgo(savedAt: number, now: number): string {
 }
 
 /** Signed out, not found, error, loading; otherwise the card (live or the saved copy). */
-export function NightFrame({ n, back, title, testID, children }: { n: UseNight; back: string; title: string; testID: string; children: (card: NightCard) => ReactNode }) {
+export function NightFrame({ n, back, title, testID, skeleton, always, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** Shown under every state that has no card: nothing here may wait for one. */ always?: ReactNode; children: (card: NightCard) => ReactNode }) {
   const router = useRouter();
   const s = useSession();
   const goBack = useBack(back);
@@ -31,6 +33,7 @@ export function NightFrame({ n, back, title, testID, children }: { n: UseNight; 
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
         <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => router.push("/welcome")} />
+        {always}
       </Screen>
     );
   }
@@ -40,6 +43,7 @@ export function NightFrame({ n, back, title, testID, children }: { n: UseNight; 
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
         <EmptyState kind="no-plans" title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
+        {always}
       </Screen>
     );
   }
@@ -54,15 +58,15 @@ export function NightFrame({ n, back, title, testID, children }: { n: UseNight; 
         ) : (
           <ErrorState kind="broke" onAction={() => void n.q.refresh()} />
         )}
+        {always}
       </Screen>
     );
   }
   return (
     <Screen testID={testID}>
       <PlanHeader title={title} onBack={goBack} />
-      <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading">
-        <ActivityIndicator />
-      </View>
+      {skeleton ?? <NightCardSkeleton />}
+      {always}
     </Screen>
   );
 }
@@ -120,7 +124,7 @@ export function StarPicker({ onPick, label }: { onPick: (n: number) => void; lab
   return (
     <View role="radiogroup" aria-label={label} style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable key={n} role="radio" aria-checked={false} aria-label={`${n} star${n === 1 ? "" : "s"}`} onPress={() => onPick(n)} testID={`star-${n}`}
+        <Pressable key={n} role="radio" aria-checked={false} aria-label={`${n} star${n === 1 ? "" : "s"}`} onPress={() => onPick(n)} testID={`star-${n}`} haptic="selection"
           hitSlop={4} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
           <Icon name="star" size={34} color={c["primary-text"]} />
         </Pressable>

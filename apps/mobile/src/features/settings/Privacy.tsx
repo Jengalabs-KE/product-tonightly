@@ -21,6 +21,7 @@ import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
 import { ASKS, latestConsents, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
+import { CrewNotTold, useLeaving } from "./leaving";
 
 type Audience = "everyone" | "friends" | "only_me";
 const AUDIENCE: Array<{ value: Audience; label: string }> = [
@@ -338,6 +339,7 @@ export function SessionsPage() {
       setWorking(null);
     }
   };
+  const out = useLeaving(everywhere);
   const end = async (id: string) => {
     if (working) return;
     setWorking(id);
@@ -369,8 +371,12 @@ export function SessionsPage() {
       <Sheet open={sure} title="Sign out everywhere?" onClose={() => setSure(false)}>
         <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">Every phone and browser signed in to your account is signed out now, this one too. Sign in again with your number.</Text>
-          <Button variant="danger" full loading={working === "all"} onPress={() => void everywhere()} testID="sign-out-everywhere-confirm">Sign out everywhere</Button>
-          <Button variant="ghost" full onPress={() => setSure(false)}>Cancel</Button>
+          {out.asking ? <CrewNotTold onStay={() => { out.stay(); setSure(false); }} onLeave={() => void out.leave()} busy={working === "all"} leaveLabel="Sign out everywhere anyway" /> : (
+            <>
+              <Button variant="danger" full loading={working === "all" || out.checking} onPress={() => void out.leave()} testID="sign-out-everywhere-confirm">Sign out everywhere</Button>
+              <Button variant="ghost" full onPress={() => setSure(false)}>Cancel</Button>
+            </>
+          )}
         </View>
       </Sheet>
     </Screen>

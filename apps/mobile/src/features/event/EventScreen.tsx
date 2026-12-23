@@ -2,7 +2,7 @@
  * The event page (screen 19): details, where it came from and when we checked, Get tickets (the
  * organiser's own link) and Plan this. Tickets are never sold here (docs/product/09).
  */
-import { ApiCallError, ticketAlertOffered, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -45,7 +45,7 @@ const STATUS: Record<string, { text: string; tone: "error" | "warning" }> = {
 const HERO_HEIGHT = space[16] * 4;
 const DATE_TILE = space[16] + space[3];
 
-/** A ticket link we may open: http(s) only. */
+/** A booking link we may open: http(s) only (things to do use it; tickets use the stricter webLink). */
 export function safeTicketUrl(u: string | null | undefined): string | null {
   if (!u) return null;
   try {
@@ -101,12 +101,16 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const now = new Date();
   const start = cityParts(new Date(event.startsAt), event.timeZone);
   const fresh = checked(event.lastChecked, "event", now);
-  const ticket = safeTicketUrl(event.ticketUrl);
+  const ticket = webLink(event.ticketUrl);
   const status = STATUS[event.status];
   const ended = new Date(event.endsAt ?? event.startsAt).getTime() < now.getTime() - 3 * 3600_000;
   const target = { eventId: event.id };
   const saved = saves.isSaved(target);
   const where = [venue.data?.name ?? event.venueText, venue.data?.address].filter(Boolean).join(", ");
+  // Nothing to plan around an event that is off, moved or over.
+  const plannable = !ended && !["cancelled", "postponed", "moved"].includes(event.status);
+  // With no real ticket link there is no ticket button, and with nothing to plan either, no bar.
+  const hasBar = plannable || !!ticket;
   const getTickets = async () => {
     if (!ticket) return;
     // The event's ID rides on both events: Trending now counts a tap only for an item it can name.
@@ -124,7 +128,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   };
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
-      <ScrollView testID="event-scroll" contentContainerStyle={{ paddingBottom: space[6] }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
+      <ScrollView testID="event-scroll" contentContainerStyle={{ paddingBottom: space[6] + (hasBar ? 0 : insets.bottom) }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
         {/* No poster in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
         {/* The drawn fallback is a small file, so it stays with low data on (U1 low-data). */}
         <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
@@ -189,7 +193,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               {event.dressCode ? <Text variant="body" color="text-2">{`Dress code: ${event.dressCode}`}</Text> : null}
               {event.organiserName ? <Text variant="body" color="text-2">{`Organiser: ${brandWords(event.organiserName)}`}</Text> : null}
               <Text variant="footnote" color="text-muted">{`Category: ${humanise(event.category)}`}</Text>
-              {event.placeId ? (
+              {/* No button to a page that is not there: null is a venue we could not read (removed, say). */}
+              {event.placeId && venue.data !== null ? (
                 <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
               ) : null}
             </View>
@@ -201,19 +206,26 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           </Pressable>
         </View>
       </ScrollView>
-      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
-        {/* Nothing to plan around an event that is off, moved or over. */}
-        {ended || ["cancelled", "postponed", "moved"].includes(event.status) ? null : open.length ? (
-          <Button kind="plain" icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
-        ) : (
-          <Button kind="plain" icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
-        )}
-        <View style={{ flex: 1 }}>
-          <Button full icon="ticket" disabled={!ticket || event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">
-            {event.status === "sold_out" ? "Sold out: see the page" : "Get tickets"}
-          </Button>
+      {hasBar ? (
+        <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+          {plannable ? (
+            <View style={ticket ? undefined : { flex: 1 }}>
+              {open.length ? (
+                <Button kind="plain" full={!ticket} icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
+              ) : (
+                <Button kind="plain" full={!ticket} icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
+              )}
+            </View>
+          ) : null}
+          {ticket ? (
+            <View style={{ flex: 1 }}>
+              <Button full icon="ticket" disabled={event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">
+                {event.status === "sold_out" ? "Sold out: see the page" : "Get tickets"}
+              </Button>
+            </View>
+          ) : null}
         </View>
-      </View>
+      ) : null}
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={target} name={event.title} source={from === "search" ? "search" : from === "link" ? "link_paste" : "feed"} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "event", id: event.id }} name={event.title} />
     </View>

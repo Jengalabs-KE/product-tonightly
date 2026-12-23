@@ -6,6 +6,7 @@ import "@tonightly/ui-web/styles.css";
 import "./globals.css";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { LOW_DATA_SCRIPT } from "@/src/consumer/lib/lowData";
+import { PageFade } from "@/src/consumer/lib/PageFade";
 
 // next/font names its own families; globals.css maps them onto the tokens' --font-display and --font-body.
 const display = Bricolage_Grotesque({
@@ -15,6 +16,7 @@ const display = Bricolage_Grotesque({
   display: "swap",
   // Not preloaded (T50): a preload puts the file on the first screen's critical path. Text shows in the fallback font, then swaps.
   preload: false,
+  adjustFontFallback: false, // globals.css has fallbacks that fit each weight, and Android
 });
 const body = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -22,6 +24,7 @@ const body = Plus_Jakarta_Sans({
   variable: "--nf-body",
   display: "swap",
   preload: false,
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -45,12 +48,13 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("tn.theme");if(t==="light"|
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
+    // data-scroll-behavior: links inside a page glide (globals.css), but a new page still opens at its top at once.
+    <html lang="en" data-scroll-behavior="smooth" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LOW_DATA_SCRIPT }} />
       </head>
-      <body className="tn-root">{children}</body>
+      <body className="tn-root">{children}<PageFade /></body>
     </html>
   );
 }

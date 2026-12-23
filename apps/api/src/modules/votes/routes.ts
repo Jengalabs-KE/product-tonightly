@@ -1,9 +1,12 @@
+import { lastClose } from "@tonightly/huddle-engine";
 import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
 import { isLoop, isOpen, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
+import { requireSeen, sayItsOn } from "../plans/i-decide";
+import { isIDecide, requireTime } from "../plans/i-decide-state";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
 import { requireVoteOpen } from "../plans/flow";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
@@ -29,9 +32,12 @@ type Kind = "pick" | "vote" | "repick";
  * (kind `vote`) on each place; a vote on a place the person picked replaces that pick, so nobody is
  * counted twice. A pick is also the "I'm in". After the lock no vote is taken.
  */
-async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: string, value: Value, via: Via) {
+async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: string, value: Value, via: Via, rev?: number) {
   const m = await requireMember(tx, row.id, userId);
   requireLoopOpen(row);
+  // plan/25: the phone app's vote screen answers an "I decide" plan too, so it keeps the rules of setMyState.
+  requireTime(row, row.aEnd ?? row.wEnd);
+  if (isIDecide(row)) requireSeen(row, rev);
   if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
   if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan has one place: just say you're in.");
   await requireVoteOpen(tx, row);
@@ -54,6 +60,8 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
               where plan_id = ${row.id} and user_id = ${userId}`);
     if (!seated) await joinLine(tx, row.id, { userId });
   }
+  // plan/25: a yes after a change of time or place is a new answer.
+  if (isIDecide(row)) await tx`update public.plan_members set answered_at = clock_timestamp() where plan_id = ${row.id} and user_id = ${userId} and state = 'in'`;
   const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
     insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at, kind)
     values (${pitchId}, ${userId}, ${row.id}, ${value}, ${via}, now(), ${kind})
@@ -67,7 +75,7 @@ export const voteHandlers: Handlers = {
   castVote: handler("castVote", async ({ deps, user, params, body }) => {
     return deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      if (isLoop(row)) return castLoopVote(tx, row, user.userId, params.pitchId, body.value, body.via);
+      if (isLoop(row)) return castLoopVote(tx, row, user.userId, params.pitchId, body.value, body.via, body.rev);
       const m = await requireMember(tx, row.id, user.userId);
       requireOpen(row);
       if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
@@ -165,6 +173,7 @@ export const voteHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       // Group loop: "Lock on X now?" Yes (organiser or co-organiser; no quorum, GD-2).
+      if (isIDecide(row)) return sayItsOn(tx, row.id, user.userId);
       if (isLoop(row)) return lockOnLeader(tx, row.id, user.userId);
       requireOpen(row);
       await evaluatePlan(tx, row.id, { trigger: "organiser", by: user.userId });
@@ -251,7 +260,8 @@ export const voteHandlers: Handlers = {
       const [t] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
       const start = (row.aStart ?? row.wStart)?.getTime() ?? Infinity;
       let deadline = body.deadline ? Date.parse(body.deadline) : Math.min(t!.now + 3600_000, start);
-      if (deadline > start) deadline = start;
+      // It leaves the Plan time to decide before it starts.
+      deadline = Math.min(deadline, lastClose(t!.now, start) ?? start);
       if (deadline <= t!.now + 60_000) throw new ApiError(400, "bad_request", "The new deadline must be at least a minute from now, before the time starts.");
       // Everyone votes again: the old votes decided the old result and would lock it again at once.
       await tx`delete from public.votes where plan_id = ${row.id}`;

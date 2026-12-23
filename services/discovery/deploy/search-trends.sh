@@ -8,7 +8,7 @@
 # the source on (enabled = true for gtrends:<city> in config/cities/<city>.toml). While the source is off
 # a run asks nothing and exits 0. The run holds its own lock (var/search-trends-<city>.lock), and the command
 # raises an alert after three failed runs in a row. `run` exits with the command's own code, so that
-# infra/jobs/run-job.sh retries and alerts: 1 failed, 3 blocked (never retried: see sources.conf).
+# infra/jobs/run-job.sh can alert: 1 failed, 3 blocked (neither is retried within the run: see sources.conf).
 # Settings come from the same env file as the tick (default ~/.config/plansy/discovery-<city>.env). It must
 # exist, be private (mode 600) and set DISCOVERY_DATABASE_URL, or nothing runs.
 set -euo pipefail
@@ -35,6 +35,8 @@ case "$MODE" in
     # With no address the command would write to a local file, blind to a staff pause or purge.
     DB_URL="${DISCOVERY_DATABASE_URL:-}"
     [[ -n "${DB_URL//[[:space:]]/}" ]] || { echo "DISCOVERY_DATABASE_URL is empty in $ENV_FILE; not started." >&2; exit 1; }
+    # Under run-job.sh with a route that reaches a person, the runner's one alert covers this job's failures.
+    [[ "${PLANSY_JOB_PAGES:-0}" != 1 ]] || export PLANSY_JOB_ALERT_COVERS="source_failed source_blocked"
     mkdir -p "$HERE/var/log"
     LOG="$HERE/var/log/search-trends-$CITY-$(date +%F).log"
     cd "$HERE"
@@ -43,6 +45,7 @@ case "$MODE" in
       || status=$?
     [[ $status -eq 0 ]] || echo "$(date -Iseconds) search-trends failed (exit $status)" >>"$LOG"
     find "$HERE/var/log" -name "search-trends-$CITY-*.log" -mtime +14 -delete 2>/dev/null || true
+    # The exit code goes back to whoever started it, so infra/jobs/run-job.sh can alert.
     exit "$status"
     ;;
   *)

@@ -1,19 +1,37 @@
 # Plansy staging front door. Plain HTTP inside the server; reached over an SSH tunnel from the Mac,
 # or over an optional tunnel Nilay approves (docs/ops/STAGING.md, step 7).
+#
+# Two doors, same site:
+#   :8080  the port published on the server's 127.0.0.1. It believes nobody about who is calling.
+#   :8081  never published. Only our own link containers (tunnel, fixed-link) use it, and they say
+#          who the visitor is. The last address that is not one of our own machines is the visitor's.
+# Either way the app gets exactly one address, written here, so a caller cannot choose their own.
 {
 	admin off
 	auto_https off
+	servers :8081 {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
 }
 
-:8080 {
+(visitor) {
+	header_up X-Forwarded-For {client_ip}
+}
+
+:8080, :8081 {
 	header {
 		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
 	handle_path /_api/* {
-		reverse_proxy api:5185
+		reverse_proxy api:5185 {
+			import visitor
+		}
 	}
 	handle {
-		reverse_proxy web:3000
+		reverse_proxy web:3000 {
+			import visitor
+		}
 	}
 }

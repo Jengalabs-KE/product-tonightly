@@ -186,8 +186,8 @@ Every other section points here.
 
 | K | Name | Value | Then |
 | --- | --- | --- | --- |
-| K1 | Cutoff (`plan_deadline`) | **Same-day plan:** 2 hours 30 minutes before the time, or 2 hours after creation, whichever is earlier; never less than 20 minutes after creation. **Evening plan made a day or more ahead:** 12:00 on the day. **Plan before 15:00, made a day or more ahead:** 20:00 the evening before. The organiser can change it, within K8 when a hold exists. Shape D has no cutoff. | T4 prompt |
-| K2 | Lock confirm (`plan_lock_confirm`) | 15 minutes after K1 | T4 locks on the leader |
+| K1 | Cutoff (`plan_deadline`) | **Same-day plan:** 2 hours 30 minutes before the time, or 2 hours after creation, whichever is earlier; never less than 20 minutes after creation. For a plan very soon: at the latest 5 minutes before the time (half-way there when it is under 10 minutes away). **Evening plan made a day or more ahead:** 12:00 on the day. **Plan before 15:00, made a day or more ahead:** 20:00 the evening before. The organiser can change it, within K8 when a hold exists. Shape D has no cutoff. | T4 prompt |
+| K2 | Lock confirm (`plan_lock_confirm`) | 15 minutes after K1. At K1 itself when that would be under 5 minutes before the time, or after it | T4 locks on the leader |
 | K3 | Suggestions close | 30 minutes before K1. If K1 is under 45 minutes after creation, at K1. The organiser can still add one. | — |
 | K4 | RSVP by (shape D only) | Plan 3 or more days ahead: 20:00 two days before. Otherwise as K1 would be. | Prompt to the organiser: "11 are in. Give Mama Rocks the final number?" Not a state change. |
 | K5 | Early agreement | At least 2 people In on the leader, nobody passed, and either more than half the head count is In or 2 hours have passed since sharing | T3 prompt |

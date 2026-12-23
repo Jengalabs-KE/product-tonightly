@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
+import { inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
+import { privacyHref } from "@/src/legal-links";
 import { deviceId, saveSession } from "../_lib/store";
 import { errorCode, errorText } from "../_lib/errors";
 import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
@@ -17,9 +19,6 @@ export function reminderAnswer(r: SignInResult): boolean | null {
   return r.isNewAccount ? false : null;
 }
 
-/** The privacy notice on the landing site (docs/legal/01). Set per environment. */
-const PRIVACY_URL = `${process.env.NEXT_PUBLIC_LANDING_URL || "http://127.0.0.1:5184"}/privacy`;
-
 /**
  * C-WAR v1 from docs/legal/07-consent-wording.md, word for word, stored with its ID and version.
  * The legal text names the number; on this form it is the number typed above.
@@ -30,7 +29,7 @@ export const remindersConsent = (granted: boolean) =>
 
 type Step =
   | { kind: "details" }
-  | { kind: "code"; phone: string; firstName: string; reminders: boolean; sentAt: number; resendAt: number; expiresAt: number };
+  | { kind: "code"; phone: string; firstName: string; reminders: boolean; invite: boolean; sentAt: number; resendAt: number; expiresAt: number };
 
 /**
  * W1 + W2: first name and phone, then the 6-digit code. Creates a web guest account when the
@@ -77,6 +76,7 @@ export function SignIn({
         phone: phoneForApi(number),
         firstName: name.trim(),
         reminders: wantReminders,
+        invite: r.codeKind === "invite",
         sentAt: now,
         resendAt: now + r.resendAfterSeconds * 1000,
         expiresAt: now + r.expiresInSeconds * 1000,
@@ -133,7 +133,7 @@ export function SignIn({
         <Text variant="caption" color="muted" as="p" className="g-fine">
           We use your number to sign you in and, if you ask, to send reminders. You stay signed in on this browser until 7
           days after the plan. Under the Kenya Data Protection Act you can see what we hold, fix it or delete it, any
-          time. <a className="g-inline-link" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy notice</a>
+          time. <a className="g-inline-link" href={privacyHref()} target="_blank" rel="noopener noreferrer">Privacy notice</a>
         </Text>
       </form>
     </section>
@@ -185,12 +185,10 @@ function CodeStep({
       const c = errorCode(e);
       sentRef.current = "";
       setError(
-        c === "code_wrong" ? "That code isn't right. Check the SMS and try again."
-          : c === "code_expired" ? "That code has expired. Send a new one."
-          : c === "code_used_up" ? "Too many tries with that code. Send a new one."
-          : errorText(e),
+        // One answer for a wrong, expired or used-up SMS code: the API does not say which. For an invite code it does.
+        c === "code_wrong" && !step.invite ? "That code isn't right or has run out. Check the SMS, or send a new one." : errorText(e),
       );
-      setCode("");
+      if (!step.invite) setCode(""); // an invite code is long: keep it, to fix one letter
       input.current?.focus();
     } finally {
       setBusy(false);
@@ -198,7 +196,25 @@ function CodeStep({
   }
 
   const waitResend = Math.max(0, Math.ceil((step.resendAt - now) / 1000));
-  const expired = now >= step.expiresAt;
+  const expired = !step.invite && now >= step.expiresAt;
+
+  if (step.invite) {
+    return (
+      <section className="g-card" aria-labelledby="g-code-title">
+        <Text variant="title-3" as="h2" id="g-code-title">Enter your invite code</Text>
+        <Text variant="caption" color="muted" as="p" className="g-gap-xs">
+          Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number ({maskPhone(step.phone)}). We don&apos;t text you one.
+        </Text>
+        <form className="g-form" onSubmit={(e) => { e.preventDefault(); if (inviteCodeComplete(code)) void verify(code); }} noValidate>
+          <TextField label="Invite code" name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCDE-23456"
+            value={code} outline onChange={(e) => { setCode(tidyInviteCode(e.target.value)); setError(null); }} error={error ?? undefined} id="g-code-input" />
+          <Button type="submit" full loading={busy} disabled={!inviteCodeComplete(code)}>Check code</Button>
+          <button type="button" className="g-link" onClick={onBack}>Change number</button>
+        </form>
+        <FocusById id="g-code-input" inputRef={input} />
+      </section>
+    );
+  }
 
   return (
     <section className="g-card" aria-labelledby="g-code-title">

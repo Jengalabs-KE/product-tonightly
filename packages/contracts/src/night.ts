@@ -128,6 +128,7 @@ export const SquareUpLine = z.object({
   /**
    * ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id, or, once they are
    * removed from the Plan, the share's own id: the collector can still confirm it or let them off.
+   * With `payerGone`, the line of the person who paid holds an all-zero id.
    */
   guest: z.boolean().optional(),
   /** The guest's first name; null for members (the app has their profile). */
@@ -139,7 +140,8 @@ export const SquareUpLine = z.object({
 export const SquareUpView = z.object({
   id: Uuid,
   planId: Uuid,
-  collectorId: Uuid,
+  /** Who paid the bill. Null once they have deleted their account, or with `payerGone`. */
+  collectorId: Uuid.nullable(),
   mode: z.enum(["even", "custom", "by_item"]),
   status: z.enum(["open", "settled"]),
   currency: z.literal("KES"),
@@ -152,6 +154,12 @@ export const SquareUpView = z.object({
   lines: z.array(SquareUpLine),
   postedAt: IsoTime.nullable(),
   createdAt: IsoTime,
+  /**
+   * pf37a: true when the person who paid left the Plan or deleted their account before everyone had paid.
+   * Read only: `status` stays "open" (not everyone paid), `payTo` is null, and nobody can mark or confirm
+   * anything. Any member can start a new Square up. Left out otherwise.
+   */
+  payerGone: z.boolean().optional(),
 });
 export type SquareUpView = z.infer<typeof SquareUpView>;
 
@@ -219,7 +227,7 @@ export const nightRoutes = {
 
 export const squareUpRoutes = {
   getSquareUp: r({ method: "GET", path: "/plans/:planId/square-up", access: "user", limit: "read", params: PlanParams,
-    response: SquareUpResponse, status: 200, summary: "The Plan's Square up, or null." }),
+    response: SquareUpResponse, status: 200, summary: "The Plan's Square up, or null. One whose payer is gone is read only (payerGone)." }),
   createSquareUp: r({ method: "POST", path: "/plans/:planId/square-up", access: "user", limit: "write", params: PlanParams,
     body: CreateSquareUpBody, response: SquareUpResponse, status: 201,
     summary: "You paid the bill: share each person's amount (B23's maths) and your M-Pesa number with the Plan." }),

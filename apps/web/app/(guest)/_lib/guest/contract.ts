@@ -16,6 +16,7 @@
  *   PUT  /guest/plans/:linkCode/name            { firstName }                    -> GuestCard
  *   GET  /guest/plans/:linkCode/spots?q=        listed places by name            -> { spots }
  *   POST /guest/plans/:linkCode/pitches         { placeId } or { eventId }       -> GuestCard
+ *   POST /guest/plans/:linkCode/suggest         { when } or { placeId }          -> GuestCard ("I decide")
  *   POST /guest/plans/:linkCode/ask             { question }                     -> AskAnswer
  *
  * Every call after join carries `x-guest-token`. Errors are `{ error: { code, message } }`:
@@ -29,6 +30,8 @@
  * only for a guest who is in; answer "out" clears the guest's pick and their votes stop counting (in
  * the option totals, "N in" and the winner) while they are out.
  */
+
+import type { GuestIDecide, IDecideWhen } from "@tonightly/contracts";
 
 export type VoteValue = "in" | "maybe" | "pass";
 export const VOTE_VALUES: readonly VoteValue[] = ["in", "maybe", "pass"];
@@ -86,6 +89,8 @@ export type GuestCard = {
   votesHidden?: boolean;
   /** T36, "Most people": the limit, who is going and waiting, and this guest's own place in line. */
   seats?: GuestSeats;
+  /** plan/25 "I decide": one place, yes, no or a suggestion. Only on such a plan. */
+  iDecide?: GuestIDecide;
 };
 
 export type GuestSeats = {
@@ -95,6 +100,10 @@ export type GuestSeats = {
   /** This guest's place in line (1 is first); `offerUntil` is set while a seat is held for them. */
   you: { position: number; offerUntil: string | null } | null;
 };
+
+/** What a guest sends back to an "I decide" question. `rev` is the version of the question they saw. */
+export type JoinAnswer = { state: GuestState; rev: number };
+export type IDecideSuggest = { when: IDecideWhen } | { placeId: string };
 
 export type Suggest = "open" | "used" | "out" | "full" | "organiser" | "closed";
 
@@ -148,7 +157,23 @@ export function isGuestCard(v: unknown): v is GuestCard {
     (v.names === null || (Array.isArray(v.names) && v.names.every(isStr))) && isCount(v.plusGuests) &&
     (v.suggest === undefined || SUGGEST.includes(v.suggest as string)) &&
     (v.votesHidden === undefined || typeof v.votesHidden === "boolean") &&
-    (v.seats === undefined || seatsOk(v.seats))
+    (v.seats === undefined || seatsOk(v.seats)) &&
+    (v.iDecide === undefined || iDecideOk(v.iDecide))
+  );
+}
+
+const isIso = (v: unknown): boolean => isStr(v) && !Number.isNaN(Date.parse(v));
+
+function iDecideOk(d: unknown): d is GuestIDecide {
+  if (!isObj(d) || !isObj(d.place)) return false;
+  const s = d.mySuggestion;
+  return (
+    ["asking", "on", "off", "over"].includes(d.phase as string) && isCount(d.rev) &&
+    strOrNull(d.place.name) && strOrNull(d.place.area) && (d.place.kind === "place" || d.place.kind === "event") &&
+    isIso(d.start) && isIso(d.end) && isStr(d.timeZone) && isStr(d.wallpaper) && /^[a-z-]{1,40}$/.test(d.wallpaper) &&
+    isCount(d.inCount) && isCount(d.inBeforeChange) && (d.changed === null || d.changed === "time" || d.changed === "place") &&
+    [d.timeFixed, d.askAgain, d.full].every((b) => typeof b === "boolean") &&
+    (s === null || (isObj(s) && isStr(s.id) && (s.start === null || isIso(s.start)) && strOrNull(s.placeName)))
   );
 }
 

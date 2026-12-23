@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { getPlanPreview, siteUrl } from "../../_lib/server";
-import { formatWhen, people, planTitle } from "../../_lib/format";
+import { getPlanPreview } from "../../_lib/server";
 import { isEndedStatus } from "../../_lib/guest/contract";
 import { loadCard } from "../../_lib/guest/session";
-import { heroTitle } from "../../_lib/guest/present";
-import { inviteTitle } from "../../_og/text";
+import { guestPlanMetadata } from "../../_lib/guest/metadata";
 import { PlanApp } from "../../_components/plan/PlanApp";
 import { GuestApp } from "../../_components/guest/GuestApp";
+import { IDecideGuest, type IDecideCardData } from "../../_components/guest/IDecideGuest";
 import { Message } from "../../_components/guest/Message";
 
 type Props = { params: Promise<{ code: string }> };
@@ -21,6 +20,10 @@ export default async function GuestPlanPage({ params }: Props) {
   const { code } = await params;
   const r = await loadCard(code);
   if (r.ok) {
+    // plan/25: an "I decide" link says itself that it is off.
+    if (r.value.iDecide && r.value.status !== "expired" && r.value.status !== "happened") {
+      return <IDecideGuest code={code} initial={r.value as IDecideCardData} />;
+    }
     if (isEndedStatus(r.value.status)) return <Message kind={r.value.status === "cancelled" ? "called_off" : "ended"} code={code} />;
     return <GuestApp code={code} initial={r.value} />;
   }
@@ -32,33 +35,7 @@ export default async function GuestPlanPage({ params }: Props) {
   return p.ok ? <PlanApp code={code} preview={p.preview} /> : <PlanApp code={code} preview={null} gone={p.reason} />;
 }
 
-/** The WhatsApp link card: "A friend invited you", what, when. No first name, nothing private, and nothing at all for a wrong token. */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { code } = await params;
-  const base = siteUrl();
-  const r = await loadCard(code);
-  if (r.ok && !isEndedStatus(r.value.status)) {
-    const c = r.value;
-    const title = inviteTitle(heroTitle(c));
-    const description = `${c.inCount} in so far. Say if you’re in. No app needed.`;
-    return {
-      metadataBase: base, title: { absolute: title }, description,
-      openGraph: { type: "website", siteName: "Plansy", title, description, url: `/p/${code}`, locale: "en_KE" },
-      twitter: { card: "summary_large_image", title, description },
-    };
-  }
-  if (!r.ok && r.reason === "unsupported") {
-    const p = await getPlanPreview(code);
-    if (p.ok) {
-      const pv = p.preview;
-      const title = inviteTitle(planTitle(pv.title, pv.occasion));
-      const description = `${formatWhen(pv.planDate, pv.proposedWindow)} · ${people(pv.memberCount)}. Say if you're in and vote. No app needed.`;
-      return {
-        metadataBase: base, title: { absolute: title }, description,
-        openGraph: { type: "website", siteName: "Plansy", title, description, url: `/p/${code}`, locale: "en_KE" },
-        twitter: { card: "summary_large_image", title, description },
-      };
-    }
-  }
-  return { metadataBase: base, title: { absolute: "Plansy" }, description: "A plan on Plansy." };
+  return guestPlanMetadata(code, `/p/${code}`);
 }

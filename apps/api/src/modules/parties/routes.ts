@@ -9,6 +9,9 @@ import { linkCode } from "../../lib/crypto";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { countingLinkMisses } from "../../lib/link-misses";
+import { joinNotes } from "../../lib/report-note";
+import { dueTimes } from "../takes/shared";
 import { notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
   approvalNeeded,
@@ -31,6 +34,10 @@ const MAX_HOURS = 24;
 /** Limits on top of the route classes: parties a day per host, host messages a day per party. */
 const PARTY_CREATE_LIMIT = [{ name: "party.create.day", windowSeconds: 86_400, max: 10 }];
 const PARTY_MESSAGE_LIMIT = [{ name: "party.message.day", windowSeconds: 86_400, max: 10 }];
+/** What a report is about, for its place in the staff list (docs/product/06). */
+const REPORT_CATEGORY = { safety: "safety", harassment: "harm", spam: "spam", other: "other" } as const;
+/** These come before everything else in the staff list. */
+const URGENT = new Set<string>(["harm", "legal", "safety"]);
 const PARTY_REPORT_LIMIT = [{ name: "party.report.day", windowSeconds: 86_400, max: 10 }];
 
 async function dbNow(tx: Tx): Promise<number> {
@@ -167,8 +174,8 @@ export const partyHandlers: Handlers = {
     };
   }),
 
-  partyPreview: handler("partyPreview", async ({ deps, auth, params }) =>
-    deps.db.service(null, async (tx) => {
+  partyPreview: handler("partyPreview", async ({ deps, auth, params, ip }) =>
+    countingLinkMisses(deps.limiter, ip, () => deps.db.service(null, async (tx) => {
       const id = await partyIdByLink(tx, params.linkCode);
       if (!id) throw notFound("This link has expired.");
       const p = await loadParty(tx, id);
@@ -176,7 +183,7 @@ export const partyHandlers: Handlers = {
       if (!linkOn(p) || partyStatus(p) !== "open") throw notFound("This link has expired.");
       if (auth && (await blockedWithHost(tx, p, auth.userId))) throw notFound("This link has expired.");
       return preview(p);
-    })),
+    }))),
 
   getMyParty: handler("getMyParty", ({ deps, user, params, query }) =>
     deps.db.service(user.userId, (tx) => partyView(tx, params.planId, user.userId, { linkCode: query.linkCode }))),
@@ -387,14 +394,33 @@ export const partyHandlers: Handlers = {
       const p = await loadParty(tx, params.planId);
       const known = (await isHost(tx, p.id, user.userId)) || !!(await loadRsvp(tx, p.id, user.userId));
       if (!known && body.linkCode !== p.linkCode) throw notFound("No such party.");
-      const [open] = await tx<{ id: string }[]>`
-        select id from public.reports where reporter_id = ${user.userId} and target_table = 'party_details'
-           and target_id = ${p.id} and status in ('open', 'reviewing')`;
-      if (open) return { reportId: open.id };
+      // One report at a time from this person on this party, so two sent at once are one report.
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`party_report|${user.userId}|${p.id}`}, 0))`;
+      const category = REPORT_CATEGORY[body.reason];
       const reason = body.details ? `${body.reason}: ${body.details}` : body.reason;
+      const { dueBy, firstLookBy } = await dueTimes(tx, category);
+      // Locked: staff can't decide it while words are added; one decided first is no longer found.
+      const [open] = await tx<{ id: string; reason: string; note: string | null; category: string | null }[]>`
+        select id, reason, note, category from public.reports where reporter_id = ${user.userId} and target_table = 'party_details'
+           and target_id = ${p.id} and status in ('open', 'reviewing') for update`;
+      if (open) {
+        const up = URGENT.has(category) && !URGENT.has(open.category ?? "other");
+        const added = up ? open.reason : reason;
+        const known = up ? "" : `${open.reason}\n${open.note ?? ""}`;
+        const note = known.includes(added) ? open.note : joinNotes(open.note, `Also: ${added}`, { moveUp: up });
+        // Due times only get earlier, and new words about harm get their first look within the hour.
+        if (up) {
+          await tx`update public.reports set reason = ${reason}, category = ${category}, note = ${note},
+                           due_by = least(due_by, ${dueBy}::timestamptz), first_look_by = least(first_look_by, ${firstLookBy}::timestamptz)
+                    where id = ${open.id}`;
+        } else if (note !== open.note) {
+          await tx`update public.reports set note = ${note}, first_look_by = least(first_look_by, ${firstLookBy}::timestamptz) where id = ${open.id}`;
+        }
+        return { reportId: open.id };
+      }
       const [r] = await tx<{ id: string }[]>`
-        insert into public.reports (reporter_id, target_table, target_id, reason)
-        values (${user.userId}, 'party_details', ${p.id}, ${reason}) returning id`;
+        insert into public.reports (reporter_id, target_table, target_id, reason, category, source, due_by, first_look_by)
+        values (${user.userId}, 'party_details', ${p.id}, ${reason}, ${category}, 'user', ${dueBy}, ${firstLookBy}) returning id`;
       return { reportId: r!.id };
     });
   }),

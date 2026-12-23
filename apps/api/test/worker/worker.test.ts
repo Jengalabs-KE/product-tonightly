@@ -71,6 +71,29 @@ describe("job queue", () => {
     expect(r.jobs.map((j) => j.id)).toEqual([id]);
   });
 
+  it.each([
+    ["finishes", async () => ({ ok: true })],
+    ["fails", async () => { throw new Error("too late"); }],
+  ])("a worker that stalled and then %s leaves a job it no longer holds alone", async (_how, fn) => {
+    const w = new Worker(env.deps, { "test.echo": fn });
+    const id = await env.deps.db.service(null, (tx) => enqueue(tx, "test.echo", {}, { maxAttempts: 5 }));
+    const row = async () => (await env.admin.sql<{ state: string; attempts: number; result: unknown; lastError: string | null }[]>`
+      select state, attempts, result, last_error from public.jobs where id = ${id!}`)[0]!;
+    const late = (await w.claim())!;
+    await env.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${id!}`;
+    await w.releaseStale();
+    const released = await row();
+    expect(released).toMatchObject({ state: "queued", attempts: 1 });
+    expect(await w.runJob(late)).toBe("lost");
+    expect(await row()).toEqual(released);
+    // Taken again: the same worker name and job id, but another try.
+    await w.claim();
+    const taken = await row();
+    expect(taken).toMatchObject({ state: "running", attempts: 2 });
+    expect(await w.runJob(late)).toBe("lost");
+    expect(await row()).toEqual(taken);
+  });
+
   it("leaves jobs it has no handler for (booking timers are B29's)", async () => {
     await env.deps.db.service(null, (tx) => enqueue(tx, "booking.followup", {}));
     expect((await new Worker(env.deps, { "test.echo": async () => ({}) }).tick()).jobs).toHaveLength(0);
@@ -106,16 +129,16 @@ describe("timers", () => {
     expect(jobHandlers[TIMER_JOBS.booking_selfcheck!]).toBeDefined();
   });
 
-  it("a timer for an old version of the Plan does nothing", async () => {
+  it("a deadline timer for an old version of the Plan reads the deadline the Plan has now, and leaves it open", async () => {
     const a = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
-    // Changing the deadline bumps the version; force the old timer due as well.
+    // The Plan's deadline is still ahead; a timer from an older version is due.
     await env.admin.sql`insert into public.job_timers (kind, target_id, due_at, expected_version) values ('plan_deadline', ${plan.id}, now() - interval '1 minute', ${plan.version - 1})`;
     const r = await env.worker.tick();
     const job = r.jobs.find((j) => j.kind === "plan.deadline");
     expect(job?.outcome).toBe("done");
     const [res] = await env.admin.sql<{ result: { action: string } }[]>`select result from public.jobs where id = ${job!.id}`;
-    expect(res!.result.action).toBe("stale");
+    expect(res!.result.action).toBe("open");
     expect((await a.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("gathering");
   });
 

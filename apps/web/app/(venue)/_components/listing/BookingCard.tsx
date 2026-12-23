@@ -10,13 +10,14 @@ import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
 import { ago, looksLikePhone, phoneForApi, phoneText } from "../../_lib/format";
 import { BOOKING_METHOD_LABEL, OPTIN_LABEL } from "../../_lib/labels";
+import { onRadioKeys, radioTab } from "../../_lib/radios";
 import { BOOKING_METHODS } from "../../_lib/rules";
 import { useVenueSession } from "../../_lib/session";
 import { OPTIN } from "../../_lib/terms";
 import type { BookingMethod, Listing, VenueWhatsapp, WhatsappCode } from "../../_lib/types";
 import { useUnsaved } from "../../_lib/leave";
 import { useVenueArea } from "../VenueArea";
-import { ButtonLink, Section, SourceNote, Status } from "../ui";
+import { ButtonLink, Loading, Section, SourceNote, Status } from "../ui";
 import { useSave } from "./useSave";
 
 export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canEdit: boolean }) {
@@ -28,12 +29,12 @@ export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canE
     <Section id="booking" title="How guests book" intro="Tilly uses this to plan nights out. Pick what you really do.">
       <fieldset className="v-fieldset" disabled={!canEdit}>
         <legend className="tn-sr">Booking method</legend>
-        <div className="v-options" role="radiogroup" aria-label="How guests book">
-          {BOOKING_METHODS.map((m) => {
+        <div className="v-options" role="radiogroup" aria-label="How guests book" onKeyDown={onRadioKeys}>
+          {BOOKING_METHODS.map((m, i) => {
             const l = BOOKING_METHOD_LABEL[m];
             const on = method === m;
             return (
-              <button key={m} type="button" role="radio" aria-checked={on} className={`v-option v-option-sm${on ? " v-option-on" : ""}`} onClick={() => setMethod(m)}>
+              <button key={m} type="button" role="radio" aria-checked={on} tabIndex={radioTab(on, !method, i === 0)} className={`v-option v-option-sm${on ? " v-option-on" : ""}`} onClick={() => setMethod(m)}>
                 <span className="v-option-icon" aria-hidden><Icon name={l.icon} weight={on ? "fill" : "regular"} /></span>
                 <span className="tn-grow"><Text variant="label" as="span" className="v-block">{l.label}</Text><Text variant="caption" color="muted" as="span">{l.hint}</Text></span>
                 <span className="v-radio" aria-hidden />
@@ -128,7 +129,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
   return (
     <Section id="whatsapp" title="Booking requests on WhatsApp" aside={head}
       intro="When a group picks you, Tilly, Plansy's booking assistant, sends the request to your WhatsApp. You reply yes, no or another time. Nothing to install.">
-      {wa.kind === "loading" ? <Text variant="caption" color="muted">Loading…</Text> : null}
+      {wa.kind === "loading" ? <Loading label="Loading your WhatsApp setting" /> : null}
       {wa.kind === "denied" ? <Notice tone="plain">Only the owner or a manager can see and change this.</Notice> : null}
       {wa.kind === "error" ? <Notice tone="error">{wa.text}</Notice> : null}
       {wa.kind === "ok" ? (

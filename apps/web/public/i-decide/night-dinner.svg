@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="A table laid for dinner under warm lamps">
+<rect width="1200" height="630" fill="#182F78"/><rect y="0" width="1200" height="430" fill="#17181C" opacity=".35"/>
+<g transform="translate(640 70)"><rect width="150" height="200" rx="75" fill="#2457F5"/><circle cx="96" cy="74" r="26" fill="#F3F4F6"/><path d="M0 150q50-40 150-6v10q0 46-75 46T0 150z" fill="#17181C"/></g>
+<rect x="858" y="0" width="4" height="70" fill="#F3F4F6" opacity=".5"/><path d="M802 128a58 58 0 0 1 116 0z" fill="#FFB547"/><path d="M802 128h116l99 302h-313z" fill="#FFB547" opacity=".13"/><circle cx="860" cy="134" r="17" fill="#F3F4F6"/><rect x="1078" y="0" width="4" height="130" fill="#F3F4F6" opacity=".5"/><path d="M1034 176a46 46 0 0 1 92 0z" fill="#FFB547"/><path d="M1034 176h92l78 254h-248z" fill="#FFB547" opacity=".13"/><circle cx="1080" cy="182" r="14" fill="#F3F4F6"/>
+<rect y="430" width="1200" height="200" fill="#9B3CD9"/><rect y="430" width="1200" height="14" fill="#D585F5"/>
+<g transform="translate(890 500)"><ellipse rx="170" ry="40" fill="#F3F4F6"/><ellipse cy="-6" rx="126" ry="27" fill="#FFFFFF"/><path d="M-84-14q14-60 84-62t84 62q-84 28-168 0z" fill="#FFB547"/><g fill="#1A7F46"><ellipse cx="-34" cy="-46" rx="30" ry="12" transform="rotate(-24 -34 -46)"/><ellipse cx="30" cy="-52" rx="30" ry="12" transform="rotate(18 30 -52)"/></g><circle cx="-2" cy="-36" r="12" fill="#9B3CD9"/></g>
+<g transform="translate(1124 400)"><rect x="-16" y="0" width="32" height="96" rx="6" fill="#F3F4F6"/><path d="M0-66q26 32 0 60-26-28 0-60z" fill="#FFB547"/><circle cy="-30" r="70" fill="#FFB547" opacity=".16"/><ellipse cy="98" rx="50" ry="12" fill="#182F78"/></g>
+<g fill="#F3F4F6" transform="translate(676 470) skewX(-12)"><rect x="0" y="0" width="10" height="96" rx="5"/><path d="M-12-50h6v38h7v-38h8v38h7v-38h6v50q0 14-17 14t-17-14z"/></g>
+</svg>

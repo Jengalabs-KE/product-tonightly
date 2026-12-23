@@ -16,7 +16,7 @@
 import { z } from "zod";
 import { IsoTime, Uuid } from "./common";
 import type { RouteDef } from "./routes";
-import { BookingState } from "./bookings";
+import { BookingHandoff, BookingState } from "./bookings";
 
 const r = <const T extends RouteDef>(def: T): T => def;
 
@@ -106,6 +106,8 @@ export const TillyBooking = z.object({
       booking_cancel: ApprovalDetails.nullable(),
     })
     .nullable(),
+  /** Set after a hand-off (desk or new organiser). Null or absent otherwise. */
+  handoff: BookingHandoff.nullable().optional(),
   /** When the status last changed. */
   updatedAt: IsoTime,
 });

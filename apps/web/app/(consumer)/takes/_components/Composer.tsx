@@ -4,16 +4,17 @@
 // with the consent tick, and the safety-report mark. Voice notes and the Visited check are in the app.
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Chip, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { Button, Chip, Notice, Skeleton, Text, TextField, Toggle } from "@tonightly/ui-web";
+import "@/src/consumer/me/press.css";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import {
-  blocker, cleanCustomTag, cleanDish, composeCalls, createBody, EMPTY, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, overallLabel,
+  blocker, cleanCustomTag, cleanDish, composeCalls, createBody, markCleared, EMPTY, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, overallLabel,
   photoProblem, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, toggleDish, withAddedPhoto,
   type Criteria, type CriterionKey, type Draft, type Photo, type PopularDishes, type TagGroups, type Target,
 } from "../_lib/compose";
-import { MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
+import { CallError, MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
 import { UNDO_MS } from "../_lib/feed";
 
 // Module scope: the clock is read in event handlers, never while drawing.
@@ -143,11 +144,13 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     postingRef.current = true;
     setPosting(true);
     setError(null);
+    const body = createBody(d, target, planId);
     try {
-      const { take } = await calls.createTake(createBody(d, target, planId));
+      const { take } = await calls.createTake(body);
       setPosted({ id: take.id, at: nowMs() });
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work on our side. Try again in a moment.");
+      if (e instanceof CallError) setD((x) => markCleared(x, body.photos, e.issues));
     } finally {
       postingRef.current = false;
       setPosting(false);
@@ -180,7 +183,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
   const crit = criteria && criteria !== "error" ? criteria : null;
   return (
     <ComposerView
-      view={{ name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, dish, popular, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS, posted: !!posted, undoing }}
+      view={{ tagsLoading: tags === null, name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, dish, popular, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS, posted: !!posted, undoing }}
       on={{
         stars: (v) => setD((x) => ({ ...x, overall: v })),
         tag: (slug) => setD((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) })),
@@ -225,6 +228,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
 
 export type ComposerViewState = {
   name: string; from: string; d: Draft; quick: string[]; tagLabel: Map<string, string>; groups: TagGroups["groups"]; tagsFailed: boolean;
+  /** The shared tag list is on its way: the row holds room for it. */
+  tagsLoading?: boolean;
   crit: Criteria | null; critFailed: boolean; showDetails: boolean; showTags: boolean; customTag: string; posting: boolean;
   /** T31: the dish being typed, and dishes others tagged here. */
   dish: string; popular: { name: string; takes: number }[];
@@ -298,6 +303,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         {v.quick.map((slug) => (
           <Chip key={slug} size="sm" selected={d.tags.includes(slug)} onClick={() => on.tag(slug)}>{v.tagLabel.get(slug) ?? tagLabelOf(slug)}</Chip>
         ))}
+        {v.tagsLoading ? [96, 72, 104, 84, 90, 68].map((w, i) => <Skeleton key={i} width={w} height={30} radius={15} />) : null}
         {d.customTags.map((t) => <Chip key={`c-${t}`} size="sm" selected onClick={() => on.removeCustom(t)}>{t}</Chip>)}
         <Chip size="sm" icon="plus" onClick={on.toggleTags}>More tags</Chip>
       </div>
@@ -329,7 +335,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         <div className="c-panel-flat" data-testid="details">
           {v.crit ? [...v.crit.criteria, ...v.crit.optional].map((k) => (
             <Dots key={k.key} label={k.label} value={d.criteria[k.key]} onChange={(n) => on.criterion(k.key, n)} />
-          )) : v.critFailed ? <Notice tone="plain" icon="clock">Details open soon.</Notice> : <span className="tn-spinner tn-spinner-primary" aria-label="Loading" />}
+          )) : v.critFailed ? <Notice tone="plain" icon="clock">Details open soon.</Notice> : <DetailsSkeleton />}
         </div>
       ) : null}
 
@@ -349,7 +355,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
           {d.photos.map((p) => (
             <div key={p.id} style={{ position: "relative", width: 64, height: 64 }}>
               <img src={p.previewUrl} alt={p.state === "failed" ? "Photo, failed to upload" : "Photo"} width={64} height={64} style={{ objectFit: "cover", borderRadius: 8, opacity: p.state === "ready" ? 1 : 0.5 }} />
-              <button type="button" aria-label="Remove photo" onClick={() => on.removePhoto(p.id)} style={{ position: "absolute", top: 0, right: 0 }}>×</button>
+              <button type="button" className="c-press" aria-label="Remove photo" onClick={() => on.removePhoto(p.id)} style={{ position: "absolute", top: 0, right: 0 }}>×</button>
             </div>
           ))}
         </div>
@@ -409,7 +415,7 @@ function Stars({ value, onChange }: { value: number | null; onChange: (v: number
           const full = value !== null && value >= n;
           const half = value !== null && !full && value >= n - 0.5;
           return (
-            <span key={n} style={{ position: "relative", width: 44, height: 44, fontSize: 40, lineHeight: "44px", textAlign: "center", color: full || half ? "var(--tn-text, #111)" : "var(--tn-fill-2, #ccc)" }}>
+            <span key={n} className="c-press" style={{ position: "relative", width: 44, height: 44, fontSize: 40, lineHeight: "44px", textAlign: "center", color: full || half ? "var(--tn-text, #111)" : "var(--tn-fill-2, #ccc)" }}>
               <span aria-hidden>{full ? "★" : half ? "⯨" : "☆"}</span>
               <button type="button" aria-label={`${n - 0.5} stars`} data-testid={`star-${n - 0.5}`} onClick={() => onChange(starTap(n, true))} style={{ position: "absolute", left: 0, top: 0, width: "50%", height: "100%", opacity: 0 }} />
               <button type="button" aria-label={`${n} ${n === 1 ? "star" : "stars"}`} data-testid={`star-${n}`} onClick={() => onChange(starTap(n, false))} style={{ position: "absolute", right: 0, top: 0, width: "50%", height: "100%", opacity: 0 }} />
@@ -422,6 +428,20 @@ function Stars({ value, onChange }: { value: number | null; onChange: (v: number
   );
 }
 
+/** The details on their way: rows the height of a label and its dots. */
+function DetailsSkeleton() {
+  return (
+    <div role="progressbar" aria-label="Loading the details" aria-busy="true">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="c-wrap-row" style={{ justifyContent: "space-between", minHeight: 44 }}>
+          <Skeleton width={72} height={14} />
+          <Skeleton width={180} height={16} radius={8} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** One detail: five dots, whole steps; choosing the chosen dot again clears it. */
 function Dots({ label, value, onChange }: { label: string; value: number | undefined; onChange: (v: number | undefined) => void }) {
   return (
@@ -429,7 +449,7 @@ function Dots({ label, value, onChange }: { label: string; value: number | undef
       <Text variant="label" as="span">{label}</Text>
       <div role="group" aria-label={label} style={{ display: "flex" }}>
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" aria-label={`${label} ${n} out of 5`} aria-pressed={value !== undefined && n <= value} data-testid={`dot-${label}-${n}`} onClick={() => onChange(value === n ? undefined : n)}
+          <button key={n} type="button" className="c-press" aria-label={`${label} ${n} out of 5`} aria-pressed={value !== undefined && n <= value} data-testid={`dot-${label}-${n}`} onClick={() => onChange(value === n ? undefined : n)}
             style={{ width: 44, height: 44, background: "none", border: 0 }}>
             <span style={{ display: "inline-block", width: 16, height: 16, borderRadius: 8, background: value !== undefined && n <= value ? "var(--tn-primary, #c2410c)" : "var(--tn-fill-2, #ccc)" }} />
           </button>

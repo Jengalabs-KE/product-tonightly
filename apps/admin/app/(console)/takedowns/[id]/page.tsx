@@ -31,9 +31,10 @@ export default async function TakedownPage({ params, searchParams }: { params: P
       .map((x) => ({ table: "plan_album_photos" as const, id: String(x.id), label: `Album photo ${String(x.id).slice(0, 8)}` })),
   ];
   const foundPicks: Pick[] = [
+    ...d.atVenue.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)} (at this venue)` })),
     ...found.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)}, ${String(a.kind)}` })),
     ...found.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)}, ${show(p.address)}` })),
-    ...found.events.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)}` })),
+    ...found.events.filter((e) => !d.atVenue.some((a) => a.id === e.id)).map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)}` })),
   ];
   const links = d.targets.filter((x): x is string => typeof x === "string");
   const isFounder = staff.roles.includes("founder");
@@ -77,6 +78,11 @@ export default async function TakedownPage({ params, searchParams }: { params: P
               </div>
               <button type="submit">Find</button>
             </form>
+            {d.atVenue.length ? (
+              <p className="small muted">
+                This venue has {d.atVenue.length} upcoming event{d.atVenue.length === 1 ? "" : "s"}. They stay listed, with its name, unless you tick them too.
+              </p>
+            ) : null}
             <TargetPicker requestId={id} links={links} current={current} found={foundPicks} closed={closed} />
           </div>
           {d.optouts.length ? (

@@ -53,11 +53,16 @@ export class Lease {
    * and then loads the rows it wrote.
    */
   async fence(tx: Tx): Promise<void> {
+    if (!(await this.holds(tx))) throw new LostLease();
+  }
+
+  /** Inside a transaction: do we still hold the lease at this epoch? Takes the same lock as `fence`. */
+  async holds(tx: Tx): Promise<boolean> {
     const rows = await tx`
       select 1 from public.whatsapp_lease where name = 'gateway' and holder = ${this.holder}
          and epoch = ${this.epoch} and lease_until > now()
          for share`;
-    if (!rows.length) throw new LostLease();
+    return rows.length > 0;
   }
 
   /** Extends the lease at the same epoch. False (and the epoch is forgotten) if it is no longer ours. */
@@ -100,6 +105,8 @@ export class PgSendKeys implements SendKeyStore {
   constructor(
     private readonly db: Db,
     private readonly lease: Lease,
+    /** Saves the sent message's delivery and cost rows in the transaction that marks its key sent. */
+    private readonly onSent: (tx: Tx, messageId: string) => Promise<void> = async () => {},
   ) {}
 
   async claim(key: string): Promise<{ claimed: true } | { claimed: false; messageId?: string }> {
@@ -114,8 +121,11 @@ export class PgSendKeys implements SendKeyStore {
   }
 
   async sent(key: string, messageId: string): Promise<void> {
-    await this.db.service(null, (tx) => tx`
-      update public.whatsapp_send_keys set state = 'sent', message_id = ${messageId}, sent_at = now(), updated_at = now() where key = ${key}`);
+    await this.db.service(null, async (tx) => {
+      await tx`
+        update public.whatsapp_send_keys set state = 'sent', message_id = ${messageId}, sent_at = now(), updated_at = now() where key = ${key}`;
+      await this.onSent(tx, messageId);
+    });
   }
 
   async release(key: string): Promise<void> {

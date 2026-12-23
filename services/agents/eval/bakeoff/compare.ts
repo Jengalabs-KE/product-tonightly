@@ -111,6 +111,7 @@ export async function runHost(plan: HostPlan, deps: RunDeps = {}): Promise<HostR
       tiers: { small: ep, medium: ep, large: ep },
       fetchImpl: pacedFetch(deps.fetchImpl ?? fetch, pacer),
       sleep,
+      retries: 2, // free hosts, priced at 0: no budget to pass, and a 429 is waited out
       timeoutMs: deps.timeoutMs ?? 60_000,
       name: plan.id,
     });

@@ -29,6 +29,8 @@ export interface GuestSquareUp {
   tipShillings: number;
   totalShillings: number;
   lines: GuestSquareUpLine[];
+  /** The person who paid is no longer in the plan: read only, with no number (pf37a). */
+  payerGone?: boolean;
 }
 export type GuestSquareUpAnswer = { squareUp: GuestSquareUp | null };
 
@@ -43,6 +45,7 @@ export function isGuestSquareUpAnswer(v: unknown): v is GuestSquareUpAnswer {
   if (!isObj(s) || typeof s.id !== "string" || (s.status !== "open" && s.status !== "settled") || s.currency !== "KES") return false;
   if (!(s.payTo === null || (isObj(s.payTo) && typeof s.payTo.number === "string"))) return false;
   if (!(s.venueName === null || typeof s.venueName === "string") || !isAmount(s.totalShillings) || !isAmount(s.tipShillings) || !Array.isArray(s.lines)) return false;
+  if (s.payerGone !== undefined && typeof s.payerGone !== "boolean") return false;
   return s.lines.every((l) => isObj(l) && typeof l.you === "boolean" && isAmount(l.due) && STATES.includes(l.state as string));
 }
 

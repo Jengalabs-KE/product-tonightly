@@ -231,7 +231,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
           <Chip selected={mode === "simple"} onClick={() => setMode("simple")}>Simply decide</Chip>
           <Text variant="footnote" color="muted" as="p" className="plw-intro">You choose up to 3 places. Each person picks the one that works for them.</Text>
           <details>
-            <summary className="t-label" style={{ padding: "12px 0", cursor: "pointer" }}>More options</summary>
+            <summary className="t-label" style={{ padding: "12px 0", cursor: "pointer" }}>{mode === "open" ? "More options: Vote together is picked" : "More options"}</summary>
             <Chip selected={mode === "open"} onClick={() => setMode("open")}>Vote together</Chip>
             <Text variant="footnote" color="muted" as="p" className="plw-intro">Everyone votes In, Maybe or Pass. It decides when time is up.</Text>
           </details>

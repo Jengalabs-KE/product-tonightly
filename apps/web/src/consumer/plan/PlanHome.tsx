@@ -169,7 +169,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
           : <Notice tone="success">It&apos;s back on. Everyone in the plan was told.</Notice>
       ) : null}
       {plan.status === "expired" ? <Notice tone="plain">This plan ended without a decision.</Notice> : null}
-      {justMade && open && organiser ? <Notice tone="success">Your plan is ready. Share the link so the crew can pitch and vote.</Notice> : null}
+      {justMade && open && organiser ? <Notice tone="success">Your plan is ready. Share the link so the crew can {plan.loop?.mode === "simple" ? "pick a place" : "pitch and vote"}.</Notice> : null}
       {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from didn&apos;t go in as a pitch. Pitch it again, or another, below.</Notice> : null}
 
       <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} />

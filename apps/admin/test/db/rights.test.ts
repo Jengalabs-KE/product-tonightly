@@ -35,6 +35,8 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "pause.set": { scope: "venue", target: id, reason: R },
     "pause.lift": { pauseId: id, reason: R },
     "booking.resolve": { bookingId: id, outcome: "decline", expectedVersion: 0, note: R },
+    "booking.takeOver": { bookingId: id, expectedVersion: 0 },
+    "booking.release": { bookingId: id, expectedVersion: 0 },
     "budget.cap": { day: "2099-01-01", service: "none", capMicroUsd: 1, reason: R },
     "source.update": { sourceId: id, changes: { human_only: true }, reason: R },
     "source.purge": { sourceId: id, reason: R },

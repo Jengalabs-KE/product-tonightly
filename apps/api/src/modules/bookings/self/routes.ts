@@ -22,6 +22,7 @@ import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
 import { mayBook } from "@tonightly/huddle-engine";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
+import { confirmNameTold, handoffView } from "../handoff";
 import { markHappened } from "../../plans/happened";
 import { membership } from "../../plans/read";
 import { memberPlan, organiserPlan } from "./access";
@@ -220,7 +221,7 @@ export const selfBookingHandlers: SelfHandlers = {
         select seq, booking_id, from_state, to_state, cause, detail ->> 'what' as what, created_at
           from public.booking_events where plan_id = ${plan.id} order by seq`;
       return {
-        booking: b ? bookingOut(b) : null,
+        booking: b ? { ...bookingOut(b), handoff: await handoffView(tx, b, plan.organiserId === user.userId) } : null,
         log: log.map((l) => ({ seq: l.seq, bookingId: l.bookingId, fromState: l.fromState, toState: l.toState, cause: l.cause, what: l.what ?? "", at: isoReq(l.createdAt) })),
       };
     });
@@ -350,6 +351,15 @@ export const selfBookingHandlers: SelfHandlers = {
       await setPlanStatus(tx, plan, target === "confirmed" ? "booked" : "booking");
       if (target === "handed_off") await scheduleSelfChecks(tx, row);
       return { booking: bookingOut(row) };
+    });
+  }),
+
+  // pf25: after a change of organiser, the new one says the venue has the new name.
+  tellNameChange: selfHandler("tellNameChange", async ({ deps, user, params }) => {
+    return deps.db.service(user.userId, async (tx) => {
+      const plan = await organiserPlan(tx, params.planId, user.userId);
+      await confirmNameTold(tx, plan, params.bookingId, user.userId);
+      return { ok: true as const };
     });
   }),
 

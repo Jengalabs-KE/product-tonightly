@@ -243,6 +243,51 @@ describe("bookings desk (X8)", () => {
   });
 });
 
+describe("bookings desk: taking over from the booking agent (pf25)", () => {
+  async function agentBooking(): Promise<{ plan: string; id: string; version: number }> {
+    const plan = await db.one<{ id: string }>(`insert into public.plans (organiser_id, city_id, link_code, status)
+      values ($1, $2, $3, 'booking') returning id`, [db.world.users.member, db.world.nairobi, `fx${randomUUID().slice(0, 8)}`]);
+    const venue = await db.placeFrom(db.world.vendor, `Made-up Desk Room ${randomUUID().slice(0, 6)} (demo)`, "drinks", -1.26, 36.8);
+    await db.q(`insert into public.demo_venues (place_id, script, added_by) values ($1, 'silent', 'script')`, [venue]);
+    const b = await db.one<{ id: string; state_version: number }>(
+      `insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, demo, agent_memory)
+       values ($1, $2, $3, 1, 'whatsapp', 'waiting', now() + interval '6 hours', 4, $4, true, $5) returning id, state_version`,
+      [plan.id, venue, db.world.users.member, `TNL-${randomUUID().slice(0, 6).toUpperCase()}`,
+        JSON.stringify({ state: "waiting", version: 3, timerSeq: 2, timers: [], pendingSends: [] })]);
+    return { plan: plan.id, id: b.id, version: b.state_version };
+  }
+  const holderOf = async (id: string) => (await db.q<{ holder: string | null }>(`select holder from public.booking_handoffs where booking_id = $1`, [id]))[0]?.holder ?? null;
+
+  it("ops takes it, it is logged and audited, only staff can read who has it, and a second person is refused", async () => {
+    const b = await agentBooking();
+    expect(codeOf(await db.act("curator", "booking.takeOver", { bookingId: b.id, expectedVersion: b.version }))).toBe("forbidden");
+    expectOk(await db.act("ops", "booking.takeOver", { bookingId: b.id, expectedVersion: b.version }));
+    expect(await holderOf(b.id)).toBe(db.world.users.ops);
+    expect(await db.audit("admin.booking.take_over", b.id)).toHaveLength(1);
+    expect(await db.asUser("ops", `select holder from public.booking_handoffs where booking_id = $1`, [b.id])).toHaveLength(1);
+    expect(await db.asUser("member", `select holder from public.booking_handoffs where booking_id = $1`, [b.id])).toHaveLength(0);
+    // The second person: on a stale page, then on a fresh one.
+    expect(codeOf(await db.act("founder", "booking.takeOver", { bookingId: b.id, expectedVersion: b.version }))).toBe("conflict");
+    expect(codeOf(await db.act("founder", "booking.takeOver", { bookingId: b.id, expectedVersion: b.version + 1 }))).toBe("conflict");
+    expect(codeOf(await db.act("founder", "booking.resolve", { bookingId: b.id, outcome: "decline", expectedVersion: b.version + 1, note: "Full" }))).toBe("conflict");
+    // A founder may put it back when the holder is away.
+    expectOk(await db.act("founder", "booking.release", { bookingId: b.id, expectedVersion: b.version + 1 }));
+    expect(await holderOf(b.id)).toBeNull();
+    expectOk(await db.act("founder", "booking.takeOver", { bookingId: b.id, expectedVersion: b.version + 2 }));
+    expect(await holderOf(b.id)).toBe(db.world.users.founder);
+  });
+
+  it("there is nothing to take over without the agent, or on a cancelled plan", async () => {
+    const b = await agentBooking();
+    await db.q(`update public.plans set status = 'cancelled' where id = $1`, [b.plan]);
+    expect(codeOf(await db.act("ops", "booking.takeOver", { bookingId: b.id, expectedVersion: b.version }))).toBe("conflict");
+    expect(await holderOf(b.id)).toBeNull();
+    const c = await agentBooking();
+    await db.q(`update public.bookings set agent_memory = null where id = $1`, [c.id]);
+    expect(codeOf(await db.act("ops", "booking.takeOver", { bookingId: c.id, expectedVersion: c.version }))).toBe("conflict");
+  });
+});
+
 describe("cost caps (X10)", () => {
   it("the founder moves today's cap and the breaker follows; others cannot", async () => {
     const day = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);

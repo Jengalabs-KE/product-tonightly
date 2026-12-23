@@ -2,6 +2,7 @@
 // The organiser's self-booking screen (plan/12 section 3, screens 31 and 31b). They book the table
 // themselves, by message, call or walk-in, and record it here. Then "Did <place> say yes?" with
 // the answers the API takes: Yes, No, Another time. Plansy sends nothing to the venue.
+// After a hand-off (a person on the desk, or a new organiser) it says so, in the API's own words.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LoadingState, Text } from "@tonightly/ui-web/v2";
@@ -120,6 +121,10 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   });
 
   const laterSlot = slotFor(laterTime);
+  const handoff = booking?.handoff ?? null;
+  const told = () => run(async () => {
+    if (booking) await callSelf(caller(), "tellNameChange", { params: { planId, bookingId: booking.id } });
+  });
   return (
     <div className="plw-page plw-narrow">
       <div className="plw-pad">
@@ -127,6 +132,20 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
         <Heading level={1} variant="large-title">{phase === "ask" ? `Did ${venue} say yes?` : "Booking"}</Heading>
       </div>
       {err ? <Notice tone="error">{err}</Notice> : null}
+
+      {handoff ? (
+        <>
+          <Notice>{handoff.line}</Notice>
+          {handoff.nameChange ? (
+            <Card id="name-change" title={`Tell ${venue} it's ${handoff.nameChange.name} now`} note="Plansy sends nothing. Send them this, or say it on a call.">
+              <div className="plw-stack">
+                <Text variant="body" as="p">{handoff.nameChange.messageToSend}</Text>
+                <ActionButton full kind="tinted" loading={busy} onClick={() => void told()}>I&apos;ve told them</ActionButton>
+              </div>
+            </Card>
+          ) : null}
+        </>
+      ) : null}
 
       {phase === "start" ? (
         <Card id="start" title={venue === "the venue" ? "Book the table yourself" : `Book ${venue} yourself`} note="Plansy sends nothing. You book it, then tell us here.">
@@ -162,7 +181,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       {phase === "waiting_ok" || phase === "done" ? (
         booking ? (
           <Card id="state" title={booking.label} note={`${venue}, ${whenText(booking.confirmedSlot ?? booking.slot)}. ${booking.partySize} people. Ref ${booking.code}.`}>
-            {phase === "waiting_ok" ? <Text variant="body" color="2" as="p">This one is outside your limits and waits for your OK.</Text> : null}
+            {phase === "waiting_ok" && !handoff?.withDesk ? <Text variant="body" color="2" as="p">This one is outside your limits and waits for your OK.</Text> : null}
           </Card>
         ) : null
       ) : null}

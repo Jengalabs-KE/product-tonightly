@@ -234,6 +234,21 @@ const RENDER: Record<string, Renderer> = {
   plan_option_turned_down: (c) => fit("Next best is up", `The top pick for ${occasion(c.plan)} was turned down. Have a look.`, planUrl(c.plan, "/vote")),
   // K12. The place is the booked one (payload.placeId), which can differ from the Plan's pick.
   plan_self_check: (c) => fit("Did they say yes?", `Did ${clean(c.place?.name) || "the venue"} say yes?`, planUrl(c.plan, "/booking")),
+  // pf25 booking hand-offs: the desk or a new organiser. A table is only "booked" on the venue's yes.
+  plan_booking_handoff: (c) => {
+    const venue = clean(c.place?.name) || "the venue";
+    const url = planUrl(c.plan, "/booking");
+    switch (c.payload.handoff) {
+      case "desk": return fit("Our desk has your booking", `A person is now handling your request to ${venue}. Nothing is booked until they say yes.`, url);
+      case "desk_question": return fit("A question about your booking", `Our desk has a question about ${venue}. See the booking.`, url);
+      case "desk_confirmed": return fit("You're booked", `Our desk got a yes from ${venue}. See the booking.`, url);
+      case "desk_declined": return fit("Not confirmed", `${venue} can't take you. Try another time or place.`, url);
+      case "desk_expired": return fit("Not confirmed in time", `${venue} didn't confirm the table. Call them, or walk in.`, url);
+      case "desk_expired_yes": return fit("Check your table", `${venue} replied yes, but our desk did not confirm it in time. Call them before you go.`, url);
+      case "desk_venue_stop": return fit("Not confirmed", `${venue} takes no messages from us, so nothing is booked. Call them, or pick another place.`, url);
+      default: return fit("You run this plan now", `The booking for ${occasion(c.plan)} is yours now. See what's left to do.`, url);
+    }
+  },
   plan_reminder: (c) => reminder(c, "plan"),
   party_reminder: (c) => reminder(c, "party"),
   booking_confirmed: (c) => {

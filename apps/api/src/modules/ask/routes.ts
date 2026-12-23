@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { bad, conflict, forbidden, notFound, unavailable } from "../../lib/errors";
 import { explorePicksPort } from "../pitches/candidates";
-import { lightClean, redactPII, SuggestAgent, type TakeDraft } from "./agents";
+import { lightClean, redactPII, SuggestAgent, totalUsd, type TakeDraft } from "./agents";
 import type { AskHandlers } from "./binder";
 import { askRuntime } from "./runtime";
 import { paidStep } from "./paid";
@@ -82,10 +82,12 @@ export const askHandlers: AskHandlers = {
     }
     const step = await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
       const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });
+      // A call that failed after it was sent may have been billed: the estimate stays booked.
+      if (r.draft.maybeBilled) return { value: r.draft, actual: rt.est.takeDraft };
       return { value: r.draft, actual: r.draft.costUsd > 0 ? [{ service: "tier_s" as const, usd: r.draft.costUsd }] : [] };
     });
     const draft: TakeDraft | undefined = step.ok ? step.value : undefined;
-    const modelCost = draft?.costUsd ?? 0;
+    const modelCost = draft?.maybeBilled ? totalUsd(rt.est.takeDraft) : (draft?.costUsd ?? 0);
     const total = sttCost + modelCost;
     await deps.db.service(user.userId, (tx) => tx`
       insert into public.agent_runs (agent, user_id, trigger, model_tiers, tool_calls, cost_micro_usd, outcome, prompt_version)

@@ -2,7 +2,6 @@
 
 Status: finished
 
-Model: Sonnet 5.6 (sonnet), effort high.
 
 ## Founder said
 

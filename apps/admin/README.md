@@ -128,10 +128,12 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - The API counts it (`GET /admin/weekly-summary`, `apps/api/src/modules/weekly`), so it needs
   `ADMIN_API_URL`, and on the API's side `ADMIN_AUTH_URL` and `ADMIN_AUTH_ANON_KEY`. There is no local
   stand-in.
-- Counts only, from the plan, vote, guest and booking tables: no id, name, number, message or place
-  leaves the database. 1 to 4 reads "fewer than 5"; "held back" hides a second number so that a small
+- The tables are counts only, from the plan, vote, guest and booking tables: no id, name, number,
+  message or place leaves the database for them. 1 to 4 reads "fewer than 5"; "held back" hides a second number so that a small
   one cannot be worked out from a total.
-- Feedback by screen has a marked place on the page and in the file, for pt5.
+- Feedback by screen (pt5) is not a count: it holds the testers' own words, with the day, mood and app
+  version, on the page and in the file. The page also shows the pictures they added (the first 100 of
+  the week). No name or id is with it, but the words can say who wrote them, so treat the file as private.
 
 ## Open (minor, not fixed)
 

@@ -2,6 +2,7 @@
 import "@/src/consumer/consumer.css";
 import { BottomTabs, Footer, TopBar } from "@/src/consumer/components/Nav";
 import { TillyShortcut } from "@/src/consumer/components/TillyShortcut";
+import { FeedbackGate } from "@/src/consumer/feedback/FeedbackGate";
 import { SessionProvider } from "@/src/consumer/session/SessionProvider";
 import { SignInOver } from "@/src/consumer/session/SignInOver";
 import { ViewingAsStrip } from "@/src/consumer/viewas/ViewingAsStrip";
@@ -18,6 +19,7 @@ export default function ConsumerLayout({ children }: { children: React.ReactNode
         <main id="main" className="c-main">{children}</main>
         <Footer />
         <BottomTabs />
+        <FeedbackGate />
       </div>
     </SessionProvider>
   );

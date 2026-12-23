@@ -12,6 +12,7 @@ import { Button, Chip, ChipRow, Field, Notice, Sheet, Switch, Text, space } from
 import { isMissingRoute } from "../explore/hub/call";
 import { bookingWords, brandWords } from "../explore/hub/words";
 import { planDay } from "../explore/hub/time";
+import { ReportFields } from "./ReportFields";
 
 type Place = ResponseOf<"getPlace">["place"];
 type PlanSummary = ResponseOf<"listPlans">["plans"][number];
@@ -205,13 +206,13 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
         ) : (
           <>
             <Text variant="body" color="text-2">{`What's wrong with ${name}?`}</Text>
-            <ChipRow label="What's wrong">
-              {LISTING_REPORT_REASONS[target.kind].map((r) => <Chip key={r.key} selected={reason === r.key} onPress={() => setReason(r.key)}>{r.label}</Chip>)}
-            </ChipRow>
-            <Field label="Tell us more (optional)" value={note} onChangeText={setNote} maxLength={LISTING_NOTE_MAX} multiline testID="report-note" />
-            <Text variant="footnote" color="text-muted">{"Don't include phone numbers or anyone's personal details."}</Text>
-            {state === "error" && error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}
-            <Button full disabled={!reason} loading={state === "sending"} onPress={() => void send()} testID="report-send">Send report</Button>
+            <ReportFields
+              choices={{ label: "What's wrong", options: LISTING_REPORT_REASONS[target.kind], selected: reason, onSelect: setReason }}
+              note={{ label: "Tell us more (optional)", value: note, onChange: setNote, max: LISTING_NOTE_MAX, testID: "report-note" }}
+              hint="Don't include phone numbers or anyone's personal details."
+              error={state === "error" ? error : null}
+              send={{ label: "Send report", busy: state === "sending", disabled: !reason, onSend: () => void send(), testID: "report-send" }}
+            />
           </>
         )}
       </View>

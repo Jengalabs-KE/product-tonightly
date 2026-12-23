@@ -13,6 +13,7 @@ import { useHere } from "../session/useHere";
 import { browserStore, keptId, saveBody, toggleBrowserSave, useBrowserSaves, type KeptTarget } from "../session/browserKept";
 import { isOpen, planTitle, windowText, type PlanSummary } from "../plan/words";
 import { ButtonLink } from "./links";
+import { ReportFields } from "./ReportFields";
 
 type Target = KeptTarget;
 
@@ -255,15 +256,13 @@ export function ReportForm({ target, onClose }: { target: ReportTarget; onClose:
     }
   };
   return (
-    <div className="c-stack">
-      <ChipRow label="What's wrong">
-        {LISTING_REPORT_REASONS[target.kind].map((r) => <Chip key={r.key} selected={reason === r.key} onClick={() => setReason(r.key)}>{r.label}</Chip>)}
-      </ChipRow>
-      <TextField label="Tell us more (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={LISTING_NOTE_MAX} outline />
-      <Text variant="caption" color="muted" as="p">{"Don't include phone numbers or anyone's personal details."}</Text>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      <Button onClick={send} loading={busy} disabled={!reason}>Send report</Button>
-    </div>
+    <ReportFields
+      choices={{ label: "What's wrong", options: LISTING_REPORT_REASONS[target.kind], selected: reason, onSelect: setReason }}
+      note={{ label: "Tell us more (optional)", value: note, onChange: setNote, max: LISTING_NOTE_MAX }}
+      hint="Don't include phone numbers or anyone's personal details."
+      error={error}
+      send={{ label: "Send report", busy, disabled: !reason, onSend: send }}
+    />
   );
 }
 

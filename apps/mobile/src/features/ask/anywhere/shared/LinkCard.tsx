@@ -5,9 +5,11 @@
  *   refused page: one plain line, no detail.
  * A post is linked, never copied: no caption and no image of a post is ever drawn here.
  */
-import { Button, Notice, Text, useTheme } from "@tonightly/ui-native/v2";
+import { Button, Notice, Text } from "@tonightly/ui-native/v2";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
+import { Appear } from "@/src/ui";
+import { LinkAnswerSkeleton } from "../../components/skeletons";
 import { accountName, checkedLabel, classifyLink, hostLabel, networkName, type LinkReader, type LinkReading } from "./links";
 
 /** The words of this card. */
@@ -63,7 +65,6 @@ function Social({ url, onScreenshot }: { url: string; onScreenshot: () => void }
 }
 
 function Web({ url, reader, onOpenPage, now }: { url: string; reader: LinkReader; onOpenPage?: (url: string) => void; now: () => number }) {
-  const c = useTheme().colors;
   const [reading, setReading] = useState<LinkReading | null>(null);
   useEffect(() => {
     let live = true;
@@ -85,22 +86,24 @@ function Web({ url, reader, onOpenPage, now }: { url: string; reader: LinkReader
       <View testID="link-card">
         <Notice tone="plain" icon="globe-hemisphere-east" title={hostLabel(url)}>
           {reading ? null : (
-            <View role="status" aria-live="polite" testID="link-reading" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <ActivityIndicator size="small" color={c["text-muted"]} />
+            <View role="status" aria-live="polite" testID="link-reading">
               <Text variant="footnote" color="text-2">{LINK_WORDS.reading}</Text>
             </View>
           )}
         </Notice>
       </View>
+      {reading ? null : <LinkAnswerSkeleton />}
       {reading?.status === "read" ? (
-        <View testID="link-answer" role="status" aria-live="polite" style={{ gap: 8 }}>
-          <Notice tone="tilly" title={reading.title}>
-            <Text variant="footnote" color="text-2">{LINK_WORDS.answerLead}</Text>
-            <Text variant="footnote" color="text-2">{LINK_WORDS.source(reading.source)}</Text>
-            <Text variant="footnote" color="text-2">{checkedLabel(reading.checkedAt, now())}</Text>
-          </Notice>
-          {onOpenPage ? <Button kind="tinted" size="sm" onPress={() => onOpenPage(url)}>{LINK_WORDS.openPage}</Button> : null}
-        </View>
+        <Appear rise={0}>
+          <View testID="link-answer" role="status" aria-live="polite" style={{ gap: 8 }}>
+            <Notice tone="tilly" title={reading.title}>
+              <Text variant="footnote" color="text-2">{LINK_WORDS.answerLead}</Text>
+              <Text variant="footnote" color="text-2">{LINK_WORDS.source(reading.source)}</Text>
+              <Text variant="footnote" color="text-2">{checkedLabel(reading.checkedAt, now())}</Text>
+            </Notice>
+            {onOpenPage ? <Button kind="tinted" size="sm" onPress={() => onOpenPage(url)}>{LINK_WORDS.openPage}</Button> : null}
+          </View>
+        </Appear>
       ) : null}
     </View>
   );

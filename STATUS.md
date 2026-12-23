@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: phone Ask and onboarding feel (pfp8), checked and ready to land
+
+Review (`.review/pfp8-r1.md`): no blockers, no majors; brought onto main with no behaviour change beyond keeping both.
+
 ## 23 Dec 2026: guest details are removed when asked, and my-data says so (pt3a), checked and ready to land
 
 One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, four minors.
@@ -7,6 +11,10 @@ One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, fo
 ## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
 
 Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: premium feel on phone Ask and onboarding (pfp8, PF33 and PF34, group P8), checked and brought onto main's code, ready to land
+
+Review (`.review/pfp8-r1.md`): no blockers, no majors, five minors, all still open. Onboarding fades under Reduce Motion, taps show on every choice and link, first open holds 0.6 s in place of 1.6 s, new Ask turns fade and rise, and a card-shaped skeleton replaces the spinner. Feel, haptics and frame rate still need a real phone. No database step. Details: `.handover/pfp8.md` and `.handover/pfp8-main.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 

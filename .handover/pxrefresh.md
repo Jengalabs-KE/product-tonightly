@@ -10,24 +10,18 @@ On a bad network the API can renew a sign-in and the phone never hears the answe
 ## What changed
 
 - **API, `sessions.ts`:** the same device sends the old key again and gets the same new key.
-  - Within 10 seconds: always.
-  - Later: only while no API call has used the new access token. The session does not get longer by asking again.
+  - Only while no API call has used the new access token, inside the first 10 seconds too (pxrefresh-fix1). The session does not get longer by asking again.
   - Every other use of an old key works as before: refused with 409 within 10 seconds, and after that the whole session ends.
 - **How the same key comes back without storing it:** the new key is worked out from the old key, a random salt in the row and the API's own secret (`API_HASH_KEY`), all three together. The database still holds no key.
 - **How the API knows an answer arrived:** access tokens carry the renewal's number (`rot`). The first call with the latest number marks the row (`markRotationSeen` in `app.ts`, before every route). One small write per renewal.
 - **"Same device"** is the `x-device-id` header, kept as a keyed hash and updated at each renewal. The phone and the web apps already send it.
-- **Database step:** `20261224020800_pxrefresh_01_lost_answer.sql` adds three columns to `api_sessions` (`rotation`, `rotation_salt`, `rotation_seen_at`). Run it before the new API starts.
+- **Database step:** `20261224020800_pxrefresh_01_lost_answer.sql` adds four columns to `api_sessions` (`rotation`, `rotation_salt`, `rotation_seen_at`, `resent_refresh_hashes`) and one index. Run it before the new API starts.
 - **Phone:** no logic change was needed, it already sends the saved key again. Two comments corrected, and tests added.
 - `STATUS.md`, the API README and the route summary say the new rule.
 
 ## The trade-off, exactly
 
-- **What gets weaker:** someone who has a copy of the old key AND the phone's device ID can get the new key too, if they ask within 10 seconds, or later but before the phone's first API call after the renewal. Before, that attempt got nothing (409), or ended the session after 10 seconds.
-- **How long that lasts:** normally moments, because the phone calls the API right after renewing. If the answer was lost, or the app closed at once, it lasts until the next API call or until the session runs out (60 days for members).
-- **What still catches them:** both then hold the same key. When one side renews and uses the result, the other side's key is an old one, and using it after 10 seconds ends the session for both.
-- **What does not get weaker:** a copied key without the device ID gets nothing, as before. A signed-out, expired, suspended or cancelled session is not brought back.
-- **Not a strong lock:** the device ID is a plain header. It stops a key leaked alone, not someone who copied the phone's whole storage.
-- **Direct reads and live updates** (PostgREST, Realtime) do not pass through the API, so they do not count as "the answer arrived".
+The API cannot tell a truly lost answer from a full copy of the phone asking first, so while the new key is unused it answers both; if an old key that was answered twice comes back after a further renewal, the session ends for everyone and it is recorded (pxrefresh-fix1). Every other old key is treated as before, and a session that was signed out, ran out, was suspended or cancelled is not brought back.
 
 ## Tests run
 
@@ -76,7 +70,7 @@ The full phone run was not repeated after the `sessionEnd.test.ts` fix. The web 
 - If the answer arrives and is used, but the phone cannot save the new key (the keychain refuses, or the app dies at that moment), the next start still signs the person out after 10 seconds. The API cannot tell this from a copy.
 - A browser that cannot keep a device ID gets the old rule. So does a web tab that signed out and in again without a reload, after its next reload, if that very answer is lost.
 - Sessions last renewed before this goes live have no salt, so the old rule holds until their next renewal.
-- An old key from two renewals back is refused but does not end the session, as before.
+- An old key from two renewals back is refused but does not end the session, as before, unless its answer was sent twice: then it does.
 - If `API_HASH_KEY` is changed, an answer lost just before the change cannot be sent again.
 
 ## What is left

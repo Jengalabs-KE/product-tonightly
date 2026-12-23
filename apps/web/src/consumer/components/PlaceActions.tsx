@@ -30,7 +30,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   useEffect(() => {
     if (!member) return;
     let gone = false;
-    api.call("listSaves").then((r) => {
+    api.call("listSaves", { query: { things: "1" } }).then((r) => {
       if (gone) return;
       const hit = r.saves.find((s) => s.placeId === targetId || s.eventId === targetId || s.activityId === targetId);
       setSaved(hit?.id ?? null);

@@ -58,7 +58,7 @@ class SaveStore {
     this.loadedFor = userId;
     this.saved.clear();
     try {
-      const r = await api.call("listSaves");
+      const r = await api.call("listSaves", { query: { things: "1" } });
       // Signed out (or someone else signed in) while this was loading: drop it.
       if (this.loadedFor !== userId) return;
       for (const s of r.saves) {

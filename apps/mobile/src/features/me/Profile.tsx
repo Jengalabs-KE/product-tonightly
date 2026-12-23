@@ -47,7 +47,7 @@ export function MeProfile() {
   const [view, setView] = useState<"takes" | "spots" | "lists" | null>(null);
 
   // Real counts only: one that fails shows "–", never a made-up number (pb6).
-  const saveCount = countOf(useLoad(() => api.call("listSaves"), "saves", !!me), (d) => [d.saves.length, false]);
+  const saveCount = countOf(useLoad(() => api.call("listSaves", { query: { things: "1" } }),"saves", !!me), (d) => [d.saves.length, false]);
   const crewCount = countOf(useLoad(() => api.call("listCrews"), "crews", !!me), (d) => [d.crews.length, false]);
   const takeCount = countOf(useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", !!me), (d) => [d.takes.length, d.nextBefore !== null]);
 
@@ -191,7 +191,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const router = useRouter();
   const api = useApi();
   const analytics = useAnalytics();
-  const saves = useLoad(() => api.call("listSaves"), "saves", true, { onFocus: true });
+  const saves = useLoad(() => api.call("listSaves", { query: { things: "1" } }), "saves", true, { onFocus: true });
   const all = saves.data?.saves ?? [];
   const refs: TargetRef[] = all.map(savedRef);
   const names = useTargetNames(refs);

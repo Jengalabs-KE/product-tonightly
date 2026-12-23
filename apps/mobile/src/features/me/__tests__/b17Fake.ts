@@ -166,7 +166,8 @@ export function b17World() {
       else settings = { ...settings, types: settings.types.map((t) => (t.type === m![1] ? apply(t) : t)) };
       return json(200, settings);
     }
-    if (method === "GET" && path === "/me/saves") return json(200, { saves });
+    // As the API does: a saved thing is sent only to an app that asks for things.
+    if (method === "GET" && path === "/me/saves") return json(200, { saves: saves.filter((s) => !s.activityId || query.get("things") === "1") });
     if (method === "GET" && things.has(path.replace("/activities/", ""))) {
       const id = path.replace("/activities/", "");
       return json(200, { activity: { id, title: things.get(id), kind: "outdoors", kindName: "Outdoors", areaName: "Test Area", placeName: null } });

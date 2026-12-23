@@ -279,7 +279,7 @@ export function ExploreCard(props: ExploreCardProps) {
     const leave = () => notForMe.flush();
     window.addEventListener("pagehide", leave);
     return () => window.removeEventListener("pagehide", leave);
-  }, [notForMe.state]);
+  });
   const { ref, failed: photoFailed } = usePhotoFailed(loading || collapsed ? null : photo);
   const moreRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);

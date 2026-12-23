@@ -289,7 +289,7 @@ export function ExploreCard(props: ExploreCardProps) {
       if (s === "background") notForMe.flush();
     });
     return () => sub.remove();
-  }, [notForMe.state]);
+  });
 
   if (loading) {
     return (

@@ -1,15 +1,21 @@
 // The Ask page asks Tilly and draws her cards with their sources (pex43). The network is a fixture:
 // every call is recorded, and the test fails if anything but Tilly's own call is made.
+// Here the answer is drawn from Tilly's reply without a browser; who the Ask is sent as, and what the
+// mounted page does, is in ask-signed-in.test.tsx.
 import { readFileSync } from "node:fs";
 import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { API_URL_SERVER } from "../src/consumer/lib/config";
+import { askTilly } from "../src/consumer/lib/ask";
+import { API_URL } from "../src/consumer/lib/config";
 import { EVENT_ID, GIG, GRILL, LIVE_FIND, NOW, PLACE2_ID, PLACE_ID, ROOFTOP, RUN_ID, answerOf, ndjson, streamLines, tillyFetch, type Call } from "./ask-fixture";
 
-// Next's request headers: the visitor's address as our proxy saw it.
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": "203.0.113.7" }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
+vi.mock("@/src/consumer/session/SessionProvider", () => ({
+  useSession: () => ({ state: { status: "loading", me: null }, getToken: async () => null, signOut: async () => undefined }),
+  deviceId: () => "web-made-up",
+}));
 // Save and Report use the sign-in session in the browser; here they are markers.
 vi.mock("@/src/consumer/components/PlaceActions", () => ({
   SaveButton: ({ target }: { target: Record<string, string> }) => createElement("button", { "data-save": Object.values(target).join(":") }, "Save"),
@@ -22,6 +28,7 @@ vi.mock("@/src/consumer/components/PlaceActions", () => ({
 (globalThis as { React?: unknown }).React = React;
 
 const { default: AskPage } = await import("../app/(consumer)/ask/page");
+const { AskAnswerView } = await import("../app/(consumer)/ask/AskAnswer");
 
 let net: ReturnType<typeof tillyFetch>;
 let fetchSpy: ReturnType<typeof vi.fn>;
@@ -35,7 +42,10 @@ const answering = (answer: unknown) => install(() => ndjson(streamLines(answer))
 
 async function ask(q: string | undefined) {
   vi.setSystemTime(NOW);
-  return renderToStaticMarkup(await AskPage({ searchParams: Promise.resolve(q === undefined ? {} : { q }) }));
+  const page = renderToStaticMarkup(await AskPage({ searchParams: Promise.resolve(q === undefined ? {} : { q }) }));
+  if (!page.includes("Looking for what fits")) return page; // too short: the page asks nothing
+  const result = await askTilly(q!, { baseUrl: API_URL, fetch: (input, init) => fetch(input, init), conversationId: "conv-1", deviceId: "web-made-up" });
+  return page + renderToStaticMarkup(createElement(AskAnswerView, { result, now: NOW, who: "visitor" }));
 }
 /** The markup of each card, split at the card's own opening tag. */
 const cardsOf = (html: string) => html.split("<article").slice(1).map((c) => "<article" + c.split("</article>")[0] + "</article>");
@@ -180,18 +190,12 @@ describe("the page runs no search of its own", () => {
     await ask("rooftop for 6 tonight in Westlands");
     expect(net.calls).toHaveLength(1);
     const [call] = net.calls;
-    expect(call!.url).toBe(`${API_URL_SERVER.replace(/\/$/, "")}/ask`);
+    expect(call!.url).toBe(`${API_URL.replace(/\/$/, "")}/ask`);
     expect(call!.method).toBe("POST");
     expect(call!.body).toMatchObject({ text: "rooftop for 6 tonight in Westlands", mode: "text", channel: "web" });
     expect(typeof call!.body.conversationId).toBe("string");
     // No place search, event list or any other route of the API.
     expect(net.calls.some((c) => /\/(places|events|explore)/.test(c.url))).toBe(false);
-  });
-
-  it("passes the visitor's address on, so one server address does not use up their cap", async () => {
-    answering(answerOf([ROOFTOP]));
-    await ask("rooftop");
-    expect(net.calls[0]!.headers["x-forwarded-for"]).toBe("203.0.113.7");
   });
 
   it("asks nothing for a request that is too short", async () => {
@@ -217,11 +221,11 @@ describe("no model call and no other network use", () => {
     answering(answerOf([rich, GRILL, GIG, LIVE_FIND]));
     await ask("rooftop tonight");
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(new URL(net.calls[0]!.url).origin).toBe(new URL(API_URL_SERVER).origin);
+    expect(new URL(net.calls[0]!.url).origin).toBe(new URL(API_URL).origin);
   });
 
   it("holds no model key or model host in the page's files", () => {
-    for (const f of ["../app/(consumer)/ask/page.tsx", "../app/(consumer)/ask/AskCard.tsx", "../app/(consumer)/ask/model.ts", "../src/consumer/lib/ask.ts"]) {
+    for (const f of ["../app/(consumer)/ask/page.tsx", "../app/(consumer)/ask/AskAnswer.tsx", "../app/(consumer)/ask/AskCard.tsx", "../app/(consumer)/ask/model.ts", "../src/consumer/lib/ask.ts"]) {
       const text = readFileSync(new URL(f, import.meta.url), "utf8");
       expect(text, f).not.toMatch(/TILLY_MODEL|API_KEY|chat\/completions|api\.openai|api\.anthropic/i);
     }

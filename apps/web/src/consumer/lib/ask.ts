@@ -141,20 +141,23 @@ export type AskStreamLine =
   | { type: "error"; message: string }
   | { type: "run" | "heard" | "understood" | "searching" | "options" };
 
-/** What the page gets back. It never throws: the page shows a plain notice for "failed". */
-export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string };
+/** What the page gets back. It never throws: the page shows a plain notice for "failed", and asks for a
+ * new sign-in for "signed_out" (the API no longer takes the one that was sent). */
+export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string } | { status: "signed_out" };
 
 const FAILED = "Tilly can't answer right now. Try again in a moment.";
 
 export interface AskDeps {
-  /** Where the API is, as the web server reaches it. */
+  /** Where the API is, as the browser reaches it. */
   baseUrl: string;
   /** The network. The page passes the real one; tests pass a fixture. */
   fetch: (input: string, init: RequestInit) => Promise<Response>;
   /** Keeps one Ask together on the API's side. */
   conversationId: string;
-  /** The visitor's address as our proxy saw it, so one busy server address does not use up a shared cap. */
-  forwardedFor?: string | null;
+  /** The signed-in person's access token; none for a visitor. With it, the API uses their own limit and saved needs. */
+  token?: string | null;
+  /** This browser's device number, so people who share an address do not share one visitor limit. */
+  deviceId?: string | null;
   signal?: AbortSignal;
 }
 
@@ -252,8 +255,8 @@ export function readAnswer(v: unknown): AskAnswer | null {
 }
 
 /**
- * Sends the Ask to Tilly and waits for the final answer. The Ask is anonymous (the web page has no
- * sign-in yet), so the API answers from our own data within the signed-out cap.
+ * Sends the Ask to Tilly and waits for the final answer. With a token the Ask is the
+ * signed-in person's; without one it is a visitor's, within the signed-out cap.
  */
 export async function askTilly(text: string, deps: AskDeps): Promise<TillyResult> {
   const words = text.trim().slice(0, 500);
@@ -264,12 +267,14 @@ export async function askTilly(text: string, deps: AskDeps): Promise<TillyResult
       headers: {
         "content-type": "application/json",
         accept: "application/x-ndjson",
-        ...(deps.forwardedFor ? { "x-forwarded-for": deps.forwardedFor } : {}),
+        ...(deps.token ? { authorization: `Bearer ${deps.token}` } : {}),
+        ...(deps.deviceId ? { "x-device-id": deps.deviceId } : {}),
       },
       body: JSON.stringify({ text: words, mode: "text", conversationId: deps.conversationId, channel: "web" }),
       cache: "no-store",
       signal: deps.signal,
     });
+    if (res.status === 401 && deps.token) return { status: "signed_out" };
     if (res.status === 429) return { status: "failed", message: "You have asked a lot today. Try again tomorrow, or explore by kind of place." };
     if (!res.ok || !res.body) return { status: "failed", message: FAILED };
     let answer: AskAnswer | null = null;

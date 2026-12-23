@@ -18,12 +18,18 @@ export async function paidStep<T>(
 ): Promise<PaidResult<T>> {
   const hold = userId ? await rt.usage.reserveSpend(userId, meter, totalUsd(estimate), rt.limits.monthlySpendUsd) : null;
   if (userId && !hold) return { ok: false, why: "month" };
+  // A settle that fails leaves its estimate booked, never less. It is logged, and never hides the first error.
+  const lost: unknown[] = [];
+  const note = (e: unknown) => {
+    lost.push(e);
+    rt.log.error("spend not settled", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+  };
   const booked = await rt.budget.reserve(estimate).catch(async (e: unknown) => {
-    if (hold) await rt.usage.settleSpend(hold, 0);
+    if (hold) await rt.usage.settleSpend(hold, 0).catch(note);
     throw e;
   });
   if (!booked) {
-    if (hold) await rt.usage.settleSpend(hold, 0);
+    if (hold) await rt.usage.settleSpend(hold, 0).catch(note);
     return { ok: false, why: "breaker" };
   }
   let actual: SpendLine[] = estimate;
@@ -34,12 +40,7 @@ export async function paidStep<T>(
   } catch (error) {
     failed = { error };
   }
-  // Both are settled even if one fails. A settle that fails leaves its estimate booked, never less.
-  const lost: unknown[] = [];
-  const note = (e: unknown) => {
-    lost.push(e);
-    rt.log.error("spend not settled", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
-  };
+  // Both are settled even if one fails.
   await rt.budget.settle(booked, actual).catch(note);
   if (hold) await rt.usage.settleSpend(hold, totalUsd(actual)).catch(note);
   // The step's own error comes first: it is why the call failed.

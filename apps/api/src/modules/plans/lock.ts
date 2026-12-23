@@ -21,7 +21,7 @@ import {
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
-import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+import { endsAtStart, evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
 import { remindLoop } from "./night";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
@@ -125,7 +125,9 @@ async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boole
   // Fairness credits (crew_members.fairness_credit) are V1 in plan/02: the engine reads them as 0
   // and the lock does not move them yet, so a re-opened or re-picked Plan can't count twice.
   await systemMessage(tx, planId, "locked", pub.summary ?? pub.help ?? "The Plan is locked.");
-  await notifyMembers(tx, state, "plan_locked", { winningPitchId: pub.winningPitchId, needsOrganiserConfirm: pub.needsOrganiserConfirm });
+  await notifyMembers(tx, state, "plan_locked", {
+    winningPitchId: pub.winningPitchId, needsOrganiserConfirm: pub.needsOrganiserConfirm, ...endsAtStart(activeWindow(state.plan).start, state.now),
+  });
   return { locked: true as const, how };
 }
 
@@ -134,13 +136,12 @@ export type EvaluateOutcome =
   | { locked: false; action: "open" | "extended" | "closed" | "started" };
 
 /**
- * The Plan's time has started. On an older Plan with no agreed time yet, that is the time the lock
- * would settle on (`maybeAutoConfirm`).
+ * An older Plan's time has started. With no agreed time yet, that is the time the lock would settle on
+ * (`maybeAutoConfirm`). `evaluateLoop` has the same check for the group loop.
  */
 function hasStarted({ row, plan, now }: PlanState): boolean {
-  const start = row.aStart ?? row.wStart;
-  if (!start) return false;
-  return now >= (isLoop(row) ? start.getTime() : activeWindow(autoConfirmWindow(plan, now)).start);
+  if (!(row.aStart ?? row.wStart)) return false;
+  return now >= activeWindow(autoConfirmWindow(plan, now)).start;
 }
 
 /**
@@ -155,12 +156,12 @@ export async function evaluatePlan(
 ): Promise<EvaluateOutcome> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
   if (!isOpen(state.row.status)) return { locked: false, action: "closed" };
-  if (opts.trigger !== "organiser" && hasStarted(state)) return { locked: false, action: "started" };
   if (isLoop(state.row)) {
     // The group loop (G3): K1 asks the organiser, K2 locks on the leader; a vote never locks.
     const r = await evaluateLoop(tx, planId, opts);
     return r.locked ? { locked: true, how: "deadline" } : { locked: false, action: r.action === "prompt" ? "open" : r.action };
   }
+  if (opts.trigger !== "organiser" && hasStarted(state)) return { locked: false, action: "started" };
 
   if (opts.trigger === "organiser") {
     if (opts.by !== state.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can lock the Plan early.");

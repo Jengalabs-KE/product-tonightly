@@ -8,14 +8,24 @@ import type { EpochMs, MemberId, Pitch, Plan, Vote } from "./types.js";
 /**
  * Default deadline: the earlier of 2 hours before the window starts, or 3 hours
  * after the plan was made. For a short-notice plan that time can already be
- * over, so the plan stays open at least `minOpenMs` after creation, but never
- * past the start of the window.
+ * over, so the plan stays open at least `minOpenMs` after creation, but always
+ * closes before the window starts (`lastClose`), so it can still decide.
  */
 export function defaultDeadline(plan: Plan, config: EngineConfig = DEFAULT_CONFIG): EpochMs {
   const w = activeWindow(plan);
   const spec = Math.min(w.start - config.lock.beforeStartMs, plan.createdAt + config.lock.afterCreateMs);
-  const floor = Math.max(plan.createdAt, Math.min(plan.createdAt + config.lock.minOpenMs, w.start));
+  const last = lastClose(plan.createdAt, w.start, config) ?? w.start;
+  const floor = Math.max(plan.createdAt, Math.min(plan.createdAt + config.lock.minOpenMs, last));
   return Math.max(spec, floor);
+}
+
+/**
+ * The latest a plan made or changed at `from` may close: `lastCloseMs` before its start, or half-way
+ * there when the start is nearer than twice that. Undefined when the start is not ahead of `from`.
+ */
+export function lastClose(from: EpochMs, start: EpochMs, config: EngineConfig = DEFAULT_CONFIG): EpochMs | undefined {
+  if (start <= from) return undefined;
+  return start - Math.min(config.lock.lastCloseMs, Math.ceil((start - from) / 2));
 }
 
 /** The deadline in force: the organiser's, or the default, plus the one-off extension if used. */
@@ -85,7 +95,7 @@ export type LockAction =
   | { action: "lock"; reason: "all_voted" | "deadline_quorum" | "organiser_early" | "organiser_alone" }
   /** Deadline passed without quorum: extend once by 30 minutes and nudge everyone. */
   | { action: "extend"; newDeadline: EpochMs }
-  /** Extension passed without quorum: lock anyway, the organiser must confirm. */
+  /** Extension passed (or there is no time for one) without quorum: lock anyway, the organiser must confirm. */
   | { action: "lock_needs_confirm"; reason: "no_quorum_after_extension" }
   /**
    * There is no place yet, so there is nothing to lock on: an organiser alone at the deadline, or
@@ -96,7 +106,7 @@ export type LockAction =
 /**
  * What should happen to the plan now.
  * Locks when everyone in has voted on every place, or at the deadline with
- * quorum. Without quorum the deadline extends once; after that it locks and
+ * quorum. Without quorum the deadline extends once, if that still ends before the start; after that it locks and
  * asks the organiser to confirm. An organiser who is alone is never made to
  * wait: at the deadline the plan locks on what they have. A plan with no place
  * never locks: it stays open for one to be added.
@@ -114,7 +124,9 @@ export function lockStatus(
   if (now < deadline) return { action: "open", deadline, canLockEarly: canDecideNow(t) };
   if (t.quorum) return { action: "lock", reason: "deadline_quorum" };
   if (t.alone) return t.poolSize > 0 ? { action: "lock", reason: "organiser_alone" } : { action: "wait_for_place", reason: "alone_no_pitches" };
-  if (!plan.extended) return { action: "extend", newDeadline: deadline + config.lock.extensionMs };
+  // No extension that would run to the start: the plan has to decide before it.
+  const longer = deadline + config.lock.extensionMs;
+  if (!plan.extended && longer <= activeWindow(plan).start - config.lock.lastCloseMs) return { action: "extend", newDeadline: longer };
   if (t.poolSize === 0) return { action: "wait_for_place", reason: "no_pitches" };
   return { action: "lock_needs_confirm", reason: "no_quorum_after_extension" };
 }

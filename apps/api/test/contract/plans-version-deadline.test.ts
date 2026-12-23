@@ -17,6 +17,8 @@ const HOUR = 3_600_000;
 /** An open group plan with two friends in it, and the organiser's vote on the first place. */
 async function votedPlan() {
   const options = await seedPlaces(env, 3);
+  // No opening hours, so the time of day a test runs at never rules a place out.
+  await env.admin.sql`update public.places set hours = null where id = any(${options}::uuid[])`;
   const org = await signIn(env);
   const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options } });
   const friend = await signIn(env);
@@ -93,6 +95,44 @@ describe("a plan whose version went up still decides itself", () => {
     await next.client.call("takePlanSeat", { params: { planId: plan.id } });
     expect((await row(plan.id)).stateVersion).toBeGreaterThan(before.stateVersion);
     await decidesItself(plan.id, pitchId);
+  });
+});
+
+describe("a deadline the organiser moved later", () => {
+  it("does nothing when the old timer still fires, not even an early question", async () => {
+    const { friend, plan, pitchId } = await votedPlan();
+    await friend.client.call("castVote", { params: { planId: plan.id, pitchId }, body: { value: "in" } });
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second'
+                         where target_id = ${plan.id} and kind = 'plan_deadline' and fired_at is null`;
+    await env.worker.tick();
+    expect(await lastResult(plan.id, "plan.deadline")).toMatchObject({ state: "done", result: { locked: false, action: "open" } });
+    expect(await notes(plan.id, "plan_lock_prompt")).toBe(0);
+  });
+});
+
+describe("a plan with several times to vote on", () => {
+  /** Two times on offer, `first` and `second` hours from now; the proposed start is `proposed` hours from now. */
+  async function timesPlan(proposed: number, first: number, second: number) {
+    const { plan, pitchId } = await votedPlan();
+    const t = (h: number) => new Date(Date.now() + h * HOUR);
+    await env.admin.sql`update public.plans set mode = 'open', shape = 'pick_both',
+                          proposed_window = tstzrange(${t(proposed)}, ${t(proposed + 3)}, '[)') where id = ${plan.id}`;
+    for (const [i, h] of [first, second].entries())
+      await env.admin.sql`insert into public.plan_slots (plan_id, position, starts_at) values (${plan.id}, ${i + 1}, ${t(h)})`;
+    await timeIsUp(plan.id, 20, "plan_lock_confirm");
+    await env.worker.tick();
+    return { plan, pitchId };
+  }
+
+  it("locks when the proposed start has passed but the winning time is ahead", async () => {
+    const { plan, pitchId } = await timesPlan(-1, 1, 2);
+    expect(await row(plan.id)).toMatchObject({ status: "locked", decidedPitchId: pitchId });
+  });
+
+  it("does not lock when the winning time has passed", async () => {
+    const { plan } = await timesPlan(2, -1, 1);
+    expect((await row(plan.id)).status).not.toBe("locked");
+    expect(await notes(plan.id, "plan_locked")).toBe(0);
   });
 });
 

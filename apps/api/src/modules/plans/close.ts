@@ -318,7 +318,8 @@ export async function restorePlan(tx: Tx, planId: string, userId: string): Promi
 
 /**
  * An open Plan coming back keeps its cutoff when that is still at least 20 minutes ahead. Otherwise
- * the cutoff is one hour from now, never after its time starts; the one-off extension is given back.
+ * the cutoff is one hour from now, and at least 15 minutes (K2) before its time starts, or half-way
+ * there when it starts within 30 minutes. The one-off extension is given back.
  */
 async function freshCutoff(tx: Tx, row: PlanRow, now: number, table: number): Promise<void> {
   let current: number | undefined;
@@ -328,9 +329,9 @@ async function freshCutoff(tx: Tx, row: PlanRow, now: number, table: number): Pr
   } else {
     current = effectiveDeadline((await loadPlanState(tx, row.id, { forUpdate: true })).plan);
   }
-  if (current !== undefined && current >= now + MIN_RESTORE_CUTOFF_MS && current <= table) return;
+  if (current !== undefined && current >= now + MIN_RESTORE_CUTOFF_MS && current <= (v2.lastCutoff(now, table) ?? table)) return;
   if (isLoop(row) && (row.shape === "rsvp" || isIDecide(row))) return;
-  const cutoff = Math.min(now + 3600_000, table);
+  const cutoff = Math.min(now + 3600_000, Math.max(table - v2.k2LockAt(0), (now + table) / 2));
   await tx`update public.plans set deadline = ${new Date(cutoff)}, extended = false,
              settings = settings || '{"custom_deadline": true}'::jsonb, updated_at = now()
            where id = ${row.id}`;

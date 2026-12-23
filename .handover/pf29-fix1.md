@@ -27,7 +27,7 @@ Self-check against the brief:
 - "sio rooftop" and "not a rooftop please" never pick or draft a rooftop; a named venue is still picked: pb5 booking tests.
 - The 50 asks and 20 booking scripts pass: `vitest run eval` is in the run above.
 - Status finished and committed: this file. The orchestrator pushes.
-- No English ask reads worse: I compared about 70 made-up inputs of my own with the base (76cfb9e5c). None of the English ones read worse.
+- No English ask reads worse: I compared about 50 made-up inputs of my own with the base (76cfb9e5c). None of the English ones read worse.
 
 Known limits:
 - The refusal rules are word rules. A wish phrased some other way can still be read as a refusal, and an unclear refusal ("I can't drink and hate karaoke") hides nothing. The model reads those when it is asked.

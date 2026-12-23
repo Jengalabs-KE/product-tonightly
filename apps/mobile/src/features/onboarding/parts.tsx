@@ -1,7 +1,8 @@
 import { Icon, IconButton, radius, space, TAP, Text, useTheme, type IconName } from "../me/kit";
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
+import { Pressable } from "@/src/ui";
 
 /** Back, four progress bars, Skip (prototype `obHead`). */
 export function StepHeader({ step, onBack, onSkip }: { step: 1 | 2 | 3 | 4; onBack?: () => void; onSkip: () => void }) {
@@ -14,7 +15,7 @@ export function StepHeader({ step, onBack, onSkip }: { step: 1 | 2 | 3 | 4; onBa
           <View key={i} style={{ flex: 1, height: space[1], borderRadius: radius.pill, backgroundColor: i <= step ? c.primary : c["fill-2"] }} />
         ))}
       </View>
-      <Pressable role="button" onPress={onSkip} hitSlop={space[3]} style={{ minWidth: TAP, minHeight: TAP, justifyContent: "center", alignItems: "flex-end" }} testID="onboarding-skip">
+      <Pressable role="button" feedback="dim" onPress={onSkip} hitSlop={space[3]} style={{ minWidth: TAP, minHeight: TAP, justifyContent: "center", alignItems: "flex-end" }} testID="onboarding-skip">
         <Text variant="label" color="primary">Skip</Text>
       </Pressable>
     </View>
@@ -61,9 +62,9 @@ export function ChoiceCard({ title, detail, icon, tone, selected, onPress, testI
   const bg = tone === "secondary" ? c.fill : c["primary-soft"];
   const fg = tone === "secondary" ? c["text-2"] : c["primary-text"];
   return (
-    <Pressable role="radio" aria-checked={selected} aria-label={`${title}. ${detail}`} onPress={onPress} testID={testID}
-      style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[4], minHeight: TAP, borderRadius: radius.lg,
-        backgroundColor: selected ? c["primary-soft"] : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.primary : c.hair }, pressed && { opacity: 0.9 }]}>
+    <Pressable role="radio" aria-checked={selected} aria-label={`${title}. ${detail}`} feedback="dim" haptic={selected ? undefined : "selection"} onPress={onPress} testID={testID}
+      style={{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[4], minHeight: TAP, borderRadius: radius.lg,
+        backgroundColor: selected ? c["primary-soft"] : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.primary : c.hair }}>
       <View style={{ width: space[12], height: space[12], borderRadius: radius.md, backgroundColor: selected ? c.card : bg, alignItems: "center", justifyContent: "center" }}>
         <Icon name={icon} size={24} weight="fill" color={fg} />
       </View>
@@ -83,9 +84,9 @@ export function ChoiceCard({ title, detail, icon, tone, selected, onPress, testI
 export function AllergenTile({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   const c = useTheme().colors;
   return (
-    <Pressable role="checkbox" aria-checked={selected} aria-label={label} onPress={onPress} testID={`allergen-${label}`}
-      style={({ pressed }) => [{ flexBasis: "30%", flexGrow: 1, minHeight: TAP, alignItems: "center", gap: space[1], paddingVertical: space[3], paddingHorizontal: space[1], borderRadius: radius.lg,
-        backgroundColor: selected ? c.fill : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.error : c.hair }, pressed && { opacity: 0.9 }]}>
+    <Pressable role="checkbox" aria-checked={selected} aria-label={label} haptic="selection" onPress={onPress} testID={`allergen-${label}`}
+      style={{ flexBasis: "30%", flexGrow: 1, minHeight: TAP, alignItems: "center", gap: space[1], paddingVertical: space[3], paddingHorizontal: space[1], borderRadius: radius.lg,
+        backgroundColor: selected ? c.fill : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.error : c.hair }}>
       <Icon name={selected ? "warning-circle" : "plus"} size={24} weight={selected ? "fill" : "regular"} color={selected ? c.error : c["text-2"]} />
       <Text variant="label">{label}</Text>
       {selected ? <Text variant="caption" color="error" weight={600}>Allergic</Text> : null}
@@ -97,7 +98,7 @@ export function AllergenTile({ label, selected, onPress }: { label: string; sele
 export function Checkbox({ checked, onChange, label, testID }: { checked: boolean; onChange: (v: boolean) => void; label: string; testID?: string }) {
   const c = useTheme().colors;
   return (
-    <Pressable role="checkbox" aria-checked={checked} aria-label={label} onPress={() => onChange(!checked)} testID={testID}
+    <Pressable role="checkbox" aria-checked={checked} aria-label={label} feedback="dim" haptic="selection" onPress={() => onChange(!checked)} testID={testID}
       style={{ flexDirection: "row", gap: space[3], alignItems: "flex-start", minHeight: TAP, paddingVertical: space[1] }}>
       <View style={{ width: space[6], height: space[6], borderRadius: radius.xs, marginTop: space[0], alignItems: "center", justifyContent: "center",
         backgroundColor: checked ? c.primary : c.card, borderWidth: 2, borderColor: checked ? c.primary : c["text-muted"] }}>

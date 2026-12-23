@@ -136,7 +136,7 @@ exports[`each screen renders in light and dark > Me (signed out): a snapshot in 
   ink=rgb(158,162,170) "Tap the heart on a place or event to keep it here."
   ink=rgb(158,162,170) "Settings"
   bg=rgb(32,34,39)
-    role=button id=me-settings name="Appearance, low data and privacy"
+    role=button id=me-settings name="Appearance, low data and privacy" bg=rgba(243,244,246,0)
       bg=rgb(29,39,71)
         id=phosphor-react-native-sliders-horizontal-fill
       ink=rgb(243,244,246) "Appearance, low data and privacy"
@@ -163,7 +163,7 @@ exports[`each screen renders in light and dark > Me (signed out): a snapshot in 
   ink=rgb(103,106,114) "Tap the heart on a place or event to keep it here."
   ink=rgb(103,106,114) "Settings"
   bg=rgb(255,255,255)
-    role=button id=me-settings name="Appearance, low data and privacy"
+    role=button id=me-settings name="Appearance, low data and privacy" bg=rgba(23,24,28,0)
       bg=rgb(223,232,255)
         id=phosphor-react-native-sliders-horizontal-fill
       ink=rgb(23,24,28) "Appearance, low data and privacy"

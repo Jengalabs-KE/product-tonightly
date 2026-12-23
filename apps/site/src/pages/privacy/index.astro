@@ -3,6 +3,14 @@ import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import { CONSENT_VERSION } from '../../lib/forms/schema.ts';
 import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
+import { storeName } from '../../lib/forms/store.ts';
+// Where the forms go depends on the build (see lib/forms/store.ts), and so does what the host records.
+const supabase = storeName({
+  PUBLIC_STORE: import.meta.env.PUBLIC_STORE,
+  PUBLIC_SUPABASE_URL: import.meta.env.PUBLIC_SUPABASE_URL,
+  PUBLIC_SUPABASE_ANON_KEY: import.meta.env.PUBLIC_SUPABASE_ANON_KEY,
+  DEV: import.meta.env.DEV,
+}) === 'supabase';
 const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 ---
 <Base title="Privacy on the Plansy website" description="What the Plansy website collects, why, how long we keep it, and your rights under Kenya's Data Protection Act 2019, in plain words.">
@@ -14,11 +22,12 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
     <div class="container prose">
       <h2>The short version</h2>
       <ul>
-        <li>We only collect what you type into our forms.</li>
+        <li>We collect what you type into our forms, and the few things listed below that come with it.</li>
         <li>We use it for the reason the form says, and nothing else.</li>
         <li>We don't sell it, we don't use it for ads, and this site has no cookies and no trackers.</li>
         <li>You can see it, fix it or have it deleted at any time.</li>
       </ul>
+      <p>If you switch between light and dark, your browser remembers your choice. It is not sent to us.</p>
 
       <h2>Who we are</h2>
       <p>
@@ -32,24 +41,46 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
           <thead><tr><th scope="col">Form</th><th scope="col">What we keep</th><th scope="col">Why</th></tr></thead>
           <tbody>
             <tr><td>Waitlist</td><td>Phone or email, area, which group fits you, your name if you add it, your referral code and the code you joined with</td><td>To invite you, and to decide which areas to open first</td></tr>
-            <tr><td>Venue claim</td><td>Your name, role, phone or email, and the venue's details</td><td>To check the venue is yours and to talk to you about it</td></tr>
-            <tr><td>Event</td><td>Your phone or email and the event's details</td><td>To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
-            <tr><td>Removal or correction</td><td>Your phone or email and your request</td><td>To act on it and tell you what we did</td></tr>
+            <tr><td>Venue claim</td><td>Your name, role, phone or email, the venue's name, area and link, and whether you ticked the WhatsApp box</td><td>To check the venue is yours and to talk to you about it. If you ticked the box, to send you booking requests on WhatsApp, which WhatsApp's owner, Meta, carries.</td></tr>
+            <tr><td>Event</td><td>Your phone or email, the organiser's name and the event's details</td><td>To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
+            <tr><td>Removal or correction</td><td>Your phone or email, how you are connected to the item, and your request with any link you add</td><td>To act on it and tell you what we did</td></tr>
           </tbody>
         </table>
       </div>
-      <p>
-        To stop spam, our database also keeps a scrambled code made from your internet address, mixed with a secret
-        that changes every day. We delete it within a day and don't use it for anything else.
-      </p>
+      <p>Each entry also records the date and which version of this notice you agreed to.</p>
+      {supabase ? (
+        <p>
+          To stop spam, our database also keeps a scrambled code made from your internet address, mixed with a secret
+          that changes every day. We delete it within a day and don't use it for anything else. The company that hosts
+          this website may also log your internet address and browser type.
+        </p>
+      ) : (
+        <p>
+          Netlify, the company that hosts this website, receives and keeps each form you send. It may also record your
+          internet address and browser type with it, and in its server logs. It checks entries for spam with Akismet, a
+          service run by another company.
+        </p>
+      )}
+      <p>If you email us, we keep your address and what you wrote, to answer you.</p>
 
       <h2>Our reason for using it</h2>
       <p>Your consent: the box you tick on each form. You can take it back at any time, and we'll delete your details.</p>
 
       <h2>Who else sees it</h2>
+      {supabase ? (
+        <p>
+          The company that hosts our database, which stores it for us under a data processing agreement, the company that
+          hosts this website, and the company that runs our email if you write to us.
+        </p>
+      ) : (
+        <p>
+          Netlify, which hosts this website and stores what you send through its forms; Akismet, which checks it for spam;
+          and the company that runs our email if you write to us.
+        </p>
+      )}
       <p>
-        Only the company that hosts our database, which stores it for us under a data processing agreement. Their servers may be
-        outside Kenya. We don't share your details with venues, organisers or advertisers.
+        Their servers may be outside Kenya. We don't share your details with venues, organisers or advertisers. We give
+        authorities only what the law or a court order requires.
       </p>
 
       <h2>How long we keep it</h2>

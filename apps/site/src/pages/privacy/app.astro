@@ -5,8 +5,8 @@ import PageIntro from '../../components/PageIntro.astro';
 // app does today. Every row below has a "collected today" line in .handover/plspriv-build.md.
 // Add a row here only when the feature ships; take one out when it goes.
 import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
-const updated = '8 December 2026';
-const version = 'App notice, draft 0.2';
+const updated = '23 December 2026';
+const version = 'App notice, draft 0.3';
 
 // Anything not decided yet. While this list has an entry the page shows the "draft" line.
 const open: string[] = [
@@ -22,7 +22,7 @@ const open: string[] = [
 const draft = open.length > 0;
 ---
 <Base title="Privacy in the Plansy app" description="What the Plansy app collects, why, who gets it, how long we keep it, how to delete your account, and your rights under Kenya's Data Protection Act 2019, in plain words.">
-  <PageIntro overline="Privacy" title="Your details in the app, in plain words." lead={`This is the privacy notice for the Plansy app on iPhone and Android. Last updated ${updated}.`}>
+  <PageIntro overline="Privacy" title="Your details in the app, in plain words." lead={`This is the privacy notice for the Plansy app on iPhone and Android, and for plan links opened in a browser. Last updated ${updated}.`}>
     <p class="lead">Our website has a separate notice for its forms: <a href="/privacy/">privacy on the website</a>.</p>
   </PageIntro>
 
@@ -71,7 +71,7 @@ const draft = open.length > 0;
             <tr>
               <td>Location, while the app is open</td>
               <td>To show what is near you, to find places that are fair for everyone in your plan, and to check you are at a place before you review it.</td>
-              <td>Your position, rounded to about 100 metres, goes with the request. We do not keep it. We never track you in the background and we keep no history of where you have been. For a visit check we keep only that you were at that place, and when, for 7 days.</td>
+              <td>To show what is near you, your position goes with the request rounded to about 100 metres. For a visit check it goes as your phone gives it, with how exact your phone thinks it is. We do not keep the position. We never track you in the background and we keep no history of where you have been. For a visit check we keep only that you were at that place, and when, for 7 days.</td>
               <td>Type an area instead, like "Westlands".</td>
             </tr>
             <tr>
@@ -82,8 +82,8 @@ const draft = open.length > 0;
             </tr>
             <tr>
               <td>Photos</td>
-              <td>To add photos to your reviews and to send us a poster of an event.</td>
-              <td>Only the pictures you choose. The app opens your photo library, never the camera. It redraws each review photo before sending, which removes the place and camera details hidden inside the file.</td>
+              <td>To add photos to your reviews and to a plan's shared album, to send us a poster of an event, and for testers to add a picture to feedback.</td>
+              <td>Only the pictures you choose. The app opens your photo library, never the camera. It redraws each review and album photo before sending, which removes the place and camera details hidden inside the file.</td>
               <td>Post without photos.</td>
             </tr>
             <tr>
@@ -110,6 +110,8 @@ const draft = open.length > 0;
             <tr><td>Your crews and plans: availability, pitches, votes, plan chat, who is in</td><td>To run plans with your friends.</td><td>Our contract with you</td><td>Not if you use plans. You can leave a plan.</td></tr>
             <tr><td>Private plan answers: budget, "not tonight" items, rough start area</td><td>To find a fair place for everyone without showing others your answer.</td><td>Our contract with you</td><td>Yes. Skip the question.</td></tr>
             <tr><td>Reviews (Takes), photos, comments, reactions, saves and who you follow</td><td>To share your view and to rank places.</td><td>Our contract with you. You choose what to post.</td><td>Yes. You post only what you choose.</td></tr>
+            <tr><td>Photos in a plan's shared album</td><td>So the people who were on the plan can share pictures of the night. They see them.</td><td>Our contract with you</td><td>Yes. Add none, or remove yours.</td></tr>
+            <tr><td>Testers only: your invite code, and feedback you send (your words, the screen, the app version, your mood and a picture if you add them)</td><td>To let testers in and to fix the app.</td><td>Our contract with you</td><td>Yes. Send no feedback.</td></tr>
             <tr><td>Parties and event posters, links or messages you send us</td><td>To list events and run parties you set up.</td><td>Our contract with you</td><td>Yes.</td></tr>
             <tr><td>Questions to Tilly (text, or text from a voice note)</td><td>To find answers in our own places and events and, if needed, on the public web.</td><td>Our contract with you</td><td>Yes. Browse instead.</td></tr>
             <tr><td>Your position, for near-me and visit checks</td><td>See the permissions table above.</td><td>Your consent</td><td>Yes.</td></tr>
@@ -139,7 +141,16 @@ const draft = open.length > 0;
       <ul>
         <li><b>Your contacts.</b> Today the app does not send them to us. See the permissions table.</li>
         <li><b>People in listings.</b> Plansy lists places and events from venues, open data and public sources. We keep business facts only: venue names, dates, prices and links. If you find your personal details in a listing, use the <a href="/takedown/">removal page</a> and we will act within 24 hours.</li>
-        <li><b>Guests you add to a plan or party.</b> Only the names you choose to share, used only for that plan or party.</li>
+        <li><b>Guests you add to a plan or party.</b> The names you type, used only for that plan or party.</li>
+        <li><b>Friends who join by your plan link.</b> See the next section.</li>
+      </ul>
+
+      <h2 id="link-guests">If you join a plan by its link, without an account</h2>
+      <ul>
+        <li>We keep the first name you type and what you then do on that plan: whether you are in, your votes and times, what you can't eat, your budget and areas if you give them, your suggestions and typed words, your photos and your part of a bill.</li>
+        <li>Your browser keeps a cookie for up to 30 days, so the plan knows you, and a list of the plan links you opened. That list holds no names or answers.</li>
+        <li>What you can't eat, budgets and typed suggestions are deleted 30 days after the plan date. The rest goes when the plan is deleted.</li>
+        <li>To see or delete what we keep, open your plan link with <b>/my-data</b> added to the end, in the same browser you joined with. Or email us.</li>
       </ul>
 
       <h2 id="ai">Tilly and AI</h2>
@@ -160,6 +171,7 @@ const draft = open.length > 0;
           <thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col">Why</th></tr></thead>
           <tbody>
             <tr><td>Friends in your plan</td><td>Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td>To plan together. Everyone sees live vote totals for each place. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
+            <tr><td>Anyone who has a plan's link</td><td>The plan's title, time and places. Once they join, the first names of people in it, and vote totals after they vote.</td><td>So friends without the app can join. Share the link only with people you want there.</td></tr>
             <tr><td>People who see your reviews</td><td>Your review, your name and the photos you posted</td><td>You choose who: everyone, friends or only you.</td></tr>
             <tr><td>Database and file hosting</td><td>All app data</td><td>To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
             <tr><td>SMS provider</td><td>Your phone number and the sign-in code</td><td>To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
@@ -203,7 +215,10 @@ const draft = open.length > 0;
             <tr><td>Notifications</td><td>90 days</td></tr>
             <tr><td>App use events</td><td>30 days in our main database, 24 months in our statistics store, then only totals</td></tr>
             <tr><td>Device records</td><td>90 days after the device was last used</td></tr>
-            <tr><td>Reports and blocks</td><td>3 years</td></tr>
+            <tr><td>Reports</td><td>3 years</td></tr>
+            <tr><td>Blocks</td><td>Until you unblock the person or delete your account</td></tr>
+            <tr><td>Shared album photos</td><td>Until they are removed or the plan is deleted</td></tr>
+            <tr><td>Booking records</td><td>24 months</td></tr>
           </tbody>
         </table>
       </div>
@@ -243,13 +258,15 @@ const draft = open.length > 0;
         <li><b>Without the app:</b> email us from the phone number or email you use with Plansy and ask us to delete your account. We will do it within 14 days and tell you when it is done. Our <a href="/delete-account/">delete your account</a> page has the details.</li>
       </ul>
       <p>
-        What happens: you are signed out and your profile is hidden at once. You have 7 days to change your mind. Then our
+        What happens: you are signed out on your other phones and your profile is hidden at once. You have 7 days to change your mind. Then our
         nightly clean-up deletes the account for good. Within 14 days in all we delete your account, profile,
-        plans you organised (the members are told), saves, private answers, and your allergies, diet and faith. Your reviews
-        are deleted too, unless you choose to keep them public as "Former user" with no name or photo.
+        votes, plan chat messages, saves, follows, contact matches, private answers, your allergies, diet and faith, and plans
+        and crews you were the only one left in. Plans with other members stay for them, with no organiser. Plans where
+        everyone else only used the link are deleted. Your part of a shared bill stays for the others, without your name.
+        Events you sent us that were listed stay, without your contact details. Your reviews are deleted too, unless you choose to keep them public as "Former user" with no name or photo.
       </p>
       <p>
-        We keep a few records the law or our safety needs: proof of your consents (7 years), and reports of abuse (3 years).
+        We keep a few records the law or our safety needs: proof of your consents (7 years), booking records without your name or notes (24 months), and reports of abuse (3 years).
         Backups clear within <span class="tbc">[to be confirmed]</span> days. Counts that can't identify you stay in our statistics.
       </p>
 

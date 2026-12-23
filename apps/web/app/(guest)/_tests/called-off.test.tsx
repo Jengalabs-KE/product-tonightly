@@ -31,6 +31,10 @@ describe("a called-off vote plan", () => {
     expect(html).toContain("This plan was called off");
     expect(html).not.toMatch(/expired/i);
   });
+  it("has a way on, as the expired page does", () => {
+    const html = renderToStaticMarkup(<Message kind="called_off" code="CALLEDOFF1" />);
+    expect(html).toContain("See what&#x27;s on in Nairobi");
+  });
   it("has a picture that says so; a link that is really gone still says expired", async () => {
     const params = Promise.resolve({ code: "CALLEDOFF1" });
     h.card = { ok: true, value: off };

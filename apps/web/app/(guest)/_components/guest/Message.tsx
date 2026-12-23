@@ -52,7 +52,7 @@ export function Message({ kind, code, by = null }: { kind: MessageKind; code: st
         {kind === "unavailable" ? (
           <button type="button" className="pg-btn pg-btn--tinted" onClick={() => window.location.reload()}>Try again</button>
         ) : null}
-        {kind === "gone" ? <a className="pg-btn" href="/">See what&apos;s on in Nairobi</a> : null}
+        {kind === "gone" || kind === "called_off" ? <a className="pg-btn" href="/">See what&apos;s on in Nairobi</a> : null}
         {problem ? <p className="pg-error" role="alert">{problem}</p> : null}
       </section>
     </Frame>

@@ -19,13 +19,14 @@ Two files: `.review/pt4-chk1.md` and this one. No code was changed. The merges w
 
 ## Tests run
 
-On the merge with `f58ce8595`, everything:
+On the merge with `ce15cfbc1`:
 
 ```
-API, full suite (4 parts)   Tests  506 passed | 1 expected fail (507)
-                            Tests  2 failed | 380 passed | 5 expected fail (387)
-                            Tests  1 failed | 580 passed | 4 expected fail (585)
-                            Tests  517 passed (517)
+API, full suite (5 parts)   Tests  401 passed | 1 expected fail (402)
+                            Tests  301 passed | 5 expected fail (306)
+                            Tests  1 failed | 374 passed | 4 expected fail (379)
+                            Tests  469 passed (469)
+                            Tests  455 passed (455)
 API module advisory         Tests  39 passed (39)
 API module ask              Tests  124 passed (124)
 API module consents         Tests  31 passed (31)
@@ -40,22 +41,16 @@ notify                      Tests  278 passed (278)
 notify, database            Tests  116 passed (116)
 notify, SQL                 total 27 checks, 0 failed, 0 files with problems
 WhatsApp service            Tests  870 passed (870)
-web                         Tests  2509 passed (2509)
-web first screens           63 measured, 0 over 300.0 KB; biggest /me at 299.8 KB
-phone                       Tests  2 failed | 2114 passed | 2 skipped (2118)
+web                         Tests  2525 passed (2525)
+web first screens           63 measured, 0 over 300.0 KB; biggest /me at 299.9 KB
+phone                       Tests  1 failed | 2115 passed | 2 skipped (2118)
 phone against the API       Tests  5 passed (5)
 staging files               167 ok, 0 FAIL
-Type checks and lint        pass
+Type checks                 pass
+Lint                        API, web, phone, contracts: pass (notify, WhatsApp: on the first merge)
 ```
 
-On the merge with `ce15cfbc1`, the changed parts:
-
-```
-API guard                   Tests  86 passed (86)
-web, changed pages          Tests  506 passed (506)
-phone, changed screens      Tests  57 passed | 2 skipped (59)
-Type checks                 API, web, phone, contracts: pass
-```
+The same suites also ran on the first merge, with `f58ce8595`. Three tests failed there once by chance and passed when run again.
 
 No failure is from this branch. The report says why for each.
 
@@ -63,21 +58,20 @@ No failure is from this branch. The report says why for each.
 
 - The major is closed: **yes**, tried with real containers.
 - Nothing broke: **yes**, in everything that ran.
-- Web first-screen check: **passes**, on the first merge.
+- Web first-screen check: **passes**.
 - Merged locally with `origin/main`, not pushed, sha given: **done**, on both.
-- Tests of each package it changes, all API module tests with their own settings, type checks: **done on the first merge**. On the newer merge only the changed parts, five of the nine API module runs, and four type checks.
+- Tests of each package it changes, all API module tests with their own settings, type checks: **done**, on both merges.
 - Report only, with the counts and "Tests:" at the top: **done**.
 - No steps to abuse anything: **done**.
 
 ## Known limits
 
-- The full run on the newer merge was not waited for. Another session, the sprint keeper, asked for the report at once. Nilay did not ask for this. The run goes on, and its counts will be added.
+- The sprint keeper, another session, asked for the report before the last run ended. It went out early, and this version has the final counts.
 - The containers held a build made outside Docker, not one from the repository's own Dockerfiles. No real server was touched.
 
 ## What is left
 
 - Two import lines conflict with the newer `main`. The report says how to join them.
-- One full API and web run on the final merge.
 - The three minors, as one small later row.
 - Nilay: read the new tester notice, and answer question 11 in `docs/legal/19-tester-privacy-check.md`.
 

@@ -1,5 +1,5 @@
 // pt5: the testers' feedback button on the phone. Made-up person; nothing is sent anywhere real.
-import { FEEDBACK_SCREENS } from "@tonightly/contracts";
+import { FEEDBACK_PICTURE_SCREENS, FEEDBACK_SCREENS } from "@tonightly/contracts";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -72,6 +72,7 @@ describe("sending", () => {
     const call = show({ id: "1", tester: true });
     await tap(screen.getByTestId("feedback-open"));
     expect(screen.getByText(/We add the screen \(Voting\) and the app version \(web /)).toBeTruthy();
+    expect(screen.getByText(/Only the Plansy team reads it\. We keep it for up to 3 years\. If you delete your account, it goes too\./)).toBeTruthy();
     words("  The vote did not stick ");
     await tap(screen.getByText("Not good"));
     await tap(screen.getByTestId("feedback-send"));
@@ -81,6 +82,7 @@ describe("sending", () => {
   });
 
   it("adds a picture only when asked, shows it, and can take it off again", async () => {
+    at.path = "/event/abc";
     const call = show({ id: "1", tester: true });
     await tap(screen.getByTestId("feedback-open"));
     await tap(screen.getByTestId("feedback-picture"));
@@ -92,6 +94,7 @@ describe("sending", () => {
   });
 
   it("sends the picture that was shown", async () => {
+    at.path = "/event/abc";
     const call = show({ id: "1", tester: true });
     await tap(screen.getByTestId("feedback-open"));
     await tap(screen.getByTestId("feedback-picture"));
@@ -101,11 +104,14 @@ describe("sending", () => {
     expect((call.mock.calls[0] as unknown[])[1]).toHaveProperty("body.picture", "AAAA");
   });
 
-  it("offers no picture where someone's location is", async () => {
-    at.path = "/plan/abc/home-safe";
-    show({ id: "1", tester: true });
-    await tap(screen.getByTestId("feedback-open"));
-    expect(screen.queryByTestId("feedback-picture")).toBeNull();
+  it("offers no picture where another person's number, address, debt, name or whereabouts can show", async () => {
+    for (const path of ["/plan/abc/square-up", "/party/abc", "/parties", "/plan/abc/home-safe", "/plan/abc", "/plan/abc/booking", "/tonight", "/explore", "/place/abc", "/activity", "/me", "/settings", "/a-new-screen"]) {
+      at.path = path;
+      show({ id: "1", tester: true });
+      await tap(screen.getByTestId("feedback-open"));
+      expect(screen.queryByTestId("feedback-picture"), path).toBeNull();
+      cleanup();
+    }
   });
 });
 
@@ -124,5 +130,10 @@ describe("the screen's name", () => {
     // The opening screen, the developers' kit, and the source and photo lists of a sample place.
     expect(other.filter((a) => !["/", "/kit", "/u1/sources", "/u1/places/abc123/sources", "/u1/places/abc123/photos"].includes(a))).toEqual([]);
     for (const [, s] of found) expect(Object.keys(FEEDBACK_SCREENS)).toContain(s);
+  });
+
+  it("lets a picture be added on these routes and no other", () => {
+    const may = routes(APP).map(address).filter((a) => FEEDBACK_PICTURE_SCREENS.includes(feedbackScreen(a)));
+    expect(may.sort()).toEqual(["/event/abc123", "/thing/abc123", "/u1/events", "/u1/events/abc123", "/u1/trending", "/u1/trending/abc123"]);
   });
 });

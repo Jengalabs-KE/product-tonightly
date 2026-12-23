@@ -1,5 +1,5 @@
 // pt5: the testers' feedback button on the web. Made-up person; nothing is sent.
-import { FEEDBACK_SCREENS } from "@tonightly/contracts";
+import { FEEDBACK_PICTURE_SCREENS, FEEDBACK_SCREENS, type FeedbackScreen } from "@tonightly/contracts";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
@@ -47,13 +47,14 @@ describe("the form", () => {
     expect(html).toContain("What happened?");
     expect(html).toContain("Mood (optional)");
     expect(html).toContain("We add the screen (Voting) and the app version (web 0.0.0).");
-    expect(html).toContain("Add a picture of the screen");
+    expect(html).toContain("Only the Plansy team reads it. We keep it for up to 3 years. If you delete your account, it goes too.");
     expect(html).not.toContain("<img");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>(<[^>]+>)*Send feedback/);
   });
 
-  it("offers no picture on a screen about messages, contacts or where someone is", () => {
-    for (const screen of ["plan", "ask", "map", "people", "plan/night", "home_safe"] as const) expect(form(screen), screen).not.toContain("Add a picture");
+  it("offers a picture on the public listing screens only", () => {
+    const offered = (Object.keys(FEEDBACK_SCREENS) as FeedbackScreen[]).filter((s) => form(s).includes("Add a picture of the screen"));
+    expect(offered.sort()).toEqual(["event", "events", "thing", "trending"]);
   });
 });
 
@@ -70,6 +71,11 @@ describe("the screen's name", () => {
     const other = found.filter(([, s]) => s === "other").map(([a]) => a).sort();
     expect(other).toEqual(["/get-the-app", "/sources", "/terms", "/u1/places/abc123/photos", "/u1/places/abc123/sources", "/view-as"].filter((a) => other.includes(a)));
     for (const [, s] of found) expect(Object.keys(FEEDBACK_SCREENS)).toContain(s);
+  });
+
+  it("lets a picture be added on these pages and no other", () => {
+    const may = pages(APP).map(address).filter((a) => FEEDBACK_PICTURE_SCREENS.includes(feedbackScreen(a)));
+    expect(may.sort()).toEqual(["/activities/abc123", "/events", "/events/abc123", "/trending", "/trending/abc123", "/u1/events", "/u1/events/abc123"]);
   });
 
   it("names the main screens", () => {

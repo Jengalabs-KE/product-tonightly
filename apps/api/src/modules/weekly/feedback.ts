@@ -10,6 +10,7 @@ export interface FeedbackRow {
   mood: string | null;
   platform: string;
   version: string;
+  /** Null too when the week already has PICTURES_SHOWN before it (read.ts). */
   picture: string | null;
   createdAt: Date;
 }
@@ -29,7 +30,7 @@ export interface ScreenFeedback {
   items: FeedbackItem[];
 }
 
-/** The page carries pictures inside it, so it takes this many; the rest are counted as left out. */
+/** The page carries pictures inside it, so only the week's first ones are read from the database. */
 export const PICTURES_SHOWN = 100;
 
 const NAIROBI_MS = 3 * 3600_000;
@@ -39,19 +40,16 @@ const moodOf = (mood: string | null) => FEEDBACK_MOODS.find((m) => m.key === moo
 /** Screens with the most feedback first; inside one, oldest first. */
 export function byScreen(rows: readonly FeedbackRow[]): ScreenFeedback[] {
   const screens = new Map<string, FeedbackItem[]>();
-  let pictures = 0;
   for (const r of rows) {
     const name = nameOf(r.screen);
     const items = screens.get(name) ?? [];
     screens.set(name, items);
-    const shown = r.picture !== null && pictures < PICTURES_SHOWN;
-    if (shown) pictures += 1;
     items.push({
       words: r.words,
       mood: moodOf(r.mood),
       app: `${r.platform} ${r.version}`,
       day: new Date(r.createdAt.getTime() + NAIROBI_MS).toISOString().slice(0, 10),
-      picture: shown ? r.picture : null,
+      picture: r.picture,
     });
   }
   return [...screens]

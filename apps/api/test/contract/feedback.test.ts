@@ -5,13 +5,15 @@
  * "Report a problem" uses, in no moderation queue, with nothing we don't collect. Sending is limited,
  * deleting the account removes it, and the weekly summary shows it by screen with no names.
  */
-import { FEEDBACK_PER_10_MINUTES, FEEDBACK_PICTURE_MAX } from "@tonightly/contracts";
+import { FEEDBACK_PER_10_MINUTES, FEEDBACK_PICTURE_MAX, FEEDBACK_SCREENS } from "@tonightly/contracts";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { adminApp } from "../../src/modules/admin";
 import { cancelTesterCode, createTesterCode } from "../../src/modules/auth/testers";
 import { redact } from "../../src/modules/feedback/routes";
 import { byScreen, feedbackLines, PICTURES_SHOWN, type FeedbackRow } from "../../src/modules/weekly/feedback";
+import { weekOf } from "../../src/modules/weekly";
+import { readFeedback } from "../../src/modules/weekly/read";
 import { ANON_KEY, AUTH_URL, authFetch, staffToken } from "../admin/fake-auth";
 import { caller, expectApiError, fakePhone, seedPlaces, signIn, testEnv, type Caller, type TestEnv } from "../helpers";
 
@@ -123,23 +125,45 @@ describe("what is kept", () => {
     expect(redact("12 of us, table 4, 250000 each")).toBe("12 of us, table 4, 250000 each");
   });
 
+  it("takes out a link however it starts, and a number however it is spaced", () => {
+    for (const link of ["plansy.example/p/AbC123xyz", "plansy://p/AbC123xyz", "herehttps://plansy.example/p/AbC123xyz", "WWW.plansy.example/p/AbC123xyz",
+      "plansy.example:8443/p/AbC123xyz", "plansy.example?c=AbC123xyz", "/p/AbC123xyz", "/seen/invite/AbC123xyz", "/party/AbC123xyz", "(plansy.example/p/AbC123xyz)"]) {
+      const kept = redact(`Open ${link} now`);
+      expect(kept, link).toContain("[link removed]");
+      expect(kept, link).not.toContain("AbC123xyz");
+      expect(kept, link).toMatch(/^Open .* now$/);
+    }
+    for (const n of ["0712/345/678", "0712\u2013345\u2013678", "0712 \u2014 345 \u2014 678", "0712\u2212345\u2212678", "+254 (0) 712 345 678", "tel0712345678", "0712.345.678", "07-12-34-56-78"])
+      expect(redact(`Call ${n} now`), n).toMatch(/^Call (tel)?\[number removed\] now$/);
+    expect(redact("On 2026-12-23 0712 345 678 rang")).toBe("On 2026-12-23 [number removed] rang");
+    expect(redact("KES 1 500 000 123 456")).toBe("KES [number removed]");
+  });
+
+  it("keeps dates with a full year, times, prices and ordinary words", () => {
+    for (const words of ["Broke on 2026-12-23 19:30", "At 19:30 24.12.2026 it froze", "Since 24/12/2026", "KES 1 500 000 was shown", "Between 19:30/20:00",
+      "The date and/or time, e.g. Friday. Then it stopped", "KES 1,500/person", "A bar/party/club", "4/5 for the map"])
+      expect(redact(words)).toBe(words);
+  });
+
   it("takes a picture only as a JPEG, with its camera and place data taken out", async () => {
     const t = await tester();
-    await send(t, { picture: jpeg });
+    await send(t, { screen: "event", picture: jpeg });
     const kept = Buffer.from((await rowsOf(t.userId))[0]!.detail.picture!, "base64");
     expect([kept[0], kept[1]]).toEqual([0xff, 0xd8]);
     expect(kept.includes("Zzyzx-secret-place")).toBe(false);
 
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64");
-    expect((await raw(t, { picture: png })).status).toBe(400);
-    expect((await raw(t, { picture: "not base64 !" })).status).toBe(400);
-    expect((await raw(t, { picture: "A".repeat(FEEDBACK_PICTURE_MAX + 4) })).status).toBe(400);
+    expect((await raw(t, { screen: "event", picture: png })).status).toBe(400);
+    expect((await raw(t, { screen: "event", picture: "not base64 !" })).status).toBe(400);
+    expect((await raw(t, { screen: "event", picture: "A".repeat(FEEDBACK_PICTURE_MAX + 4) })).status).toBe(400);
   });
 
-  it("takes no picture from a screen about messages, contacts or where someone is", async () => {
+  it("takes a picture from the public listing screens only, never the bill split, a party or any other", async () => {
     const t = await tester();
-    for (const screen of ["plan", "ask", "map", "people", "plan/night", "home_safe"]) expect((await raw(t, { screen, picture: jpeg })).status).toBe(400);
+    const may = ["trending", "events", "event", "thing"];
+    for (const screen of Object.keys(FEEDBACK_SCREENS).filter((s) => !may.includes(s))) expect((await raw(t, { screen, picture: jpeg })).status, screen).toBe(400);
     expect(await rowsOf(t.userId)).toHaveLength(0);
+    for (const screen of may) expect((await raw(t, { screen, picture: jpeg })).status, screen).toBe(201);
   });
 
   it("refuses anything not on the form: a made-up screen, contacts, a place, no words", async () => {
@@ -181,7 +205,7 @@ describe("deleting the account", () => {
     const t = await tester();
     const other = await tester();
     const [place] = await seedPlaces(env, 1);
-    await send(t, { picture: jpeg });
+    await send(t, { screen: "event", picture: jpeg });
     await send(other);
     await t.client.call("reportListing", { body: { kind: "place", id: place!, reason: "closed" } });
 
@@ -237,10 +261,23 @@ describe("the weekly summary", () => {
     for (const name of ["Zzyzxname", "I will leave", "Another week", a.userId, b.userId]) expect(file.text + JSON.stringify(feedback)).not.toContain(name);
   });
 
-  it("carries a limited number of pictures, and says when there is nothing", () => {
-    const row: FeedbackRow = { words: "x", screen: "plan", mood: null, platform: "web", version: "1", picture: "AAAA", createdAt: new Date("2025-07-08T22:30:00Z") };
-    const [plan] = byScreen(Array.from({ length: PICTURES_SHOWN + 3 }, () => row));
-    expect(plan!.items.filter((i) => i.picture)).toHaveLength(PICTURES_SHOWN);
+  it("reads the week's first pictures only, and every word", async () => {
+    const t = await tester();
+    // One with no picture first, then a few more pictures than are shown, in a week of their own.
+    await env.admin.sql`
+      insert into public.reports (reporter_id, target_table, target_id, reason, category, source, status, note, detail, created_at)
+      select ${t.userId}, 'app', gen_random_uuid(), 'feedback', 'other', 'user', 'noted', 'n' || n,
+             '{"screen":"event","platform":"web","version":"1"}'::jsonb || case when n = 0 then '{}'::jsonb else '{"picture":"AAAA"}'::jsonb end,
+             timestamptz '2025-06-03T09:00:00+03:00' + n * interval '1 minute'
+        from generate_series(0, ${PICTURES_SHOWN + 3}::int) n`;
+    const rows = await env.deps.db.service(t.userId, (tx) => readFeedback(tx, weekOf("2025-06-02", new Date())!));
+    expect(rows).toHaveLength(PICTURES_SHOWN + 4);
+    expect(rows.map((r) => r.picture)).toEqual([null, ...Array(PICTURES_SHOWN).fill("AAAA"), null, null, null]);
+  });
+
+  it("shows the day in Nairobi, and says when there is nothing", () => {
+    const row: FeedbackRow = { words: "x", screen: "plan", mood: null, platform: "web", version: "1", picture: null, createdAt: new Date("2025-07-08T22:30:00Z") };
+    const [plan] = byScreen([row]);
     expect(plan!.items[0]!.day).toBe("2025-07-09"); // past midnight in Nairobi
     expect(feedbackLines([])).toEqual(["No feedback this week.", ""]);
   });

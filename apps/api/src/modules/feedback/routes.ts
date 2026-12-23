@@ -25,15 +25,30 @@ const LIMITS = [
   { name: "feedback.day", windowSeconds: 86400, max: FEEDBACK_PER_DAY },
 ];
 
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@.,;:!?)]+/g;
+/** An address with any start (`https://`, the app's own), `www.`, a site's name with a path, or the path of a private link alone. */
+const LINK = /[a-z][a-z0-9+.-]*:\/\/\S+|www\.\S+|[^\s/]+\.\p{L}[\p{L}\p{N}-]+\.?(?::\d+)?(?:\/|[?#](?=\S))\S*|(?:\/p|\/seen\/invite|(?<![\p{L}\p{N}])\/party)\/\S+/giu;
+
+/** A date with its year in full: 2026-12-23, 24.12.2026, 24/12/2026. */
+const DATE = String.raw`(?<!\d)(?:20\d\d[-./](?:0?[1-9]|1[0-2])[-./](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])[-./](?:0?[1-9]|1[0-2])[-./]20\d\d)(?!\d)`;
+/** What may stand between the digits of a number: spaces, dots, slashes, brackets, any dash. */
+const GAP = String.raw`[\s()./\u2010-\u2015\u2212-]{0,3}`;
+/** A price in millions written with spaces: KES 1 500 000. */
+const PRICE = String.raw`(?:KES|KSh|USD|[$€£])\.?\s?\d(?: \d{3}){2}(?!${GAP}\d)`;
+/** Seven digits or more. It stops before a date, so "19:30 24.12.2026" is not one long number. */
+const NUMBER = String.raw`\+?\(?\d(?:${GAP}(?!${DATE})\d){6,}`;
+const KEEP_OR_NUMBER = new RegExp(`(${DATE}|${PRICE})|${NUMBER}`, "gi");
+
 /**
  * Takes out what we never collect, if someone types it: email addresses, phone numbers and links (a
- * plan link is a key to that plan). Dates, times and prices stay: a number needs seven digits.
+ * plan link is a key to that plan). Times, prices and dates with a full year stay. When it is not
+ * clear what a long number is, it goes.
  */
 export function redact(words: string): string {
   return words
-    .replace(/[^\s@]+@[^\s@]+\.[^\s@.,;:!?)]+/g, "[email removed]")
-    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, "[link removed]")
-    .replace(/\+?\(?\d(?:[\s().-]{0,2}\d){6,}/g, "[number removed]");
+    .replace(EMAIL, "[email removed]")
+    .replace(LINK, "[link removed]")
+    .replace(KEEP_OR_NUMBER, (_hit, keep?: string) => keep ?? "[number removed]");
 }
 
 /** The picture as a JPEG with its camera and location data taken out, or a refusal. */

@@ -2,7 +2,7 @@
 // tester's invite code has it. The form is the one "Report a problem" uses, and what is added by
 // itself (screen and app version) is shown before sending.
 import {
-  FEEDBACK_MOODS, FEEDBACK_NOTE_MAX, FEEDBACK_PICTURE_HINT, FEEDBACK_QUESTION, FEEDBACK_SENT,
+  FEEDBACK_KEPT, FEEDBACK_MOODS, FEEDBACK_NOTE_MAX, FEEDBACK_PICTURE_HINT, FEEDBACK_QUESTION, FEEDBACK_SENT,
   feedbackAdds, feedbackPictureAllowed, type FeedbackMood, type FeedbackScreen,
 } from "@tonightly/contracts";
 import { usePathname } from "expo-router";
@@ -90,7 +90,7 @@ function FeedbackForm({ screen, onClose }: { screen: FeedbackScreen; onClose: ()
           note={{ label: FEEDBACK_QUESTION, value: words, onChange: setWords, max: FEEDBACK_NOTE_MAX, testID: "feedback-words" }}
           // A second tap takes the mood off again: it is optional.
           choices={{ label: "Mood (optional)", options: FEEDBACK_MOODS, selected: mood, onSelect: (m) => setMood((was) => (was === m ? null : m)) }}
-          hint={`${feedbackAdds(screen, PLATFORM, APP_VERSION)} Don't include anyone's names or numbers.`}
+          hint={`${feedbackAdds(screen, PLATFORM, APP_VERSION)} Don't include anyone's names or numbers. ${FEEDBACK_KEPT}`}
           error={error}
           send={{ label: "Send feedback", busy, disabled: !words.trim(), onSend: () => void send(), testID: "feedback-send" }}
         >

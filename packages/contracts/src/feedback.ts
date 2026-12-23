@@ -43,9 +43,14 @@ export const FEEDBACK_SCREENS = {
 export type FeedbackScreen = keyof typeof FEEDBACK_SCREENS;
 const SCREEN_KEYS = Object.keys(FEEDBACK_SCREENS) as [FeedbackScreen, ...FeedbackScreen[]];
 
-/** Screens that are about messages, contacts or where someone is: no picture can be added on these. */
-export const FEEDBACK_NO_PICTURE: readonly FeedbackScreen[] = ["plan", "ask", "map", "people", "plan/night", "home_safe"];
-export const feedbackPictureAllowed = (screen: FeedbackScreen) => !FEEDBACK_NO_PICTURE.includes(screen);
+/**
+ * The only screens a picture can be added on: public listings, with nobody's name, number, address,
+ * money or whereabouts on them. Every other screen has none, a new one included, until someone has
+ * checked it on web and phone and put it here. Left out on purpose, though they look public: Today, a
+ * place and the phone's Explore name friends and where they went; Explore and Search have a map.
+ */
+export const FEEDBACK_PICTURE_SCREENS: readonly FeedbackScreen[] = ["trending", "events", "event", "thing"];
+export const feedbackPictureAllowed = (screen: FeedbackScreen) => FEEDBACK_PICTURE_SCREENS.includes(screen);
 
 export const FEEDBACK_MOODS = [
   { key: "good", label: "Good" },
@@ -64,7 +69,9 @@ export const FEEDBACK_PICTURE_MAX = 200_000;
 export const FEEDBACK_PICTURE_SIDE = 1100;
 
 export const FEEDBACK_QUESTION = "What happened?";
-export const FEEDBACK_PICTURE_HINT = "Only if you want to. Don't use a picture that shows anyone's messages, contacts or where you are.";
+export const FEEDBACK_PICTURE_HINT = "Only if you want to. Don't use a picture that shows anyone's name, number, address, messages or where they are.";
+/** Who reads it, how long it is kept and how it goes. Shown on the form before sending. */
+export const FEEDBACK_KEPT = "Only the Plansy team reads it. We keep it for up to 3 years. If you delete your account, it goes too.";
 export const FEEDBACK_SENT = "Thanks. The Plansy team reads every one.";
 /** What the form says it adds by itself, shown before sending. */
 export const feedbackAdds = (screen: FeedbackScreen, platform: "ios" | "android" | "web", version: string) =>

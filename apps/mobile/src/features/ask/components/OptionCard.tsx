@@ -9,8 +9,9 @@ export interface CardHandlers {
   onOpen: (o: AskOption) => void;
   onPlan?: (o: AskOption) => void;
   /**
-   * The Book button on Tilly's pick card. Tilly's answer is one of the four places Book lives (spec 2.6), so the
-   * Ask screen passes `openBookFromOption`. The button shows only for a place whose answer carries a booking action.
+   * The Book button on Tilly's answer: the pick card and each row. Tilly's answer is one of the four places Book
+   * lives (spec 2.6), so the Ask screen passes `openBookFromOption`. The button shows only for a place whose answer
+   * carries a booking action.
    * The Ask screen renders the one `BookingSheetHost`, not the card.
    */
   onBook?: (o: AskOption) => void;
@@ -127,6 +128,7 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
 export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h: CardHandlers; compact?: boolean }) {
   const size = compact ? THUMB_COMPACT : THUMB;
   const pad = space[3];
+  const canBook = !!h.onBook && hasBookingAction(o);
   return (
     <Surface flat>
       <View style={{ flexDirection: "row", gap: space[3], padding: pad, alignItems: "flex-start" }}>
@@ -145,6 +147,8 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
       <View style={{ paddingHorizontal: pad, paddingBottom: pad, gap: space[1] }}>
         <CautionLines o={o} />
         {!compact || o.origin === "live" ? <Proof o={o} now={now} /> : null}
+        {/* Its own button beside the row's "open" press, never inside it. Spoken with the name: a list has several. */}
+        {canBook ? <Button size="sm" kind="plain" icon="check-circle" onPress={() => h.onBook!(o)} label={`Book ${o.title}`} testID="book-this">Book</Button> : null}
       </View>
     </Surface>
   );

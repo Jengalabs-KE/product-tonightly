@@ -155,7 +155,7 @@ export function isStoreReviewPhone(cfg: Config, e164: string, now: Date = new Da
 export function configWarnings(cfg: Config): string[] {
   const out: string[] = [];
   if (cfg.env === "staging" && !cfg.guestGatewaySecret)
-    out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one rate-limit bucket");
+    out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one set of rate limits");
   return out;
 }
 

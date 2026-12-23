@@ -1,9 +1,9 @@
 /**
- * Counting wrong link codes (GUEST_LINK_MISSES, lib/limits.ts) on the public link previews, in the
+ * Counting wrong link codes (`linkMissLimit`, lib/limits.ts) on the public link previews, in the
  * same bucket as the guest routes, so neither is a way round the other.
  */
 import { ApiError } from "./errors";
-import { GUEST_LINK_MISSES, ipKey, type RateLimiter } from "./limits";
+import { ipKey, linkMissLimit, type RateLimiter } from "./limits";
 
 /**
  * Runs `open` if this address has a miss left. The miss is taken before the code is looked up and
@@ -11,7 +11,7 @@ import { GUEST_LINK_MISSES, ipKey, type RateLimiter } from "./limits";
  * more answers than are left.
  */
 export async function countingLinkMisses<T>(limiter: RateLimiter, ip: string, open: () => Promise<T>): Promise<T> {
-  const giveBack = await limiter.reserve(GUEST_LINK_MISSES, `ip:${ipKey(ip)}`);
+  const giveBack = await limiter.reserve(linkMissLimit(ip), `ip:${ipKey(ip)}`);
   let missed = false;
   try {
     return await open();

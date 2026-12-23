@@ -56,6 +56,14 @@ check ps14 "staff actions are off unless the anon key is given" "$HERE/compose.y
 check ps14 "runbook names the staff action settings" "$ROOT/docs/ops/STAGING.md" 'ADMIN_AUTH_ANON_KEY'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 
+# The visitor's own address (test-front-door.sh checks what the front door really does, with Caddy).
+check ip "the address-believing port is limited to 8081" "$HERE/Caddyfile" 'servers :8081 {'
+if [ "$(grep -c 'trusted_proxies static' "$HERE/Caddyfile")" = 1 ]; then echo "ok   [ip] only one port believes an address"; else echo "FAIL [ip] only one port believes an address"; fail=1; fi
+absent ip "8081 is never published" "$HERE/compose.yaml" '^ *- .*:8081"'
+check ip "the public tunnel uses the inner port" "$HERE/compose.yaml" 'http://front:8081'
+check ip "the API takes the address from the front door" "$HERE/compose.yaml" 'TRUST_PROXY: "1"'
+check ip "a deploy replaces the front door, so a new Caddyfile is read" "$HERE/deploy.sh" '--force-recreate front'
+
 # ---- Fixed test link (T17). Only `docker compose config` and dry runs: nothing is started. ----
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 t17() { # t17 <description> <command...>: ok if the command succeeds
@@ -85,7 +93,7 @@ t17 "default config publishes one port" test "$(grep -c 'published:' "$tmp/defau
 t17 "profile on, no yes: both ports stay on 127.0.0.1" test "$(grep -c 'host_ip: 127.0.0.1' "$tmp/on.block")" = 2
 t17 "after yes: publishes on 0.0.0.0, two ports" test "$(grep -c 'host_ip: 0.0.0.0' "$tmp/yes.block")" = 2
 t17 "publishes ports 80 and 443 and no other" test "$(grep -E 'published:' "$tmp/yes.block" | tr -dc '0-9\n' | sort -n | tr '\n' ' ')" = "80 443 "
-t17 "forwards to the front door" grep -qF -- '--to front:8080' "$tmp/on.block"
+t17 "forwards to the front door" grep -qF -- '--to front:8081' "$tmp/on.block"
 t17 "forwards nowhere else" test "$(grep -oE -- '--to ' "$tmp/on.block" | wc -l)" = 1
 t17 "not on the database network" not grep -qF supabase "$tmp/on.block"
 t17 "certificate kept in a named volume" grep -qF 'source: fixed_link_data' "$tmp/on.block"
@@ -107,7 +115,7 @@ t17 "refuses to run with bind :: (all addresses, IPv6)" not start host.example.t
 t17 "refuses to run with a private address" not start host.example.test 10.0.0.5
 t17 "refuses to run with bind 0.0.0.0 plus a trailing space" not start host.example.test "0.0.0.0 "
 t17 "with both set, serves that name to the front door" \
-  test "$(start host.example.test 0.0.0.0)" = "caddy reverse-proxy --from host.example.test --to front:8080"
+  test "$(start host.example.test 0.0.0.0)" = "caddy reverse-proxy --from host.example.test --to front:8081"
 
 # deploy.sh, dry runs only (never --apply here), each with its own made-up settings file.
 printf 'STAGING_FIXED_HOST=\nSTAGING_FIXED_BIND=\n' > "$tmp/unset.env"
@@ -159,7 +167,7 @@ check T17 "runbook says to check the certificate log before the yes" "$ROOT/docs
 check T17 "runbook says what to do if issuance fails" "$ROOT/docs/ops/STAGING.md" 'Caddy retries by itself'
 check T17 "runbook says nip.io is no safe fallback" "$ROOT/docs/ops/STAGING.md" 'no safe fallback'
 check T17 "runbook asks for the staff secret" "$ROOT/docs/ops/STAGING.md" 'STAFF_GATEWAY_SECRET=<32+ characters'
-check T17 "runbook states the shared per-address limit" "$ROOT/docs/ops/STAGING.md" 'All visitors share one address'
+check T17 "runbook states how visitors are counted" "$ROOT/docs/ops/STAGING.md" 'Each visitor is counted by their own address'
 check T17 "runbook advises a network security group" "$ROOT/docs/ops/STAGING.md" 'network security group'
 check T17 "runbook says to check ports 80 and 443 are free" "$ROOT/docs/ops/STAGING.md" '`ss -ltn` and `docker ps`'
 check T17 "runbook has the HTTP/3 note" "$ROOT/docs/ops/STAGING.md" 'HTTP/3 (UDP 443)'

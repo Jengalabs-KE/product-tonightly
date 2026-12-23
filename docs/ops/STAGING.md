@@ -89,7 +89,7 @@ Git ignores this file. It never leaves the server.
 | `SMS_MAX_PER_HOUR`, `SMS_MAX_PER_DAY` | Low caps (template: 50 and 200) |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | Empty: Google and Apple sign-in stay off |
 | `STAFF_GATEWAY_SECRET` | Empty for SSH-tunnel use. **Required for the fixed link (step 8):** 32+ random characters from `openssl rand -hex 32`, typed into the file on the server. `deploy.sh` refuses a real run of the link without it |
-| `GUEST_GATEWAY_SECRET` | A new random key, 32+ characters (`openssl rand -hex 32`). Compose gives the same value to the API and the web service, so the two can never differ. With it, the API counts each web guest by their own address; without it, every guest on the guest pages shares one rate-limit bucket and the API logs a warning at start. A value under 32 characters stops the API starting. Production refuses to start without it |
+| `GUEST_GATEWAY_SECRET` | A new random key, 32+ characters (`openssl rand -hex 32`). Compose gives the same value to the API and the web service, so the two can never differ. With it, the API counts each web guest by their own address; without it, every guest on the guest pages shares one set of limits (wrong link codes then get a much higher one) and the API logs a warning at start. A value under 32 characters stops the API starting. Production refuses to start without it |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
 | `ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY` | Empty until someone sets up staff actions (see "Staff actions" below) |
 
@@ -349,7 +349,7 @@ Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.
 - **Anyone with the link can sign in as any number** when `STAGING_SEED_SIGNIN=on`. Staging holds test data only. No real names, numbers or contacts.
 - **A fixed link makes that matter more.** It never changes, and every certificate is listed in public logs. Expect strangers and bots to find it. It is not a secret.
 - **Staff tools need the staff secret.** With the link on, `STAFF_GATEWAY_SECRET` is set, so a stranger who signs in as a staff number still gets "staff tools open only through the staff gateway". Still give a staff role only to a made-up test account.
-- **All visitors share one address.** The API sees every visitor through the link as one address, so they share the per-address limits. One bot can use up the sign-in limit and lock every tester out. If that happens, wait for the limit to pass, or switch the link off. Passing the real address through is a follow-up (Caddyfile).
+- **Each visitor is counted by their own address.** The link passes the visitor's address to the front door's inner port (8081), and the front door passes that one address on. It ignores any address a caller writes. Never publish port 8081. People on one office or phone network can still share an address. Over the SSH tunnel everyone shares one address.
 - **Open only ports 80 and 443 in Oracle.** Docker's open ports skip the server's own firewall (ufw), so the Oracle rules are the gate.
 - **If the free name stops answering,** go back to step 7. The same name ending in `.nip.io` is the same service and shares the same kind of certificate limit, so it is no safe fallback.
 
@@ -357,7 +357,7 @@ Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.
 
 Use this after guest changes are merged: a guest with a shared link and no account can open the plan, vote, pitch a spot and ask Tilly. Staging must already be up (steps 1 to 5). A person runs this on the server.
 
-**1. Check the guest secret.** `infra/staging/.env.staging` should set `GUEST_GATEWAY_SECRET` (see the settings table above). Today the front door shows every visitor as one address, so on staging all guests still share one request limit.
+**1. Check the guest secret.** `infra/staging/.env.staging` should set `GUEST_GATEWAY_SECRET` (see the settings table above). With it, each guest is counted by their own address when they come through a public link.
 
 **2. Redeploy from `main`.**
 

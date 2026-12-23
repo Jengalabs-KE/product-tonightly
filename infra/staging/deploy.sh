@@ -183,6 +183,9 @@ case "$CMD" in
     migrate
     step "Start or replace the containers (front door on 127.0.0.1:$port only)"
     run compose up -d --remove-orphans
+    # The Caddyfile is a mounted file: a running front door keeps the old one until it is replaced.
+    step "Replace the front door so it reads this checkout's Caddyfile"
+    run compose up -d --no-deps --force-recreate front
     step "Wait for the API health check, then show status"
     run compose ps
     ;;

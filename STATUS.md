@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: a guest who says That's me can open the plan (pxthatsme), built, waiting to land
+
+Their moved vote made the plan answer 500 on web and phone. It reads now, votes already moved too. See `.handover/pxthatsme.md`.
+
 ## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
 
 Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.

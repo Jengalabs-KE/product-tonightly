@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig, STORE_REVIEW_BAD, storeReviewFrom } from "../../src/config";
+import { hmac } from "../../src/lib/crypto";
 import { caller, expectApiError, fakePhone, testEnv, type TestEnv } from "../helpers";
 
 const REAL = {
@@ -151,5 +152,20 @@ describe("store review sign-in (API)", () => {
     }
     // At most 10 wrong codes an hour from one caller (fewer if the number's own limits fill first).
     expect(tries).toBeLessThanOrEqual(10);
+  });
+
+  // pf37b check, finding 1: tries the hour limit refuses must not use up the reviewer's day.
+  it("counts the hour limit first: a refused try does not use up the day", async () => {
+    const [h] = await prod.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
+    const bucket = (name: string) => hmac(prod.config.hashKey, `${name}:phone:${h!.h}`).slice(0, 40);
+    const day = bucket("otp_verify.reserved.phone.day");
+    await prod.admin.sql`delete from public.rate_limits where bucket in (${bucket("otp_verify.reserved.phone.hour")}, ${day})`;
+    const tryCode = (i: number, c: string) => caller(prod, { ip: `198.51.100.${i}` }).client.call("otpVerify", { body: { phone, code: c } });
+    for (let i = 0; i < 45; i++) await tryCode(i, "482916").catch(() => undefined);
+    const [counted] = await prod.admin.sql<{ n: number }[]>`select coalesce(max(hits), 0)::int as n from public.rate_limits where bucket = ${day}`;
+    expect(counted!.n).toBe(15);
+    // The next hour: the reviewer's right code works.
+    await prod.admin.sql`delete from public.rate_limits where bucket = ${bucket("otp_verify.reserved.phone.hour")}`;
+    expect((await tryCode(200, code)).user.hasPhone).toBe(true);
   });
 });

@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
-import { keptPlanPassed, keptPlanTitle } from "@tonightly/contracts";
+import { ApiCallError, keptPlanPassed, keptPlanTitle } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel } from "../plan/words";
@@ -102,8 +102,12 @@ export function SignIn() {
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const kept = useBrowserSaves().length;
+  const allKeptPlans = useKeptPlans();
   // A plan whose time has passed stays here, so it is not promised a move.
-  const keptPlans = useKeptPlans().filter((p) => !keptPlanPassed(p, new Date(now))).length;
+  const keptPlans = allKeptPlans.filter((p) => !keptPlanPassed(p, new Date(now))).length;
+  // Signing out clears the lot, passed plans too.
+  const holds = kept + allKeptPlans.length > 0;
+  const [asking, setAsking] = useState(false);
 
   // A signed-in account with no name goes back to the name step; anyone else signed in goes on.
   const unnamed = state.status === "signed-in" && !state.me.firstName && !state.me.deleteAt;
@@ -162,7 +166,8 @@ export function SignIn() {
       else router.replace(next);
     } catch (e) {
       setCodeWrong(true);
-      setError(errorText(e));
+      // For a wrong code the page's own words say what the API's would, so only one of them shows.
+      setError(e instanceof ApiCallError && e.code === "code_wrong" ? "" : errorText(e));
     } finally {
       setBusy(false);
     }
@@ -171,6 +176,7 @@ export function SignIn() {
   // Out of the name step without finishing it: signed out, and nothing typed is left for the next person.
   const anotherNumber = () => run(async () => {
     await signOut();
+    setAsking(false);
     setResumed(null);
     setIsNew(false);
     setTerms(false);
@@ -257,7 +263,7 @@ export function SignIn() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>We sent six digits to {phone}. It works for {Math.round(CODE_SECONDS / 60)} minutes.</Text>
           </div>
           <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
-          {codeWrong && error ? (
+          {codeWrong && error !== null ? (
             <Notice tone="warning">
               <strong>That code didn&apos;t work.</strong> {error} {codeHelp(CODE_SECONDS)}
             </Notice>
@@ -283,7 +289,15 @@ export function SignIn() {
             </label>
           ) : null}
           <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>
-          <Button variant="ghost" type="button" disabled={busy} onClick={() => void anotherNumber()}>Use another number</Button>
+          {holds ? <Notice tone="plain">This also clears the plans and saves kept in this browser.</Notice> : null}
+          {holds && asking ? (
+            <>
+              <Button variant="secondary" type="button" disabled={busy} onClick={() => void anotherNumber()}>Clear them and use another number</Button>
+              <Button variant="ghost" type="button" disabled={busy} onClick={() => setAsking(false)}>Keep them</Button>
+            </>
+          ) : (
+            <Button variant="ghost" type="button" disabled={busy} onClick={() => (holds ? setAsking(true) : void anotherNumber())}>Use another number</Button>
+          )}
         </form>
       ) : step === "taste" ? (
         <form className="c-form" data-step="taste" onSubmit={(e) => { e.preventDefault(); void saveTaste(); }}>

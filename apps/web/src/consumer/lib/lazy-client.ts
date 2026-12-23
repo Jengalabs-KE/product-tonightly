@@ -3,19 +3,16 @@
 // with the first screen (first-screen budget, apps/web/scripts). Server code imports the client directly.
 import { ApiCallError, type Client, type ClientOptions } from "@tonightly/contracts";
 
-/** A change already sent still arrives if the page is reloaded or closed (the swipe card's vote on pagehide).
- * Small bodies only: browsers refuse a kept-alive request past 64 KB.
- * Never a call that spends a one-time token or code for a new session: with the page gone nobody stores the answer,
- * so a kept-alive renewal would sign the person out. */
-const SPENDS_ONCE = /\/auth\/(refresh|otp\/verify|google|apple)$/;
-const outlivesPage = (f?: typeof fetch): typeof fetch => (url, init) =>
-  (f ?? fetch)(url, init?.method === "GET" || SPENDS_ONCE.test(String(url)) || String(init?.body ?? "").length > 8_000 ? init : { ...init, keepalive: true });
+/** How long "sign out" waits on a hanging line before the browser signs out by itself. */
+export const SIGN_OUT_MS = 5000;
+/** How many sign-outs gave up waiting, in every client here. */
+let gaveUp = 0;
 
 export function createLazyClient(opts: ClientOptions): Client {
   let real: Promise<Client> | null = null;
   const load = () =>
-    (real ??= import("@tonightly/contracts").then(
-      (c) => c.createClient({ ...opts, fetch: outlivesPage(opts.fetch) }),
+    (real ??= import("./real-client").then(
+      (c) => c.realClient(opts),
       (e: unknown) => {
         // The download failed (a dropped connection): say so like any other network failure, and try again next call.
         real = null;
@@ -23,8 +20,16 @@ export function createLazyClient(opts: ClientOptions): Client {
       },
     ));
   return {
-    async call(name, req) {
-      return (await load()).call(name, req);
+    call(name, req) {
+      const before = gaveUp;
+      const sent = load().then((c) => c.call(name, req));
+      // A renewal still on its way when sign-out gave up must not bring the session back.
+      if (name === "refresh") return sent.finally(() => { if (gaveUp !== before) throw new ApiCallError(401, "session_ended", ""); });
+      if (name !== "signOut") return sent;
+      return new Promise((ok, no) => {
+        const t = setTimeout(() => { gaveUp++; no(new ApiCallError(0, "network", "")); }, SIGN_OUT_MS);
+        void sent.finally(() => clearTimeout(t)).then(ok, no);
+      });
     },
   };
 }

@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => {
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { RequireSignIn } = await import("../session/RequireSignIn");
+const { InvitePage } = await import("../../../app/(consumer)/seen/_components/SeenPages");
 const { default: ConsumerLayout } = await import("../../../app/(consumer)/layout");
 const { StillInBrowser, NoAccountPlans } = await import("../plan/KeptPlans");
 const { NoAccountActivity } = await import("../activity/NoAccountActivity");
@@ -429,5 +430,93 @@ describe("major 4: an opened plan shows its current day and time", () => {
     opened();
     await mount(<NoAccountPlans />);
     check();
+  });
+});
+
+describe("pxname: Use another number says what it deletes, and does not wait for ever", () => {
+  afterEach(() => vi.useRealTimers());
+  const atNameStep = async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(null) })));
+    routes["POST /auth/sign-out"] = () => ({ body: { ok: true } });
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+  };
+  const WARNING = "This also clears the plans and saves kept in this browser.";
+
+  it.each([
+    ["a kept plan", () => keepPlan(localStorage, kept())],
+    ["a kept plan whose time has passed", () => keepPlan(localStorage, kept({ window: { start: "2025-01-01T17:00:00Z", end: "2025-01-01T20:00:00Z" }, planDate: "2025-01-01" }))],
+    ["a kept save", () => localStorage.setItem("tonightly.browser.saves", JSON.stringify([{ target: { kind: "place", placeId: "p1" }, name: "Rooftop A", savedAt: "2026-12-20T10:00:00Z" }]))],
+  ])("with %s: says so, asks once, and only then signs out", async (_name, seed) => {
+    seed();
+    await atNameStep();
+    expect(box.textContent).toContain(WARNING);
+    await click(button("Use another number"));
+    expect(calls).not.toContain("POST /auth/sign-out");
+    await click(button("Keep them"));
+    expect(localStorage.getItem(SESSION_KEY)).not.toBeNull();
+    await click(button("Use another number"));
+    await click(button("Clear them and use another number"));
+    expect(calls).toContain("POST /auth/sign-out");
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(box.querySelector("[data-step=phone]")).toBeTruthy();
+  });
+
+  it("with nothing kept there is no line and one tap is enough", async () => {
+    await atNameStep();
+    expect(box.textContent).not.toContain(WARNING);
+    await click(button("Use another number"));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("on a hanging line it signs out here after 5 seconds", async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(null) })));
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    vi.useFakeTimers();
+    await act(async () => button("Use another number")!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(localStorage.getItem(SESSION_KEY)).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_100); });
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(box.querySelector("[data-step=phone]")).toBeTruthy();
+  });
+});
+
+describe("pxname: a friend's invite page and an account with no name", () => {
+  const token = `${"a".repeat(27)}.${"b".repeat(22)}`;
+  it.each([
+    ["no name: sent to finish sign-up, not offered Follow", null, "Sign in to follow", "Follow Zawadi"],
+    ["a name: offered Follow", "Amani", "Follow Zawadi", "Sign in to follow"],
+  ])("%s", async (_name, firstName, shown, hidden) => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(firstName) })));
+    routes["GET /seen/invites/*"] = () => ({ body: { inviter: { userId: "u-friend", firstName: "Zawadi" }, mine: false, following: false } });
+    await mount(<SessionProvider><InvitePage token={token} /></SessionProvider>);
+    expect(box.textContent).toContain(shown);
+    expect(box.textContent).not.toContain(hidden);
+  });
+});
+
+describe("pxname: a wrong code gives its advice once", () => {
+  const wrong = async (code: string, message: string) => {
+    routes["POST /auth/otp/start"] = () => ({ body: { resendAfterSeconds: 30, expiresInSeconds: 300 } });
+    routes["POST /auth/otp/verify"] = () => ({ status: 400, body: { error: { code, message } } });
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    await type("input[name=phone]", "0700 000 000");
+    await submit();
+    await type("input[name=code]", "123456");
+    await submit();
+  };
+  const API_WORDS = "That code isn't right or has run out. Check the SMS, or ask for a new one.";
+
+  it("code_wrong: the page's own words only", async () => {
+    await wrong("code_wrong", API_WORDS);
+    expect(box.textContent).toContain("That code didn't work.");
+    expect(box.textContent).not.toContain(API_WORDS);
+    expect(box.textContent!.match(/ask for a new one/g)).toHaveLength(1);
+  });
+
+  it("any other refusal still says what it is", async () => {
+    await wrong("forbidden", "This account is suspended.");
+    expect(box.textContent).toContain("This account is suspended.");
   });
 });

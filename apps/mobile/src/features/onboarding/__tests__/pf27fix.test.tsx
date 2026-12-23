@@ -170,3 +170,52 @@ describe("fix 2: the name step after a restart, and Back from the taste pick", (
     expect(plans).toHaveLength(1);
   });
 });
+
+describe("pxname: Use another number on the name step", () => {
+  const WARNING = "This also clears the plans and saves kept on this phone.";
+  const signedOutToWelcome = async (h: H) => {
+    await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
+    expect(h.api.calls.some((c) => c.path === "/auth/sign-out")).toBe(true);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/welcome"));
+  };
+
+  it("with nothing kept: one tap signs out, with no need to agree to anything", async () => {
+    const h = await harness({ newAccount: true });
+    render(h.wrap(<NameScreen />));
+    await screen.findByTestId("terms-line");
+    expect(screen.queryByText(WARNING)).toBeNull();
+    fireEvent.click(screen.getByText("Use another number"));
+    await signedOutToWelcome(h);
+    expect(h.api.calls.some((c) => c.path === "/me")).toBe(false);
+  });
+
+  it("with a plan kept on the phone: says so, and asks once", async () => {
+    const h = await harness({ newAccount: true });
+    await keepPhonePlan(h.kv, kept());
+    render(h.wrap(<NameScreen />));
+    expect(await screen.findByText(WARNING)).toBeTruthy();
+    fireEvent.click(screen.getByText("Use another number"));
+    fireEvent.click(await screen.findByText("Keep them"));
+    expect(h.deps.session.getState().status).toBe("signedIn");
+    fireEvent.click(screen.getByText("Use another number"));
+    fireEvent.click(await screen.findByText("Clear them and use another number"));
+    await signedOutToWelcome(h);
+  });
+
+  it("leaves nothing typed or ticked for the next person", async () => {
+    const h = await harness({ newAccount: true });
+    function Probe() {
+      const { phone, termsTickedAt, setPhone, setTermsTickedAt } = useOnboarding();
+      return (
+        <>
+          <button onClick={() => { setPhone(h.api.phone); setTermsTickedAt("2026-12-23T10:00:00Z"); }}>seed</button>
+          <span data-testid="probe">{`${phone ?? "none"} ${termsTickedAt ?? "none"}`}</span>
+        </>
+      );
+    }
+    render(h.wrap(<><NameScreen /><Probe /></>));
+    fireEvent.click(screen.getByText("seed"));
+    fireEvent.click(await screen.findByText("Use another number"));
+    await waitFor(() => expect(screen.getByTestId("probe").textContent).toBe("none none"));
+  });
+});

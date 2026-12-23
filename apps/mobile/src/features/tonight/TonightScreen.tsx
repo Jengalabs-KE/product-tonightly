@@ -59,7 +59,7 @@ function Tonight() {
   const c = useTheme().colors;
   const { collapsed, onScroll } = useCollapsingTitle();
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(insets.top + space[12]);
   const above = (
     <>
       <LargeTitleHeader title="Today" part="title" />
@@ -86,7 +86,8 @@ function Tonight() {
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tonight">
-      <TodayRows above={above} below={below} refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }} />
+      {pull.ring}
+      <TodayRows above={above} below={below} refreshControl={pull.control} onScroll={(e) => { pull.onScroll(e); onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }} />
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>

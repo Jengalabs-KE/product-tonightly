@@ -4,6 +4,10 @@
 
 Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.
 
+## 23 Dec 2026: motion and animation (pvmot), checked and ready to land
+
+Review (`.review/pvmot-r1.md`): no blockers, no majors, two minors.
+
 ## 23 Dec 2026: hours and ratings page (pf44), checked and ready to land
 
 Last check (`.review/pf44-lastchk.md`): clean.

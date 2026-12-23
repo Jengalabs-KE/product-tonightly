@@ -36,7 +36,7 @@ The curve is `MOTION.curve` (CSS `--motion-easing-standard`). `MOTION.popCurve` 
 | `gentle` | Firm, no bounce (about 0.3 s) | Sheets, page pushes, the booking pass. |
 | `pop` | One small overshoot, once | A vote, a reaction, a Stamp, "It's on." Never on money or booking screens. |
 
-- Phone: `MOTION.spring.snappy` is a spring config. Pass it to Reanimated's `withSpring` or to `Animated.spring`.
+- Phone: `MOTION.spring.snappy` is a spring config. Pass it to Reanimated's `withSpring` or to `Animated.spring`. It looks settled within 350 ms; its last fraction of a pixel runs longer.
 - Web CSS: each spring is a curve and a time: `--motion-spring-snappy` and `--motion-spring-snappy-duration`. Use both together.
 - Web TS: `MOTION.spring.snappy.easing` and `MOTION.spring.snappy.duration`.
 - The `--motion-*` variables come with the kits' CSS. In the newer kit they sit on its `.p2` root.
@@ -82,7 +82,7 @@ This is what to build. The kits get there in M3 to M8.
 
 Under the phone's Reduce Motion, Android "Remove animations", the app's own switch, or `prefers-reduced-motion`: every move, scale and spring becomes a 150 ms fade. The press keeps its dim and drops its scale. Haptics stay. Nothing is lost: counts, states and rewards are the same.
 
-Today the web app is different: its older kit switches all CSS motion off under Reduce Motion (`packages/ui-web/src/styles/kit.css`, the `.tn-root` rule, on `<body>`), so things change at once, with no fade.
+On the web, one rule does this for the whole page (`packages/ui-web/src/styles/kit.css`, the `.tn-root *` rule, on `<body>`): every transition becomes a 150 ms fade of opacity and fill, and every keyframe animation is off. An animation that should still fade needs its own `prefers-reduced-motion: reduce` rule, with `!important`.
 
 **Phone**
 
@@ -107,7 +107,7 @@ Write movement only for people who allow it. Under Reduce Motion the spring, `sl
 }
 ```
 
-Older browsers ignore the spring curves (`linear()`), so the thing changes with no motion. In `element.animate`, an unknown curve throws: check `CSS.supports("animation-timing-function", easing)` first.
+A browser without `linear()` gets the plain curve in the spring variables (`pop` gets the pop curve), so the thing still moves. In `element.animate`, an unknown curve still throws: check `CSS.supports("animation-timing-function", easing)` first.
 
 ## Haptics
 
@@ -168,4 +168,4 @@ pnpm tokens
 for p in ui-web ui-native; do (cd packages/$p && node scripts/sync-tokens.mjs && node scripts/sync-v2-tokens.mjs); done
 ```
 
-The web spring curves and their times are worked out from the spring numbers. Do not write them by hand.
+The web spring curves and their times are worked out from the spring numbers. Do not write them by hand. Each curve ends on its target without a jump.

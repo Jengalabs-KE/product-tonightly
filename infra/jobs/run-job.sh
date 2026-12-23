@@ -135,8 +135,9 @@ FAILING="$STATE/$NAME.failing"
 
 # One FAIL alert per problem: the marker says one was sent. It is written only if the alert went out,
 # so a route that failed is tried again on the next run.
+# Each run that still fails renews the marker's time: the health check trusts it only while it is recent.
 alert_fail() {
-  if [ -f "$FAILING" ]; then say "still failing; the alert was already sent"; return; fi
+  if [ -f "$FAILING" ]; then touch "$FAILING"; say "still failing; the alert was already sent"; return; fi
   # pipefail: the pipe fails when alert.sh fails, whatever tee does.
   if bash "$ALERT_SH" FAIL "Plansy job $NAME: $1" <<<"$2" 2>&1 | tee -a "$LOG"; then
     printf '%s\t%s\n' "$(date -Iseconds)" "$1" >"$FAILING"

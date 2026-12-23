@@ -29,6 +29,11 @@ check "then one FAIL alert" '[ "$(alerts FAIL "$T/r1")" = 1 ]' "$(cat "$T/r1")"
 check "the run record says failed after 3 tries" 'tail -1 "$T/state/runs.tsv" | awk -F"\t" '"'"'$2=="demo" && $3=="failed" && $4==3 && $6==3 {ok=1} END {exit !ok}'"'" "$(cat "$T/state/runs.tsv")"
 run demo -- bash -c 'exit 3' >"$T/r2" 2>&1
 check "failing again sends no second alert" '[ "$(alerts FAIL "$T/r2")" = 0 ] && grep -q "already sent" "$T/r2"' "$(cat "$T/r2")"
+# the health check trusts the mark only while it is renewed (by its modification time)
+touch -d '5 hours ago' "$T/state/demo.failing"; cp "$T/state/demo.failing" "$T/mark.before"
+run demo -- bash -c 'exit 3' >"$T/r2b" 2>&1
+check "a run that still fails renews the mark's time, sends nothing and keeps its contents" \
+  '[ $(( $(date +%s) - $(stat -c %Y "$T/state/demo.failing") )) -lt 60 ] && [ "$(alerts FAIL "$T/r2b")" = 0 ] && cmp -s "$T/mark.before" "$T/state/demo.failing"' "$(cat "$T/r2b"; ls -l "$T/state/demo.failing")"
 run demo -- true >"$T/r3" 2>&1; rc=$?
 check "the next good run exits 0 and says RECOVERED once" '[ $rc = 0 ] && [ "$(alerts RECOVERED "$T/r3")" = 1 ]' "$(cat "$T/r3")"
 check "last_ok is written, the failing mark is gone" '[ -s "$T/state/demo.last_ok" ] && [ ! -e "$T/state/demo.failing" ]'

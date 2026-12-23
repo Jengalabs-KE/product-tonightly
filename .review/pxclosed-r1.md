@@ -8,7 +8,7 @@ Verdict: not ready to land. Both majors are small fixes. After them, a check of 
 
 # pxclosed: a closed place, a called-off vote, and the merge of main into pf20
 
-Reviewed by a session that did not write it. Branch `origin/claude/pf20-merge-main-b9ycot` at `6d7b31978`: the merge `2e845d16d` and the change `33a5b9f9a`. Compared with pf20 (`5a970c9ce`) and `origin/main` (`11a3e8cd5`). pf20's own open findings are not counted.
+Reviewed by a session that did not write it. Branch `pf20-merge-main-b9ycot` at `6d7b31978`: the merge `2e845d16d` and the change `33a5b9f9a`. Compared with pf20 (`5a970c9ce`) and `origin/main` (`11a3e8cd5`). pf20's own open findings are not counted.
 
 "Shown" means I made it happen with made-up data. "Read" means code only.
 
@@ -39,7 +39,7 @@ Reviewed by a session that did not write it. Branch `origin/claude/pf20-merge-ma
 8. [minor] Documents left behind.
    - `tests/journey/README.md:38` still says the table size counts account holders only and is typed because of F3. The merge fixed F3.
    - `apps/web/app/(guest)/_lib/linkPlans.ts:11` still lists "called off" as a link that stopped working.
-   - The hand-over points to `.review/pf20-c2.md`, which is not on this branch. It is on `claude/pf20-c2-review-y8nc9c`.
+   - The hand-over points to `.review/pf20-c2.md`, which is not on this branch. It is on `pf20-c2-review-y8nc9c`.
 
 ## The merge: is anything lost?
 
@@ -64,7 +64,7 @@ Reviewed by a session that did not write it. Branch `origin/claude/pf20-merge-ma
 ## Before landing
 
 - Main has moved by two changes (pxsplit, pxnightm). A trial merge has no conflicts. On it, types are clean for the API and web, the web plan and night tests pass, and finding 1 still fails.
-- **pf20m merged main into pf20 as well, on its own** (`claude/pf20m-fix1-bv3x4v`). The two branches conflict in 14 files, among them `Decided.tsx`, `PlanHeader.tsx`, `SelfBooking.tsx`, `Pitches.tsx` and `PlanHome.tsx`. Land one, then settle the other on top of it. Do not take one side whole.
+- **pf20m merged main into pf20 as well, on its own** (`pf20m-fix1-bv3x4v`). The two branches conflict in 14 files, among them `Decided.tsx`, `PlanHeader.tsx`, `SelfBooking.tsx`, `Pitches.tsx` and `PlanHome.tsx`. Land one, then settle the other on top of it. Do not take one side whole.
 - This change adds no migration.
 
 ## Tests

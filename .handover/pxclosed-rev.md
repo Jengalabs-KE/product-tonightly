@@ -1,7 +1,7 @@
 # pxclosed-rev: first review of pxclosed
 
 Status: finished
-Branch: `claude/pxclosed-rev-4ns865` (the branch this session was given)
+Branch: `pxclosed-rev-4ns865` (the branch this session was given)
 Model and effort: opus, high
 
 ## What changed

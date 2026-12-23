@@ -72,6 +72,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     note?: { text: string; at: string } | null;
     /** The server's count of who is coming. Left out, as an older API does, until a test sets it. */
     coming?: PlanComing;
+    /** What calling it off says to send the venue (a saved table). */
+    toSend?: string[];
   }
   const plans = new Map<string, PlanRow>();
   /** The status each plan had when it was called off (the API keeps it in plans.settings). */
@@ -277,7 +279,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (sub === "cancel") {
       calledOffFrom.set(p.id, p.status);
       p.status = "cancelled";
-      return json(200, { plan: planOut(p, me) });
+      return json(200, { plan: planOut(p, me), ...(p.toSend ? { toSend: p.toSend.map((messageToSend) => ({ bookingId: "77777777-7777-4777-8777-777777777771", placeId: PLACES[0]!.id, messageToSend })) } : {}) });
     }
     if (sub === "restore") {
       // The API's rules, in short: the organiser, a plan they called off, before its time.

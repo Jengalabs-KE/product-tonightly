@@ -566,6 +566,26 @@ describe("Settings and privacy", () => {
     await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "contacts", granted: true, wordingVersion: "c-con-1", surface: "web.settings" }]));
   });
 
+  it("on again after a no says what must be set again; a first yes does not", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "personalisation", granted: false, wordingVersion: "c-per-1", surface: "ios.settings" } });
+    render(h.wrap(<SettingsScreen page="permissions" />));
+    press(await screen.findByTestId("perm-microphone-on"));
+    press(await screen.findByTestId("ask-microphone-yes"));
+    expect(await screen.findByTestId("perm-microphone-off")).toBeTruthy();
+    expect(screen.queryByTestId("perm-again")).toBeNull();
+    press(tid("perm-personalisation-on"));
+    press(await screen.findByTestId("ask-personalisation-yes"));
+    expect((await screen.findByTestId("perm-again")).textContent).toMatch(/taste profile was deleted.*Interests.*New near you/);
+  });
+
+  it("a permission this page cannot turn on again says where to do it", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "notifications", granted: false, wordingVersion: "c-not-1", surface: "ios.plan" } });
+    render(h.wrap(<SettingsScreen page="permissions" />));
+    expect(await screen.findAllByText(/To turn it on again, sign in on the Plansy website/)).toHaveLength(1);
+  });
+
   it("the C-SEN tick in Settings is the document's words with Plansy, never the old name", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="food" />));

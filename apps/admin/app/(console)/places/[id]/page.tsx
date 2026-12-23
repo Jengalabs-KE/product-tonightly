@@ -28,6 +28,16 @@ const EDIT_FIELDS: { key: string; label: string; type?: string }[] = [
   { key: "description", label: "Description (ours)" },
 ];
 
+const LISTING_WORDS: Record<string, string> = { hidden: "Hidden", removed: "Removed", live: "Shown again" };
+const VIA_WORDS: Record<string, string> = {
+  status: "",
+  report: " (report)",
+  appeal: " (appeal)",
+  takedown: " (takedown request)",
+  merge: " (merged into another place)",
+  split: " (split from the other place)",
+};
+
 export default async function PlacePage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff("places");
   const { id } = await params;
@@ -38,6 +48,22 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
   const byField = new Map<string, typeof d.values>();
   for (const v of d.values) byField.set(String(v.field), [...(byField.get(String(v.field)) ?? []), v]);
+
+  // One list, newest first: the decisions that hid, removed or showed it again, and the other saved changes.
+  const changes = [
+    ...d.trail.map((t) => ({
+      key: `t${String(t.seq)}`,
+      at: String(t.at),
+      what: `${LISTING_WORDS[String(t.what)] ?? String(t.what)}${VIA_WORDS[String(t.via)] ?? ""}: ${String(t.reason ?? "no reason given")}`,
+      by: who(t.actor),
+    })),
+    ...d.history.map((h) => ({
+      key: `h${String(h.history_id)}`,
+      at: String(h.valid_to),
+      what: String(h.op),
+      by: h.changed_by ? who(h.changed_by) : String(h.changed_role ?? "loader"),
+    })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   return (
     <>
@@ -96,22 +122,22 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
           <table className="small">
             <thead>
               <tr>
-                <th>Until</th>
+                <th>When</th>
                 <th>Change</th>
                 <th>By</th>
               </tr>
             </thead>
             <tbody>
-              {d.history.length === 0 ? (
+              {changes.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="muted">No changes yet.</td>
                 </tr>
               ) : (
-                d.history.map((h) => (
-                  <tr key={String(h.history_id)}>
-                    <td>{formatTime(h.valid_to as string)}</td>
-                    <td>{String(h.op)}</td>
-                    <td>{h.changed_by ? who(h.changed_by) : String(h.changed_role ?? "loader")}</td>
+                changes.map((c) => (
+                  <tr key={c.key}>
+                    <td>{formatTime(c.at)}</td>
+                    <td>{c.what}</td>
+                    <td>{c.by}</td>
                   </tr>
                 ))
               )}

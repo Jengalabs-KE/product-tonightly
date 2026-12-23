@@ -16,6 +16,7 @@ const ME = "u-made-up";
 const OTHER = "u-someone-else";
 /** Every key this app keeps in a browser, and whether it stays when a sign-in ends. A new key? Add it here. */
 const KEYS: Record<string, "goes" | "stays"> = {
+  "tn.savelink": "goes",
   "tn.session.v1": "goes",
   "tn.night.v1": "goes",
   "tn.night.travel.v1": "goes",

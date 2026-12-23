@@ -4,7 +4,7 @@
  * plan, the home-safe check, Square up, and the morning-after Take prompt. Opens from the saved
  * copy with no network (E12). Route: /plan/<id>/directions (B24's "leave now" link lands here).
  */
-import { eventStatusWord } from "@tonightly/contracts";
+import { eventStatusWord, placeShutNotice } from "@tonightly/contracts";
 import { Button, Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,7 +16,7 @@ import { Appear, useHaptics } from "@/src/ui";
 import { dayOf, dayText } from "../../plan/logic/time";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
-import { cardTimes, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
+import { cardTimes, isOff, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
 import { askNoteText, askOffer, checkState, sharePlanMessage, shareTripMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
@@ -132,8 +132,12 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
   const phase = phaseOf(card, now);
   const changed = eventStatusWord(card.eventStatus);
-  // "Leave now" for an event that is off would send someone out for nothing.
-  const off = card.eventStatus === "cancelled" || card.eventStatus === "postponed";
+  const afterNight = phase === "after" || phase === "morning" || phase === "past";
+  const host = card.people.find((p) => p.organiser);
+  // Once the night has been, whether the place is open no longer matters.
+  const closed = phase === "called_off" || phase === "not_decided" || afterNight || !card.venue ? null : placeShutNotice(card.venue.name, card.placeStatus, host?.me ? undefined : host?.name ?? "the organiser");
+  // "Leave now" for an event that is off, or a place that is shut, would send someone out for nothing.
+  const off = isOff(afterNight ? { eventStatus: card.eventStatus } : card);
   const line = off ? null : phaseLine(card, phase, now, travel);
   const pickTravel = (min: number) => {
     setTravel(min);
@@ -147,7 +151,6 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const calledOff = phase === "called_off";
   const reminders = calledOff ? [] : remindersFor(card, now, { homeSafeAt: homeSafe?.on ? homeSafe.at : null });
   const decided = phase !== "not_decided";
-  const afterNight = phase === "after" || phase === "morning" || phase === "past";
   const hasTime = cardTimes(card) !== null;
   const hs = homeSafe ? checkState(homeSafe, now) : "off";
   const onTheNight = decided && !calledOff && (phase === "soon" || phase === "on" || afterNight);
@@ -250,6 +253,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   ].filter(Boolean).join(" · ")}
                 </Text>
                 {changed && !calledOff ? <View testID="event-changed" style={{ marginTop: 8 }}><Notice tone="warning">{`${changed}. The event page says so now. Check before you go.`}</Notice></View> : null}
+                {closed ? <View testID="place-closed" style={{ marginTop: 8 }}><Notice tone="warning">{closed}</Notice></View> : null}
                 {line ? (
                   <View style={{ gap: 8, marginTop: 8 }}>
                     <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }} testID="phase-line">
@@ -277,7 +281,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 ) : (
                   <View style={{ gap: 8 }} testID="not-booked">
                     <Text variant="label">{b ? "Booking request sent. Waiting for the venue." : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
-                    {phase !== "called_off" && !afterNight && (b || (card.status !== "booked" && card.status !== "booking")) ? (
+                    {phase !== "called_off" && !afterNight && (b || !closed) && (b || (card.status !== "booked" && card.status !== "booking")) ? (
                       <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
                     ) : null}
                   </View>
@@ -288,7 +292,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
             {v && phase !== "called_off" ? (
               <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
                 <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
-                <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />
+                {closed ? null : <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />}
                 <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />
                 <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
               </View>
@@ -305,7 +309,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </>
             ) : null}
 
-            {hasTime && !afterNight && phase !== "on" ? (
+            {hasTime && !afterNight && phase !== "on" && !closed ? (
               <View testID="travel" style={{ gap: 8, marginTop: 10 }}>
                 <Text variant="caption" color="muted">How long does it take you to get there? We use it for "leave now".</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

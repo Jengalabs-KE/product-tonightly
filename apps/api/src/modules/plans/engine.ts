@@ -308,7 +308,7 @@ export async function loadProfiles(
       -- The sensitive profile counts only while its consent is a yes (it can be written straight
       -- through PostgREST, which does not check the consent).
       left join lateral (select c.granted from public.consents c where c.user_id = m.user_id and c.type = 'sensitive_profile'
-                          order by c.at desc, c.created_at desc limit 1) sc on true
+                          order by c.seq desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = m.user_id and sc.granted
       -- The spending limit and the areas are not health or belief facts: they count without that yes.
       left join public.user_sensitive l on l.user_id = m.user_id

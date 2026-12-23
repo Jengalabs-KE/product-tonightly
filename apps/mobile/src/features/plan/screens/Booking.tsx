@@ -11,6 +11,7 @@
  * After a hand-off (a person on the desk has the request, or the organiser changed) every one of those
  * views says so in the server's words.
  */
+import { tableSizeOf } from "@tonightly/contracts";
 import { Button, Card, Chip, ChipRow, Illustration, Mark, Notice, Sheet, Text, TillyBubble, TrackerSteps, formatClock, type TrackerStep } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -110,6 +111,11 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
   const tilly = contextFor("tracker", { name: venue, id: plan.id });
   const iOrganise = plan.myRole === "organiser";
   const art = artFor(pitch.target?.category, pitch.id);
+  // Someone joined or dropped out since the table was asked for.
+  const people = tableSizeOf(plan);
+  const resize = iOrganise && people !== det.partySize
+    ? <View style={{ marginTop: 12 }} testID="resize"><Notice tone="warning">{`${people} ${people === 1 ? "person is" : "people are"} coming now, and the table is for ${det.partySize}. Tell them.`}</Notice></View>
+    : null;
   const at = (ms: number | null) => (ms ? formatClock(minutesOf(new Date(ms).toISOString(), dayOf(new Date(ms)))) : "");
 
   const doit = async (what: "cancel" | "counter" | "revote") => {
@@ -165,6 +171,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         </Card>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{phoneOnly ? "Done. For now this shows only on this phone, until you close the app. Share it with your crew so nobody misses it." : "Done. Your crew sees it in the plan."}</TillyBubble></View>
         <HandOff booking={booking} />
+        {resize}
         {iOrganise ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => setCancelOpen(true)} testID="cancel-booking">Cancel booking</Button> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
@@ -207,6 +214,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {summary}
         <HandOff booking={booking} />
+        {resize}
         <Card flat style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, marginTop: 12 }}>
           <TrackerSteps steps={steps} />
         </Card>

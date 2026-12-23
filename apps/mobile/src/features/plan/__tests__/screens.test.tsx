@@ -576,6 +576,53 @@ describe("called off: Undo, then Bring it back (F17)", () => {
   });
 });
 
+describe("a table asked for or booked (D7)", () => {
+  it.each(["locked", "booking", "booked"] as const)("the organiser can still call it off and gets the words for the venue (%s)", async (status) => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.lock(planId);
+    h.api.plans.get(planId)!.status = status;
+    h.api.plans.get(planId)!.toSend = ["Hi, we have to cancel our table."];
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    await find("cant-make-it");
+    fireEvent.click(await find("call-off"));
+    fireEvent.click(await find("call-off-confirm"));
+    const words = await find("venue-words");
+    expect(words.textContent).toContain("Plansy has not told the venue");
+    expect(words.textContent).toContain("Hi, we have to cancel our table.");
+  });
+
+  it("nothing to call off once the night has happened", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.lock(planId);
+    h.api.plans.get(planId)!.status = "happened";
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    await find("who");
+    expect(screen.queryByTestId("call-off")).toBeNull();
+  });
+
+  it("the booking screen says when fewer are coming than the table is for", async () => {
+    const port = localBookings({ optedIn: () => false });
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    await port.recordOwn(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" }, "self_whatsapp", "yes");
+    env.params = { planId };
+    render(h.wrap(<PlanBookingScreen />));
+    await find("booked");
+    expect(screen.queryByTestId("resize")).toBeNull();
+    cleanup();
+    h.api.plans.get(planId)!.members.find((m) => m.userId === WANJIRU)!.state = "out";
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("resize")).textContent).toContain("2 people are coming now, and the table is for 3. Tell them.");
+  });
+});
+
 describe("an organiser alone (F19)", () => {
   it("is told what to do when there is no place yet; not once a friend is in", async () => {
     const h = await planHarness();
@@ -706,6 +753,25 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     expect(document.body.textContent).toMatch(/table for 2/);
     expect(document.body.textContent).not.toMatch(/table for 3/);
     expect((await find("headline")).textContent).toBe("This event was cancelled");
+  });
+
+  it.each([["closed_temporarily", "closed for now"], ["closed_permanently", "closed for good"]])("a decided place that is %s says so (walk 4, M5)", async (status, word) => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.lock(planId);
+    patch(h, "listPitches", async (real) => {
+      const r = (await real()) as { pitches: { target: object | null }[] };
+      return { pitches: r.pitches.map((p) => ({ ...p, target: { ...p.target, placeStatus: status } })) };
+    });
+    env.params = { planId };
+    const shown = render(h.wrap(<PlanResultScreen />));
+    expect((await find("place-closed")).textContent).toContain(`We have ${PLACES[0]!.name} as ${word}.`);
+    expect((await find("headline")).textContent).toBe(`This place is ${word}`);
+    expect(screen.queryByTestId("book-tilly")).toBeNull();
+    shown.unmount();
+    render(h.wrap(<PlanScreen />));
+    expect((await find("place-closed")).textContent).toContain(word);
   });
 });
 

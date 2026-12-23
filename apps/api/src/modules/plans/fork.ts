@@ -20,6 +20,7 @@ import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
 import { handOverOrganiser } from "./handover";
 import { bumpVersion } from "./lock";
 import { settleLoop } from "./loop";
+import { attendees, offerResizeAfterLeaving } from "./night";
 import { membership, readPlanView, requireMember } from "./read";
 
 type Question = z.infer<typeof LeaveFirstQuestion>;
@@ -113,7 +114,7 @@ export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promis
  * to the co-organiser, else the member who joined first (or the Plan is called off if nobody is left;
  * the rule is in handover.ts), and the lock is checked again. `removeMember` and "Leave the first plan?" both use this, so the rules are in one place.
  */
-export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string): Promise<void> {
+export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string, before: Awaited<ReturnType<typeof attendees>>): Promise<void> {
   // After the lock the pitches stay: the winner must not disappear when its pitcher leaves.
   if (isOpen(row.status)) {
     await tx`update public.pitches set status = 'withdrawn', updated_at = now()
@@ -121,6 +122,7 @@ export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string):
   }
   // The organiser left: the co-organiser takes over, else the member who joined first (plans/handover.ts).
   if (row.organiserId === leaverId) await handOverOrganiser(tx, row, leaverId);
+  await offerResizeAfterLeaving(tx, row.id, before, leaverId);
   // The database bumps the version when a co-organiser leaves. The Plan's open timers are for the same Plan,
   // so they follow it (an older Plan drops a nudge from an old version). A timer already stale before the leave
   // (version below the one read under the lock) stays stale.
@@ -188,8 +190,9 @@ export async function leaveFirstGate(
   // Yes: leave the first Plan the way "Leave" does (no plan_removals row: they may come back).
   const first = await lockPlanRow(tx, probe.id, true);
   if (CLOSED.includes(first.status)) return {};
+  const before = await attendees(tx, first.id);
   const left = await tx`delete from public.plan_members where plan_id = ${first.id} and user_id = ${userId} and join_approved returning user_id`;
-  if (left.length > 0) await afterMemberLeaves(tx, first, userId);
+  if (left.length > 0) await afterMemberLeaves(tx, first, userId, before);
   return {};
 }
 

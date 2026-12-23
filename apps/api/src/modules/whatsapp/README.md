@@ -53,7 +53,7 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 
 ## Commands other modules queue (`enqueueWhatsapp(tx, command)`)
 
-`venue_optin`, `contact_on`, `contact_off`, `add_to_plan`, `plan_invite`, `vote_reminders`, `its_on`,
+`venue_optin`, `contact_on`, `contact_off`, `marketing_off`, `contact_again` (on again after a no: only what was on before), `add_to_plan`, `plan_invite`, `vote_reminders`, `its_on`,
 `plan_reminder`, `notify` (services/notify's hand-over: queue it only through `whatsappNotifyOutbox`; one person, the
 gateway's send key, outcome written to the `notifications` row), `booking_request` (with the approval ID: the worker spends it with exactly
 `{ placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes }` from the bookings

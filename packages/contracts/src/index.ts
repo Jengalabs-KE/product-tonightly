@@ -4,6 +4,7 @@ export * from "./people";
 export * from "./crews";
 export * from "./plans";
 export * from "./event-status";
+export * from "./place-status";
 export * from "./vote-totals";
 export * from "./places";
 export * from "./activities";

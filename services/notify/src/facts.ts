@@ -83,7 +83,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
   const consents = await tx<{ type: string; granted: boolean; wordingVersion: string }[]>`
     select distinct on (type) type, granted, wording_version from public.consents
      where user_id = ${row.userId} and type in ('notifications', 'whatsapp_reminders', 'marketing')
-     order by type, at desc, created_at desc`;
+     order by type, seq desc`;
   const consent = (t: string) => consents.find((c) => c.type === t)?.granted ?? null;
 
   const prefRows = await tx<{ type: string; push: boolean; whatsapp: boolean; quietHours: string | null; mutedCrews: string[] }[]>`

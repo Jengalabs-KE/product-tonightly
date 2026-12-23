@@ -10,7 +10,9 @@ export const PAGE = 30;
 
 const ID = "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
 const PAGES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
-  [new RegExp(`^plan/${ID}/(square-up|booking)$`), (m) => `/plans/${m[1]!.toLowerCase()}/${m[2]}`],
+  // The night's Square up is the one that reads the shared split: your own part and who paid.
+  [new RegExp(`^plan/${ID}/square-up$`), (m) => `/night/${m[1]!.toLowerCase()}/square-up`],
+  [new RegExp(`^plan/${ID}/booking$`), (m) => `/plans/${m[1]!.toLowerCase()}/booking`],
   [new RegExp(`^plan/${ID}(?:/(?:vote|pitch|members|result|directions|home-safe|take))?$`), (m) => `/plans/${m[1]!.toLowerCase()}`],
   [new RegExp(`^crew/${ID}/new-plan$`), () => "/plans/new"],
   [new RegExp(`^place/${ID}$`), (m) => `/places/${m[1]!.toLowerCase()}`],

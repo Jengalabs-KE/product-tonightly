@@ -120,9 +120,3 @@ export const makeSummaries = (): PlanSummary[] => [
   { id: "44444444-4444-4444-8444-444444444446", title: "Otieno's birthday", occasion: "birthday", status: "happened", planDate: "2026-11-28", deadline: null, myRole: "member", myState: "in", memberCount: 8 },
   { id: "44444444-4444-4444-8444-444444444447", title: null, occasion: "brunch", status: "cancelled", planDate: "2026-11-22", deadline: null, myRole: "organiser", myState: "in", memberCount: 1 },
 ];
-
-/** Square up for three people on a KSh 3,000 bill with a 10% tip. */
-export const makeShares = () => ({
-  ok: true as const, billShillings: 3000, tipShillings: 300, totalShillings: 3300,
-  lines: [{ memberId: ME, share: 1100 }, { memberId: WANJIRU, share: 1100 }, { memberId: OTIENO, share: 1100 }],
-});

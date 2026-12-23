@@ -17,6 +17,8 @@ per-person caps and company budget breakers (plan/03 section 7).
 
 The answer is B04's `FinderAnswer` with `runId` (= `requestId`) and these additions B15 asked for:
 `category`, `subtitle`, `venueName` on each card; `searched`, `leftOut`, `followUps` on the answer.
+`savedNeeds` on a `no_results` answer: the asker's own saved food needs, sent only when they are why nothing
+is left, and only to that person (never for a Plan or on WhatsApp). The screens show "Change your food needs".
 Costs and run details are not sent. Follow-up chips ("Cheaper", "Tomorrow instead", "Anywhere in
 town", "This weekend instead") are sent back as `text` with `followUpOf`; they are applied in code, with
 no model call.

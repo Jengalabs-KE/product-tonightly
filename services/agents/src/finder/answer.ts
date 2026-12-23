@@ -133,11 +133,27 @@ export type FinderAnswer =
       /** Set when level 3 ran: the answer is delivered later by push or WhatsApp. */
       followUp?: { via: 'push' | 'whatsapp'; notice: string };
     })
-  | (Base & { kind: 'no_results'; message: string; closest: FinderOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[]; searched?: string })
+  | (Base & { kind: 'no_results'; message: string; closest: FinderOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[]; searched?: string;
+      /**
+       * The asker's own saved food needs ("Halal", "No peanut"), set only when they are why nothing is left.
+       * For that person alone: never set for a Plan or on WhatsApp (router.ts `savedNeedsOf`), never to be passed on.
+       */
+      savedNeeds?: string[] })
   | (Base & { kind: 'clarify'; question: string; buttons: string[] })
   | (Base & { kind: 'off_topic'; message: string })
   | (Base & { kind: 'refused'; message: string })
   | (Base & { kind: 'rate_limited'; message: string });
+
+/** "I used your saved food need: Halal. Nothing on our list for food in Westlands is confirmed for it." */
+export function savedNeedsLine(needs: string[], what = ''): string {
+  const one = needs.length === 1;
+  return `I used your saved food ${one ? 'need' : 'needs'}: ${needs.join(', ')}. Nothing on our list${what} is confirmed for ${one ? 'it' : 'them'}.`;
+}
+
+/** What to do about it, when there is nothing close to show either. */
+export function savedNeedsNext(needs: string[]): string {
+  return `Try another area or day, or change your saved food ${needs.length === 1 ? 'need' : 'needs'}.`;
+}
 
 export function trustLabel(t: TrustLabel): FinderOption['trustLabel'] {
   return t === 'verified' ? 'Verified' : t === 'found' ? 'Found' : 'Unconfirmed';

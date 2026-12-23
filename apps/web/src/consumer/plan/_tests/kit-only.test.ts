@@ -13,7 +13,7 @@ const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[
 
 describe("kit-only imports", () => {
   it("finds the plan files", () => {
-    for (const f of ["Chat.tsx", "Decided.tsx", "MyPlansStrip.tsx", "NewPlan.tsx", "Pitches.tsx", "PlanHeader.tsx", "PlanHome.tsx", "PlanSections.tsx", "PlansList.tsx", "SquareUp.tsx"]) expect(views).toContain(f);
+    for (const f of ["Chat.tsx", "Decided.tsx", "MyPlansStrip.tsx", "NewPlan.tsx", "Pitches.tsx", "PlanHeader.tsx", "PlanHome.tsx", "PlanSections.tsx", "PlansList.tsx"]) expect(views).toContain(f);
   });
 
   it.each(views)("%s takes nothing from the old kit or the shared consumer components", (f) => {

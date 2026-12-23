@@ -40,6 +40,13 @@ describe("GET /areas", () => {
     const byId = await caller(env).client.call("listAreas", { query: { cityId: nbo!.id } as never });
     expect(byId.areas).toEqual(areas);
   });
+  // Today (web) shows only the first 12, so the order decides which areas a person can tap.
+  it("lists areas by priority, the launch areas first, not from A to Z", async () => {
+    const { areas } = await caller(env).client.call("listAreas", { query: {} });
+    expect(areas.slice(0, 9).map((a) => a.slug)).toEqual([
+      "cbd", "westlands", "parklands", "gigiri", "lavington", "kileleshwa", "kilimani", "karen", "south-b-c",
+    ]);
+  });
   it("an unknown city has no areas", async () => {
     const { areas } = await caller(env).client.call("listAreas", { query: { city: "no-such-city" } });
     expect(areas).toEqual([]);

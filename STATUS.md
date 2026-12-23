@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
+
+Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.
+
 ## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
 
 `docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.

@@ -162,6 +162,8 @@ export const PlanLoop = z.object({
    * Null for everyone else, and when no one limit hides more than half the list.
    */
   limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
+  /** Organiser only, open plan: an 18+ place is listed and someone going has not said they are 18 or older. A line, never who or how many. */
+  ageLine: z.string().nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
   /** Open vote: the organiser's "join and pitch until" time (votes open then), or null. */

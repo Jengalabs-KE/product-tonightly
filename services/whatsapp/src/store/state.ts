@@ -10,7 +10,8 @@ import { compact, date, iso, type Snapshot } from './snapshot.js';
 export class PlanThreads {
   private readonly byPlan = new Map<string, Map<PhoneHash, Date>>();
   private readonly planEnds = new Map<string, Date>();
-  private readonly lastPlan = new Map<PhoneHash, { planId: string; at: Date }>();
+  /** `ageAsked`: they tapped a button on "Are you 18 or older?" for this plan (which one is not kept here), so it is not asked again on it. */
+  private readonly lastPlan = new Map<PhoneHash, { planId: string; at: Date; ageAsked?: true }>();
   private readonly out = new Map<string, Set<PhoneHash>>();
 
   add(planId: string, who: PhoneHash, at: Date, planEnd?: Date): void {
@@ -21,7 +22,17 @@ export class PlanThreads {
   }
 
   touch(who: PhoneHash, planId: string, at: Date): void {
-    this.lastPlan.set(who, { planId, at });
+    const ageAsked = this.ageAsked(planId, who);
+    this.lastPlan.set(who, { planId, at, ...(ageAsked ? { ageAsked } : {}) });
+  }
+
+  markAgeAsked(planId: string, who: PhoneHash, at: Date): void {
+    this.lastPlan.set(who, { planId, at, ageAsked: true });
+  }
+
+  ageAsked(planId: string, who: PhoneHash): boolean {
+    const last = this.lastPlan.get(who);
+    return last?.planId === planId && last.ageAsked === true;
   }
 
   markOut(planId: string, who: PhoneHash, isOut: boolean): void {
@@ -57,7 +68,7 @@ export class PlanThreads {
     for (const [planId, m] of this.byPlan) for (const [who, at] of m) s.thread.set(`${planId}|${who}`, { at: at.toISOString() });
     for (const [planId, set] of this.out) for (const who of set) s.threadOut.set(`${planId}|${who}`, {});
     for (const [planId, end] of this.planEnds) s.planEnd.set(planId, { end: end.toISOString() });
-    for (const [who, v] of this.lastPlan) s.lastPlan.set(who, { planId: v.planId, at: v.at.toISOString() });
+    for (const [who, v] of this.lastPlan) s.lastPlan.set(who, { planId: v.planId, at: v.at.toISOString(), ...(v.ageAsked ? { ageAsked: true } : {}) });
   }
 
   importRows(s: Snapshot): void {
@@ -77,8 +88,8 @@ export class PlanThreads {
     }
     for (const [planId, v] of s.planEnd) this.planEnds.set(planId, new Date((v as { end: string }).end));
     for (const [who, v] of s.lastPlan) {
-      const r = v as { planId: string; at: string };
-      this.lastPlan.set(who as PhoneHash, { planId: r.planId, at: new Date(r.at) });
+      const r = v as { planId: string; at: string; ageAsked?: boolean };
+      this.lastPlan.set(who as PhoneHash, { planId: r.planId, at: new Date(r.at), ...(r.ageAsked ? { ageAsked: true } : {}) });
     }
   }
 

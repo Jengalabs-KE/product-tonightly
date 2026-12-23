@@ -13,6 +13,8 @@ export type Payload =
   | { action: 'pick'; planId: string; pitchId: string }
   | { action: 'vote'; planId: string; pitchId: string; vote: Vote }
   | { action: 'late'; planId: string }
+  /** "Are you 18 or older?": `later` gives no answer, so nothing is saved. */
+  | { action: 'age'; planId: string; answer: 'yes' | 'no' | 'later' }
   | { action: 'bk'; bookingId: string; answer: 'yes' | 'no' | 'alt' }
   | { action: 'ctr'; bookingId: string; answer: 'accept' | 'decline' }
   | { action: 'poster'; answer: 'yes' | 'no' }
@@ -32,6 +34,8 @@ export function encodePayload(p: Payload): string {
       return `v1:pick:${p.planId}:${p.pitchId}`;
     case 'vote':
       return `v1:vote:${p.planId}:${p.pitchId}:${p.vote}`;
+    case 'age':
+      return `v1:age:${p.planId}:${p.answer}`;
     case 'bk':
     case 'ctr':
       return `v1:${p.action}:${p.bookingId}:${p.answer}`;
@@ -58,6 +62,8 @@ export function decodePayload(id: string): Payload | null {
       return parts.length === 4 && ok(a, b) ? { action, planId: a!, pitchId: b! } : null;
     case 'vote':
       return parts.length === 5 && ok(a, b) && (c === 'in' || c === 'maybe' || c === 'pass') ? { action, planId: a!, pitchId: b!, vote: c } : null;
+    case 'age':
+      return parts.length === 4 && ok(a) && (b === 'yes' || b === 'no' || b === 'later') ? { action, planId: a!, answer: b } : null;
     case 'bk':
       return parts.length === 4 && ok(a) && (b === 'yes' || b === 'no' || b === 'alt') ? { action, bookingId: a!, answer: b } : null;
     case 'ctr':

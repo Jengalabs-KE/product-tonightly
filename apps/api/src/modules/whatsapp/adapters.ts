@@ -255,6 +255,28 @@ export class DbHuddleClient implements HuddleClient {
     }
   }
 
+  /** The same facts the engine's 18+ rule reads (plans/engine.ts): the age limit of a listed place, event or thing to do, and the person's own answer. */
+  async ageNeeded(planId: string, memberRef: string): Promise<boolean> {
+    const m = await this.member(planId, memberRef);
+    if (!m || m.state === "out") return false;
+    const [r] = await this.deps.db.service(null, (tx) => tx<{ needed: boolean }[]>`
+      select not u.declared_18_plus and exists (
+               select 1 from public.pitches x
+                 left join public.places p on p.id = x.place_id
+                 left join public.events e on e.id = x.event_id
+                 left join public.activities a on a.id = x.activity_id
+                where x.plan_id = ${planId} and x.status = 'active' and not ${pitchGone(tx, "x")}
+                  and coalesce(p.age_limit, e.age_limit, a.age_limit) >= 18) as needed
+        from public.users u where u.id = ${m.who.userId}`);
+    return r?.needed ?? false;
+  }
+
+  /** Saved where the app and the web save it, so it is one answer everywhere. */
+  async setAge(memberRef: string, is18Plus: boolean): Promise<void> {
+    const who = await this.caller(memberRef);
+    if (who) await callAs(this.deps, "updateMe", who, { body: { declared18Plus: is18Plus } });
+  }
+
   async rejoin(planId: string, memberRef: string): Promise<{ ok: boolean; waitingPosition?: number }> {
     const m = await this.member(planId, memberRef);
     if (!m) return { ok: false };

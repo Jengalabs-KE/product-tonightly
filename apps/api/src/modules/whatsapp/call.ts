@@ -4,10 +4,11 @@ import type { Deps } from "../../deps";
 import { bad } from "../../lib/errors";
 import type { Handler, HandlerCtx } from "../../lib/http";
 import { planHandlers } from "../plans/routes";
+import { userHandlers } from "../users/routes";
 import { voteHandlers } from "../votes/routes";
 
 /** B09's handlers the WhatsApp adapters call, so a vote or a join on WhatsApp follows exactly the app's rules. */
-const HANDLERS = { ...planHandlers, ...voteHandlers };
+const HANDLERS = { ...planHandlers, ...voteHandlers, updateMe: userHandlers.updateMe };
 
 export interface Caller {
   userId: string;

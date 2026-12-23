@@ -33,7 +33,7 @@ export interface Loop {
   row: PlanRow;
   plan: v2.Plan;
   input: v2.PlanInput;
-  /** Pitch id to the people whose missing 18 or older answer rules it out. Server only: each is told about themselves alone. */
+  /** Pitch id to the people whose missing 18 or older answer rules it out. Server only: each is told about themselves alone, and the organiser only that an answer is missing. */
   ageMissing: Map<string, string[]>;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
@@ -479,7 +479,10 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
   requireHost(loop, by);
   requireLoopOpen(loop.row);
   const { place } = decideLoop(loop);
-  if (place.status === "nothing_passes" || place.placeId === undefined) throw nothingPasses();
+  if (place.status === "nothing_passes" || place.placeId === undefined) {
+    const age = organiserAgeLine(loop, by);
+    throw age ? new ApiError(409, "conflict", `No place can win yet. ${age}`) : nothingPasses();
+  }
   const step = v2.lockStep(loop.input, place);
   const organiserName = loop.input.people.find((p) => p.id === by)?.name ?? "The organiser";
   let reason: v2.LockReason;
@@ -541,7 +544,7 @@ export async function lockOnPlace(tx: Tx, planId: string, by: string, pitchId: s
   }
   requireHost(loop, by);
   const r = v2.justPick(loop.input, by, pitchId, place);
-  if (!r.ok) throw refusal(r.reason, ageMissingFor(loop, pitchId, by));
+  if (!r.ok) throw refusal(r.reason, ageWords(loop, pitchId, by));
   await lockLoop(tx, loop, { pitchId, reason: r.lockReason, why: r.why, by }, place);
 }
 
@@ -567,7 +570,7 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
   if (target === current) throw new ApiError(409, "conflict", "The Plan is already on that place.");
   const option = loop.input.options.find((o) => o.placeId === target);
   if (!option) throw new ApiError(404, "not_found", "No such place in this Plan.");
-  if (option.breaksLimit) throw refusal("breaks_limit", ageMissingFor(loop, target, by));
+  if (option.breaksLimit) throw refusal("breaks_limit", ageWords(loop, target, by));
   const s = v2.swapWhy(target);
   const why = { ...s.why, line: `Changed to ${option.name}. ${s.why.line}`.replace(/\s+$/, "") };
   await lockLoop(tx, loop, { pitchId: target, reason: s.lockReason, why, by }, place);
@@ -711,15 +714,40 @@ export function requireLoopOpen(row: PlanRow): void {
 /** Whether this person's own missing 18 or older answer is one of the things ruling the place out. */
 export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
 
-/** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
+/** Said only to the person it is about. */
 export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
 
-function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", ownAge = false): ApiError {
+/** Said to the organiser alone. Never who, how many, or whether they said no or nothing: it reads the same for both. */
+export const GROUP_AGE_MISSING = "That place is 18+, and not everyone in this plan has told us they're 18 or older, so it can't be picked yet.";
+export const AGE_LINE = "An 18+ place is on the list, and an age answer is missing. It can't be picked until everyone going has told us they're 18 or older.";
+
+/**
+ * Whether the organiser may be told that an age answer other than their own is missing on a place. Someone who
+ * was only invited is left out: otherwise adding a person to a plan would be a way to look up their answer.
+ */
+function othersAgeMissing(loop: Loop, pitchId: string): boolean {
+  const answered = new Set(loop.state.members.filter((m) => m.state !== "invited" && m.userId !== loop.row.organiserId).map((m) => m.userId));
+  return loop.ageMissing.get(pitchId)?.some((id) => answered.has(id)) ?? false;
+}
+
+/** The age words for a refused place, or null for the general ones ("doesn't fit everyone's needs"). */
+function ageWords(loop: Loop, pitchId: string, by: string): string | null {
+  if (ageMissingFor(loop, pitchId, by)) return OWN_AGE_MISSING;
+  return by === loop.row.organiserId && othersAgeMissing(loop, pitchId) ? GROUP_AGE_MISSING : null;
+}
+
+/** The organiser's line on the plan while an age answer is missing for a place on an open list. Null for everyone else. */
+function organiserAgeLine(loop: Loop, callerId: string): string | null {
+  if (callerId !== loop.row.organiserId || !isOpen(loop.row.status)) return null;
+  return [...loop.ageMissing.keys()].some((id) => othersAgeMissing(loop, id)) ? AGE_LINE : null;
+}
+
+function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", age: string | null = null): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      return new ApiError(409, "conflict", ownAge ? OWN_AGE_MISSING : "That place doesn't fit everyone's needs, so it can't be picked.");
+      return new ApiError(409, "conflict", age ?? "That place doesn't fit everyone's needs, so it can't be picked.");
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");
     case "unknown_place":
@@ -756,6 +784,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     decidedPitchId: loop.row.decidedPitchId,
     slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), ...(hidden ? {} : { works: works.get(s.id) ?? 0 }) })),
     limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
+    ageLine: organiserAgeLine(loop, callerId),
     card: await planCard(tx, loop.row, callerId),
     pitchUntil: loop.pitchUntil !== null ? new Date(loop.pitchUntil).toISOString() : null,
     // The next step's place would name the leader, so it goes too.

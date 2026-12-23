@@ -14,7 +14,7 @@ import { handleCounterDecision } from './venue.js';
 type MessageEvent = Extract<InboundEvent, { kind: 'message' }>;
 
 /**
- * Everything a person (not a venue) can do on the number: join a plan, vote, say "can't make
+ * Everything a person (not a venue) can do on the number: join a plan, say they are 18 or older, vote, say "can't make
  * it", running late, forward a poster, answer a counter-offer (organiser), STOP and START.
  * Anything else gets a short pointer to the app.
  */
@@ -105,6 +105,7 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
 
   switch (p.action) {
     case 'votemenu':
+      if (await askAge(ctx, who, plan, memberRef, say)) return;
       return voteMenu(ctx, plan, memberRef, say);
     case 'pick': {
       const pitch = plan.pitches.find((x) => x.pitchId === p.pitchId);
@@ -113,9 +114,21 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
         await say(closedText(plan, occasion), 'vote_closed');
         return;
       }
+      if (await askAge(ctx, who, plan, memberRef, say)) return;
       const detail = [pitch.area, pitch.pricePerHead ? `${pitch.pricePerHead} a head` : undefined].filter(Boolean).join(' · ') || occasion;
       const vb = (vote: Vote, title: string) => ({ id: encodePayload({ action: 'vote', planId: plan.planId, pitchId: pitch.pitchId, vote }), title });
       await say({ type: 'buttons', body: copy.votePrompt(pitch.placeName, detail), buttons: [vb('in', 'In'), vb('maybe', 'Maybe'), vb('pass', 'Pass')] }, 'vote_prompt');
+      return;
+    }
+    case 'age': {
+      // Only the person themselves reaches this: `memberRef` is theirs, and they are in the plan.
+      if (p.answer !== 'later') {
+        await ctx.huddle.setAge(memberRef, p.answer === 'yes');
+        await say(p.answer === 'yes' ? copy.ageYes : copy.ageNo, 'age_saved');
+      }
+      ctx.threads.markAgeAsked(plan.planId, who, now);
+      // On to the vote they were about to make. After the vote closed, the saved answer is the whole reply.
+      if (plan.status === 'open' || p.answer === 'later') await voteMenu(ctx, plan, memberRef, say);
       return;
     }
     case 'vote': {
@@ -160,6 +173,7 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
       }
       await ctx.tilly.memberEvent({ type: 'back_in', planId: plan.planId, memberRef, at: now });
       await say(copy.backIn(occasion), 'back_in');
+      await askAge(ctx, who, plan, memberRef, say);
       return;
     }
     case 'late':
@@ -197,6 +211,21 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
     { type: 'buttons', body: r.alreadyIn ? copy.alreadyIn(occasion) : copy.joined(firstName, occasion, planWhen(plan, ctx.cfg.timeZone)), buttons },
     r.alreadyIn ? 'already_in' : 'joined',
   );
+  // Asked at once, not only at "Vote now": an answer nobody gave keeps the whole group from an 18+ place.
+  await askAge(ctx, who, plan, ref, say);
+}
+
+/**
+ * "Are you 18 or older?", asked of someone who has not said so when the plan has an 18+ place. Returns true
+ * when it asked, so the vote waits for a tap. Asked again until they tap a button, then not again on this plan.
+ * Silence, "Not now" and "No" all leave them not confirmed.
+ */
+async function askAge(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, memberRef: string, say: Say): Promise<boolean> {
+  if (plan.status !== 'open' || ctx.threads.ageAsked(plan.planId, who)) return false;
+  if (!(await ctx.huddle.ageNeeded(plan.planId, memberRef))) return false;
+  const button = (answer: 'yes' | 'no' | 'later', title: string) => ({ id: encodePayload({ action: 'age', planId: plan.planId, answer }), title });
+  await say({ type: 'buttons', body: copy.ageAsk, buttons: [button('yes', "I'm 18 or older"), button('no', "No, I'm under 18"), button('later', 'Not now')] }, 'age_ask');
+  return true;
 }
 
 /** The reply to a vote after the vote closed. An event that was called off is never "on". */

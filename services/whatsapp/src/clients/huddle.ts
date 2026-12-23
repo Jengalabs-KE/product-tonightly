@@ -11,6 +11,8 @@ export interface PitchSummary {
   area?: string;
   /** Display string in local currency, for example "KSh 1,800". */
   pricePerHead?: string;
+  /** 18+ only. The plan can go there only when everyone in it has said they are 18 or older. */
+  adultsOnly?: boolean;
 }
 
 export type PlanStatus = 'open' | 'locked' | 'ended' | 'cancelled';
@@ -53,6 +55,10 @@ export interface HuddleClient {
   memberVotes(planId: string, memberRef: string): Promise<Record<string, Vote>>;
   vote(planId: string, memberRef: string, pitchId: string, vote: Vote): Promise<VoteResult>;
   cantMakeIt(planId: string, memberRef: string): Promise<{ ok: boolean }>;
+  /** True when the plan has an 18+ place and this person, who is in it, has not said they are 18 or older. */
+  ageNeeded(planId: string, memberRef: string): Promise<boolean>;
+  /** Saves what the person said about themselves. Only a yes counts as confirmed. */
+  setAge(memberRef: string, is18Plus: boolean): Promise<void>;
   /** `waitingPosition`: the plan has its most people going, so they wait in line (T36). */
   rejoin(planId: string, memberRef: string): Promise<{ ok: boolean; waitingPosition?: number }>;
   /** Members who have not voted yet (for reminders). */
@@ -71,6 +77,7 @@ interface MockPlan extends PlanSummary {
  */
 export class MockHuddleClient implements HuddleClient {
   private readonly plans = new Map<string, MockPlan>();
+  readonly declared18Plus = new Map<string, boolean>();
 
   addPlan(p: Omit<PlanSummary, 'inCount' | 'status'> & { status?: PlanStatus }): void {
     this.plans.set(p.planId, { ...p, status: p.status ?? 'open', inCount: 1, members: new Map([[p.organiserRef, { firstName: p.organiserFirstName, out: false }]]), votes: new Map() });
@@ -133,6 +140,16 @@ export class MockHuddleClient implements HuddleClient {
     if (!p || !m || p.status === 'ended' || p.status === 'cancelled') return { ok: false };
     m.out = false;
     return { ok: true };
+  }
+
+  async ageNeeded(planId: string, memberRef: string): Promise<boolean> {
+    const p = this.plans.get(planId);
+    const m = p?.members.get(memberRef);
+    return Boolean(p && m && !m.out && p.pitches.some((x) => x.adultsOnly) && this.declared18Plus.get(memberRef) !== true);
+  }
+
+  async setAge(memberRef: string, is18Plus: boolean): Promise<void> {
+    this.declared18Plus.set(memberRef, is18Plus);
   }
 
   async pendingVoters(planId: string): Promise<string[]> {

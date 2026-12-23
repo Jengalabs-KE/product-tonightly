@@ -147,6 +147,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {open && plan.myState !== "out" ? <AgeAsk /> : null}
+      {open && plan.loop?.ageLine ? <View style={{ marginTop: 14 }} testID="age-line"><Notice tone="plain">{plan.loop.ageLine}</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
 

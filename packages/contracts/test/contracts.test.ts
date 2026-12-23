@@ -126,4 +126,9 @@ describe("PlanLoop limitHiding", () => {
     expect(PlanLoop.parse({ ...base, limitHiding: null }).limitHiding).toBeNull();
     expect(PlanLoop.parse(base).limitHiding).toBeUndefined();
   });
+  it("keeps the organiser's age line and still parses without it", () => {
+    expect(PlanLoop.parse({ ...base, ageLine: "An age answer is missing." }).ageLine).toBe("An age answer is missing.");
+    expect(PlanLoop.parse({ ...base, ageLine: null }).ageLine).toBeNull();
+    expect(PlanLoop.parse(base).ageLine).toBeUndefined();
+  });
 });

@@ -34,6 +34,11 @@ export const copy = {
     `So far: ${tally.in} in, ${tally.maybe} maybe, ${tally.pass} pass.`,
   voteLocked: (place: string) => `Voting has closed. It's on at ${place}.`,
   voteCalledOff: (event: string, how: 'cancelled' | 'postponed') => `Voting has closed, but ${event} was ${how}. Check with the organiser.`,
+  ageAsk:
+    "One question before you vote: are you 18 or older? This plan has an 18+ place, and it can't be picked until everyone going has said yes. " +
+    "We don't tell the group what you answer.",
+  ageYes: "Thanks, that's saved. You won't be asked again.",
+  ageNo: "Thanks for telling us. 18+ places can't be picked while you're in this plan. You can still vote. Tapped the wrong button? Tap the other one above.",
   noPitches: 'Nobody has pitched a spot yet. Pitch the first one in the app.',
   cantMakeIt: (occasion: string) => `No worries, you're out of the ${occasion} plan. Tap below if that changes.`,
   backIn: (occasion: string) => `Welcome back. You're in the ${occasion} plan again.`,

@@ -175,3 +175,50 @@ describe('scope guard replies', () => {
     expect(lastText(d, A)).toContain('photo');
   });
 });
+
+describe('are you 18 or older', () => {
+  const bar = () =>
+    d.huddle.addPlan({ planId: 'plan_bar', code: 'BARBAR', occasion: 'drinks', organiserFirstName: 'Wanjiru', organiserRef: d.ref(PEOPLE.wanjiru.phone), windowStart: PLAN.windowStart, windowEnd: PLAN.windowEnd, deadline: PLAN.deadline, maxMembers: 40, pitches: [{ pitchId: 'pitch_bar', placeName: 'Made-up Bar', adultsOnly: true }] });
+  const said = () => d.huddle.declared18Plus.get(d.ref(A));
+  beforeEach(async () => {
+    bar();
+    await d.say(A, 'JOIN BARBAR', 'Amani Demo');
+  });
+
+  it('asks on joining, and in place of the vote until a button is tapped', async () => {
+    const ask = lastText(d, A);
+    expect(ask).toContain('are you 18 or older?');
+    expect(ask).toContain("[I'm 18 or older] [No, I'm under 18] [Not now]");
+    await d.say(A, 'vote');
+    expect(lastText(d, A)).toBe(ask);
+    await d.tap(A, 'v1:pick:plan_bar:pitch_bar');
+    expect(lastText(d, A)).toBe(ask);
+    expect(said()).toBeUndefined();
+  });
+  it.each([['yes', true], ['no', false], ['later', undefined]] as const)('%s saves %s, opens the vote and is not asked again', async (answer, saved) => {
+    await d.tap(A, `v1:age:plan_bar:${answer}`);
+    expect(said()).toBe(saved);
+    expect((d.graph.last(A)!.body as any).interactive.type).toBe('list');
+    await d.say(A, 'vote');
+    expect((d.graph.last(A)!.body as any).interactive.type).toBe('list');
+  });
+  it('a no on one plan is asked again on another', async () => {
+    await d.tap(A, 'v1:age:plan_bar:no');
+    await join(A);
+    expect(lastText(d, A)).toContain("you're in the Dinner plan");
+    await d.tap(A, 'v1:votemenu:plan_bar');
+    expect(lastText(d, A)).toContain('are you 18 or older?');
+  });
+  it('after the vote closed nobody is asked, and a late answer is still saved', async () => {
+    d.huddle.setStatus('plan_bar', 'locked');
+    await d.say(A, 'vote');
+    expect(lastText(d, A)).not.toContain('are you 18');
+    await d.tap(A, 'v1:age:plan_bar:yes');
+    expect(said()).toBe(true);
+    expect(lastText(d, A)).toContain("that's saved");
+  });
+  it('a changed or unknown answer id is not an answer', async () => {
+    await d.tap(A, 'v1:age:plan_bar:maybe');
+    expect(said()).toBeUndefined();
+  });
+});

@@ -8,6 +8,7 @@ over when B01's database is merged; the table and column names match.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -133,6 +134,18 @@ class TakedownResult:
     sources_hidden: int
     requested_at: datetime
     completed_at: datetime
+
+
+_ASKED = re.compile(r"possible duplicate of (\S+) \(score")
+
+
+def _made(m: Item) -> bool:
+    """An event from a feed that gives no ids: we made this one, so a new time gives a new record."""
+    return isinstance(m, Event) and m.start is not None and "made_id" in m.flags and bool(m.sources)
+
+
+def _facts_but_time(e: Event) -> tuple[str, str, str, str]:
+    return (norm_name(e.title), norm_name(e.venue_name), norm_name(e.address), norm_url(e.ticket_url))
 
 
 def _under_url(link: str, target: str) -> bool:
@@ -497,18 +510,125 @@ class Store:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def resolve(self, item_id: str, resolution: str, reviewer: str, now: datetime, same_as: str | None = None) -> None:
+    # ------------------------------------------------------------ what a person was asked
+
+    def current_id(self, item_id: str) -> str | None:
+        """The item a record lives in now (following merges), or None when it is gone."""
+        seen = set()
+        while item_id and item_id not in seen:
+            seen.add(item_id)
+            if self.get(item_id):
+                return item_id
+            row = self.db.execute(
+                """select detail from discovery_history where item_id = ? and action = 'merged_into'
+                    order by id desc limit 1""", (item_id,)).fetchone()
+            if not row:
+                return None
+            d = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+            item_id = d.get("canonical_id")
+        return None
+
+    def asked_listings(self, item_id: str) -> list[str]:
+        """Listings the writer asked "same event?" about for this item."""
+        out: list[str] = []
+        for r in self.db.execute(
+                "select detail from discovery_history where item_id = ? and action = 'same_event_question' order by id",
+                (item_id,)).fetchall():
+            d = json.loads(r[0]) if isinstance(r[0], str) else r[0]
+            out.extend(str(i) for i in d.get("listings", []) if str(i) not in out)
+        return out
+
+    def asked_about(self, item_id: str) -> list[str]:
+        """The other items a person was asked about together with this one, either way round."""
+        found: list[str] = []
+        rows = self.db.execute(
+            "select item_id, reasons from discovery_queue where item_id = ? or cast(reasons as text) like ? order by id",
+            (item_id, f"%possible duplicate of {item_id} %")).fetchall()
+        for r in rows:
+            if r["item_id"] != item_id:
+                found.append(r["item_id"])
+                continue
+            reasons = json.loads(r["reasons"]) if isinstance(r["reasons"], str) else r["reasons"]
+            found.extend(m.group(1) for m in (_ASKED.match(t) for t in reasons) if m)
+        listings = self.asked_listings(item_id)
+        if listings and self.db.is_pg:  # SQLite has no listings
+            for r in self.db.execute(
+                    f"""select id from discovery_items where listing_table = 'events'
+                         and listing_id::text in ({','.join('?' * len(listings))})""", tuple(listings)).fetchall():
+                found.append(r[0])
+        out: list[str] = []
+        for i in found:
+            now_id = self.current_id(i)
+            if now_id and now_id != item_id and now_id not in out:
+                out.append(now_id)
+        return out
+
+    def moved_pair(self, newer_id: str, older_id: str) -> bool:
+        """In a feed with no ids: `newer_id` is what the source now lists in place of `older_id`, at
+        another start. Everything else is the same, and the last read no longer had the old time."""
+        older = self.member_records(older_id)
+        for m in self.member_records(newer_id):
+            for p in older:
+                if not (_made(m) and _made(p)) or _facts_but_time(m) != _facts_but_time(p):
+                    continue
+                mine, theirs = m.sources[0], p.sources[0]
+                if mine.source != theirs.source or m.start == p.start:
+                    continue
+                if all(q.sources[0].fetched_at < mine.fetched_at for q in older if q.sources[0].source == mine.source):
+                    return True
+        return False
+
+    def moved_from(self, item_id: str) -> list[str]:
+        """The items this one looks like a new time for, the listed one first."""
+        rows = []
+        for other in self.asked_about(item_id):
+            row = self.get(other)
+            if row and row["visibility"] != "taken_down" and self.moved_pair(item_id, other):
+                rows.append(row)
+        rows.sort(key=lambda r: (not r.get("listing_id"), r["visibility"] != "live", r["id"]))
+        return [r["id"] for r in rows]
+
+    def _told_apart(self, item_id: str, now: datetime) -> None:
+        """A person approved this item after being asked about others. Against every one that is itself
+        live, they are two events from now on, on every later run."""
+        listings = self.asked_listings(item_id)
+        if listings:
+            self.history(item_id, now, "told_apart", {"listings": listings})
+        _, same = self.merge_rules()
+        for other in self.asked_about(item_id):
+            row = self.get(other)
+            if not row or row["visibility"] != "live":
+                continue
+            for a in self.member_records(item_id):
+                for b in self.member_records(other):
+                    if a.id != b.id and frozenset((a.id, b.id)) not in same:
+                        self.add_merge_rule(a.id, b.id, "keep_apart", "person", now)
+
+    # ------------------------------------------------------------ a person's answer
+
+    def resolve(self, item_id: str, resolution: str, reviewer: str, now: datetime, same_as: str | None = None,
+                apart: bool = True) -> str:
         """A person's call on a queued item. Trains the source reliability numbers.
 
-        "merged" needs `same_as`: the item it duplicates. The next run merges the two.
+        "merged" needs `same_as`: the item it duplicates. The next run merges the two. Returns the item
+        that carries the answer: approving a moved time (feeds with no ids) keeps the item we already
+        have and gives it the new time. `apart=False`: an approval that does not mean "different events".
         """
         if resolution not in ("approved", "edited", "merged", "rejected"):
             raise ValueError(resolution)
+        if resolution in ("approved", "edited"):
+            older = self.moved_from(item_id)
+            if older:
+                keep = older[0]
+                for other in [item_id, *older[1:]]:
+                    self.resolve(other, "merged", reviewer, now, same_as=keep)
+                item_id = keep
         if resolution == "merged":
             if not same_as:
                 raise ValueError("resolution 'merged' needs the ID of the item it duplicates")
             if same_as == item_id:
                 raise ValueError("an item cannot be merged into itself")
+            moved = self.moved_pair(item_id, same_as) or self.moved_pair(same_as, item_id)
             mine = self.member_records(item_id)
             theirs = self.member_records(same_as)
             if not mine or not theirs:
@@ -535,11 +655,27 @@ class Store:
                        values (?, ?, ?, ?, ?, ?, ?) on conflict(item_id, source_id, member_id) do nothing""",
                     (same_as, link.source, m.id, link.url, link.licence, _iso(link.fetched_at), _j(m)),
                 )
-            self.update_item(merged.item, now, title=merged.item.display_name)
+            cols: dict[str, Any] = {"title": merged.item.display_name}
+            if moved:
+                new = merged.item.start
+                cols.update(start_at=new, end_at=merged.item.end)
+                for old in sorted({_dt(r["start_at"]) for r in (target, gone) if r and r["start_at"]} - {new}):
+                    self.history(same_as, now, "time_moved", {"from": old, "to": new, "by": reviewer})
+            self.update_item(merged.item, now, **cols)
             self.history(same_as, now, "merged", {"members": merged.merge.member_ids if merged.merge else [], "by": reviewer,
                                                   "visibility": target["visibility"] if target else None})
+            # One of the two was already listed: that approval stands for the event, now at its new time. A
+            # "same event" answer never lists something nobody has approved.
+            if moved and any(r and r["visibility"] == "live" for r in (target, gone)):
+                self.db.execute(
+                    "update discovery_queue set resolved_at=?, resolution='approved', reviewer=? where item_id=? and resolved_at is null",
+                    (_iso(now), reviewer, same_as),
+                )
+                self.db.execute(
+                    "update discovery_items set human_resolved=true, decision='publish', visibility='live', "
+                    "checked_status=null, updated_at=? where id=?", (_iso(now), same_as))
             self._commit()
-            return
+            return same_as
         self.db.execute(
             "update discovery_queue set resolved_at=?, resolution=?, reviewer=? where item_id=? and resolved_at is null",
             (_iso(now), resolution, reviewer, item_id),
@@ -557,7 +693,10 @@ class Store:
                 (0 if resolution == "approved" else 1, r[0]),
             )
         self.history(item_id, now, "resolved", {"resolution": resolution, "reviewer": reviewer})
+        if live and apart:
+            self._told_apart(item_id, now)
         self._commit()
+        return item_id
 
     def history(self, item_id: str, now: datetime, action: str, detail: dict[str, Any]) -> None:
         self.db.execute(

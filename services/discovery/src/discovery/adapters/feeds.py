@@ -425,7 +425,7 @@ class FeedAdapter(BaseAdapter):
             kind=ItemKind.EVENT,
             fields=fields,
             evidence=evidence,
-            flags=_text_flags(summary, description),
+            flags=_text_flags(summary, description) | (set() if ext else {"made_id"}),
             external_id=ext or stable_id("ics", url, summary, start),
         )
 
@@ -486,7 +486,8 @@ class FeedAdapter(BaseAdapter):
                         "_text": short_text(re.sub(r"<[^>]+>", " ", description)),
                     },
                     evidence={"title": "rss:title", "start": "rss:ev:startdate", "ticket_url": "rss:link"},
-                    flags=_text_flags(title, description) | ({"date_missing"} if start is None else set()),
+                    flags=_text_flags(title, description) | ({"date_missing"} if start is None else set())
+                    | (set() if guid else {"made_id"}),
                     external_id=guid or stable_id("rss", url, title),
                 )
             )

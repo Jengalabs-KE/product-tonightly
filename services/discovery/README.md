@@ -549,12 +549,18 @@ partner, title, start time, venue and address. So one title at one time at two v
 exception: each date is listed by its own start time, so moving the series adds new listings.)
 With a made id, a new start time (or title, venue or address) is read as a new event. It is never
 merged into the old one without a person. If both carry the same ticket link, the new one is held for
-a person ("possible duplicate"); otherwise it is scored like any new event. In both cases the old
-listing keeps its old time and stays until a person removes it. So ask the partner for ids, and after
-a change in a feed with no ids, check the queue and remove the old listing by hand.
+a person ("possible duplicate"); otherwise it is scored like any new event.
+
+**Answering a moved time** (only the start differs, and the last read no longer had the old time).
+"Merge" in the console, or `merged` or `approved` on the command line, keeps the one listing, shows
+the new time and keeps the old one in the item's history (`time_moved`). "Reject" keeps the old time.
+**Do not remove the old listing first:** a removed listing is never brought back, so neither would
+show. A new title, venue or address is not a moved time: the old listing stays until a person removes
+it. So still ask the partner for ids.
 
 A shared ticket link alone does not prove one event. Two records on one link go to a person when one
-source gives them two ids or their addresses differ.
+source gives them two ids or their addresses differ. Once a person approves both, they are kept apart
+on every later run (`keep_apart`); only one of the two listings carries the link.
 As with any possible duplicate, a listing whose record is read again in that run is hidden until the
 person decides.
 

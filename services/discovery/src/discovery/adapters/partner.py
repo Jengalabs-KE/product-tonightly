@@ -411,7 +411,7 @@ class PartnerAdapter(BaseAdapter):
             kind=ItemKind.EVENT,
             fields=fields,
             evidence=evidence,
-            flags=text_flags(title, description),
+            flags=text_flags(title, description) | (set() if _clean(raw_id) else {"made_id"}),
             external_id=ext,
         )
 
@@ -500,6 +500,7 @@ class PartnerAdapter(BaseAdapter):
         block: list[str] | None = None
         n = 0
         seen: set[tuple[str, str]] = set()
+        made_ids: set[str] = set()
         for line in unfold(text):  # unfold first, as the shared parser does, so both agree where a VEVENT sits
             tag = line.strip().upper()
             if tag == "BEGIN:VEVENT":
@@ -509,7 +510,7 @@ class PartnerAdapter(BaseAdapter):
                 block = [line]
             elif tag == "END:VEVENT" and block is not None:
                 block.append(line)
-                why = self._ical_problem(block, s, seen)
+                why = self._ical_problem(block, s, seen, made_ids)
                 if why:
                     self._err(f"row {n}: {why}; skipped")
                 else:
@@ -523,10 +524,13 @@ class PartnerAdapter(BaseAdapter):
         helper = FeedAdapter(helper_source, replace_ctx_tz(self.ctx, s.tz))
         items = helper.from_ics(url, "BEGIN:VCALENDAR\r\n" + "\r\n".join(good) + "\r\nEND:VCALENDAR\r\n")
         self.errors.extend(helper.errors)
+        for item in items:
+            if (item.external_id or "").split("#")[0] in made_ids:
+                item.flags.add("made_id")
         return items
 
     @staticmethod
-    def _ical_problem(block: list[str], s: PartnerSettings, seen: set[tuple[str, str]]) -> str | None:
+    def _ical_problem(block: list[str], s: PartnerSettings, seen: set[tuple[str, str]], made_ids: set[str]) -> str | None:
         try:
             _, events = parse_ics("BEGIN:VCALENDAR\r\n" + "\r\n".join(block) + "\r\nEND:VCALENDAR\r\n")
         except Exception:  # noqa: BLE001
@@ -563,6 +567,7 @@ class PartnerAdapter(BaseAdapter):
             if (made, "") in seen:
                 return f"id {made!r} was already used by an earlier row (same title, start time and venue)"
             seen.add((made, ""))
+            made_ids.add(made)
             block.insert(1, f"UID:{made}")
         return None
 

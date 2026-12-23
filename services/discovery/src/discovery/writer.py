@@ -131,6 +131,9 @@ REASON_RULES: list[tuple[str, str]] = [
     (r"venue change: (temporary_closure|permanent_closure)|closure|closed", "closure"),
     (r"18\+ .*imagery", "age_18_imagery"),
 ]
+MOVED_NOTE = ("this looks like a new time for an event we already have: Merge shows the new time on it, "
+              "Reject keeps the old time")
+LINK_HELD_NOTE = "the ticket link is already on another listing, so it is left off this one"
 QUEUE_DECISION = {  # console decision -> discovery store resolution
     "publish": "approved",
     "edit_publish": "edited",
@@ -143,6 +146,8 @@ def reason_codes(reasons: list[str]) -> list[str]:
     out: list[str] = []
     for text in reasons:
         low = text.lower()
+        if low.startswith(("possible duplicate of ", "same event as a live listing?")):
+            continue  # the rest of it quotes titles and addresses, which say nothing about the kind of item
         for pattern, code in REASON_RULES:
             if re.search(pattern, low) and code not in out:
                 out.append(code)
@@ -627,10 +632,34 @@ class LiveWriter:
                 where listing_status in ('live', 'hidden', 'removed') and starts_at between ? and ?""",
             (_iso(start - LIVE_WINDOW), _iso(start + LIVE_WINDOW))).fetchall()
 
-    def _match_live(self, item: Event, place_id: str | None) -> tuple[LiveMatch | None, dict[str, str]]:
+    def _match_live(self, item: Event, place_id: str | None,
+                    apart: frozenset[str] = frozenset()) -> tuple[LiveMatch | None, dict[str, str]]:
         if item.start is None:
             return None, {}
-        return find_live_match(item, place_id, self._events_near(item.start))
+        rows = [r for r in self._events_near(item.start) if str(r["id"]) not in apart]
+        return find_live_match(item, place_id, rows)
+
+    def _listings_told_apart(self, item_id: str) -> frozenset[str]:
+        """Listings a person said are another event than this item. Removed and taken-down listings are
+        not among them: the takedown backstop still holds for those."""
+        found = [str(r[0]) for r in self.db.execute(
+            """select distinct i.listing_id::text
+                 from discovery_item_sources mine
+                 join discovery_merge_rules x on x.rule = 'keep_apart' and mine.member_id in (x.a, x.b)
+                 join discovery_item_sources theirs on theirs.member_id = case when x.a = mine.member_id then x.b else x.a end
+                 join discovery_items i on i.id = theirs.item_id
+                where mine.item_id = ? and i.id <> mine.item_id and i.listing_table = 'events' and i.listing_id is not null""",
+            (item_id,)).fetchall()]
+        for r in self.db.execute(
+                "select detail from discovery_history where item_id = ? and action = 'told_apart'", (item_id,)).fetchall():
+            d = json.loads(r[0]) if isinstance(r[0], str) else r[0]
+            found.extend(str(i) for i in d.get("listings", []))
+        out = set()
+        for lid in found:
+            row = self.db.execute("select listing_status from events where id = ?", (lid,)).fetchone()
+            if row is not None and row[0] != "removed" and not self._held("events", lid):
+                out.add(lid)
+        return frozenset(out)
 
     def _ask_which_listing(self, r: Any, item: Event, m: LiveMatch, now: datetime, rep: SyncReport) -> None:
         """The sighting may be a listing we already show, but the facts disagree: not published; a person
@@ -660,7 +689,8 @@ class LiveWriter:
         if not (cols["place_id"] or cols["venue_text"] or cols["venue_location"]):
             rep.refused.append((item.id, "no venue to show"))
             return
-        m, status = self._match_live(item, cols["place_id"])
+        apart = self._listings_told_apart(item.id)
+        m, status = self._match_live(item, cols["place_id"], apart)
         same: Any = None
         if m is not None and m.outcome == ASK:
             if any(status.get(i) == "removed" or self._held("events", i) for i in m.listing_ids):
@@ -675,7 +705,7 @@ class LiveWriter:
             # Takedown backstop: a removed or held listing holding this ticket link (same time, within 3
             # hours) is never published again under a new ID, whatever the matcher said about titles.
             link = self._existing_event_by_ticket(item.ticket_url, item.start)
-            if link is not None:
+            if link is not None and str(link["id"]) not in apart:
                 if link["listing_status"] == "removed" or self._held("events", str(link["id"])):
                     rep.refused.append((item.id, "the listing holding this ticket link is removed or under a takedown"))
                     return
@@ -767,6 +797,8 @@ class LiveWriter:
                         """update events set status = case when ? then ? else status end, last_checked = ?, last_seen = ?,
                                   label = ?, listing_status = 'live' where id = ?""",
                         (new_status, cols["status"], _iso(item.last_checked or now), _iso(now), label, lid))
+                    if not status_only:
+                        self._show_moved_time(item, lid, edited)
                 else:
                     same = self._event_with_ticket(item.ticket_url)
                     ticket = item.ticket_url if same is None or str(same["id"]) == lid else None
@@ -801,6 +833,23 @@ class LiveWriter:
                                 (item.id,))
             rep.updated += 1
         # venue_changes rows are append-only: written once.
+
+    def _show_moved_time(self, item: Event, lid: str, edited: bool) -> None:
+        """A person said a new time in a feed with no ids is this same event: the listing shows it, even
+        one a person checked or edited. Only a time the feed itself gave before is replaced."""
+        known: set[datetime] = set()
+        for h in self.store.history_for(item.id):
+            if h["action"] == "time_moved":
+                d = json.loads(h["detail"]) if isinstance(h["detail"], str) else h["detail"]
+                known.update((_dt(d["from"]), _dt(d["to"])))
+        if not known or item.start is None:
+            return
+        shown = _dt(self.db.execute("select starts_at from events where id = ?", (lid,)).fetchone()[0])
+        if shown == item.start or shown not in known:
+            return
+        self.db.execute("update events set starts_at = ?, ends_at = ? where id = ?", (_iso(item.start), _iso(item.end), lid))
+        if not edited:
+            self._remember_write(item.id, "events", lid)
 
     def _hide(self, r: Any, item: Item, now: datetime, rep: SyncReport, taken_down: bool) -> None:
         table, lid, role = r["listing_table"], str(r["listing_id"]), r["listing_role"]
@@ -997,6 +1046,18 @@ class LiveWriter:
             reasons = reasons + ["source breaker: human only"]
         listing = (r["listing_table"], str(r["listing_id"])) if r["listing_id"] else None
         kind, fields, match_id = self._candidate_fields(item, listing)
+        if kind == "event" and fields.get("ticket_url"):
+            # One listing per ticket link: with the link left on, the console refuses to publish a second
+            # event a person says is different. The link stays on our record.
+            holder = self._event_with_ticket(fields["ticket_url"])
+            if holder is not None and not (listing and str(holder["id"]) == listing[1]):
+                del fields["ticket_url"]
+                reasons = reasons + [LINK_HELD_NOTE]
+        older = self.store.moved_from(item.id) if kind == "event" else []
+        if older:
+            reasons = reasons + [MOVED_NOTE]
+            match_id = match_id or self.store.get(older[0]).get("listing_id")
+            match_id = str(match_id) if match_id else None
         tz = self.city.tz
         urgent, due = due_by(getattr(item, "start", None), now, tz)
         evidence = {
@@ -1180,19 +1241,7 @@ class LiveWriter:
 
     def _current_item(self, item_id: str) -> str | None:
         """The item a record lives in now (following merges), or None when it is gone."""
-        seen = set()
-        while item_id and item_id not in seen:
-            seen.add(item_id)
-            if self.store.get(item_id):
-                return item_id
-            row = self.db.execute(
-                """select detail from discovery_history where item_id = ? and action = 'merged_into'
-                    order by id desc limit 1""", (item_id,)).fetchone()
-            if not row:
-                return None
-            d = json.loads(row[0]) if isinstance(row[0], str) else row[0]
-            item_id = d.get("canonical_id")
-        return None
+        return self.store.current_id(item_id)
 
     def _pull_one(self, r: Any, now: datetime, rep: SyncReport) -> None:
         decision = r["decision"]
@@ -1214,7 +1263,16 @@ class LiveWriter:
         resolution = QUEUE_DECISION.get(decision)
         if resolution is None:
             return
-        self.store.resolve(item_id, resolution, "staff", now)
+        owner = None
+        if decision == "merge" and r["kind"] == "event" and r["match_id"]:
+            owner = self.db.execute(
+                """select id from discovery_items where listing_table = 'events' and listing_id::text = ? and id <> ?
+                    order by (listing_role = 'created') desc, id limit 1""", (str(r["match_id"]), item_id)).fetchone()
+        if owner and self.store.moved_pair(item_id, owner[0]):
+            item_id = self.store.resolve(item_id, "merged", "staff", now, same_as=owner[0])
+        else:
+            # "Merge" says the same event, never that two events are different.
+            item_id = self.store.resolve(item_id, resolution, "staff", now, apart=decision != "merge")
         cur = self.db.execute("select listing_table, listing_id, listing_role from discovery_items where id = ?",
                               (item_id,)).fetchone()
         if resolution in ("approved", "edited"):

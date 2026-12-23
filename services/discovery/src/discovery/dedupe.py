@@ -157,6 +157,7 @@ class Cluster:
     members: list[Item]
     merge: MergeRecord | None = None
     possible_duplicates: list[tuple[str, float]] = field(default_factory=list)
+    duplicate_why: dict[str, str] = field(default_factory=dict)  # other item id -> what a person must settle
 
 
 def _rank(link: SourceLink) -> int:
@@ -190,8 +191,30 @@ STICKY_FLAGS = {
 }
 
 
+def _source_of(m: Item) -> str:
+    return m.sources[0].source if m.sources else ""
+
+
+def _newest_first_within_a_source(ordered: list[Item]) -> list[Item]:
+    """Between two records of one source the newer read wins; the order between sources does not change."""
+    by_source: dict[str, list[Item]] = {}
+    for m in ordered:
+        by_source.setdefault(_source_of(m), []).append(m)
+    for rows in by_source.values():
+        rows.sort(key=lambda m: m.sources[0].fetched_at.timestamp() if m.sources else 0.0, reverse=True)
+    queues = {k: iter(v) for k, v in by_source.items()}
+    return [next(queues[_source_of(m)]) for m in ordered]
+
+
+def _outdated_time(m: Item, ordered: list[Item]) -> bool:
+    """A newer record of the same source gives another start."""
+    start = getattr(m, "start", None)
+    newest = next(x for x in ordered if _source_of(x) == _source_of(m))
+    return newest is not m and getattr(newest, "start", None) not in (None, start)
+
+
 def merge_items(members: list[Item], canonical_id: str, now: datetime, score: float, reasons: list[str]) -> Cluster:
-    ordered = sorted(members, key=lambda m: (_best_rank(m), m.id))
+    ordered = _newest_first_within_a_source(sorted(members, key=lambda m: (_best_rank(m), m.id)))
     base = ordered[0]
     names = EVENT_FIELDS if isinstance(base, Event) else PLACE_FIELDS
     winners: dict[str, str] = {}
@@ -199,6 +222,8 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
     for name in names:
         for m in ordered:
             v = getattr(m, name, None)
+            if name == "end" and _outdated_time(m, ordered):
+                continue  # the end of a time the source has since moved
             if v not in (None, "", [], {}):
                 values[name] = v
                 winners[name] = m.sources[0].source if m.sources else m.id
@@ -723,6 +748,8 @@ def dedupe(
             continue
         by_id[ca].possible_duplicates.append((cb, score))
         by_id[cb].possible_duplicates.append((ca, score))
+        by_id[ca].duplicate_why.setdefault(cb, why)
+        by_id[cb].duplicate_why.setdefault(ca, why)
     return DedupeResult(clusters=clusters, merges=merges, review_pairs=review)
 
 

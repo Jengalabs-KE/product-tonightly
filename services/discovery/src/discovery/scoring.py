@@ -285,7 +285,8 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
     if "claims_partnership" in flags:
         out.append("claims a government or big-brand partnership")
     for other, s in cluster.possible_duplicates:
-        out.append(f"possible duplicate of {other} (score {s:.2f})")
+        why = cluster.duplicate_why.get(other)
+        out.append(f"possible duplicate of {other} (score {s:.2f})" + (f": {why}" if why else ""))
     if isinstance(item, Event):
         known = ctx.venues.match(item.venue_name, item.lat, item.lng) if item.venue_name or item.lat is not None else None
         if item.is_free and known is None:

@@ -19,7 +19,7 @@ import {
   AuditLog,
   NAIROBI,
   ruleParse,
-  type FinderOption,
+  type FinderAnswer, type FinderOption,
   type ModelProvider,
   type StructuredQuery,
 } from "./agents";
@@ -65,6 +65,19 @@ const pickOf = (o: FinderOption) => ({
 
 const hubOnly = (os: FinderOption[]) =>
   os.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).slice(0, 5).map(pickOf);
+
+/** Nothing fits the guest's question: the closest, or the places to check for a food need, never "there is none". */
+export function guestNothing(answer: FinderAnswer, where: string): { message: string; picks: ReturnType<typeof pickOf>[] } {
+  const none = answer.kind === "no_results" ? answer : undefined;
+  const toCheck = hubOnly(none?.toCheck ?? []);
+  if (toCheck.length > 0) return { message: `No place${where} is confirmed to fit yet. These are places to check with them first.`, picks: toCheck };
+  const closest = hubOnly(none?.closest ?? []);
+  const message =
+    closest.length > 0
+      ? `I couldn't find that${where} for this plan's time. These are the closest on our list.`
+      : `I don't know of anything like that${where} for this plan's time. Try other words.`;
+  return { message, picks: closest };
+}
 
 export async function askForPlan(deps: Deps, setting: PlanSetting, question: string): Promise<GuestAskResult> {
   const rt = await askRuntime(deps);
@@ -125,17 +138,12 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     if (picks.length > 0) return { kind: "picks", message: answer.intro, picks };
   }
   if (answer.kind === "options" || answer.kind === "no_results") {
-    const closest = answer.kind === "no_results" ? hubOnly(answer.closest) : [];
     const where = area ? ` around ${area}` : "";
     // An area staff have left out for the plan's time says so first, as it does to a member.
     const from = setting.start ?? (setting.date ? new Date(`${setting.date}T18:00:00+03:00`) : now);
     const hidden = area ? await rt.catalog.hiddenArea([area], { from, to: setting.end ?? from }) : undefined;
-    const message = hidden
-      ? hidden.sentence
-      : closest.length > 0
-        ? `I couldn't find that${where} for this plan's time. These are the closest on our list.`
-        : `I don't know of anything like that${where} for this plan's time. Try other words.`;
-    return { kind: "nothing", message, picks: closest };
+    const none = guestNothing(answer, where);
+    return { kind: "nothing", message: hidden ? hidden.sentence : none.message, picks: none.picks };
   }
   if (answer.kind === "off_topic" || answer.kind === "refused") return { kind: "refused", message: answer.message, picks: [] };
   return { kind: "unsure", message: UNSURE, picks: [] };

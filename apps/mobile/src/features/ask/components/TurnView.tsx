@@ -86,6 +86,10 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
   };
   const shown = results || all ? turn.options : turn.options.slice(0, 3);
   const planWith = plannable(turn.options);
+  // Places to check for a food need are listed apart from what fits.
+  const toCheck = new Set(a?.kind === "no_results" ? a.toCheck?.map((o) => o.refId) : []);
+  const checking = shown.filter((o) => toCheck.has(o.refId));
+  const fitting = shown.filter((o) => !toCheck.has(o.refId));
   const indent = results ? 0 : INDENT;
 
   return (
@@ -124,9 +128,11 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {(a?.kind === "options" || a?.kind === "no_results") && a.notes.length ? a.notes.map((n) => <Notice key={n} tone="plain" icon="info">{n}</Notice>) : null}
       {a?.kind === "options" && a.followUp ? <Notice tone="info" icon="timer">{a.followUp.notice}</Notice> : null}
 
-      {a?.kind === "no_results" && shown.length ? <View style={{ marginLeft: indent }} testID="closest-label"><Text variant="footnote" weight={600} color="text-muted">Closest we have</Text></View> : null}
+      {checking.length ? <View style={{ marginLeft: indent }} testID="to-check-label"><Text variant="footnote" weight={600} color="text-muted">Places to check</Text></View> : null}
+      {checking.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{checking.map(card)}</Appear> : null}
+      {a?.kind === "no_results" && fitting.length ? <View style={{ marginLeft: indent }} testID="closest-label"><Text variant="footnote" weight={600} color="text-muted">Closest we have</Text></View> : null}
       {/* The cards fade in over the skeleton; nothing moves. */}
-      {shown.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{shown.map(card)}</Appear> : null}
+      {fitting.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{fitting.map(card)}</Appear> : null}
       {!results && !all && turn.options.length > 3 ? (
         <View style={{ marginLeft: INDENT }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
       ) : null}

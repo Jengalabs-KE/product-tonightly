@@ -161,6 +161,17 @@ describe("signed in", () => {
     expect(box.textContent).toContain("Nothing matches all of that");
   });
 
+  it("shows the places to check for a food need under their own heading, never as the closest we have", async () => {
+    const message = "No place on our list for food in Westlands is confirmed halal yet. Places to check with them first: Made Up Kitchen (Westlands).";
+    const place = { refId: "pl_made_up", kind: "place", title: "Made Up Kitchen", area: "Westlands", why: "Westlands", trust: "found", sources: [{ url: "https://example.com/a", label: "Venue page", seenAt: "2026-12-01T08:00:00Z" }], cautions: ["Halal not confirmed. Ask them first."], actions: [] };
+    replyAsk = () => ndjson(streamLines({ runId: RUN_ID, kind: "no_results", message, closest: [], toCheck: [place], notes: [], followUps: [] }));
+    await open("halal dinner in Westlands");
+    expect(box.textContent).toContain("Places to check");
+    expect(box.textContent).toContain("Halal not confirmed. Ask them first.");
+    expect(box.textContent).not.toContain("Closest we have");
+    expect(box.textContent).not.toContain("Nothing matches all of that");
+  });
+
   it("renews an old sign-in first, then asks once with the new one", async () => {
     localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));

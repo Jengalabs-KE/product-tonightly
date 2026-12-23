@@ -26,6 +26,7 @@ function shape(answer: Answer, now: Date) {
         // Cards that had no source are dropped; Tilly's intro would then count things the page does not show.
         words: cards.length || !answer.options.length ? answer.intro : "I couldn't find a source for any of these, so I'm not showing them.",
         cards,
+        check: [],
         closest: false,
         notes: answer.notes,
         searched: answer.searched ?? null,
@@ -33,11 +34,11 @@ function shape(answer: Answer, now: Date) {
       };
     }
     case "no_results":
-      return { words: answer.message, cards: toCards(answer.closest, now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
+      return { words: answer.message, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
     case "clarify":
-      return { words: answer.question, cards: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: answer.question, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
     default:
-      return { words: answer.message, cards: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: answer.message, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
   }
 }
 
@@ -60,6 +61,7 @@ export type AskWho = "visitor" | "guest" | "member";
 export function AskAnswerView({ result, now, who, ended = false, avatar, onSignIn }: { avatar?: ReactNode; ended?: boolean; result: TillyResult | null; now: Date; who: AskWho; onSignIn?: () => void }) {
   const view = result?.status === "answer" ? shape(result.answer, now) : null;
   const [pick, ...rest] = view?.cards ?? [];
+  const check = view?.check ?? [];
   const needsUsed = result?.status === "answer" && result.answer.kind === "no_results" && !!result.answer.savedNeeds;
   return (
     <>
@@ -82,6 +84,15 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         <div className="c-narrow" style={{ marginTop: "1rem" }}><TillyLimitPanel member={who === "member" && !ended} guest={who === "guest" || ended} /></div>
       ) : null}
       {view?.notes.map((n) => <div key={n} style={{ marginTop: "0.75rem" }}><Notice tone="dusk">{n}</Notice></div>)}
+
+      {check.length ? (
+        <section aria-labelledby="check-h" style={{ marginTop: "1.5rem" }}>
+          <Text variant="overline" color="accent" as="h2" id="check-h">Places to check</Text>
+          <div className="c-grid" style={{ marginTop: "0.75rem" }}>
+            {check.map((c) => <AskCard key={c.id} card={c} />)}
+          </div>
+        </section>
+      ) : null}
 
       {pick ? (
         <section aria-labelledby="pick-h" style={{ marginTop: "1.5rem" }}>
@@ -108,7 +119,7 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         </div>
       ) : null}
 
-      {view && !pick && !needsUsed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
+      {view && !pick && !check.length && !needsUsed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
     </>
   );
 }

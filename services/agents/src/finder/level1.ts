@@ -12,7 +12,7 @@
  *    not hold.
  * 3. `capMessage`: the line shown when the free Asks of the day are used up.
  */
-import { savedNeedsLine, savedNeedsNext, type FinderAnswer, type FinderOption } from './answer.js';
+import { TO_CHECK_LEAD, savedNeedsLine, savedNeedsNext, toCheckTail, type FinderAnswer, type FinderOption } from './answer.js';
 import type { StructuredQuery } from './query.js';
 import { searchable } from './rules.js';
 
@@ -108,8 +108,17 @@ export function verifyCards(a: FinderAnswer, opts: { allowLive?: boolean } = {})
   }
   if (a.kind === 'no_results') {
     const closest = a.closest.filter((o) => cardPasses(o, allowLive));
-    const check = { kept: closest.length, dropped: a.closest.length - closest.length };
+    const toCheck = (a.toCheck ?? []).filter((o) => cardPasses(o, allowLive));
+    const kept = closest.length + toCheck.length;
+    const check = { kept, dropped: a.closest.length + (a.toCheck?.length ?? 0) - kept };
     if (check.dropped === 0) return { answer: a, check };
+    // Places to check: the first sentence stays true without the cards, and the names are written again.
+    const lead = a.message.indexOf(TO_CHECK_LEAD);
+    if (lead >= 0) {
+      const tail = toCheckTail(toCheck, closest, (o) => `${o.title}${o.area ? ` (${o.area})` : ''}`, a.savedNeeds);
+      const next = a.savedNeeds?.length ? savedNeedsNext(a.savedNeeds) : 'Try another area or day.';
+      return { answer: { ...a, closest, toCheck, message: `${a.message.slice(0, lead)}${tail || ` ${next}`}` }, check };
+    }
     if (!closest.length) {
       const message = a.savedNeeds?.length ? `${savedNeedsLine(a.savedNeeds)} ${savedNeedsNext(a.savedNeeds)}` : NOTHING_YET;
       return { answer: { ...a, closest, message }, check };

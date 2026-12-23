@@ -216,6 +216,18 @@ describe("each state has its own screen", () => {
     expect(screen.queryByTestId("closest-label")).toBeNull();
   });
 
+  it("a food need left nothing: the places to check are under their own label, not the closest", async () => {
+    params.q = "halal dinner in Westlands";
+    const answer: AskAnswer = { kind: "no_results", runId: RUN, levelReached: 1, cached: false, message: "No place on our list for food in Westlands is confirmed halal yet.", closest: [], toCheck: [{ ...CLOSE, cautions: ["Halal not confirmed. Ask them first."] }], notes: [], offerAlert: true, feedback: "Wrong or missing? Tell us", followUps: [] };
+    route.handler = replying([{ type: "run", runId: RUN, quota: QUOTA }, { type: "answer", answer, quota: QUOTA }]);
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("turn-done");
+    expect(screen.getByTestId("to-check-label").textContent).toContain("Places to check");
+    expect(screen.getByTestId(`option-${PLACE2}`)).toBeTruthy();
+    expect(screen.queryByTestId("closest-label")).toBeNull();
+  });
+
   it("a saved food need left nothing: says so, and opens the food needs page", async () => {
     params.q = "dinner in Westlands";
     const answer: AskAnswer = { kind: "no_results", runId: RUN, levelReached: 1, cached: false, message: "I used your saved food need: Halal. Nothing on our list for food in Westlands is confirmed for it.", closest: [], notes: [], offerAlert: true, feedback: "Wrong or missing? Tell us", followUps: [], savedNeeds: ["Halal"] };

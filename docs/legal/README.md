@@ -65,7 +65,7 @@ Each is a gap the founder or the advocate should close. Square brackets in the d
 | --- | --- | --- | --- |
 | A1 | The operator is **Nucleus Cloud Limited** (company number PVT-AJUX26XK), trading as Jenga Labs. Filled on 8 Dec 2026; the registered address is still a placeholder. | Decision 6 (legal entity). | Founder (address) |
 | A2 | One contact address for everything: **support@nucleus.business** (filled on 8 Dec 2026). The WhatsApp number for notices is still a placeholder. | Plansy domain not cleared yet (decision 16). | Founder |
-| A3 | **Accounts are for people aged 18 and over.** `docs/product/12` s.7 says under-18s can use the app with 18+ venues hidden. Letting children in brings parental consent duties (Act s.33) and the draft children's guidance note. The drafts assume 18+ only; if the founder wants under-18s, the privacy notice, terms and consents need a child section. | Simplest lawful path for a nightlife app. | Founder and advocate |
+| A3 | **Accounts are for people aged 13 and over; under 18 with a parent's or guardian's permission.** Settled by the founder on 23 Dec 2026 (decision 58). The app does not ask an age. This brings parental consent duties (Act s.33) and the data commissioner's children guidance note of Nov 2025. | Plansy is for anyone, not adults only. | Advocate, before launch |
 | A4 | Servers and most providers are **outside Kenya**. Every provider is a cross-border transfer under the Sep 2026 ODPC guidance. | Decision 2 (hosting) leans to a managed database whose region is not chosen. | Founder with the advocate's note on transfers |
 | A5 | Providers are named by **type**, with the candidates from the build plan (for example Apify and DataForSEO for place data, Brave and Serper for search, Firecrawl or Jina for page reading, Meta for WhatsApp, a Kenyan SMS provider, one AI model provider). None is bought or signed. | Decisions 7, 8 and 9 are open. | Founder |
 | A6 | Vendor review text is **on in the closed beta and off at public launch** in Kenya. | Decision 4, recommended option (a). | Founder, by 18 Jan |
@@ -114,7 +114,7 @@ Also fixed: a notifications row in `01` s.2; the "Let people find me by phone nu
 ### Minors (not fixed; for the owners)
 
 1. `docs/product/12` s.1 and `plan/02` (`users`, `dim_user`, account-deletion job) still say deletion within 30 days. Their owners should change this to 14 days, plus the web deletion page (B08, B09, B12).
-2. `docs/product/12` s.7 lets under-18s in with 18+ venues hidden; this pack assumes 18+ only (A3). The founder should settle this, then align one of the two.
+2. Settled on 23 Dec 2026 (decision 58): Plansy is for people from 13. `docs/product/12` s.7 and this pack now say the same (A3).
 3. C-MIC and `01` s.9 say audio is deleted "when your review is posted". For a spoken Ask there is no review; set a rule, for example deleted once turned into text.
 4. `06` says web page counts use "pseudonymous IDs without cookies". Say how (for example a daily-rotating hash), or drop the claim.
 5. `08` P14 gives "legal duty" as the basis for approval and agent logs; legitimate interest (proof and security) is likely the better fit.
@@ -138,7 +138,7 @@ Most important first.
 5. **Deletion in 14 days (reg. 12):** is it enough to delete live data in 14 days while backups age out in [35] days? Which kept records (bookings, payments, consents, abuse reports) are lawful exceptions, and for how long (`01` s.8)?
 6. **Payments:** confirm that the MVP calculator and V1 deposits to the venue's own till, or through a licensed partner, need no CBK licence, now and under the draft National Payment System Bill 2026 (`dpia/06`).
 7. **Consumer Protection Act ss.31–33:** what must we disclose before a paid plan, venue tools or a deposit, how fast must the copy go out, and what cancellation rights apply (`02` s.10, `03` s.7)?
-8. **Under-18 users:** allowed or not (A3)?
+8. **Under-18 users, before launch (A3, decision 58):** people from 13 may use Plansy, under 18 with a parent's or guardian's permission. Is a line in the terms enough, or must we take the parent's consent for a child's data (Act s.33)? What does the data commissioner's children guidance note of Nov 2025 ask of us? May an app that under-18s use show places that serve alcohol, with the label "18+, bring ID"?
 9. **Retention marked [A]:** especially 7 years for consents, approvals, audit rows and venue opt-ins.
 10. **Venues:** separate controller for guest data (our view) or our processor (`03` s.5)? Is a recorded phone call enough proof of a WhatsApp opt-in?
 11. **User content:** defamation and intermediary liability for reviews; do we need a formal copyright counter-notice step; whom do we report child sexual abuse material to, and how fast (`04`, `05`)?

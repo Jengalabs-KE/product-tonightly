@@ -156,7 +156,7 @@ describe('ended cards', () => {
     for (const f of ['cancelled', 'canceled', 'sold out', 'sold_out', 'postponed', 'moved', 'ended', 'Permanently closed', 'temporarily closed']) {
       expect(isEnded({ flags: [f] }), f).toBe(true);
     }
-    for (const f of ['Alcohol served', '18+ only', 'Closed on Mondays', 'Opening soon: check the date before you go.']) {
+    for (const f of ['Alcohol served', '18+, bring ID', 'Closed on Mondays', 'Opening soon: check the date before you go.']) {
       expect(isEnded({ flags: [f] }), f).toBe(false);
     }
   });

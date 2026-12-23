@@ -23,7 +23,7 @@
 
 | # | Data | Where | Who sees it | How long | How it is deleted |
 |---|---|---|---|---|---|
-| 1 | First name, handle, language, city, "18 or over" answer | `users` | Other users see name and handle. Staff roles ops, moderator and founder see the row | Until the account goes | Account deletion **[tested]** |
+| 1 | First name, handle, language, city, "I'm under 18" (only if they say so) | `users` | Other users see name and handle. Staff roles ops, moderator and founder see the row | Until the account goes | Account deletion **[tested]** |
 | 2 | Phone number, sealed, plus a scrambled copy for matching | `users.phone_enc`, `users.phone_hash` | Nobody in the app | Until the account goes | Account deletion **[tested]** |
 | 3 | Sign-in codes and limits by number, device and internet address (scrambled) | `auth_codes`, `rate_limits` | Nobody in the app | About 1 day and 2 days | Job `system.auth_cleanup`. Account deletion does not touch them |
 | 4 | Sessions: device code (scrambled), phone type, times | `api_sessions`; on the web also the browser's own storage (`apps/web/src/consumer/session/SessionProvider.tsx`) | Nobody in the app | Up to 60 days, then 30 more | Account deletion **[tested]**. In the browser, sign-out removes the session and the device code. It also removes places saved and plans kept before sign-in, the list of plan links opened, and the guest cookies of those links. Row 41 lists what stays |
@@ -315,7 +315,7 @@ We found no rule in the texts we read that says an advocate must approve a test 
 
 | # | What it says | What the code does | Fix, and the file |
 |---|---|---|---|
-| 11 | Notice: we ask for your date of birth | Never asked; only an "18 or older" tick | Notice, and row P1 of `08-record-of-processing.md` |
+| 11 | Notice: we ask for your date of birth | Settled 23 Dec 2026: nobody is asked an age (decision 58) | Done in the notice and row P1 of `08-record-of-processing.md` |
 | 12 | Notice: everyone sees live vote totals | Totals show after your own vote, or once decided | Notice |
 | 13 | Notice: exact location points are not stored; `dpia/01-location.md` expects rounding | A start point would be stored exactly as sent. No screen sends one yet | Round it in `apps/api/src/modules/plans/routes.ts` before a screen uses it |
 | 14 | Notice: deletion cuts any Apple or Google sign-in link | We found no code that does this. Both are off | Add it in `apps/api/src/modules/privacy/routes.ts` before turning them on |

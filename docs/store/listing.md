@@ -116,7 +116,7 @@ AFTER
 GOOD TO KNOW
 - Plansy asks before it uses your location. You can say no and still use the app.
 - You sign in with a code sent to your phone.
-- Plansy is for people aged 18 and over.
+- Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission.
 - Launching first in Nairobi, Kenya.
 - Plansy is not the venue. Prices, times, door rules and bookings are the venue's.
 ```
@@ -214,7 +214,7 @@ AFTER
 GOOD TO KNOW
 - Plansy asks before it uses your location. You can say no and still use the app.
 - You sign in with a code sent to your phone.
-- Plansy is for people aged 18 and over.
+- Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission.
 - Launching first in Nairobi, Kenya.
 - Plansy is not the venue. Prices, times, door rules and bookings are the venue's.
 ```
@@ -259,7 +259,7 @@ The page is built (`apps/site/src/pages/delete-account/`). It names Plansy and N
 
 ## 5. Age rating answers
 
-The aim is 18+ in both stores: the terms say 18 or over (`docs/legal/02-terms-of-use.md`, line 17) and the app lists bars and nightlife.
+The aim is a 12+ or 13+ rating in both stores, earned by the content (decision 58). **Never give a wrong answer to get it.** The app lists bars and nightlife, so the stores may calculate a higher rating. If they do, that rating stands until the content changes. The terms say 13 or over, and under 18 with a parent's or guardian's permission (`docs/legal/02-terms-of-use.md`).
 
 How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings values and definitions" was fetched. It names the topics in the Apple table below and the global ratings 4+, 9+, 13+, 16+, 18+. That reading was a summary of the page; the answer choices were not visible, and the page did not say how to choose a higher rating than the calculated one. Google's content rating help page (3 Dec 2026) names the rating bodies but not the questionnaire questions. **The exact questionnaire wording for both stores is unverified.** Open each console's questionnaire and confirm every row before you answer.
 
@@ -268,7 +268,7 @@ How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings value
 | Topic (Apple's name) | Answer | Why |
 | --- | --- | --- |
 | Parental controls | None | The app has no parental controls. |
-| Age assurance | None | Sign-up asks for a phone number only. The privacy notice says we ask for a date of birth, but no screen does. Fix one or the other (section 7). |
+| Age assurance | None | Nobody is asked their age. The privacy notice says the same. |
 | Unrestricted web access | None | Venue links open in the phone's browser. The app has no browser of its own. Confirm in the questionnaire. |
 | User-generated content | Yes | Takes, comments and plan chat. |
 | Social media | Yes | People can follow others and read their Takes. Answer Yes to be safe. |
@@ -277,7 +277,7 @@ How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings value
 | Advertising | None | The app shows no ads. |
 | Profanity or crude humor | Infrequent | Comes only from what users write. |
 | Horror or fear themes | None | Not in the app. |
-| Alcohol, tobacco or drug use or references | Frequent | Bars, clubs and nightlife are the core content. |
+| Alcohol, tobacco or drug use or references | Answer from what the app shows on the day | The app lists bars and clubs among many other places. Say Frequent if that is what a reviewer sees. This answer is likely to decide the rating. |
 | Dating and relationships | None | Not a dating app. |
 | Medical or treatment information | None | Not in the app. |
 | Health or wellness topics | None | Diet and allergy answers are private preferences, not health content. |
@@ -297,7 +297,7 @@ How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings value
 
 Calculated rating will likely be 16+ or 18+ because of frequent alcohol references and user content.
 
-**Final rating to set: 18+.** How: in App Store Connect open App Information, then Age Rating, and answer the questionnaire. If the result is below 18+, use the option there to set a higher rating than the calculated one (the research note of 4 Dec 2026 says a higher rating is allowed; the Apple page read did not describe the step, so check the screen). Icon and screenshots must still suit all ages: no alcohol or party pictures on the icon or first screenshots.
+**Rating to aim for: 13+** (Apple's step nearest to 12+/13+). How: in App Store Connect open App Information, then Age Rating, and answer the questionnaire truthfully. Accept the rating it calculates; do not change an answer to lower it. Icon and screenshots must still suit all ages: no alcohol or party pictures on the icon or first screenshots.
 
 ### Age rating: Google Play
 
@@ -314,9 +314,9 @@ Calculated rating will likely be 16+ or 18+ because of frequent alcohol referenc
 | Shares the user's location with others | Yes | "We're here" tells the plan group. |
 | Digital purchases | No | No purchase code in `apps/mobile`. |
 | AI-generated content | Yes (declare if asked) | Ask Tilly writes answers. Google says AI output must not be offensive or deceptive. |
-| Target audience | 18 and over only | Terms say 18 or over. Pick only the 18+ age group in Play Console, App content, Target audience. |
+| Target audience | 13 to 15, 16 to 17, and 18 and over | Terms say 13 or over. Do not pick any group under 13. |
 
-**Final rating to aim for: 18+.** How: Google's questionnaire (IARC) calculates the rating from the answers above, and Google says the shown rating may differ. You cannot lift it by hand, so the Target audience answer (18 and over only) is how Plansy says it is for adults. The questionnaire's wording is unverified (see above).
+**Rating to aim for: 12+.** How: Google's questionnaire (IARC) calculates the rating from the answers above, and Google says the shown rating may differ. Accept what it gives. A target audience that includes under-18s brings Google's rules for apps used by teens: read them in the console before you submit. The questionnaire's wording is unverified (see above).
 
 ## 6. Reviewer notes
 
@@ -397,7 +397,7 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 | 19 | Privacy policy URL works and covers the app | check | `apps/site/src/pages/privacy/app.astro` is built, with the company, email and AI providers filled (8 Dec 2026). Still a draft: address, DPO, ODPC number, hosting, SMS and backups are open. Needs the domain |
 | 20 | Name not already taken or infringing | check | Plansy trademark search open (decision 25) |
 | 21 | Old names (our working name and "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
-| 22 | Date of birth: the privacy notice says we ask for it at sign-up | not ready | No screen asks (searched `apps/mobile/src`). Change the notice or add the screen |
+| 22 | Date of birth: the privacy notice said we ask for it at sign-up | ok | Nobody is asked an age, and the notice now says so (decision 58) |
 | 23 | EU markets: trader status needed | check | First release: Kenya and other non-EU countries only |
 
 ## 8. Before submission
@@ -414,7 +414,7 @@ Blockers (the stores would reject the app today):
 8. Change the app ID to `com.jengalabs.plansy` before the first upload (checklist 18).
 9. Fill the open items in the privacy notice and publish `<site>/privacy/app/` (checklist 19).
 10. Fill App Privacy labels and Data safety (checklist 9).
-11. Fix the date-of-birth mismatch (checklist 22).
+11. The lawyer checks under-18 use and showing places that serve alcohol (`docs/OPEN-ITEMS.md`, before launch).
 12. Ask people to accept the terms and community rules before they post a Take, comment or chat message (checklist 4).
 13. Remove the microphone and contacts permissions, or confirm their use, before submission (checklist 8).
 

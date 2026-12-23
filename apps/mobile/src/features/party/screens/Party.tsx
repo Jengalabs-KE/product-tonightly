@@ -70,7 +70,7 @@ export function PartyScreen() {
         {params.new === "1" && isHost ? <Notice tone="success">Your party is ready. Share the link so guests can RSVP.</Notice> : null}
         <View style={{ flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
           <View testID="party-status"><Badge tone={p.status === "open" ? "live" : "dusk"}>{statusLine(p.status, host?.counts)}</Badge></View>
-          {p.adultsOnly ? <Badge tone="glow">18+</Badge> : null}
+          {p.adultsOnly ? <Badge tone="glow">18+, bring ID</Badge> : null}
           {p.plusOnesAllowed ? <Badge tone="dusk">{`Plus-ones: up to ${p.plusOnesAllowed}`}</Badge> : null}
         </View>
 

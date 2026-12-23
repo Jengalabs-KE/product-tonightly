@@ -2,7 +2,7 @@
 // chips, tags, filters, list or map), so every search is a link. This file turns that address into one
 // call to the real search route (GET /search) and its rows into cards and map pins. Pure, for tests.
 // Things to do come from their own list route (GET /activities), which searches and filters them.
-import { THING_KINDS, isPlaceStale, type ActivityCard, type RequestOf, type ResponseOf } from "@tonightly/contracts";
+import { THING_KINDS, ageLabel, isPlaceStale, type ActivityCard, type RequestOf, type ResponseOf } from "@tonightly/contracts";
 import { areaByName } from "@/src/consumer/lib/areas";
 import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
@@ -252,7 +252,8 @@ const str = (v: unknown): string | null => (typeof v === "string" && v ? v : nul
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 const FLAG_WORDS: Record<string, string> = {
-  "18+": "18+",
+  "18+": "18+, bring ID",
+  adults_only: "18+, bring ID",
   sold_out: "Sold out",
   hours_unknown: "Hours not checked yet",
   closed_temporarily: "Closed for now",
@@ -267,6 +268,8 @@ export function flagWords(f: string): string {
   if (FLAG_WORDS[f]) return FLAG_WORDS[f];
   const m = f.match(/^unconfirmed:diet:(.+)$/);
   if (m) return `Not confirmed ${sentence(m[1] ?? "").toLowerCase()}`;
+  const age = f.match(/^age_limit:(\d+)$/);
+  if (age) return ageLabel(Number(age[1])) ?? "";
   return sentence(f.replace(/[:_]/g, " "));
 }
 

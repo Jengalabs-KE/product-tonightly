@@ -1,4 +1,4 @@
-import type { EventFields, Submission } from "@tonightly/contracts";
+import { ageLabel, type EventFields, type Submission } from "@tonightly/contracts";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -142,7 +142,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
                 <Text variant="headline" heading lines={1}>{fields.title ?? "Untitled event"}</Text>
                 <Text variant="footnote" color="text-muted" lines={1}>{[fields.startsAt ? whenLabel(fields.startsAt, now) : null, fields.venueName].filter(Boolean).join(" · ") || "Add the details below"}</Text>
                 <TrustMark kind="unconfirmed" />
-                {fields.ageLimit ? <Text variant="footnote" color="text-2" weight={600}>{`${fields.ageLimit}+`}</Text> : null}
+                {fields.ageLimit ? <Text variant="footnote" color="text-2" weight={600}>{ageLabel(fields.ageLimit)}</Text> : null}
               </View>
             </View>
             <Text variant="footnote" color="text-muted">

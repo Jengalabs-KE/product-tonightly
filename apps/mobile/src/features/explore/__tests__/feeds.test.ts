@@ -67,7 +67,7 @@ describe("feeds", () => {
     expect(r.items.length).toBe(8);
     r.items.forEach(hasProof);
     expect(r.items[0]!.badges.map((b) => b.text)).toContain("Peanut allergy: not confirmed");
-    expect(r.items[1]!.badges.map((b) => b.text)).toEqual(["18+", "Hours not checked yet"]);
+    expect(r.items[1]!.badges.map((b) => b.text)).toEqual(["18+, bring ID", "Hours not checked yet"]);
     expect(r.items[0]!.source).toBe("Plansy checks");
   });
 

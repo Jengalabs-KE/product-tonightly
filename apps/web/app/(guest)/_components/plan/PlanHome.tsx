@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Countdown, ErrorState, Notice, Text } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { clearSession, readSession } from "../../_lib/store";
@@ -18,7 +18,6 @@ import { inJoinAndPitch } from "../../_lib/flow";
 import { ItsOn } from "./ItsOn";
 
 // Someone who joined from the link never saw the sign-up tick, so it is asked here (loaded on demand).
-const AgeAsk = lazy(() => import("@/src/consumer/session/AgeAsk").catch(() => ({ default: () => null })));
 
 export type PlanData = {
   plan: Plan;
@@ -270,7 +269,6 @@ export function PlanHome({ planId, onSignedOut, invite }: { planId: string; onSi
       ) : null}
       {stateError ? <p className="g-error" role="alert">{stateError}</p> : null}
 
-      {open && !out && userId ? <Suspense fallback={null}><AgeAsk userId={userId} call={call} /></Suspense> : null}
       {plan.status === "cancelled" || plan.status === "expired" ? (
         <section className="g-card" role="status">
           <Text variant="title-3" as="h2">{plan.status === "cancelled" ? `${organiser} called this plan off` : "This plan closed"}</Text>

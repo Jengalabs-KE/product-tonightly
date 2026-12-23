@@ -9,7 +9,7 @@ Nilay walked through these on 30 Nov 2026. Where he answered, his answer is reco
 | 3 | Dates: closed beta Mon 1 Mar 2027, public Nairobi launch Fri 2 Apr 2027; Square up a calculator at launch; deep social search in V1 | Confirmed | Nilay |
 | 4 | Vote totals in small Plans | **Keep live totals, and say plainly that small Plans are not anonymous** (in the app and the privacy notice) | Nilay |
 | 5 | Phone sign-in runs in our API, not the Supabase SMS hook | Keep it in our API | Nilay |
-| 6 | Signed-out visitors and 18+ places | Show with an "18+" flag | Nilay |
+| 6 | Signed-out visitors and 18+ places | Show with an "18+" flag (since #58 it reads "18+, bring ID", for everyone) | Nilay |
 | 7 | All-ages events at 18+ venues | Venue's limit wins | Nilay |
 | 8 | Right Now with unknown opening hours | Show after known-open places, flagged | Nilay |
 | 9 | Search meaning model | Decide at the comparison test; free local model until then; nothing bought | Recommended, accepted |
@@ -61,6 +61,7 @@ Nilay walked through these on 30 Nov 2026. Where he answered, his answer is reco
 | 55 | Company that owns the Plansy accounts (changes #2 and #22) | **Nucleus Cloud Limited** for the store, Meta and other accounts | Nilay, 22 Dec 2026 |
 | 56 | Repository visibility | **Stays public.** No keys, client data or real people's data may go in. Marketing drafts may sit in the public repository before approval ("Keep them public") | Nilay, 22 Dec 2026 |
 | 57 | May guests type a suggestion in "I decide"? (plan/25) | **Yes: "yes guest can suggest but i decide the user."** A guest from the link may type a short suggestion. Only the organiser makes the final choice; a suggestion is never a vote and never changes the plan by itself. Plain text, limited, deletable, never sent to a model or a venue. Joins from one link: **20 an hour**, his final answer ("we can do 20"), kept as one setting so it can be raised later | Nilay, 22 Dec 2026 |
+| 58 | Is Plansy for adults only? (changes the 18+ rule in the legal pack and `docs/product/12` s.7) | **No: Plansy is for anyone.** From age 13; under 18 with a parent's or guardian's permission, said in the terms and the privacy notice only. Nobody is asked their age, and a missing answer never blocks a vote, a pick or a booking. 18+ and 21+ places carry a plain label, "18+, bring ID" (or 21+), and the venue checks at the door. Someone who told us they are under 18 is still not offered or given those places. Aim for a 12+/13+ store rating earned by the content, never by a wrong answer. Before launch the lawyer checks under-18 use and showing places that serve alcohol | Nilay, 23 Dec 2026 |
 
 ## Founder to-do (accounts and money; nothing is bought for him)
 

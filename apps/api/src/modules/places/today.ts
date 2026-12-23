@@ -34,10 +34,12 @@ const isoOf = (v: unknown): string | null => {
 };
 /** The warnings a card needs when the engine did not rank it (U3), in the engine's own flag words. */
 const EVENT_FLAGS = new Set(["sold_out", "cancelled", "postponed", "moved", "expected"]);
-export const eventFlags = (e: { status?: string | null; label?: string | null }): string[] =>
-  [e.status && EVENT_FLAGS.has(e.status) ? e.status : null, e.label === "unconfirmed" ? "unconfirmed" : null].filter((x): x is string => !!x);
-export const placeFlags = (p: { status?: string | null; hoursKnown?: boolean }): string[] =>
-  [p.status && p.status !== "open" ? p.status : null, p.hoursKnown === false ? "hours_unknown" : null].filter((x): x is string => !!x);
+/** The age limit in the ranking's own flag word: information the card shows, whoever looks. */
+const ageFlag = (limit: number | null | undefined): string | null => (!limit || limit < 18 ? null : limit === 18 ? "adults_only" : `age_limit:${limit}`);
+export const eventFlags = (e: { status?: string | null; label?: string | null; ageLimit?: number | null }): string[] =>
+  [e.status && EVENT_FLAGS.has(e.status) ? e.status : null, e.label === "unconfirmed" ? "unconfirmed" : null, ageFlag(e.ageLimit)].filter((x): x is string => !!x);
+export const placeFlags = (p: { status?: string | null; hoursKnown?: boolean; ageLimit?: number | null }): string[] =>
+  [p.status && p.status !== "open" ? p.status : null, p.hoursKnown === false ? "hours_unknown" : null, ageFlag(p.ageLimit)].filter((x): x is string => !!x);
 
 /** A feed item as a Today card. Only what the row holds; a missing fact stays null. */
 export function cardFromFeed(it: FeedItem, facts: string[] = []): TodayCard | null {
@@ -93,17 +95,17 @@ export const TRENDS_PAUSED_EMPTY = "Trend counts are switched off for now.";
 async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"): Promise<TodayCard[]> {
   const rows = await deps.db.asUser(viewer, (tx) =>
     kind === "want_to_go"
-      ? tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
+      ? tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean; ageLimit: number | null }[]>`
           select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price,
-                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
+                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known, p.age_limit
             from public.saves s join public.places p on p.id = s.place_id
             left join public.areas a on a.id = p.area_id
            where s.user_id = ${viewer} and private.place_is_live(p.id) and private.is_going_out(p.category, p.subcategory)
              and not exists (select 1 from public.visits v where v.user_id = ${viewer} and v.place_id = p.id)
            order by s.created_at desc limit 12`
-      : tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
+      : tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean; ageLimit: number | null }[]>`
           select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price,
-                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
+                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known, p.age_limit
             from public.visits v join public.places p on p.id = v.place_id
             left join public.areas a on a.id = p.area_id
            where v.user_id = ${viewer} and private.place_is_live(p.id) and private.is_going_out(p.category, p.subcategory)
@@ -192,7 +194,8 @@ export const todayHandlers: Handlers = {
 
     // Trending rows read the published list (real counts). A card the engine also ranked keeps its match.
     type Trend = { kind: "place" | "event"; isNew: boolean; reasons: { signal: string; count: number }[]; place: { id: string; name: string; category: string; pricePerHeadMinor: number | null; status: string } | null; event: { id: string; title: string; category: string; startsAt: string; priceFromMinor: number | null; status: string; label: string; lastChecked: string | null } | null };
-    const checks = new Map<string, { lastVerified: Date | null; hoursKnown: boolean }>();
+    const checks = new Map<string, { lastVerified: Date | null; hoursKnown: boolean; ageLimit: number | null }>();
+    const eventAges = new Map<string, number | null>();
     const trendCard = (t: Trend): TodayCard | null => {
       const id = t.place?.id ?? t.event?.id;
       if (!id) return null;
@@ -203,18 +206,26 @@ export const todayHandlers: Handlers = {
       const facts = factLines(t.reasons);
       if (ranked) return cardFromFeed(ranked, facts);
       // Not in the ranked pages: shown only with the real counts and no match score.
-      if (t.place) return { kind: "place", id, name: t.place.name, area: null, category: t.place.category, startsAt: null, priceFromKes: t.place.pricePerHeadMinor === null ? null : Math.round(t.place.pricePerHeadMinor / 100), flags: placeFlags({ status: t.place.status, hoursKnown: checks.get(id)?.hoursKnown }), match: null, facts, checkedAt: isoOf(checks.get(id)?.lastVerified) };
+      if (t.place) return { kind: "place", id, name: t.place.name, area: null, category: t.place.category, startsAt: null, priceFromKes: t.place.pricePerHeadMinor === null ? null : Math.round(t.place.pricePerHeadMinor / 100), flags: placeFlags({ status: t.place.status, hoursKnown: checks.get(id)?.hoursKnown, ageLimit: checks.get(id)?.ageLimit }), match: null, facts, checkedAt: isoOf(checks.get(id)?.lastVerified) };
       const e = t.event!;
-      return { kind: "event", id, name: e.title, area: null, category: e.category, startsAt: e.startsAt, priceFromKes: e.priceFromMinor === null ? null : Math.round(e.priceFromMinor / 100), flags: eventFlags(e), match: null, facts, checkedAt: isoOf(e.lastChecked) };
+      return { kind: "event", id, name: e.title, area: null, category: e.category, startsAt: e.startsAt, priceFromKes: e.priceFromMinor === null ? null : Math.round(e.priceFromMinor / 100), flags: eventFlags({ ...e, ageLimit: eventAges.get(id) }), match: null, facts, checkedAt: isoOf(e.lastChecked) };
     };
     const trends: Trend[] = [...(trendPlaces.ok ? (trendPlaces.v as unknown as Trend[]) : []), ...(trendEvents.ok ? (trendEvents.v as unknown as Trend[]) : [])];
 
     // When each trending place was last checked, and whether we hold its hours: the trending list carries neither.
     const placeIds = trends.flatMap((t) => (t.place && !itemOf.has(`place:${t.place.id}`) ? [t.place.id] : []));
     if (placeIds.length) {
-      const got = await safe(() => deps.db.asCaller(viewer, (tx) => tx<{ id: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
-        select id, last_verified, coalesce(hours, '{}'::jsonb) <> '{}'::jsonb as hours_known from public.places where id = any(${placeIds}::uuid[])`));
+      const got = await safe(() => deps.db.asCaller(viewer, (tx) => tx<{ id: string; lastVerified: Date | null; hoursKnown: boolean; ageLimit: number | null }[]>`
+        select id, last_verified, coalesce(hours, '{}'::jsonb) <> '{}'::jsonb as hours_known, age_limit from public.places where id = any(${placeIds}::uuid[])`));
       if (got.ok) for (const r of got.v) checks.set(r.id, r);
+    }
+    // The stricter age limit of the event and its venue, as the ranking flags it.
+    const eventIds = trends.flatMap((t) => (t.event && !itemOf.has(`event:${t.event.id}`) ? [t.event.id] : []));
+    if (eventIds.length) {
+      const got = await safe(() => deps.db.asCaller(viewer, (tx) => tx<{ id: string; ageLimit: number | null }[]>`
+        select e.id, greatest(e.age_limit, p.age_limit) as age_limit
+          from public.events e left join public.places p on p.id = e.place_id where e.id = any(${eventIds}::uuid[])`));
+      if (got.ok) for (const r of got.v) eventAges.set(r.id, r.ageLimit);
     }
 
     const fromFeed = (r: { ok: boolean; v?: FeedItem[] }) => dedupe(((r.ok ? r.v : []) ?? []).map((i) => cardFromFeed(i)).filter((c): c is TodayCard => !!c));

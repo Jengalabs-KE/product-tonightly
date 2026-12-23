@@ -79,7 +79,7 @@ The card counts each; past and cancelled events are left out.
   words, signed-in person), so an old area's list never sits under a new area's chip, and a personal
   list never outlives a sign-out.
 - **Every flag from B25 is shown in words** (`hub/words.ts`): "Not confirmed safe for peanut allergy",
-  "18+", "Hours not checked yet", "Sold out", "Date may change", "Offer"... An unknown flag is shown, not
+  "18+, bring ID", "Hours not checked yet", "Sold out", "Date may change", "Offer"... An unknown flag is shown, not
   dropped. Right Now says "No live space info yet" on every card.
 - **Ratings by source, never blended**: Friends and Plansy tiles from B30. The Plansy rating shows only
   once enough Takes exist ("New on Plansy" before).

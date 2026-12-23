@@ -228,13 +228,13 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     id=phone-input name="Mobile number" ink=rgb(243,244,246)
   ink=rgb(158,162,170) "07…, 01…, +254 or 254: all fine."
   id=privacy-line
-    ink=rgb(211,214,220) "We use your number to sign you in and so friends can add you. We never show it on your profile. Plansy is for people 18 and over."
+    ink=rgb(211,214,220) "We use your number to sign you in and so friends can add you. We never show it on your profile."
     role=link
       ink=rgb(147,178,255) "How we use your number and data (Privacy notice)"
   id=terms-line
-    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules. I am 18 or older." checked=false
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules." checked=false
       bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "I agree to the Terms of use and Community rules. I am 18 or older."
+      ink=rgb(243,244,246) "I agree to the Terms of use and Community rules."
     role=link id=terms-link
       ink=rgb(147,178,255) "Read the Terms of use"
   ink=rgb(158,162,170) "Have an account?"
@@ -257,13 +257,13 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     id=phone-input name="Mobile number" ink=rgb(23,24,28)
   ink=rgb(103,106,114) "07…, 01…, +254 or 254: all fine."
   id=privacy-line
-    ink=rgb(71,74,81) "We use your number to sign you in and so friends can add you. We never show it on your profile. Plansy is for people 18 and over."
+    ink=rgb(71,74,81) "We use your number to sign you in and so friends can add you. We never show it on your profile."
     role=link
       ink=rgb(27,70,209) "How we use your number and data (Privacy notice)"
   id=terms-line
-    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules. I am 18 or older." checked=false
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules." checked=false
       bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "I agree to the Terms of use and Community rules. I am 18 or older."
+      ink=rgb(23,24,28) "I agree to the Terms of use and Community rules."
     role=link id=terms-link
       ink=rgb(27,70,209) "Read the Terms of use"
   ink=rgb(103,106,114) "Have an account?"

@@ -70,11 +70,8 @@ await page.getByRole("heading", { name: "Are you coming?" }).waitFor({ timeout: 
 await page.getByRole("button", { name: "Going" }).click();
 await page.getByRole("button", { name: "Me + 1" }).click();
 await page.getByLabel("Any food we should know about?").fill("No pork, please");
-// Without the 18+ box the RSVP is refused on the page.
-await page.getByRole("button", { name: "Send RSVP" }).click();
-const ageBlocked = await page.getByText("Confirm you're 18 or over").count();
-await page.getByLabel("I'm 18 or over").check();
-const ageErrorCleared = (await page.getByText("Confirm you're 18 or over").count()) === 0;
+// An 18+ party says so and asks nothing.
+const ageSaid = await page.getByText("18+, bring ID").count();
 await shoot("p2-rsvp");
 await page.getByRole("button", { name: "Send RSVP" }).click();
 
@@ -89,9 +86,8 @@ await page.getByText("Fixture Court").first().waitFor({ timeout: 30000 });
 await shoot("p4-accepted");
 
 await browser.close();
-console.log(`address hidden before RSVP: ${addressBefore === 0}; 18+ enforced: ${ageBlocked > 0}; hidden while pending: ${addressWhilePending === 0}; shown after accept: true`);
+console.log(`address hidden before RSVP: ${addressBefore === 0}; 18+ label shown: ${ageSaid > 0}; hidden while pending: ${addressWhilePending === 0}; shown after accept: true`);
 console.log(errors.length ? `console errors:\n${errors.join("\n")}` : "no console errors");
-console.log(`18+ error cleared after ticking: ${ageErrorCleared}`);
 const ok = addressBefore === 0 && ageBlocked > 0 && ageErrorCleared && addressWhilePending === 0;
 console.log(ok ? "PASS" : "FAIL");
 process.exit(ok ? 0 : 1);

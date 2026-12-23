@@ -256,7 +256,7 @@ Links the person taps leave the app with only what is in the link: Google or App
 6. Should nearby search send 2 decimals instead of 3 (about 1 km)? It would then be coarse for Apple. The visit check would still be precise.
 7. Will news and offers be sent? The app can record that consent. If yes, add the marketing purpose to phone number and device ID.
 8. The domain for the public pages (paths are fixed: `/privacy/app/`, `/delete-account/`).
-9. Minimum age is 18 (terms; store rating 18+). Is an age gate needed beyond the sign-up notice? The app asks no date of birth today.
+9. Settled 23 Dec 2026 (decision 58): from age 13, under 18 with a parent's or guardian's permission, and no age question. "I'm under 18" is an optional switch in settings: declare it with the optional personal info above. The lawyer checks under-18 use before launch.
 10. Final app name and app IDs.
 
 ## 11. Sources

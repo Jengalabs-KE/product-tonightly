@@ -15,7 +15,7 @@ const loud = (b: BadgeSpec) => b.tone === "warning" || b.tone === "error";
 
 /**
  * Warnings first, and every warning shown: a hidden "Peanut allergy: not confirmed" would read as
- * confirmed safe. Only calm badges ("New", "18+", "Offer") are capped, with a "+N" for the rest.
+ * confirmed safe. Only calm badges ("New", "18+, bring ID", "Offer") are capped, with a "+N" for the rest.
  */
 export function visibleBadges(list: BadgeSpec[], calmMax: number): { shown: BadgeSpec[]; more: number } {
   const warnings = list.filter(loud);
@@ -24,14 +24,14 @@ export function visibleBadges(list: BadgeSpec[], calmMax: number): { shown: Badg
 }
 
 /**
- * One tag at most goes on the photo (kit rule): the first short, calm badge ("New", "18+", "Offer").
+ * One tag at most goes on the photo (kit rule): the first short, calm badge ("New", "18+, bring ID", "Offer").
  * Everything else, and every warning (allergy, hours, status), goes under the title, in full.
  */
 export function splitBadges(list: BadgeSpec[]): { art: BadgeSpec[]; below: BadgeSpec[] } {
   const art: BadgeSpec[] = [];
   const below: BadgeSpec[] = [];
   for (const b of list) {
-    const calm = !loud(b) && b.text.length <= 12;
+    const calm = !loud(b) && b.text.length <= 13;
     if (calm && art.length < 1) art.push(b);
     else below.push(b);
   }

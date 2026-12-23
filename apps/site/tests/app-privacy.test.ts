@@ -52,7 +52,7 @@ test('the page renders with its title, one h1 and the main headings', () => {
   for (const h of [
     'The short version', 'Who we are', 'What the app asks your phone for', 'What we collect and why', 'What the app does not do today',
     'Tilly and AI', 'Who else gets your data', 'Where your data is stored', 'How long we keep data', 'Your rights',
-    'How to delete your account', 'Age: 18 and over', 'Security', 'Changes',
+    'How to delete your account', 'Age: 13 and over', 'Security', 'Changes',
   ]) assert.ok(headings.includes(h), `missing heading: ${h} (found: ${headings.join(' | ')})`);
 });
 
@@ -108,7 +108,7 @@ test('deletion, rights, retention, 18+ and the ODPC complaint route are there', 
   assert.match(t, /Kenya's Data Protection Act 2019/);
   assert.match(t, /Our reason under the Act/);
   assert.match(t, /Kept for/);
-  assert.match(t, /Plansy is for people aged 18 and over/);
+  assert.match(t, /Plansy is for people aged 13 and over\. If you're under 18, use it with a parent's or guardian's permission\./);
   assert.match(t, /Office of the Data Protection Commissioner \(ODPC\)/);
   assert.match(read('privacy/app/index.html'), /<a href="https:\/\/www\.odpc\.go\.ke"/);
   assert.match(t, /tell the ODPC within 72 hours/);
@@ -154,8 +154,8 @@ test('it claims nothing the app does not do, and the page keeps the site rules',
 // The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.
 const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
   ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],
-  ['child-safety', /<title>Child safety standards: Plansy<\/title>/, [/18 and over/, /Zero tolerance/, /How to report/, /Directorate of Criminal Investigations/, /Child Helpline on 116/, /NCMEC/, /Children Act 2022/, /Computer Misuse and Cybercrimes Act 2018/, /Child safety contact Nucleus Cloud Limited/, /support@nucleus\.business/]],
-  ['terms', /<title>Plansy terms of use<\/title>/, [/Nucleus Cloud Limited/, /18 or over/, /Version: \[TOU-1\]/, /14\. Contact/]],
+  ['child-safety', /<title>Child safety standards: Plansy<\/title>/, [/13 and over/, /Zero tolerance/, /How to report/, /Directorate of Criminal Investigations/, /Child Helpline on 116/, /NCMEC/, /Children Act 2022/, /Computer Misuse and Cybercrimes Act 2018/, /Child safety contact Nucleus Cloud Limited/, /support@nucleus\.business/]],
+  ['terms', /<title>Plansy terms of use<\/title>/, [/Nucleus Cloud Limited/, /13 or over\. If you are under 18, you need a parent's or guardian's permission\./, /Version: \[TOU-1\]/, /14\. Contact/]],
   ['support', /<title>Plansy support<\/title>/, [/support@nucleus\.business/, /Who makes Plansy/, /Nucleus Cloud Limited/]],
 ];
 

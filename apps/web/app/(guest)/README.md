@@ -83,7 +83,7 @@ the 18+ check is enforced and its error clears; no console errors.
 | W3 Plan home | same page | The time question (works, a different time on the slider, can't make it); the Huddle vote as a list or one card at a time, saved on each tap, with totals only; pitch a place with the limit counter and a private warning for the pitcher; private needs (budget, not tonight) marked "Only you see this"; "I can't make it" always in the sticky bar. Refreshes every 15 s. |
 | It's on | same page | The moon rises once per Plan (still with Reduce Motion: the kit turns animation off), the winner, why it won, when, the address, who is going, directions, add to calendar; booking status when there is one. "Nothing could win" and called-off states too. |
 | W4 Get the app | same page | Shown once per Plan after the lock, in this browser. |
-| Party invite | `/party/<code>` | Host, party, date, area (never the address), 18+ and plus-one badges. Sign in, then Going, Maybe or Can't go, plus-ones and the host's questions. 18+ parties need "I'm 18 or over" (saved on the account through `updateMe`). The address shows only once the host accepts. |
+| Party invite | `/party/<code>` | Host, party, date, area (never the address), 18+ and plus-one badges. Sign in, then Going, Maybe or Can't go, plus-ones and the host's questions. 18+ parties say "18+, bring ID" and ask nothing. The address shows only once the host accepts. |
 
 ## How it is built
 

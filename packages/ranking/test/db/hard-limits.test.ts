@@ -15,7 +15,7 @@ const ALLERGENS = ["peanut", "tree_nut", "gluten", "dairy", "egg", "fish", "shel
 interface Limits {
   diets: string[];
   allergies: string[];
-  age: number;
+  age: number | null;
   cap?: number;
   size?: number;
   notTonight: string[];
@@ -181,7 +181,7 @@ describe("hard limits always filter", () => {
         const l: Limits = {
           diets: ls.flatMap((x) => x.diets),
           allergies: ls.flatMap((x) => x.allergies),
-          age: Math.min(...ls.map((x) => x.age)),
+          age: ls.some((x) => x.age !== null) ? Math.min(...ls.flatMap((x) => (x.age === null ? [] : [x.age]))) : null,
           ...(caps.length ? { cap: Math.min(...caps) } : {}),
           size: members.length,
           notTonight,

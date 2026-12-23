@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { iDecideOn } from "@tonightly/contracts";
+import { ageLabel, iDecideOn } from "@tonightly/contracts";
 import { Badge, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
 import { FreshLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
@@ -97,7 +97,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
           <div className="c-wrap-row">
             <TrustLabel kind={e.label} />
             <FreshLine at={e.lastChecked} kind="event" now={now} />
-            {e.ageLimit ? <Badge tone="warning">{e.ageLimit}+ only</Badge> : null}
+            {e.ageLimit ? <Badge tone="dusk">{ageLabel(e.ageLimit)}</Badge> : null}
           </div>
           <div className="c-mini-actions">
             {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink> : null}

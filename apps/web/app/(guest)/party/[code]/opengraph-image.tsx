@@ -16,7 +16,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   return linkCard({
     overline: inviteOverline(),
     title: p.title,
-    when: `${readableWhen(formatWhen(p.planDate, p.window))}${p.areaName ? ` · ${p.areaName}` : ""}${p.adultsOnly ? " · 18+" : ""}`,
+    when: `${readableWhen(formatWhen(p.planDate, p.window))}${p.areaName ? ` · ${p.areaName}` : ""}${p.adultsOnly ? " · 18+, bring ID" : ""}`,
     cta: "RSVP in your browser. No app needed.",
   });
 }

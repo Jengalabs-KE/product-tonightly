@@ -98,7 +98,7 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
           <Toggle checked={d.approvalNeeded} onChange={(v) => set({ approvalNeeded: v })} label="I let each guest in" description="They see the address once you accept them" />
         </View>
         <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
-          <Toggle checked={d.adultsOnly} onChange={(v) => set({ adultsOnly: v })} label="18+ only" description="Guests confirm they're 18 or over" />
+          <Toggle checked={d.adultsOnly} onChange={(v) => set({ adultsOnly: v })} label="This party is 18+" description="The invite says “18+, bring ID”" />
         </View>
         <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
           <Toggle checked={d.showGuestList} onChange={(v) => set({ showGuestList: v })} label="Show who's going" description="Accepted guests see first names" />

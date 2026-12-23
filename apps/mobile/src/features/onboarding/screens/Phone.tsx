@@ -112,7 +112,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
           <>
             {/* Told at the moment we collect the number (Kenya Data Protection Act s.29). Not a consent. */}
             <View style={{ gap: space[1] }} testID="privacy-line">
-              <Text variant="caption" color="text-2">We use your number to sign you in and so friends can add you. We never show it on your profile. Plansy is for people 18 and over.</Text>
+              <Text variant="caption" color="text-2">We use your number to sign you in and so friends can add you. We never show it on your profile.</Text>
               <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}
                 onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => undefined)}>
                 <Text variant="caption" color="primary" weight={700}>How we use your number and data (Privacy notice)</Text>

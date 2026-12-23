@@ -25,7 +25,6 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tn.guest.app-prompt.v1": "goes",
   "tonightly.web.answers": "goes",
   "tonightly.terms.${userId}": "goes",
-  "plansy.age-later.${userId}": "goes",
   "plansy.browser.plans": "goes",
   "tonightly.browser.saves": "goes",
   "plansy.browser.linkPlans": "goes",

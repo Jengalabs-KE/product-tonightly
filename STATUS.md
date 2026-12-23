@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: nobody is asked their age (pxanyage), built, waiting for review
+
+No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks nothing. 18+ and 21+ places say "18+, bring ID" or "21+, bring ID". People who told us they are under 18 stay protected, from the new "I'm under 18" switch on. Database step 20261224030000 goes in before the API. Two questions wait for the lawyer (`docs/OPEN-ITEMS.md`). See `.handover/pxanyage.md`.
+
 ## 23 Dec 2026: guest details are removed when asked, and my-data says so (pt3a), checked and ready to land
 
 One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, four minors.

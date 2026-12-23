@@ -70,7 +70,6 @@ const WRITERS = [
   "src/features/plan/data/outbox.ts: indexKey(userId)",
   "src/features/plan/data/outbox.ts: key(userId, planId)",
   "src/features/plan/data/remindSheet.ts: remindSheetKey(userId)",
-  "src/features/plan/ui/AgeAsk.tsx: accountKeys.ageLater(askId)",
   "src/features/settings/Account.tsx: accountKeys.localAnswers(userId)",
   "src/features/settings/appearance.ts: REDUCE_MOTION_KEY",
   "src/features/settings/appearance.ts: THEME_KEY",

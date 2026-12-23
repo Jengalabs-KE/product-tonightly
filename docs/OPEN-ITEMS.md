@@ -1,5 +1,12 @@
 # Open items
 
+## Before launch: for the lawyer (decision 58, 23 Dec 2026)
+
+- **People under 18 using Plansy.** The terms say from 13, and under 18 with a parent's or guardian's permission. Is that line enough? Check Kenya Data Protection Act s.33 (a parent's consent for a child's data) and the data commissioner's children guidance note of Nov 2025.
+- **Showing places that serve alcohol** in an app that under-18s may use. They carry the label "18+, bring ID", and are left out for anyone who told us they are under 18.
+
+## Review findings
+
 Review findings left open when their work merged (decision 144: minors do not block). One row per finding. Delete a row when it is fixed.
 
 The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` at commit 170037e7.

@@ -288,10 +288,15 @@ export class SessionStore {
    * Closed before the note, the app still has the session, and the API refuses it again: `onLeaving` is never skipped.
    */
   private async end(userId: string, how: SignedOutHow): Promise<void> {
+    // Any of these may answer after `within` gave up. Whoever signed in by then cleared the rest; theirs must stand.
+    const gen = this.generation;
+    const passed = () => gen !== this.generation;
     this.kv.hide(userId);
     if (how === "ended") await this.kv.saved(userId); // an "I'm home" just tapped counts too
     await this.opts.onLeaving?.(userId, how, this.kv.base).catch(() => undefined);
+    if (passed()) return;
     await this.kv.begin(userId);
+    if (passed()) return;
     await this.kv.remove(KEY).catch(() => undefined);
     await this.wipe();
     await this.opts.onSignedOut?.(userId, how).catch(() => undefined);

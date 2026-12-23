@@ -109,7 +109,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 | Part | File | Notes |
 | --- | --- | --- |
 | Card | `data/useNight.ts`, `logic/card.ts` | B14's `usePlan` and `useBooking`, plus `getPlace` / `getEvent`. The card holds what shared screens show; no private needs, no members' numbers. |
-| On the phone | `data/store.ts` | Card, home-safe settings, trusted contact and Square ups per account. `forgetNightData(kv, userId)` removes them all; `bootShell` (`shell/Shell.tsx`) calls it when a session ends. |
+| On the phone | `data/store.ts` | Card, home-safe settings, trusted contact and Square ups per account. `forgetNightData(kv, userId)` removes them all; `shell/phoneKeys.ts` calls it when a session ends. |
 | An "I'm home" kept after the server ended the session | `data/notTold.ts` | Whose it is, the plan and the time of the tap. Shown on every screen by `shell/NotToldBanner.tsx`. |
 | Square up | `data/liveSquareUp.ts`, `data/squareUp.ts`, `data/ports.tsx` | The live port (the routes), the port's shape and rules, and `localSquareUps`, a stand-in that keeps a Square up on this phone for some tests only. The app uses the live port. |
 | Who is here | `data/useNightMarks.ts` | `getNight` and `nightHere`. |

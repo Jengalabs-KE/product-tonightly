@@ -84,6 +84,7 @@ export class LeavingKv implements Kv {
   /** From here on this account's data reads as gone, and nothing more of it is saved. */
   hide(userId: string): void {
     this.gone.add(userId);
+    this.ids.add(userId);
   }
 
   /** Waits for the account's saves already on their way: one that landed after the clearing would stay. */
@@ -94,7 +95,6 @@ export class LeavingKv implements Kv {
   /** This account is leaving: hidden, and noted. */
   async begin(userId: string): Promise<void> {
     this.hide(userId);
-    this.ids.add(userId);
     for (const key of this.data.sharedKeys()) this.hidden.add(key);
     await this.note();
   }

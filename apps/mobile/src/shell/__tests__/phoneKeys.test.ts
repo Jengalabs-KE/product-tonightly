@@ -196,6 +196,35 @@ describe("each key does what the list says", () => {
     expect(await b.wrapped.get(key(user.id))).toBeNull();
   });
 
+  it.each(["the same person", "someone else"])("a clearing that wakes up late leaves %s, signed in by then, alone", async (who) => {
+    const api = fakeApi({ firstName: "Amani" });
+    const kv = memoryKv();
+    const wrapped = LeavingKv.of(kv, phoneData);
+    let wake!: () => void;
+    const stopPush = vi.fn(async () => undefined);
+    const store = new SessionStore({ kv: wrapped, deviceId: "device-abc-123", platform: "ios", clearLimitMs: 20, clearAlerts: async () => undefined, stopPush, onLeaving: () => new Promise<void>((r) => (wake = r)), makeClient: (t) => makeClient(t, { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test" }) });
+    const other = "dddddddd-0000-4000-8000-000000000004";
+    // The stand-in API has one account, so an earlier person is written by hand.
+    if (who === "someone else") kv.data["tonightly.session"] = JSON.stringify({ refreshToken: "r", sessionId: "s", user: { id: other, firstName: "Otieno" } });
+    await store.restore();
+    await store.startPhone(api.phone);
+    if (who === "the same person") await store.verifyPhone(api.phone, "123456");
+    const old = who === "someone else" ? other : store.accountId()!;
+    await wrapped.set(`tonightly.night.contact.${old}`, "x");
+    api.endAll();
+    await store.refresh();
+    expect(store.getState().status).toBe("signedOut");
+    await store.startPhone(api.phone);
+    const { user } = await store.verifyPhone(api.phone, "123456");
+    expect(kv.data[`tonightly.night.contact.${old}`]).toBeUndefined();
+    await wrapped.set(`tonightly.night.contact.${user.id}`, "new");
+    wake();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.id).toBe(user.id);
+    expect(await wrapped.get(`tonightly.night.contact.${user.id}`)).toBe("new");
+    expect(stopPush).not.toHaveBeenCalled();
+  });
+
   it("a damaged note is no reason to stop", async () => {
     const kv = LeavingKv.of(memoryKv({ "tonightly.leaving": "{nope" }));
     await kv.load();

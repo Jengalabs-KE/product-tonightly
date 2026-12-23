@@ -122,6 +122,59 @@ def test_captcha_and_login_wall_stop_source():
         f.get("https://g.test/1")
 
 
+SPELLINGS = [  # (kind, the opt-out as staff type it, the address as a page gives it)
+    ("urls", "https://p1.test/a\\b", "https://p1.test/a/b"),
+    ("urls", "https://p1.test/a\\b", "https://p1.test/a\\b/menu"),
+    ("urls", "https://p1.test\\bar", "https://p1.test/bar"),
+    ("urls", "https://p2.test/café", "https://p2.test/caf%C3%A9"),
+    ("urls", "https://p2.test/cafe\u0301", "https://p2.test/caf%c3%a9/menu"),
+    ("urls", "https://p2.test/café", "https://p2.test/caf%E9"),
+    ("urls", "https://p3.test/my bar", "https://p3.test/my%20bar"),
+    ("urls", "https://p4.test/a|b[1]{2}", "https://p4.test/a|b[1]%7B2%7D"),
+    ("urls", "https://p5.test/joe's\"bar\"", "https://p5.test/joe's%22bar%22"),
+    ("urls", "https://p6.test/bar/?ref=1", "https://p6.test/bar"),
+    ("urls", "https://p6.test/bar/#menu", "https://p6.test/bar"),
+    ("urls", "https://p7.test:443/bar", "https://p7.test/bar"),
+    ("urls", "https://p8.test/*", "https://p8.test/bar"),
+    ("urls", "https://p8.test/bar", "https://p8.test//bar"),
+    ("urls", "https://p8.test/bar", "https://p8.test/b%61r"),
+    ("urls", "https://p8.test/bar", "https://p8.test/x/../bar"),
+    ("urls", "https://p8.test/bar", "https://www.p8.test./Bar"),
+    ("urls", "https://p9.test/50%off", "https://p9.test/50%25off"),
+    ("urls", "https://p9.test/the_bar", "https://p9.test/the_bar"),
+    ("urls", "*.p9.test/bar", "https://news.p9.test/bar"),
+    ("domains", "p10.test.", "https://p10.test/bar"),
+    ("domains", "café11.test", "https://xn--caf11-dsa.test/bar"),
+    ("domains", "xn--caf11-dsa.test", "https://www.café11.test/bar"),
+    ("domains", "*.p12.test", "https://www.p12.test/bar"),
+    ("domains", "https://p13.test\\bar", "https://a.p13.test/"),
+]
+
+
+@pytest.mark.parametrize("kind,typed,page", SPELLINGS)
+def test_optout_blocks_every_spelling_of_the_same_address(kind, typed, page, tmp_path):
+    o = OptOutList(path=tmp_path / "optout.json")
+    o.add(kind, typed)
+    o.save()
+    for listed in (o, OptOutList.load(o.path)):  # a saved list reads back the same
+        f, t, _ = make({page: (200, "never", "text/html", "")}, optout=listed)
+        with pytest.raises(Blocked, match="opted out"):
+            f.get(page)
+        assert t.calls == []
+
+
+def test_optout_leaves_other_addresses_readable():
+    o = OptOutList()
+    for v in ("https://ok.test/café", "https://ok.test/the_bar", "https://ok.test/50%off", "https://ok.test/bar/*", "https://*/", ""):
+        o.add("urls", v)
+    for v in ("*", "", "*.sub.ok.test"):
+        o.add("domains", v)
+    for page in ("https://ok.test/", "https://ok.test/cafe", "https://ok.test/thexbar", "https://ok.test/50-off",
+                 "https://ok.test/barn", "https://ok.test/x?u=/bar", "https://other.test/bar"):
+        f, _, _ = make({page: (200, "fine", "text/html", "")}, optout=o)
+        assert f.get(page).text == "fine", page
+
+
 def test_optout_never_fetched_and_404_is_error():
     o = OptOutList()
     o.add("domains", "nope.test")

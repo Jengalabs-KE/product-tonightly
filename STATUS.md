@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: opted-out addresses and the AI spend cap (pvai), checked and ready to land
+
+Second check (`.review/pvai-c2.md`): no blockers, no majors. A model call that fails after it was sent now keeps its estimate, and an opted-out address is matched in its standard form in the Ask and in discovery.
+
+Open: the eight minors in the review (first: an opt-out that cannot be read blocks nothing and nobody is told).
+
 ## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
 
 Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.

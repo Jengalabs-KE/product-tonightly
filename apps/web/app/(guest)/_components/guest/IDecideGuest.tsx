@@ -19,6 +19,7 @@ import { ItsOn } from "./GuestApp";
 import { CheckIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { Message, type MessageKind } from "./Message";
+import { OwnWords, TypedText, WordsField } from "./OwnWords";
 import { Avatar, NameField, Nudge } from "./Parts";
 import { SignedInHere } from "./SignedInHere";
 import { GuestSquareUpSection } from "./SquareUp";
@@ -28,8 +29,8 @@ export type IDecideCardData = GuestCard & { iDecide: GuestIDecide };
 const POLL_MS = 15_000;
 const AsSelf = dynamic(() => import("./AsSelf").then((m) => m.AsSelf));
 
-export type SuggestForm = { open: "no" | "time" | "place"; day: string; time: string; query: string; spots: Spot[] | null };
-const closedForm = (d: GuestIDecide): SuggestForm => ({ open: "no", ...whenIn(d.start, d.timeZone), query: "", spots: null });
+export type SuggestForm = { open: "no" | "time" | "place" | "words"; day: string; time: string; query: string; spots: Spot[] | null; text: string };
+const closedForm = (d: GuestIDecide): SuggestForm => ({ open: "no", ...whenIn(d.start, d.timeZone), query: "", spots: null, text: d.words?.mine ?? "" });
 
 /** What this guest suggested, as one short line. */
 export function suggestionLine(d: GuestIDecide): string | null {
@@ -49,14 +50,17 @@ function whoLine(card: IDecideCardData): string | null {
 export type ViewProps = {
   card: IDecideCardData; busy: boolean; error: string | null; notice: string | null; name: string; form: SuggestForm;
   onAnswer: (s: "in" | "out") => void; onForm: (f: SuggestForm) => void; onFind: () => void; onSuggest: (s: IDecideSuggest) => void;
+  onWords: (text: string) => void; onDeleteWords: () => void;
   onName: (v: string) => void; onSaveName: () => void;
+  /** For a delete once suggestions are closed. */
+  code: string; onCard: (c: GuestCard) => void;
   /** Set when someone is signed in here: whose the answers are. Then nothing is suggested: a suggestion is a guest's. */
   asYou?: ReactNode;
   /** This guest's part of the bill, on a plan that was on. */
   children?: ReactNode;
 };
 
-export function IDecideView({ card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onName, onSaveName, asYou, children }: ViewProps) {
+export function IDecideView({ code, onCard, card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onWords, onDeleteWords, onName, onSaveName, asYou, children }: ViewProps) {
   const d = card.iDecide;
   const you = card.you?.state ?? "invited";
   const open = d.phase === "asking" || d.phase === "on";
@@ -66,6 +70,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
   const what = d.changed === "place" ? "place" : "time";
   const count = d.inCount === 0 ? "No one is in yet" : inWords(d.inCount);
   const mine = suggestionLine(d);
+  const typed = d.words?.mine ?? null;
   const names = whoLine(card);
   const isEvent = d.place.kind === "event";
   return (
@@ -106,20 +111,28 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
             </div>
             {d.phase === "asking" ? (
               <section className="pg-panel" data-testid="suggest">
-                <h2 className="pg-label">{mine ? "Your suggestion" : "Got a better idea?"}</h2>
+                <h2 className="pg-label">{mine || typed ? "Your suggestion" : "Got a better idea?"}</h2>
                 {mine ? <p className="pg-sub"><b className="pg-mine">{mine}</b>. {who} can see it and decides.</p> : null}
+                {typed ? <><TypedText text={typed} /><p className="pg-sub">{who} can see it and decides.</p></> : null}
                 {notice ? <p className="pg-sub" role="status">{notice}</p> : null}
+                {(form.open === "no" || asYou) && typed ? (
+                  <div className="pg-ask">
+                    {!asYou && d.words!.open && d.words!.left > 0 ? <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy} onClick={() => onForm({ ...form, open: "words", text: typed })}>Edit</button> : null}
+                    <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy} onClick={onDeleteWords}>Delete</button>
+                  </div>
+                ) : null}
                 {asYou ? (
                   <p className="pg-sub" data-testid="no-suggest">You can&apos;t suggest from an account yet. Say yes or no, and tell {card.organiser ?? "the organiser"} your idea.</p>
                 ) : form.open === "no" ? (
-                  <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy || (d.full && !card.you)} onClick={() => onForm({ ...form, open: d.timeFixed ? "place" : "time" })}>{mine ? "Suggest something else instead" : "Suggest something else"}</button></div>
+                  <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy || (d.full && !card.you)} onClick={() => onForm({ ...form, open: d.timeFixed ? "place" : "time" })}>{mine || typed ? "Suggest something else instead" : "Suggest something else"}</button></div>
                 ) : (
-                  <SuggestFields d={d} form={form} busy={busy} isEvent={isEvent} onForm={onForm} onFind={onFind} onSuggest={onSuggest} />
+                  <SuggestFields d={d} who={who} form={form} busy={busy} isEvent={isEvent} onForm={onForm} onFind={onFind} onSuggest={onSuggest} onWords={onWords} />
                 )}
               </section>
             ) : null}
           </>
         )}
+        {typed && d.phase !== "asking" ? <OwnWords code={code} text={typed} who={who} onCard={onCard} /> : null}
         {children}
         {open && names ? <div className="pg-panel" data-testid="who-in"><p className="pg-label">Who&apos;s in</p><p className="pg-sub">{names}</p></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
@@ -132,20 +145,25 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
   );
 }
 
-function SuggestFields({ d, form, busy, isEvent, onForm, onFind, onSuggest }: Pick<ViewProps, "form" | "busy" | "onForm" | "onFind" | "onSuggest"> & { d: GuestIDecide; isEvent: boolean }) {
+function SuggestFields({ d, who, form, busy, isEvent, onForm, onFind, onSuggest, onWords }: Pick<ViewProps, "form" | "busy" | "onForm" | "onFind" | "onSuggest" | "onWords"> & { d: GuestIDecide; who: string; isEvent: boolean }) {
   const when: IDecideWhen = { day: form.day, time: form.time };
+  const kinds = (["time", "place", "words"] as const).filter((k) => (k === "time" ? !d.timeFixed : k === "words" ? d.words?.open === true : true));
+  const label = { time: "Another time", place: "Another place", words: "In your own words" };
   return (
     <>
-      {d.timeFixed ? <p className="pg-sub">{isEvent ? "The event sets the time, so you can suggest another place." : null}</p> : (
-        <div className="pg-ask" role="group" aria-label="What would you change?">
-          {(["time", "place"] as const).map((k) => (
+      {d.timeFixed && isEvent ? <p className="pg-sub">The event sets the time, so you can&apos;t suggest another one.</p> : null}
+      {kinds.length < 2 ? null : (
+        <div className="pg-ask pg-kinds" role="group" aria-label="What would you suggest?">
+          {kinds.map((k) => (
             <button key={k} type="button" className={form.open === k ? "pg-btn pg-btn--sm pg-btn--said" : "pg-btn pg-btn--sm pg-btn--tinted"} aria-pressed={form.open === k} onClick={() => onForm({ ...form, open: k })}>
-              {k === "time" ? "Another time" : "Another place"}
+              {label[k]}
             </button>
           ))}
         </div>
       )}
-      {form.open === "time" && !d.timeFixed ? (
+      {form.open === "words" && d.words?.open ? (
+        <WordsField who={who} value={form.text} mine={d.words.mine} left={d.words.left} busy={busy} onChange={(text) => onForm({ ...form, text })} onSend={onWords} />
+      ) : form.open === "time" && !d.timeFixed ? (
         <form onSubmit={(e) => { e.preventDefault(); onSuggest({ when }); }}>
           <div className="pg-ask">
             <label className="pg-fn">Day<input className="pg-input" type="date" required value={form.day} onChange={(e) => onForm({ ...form, day: e.target.value })} /></label>
@@ -246,6 +264,19 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
     if (next.iDecide) setForm(closedForm(next.iDecide));
     setNotice("Your suggestion is in.");
   });
+  const say = (text: string) => asGuest(async () => {
+    await beHere();
+    const next = await guestClient.sayWords(code, text);
+    apply(next);
+    if (next.iDecide) setForm(closedForm(next.iDecide));
+    setNotice("Your suggestion is in.");
+  });
+  const deleteWords = () => void run(async () => {
+    const next = await guestClient.deleteWords(code);
+    apply(next);
+    if (next.iDecide) setForm(closedForm(next.iDecide));
+    setNotice("Your suggestion is deleted.");
+  });
   const saveName = () => void run(async () => {
     apply(await guestClient.rename(code, name.trim()));
     setName("");
@@ -267,6 +298,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
   if (card.status === "happened") return <ItsOn code={code} card={card} busy={null} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={saveName} />;
   return (
     <IDecideView
+      code={code} onCard={apply} onWords={say} onDeleteWords={deleteWords}
       card={card as IDecideCardData} busy={busy} error={error} notice={notice} name={name} form={form}
       onAnswer={answer} onForm={setForm} onFind={find} onSuggest={suggest} onName={setName} onSaveName={saveName}
       asYou={me ? <SignedInHere firstName={me.firstName} guest={card.you?.firstName ?? null} busy={busy} onMe={() => setSelf({ choice: { kind: "claim" } })} onNotMe={() => setNotMe(true)} /> : null}

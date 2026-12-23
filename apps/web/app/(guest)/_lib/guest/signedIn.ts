@@ -35,6 +35,6 @@ export function asStranger(card: GuestCard): GuestCard {
     ...(card.suggest === "used" || card.suggest === "out" ? { suggest: "open" as const } : {}),
     ...(card.stillComing ? { stillComing: { ...card.stillComing, answer: null } } : {}),
     ...(card.seats ? { seats: { ...card.seats, you: null } } : {}),
-    ...(card.iDecide ? { iDecide: { ...card.iDecide, askAgain: false, mySuggestion: null } } : {}),
+    ...(card.iDecide ? { iDecide: { ...card.iDecide, askAgain: false, mySuggestion: null, ...(card.iDecide.words ? { words: { ...card.iDecide.words, mine: null } } : {}) } } : {}),
   };
 }

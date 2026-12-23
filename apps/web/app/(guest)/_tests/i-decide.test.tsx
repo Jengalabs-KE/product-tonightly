@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { IDECIDE_WALLPAPERS, type GuestIDecide } from "@tonightly/contracts";
+import { GUEST_JOINS_PER_HOUR, IDECIDE_WALLPAPERS, type GuestIDecide } from "@tonightly/contracts";
 
 const h = vi.hoisted(() => ({ jar: new Map<string, string>() }));
 // The bill panel loads itself in a browser; here it only has to be on the page or not.
@@ -51,8 +51,8 @@ const card = (over: Partial<GuestIDecide> = {}, c: Partial<IDecideCardData> = {}
 });
 const nothing = () => undefined;
 const page = (c: IDecideCardData, form: Partial<SuggestForm> = {}) =>
-  renderToStaticMarkup(<IDecideView card={c} busy={false} error={null} notice={null} name="" form={{ open: "no", day: "2026-12-25", time: "19:00", query: "", spots: null, ...form }}
-    onAnswer={nothing} onForm={nothing} onFind={nothing} onSuggest={nothing} onName={nothing} onSaveName={nothing} />);
+  renderToStaticMarkup(<IDecideView card={c} busy={false} error={null} notice={null} name="" form={{ open: "no", day: "2026-12-25", time: "19:00", query: "", spots: null, text: "", ...form }}
+    code={CODE} onCard={nothing} onWords={nothing} onDeleteWords={nothing} onAnswer={nothing} onForm={nothing} onFind={nothing} onSuggest={nothing} onName={nothing} onSaveName={nothing} />);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 const button = (html: string, label: string) => (html.match(/<button[^>]*>.*?<\/button>/g) ?? []).find((b) => words(b) === label);
 
@@ -133,6 +133,79 @@ describe("the guest's page", () => {
   });
   it("who's in counts those it may not name", () => {
     expect(words(page(card({}, { organiser: null, you: { firstName: "B", state: "in" }, names: ["Baraka", "Neema"] })))).toContain("Baraka, Neema and 1 more");
+  });
+});
+
+const mineIs = (mine: string | null, over: Partial<GuestIDecide> = {}, left = 4, open = true) => card({ words: { open, left, mine }, ...over }, { you: { firstName: "Baraka", state: "invited" } });
+const HOSTILE = ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "https://evil.example/pay", "+254 700 000 000", "a@evil.example", "[tap](javascript:alert(1))", "<a href='https://evil.example'>x</a>"];
+
+describe("in your own words", () => {
+  it("is offered beside the time and the place, and says before typing who sees it, for how long, and what not to type", () => {
+    const html = page(mineIs(null), { open: "words" });
+    for (const k of ["Another time", "Another place", "In your own words"]) expect(button(html, k)).toBeDefined();
+    const t = words(html);
+    for (const s of ["Amani sees this, with your first name or", "Other people on the plan don't.", "deleted 30 days after the plan's date", "our safety desk keeps a copy for 3 years", "Please do not add phone numbers or private details."]) expect(t).toContain(s);
+    expect(html.indexOf("Please do not add")).toBeLessThan(html.indexOf("<textarea"));
+    expect(words(page(card({ words: { open: true, left: 5, mine: null } }, { organiser: null }), { open: "words" }))).toContain("The organiser sees this");
+  });
+  it("counts as the API does, and stops at nothing and at 141", () => {
+    const send = (text: string) => { const html = page(mineIs(null), { open: "words", text }); return [words(html).match(/\d+ of 140|\d+ too many/)![0], button(html, "Send my suggestion")!.includes("disabled")]; };
+    expect(send("")).toEqual(["0 of 140", true]);
+    expect(send(" \u200B\n ")).toEqual(["0 of 140", true]);
+    expect(send("  hello\n there ")).toEqual(["11 of 140", false]);
+    expect(send("🍕".repeat(140))).toEqual(["140 of 140", false]);
+    expect(send("a".repeat(141))).toEqual(["1 too many", true]);
+  });
+  it("shows hostile text as the letters typed: no tag, no link", () => {
+    for (const text of HOSTILE) for (const html of [page(mineIs(text)), page(mineIs(text, { phase: "on" }, 4, false))]) {
+      const shown = /data-testid="my-words">([^<]*)<\/p>/.exec(html)![1]!;
+      expect(shown.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#x27;/g, "'").replace(/&amp;/g, "&")).toBe(text);
+      expect(html).not.toMatch(/<script|<img|evil\.example"|href="(tel|mailto|javascript)/);
+    }
+  });
+  it("can be edited and deleted while asking, deleted at any later time, and says when five are used", () => {
+    const html = page(mineIs("Eat first?"));
+    for (const k of ["Edit", "Delete", "Suggest something else instead"]) expect(button(html, k)).toBeDefined();
+    expect(page(mineIs("Eat first?"), { open: "words", text: "Eat first?" })).toContain("You can type 4 more on this plan.");
+    expect(words(page(mineIs(null, {}, 0), { open: "words" }))).toContain("You have typed 5 suggestions on this plan, and that is the most.");
+    expect(button(page(mineIs("Eat first?", {}, 0)), "Edit")).toBeUndefined();
+    for (const phase of ["on", "off", "over"] as const) expect(button(page(mineIs("Eat first?", { phase }, 4, false)), "Delete my suggestion")).toBeDefined();
+    const after = renderToStaticMarkup(<IDecideGuest code={CODE} initial={{ ...mineIs("Eat first?", { phase: "over" }, 4, false), status: "happened" }} />);
+    expect(button(after, "Delete my suggestion")).toBeDefined();
+  });
+  it("is not offered when the switch for typed words is off or the API does not have it", () => {
+    for (const c of [card(), card({ words: { open: false, left: 5, mine: null } })]) {
+      const html = page(c, { open: "time" });
+      expect(html).not.toContain("own words");
+      expect(button(html, "Another place")).toBeDefined();
+    }
+  });
+  it("a phone makes no link of a number or an address in it", async () => {
+    expect((await guestPlanMetadata(CODE, `/p/${CODE}`)).formatDetection).toEqual({ telephone: false, date: false, address: false, email: false, url: false });
+  });
+  it("goes through this site's own route, is replaced by a later one, and never reaches the link preview", async () => {
+    expect((await read(await POST(req("POST", { text: "x" }), ctx("words")))).status).toBe(401);
+    await POST(req("POST", { state: "out", rev: 1 }), ctx("join"));
+    expect((await read(await POST(req("POST", { text: 5 }), ctx("words")))).status).toBe(400);
+    expect((await read(await POST(req("POST", { text: "a".repeat(141) }), ctx("words")))).status).toBe(400);
+    expect((await read(await POST(req("POST", { text: " Marker  mango " }), ctx("words")))).card!.iDecide.words).toEqual({ open: true, left: 4, mine: "Marker mango" });
+    expect(JSON.stringify([await guestPlanMetadata(CODE, `/p/${CODE}`), await guestPlanMetadata(CODE, `/p/${CODE}/u/7`), await mockBackend().card(CODE, null)])).not.toContain("Marker");
+    expect((await read(await POST(req("POST", { placeId: "p-pepper" }), ctx("suggest")))).card!.iDecide.words!.mine).toBeNull();
+    await POST(req("POST", { text: "Again" }), ctx("words"));
+    expect((await read(await POST(req("POST", {}), ctx("delete-words")))).card!.iDecide.words).toEqual({ open: true, left: 3, mine: null });
+  });
+  it("sends the API the text and nothing else, and passes on when to try again after 20 joins in an hour", async () => {
+    const sent: unknown[] = [];
+    const say = "Many people joined this plan in the last hour. Try again in 12 minutes.";
+    const f = (async (url: string, init: RequestInit) => { sent.push([url.split("/guest/plans/")[1], init.method, init.body === undefined ? null : JSON.parse(String(init.body))]); return Response.json({ error: { code: "rate_limited", message: say } }, { status: 429 }); }) as unknown as typeof fetch;
+    const be = apiBackend(f);
+    await be.sayWords(CODE, "t", "Hi");
+    await be.deleteWords(CODE, "t");
+    expect(sent).toEqual([[`${CODE}/words`, "POST", { text: "Hi" }], [`${CODE}/words`, "DELETE", null]]);
+    // Both kinds of plan: an "I decide" answer, and a plain join.
+    expect(await be.join(CODE, null, { state: "in", rev: 1 })).toMatchObject({ ok: false, message: say });
+    expect(await be.join(CODE, "Neema")).toMatchObject({ ok: false, message: say });
+    expect(GUEST_JOINS_PER_HOUR).toBe(20);
   });
 });
 

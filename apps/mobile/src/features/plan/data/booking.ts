@@ -1,8 +1,8 @@
 /**
- * Booking: what the app needs from B29's booking routes, behind one small interface, plus a local
- * stand-in so the screens can be built and checked before those routes exist (`apps/api/src/
- * modules/bookings` is empty today). The stand-in never sends anything to anyone: it only moves a
- * booking through the states of plan/03 section 8.2 on this phone, and says so on screen
+ * Booking: what the screens need, behind one small interface. The app keeps the plan's booking on the
+ * server (`serverBookings.ts`), and Tilly's own route is `tillyBookings.ts`. This file also has a local
+ * stand-in for Tilly's route in dev and test builds. The stand-in never sends anything to anyone: it only
+ * moves a booking through the states of plan/03 section 8.2 on this phone, and says so on screen
  * ("Test mode").
  *
  * The rules the real routes must keep (plan/03 8.1): the organiser taps Send request on a sheet
@@ -12,9 +12,13 @@
  */
 import type { BookingDetails } from "../logic/invite";
 
-export type BookingRoute = "whatsapp" | "self_whatsapp" | "call_self";
+export type BookingRoute = "whatsapp" | "self_whatsapp" | "call_self" | "walk_in";
 
 export type BookingState =
+  /** The organiser asked the venue themselves; nobody has said how it went. */
+  | "asked"
+  /** Outside the limits the organiser set: it waits for their OK. */
+  | "needs_ok"
   | "sending"
   | "sent"
   | "read"
@@ -49,6 +53,8 @@ export interface Booking {
   updatedAt: number;
   /** After a hand-off (a person on the desk, or a new organiser): the server's own words. */
   handoff?: { withDesk: boolean; line: string; nameChange: { name: string; messageToSend: string } | null } | null;
+  /** After a cancel: what the organiser sends the venue themselves. */
+  venueWords?: string | null;
 }
 
 /** The exact details shown on the sheet; the approval stores these and the sender must match them. */
@@ -70,6 +76,10 @@ export interface BookingPort {
   send(planId: string, pitchId: string, details: BookingDetails, decision?: string | null): Promise<Booking>;
   /** The person booked it themselves (own WhatsApp or a call) and tells us how it went. */
   recordOwn(planId: string, pitchId: string, details: BookingDetails, route: "self_whatsapp" | "call_self", outcome: "yes" | "no", decision?: string | null): Promise<Booking>;
+  /** "Did they say yes?" for a table asked for on the web or another phone. */
+  answer?(planId: string, said: "yes" | "no"): Promise<Booking>;
+  /** The organiser's OK for a table outside their limits. */
+  approve?(planId: string): Promise<Booking>;
   acceptCounter(planId: string): Promise<Booking>;
   cancel(planId: string): Promise<Booking>;
   /** A new organiser says the venue has their name now. Only bookings the server holds have this. */

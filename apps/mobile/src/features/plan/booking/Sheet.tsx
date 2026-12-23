@@ -222,7 +222,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
         <Notice tone="plain" icon="info">Nothing is charged. You can cancel any time before they confirm.</Notice>
         {f.offline ? <View testID="offline"><Notice tone="warning" icon="wifi-slash">You're offline. Nothing was sent.</Notice></View> : null}
         {f.err ? <Notice tone="error">{f.err}</Notice> : null}
-        {f.opened ? <Text variant="footnote" color="text-muted">{f.phoneOnly ? "When they answer, tap how it went. Plansy can't show it to your crew yet, so tell them in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
+        {f.opened ? <Text variant="footnote" color="text-muted">When they answer, tap how it went so your crew knows.</Text> : null}
       </View>
 
       <Dock item={item} f={f} onClose={onClose} />

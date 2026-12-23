@@ -83,7 +83,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const [err, setErr] = useState<string | null>(null);
   const stored = useBooking(plan.id);
   const port = useBookings();
-  // Until B29's booking routes exist, a release build can't have Tilly ask a venue: offer only "book it myself".
+  // Without Tilly's live route a release build can't have her ask a venue: offer only "book it myself".
   const tillyBooks = port.live || (port as LocalBookings).testMode;
   const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
   useEffect(() => {
@@ -254,7 +254,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               {bookingLine ? (
                 <Notice tone={bookingLine.startsWith("You're") ? "success" : "dusk"}>{bookingLine}</Notice>
               ) : null}
-              {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" ? (
+              {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" && plan.status !== "booking" ? (
                 <>
                   {closed ? (
                     // One booked by hand can still be saved, as on the web.
@@ -277,7 +277,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : winner.eventId ? (
                 <Button variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
-                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>{tillyBooks ? "The organiser books it. You'll see it here." : "The organiser books it and tells you in the plan chat."}</Text>
+                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>The organiser books it. You'll see it here.</Text>
               ) : null}
             </View>
           ) : null}

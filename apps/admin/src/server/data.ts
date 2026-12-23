@@ -212,18 +212,21 @@ export async function placeDetail(staff: Staff, id: string) {
   const c = db(staff);
   const place = one(await c.from("places").select(COLUMNS.places).eq("id", id).maybeSingle(), "the place");
   if (!place) return null;
-  const [values, history, merges, external, area] = await Promise.all([
+  const [values, history, trail, merges, external, area] = await Promise.all([
     c.from("place_field_values").select("id, field, value, licence_class, fetched_at, confidence, is_current, sources(key, name, paused, opted_out)")
       .eq("place_id", id).order("field").order("is_current", { ascending: false }).order("fetched_at", { ascending: false }).limit(500)
       .then((r) => rows(r, "field values")),
     c.from("places_history").select("history_id, op, row_data, valid_from, valid_to, changed_by, changed_role").eq("row_id", id)
       .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
+    // Who hid, removed or showed it again, and why (from the activity log; a removal empties places_history).
+    c.from("admin_place_trail").select("seq, at, actor, what, reason, via").eq("place_id", id)
+      .order("seq", { ascending: false }).limit(50).then((r) => rows(r, "listing decisions")),
     c.from("merges").select("id, kind, kept_id, merged_id, score, by_staff, undone_at, created_at").or(`kept_id.eq.${id},merged_id.eq.${id}`)
       .order("created_at", { ascending: false }).then((r) => rows(r, "merges")),
     c.from("place_external_ids").select("system, external_id").eq("place_id", id).then((r) => rows(r, "outside IDs")),
     place.area_id ? c.from("areas").select("name").eq("id", place.area_id as string).maybeSingle().then((r) => one(r, "area")) : Promise.resolve(null),
   ]);
-  return { place, values, history, merges, external, area };
+  return { place, values, history, trail, merges, external, area };
 }
 
 // X3 Events ---------------------------------------------------------------------------------------

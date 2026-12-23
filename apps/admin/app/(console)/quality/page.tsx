@@ -1,6 +1,7 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { formatTime } from "@/src/lib/format.ts";
 import { PASS_MARK, SAMPLE_SIZE, allocate, describeTally, shareOf, tallyByArea, type Tally } from "@/src/lib/handcheck.ts";
+import { pickCity } from "@/src/lib/sourcequality.ts";
 import { handCheck, qualityOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 
@@ -46,11 +47,7 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
 
   // One city at a time: ?city=<slug>, else Nairobi, else the first city with area rows.
   const withRows = new Set(overview.coverage.map((r) => String(r.city_id)));
-  const city =
-    cities.find((c) => c.slug === sp.city && withRows.has(String(c.id))) ??
-    cities.find((c) => c.slug === "nairobi" && withRows.has(String(c.id))) ??
-    cities.find((c) => withRows.has(String(c.id))) ??
-    null;
+  const city = pickCity(cities, overview.coverage, sp.city);
   const cityId = city ? String(city.id) : null;
   const coverage = overview.coverage.filter((r) => String(r.city_id) === cityId);
   const categories = overview.categories.filter((r) => String(r.city_id) === cityId);
@@ -106,6 +103,12 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
       <p className="muted">
         Coverage, freshness and the hand check by area: the nine launch areas and the rest of the city box. Hours older than 30 days, status older than 60 and menus older than
         90 show &ldquo;may be out of date&rdquo; in the app.
+      </p>
+      <p className="small">
+        <a href="/quality/sources" data-testid="to-source-quality">
+          Data quality by source
+        </a>{" "}
+        shows each source&rsquo;s switch, last data received, freshness and coverage by area.
       </p>
       {cities.filter((c) => withRows.has(String(c.id))).length > 1 ? (
         <p className="small">

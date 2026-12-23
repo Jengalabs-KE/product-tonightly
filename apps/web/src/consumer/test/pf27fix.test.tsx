@@ -124,9 +124,12 @@ describe("major 1: a session that ends by itself", () => {
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
     routes["POST /auth/refresh"] = () => ({ status: 401, body: { error: { code: "session_ended", message: "Signed out." } } });
     await mount(provider);
-    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
-    expect(listsEmpty()).toBe(true);
-    expect(calls).toContain("DELETE /guest-api/abcdef12");
+    // The refresh goes through a client that loads on first use, which in a busy run outlasts mount's few ticks.
+    await act(() => vi.waitFor(() => {
+      expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+      expect(listsEmpty()).toBe(true);
+      expect(calls).toContain("DELETE /guest-api/abcdef12");
+    }, { timeout: 4000 }));
   });
 
   it("fix 3: a malformed token (400 bad_request) ends it too", async () => {

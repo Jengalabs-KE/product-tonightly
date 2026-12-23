@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
-import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, View } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
-import { Chip, Icon, IconButton, Notice, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
+import { Appear, Chip, Icon, IconButton, Notice, Pressable, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
+import { CrossFade } from "./components/CrossFade";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { asksLine } from "@tonightly/contracts";
 import { AsksLeftLine, TillyLimitSheet } from "../plus";
@@ -80,6 +81,11 @@ export function AskScreen() {
   }, [offline]);
   const busy = thread.turns.some((t) => t.status === "streaming");
   const chat = params.chat === "1" || thread.turns.length > 1;
+  // Opened with a question: the header shows it from the first frame, so nothing swaps as the screen arrives.
+  const [openedWith, setOpenedWith] = useState<string | null>(() => {
+    const q = typeof params.q === "string" ? params.q.trim().slice(0, 200) : "";
+    return q.length >= 2 ? q : null;
+  });
   const last = thread.turns[thread.turns.length - 1];
 
   useEffect(() => {
@@ -156,7 +162,13 @@ export function AskScreen() {
   /** Every way into Tilly: sent at once with a yes to C-AI, otherwise held until the person answers. */
   const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
     setNotice(null);
-    aiRun(() => void runAsk(input, opts), { onDrop: () => input.voice && recorder.discard(input.voice) });
+    aiRun(() => void runAsk(input, opts), {
+      onDrop: () => {
+        // Not sent: the header stops showing it as the question asked.
+        setOpenedWith(null);
+        if (input.voice) recorder.discard(input.voice);
+      },
+    });
   }, [runAsk, aiRun, recorder]);
 
   // Opened with a question (the microphone and poster sheets open from their own params above).
@@ -224,23 +236,30 @@ export function AskScreen() {
     setMic(yes ? "yes" : "no");
   }
 
-  const header = !chat && thread.turns.length === 1 ? (
+  // Two shapes in one box of one height: a results page shows the question, everything else shows Tilly.
+  // While the AI consent card is up, the question is not asked yet: Tilly keeps the header.
+  const asked = chat ? null : thread.turns.length === 1 ? thread.turns[0]!.text : thread.turns.length === 0 && !aiCard ? openedWith : null;
+  const header = (
     <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingHorizontal: space.gutter, paddingBottom: space[2] }}>
       <IconButton icon="caret-left" label="Back" onPress={back} />
-      <Pressable role="button" aria-label={`Your question: ${thread.turns[0]!.text}. Edit`} onPress={() => composer.current?.edit(thread.turns[0]!.text, { fresh: true })}
-        style={{ flex: 1, minHeight: TAP, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[4] }} testID="ask-question">
-        <Icon name="sparkle" fill size={18} color={c["accent-text"]} />
-        <Text variant="callout" lines={1} style={{ flex: 1 }}>{thread.turns[0]!.text || "Voice note"}</Text>
-      </Pressable>
-    </View>
-  ) : (
-    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingHorizontal: space.gutter, paddingBottom: space[2] }}>
-      <IconButton icon="caret-left" label="Back" onPress={back} />
-      <TillyAvatar size={space[10]} />
-      <View style={{ flex: 1 }}>
-        <Text variant="title-3" heading>Tilly</Text>
-        <Text variant="footnote" color="text-muted">Your going-out concierge</Text>
-      </View>
+      <CrossFade style={{ flex: 1, minHeight: TAP }} show={asked === null ? "tilly" : "question"} layers={{
+        question: (
+          <Pressable role="button" feedback="dim" aria-label={`Your question: ${asked ?? thread.turns[0]?.text ?? ""}. Edit`} onPress={() => composer.current?.edit(asked ?? "", { fresh: true })}
+            style={{ minHeight: TAP, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[4] }} testID="ask-question">
+            <Icon name="sparkle" fill size={18} color={c["accent-text"]} />
+            <Text variant="callout" lines={1} style={{ flex: 1 }}>{(asked ?? thread.turns[0]?.text) || "Voice note"}</Text>
+          </Pressable>
+        ),
+        tilly: (
+          <View style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
+            <TillyAvatar size={space[10]} />
+            <View style={{ flex: 1 }}>
+              <Text variant="title-3" heading>Tilly</Text>
+              <Text variant="footnote" color="text-muted">Your going-out concierge</Text>
+            </View>
+          </View>
+        ),
+      }} />
     </View>
   );
 
@@ -282,7 +301,7 @@ export function AskScreen() {
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginLeft: INDENT }} role="group" aria-label="Try one">
               {(params.chat === "1" ? CHAT_STARTERS : EXAMPLES).map((t) => <Chip key={t} tilly onPress={() => void ask({ text: t })}>{t}</Chip>)}
             </View>
-            <Pressable role="button" onPress={() => setPosterOpen(true)} style={{ marginLeft: INDENT, flexDirection: "row", gap: space[2], alignItems: "center", minHeight: TAP }} testID="poster-open">
+            <Pressable role="button" feedback="dim" onPress={() => setPosterOpen(true)} style={{ marginLeft: INDENT, flexDirection: "row", gap: space[2], alignItems: "center", minHeight: TAP }} testID="poster-open">
               <Icon name="cards" size={18} color={c["primary-text"]} />
               <Text variant="headline" color="primary-text">Got a poster or an invite? Send it to Tilly</Text>
             </Pressable>
@@ -291,8 +310,11 @@ export function AskScreen() {
         ) : null}
         {aiCard}
         {notice ? <Notice tone="warning" icon="warning-circle">{notice}</Notice> : null}
+        {/* A new turn fades in and rises 8 px; Reduce Motion: the fade alone. */}
         {thread.turns.map((t, i) => (
-          <TurnView key={t.id} turn={t} first={i === 0} chat={chat} now={now} quota={thread.quota} latest={i === thread.turns.length - 1} h={handlers} />
+          <Appear key={t.id}>
+            <TurnView turn={t} first={i === 0} chat={chat} now={now} quota={thread.quota} latest={i === thread.turns.length - 1} h={handlers} />
+          </Appear>
         ))}
       </ScrollView>
 

@@ -105,7 +105,7 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
         and private.is_going_out(category, subcategory)
       union all
       select e.id from public.events e left join public.places p on p.id = e.place_id
-       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live' and (e.place_id is null or p.listing_status = 'live')
+       where e.id = any(${ids}::uuid[]) and private.event_is_live(e.id) and (e.place_id is null or p.listing_status = 'live')
          and e.status = 'scheduled' and e.starts_at > now()`);
     for (const r of rows) live.add(r.id);
   }

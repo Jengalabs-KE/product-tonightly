@@ -2,7 +2,8 @@
  * pfgdel: a guest with only a link sees and deletes what Plansy keeps about them. Needs the database: run with
  * `pnpm --filter @tonightly/api test:db`. All people, places and words are made up.
  *
- * After each delete every table in the database is searched for the guest's ID, name, token and words.
+ * After each delete every table in the database is searched for the guest's ID, name, token and words. Only the ID
+ * is still found, and only in the list that deletes the guest again after a restore (pt3a).
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -30,6 +31,14 @@ async function whereIs(words: string[]): Promise<string[]> {
   const any = `array[${words.map((w) => `'%${w.replaceAll("'", "''")}%'`).join(",")}]`;
   const q = tables.map(({ s, t }) => `select '${s}.${t}' as t where exists (select 1 from "${s}"."${t}" x where x::text ilike any (${any}))`).join(" union all ");
   return (await env.admin.sql.unsafe<{ t: string }[]>(q)).map((r) => r.t).sort();
+}
+
+/** Kept for 45 days so that a restored backup deletes the guest again: IDs and a date, nothing else. */
+const DELETION_LIST = "private.guest_deletion_list";
+/** The deletion list has the guest's ID; the name, words and token are in no table at all, that list included. */
+async function expectGone(id: string, words: string[]): Promise<void> {
+  expect(await whereIs(words)).toEqual([]);
+  expect(await whereIs([id])).toEqual([DELETION_LIST]);
 }
 
 const PAY = "Please send it to Amani on M-Pesa: +254 700 000 001. Then tap \"I've paid\" in Plansy.";
@@ -126,7 +135,7 @@ describe("seeing it", () => {
 
 describe("deleting at every stage of a plan", () => {
   for (const status of ["gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"] as const) {
-    it(`${status}: the guest is in no table, and the plan goes on`, async () => {
+    it(`${status}: only the guest's ID is left, on the deletion list, and the plan goes on`, async () => {
       const p = await openPlan();
       const f = await fullGuest(p);
       const stays = await caller(env).client.call("joinGuestPlan", { params: p.gp, body: { firstName: word("Stays") } });
@@ -141,7 +150,7 @@ describe("deleting at every stage of a plan", () => {
       ]));
 
       expect(await f.g.call("deleteGuestMyData", { params: p.gp, body: YES })).toEqual({ deleted: true, nameStays: false });
-      expect(await whereIs(f.words)).toEqual([]);
+      await expectGone(f.id, f.words.slice(1));
 
       // Decided stays decided; the count drops by one; nobody is told anything.
       expect(await planRow(p.planId)).toEqual(before.row);
@@ -189,7 +198,7 @@ describe("deleting at every stage of a plan", () => {
     await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${mine!.id} where id = ${p.planId}`;
     expect((await f.g.call("getGuestMyData", { params: p.gp })).suggestions).toMatchObject([{ chosen: true }]);
     await f.g.call("deleteGuestMyData", { params: p.gp, body: YES });
-    expect(await whereIs(f.words)).toEqual([]);
+    await expectGone(f.id, f.words.slice(1));
     const [pitch] = await env.admin.sql`select status, guest_id from public.pitches where id = ${mine!.id}`;
     expect(pitch).toEqual({ status: "active", guestId: null });
     expect((await planRow(p.planId)).decided).toBe(mine!.id);
@@ -202,7 +211,7 @@ describe("deleting at every stage of a plan", () => {
     await env.admin.sql`update public.plan_guests set join_approved = false where id = ${f.id}`;
     await expectApiError(f.g.call("getGuestPlan", { params: p.gp }), 404, "link_gone");
     await f.g.call("deleteGuestMyData", { params: p.gp, body: YES });
-    expect(await whereIs(f.words)).toEqual([]);
+    await expectGone(f.id, f.words.slice(1));
   });
 
   it("\"I decide\": their suggestion goes, another guest's stays", async () => {
@@ -219,7 +228,7 @@ describe("deleting at every stage of a plan", () => {
     const [row] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where first_name = ${name}`;
     expect((await a.call("getGuestMyData", { params: gp })).suggestions).toMatchObject([{ place: null, chosen: false }]);
     await a.call("deleteGuestMyData", { params: gp, body: YES });
-    expect(await whereIs([row!.id, name])).toEqual([]);
+    await expectGone(row!.id, [name]);
     const left = (await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop!.iDecide!;
     expect(left.suggestions!.map((s) => s.by)).toEqual([other]);
     expect(left.inCount).toBe(2);
@@ -355,7 +364,7 @@ describe("a name the organiser added", () => {
     // The row is the organiser's own entry, so its ID stays; the new name, words and token are nowhere.
     expect(await whereIs(f.words.slice(1))).toEqual([]);
     // Their part of the bill is on that entry too.
-    expect((await whereIs([f.id])).filter((t) => t !== "public.plan_seat_line")).toEqual(["public.plan_guests", "public.square_up_guest_shares", "public.square_ups"]);
+    expect((await whereIs([f.id])).filter((t) => t !== "public.plan_seat_line")).toEqual([DELETION_LIST, "public.plan_guests", "public.square_up_guest_shares", "public.square_ups"]);
     expect(await billChat(p.planId)).toEqual([billText("4,000", ["Baraka KSh 2,000"])]);
     const { guests } = await p.org.client.call("listPlanGuests", { params: p.m });
     expect(guests).toMatchObject([{ firstName: "Baraka", state: "in", claimed: false, theyKnow: true }]);
@@ -500,6 +509,6 @@ describe("the plan around it", () => {
     const notes = await env.admin.sql<{ userId: string }[]>`
       select user_id, payload from public.notifications where type = 'plan_resize_offer' and payload ->> 'planId' = ${p.planId}`;
     expect(notes.map((n) => n.userId)).toEqual([p.org.userId]);
-    expect(await whereIs(f.words)).toEqual([]);
+    await expectGone(f.id, f.words.slice(1));
   });
 });

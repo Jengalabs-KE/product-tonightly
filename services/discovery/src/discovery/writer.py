@@ -919,6 +919,10 @@ class LiveWriter:
             row = self.db.execute(
                 f"update {table} set listing_status = 'hidden' where id = ? and listing_status = 'live' returning updated_at",
                 (lid,)).fetchone()
+            # A source switch may have hidden it first: this hide must still stand when the source is back on.
+            decided = self.db.execute("select private.pu2_decided(?, ?)", (table, lid)).fetchone()[0]
+            if row is None and decided:
+                row = self.db.execute(f"select updated_at from {table} where id = ?", (lid,)).fetchone()
             if row is not None:
                 self.db.execute(
                     "update discovery_items set listing_hidden_by_discovery = true, listing_hidden_at = ? where id = ?",
@@ -1374,6 +1378,7 @@ class LiveWriter:
                     # A second listing for the same thing: hide ours, keep the one the person published.
                     self.db.execute(f"update {old[0]} set listing_status = 'hidden' where id = ? and listing_status = 'live'",
                                     (old[1],))
+                    self.db.execute("select private.pu2_decided(?, ?)", (old[0], old[1]))
                 if old == (table, lid):
                     # The person approved our own listing (often hidden while it waited): bring it back now (the
                     # console's merge touched it, so the "untouched since we hid it" rule would refuse it later).

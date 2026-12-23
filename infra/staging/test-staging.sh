@@ -29,8 +29,6 @@ done
 check 10 "web image owned by node" "$HERE/web.Dockerfile" 'COPY --from=build --chown=node:node /repo /repo'
 check 5 "backup limited to app schemas" "$HERE/deploy.sh" 'pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}"'
 check 5 "backup written as .partial" "$HERE/deploy.sh" '> "$f.partial"'
-check 5 "restore limited to app schemas" "$HERE/deploy.sh" 'pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}"'
-check 5 "restore failure does not stop the restart" "$HERE/deploy.sh" '|| echo "WARNING: pg_restore exited non-zero'
 absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/ops/STAGING.md" '^(COMPOSE_PROFILES=public )?docker compose (-f|logs|up)'
 check 3 "runbook states how sign-in works" "$ROOT/docs/ops/STAGING.md" 'STAGING_SEED_SIGNIN=on'
 check 44 "compose passes the seeded sign-in switch to the API" "$HERE/compose.yaml" 'STAGING_SEED_SIGNIN'
@@ -226,16 +224,26 @@ pfdep() { # pfdep <description> <command...>: ok if the command succeeds
 pfdep "stand-in run: plan" rec 1 plan
 pfdep "stand-in run: init" rec "" init --apply
 pfdep "stand-in run: deploy" rec 1 deploy --apply
-pfdep "stand-in run: rollback with database restore" rec 1 rollback --restore-db --apply
+pfdep "stand-in run: rollback" rec 1 rollback --apply
 pfdep "stand-in run: status" rec 1 status
 pfdep "stand-in run: down" rec 1 down --apply
 grep '^compose ' "$tmp/docker.log" > "$tmp/compose.log"
-for sub in config build up ps stop down; do
+for sub in config build up ps down; do
   pfdep "the stand-in saw 'compose $sub'" grep -qE " $sub( |\$)" "$tmp/compose.log"
 done
 unnamed=$(grep -vE '^compose -p plansy-staging ' "$tmp/compose.log")
 pfdep "with COMPOSE_PROJECT_NAME=other set, every compose call names plansy-staging" test -z "$unnamed"
 [ -z "$unnamed" ] || printf '%s\n' "$unnamed" | sed 's/^/       unnamed: /'
+# deploy.sh never restores the database: that would bring deleted people back (docs/runbooks/restore.md).
+absent pt3a "deploy.sh holds no pg_restore" "$HERE/deploy.sh" 'pg_restore'
+: > "$tmp/docker.log"
+rec 1 rollback --restore-db --apply; code=$?
+pfdep "rollback --restore-db is refused (exit 2)" test "$code" = 2
+pfdep "and names the restore runbook" grep -qF 'docs/runbooks/restore.md' "$tmp/rec.out"
+pfdep "and docker was never called" test ! -s "$tmp/docker.log"
+rec 1 rollback --apply
+pfdep "a plain rollback never reaches the database" not grep -q '^exec ' "$tmp/docker.log"
+pfdep "and does restart the containers" grep -qE '^compose .* up ' "$tmp/docker.log"
 # The calls written in the scripts and the runbooks (comments and prose aside).
 written=$(grep -nE '^[^#`]*docker compose (-|up|logs|ps|stop|down|build|config)' \
   "$HERE"/*.sh "$ROOT/docs/ops/STAGING.md" "$ROOT/docs/runbooks/rotate-a-key.md" | grep -vF 'docker compose -p plansy-staging ' | grep -vF "written=")

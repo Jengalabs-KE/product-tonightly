@@ -7,12 +7,15 @@
 #
 #   (no flag)      dry run: list the steps
 #   --apply        run the drill
-#   --from-latest  restore the newest real backup (the newest .dump in infra/staging/backups, made by deploy.sh,
-#                  or in infra/staging/backups/nightly, made by nightly-backup.sh) instead of a fresh dump.
-#                  Row counts may differ from live staging then, so they are shown, not failed. A table that has rows
-#                  in staging but is empty or missing in the restore is printed as a note (LOST), not failed: the backup
-#                  may be older than the table. It still FAILS on a pg_restore error that is not on the allow-list (this is
-#                  what catches a cut-off backup) and when the restore has no tables.
+#   --from-latest  restore the newest real backup instead of a fresh dump: the newest nightly encrypted backup
+#                  (infra/staging/backups/nightly, made by nightly-backup.sh). Only when there is none at all, the
+#                  newest .dump (made by deploy.sh), however new that is.
+#                  A nightly backup is restored by restore.sh itself: every check in it, every table's count against the
+#                  backup's own, and the deletion list (the photo store is left alone). For a .dump, row counts may differ
+#                  from live staging, so they are shown, not failed. A table that has rows in staging but is empty or
+#                  missing in the restore is printed as a note (LOST), not failed: the backup may be older than the table.
+#                  It still FAILS on a pg_restore error that is not on the allow-list (this is what catches a cut-off
+#                  backup) and when the restore has no tables.
 #
 # What it does: dump staging -> restore into a scratch database -> compare the row count of every table
 # -> drop the scratch database -> write a PASS, FAIL or NOTRUN line to infra/staging/backups/drill-log.tsv.
@@ -26,40 +29,30 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
-ENV_FILE="${MONITORING_ENV_FILE:-$HERE/monitoring.env}"
-if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
-# shellcheck source=schemas.sh
-. "$HERE/schemas.sh"
+# Settings, the schema list, the count and foreign-key queries, the snapshot and the database preparation:
+# shared with the nightly backup and the restore. DRILL_ALLOWED_ERRORS: pg_restore errors that do not fail the drill. Measured
+# on the Supabase image (17.x) on jenga-cloud with the prepared scratch database and the app-schema dump: exactly 4 error lines,
+# all harmless: 'schema "public" already exists' (x1) and 'permission denied to change default privileges' (x3, ALTER DEFAULT
+# PRIVILEGES FOR ROLE supabase_admin, which postgres may not run). Anything else fails the drill.
+# DRILL_SCRATCH_PREP: 'supabase' (default: extensions, vault and the managed schemas auth, realtime, storage), 'schemas'
+# (the managed schemas only: a plain Postgres that has them, used by test.sh part 2) or 'none' (nothing).
+# shellcheck source=backup-lib.sh
+. "$HERE/backup-lib.sh"
 
 APPLY=0; FROM_LATEST=0
 for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
     --from-latest) FROM_LATEST=1 ;;
-    -h|--help) sed -n 2,25p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,28p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
 
-DB=${STAGING_DB:-tonightly_staging}
 SCRATCH=${DRILL_DB:-tonightly_staging_drill}
-DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
-# How commands reach Postgres. Default: inside the Supabase container. A test can set PG_PREFIX=env.
-PG_PREFIX=${PG_PREFIX:-docker exec -i $DB_CONTAINER}
-BACKUPS=${STAGING_BACKUPS:-$ROOT/infra/staging/backups}
-NIGHTLY="$BACKUPS/nightly"
+BACKUPS=$BACKUP_ROOT
 WORK=${DRILL_WORK_DIR:-$BACKUPS/drill}
 LOG="$BACKUPS/drill-log.tsv"
-ADMIN_USER=${DRILL_ADMIN_USER:-supabase_admin}
-# pg_restore errors that do not fail the drill. Measured on the Supabase image (17.x) on jenga-cloud with the prepared scratch database
-# and the app-schema dump: exactly 4 error lines, all harmless: 'schema "public" already exists' (x1) and 'permission denied to change
-# default privileges' (x3, ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin, which postgres may not run). Anything else fails the drill.
-# A regular expression; can be changed in monitoring.env.
-ALLOWED_ERRORS=${DRILL_ALLOWED_ERRORS:-'schema "public" already exists|permission denied to change default privileges'}
-# How the scratch database is prepared: 'supabase' (default: extensions, vault and the managed schemas auth, realtime, storage),
-# 'schemas' (the managed schemas only: a plain Postgres that has them, used by test.sh part 2) or 'none' (nothing).
-PREP=${DRILL_SCRATCH_PREP:-supabase}
 case "$PREP" in supabase|schemas|none) ;; *) echo "STOP: DRILL_SCRATCH_PREP must be supabase, schemas or none." >&2; exit 2 ;; esac
 
 # Guards: the scratch database can never be staging, the main database or any other real database.
@@ -74,39 +67,6 @@ note_dry() { [ "$APPLY" = 1 ] || printf '    (dry run: not run)\n'; }
 die() { echo "STOP: $*" >&2; FAILED=1; finish FAIL "$*"; exit 1; }
 # The drill could not start, so nothing was proved either way: logged as NOTRUN, which the health check shows as a warning, not a failed drill.
 die_norun() { echo "STOP: $*" >&2; FAILED=1; finish NOTRUN "$*"; exit 1; }
-
-pg_admin() { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U "$ADMIN_USER" "$@"; }
-pg_owner() { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres "$@"; }
-# One line per table: schema.table|row count. Exact counts, only the schemas in schemas.sh (the ones that are backed up and restored).
-SCHEMA_LIST=$(printf "'%s'," "${APP_SCHEMAS[@]}"); SCHEMA_LIST=${SCHEMA_LIST%,}
-COUNT_SQL="select table_schema || '.' || table_name || '|' ||
-  (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
-  from information_schema.tables where table_type = 'BASE TABLE'
-  and table_schema in ($SCHEMA_LIST)
-  order by 1"
-# Foreign keys from the backed-up schemas into a table outside them. Today there is one: public.users.id -> auth.users.id.
-# The dump does not hold those tables' rows, so in the scratch database they are empty and the key could not be restored once
-# an account exists. The drill restores tables and rows first, copies ONLY the key column(s) from the restored table into the
-# outside table, and then restores the constraints. No other column of auth.users (phone, email) is read or copied.
-# One line per key: schema.table.constraint|outside table (columns)|restored table (columns)|the statement, which returns the rows added.
-FK_SQL="select n.nspname || '.' || r.relname || '.' || c.conname
-    || '|' || fn.nspname || '.' || f.relname || ' (' || k.refcols || ')'
-    || '|' || n.nspname || '.' || r.relname || ' (' || k.cols || ')'
-    || '|' || format('with added as (insert into %I.%I (%s) select distinct %s from %I.%I where %s on conflict do nothing returning 1) select count(*) from added',
-                     fn.nspname, f.relname, k.refcols, k.cols, n.nspname, r.relname, k.notnull)
-  from pg_constraint c
-  join pg_class r on r.oid = c.conrelid join pg_namespace n on n.oid = r.relnamespace
-  join pg_class f on f.oid = c.confrelid join pg_namespace fn on fn.oid = f.relnamespace
-  cross join lateral (
-    select string_agg(quote_ident(fa.attname), ', ' order by u.ord) as refcols,
-           string_agg(quote_ident(a.attname), ', ' order by u.ord) as cols,
-           string_agg(quote_ident(a.attname) || ' is not null', ' and ' order by u.ord) as notnull
-    from unnest(c.conkey, c.confkey) with ordinality u(att, fatt, ord)
-    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = u.att
-    join pg_attribute fa on fa.attrelid = c.confrelid and fa.attnum = u.fatt) k
-  where c.contype = 'f' and c.conparentid = 0
-    and n.nspname in ($SCHEMA_LIST) and fn.nspname not in ($SCHEMA_LIST)
-  order by 1"
 
 T0=$(date +%s); LAST=$T0
 STEP_TIMES=()
@@ -138,10 +98,9 @@ if [ "$APPLY" = 1 ]; then
   [ -z "$(pg_admin -d postgres -c "select 1 from pg_database where datname = '$SCRATCH'")" ] || die_norun "$SCRATCH already exists. A person must look at it and drop it by hand: it is not ours to delete blind."
 else note_dry; fi
 
-DUMP=""; CREATED=0; SW=""; SR=""; SNAPID=""
+DUMP=""; CREATED=0
 # Close the snapshot session (if open), drop the scratch database, delete the drill dump. Runs on every exit, so a failed
 # dump or count never leaves a drill file in backups/drill/ or a scratch database behind.
-snap_close() { if [ -n "$SW" ]; then { printf 'commit;\n' >&"$SW"; } 2>/dev/null || true; eval "exec $SW>&-"; SW=""; fi; }
 cleanup() {
   snap_close
   if [ "$APPLY" = 1 ] && [ "${CREATED:-0}" = 1 ]; then
@@ -153,30 +112,26 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# One psql session that stays open: it opens a repeatable-read transaction and exports its snapshot. The dump and the
-# "before" row counts both use that snapshot, so they describe exactly the same moment.
-snap_open() {
-  coproc SNAPC { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres -d "$DB"; }
-  SR=${SNAPC[0]}; SW=${SNAPC[1]}
-  printf "begin isolation level repeatable read;\nselect 'SNAP=' || pg_export_snapshot();\n" >&"$SW"
-  local line
-  while read -r -t 30 -u "$SR" line; do case "$line" in SNAP=*) SNAPID=${line#SNAP=}; return 0 ;; esac; done
-  return 1
-}
-snap_counts() { # read the row counts inside the open snapshot session
-  printf '%s;\nselect %s;\n' "$(tr '\n' ' ' <<<"$COUNT_SQL")" "'END'" >&"$SW"
-  local line out=""
-  while read -r -t 300 -u "$SR" line; do [ "$line" = END ] && { printf '%s' "$out"; return 0; }; out+="${out:+$'\n'}$line"; done
-  return 1
-}
-
 if [ "$FROM_LATEST" = 1 ]; then
   step "Pick the newest real backup, from infra/staging/backups or its nightly folder (read-only)"
-  show "ls -1t ${BACKUPS#"$ROOT"/}/*.dump ${NIGHTLY#"$ROOT"/}/*.dump | head -1"
+  show "the newest ${NIGHTLY#"$ROOT"/}/*.backup.gpg; only if there is none, the newest .dump in ${BACKUPS#"$ROOT"/}/"
   if [ "$APPLY" = 1 ]; then
-    DUMP=$(ls -1t "$BACKUPS"/*.dump "$NIGHTLY"/*.dump 2>/dev/null | head -1 || true)
+    DUMP=$(newest_backup)
+    [ -n "$DUMP" ] || DUMP=$(ls -1t "$BACKUPS"/*.dump "$NIGHTLY"/*.dump 2>/dev/null | head -1 || true)
     [ -n "$DUMP" ] || die_norun "no backup in ${BACKUPS#"$ROOT"/} or its nightly folder"
     echo "    using ${DUMP#"$ROOT"/}"
+    [[ "$DUMP" == *.backup.gpg ]] || echo "    WARNING: there is no nightly encrypted backup; this drill proves only a deploy.sh dump."
+    if [[ "$DUMP" == *.backup.gpg ]]; then
+      DUMP_BYTES=$(stat -c %s "$DUMP")
+      step "Restore it into $SCRATCH with restore.sh (every check, every table's count, the deletion list; photos left alone)"
+      show "bash infra/monitoring/restore.sh --into $SCRATCH --from <backup> --photos skip --apply"
+      rs=$(date +%s)
+      bash "$HERE/restore.sh" --into "$SCRATCH" --from "$DUMP" --photos skip --apply || die "restore.sh could not restore ${DUMP##*/}"
+      CREATED=1; RESTORE_SECS=$(( $(date +%s) - rs )); lap "restore"
+      cleanup; trap - EXIT
+      finish PASS "restored ${DUMP##*/} with restore.sh; counts equal to the backup's own; deletion list applied"
+      echo; echo "Done."; exit 0
+    fi
   else note_dry; fi
 else
   step "Open a repeatable-read snapshot of $DB, then dump from it (custom format, same command and schema list as deploy.sh, plus --snapshot; the dump file is deleted at the end)"
@@ -200,7 +155,7 @@ step "Read the staging row counts ($([ "$FROM_LATEST" = 1 ] && echo "live, read-
 show "$PG_PREFIX psql -U postgres -d $DB -c \"<one exact count(*) per table in each schema in schemas.sh>\""
 if [ "$APPLY" = 1 ]; then
   if [ "$FROM_LATEST" = 1 ]; then BEFORE=$(pg_owner -d "$DB" -c "$COUNT_SQL") || die "could not count rows in $DB"
-  else BEFORE=$(snap_counts) || die "could not count rows in $DB (snapshot)"; snap_close; fi
+  else BEFORE=$(snap_query "$COUNT_SQL") || die "could not count rows in $DB (snapshot)"; snap_close; fi
   echo "    $(grep -c . <<<"$BEFORE" || true) tables counted"; lap "count-before"
 else note_dry; fi
 
@@ -211,16 +166,7 @@ show "$PG_PREFIX pg_dump -U $ADMIN_USER -d postgres --schema-only -n auth -n rea
 if [ "$APPLY" = 1 ]; then
   pg_admin -d postgres -c "create database $SCRATCH owner postgres" >/dev/null || die_norun "could not create $SCRATCH"
   CREATED=1
-  if [ "$PREP" = supabase ]; then
-    pg_admin -d "$SCRATCH" <"$HERE/drill-scratch.sql" >/dev/null || die_norun "could not prepare $SCRATCH (extensions, vault)"
-  fi
-  if [ "$PREP" = supabase ] || [ "$PREP" = schemas ]; then
-    # Any error in the copy stops it (ON_ERROR_STOP, pipefail): a half-copied auth schema must not look like a prepared database.
-    clog=$(mktemp)
-    $PG_PREFIX pg_dump -U "$ADMIN_USER" -d postgres --schema-only --no-publications --no-subscriptions -n auth -n realtime -n storage \
-      | pg_admin -d "$SCRATCH" >/dev/null 2>"$clog" || { head -3 "$clog" | sed 's/^/      /' >&2; rm -f "$clog"; die_norun "could not copy the managed schemas into $SCRATCH"; }
-    rm -f "$clog"
-  fi
+  prepare_database "$SCRATCH" || die_norun "could not prepare $SCRATCH"
   lap "create-scratch"
 else note_dry; fi
 

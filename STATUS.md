@@ -2145,7 +2145,7 @@ fixed too). Not yet run on a simulator or phone: that needs the Mac (see "What i
 - B09: move `usual_spend_minor` out of the C-SEN gate, or B37 adds the budget to C-SEN v2, so the budget can leave the phone.
 - B09: spread `notifyRoutes` into `routes` (B24's request); the app already calls `markNotificationOpened` when it exists.
 - B09: add the app version to `RecordConsentBody` (docs/legal/07 rule 8 wants it with each consent) and a field for the accepted terms version.
-- B09: make `/auth/refresh` idempotent inside the 10-second grace (the old token returns the same new pair), so a refresh answer lost on a bad network does not end the session.
+- B09: make `/auth/refresh` idempotent inside the 10-second grace (the old token returns the same new pair), so a refresh answer lost on a bad network does not end the session. **Done in pxrefresh (23 Dec 2026), after the 10 seconds too.**
 - B09: `POST /v1/events` (B32's request); until then the app's `track()` batches fail quietly and retry.
 - B10: import Phosphor icons by path (e.g. `phosphor-react-native/lib/module/icons/Bell`) instead of the package root; the whole set ships today (5.9 MB of an 8.4 MB bundle).
 - B10: let `TimeRangeSlider` take handle labels (today "Earliest start"/"Latest start"), and add the prototype's icons (graduation-cap, briefcase, baby-carriage, airplane-tilt, lock-simple, shield-check, address-book, apple-logo, google-logo, allergen icons) and a `Checkbox`.
@@ -2826,7 +2826,7 @@ reviewed (three rounds, the cap; round 3's fixes tested, not re-reviewed). Left:
    frame-ancestors 'none'` (or `X-Frame-Options: DENY`) on `/p/*` and `/party/*`, so the vote and
    "I can't make it" buttons cannot be framed by another site. A route group cannot set headers itself.
 6. **Session owner (B09):** a refresh whose answer is lost on the network signs the guest out at the
-   next refresh, because the API never re-sends a session inside its 10 s grace. Worth a look.
+   next refresh, because the API never re-sends a session inside its 10 s grace. **Done in pxrefresh (23 Dec 2026).**
 7. **B37 or B05:** a public "Terms of use" page beside `/privacy` on the landing site, so the guest
    sign-in can link it (it links the privacy notice now).
 8. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
@@ -2916,7 +2916,8 @@ The shared `postgres` database was not touched.
 3. Open voting cannot be turned on after anyone has voted (B08 open item 12), and is off for groups over 12.
 4. Google and Apple accounts are not linked to an existing account by email.
 5. Sessions: access tokens 15 minutes, members 60 days from the last refresh, guests their latest
-   Plan's date plus 7 days. Refresh tokens are single-use; reuse after 10 seconds ends the session.
+   Plan's date plus 7 days. Refresh tokens are single-use; reuse after 10 seconds ends the session, unless the same device
+   asks again and nobody has used the new token yet (pxrefresh).
 6. Money goes to the engine in major units (minor / 100), the same for prices and budgets.
 7. Opening hours are read as `{"0": ["HH:MM-HH:MM"], ...}` with 0 = Monday in the city's time zone;
    anything else counts as unknown. An event that overlaps the Plan's window counts as open for it.

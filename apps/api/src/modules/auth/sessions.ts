@@ -1,14 +1,15 @@
 import type { Session } from "@tonightly/contracts";
+import type { MiddlewareHandler } from "hono";
 import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
-import { hmac, sha256, token } from "../../lib/crypto";
+import { hmac, safeEqual, sha256, token } from "../../lib/crypto";
 import { ApiError, conflict } from "../../lib/errors";
 import { loadMeTx } from "./accounts";
-import { signAccessToken } from "./tokens";
+import { signAccessToken, verifyAccessToken } from "./tokens";
 
 export type SignInMethod = "phone" | "google" | "apple";
 
-/** How long a refreshed token stays usable by a second tab before reuse ends the session. */
+/** For this long after a renewal, the same device gets the same new token again, whether or not that token was seen in use. */
 const REUSE_GRACE_SECONDS = 10;
 
 /**
@@ -52,9 +53,9 @@ async function capAtTesterCode(tx: Tx, testerCodeId: string | null, end: Date): 
 async function issue(tx: Tx, deps: Deps, userId: string, sessionId: string, refreshToken: string, isNew: boolean): Promise<Session> {
   // Signing in (or refreshing) while deletion is pending is allowed, so the person can keep the account.
   const me = await loadMeTx(tx, userId, { pendingDeletionOk: true });
-  const [s] = await tx<{ expiresAt: Date; testerCodeId: string | null }[]>`
-    select expires_at, tester_code_id from public.api_sessions where id = ${sessionId}`;
-  const access = await signAccessToken(deps.config, { sub: userId, sid: sessionId, kind: me.kind, tester: s!.testerCodeId !== null });
+  const [s] = await tx<{ expiresAt: Date; testerCodeId: string | null; rotation: number }[]>`
+    select expires_at, tester_code_id, rotation from public.api_sessions where id = ${sessionId}`;
+  const access = await signAccessToken(deps.config, { sub: userId, sid: sessionId, kind: me.kind, tester: s!.testerCodeId !== null, rotation: s!.rotation });
   const sessionEndsAt = s!.expiresAt;
   const expiresAt = access.expiresAt < sessionEndsAt ? access.expiresAt : sessionEndsAt;
   return {
@@ -68,6 +69,16 @@ async function issue(tx: Tx, deps: Deps, userId: string, sessionId: string, refr
   };
 }
 
+const hashDevice = (deps: Deps, deviceId: string | null) => (deviceId ? hmac(deps.config.hashKey, `device:${deviceId}`) : null);
+
+/**
+ * The token that follows `old`. The same three parts always give the same token, so a lost answer can be
+ * sent again while the database still holds hashes only. The salt is new at every renewal.
+ */
+function nextToken(deps: Deps, old: string, salt: string): string {
+  return `rt_${Buffer.from(hmac(deps.config.hashKey, `refresh:${salt}:${old}`), "hex").toString("base64url")}`;
+}
+
 export async function startSession(
   tx: Tx,
   deps: Deps,
@@ -77,7 +88,7 @@ export async function startSession(
   const refresh = token("rt");
   const testerCodeId = a.testerCodeId ?? null;
   const end = await capAtTesterCode(tx, testerCodeId, await capAtDeletion(tx, a.userId, await sessionEnd(tx, deps, a.userId, u!.kind)));
-  const deviceHash = a.deviceId ? hmac(deps.config.hashKey, `device:${a.deviceId}`) : null;
+  const deviceHash = hashDevice(deps, a.deviceId);
   const [s] = await tx<{ id: string }[]>`
     insert into public.api_sessions (user_id, method, refresh_hash, device_hash, platform, expires_at, tester_code_id)
     values (${a.userId}, ${a.method}, ${sha256(refresh)}, ${deviceHash}, ${a.platform}, ${end}, ${testerCodeId})
@@ -85,42 +96,86 @@ export async function startSession(
   return issue(tx, deps, a.userId, s!.id, refresh, a.isNew);
 }
 
-/** Every refresh token works once. Using an old one again ends the whole session. */
-export async function refreshSession(deps: Deps, refreshToken: string): Promise<Session> {
+/**
+ * Every refresh token is swapped once. The answer can get lost on the way, so the device that asked may
+ * send the old token again and gets the same new one: for 10 seconds always, and after that only while no
+ * call has used what the renewal gave out (`markRotationSeen`). Any other use of an old token means there
+ * is a copy, and ends the whole session.
+ */
+export async function refreshSession(deps: Deps, refreshToken: string, deviceId: string | null): Promise<Session> {
   const h = sha256(refreshToken);
+  const device = hashDevice(deps, deviceId);
   type Outcome = { kind: "session"; session: Session } | { kind: "retry" } | { kind: "ended" };
   const outcome = await deps.db.service(null, async (tx): Promise<Outcome> => {
-    const [cur] = await tx<{ id: string; userId: string; kind: "member" | "guest"; expiresAt: Date; testerCodeId: string | null }[]>`
-      select s.id, s.user_id, u.kind, s.expires_at, s.tester_code_id from public.api_sessions s join public.users u on u.id = s.user_id
-       where s.refresh_hash = ${h} and s.revoked_at is null and s.expires_at > now()
+    const live = tx`s.expires_at > now()
          and (u.deleted_at is null or u.deleted_at > now()) and u.status <> 'suspended'
          and (not ${deps.config.testerCodes} or exists (
-           select 1 from public.tester_codes t where t.id = s.tester_code_id and t.cancelled_at is null and t.ends_at > now()))
+           select 1 from public.tester_codes t where t.id = s.tester_code_id and t.cancelled_at is null and t.ends_at > now()))`;
+    const [cur] = await tx<{ id: string; userId: string; kind: "member" | "guest"; expiresAt: Date; testerCodeId: string | null }[]>`
+      select s.id, s.user_id, u.kind, s.expires_at, s.tester_code_id from public.api_sessions s join public.users u on u.id = s.user_id
+       where s.refresh_hash = ${h} and s.revoked_at is null and ${live}
        for update of s`;
     if (cur) {
-      const next = token("rt");
+      const salt = token("rs", 16);
+      const next = nextToken(deps, refreshToken, salt);
       const end = await capAtTesterCode(tx, cur.testerCodeId, await capAtDeletion(tx, cur.userId, await sessionEnd(tx, deps, cur.userId, cur.kind), cur.expiresAt));
       await tx`update public.api_sessions
                   set prev_refresh_hash = refresh_hash, refresh_hash = ${sha256(next)}, rotated_at = now(),
+                      rotation = rotation + 1, rotation_salt = ${salt}, rotation_seen_at = null, device_hash = ${device},
                       last_used_at = now(), expires_at = ${end}, updated_at = now()
                 where id = ${cur.id}`;
       await tx`select set_config('tonightly.actor', ${cur.userId}, true)`;
       return { kind: "session", session: await issue(tx, deps, cur.userId, cur.id, next, false) };
     }
-    const [old] = await tx<{ id: string; userId: string; recent: boolean }[]>`
-      select id, user_id, rotated_at > now() - make_interval(secs => ${REUSE_GRACE_SECONDS}) as recent
-        from public.api_sessions where prev_refresh_hash = ${h} and revoked_at is null for update`;
-    if (old && old.recent) return { kind: "retry" };
-    if (old) {
-      await tx`update public.api_sessions set revoked_at = now(), revoked_reason = 'reuse', updated_at = now() where id = ${old.id}`;
-      await tx`select private.log('session.reuse_detected', 'api_sessions', ${old.id}, '{}'::jsonb)`;
-      deps.log.warn("refresh token reused; session ended", { sessionId: old.id });
+    const [old] = await tx<{ id: string; userId: string; recent: boolean; seen: boolean; live: boolean; refreshHash: string; salt: string | null; deviceHash: string | null }[]>`
+      select s.id, s.user_id, s.rotated_at > now() - make_interval(secs => ${REUSE_GRACE_SECONDS}) as recent,
+             s.rotation_seen_at is not null as seen, (${live}) as live, s.refresh_hash, s.rotation_salt as salt, s.device_hash
+        from public.api_sessions s join public.users u on u.id = s.user_id
+       where s.prev_refresh_hash = ${h} and s.revoked_at is null for update of s`;
+    if (!old) return { kind: "ended" };
+    const sameDevice = device !== null && old.deviceHash !== null && safeEqual(device, old.deviceHash);
+    if (sameDevice && old.salt && (old.recent || !old.seen)) {
+      const again = nextToken(deps, refreshToken, old.salt);
+      // Not equal only if the API's secret key changed in between: then it cannot be sent again.
+      if (safeEqual(sha256(again), old.refreshHash)) {
+        if (!old.live) return { kind: "ended" };
+        if (!old.recent) deps.log.info("lost refresh answer sent again", { sessionId: old.id });
+        await tx`select set_config('tonightly.actor', ${old.userId}, true)`;
+        return { kind: "session", session: await issue(tx, deps, old.userId, old.id, again, false) };
+      }
     }
+    if (old.recent) return { kind: "retry" };
+    await tx`update public.api_sessions set revoked_at = now(), revoked_reason = 'reuse', updated_at = now() where id = ${old.id}`;
+    await tx`select private.log('session.reuse_detected', 'api_sessions', ${old.id}, '{}'::jsonb)`;
+    deps.log.warn("refresh token reused; session ended", { sessionId: old.id });
     return { kind: "ended" };
   });
   if (outcome.kind === "session") return outcome.session;
   if (outcome.kind === "retry") throw conflict("conflict", "This sign-in was just refreshed. Use the newest token.");
   throw new ApiError(401, "session_ended", "You were signed out. Sign in again.");
+}
+
+/**
+ * Runs before every route: a call with an access token from the latest renewal proves that its answer
+ * arrived, so the token before it is no longer good for a second try. One write per renewal.
+ */
+export function markRotationSeen(deps: Deps): MiddlewareHandler {
+  const done = new Set<string>();
+  return async (c, next) => {
+    const m = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "");
+    const claims = m ? await verifyAccessToken(deps.config, m[1]!) : null;
+    if (claims?.rotation) {
+      const key = `${claims.sid}:${claims.rotation}`;
+      if (!done.has(key)) {
+        await deps.db.service(null, (tx) => tx`
+          update public.api_sessions set rotation_seen_at = now()
+           where id = ${claims.sid} and rotation = ${claims.rotation!} and rotation_seen_at is null and revoked_at is null`);
+        if (done.size >= 10_000) done.clear();
+        done.add(key);
+      }
+    }
+    await next();
+  };
 }
 
 export async function endSessions(

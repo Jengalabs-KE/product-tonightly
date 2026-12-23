@@ -9,6 +9,7 @@ import { adminActionRoutes, mountAdmin } from "./modules/admin";
 import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
+import { markRotationSeen } from "./modules/auth/sessions";
 import { mountSelfBookings, selfBookingRoutes } from "./modules/bookings/self";
 import { mountTillyBookings, tillyBookingRoutes } from "./modules/bookings/agent";
 import { buzzHandlers } from "./modules/buzz/routes";
@@ -142,6 +143,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
     }),
   );
   app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) }));
+  app.use("*", markRotationSeen(deps)); // pxrefresh; before every route, whoever mounts it
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)

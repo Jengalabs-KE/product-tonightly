@@ -117,4 +117,34 @@ describe("the app against the real API", () => {
     const res = await app.request("http://api.test/me", { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "10.8.0.1" } });
     expect(res.status).toBe(401);
   });
+
+  it.each(["1 second", "3 days"])("a lost refresh answer, tried again %s later, keeps the person signed in", async (ago) => {
+    let lose = false;
+    const f = (async (url: string, init?: RequestInit) => {
+      const res = await app.request(url, { ...init, headers: { ...(init?.headers as Record<string, string>), "x-forwarded-for": "10.8.0.2" } });
+      if (lose && String(url).endsWith("/auth/refresh")) {
+        lose = false;
+        throw new TypeError("Network request failed");
+      }
+      return res;
+    }) as typeof fetch;
+    const kv = memoryKv();
+    const cd = { deviceId: `it-lost-${ago.replace(" ", "-")}`, fetch: f, baseUrl: "http://api.test", validate: true };
+    const open = () => new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });
+    const first = open();
+    await first.restore();
+    const p = phone();
+    await first.startPhone(p);
+    const s = await first.verifyPhone(p, sms.lastCode(p)!);
+    lose = true;
+    expect(await first.refresh()).toBe(false);
+    expect(lose).toBe(false);
+    await db.sql`update public.api_sessions set rotated_at = rotated_at - ${ago}::interval where id = ${s.sessionId}`;
+    // The app was closed meanwhile and opens again.
+    const again = open();
+    await again.restore();
+    expect((await sessionClient(again, cd).call("getMe")).id).toBe(s.user.id);
+    expect(again.getState().status).toBe("signedIn");
+    expect(await again.refresh()).toBe(true);
+  });
 });

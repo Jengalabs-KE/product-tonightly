@@ -96,7 +96,7 @@ export const routes = {
     summary: "Check the code and sign in. Creates the account (or a web guest) if the number is new." }),
   refresh: r({ method: "POST", path: "/auth/refresh", access: "public", limit: "token",
     body: A.RefreshBody, response: A.Session, status: 200,
-    summary: "Swap a refresh token for a new session. Each refresh token works once." }),
+    summary: "Swap a refresh token for a new session. Each refresh token is swapped once; after a lost answer the same device may send it again and gets the same new one." }),
   signOut: r({ method: "POST", path: "/auth/sign-out", access: "user", limit: "token", response: Ok, status: 200,
     summary: "End this session." }),
   signOutEverywhere: r({ method: "POST", path: "/auth/sign-out/everywhere", access: "user", limit: "token",

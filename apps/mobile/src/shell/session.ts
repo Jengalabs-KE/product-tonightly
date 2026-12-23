@@ -167,7 +167,7 @@ export class SessionStore {
       await this.kv.set(KEY, JSON.stringify(this.stored));
     } catch {
       // The keychain refused. This run works, but the next launch would offer the old (used) refresh
-      // token, which the API treats as reuse and ends the session: the person signs in again.
+      // token. The API gives this one again only if no call used it yet; otherwise the person signs in again.
     }
     this.set({ status: "signedIn", user: s.user, isNewAccount });
   }
@@ -208,8 +208,10 @@ export class SessionStore {
       return true;
     } catch (e) {
       if (gen !== this.generation) return false;
-      // 409: the API's 10-second grace for a token another refresh just used (another web tab, or an
-      // answer lost on the way). If storage holds a newer token, use it once; otherwise keep the session.
+      // An answer lost on the way ends here too. The old token stays saved, and the next try sends it again:
+      // the API then gives the same new session (its sessions.ts).
+      // 409: the API's 10-second grace for a token that another device ID just used. If storage holds a newer
+      // token, use it once; otherwise keep the session.
       if (e instanceof ApiCallError && e.status === 409 && !retried) {
         const newer = parseStored(await this.kv.get(KEY).catch(() => null));
         if (gen !== this.generation) return false;

@@ -20,6 +20,9 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const live = new Set<string>();
   const refresh = new Set<string>();
   let failNext: { status: number; code: string; message: string } | null = null;
+  /** The last renewal, until a call uses its access token: the old token gets the same answer again (pxrefresh). */
+  let unseen: { old: string; answer: ReturnType<typeof session> } | null = null;
+  let loseRefresh = false;
   /** Refresh tokens already swapped: using one again ends every session (B09's reuse rule). */
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
@@ -75,6 +78,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     }
     if (path === "/auth/refresh") {
       if (refreshGate) await refreshGate;
+      if (unseen?.old === body.refreshToken) return json(200, unseen!.answer);
       if (used.has(body.refreshToken)) {
         live.clear();
         refresh.clear();
@@ -82,8 +86,14 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       }
       if (!refresh.delete(body.refreshToken)) return err(401, "session_ended", "You were signed out. Sign in again.");
       used.add(body.refreshToken);
-      return json(200, session(false));
+      unseen = { old: body.refreshToken, answer: session(false) };
+      if (loseRefresh) {
+        loseRefresh = false;
+        throw new TypeError("Network request failed");
+      }
+      return json(200, unseen.answer);
     }
+    if (unseen && auth === unseen.answer.accessToken) unseen = null;
     if (!auth || !live.has(auth)) return err(401, "unauthorised", "Sign in first.");
     if (path === "/auth/sign-out") {
       // Ends the whole session: the API checks the session on every call (apps/api README).
@@ -152,6 +162,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
         open();
       };
     },
+    /** The API does the next refresh, but the connection drops before its answer arrives. */
+    loseRefreshAnswer: () => void (loseRefresh = true),
     liveTokens: () => live.size,
     savedSensitive: () => sensitive,
     savedTargets: () => [...saves.keys()],

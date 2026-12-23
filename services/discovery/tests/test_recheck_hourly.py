@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from discovery.dedupe import dedupe
 from discovery.fetch import FetchError, PoliteFetcher, Response
 from discovery.freshness import run_rechecks, weekend_prewarm_due
-from discovery.models import Decision, Event, SourceLink, SourceType
+from discovery.models import Decision, Event, EventStatus, SourceLink, SourceType
 from discovery.optout import OptOutList
 from discovery.scoring import Verdict
 
@@ -88,6 +88,57 @@ def test_the_weekend_check_waits_until_an_hour_after_the_last_look(now):
                category="events", last_checked=thursday - TICK)
     assert not weekend_prewarm_due(ev, thursday)
     assert weekend_prewarm_due(ev, thursday - TICK + HOUR)  # put off, not dropped
+
+
+def test_one_page_with_several_events_is_read_once_for_all_of_them(make_store):
+    store = make_store()
+    url = "https://mall.test/events"
+    web = Web({url: PAGE})
+    for i, key in enumerate("abc"):  # different start times, and due at different ticks
+        add_event(store, key, f"{url}#{key}" if key == "c" else url, NOW + timedelta(hours=3 + i), due=NOW + i * TICK)
+    res = {r.item_id for r in tick(store, web, NOW)}
+    assert res == {"evt_a", "evt_b", "evt_c"} and len(web.asked) == 1
+    run_ticks(store, web, NOW + TICK, timedelta(hours=8))
+    assert web.too_soon() == []
+
+
+def test_a_cancellation_on_a_shared_page_is_seen_as_fast_as_before(make_store):
+    store = make_store()
+    url = "https://mall.test/events"
+    web = Web({url: PAGE})
+    add_event(store, "far", url, NOW + timedelta(days=20))
+    add_event(store, "soon", url, NOW + timedelta(hours=5), due=NOW + TICK)
+    tick(store, web, NOW)
+    web.pages[url] = "<p>This event has been cancelled.</p>"
+    run_ticks(store, web, NOW + TICK, HOUR)  # the event that is hourly brings the next read
+    assert store.item("evt_soon").status == EventStatus.CANCELLED
+    assert store.item("evt_far").status == EventStatus.CANCELLED
+    assert web.too_soon() == []
+
+
+def test_a_business_mark_just_ahead_does_not_bring_a_second_read(make_store):
+    store = make_store()
+    web = Web({"https://summit.test/a": PAGE})
+    add_event(store, "a", "https://summit.test/a", NOW + timedelta(days=3, minutes=15), category="business")
+    run_ticks(store, web, NOW, timedelta(hours=3))
+    assert web.too_soon() == []
+
+
+def test_no_page_is_asked_twice_within_an_hour_over_a_week_on_any_path(make_store):
+    store = make_store()
+    mall, down = "https://mall.test/events", "https://down.test/events"
+    web = Web({mall: PAGE, down: DOWN, "https://t.test/sat": PAGE, "https://summit.test/a": PAGE})
+    saturday = NOW + timedelta(days=2, hours=11)
+    for i, key in enumerate("abc"):
+        add_event(store, key, mall, NOW + timedelta(days=i + 1, hours=i), due=NOW + i * TICK)
+    add_event(store, "d", down, saturday)
+    add_event(store, "e", down, NOW + timedelta(days=4), due=NOW + TICK)
+    add_event(store, "f", "https://t.test/sat", saturday, last_checked=NOW + timedelta(hours=2, minutes=45),
+              due=NOW + timedelta(days=1))  # looked at 15 minutes before the Thursday noon check
+    add_event(store, "g", "https://summit.test/a", NOW + timedelta(days=4, minutes=15), category="business")
+    run_ticks(store, web, NOW, timedelta(days=7))
+    assert web.too_soon() == []
+    assert {u for _, u in web.asked} == set(web.pages)
 
 
 def test_two_events_on_a_failing_page_do_not_add_up(make_store):

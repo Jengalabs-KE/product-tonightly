@@ -6,6 +6,8 @@ Schedule (docs/product/16, "Cancelled, moved and sold out"):
   before; every weekend event once more on Thursday and Friday afternoon;
 - places: weekly for busy venues, monthly for the rest (docs/product/08);
   dated claims ("opens 5 Dec") 48 hours before the date.
+Ceiling: the re-check job asks for a page at most once an hour. One answer serves every item read from
+that page, and `discovery_rechecks` remembers each request between ticks.
 Stale rule: an event in the next 3 days not re-checked for 48 hours shows
 "Not re-checked yet".
 """
@@ -17,7 +19,8 @@ from urllib.parse import urlsplit
 from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 
-from .adapters.eventbrite import RecheckRun, is_eventbrite_source, other_source_url, recheck_event
+from .adapters.eventbrite import (RecheckRun, eventbrite_link, is_eventbrite_source, other_source_url,
+                                  recheck_event)
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .budget import BudgetSpent
 from .clearance import NotCleared
@@ -51,11 +54,11 @@ def next_check_at(item: Item, now: datetime) -> datetime:
                 mark = item.start - before
                 if now < mark < nxt:
                     nxt = mark
-        return nxt
+        return max(nxt, now + HOUR)  # a mark minutes away waits out the hour
     if item.change_date and item.change_type in (ChangeType.OPENING_SOON, ChangeType.POP_UP, ChangeType.OPENING):
         mark = item.change_date - timedelta(hours=48)
         if mark > now:
-            return min(mark, now + timedelta(days=7))
+            return max(min(mark, now + timedelta(days=7)), now + HOUR)
     busy = (item.review_count or 0) >= BUSY_VENUE_REVIEWS
     return now + timedelta(days=7 if busy else 30)
 
@@ -167,10 +170,15 @@ def _url_held(fetcher, url: str) -> bool:
     return bool(is_held and is_held(urlsplit(url).hostname or ""))
 
 
-def _failed_lately(store: Store, now: datetime) -> dict[str, datetime]:
-    """When each page (by URL) and item (by ID) last failed to answer, within the past hour."""
+def _page(url: str) -> str:
+    """What the site is asked for: `#part` is never sent, so two such links are one page."""
+    return url.split("#", 1)[0]
+
+
+def _asked_lately(store: Store, now: datetime) -> dict[str, datetime]:
+    """When each page (by URL) and item (by ID) was last asked about, within the past hour."""
     rows = store.db.execute(
-        "select item_id, url, checked_at from discovery_rechecks where checked_at > ? and http_status is null",
+        "select item_id, url, checked_at from discovery_rechecks where checked_at > ?",
         (_iso(now - HOUR),)).fetchall()
     out: dict[str, datetime] = {}
     for r in rows:
@@ -187,25 +195,30 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
     and path are cleared, redirect hops included. Not cleared: no request, named in the result, and the
     item is looked at again tomorrow."""
     due = {i.id: i for i in store.due_for_recheck(now)}
-    failed = _failed_lately(store, now)
+    asked = _asked_lately(store, now)
+    sharing: dict[str, list[Item]] = {}  # page -> every item re-checked on it
     for it in store.items(["live", "pending"]):
-        # The weekend check does not look at next_check_at, so a failure has to be remembered here.
-        if it.id not in due and it.id not in failed and weekend_prewarm_due(it, now):
+        # The weekend check does not look at next_check_at, so a failed request has to be remembered here.
+        if it.id not in due and it.id not in asked and weekend_prewarm_due(it, now):
             due[it.id] = it
+        if not (isinstance(it, Event) and eventbrite_link(it) is not None) and recheck_url(it):
+            sharing.setdefault(_page(recheck_url(it)), []).append(it)
+    read: dict[str, tuple[int, str, str]] = {}  # page -> (status, html, final URL): read once this run
     results: list[RecheckResult] = []
 
     def not_answered(item: Item, url: str, before: str) -> None:
         """Nothing came back: try again in an hour, not at the next tick."""
-        failed[url] = failed[item.id] = now
+        asked[_page(url)] = asked[item.id] = now
         if not dry_run:
-            store.record_recheck(item.id, now, url, None, before, False)
+            store.record_recheck(item.id, now, _page(url), None, before, False)
             store.update_item(item, now, next_check_at=now + HOUR)
 
     # Soonest first: when the night's page budget runs out, tonight's events have been checked.
     far = now + timedelta(days=3650)
     order = sorted(due.values(), key=lambda i: (getattr(i, "start", None) or far) if isinstance(i, Event) else far)
     eventbrite_run = RecheckRun()  # one stop flag and call cap for every Eventbrite re-check of this run
-    for item in order:
+    queued = set(due)
+    for item in order:  # grows: once a page is read, every other item on it is checked from that answer
         before = str(item.status)
         api = recheck_event(item, fetcher, store, eventbrite_run)  # Eventbrite: through its API, never its web page
         fallback = None
@@ -254,34 +267,51 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     if not dry_run:
                         store.update_item(item, now, next_check_at=now + timedelta(days=1))
                     continue
-            if url in failed:  # another item's request for this page got no answer less than an hour ago
+            page = _page(url)
+            if page in read:
+                status_code, html, final_url = read[page]
+                why = gate.why_not(vouched, final_url) if gate is not None else None
+                if why:  # this item's own clearance does not cover where the page led
+                    results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                                 f"skipped: not cleared ({why})"))
+                    if not dry_run:
+                        store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                    continue
+            elif page in asked:  # asked less than an hour ago, and there is no answer at hand
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
-                                             "skipped: the page failed less than an hour ago"))
+                                             "skipped: the page was asked less than an hour ago"))
                 if not dry_run:
-                    store.update_item(item, now, next_check_at=failed[url] + HOUR)
+                    store.update_item(item, now, next_check_at=asked[page] + HOUR)
                 continue
-            try:
-                resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
-                status_code, html = resp.status, resp.text
-            except NotCleared as e:  # a redirect hop left the cleared pages
-                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
-                                             f"skipped: not cleared ({e.why})"))
-                if not dry_run:
-                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
-                continue
-            except SourceBlocked as e:
-                results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
-                if not isinstance(e, HostResting):  # a resting host was not asked: check as soon as it is back
-                    not_answered(item, url, before)
-                continue
-            except FetchError as e:
-                m = re.search(r"HTTP (\d{3})", str(e))
-                if not m:
+            else:
+                final_url = url
+                try:
+                    resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
+                    status_code, html, final_url = resp.status, resp.text, resp.final_url or url
+                except NotCleared as e:  # a redirect hop left the cleared pages
+                    results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                                 f"skipped: not cleared ({e.why})"))
+                    if not dry_run:
+                        store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                    continue
+                except SourceBlocked as e:
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
-                    if not isinstance(e, BudgetSpent):  # nothing was asked: still due at the next tick
+                    if not isinstance(e, HostResting):  # a resting host was not asked: check as soon as it is back
                         not_answered(item, url, before)
                     continue
-                status_code, html = int(m.group(1)), ""
+                except FetchError as e:
+                    m = re.search(r"HTTP (\d{3})", str(e))
+                    if not m:
+                        results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                        if not isinstance(e, BudgetSpent):  # nothing was asked: still due at the next tick
+                            not_answered(item, url, before)
+                        continue
+                    status_code, html = int(m.group(1)), ""
+                read[page] = (status_code, html, final_url)
+                for other in sharing.get(page, []):
+                    if other.id not in queued and (gate is None or not gate.why_not(other, recheck_url(other))):
+                        queued.add(other.id)
+                        order.append(other)
             detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
         after = str(detected) if detected else before
         action = "unchanged"
@@ -316,7 +346,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         if action == "queued":
             cols.update(visibility="pending", decision="queue", human_resolved=False)
         store.update_item(item, now, **cols)
-        store.record_recheck(item.id, now, url, status_code, after, action not in ("unchanged",))
+        store.record_recheck(item.id, now, _page(url), status_code, after, action not in ("unchanged",))
         store.history(item.id, now, "recheck", {"url": url, "http_status": status_code, "before": before, "after": after, "action": action})
         if action == "queued":
             store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"re-check: {after}"]), now)

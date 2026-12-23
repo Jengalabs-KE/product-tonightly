@@ -168,6 +168,25 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   };
 
   const white = { color: "#FFFFFF" };
+  // Called off: whatever was decided no longer stands, and the server refuses to open it again.
+  if (plan.status === "cancelled") {
+    return (
+      <View style={{ flex: 1 }} testID="plan-result">
+        <GradientFill name="night" />
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
+          <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
+            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
+          </View>
+          <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
+          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 8 }]} testID="headline">Called off</Text>
+          <Text variant="body" color="inherit" style={[white, { marginTop: 8, textAlign: "center" }]}>{iOrganise ? "You called this plan off." : "The organiser called this plan off."}</Text>
+          <View style={{ alignSelf: "stretch", marginTop: 20 }}>
+            <Button variant="white" full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="see-plan">See the plan</Button>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1 }} testID="plan-result">
       <GradientFill name="night" />

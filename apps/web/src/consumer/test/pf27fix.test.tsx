@@ -520,3 +520,101 @@ describe("pxname: a wrong code gives its advice once", () => {
     expect(box.textContent).toContain("This account is suspended.");
   });
 });
+
+// PXNAME review 1, finding 2. Tabs share the storage and nothing else, so what is stored when a renewal answers says
+// whether the sign-in it began with still stands. This page is the tab that renews; the other tab is its storage.
+describe("pxname fix 1: a sign-out in one tab is not undone by a renewal in another", () => {
+  afterEach(() => vi.useRealTimers());
+  const whoNow = () => document.querySelector("[data-testid=who]")?.textContent;
+  let answer!: (r: Response) => void;
+  let auth: Array<[string, string | null]> = [];
+  let ctx!: ReturnType<typeof useSession>;
+  function Who() {
+    const s = useSession();
+    ctx = s;
+    return <p data-testid="who">{s.state.me?.firstName ?? s.state.status}</p>;
+  }
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const renewed = () => json(200, session({ accessToken: "made-up-access-2", refreshToken: "made-up-refresh-2" }));
+  /** A tab whose sign-in is near its end, with the renewal on its way. */
+  const renewing = async () => {
+    auth = [];
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() + 5_000).toISOString() })));
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const path = new URL(url, "http://web.test").pathname;
+      auth.push([path, (init?.headers as Record<string, string>)?.authorization ?? null]);
+      return path === "/auth/refresh" ? new Promise<Response>((r) => { answer = r; }) : Promise.resolve(json(200, { ok: true }));
+    }));
+    await mount(<SessionProvider><Who /></SessionProvider>);
+    await vi.waitFor(() => expect(auth.map(([p]) => p)).toEqual(["/auth/refresh"]));
+    expect(whoNow()).toBe("Amani");
+  };
+  const otherTab = async (value: unknown) => {
+    if (value) localStorage.setItem(SESSION_KEY, JSON.stringify(value));
+    else localStorage.removeItem(SESSION_KEY);
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: SESSION_KEY })); });
+  };
+  const late = async (r: Response) => {
+    await act(async () => answer(r));
+    await settle();
+  };
+
+  it("an answer after the sign-out is dropped, and the API is told to end what it renewed", async () => {
+    await renewing();
+    await otherTab(null);
+    keepPlan(localStorage, kept());
+    await late(renewed());
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(whoNow()).toBe("signed-out");
+    await vi.waitFor(() => expect(auth.at(-1)).toEqual(["/auth/sign-out", "Bearer made-up-access-2"]));
+    // Something kept since then is the next person's: the late answer does not clear it.
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+  });
+
+  it("the next person, signed in meanwhile, stays signed in, and nobody's session is ended", async () => {
+    await renewing();
+    const next = session({ accessToken: "made-up-b", refreshToken: "made-up-b-refresh", user: { ...user("Baraka"), id: "u-made-up-b" } });
+    await otherTab(next);
+    await late(renewed());
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY)!)).toEqual(next);
+    expect(whoNow()).toBe("Baraka");
+    expect(auth.map(([p]) => p)).toEqual(["/auth/refresh"]);
+  });
+
+  it.each([["for a passing reason", 503, "unavailable"], ["because the token is refused", 401, "session_ended"]])("a renewal that fails %s does not hand the old sign-in back", async (_why, status, code) => {
+    await renewing();
+    await otherTab(null);
+    keepPlan(localStorage, kept());
+    await late(json(status, { error: { code, message: "No." } }));
+    expect(whoNow()).toBe("signed-out");
+    await act(async () => ctx.setMe(user("Amani") as never));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+  });
+
+  it("in this tab too: signed out after 5 seconds on a hanging line, a late answer changes nothing", async () => {
+    await renewing();
+    vi.useFakeTimers();
+    let out!: Promise<void>;
+    await act(async () => { out = ctx.signOut(); await vi.advanceTimersByTimeAsync(5_000); await out; });
+    vi.useRealTimers();
+    expect(whoNow()).toBe("signed-out");
+    await late(renewed());
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(whoNow()).toBe("signed-out");
+  });
+
+  it("with nobody signed out, a renewal is stored, and a passing failure keeps the sign-in", async () => {
+    await renewing();
+    await late(renewed());
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).refreshToken).toBe("made-up-refresh-2");
+    expect(whoNow()).toBe("Amani");
+    await act(async () => root!.unmount());
+    root = null;
+    document.body.innerHTML = "";
+    await renewing();
+    await late(json(503, { error: { code: "unavailable", message: "No." } }));
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).refreshToken).toBe("made-up-refresh");
+    expect(whoNow()).toBe("Amani");
+  });
+});

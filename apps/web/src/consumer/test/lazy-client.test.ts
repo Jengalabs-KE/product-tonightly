@@ -29,27 +29,15 @@ describe("createLazyClient", () => {
   });
 });
 
-// "Sign out here" must stay done: a renewal that was still on its way when sign-out gave up is thrown away.
+// What a renewal still on its way then does is tested with the session (pf27fix.test.tsx, "pxname fix 1").
 describe("sign-out on a hanging line", () => {
-  const ok = () => new Response("{}", { status: 200 });
-
-  it.each([
-    ["answers", (r: { resolve: (x: Response) => void }) => r.resolve(ok())],
-    ["fails", (r: { reject: (e: Error) => void }) => r.reject(new TypeError("connection lost"))],
-  ])("gives up after the limit, and a late renewal that %s counts as ended", async (_name, finish) => {
+  it("gives up after the limit", async () => {
     vi.useFakeTimers();
-    let held!: { resolve: (x: Response) => void; reject: (e: Error) => void };
-    const f = vi.fn((url: string) => (url.endsWith("/auth/refresh")
-      ? new Promise<Response>((resolve, reject) => { held = { resolve, reject }; })
-      : new Promise<Response>(() => undefined)));
+    const f = vi.fn(() => new Promise<Response>(() => undefined));
     const api = createLazyClient({ baseUrl: "http://api.test", fetch: f as unknown as typeof fetch });
-    const renewal = api.call("refresh", { body: { refreshToken: "r".repeat(24) } }).then(() => null, (e: unknown) => e);
-    await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(1));
     const out = api.call("signOut").then(() => null, (e: unknown) => e);
     await vi.advanceTimersByTimeAsync(SIGN_OUT_MS);
     expect(await out).toMatchObject({ code: "network" });
-    finish(held);
-    expect(await renewal).toMatchObject({ status: 401, code: "session_ended" });
     vi.useRealTimers();
   });
 });

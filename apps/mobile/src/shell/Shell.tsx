@@ -38,7 +38,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
     onSignedIn: async (s, isNew) => {
       await prefs.markFirstOpenSeen();
-      if (isNew) await prefs.setOnboardingPending(s.user.id);
+      // No name: sign-up was left at the name step, so the rest of it is still to come.
+      if (isNew || !s.user.firstName) await prefs.setOnboardingPending(s.user.id);
       analytics?.newSession();
     },
     // Events of this account leave under its own session, before it ends.

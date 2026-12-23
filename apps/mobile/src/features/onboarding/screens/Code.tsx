@@ -10,8 +10,6 @@ import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { moveIn } from "../moveIn";
-import { readPhoneSaves } from "../phoneKept";
-import { readPhonePlans } from "../phonePlans";
 import { recordTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
@@ -19,8 +17,8 @@ import { AuthPage, CodeCells, TextLink } from "../v3";
  * Prototype v3 `signup-code`, `signin-code` and `code-error`: six cells, checked by itself at the sixth
  * digit (B09: POST /auth/otp/verify). One screen for both doors; where it goes next depends on the
  * door and on whether the number already had an account:
- * - a new account goes on to the name (then the taste pick);
- * - an account that existed goes to Tonight, through "Moved to your account" when this phone had
+ * - an account with no name, new or left at the name step before, goes on to the name (then the taste pick);
+ * - an account that has its name goes to Tonight, through "Moved to your account" when this phone had
  *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
  * In both cases the plans and saves kept on this phone move into the account first. A new account from Sign in has
  * not accepted the terms yet, so nothing moves here: the name screen asks, then moves them.
@@ -69,10 +67,9 @@ export function CodeScreen() {
       const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(api, kv, s.user.id);
       setMovedPlans(plans);
       setMoved(moved);
-      const waiting = held && !s.isNewAccount && (await readPhonePlans(kv)).length + (await readPhoneSaves(kv)).length > 0;
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
-      if (s.isNewAccount || waiting) router.replace("/name");
+      if (s.isNewAccount || !s.user.firstName) router.replace("/name");
       else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
       else router.replace("/tonight");
     } catch (e) {

@@ -36,6 +36,7 @@ import { hasRoute } from "./api";
 import { playHaptic } from "./haptics";
 import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { useNameGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { useSavedAt } from "./savedAt";
@@ -115,6 +116,7 @@ function AppStack() {
   const router = useRouter();
   useScreenTracking();
   useNotificationRouting();
+  useNameGate();
   useEffect(() => {
     void setupNotificationChannels().catch(() => undefined);
   }, []);

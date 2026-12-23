@@ -3,10 +3,9 @@
 // with the first screen (first-screen budget, apps/web/scripts). Server code imports the client directly.
 import { ApiCallError, type Client, type ClientOptions } from "@tonightly/contracts";
 
-/** How long "sign out" waits on a hanging line before the browser signs out by itself. */
+/** How long "sign out" waits on a hanging line before the browser signs out by itself. A renewal still on its way
+ * then cannot sign it back in: SessionProvider.tsx looks at what is stored before it keeps the answer. */
 export const SIGN_OUT_MS = 5000;
-/** How many sign-outs gave up waiting, in every client here. */
-let gaveUp = 0;
 
 export function createLazyClient(opts: ClientOptions): Client {
   let real: Promise<Client> | null = null;
@@ -21,13 +20,10 @@ export function createLazyClient(opts: ClientOptions): Client {
     ));
   return {
     call(name, req) {
-      const before = gaveUp;
       const sent = load().then((c) => c.call(name, req));
-      // A renewal still on its way when sign-out gave up must not bring the session back.
-      if (name === "refresh") return sent.finally(() => { if (gaveUp !== before) throw new ApiCallError(401, "session_ended", ""); });
       if (name !== "signOut") return sent;
       return new Promise((ok, no) => {
-        const t = setTimeout(() => { gaveUp++; no(new ApiCallError(0, "network", "")); }, SIGN_OUT_MS);
+        const t = setTimeout(() => no(new ApiCallError(0, "network", "")), SIGN_OUT_MS);
         void sent.finally(() => clearTimeout(t)).then(ok, no);
       });
     },

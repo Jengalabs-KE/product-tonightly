@@ -1,6 +1,6 @@
 # Hand-over: pfask-rev1 (review round 1)
 
-Status: started
+Status: finished
 Model: Opus 5.6, effort high
 Branch: oracle/pfask-rev1-a1
 
@@ -11,8 +11,12 @@ Branch: oracle/pfask-rev1-a1
 
 ## Done
 
-- Read the review brief.
+- Report: `.review/pfask-r1.md`. Verdict: minors only (0 blockers, 0 majors, 2 minor, 1 low). Safe to land.
+- `oracle/pfask` merges cleanly with `origin/main` at `c9c28b49e`, and the changed tests pass on the merged code.
+- No code changed. Nothing pushed. My throwaway copies are removed.
 
-## Next
+## Left for later (not blocking)
 
-- Read the job brief and the diff, test it, write `.review/pfask-r1.md`.
+- Speak the place's name on the pick card's Book (touches two tests the plan feature owns).
+- Book in the Tilly sheet that opens from other screens.
+- Repair the browser walk's voice step, then re-shoot all the pictures.

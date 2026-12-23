@@ -29,7 +29,7 @@ Reviewer: a fresh session that did not write the code. Made-up data only.
 
 - **Real browser, production build of the web app, real API and database.** Four plans: "Simply decide" and the open vote, each joined by link (phone size) and by code (desktop size). A guest voted, signed in, and said the place was theirs. On main's API: a server error and "Something went wrong", 4 of 4. On the merged API: opened with the vote marked, 4 of 4. After the organiser locked it: opened with "It's on" and the winner, 4 of 4.
 - **The phone app's own screens against the real API**, with answers checked against the contract. Two plans, each open and decided. Merged: all open. Main: all show the error. This ran in the test renderer, not on a phone.
-- **Every plan and account read, not only the vote.** 24 reads as the moved member, the organiser and another friend, on 7 kinds of plan (simple, drinks, open vote, one place, pick a time, pick both, "I decide"). Six of them were read while open, decided, booked and past; "I decide" was read while open and decided. By link and by code. The guest also gave limits, and suggested a place where the plan allows it. No server error anywhere.
+- **Every plan and account read, not only the vote.** 24 reads as the moved member, the organiser and another friend, on 7 kinds of plan (simple, drinks, open vote, one place, pick a time, pick both, "I decide"). Six of them were read while open, decided, booked and past; "I decide" was read while open and decided, by the moved member and the organiser only. By link and by code. The guest also gave limits, and suggested a place where the plan allows it. No server error anywhere.
 
 ## Findings
 

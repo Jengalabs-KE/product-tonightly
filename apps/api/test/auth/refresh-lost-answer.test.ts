@@ -151,6 +151,15 @@ describe("an old token that is not a lost answer", () => {
     await expectApiError(me(next.accessToken), 401, "session_ended");
   });
 
+  it("inside 10 seconds, but the new one was already used: refused, and the session goes on", async () => {
+    const { s } = await phone();
+    const next = await renew(s.refreshToken);
+    await me(next.accessToken);
+    await expectApiError(renew(s.refreshToken), 409, "conflict");
+    await me(next.accessToken);
+    await renew(next.refreshToken);
+  });
+
   it("two renewals back: refused", async () => {
     const { s } = await phone();
     const one = await renew(s.refreshToken);

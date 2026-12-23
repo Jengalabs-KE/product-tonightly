@@ -98,9 +98,9 @@ export async function startSession(
 
 /**
  * Every refresh token is swapped once. The answer can get lost on the way, so the device that asked may
- * send the old token again and gets the same new one: for 10 seconds always, and after that only while no
- * call has used what the renewal gave out (`markRotationSeen`). Any other use of an old token means there
- * is a copy, and ends the whole session.
+ * send the old token again and gets the same new one, but only while no call has used what the renewal gave
+ * out (`markRotationSeen`). Any other use of the last token is refused for 10 seconds (two tabs renewing at
+ * once), and after that it means there is a copy and ends the whole session.
  */
 export async function refreshSession(deps: Deps, refreshToken: string, deviceId: string | null): Promise<Session> {
   const h = sha256(refreshToken);
@@ -134,7 +134,7 @@ export async function refreshSession(deps: Deps, refreshToken: string, deviceId:
        where s.prev_refresh_hash = ${h} and s.revoked_at is null for update of s`;
     if (!old) return { kind: "ended" };
     const sameDevice = device !== null && old.deviceHash !== null && safeEqual(device, old.deviceHash);
-    if (sameDevice && old.salt && (old.recent || !old.seen)) {
+    if (sameDevice && old.salt && !old.seen) {
       const again = nextToken(deps, refreshToken, old.salt);
       // Not equal only if the API's secret key changed in between: then it cannot be sent again.
       if (safeEqual(sha256(again), old.refreshHash)) {

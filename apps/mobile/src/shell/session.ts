@@ -210,8 +210,8 @@ export class SessionStore {
       if (gen !== this.generation) return false;
       // An answer lost on the way ends here too. The old token stays saved, and the next try sends it again:
       // the API then gives the same new session (its sessions.ts).
-      // 409: the API's 10-second grace for a token that another device ID just used. If storage holds a newer
-      // token, use it once; otherwise keep the session.
+      // 409: the API's 10-second grace for a token that was just swapped, when its answer did arrive or another
+      // device ID asks. If storage holds a newer token, use it once; otherwise keep the session.
       if (e instanceof ApiCallError && e.status === 409 && !retried) {
         const newer = parseStored(await this.kv.get(KEY).catch(() => null));
         if (gen !== this.generation) return false;

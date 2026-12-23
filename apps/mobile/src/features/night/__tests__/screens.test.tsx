@@ -772,6 +772,23 @@ describe("Square up with guests who came by the plan link", () => {
     expect(screen.queryByTestId("guests-error")).toBeNull();
   });
 
+  it("a member who isn't the organiser is told which guests are missing and who can add them", async () => {
+    const { h, start, night } = await withGuests();
+    // The same plan, organised by Wanjiru, with the server's count of who is coming.
+    const names = [{ firstName: "Amani", guest: false }, { firstName: "Testguest", guest: true }];
+    nights.set(h, { ...night, routed: (base, as) => {
+      const api = night.routed(base, as);
+      return { call: async (name: never, req: never) => {
+        const out = (await api.call(name, req)) as { plan?: { members: Array<{ userId: string; role: string }> } };
+        return name !== "getPlan" ? out : { plan: { ...out.plan, organiserId: WANJIRU, myRole: "member", coming: { count: 4, maybe: 0, setByHand: false, names },
+          members: out.plan!.members.map((m) => ({ ...m, role: m.userId === WANJIRU ? "organiser" : "member" })) } };
+      } } as unknown as typeof api;
+    } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("guests-left-out")).textContent).toMatch(/^Testguest joined by the link and isn't in this split\. Only Wanjiru can add a guest: ask them to share the split\.$/);
+    expect(night.callsTo("listPlanGuests")).toHaveLength(0);
+  });
+
   it("a payer sees which line is a guest's", async () => {
     const { h, planId, start, night } = await withGuests();
     night.as(WANJIRU).call("createSquareUp", {

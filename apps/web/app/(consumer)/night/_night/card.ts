@@ -225,11 +225,20 @@ export function whoLine(card: Pick<NightCard, "people" | "coming">): string {
   return parts.join(" · ");
 }
 
-function withGuests(names: readonly string[]): string {
-  if (names.length === 0) return "";
+const withGuests = (names: readonly string[]): string => (names.length ? `, with ${joinNames(names)}` : "");
+
+function joinNames(names: readonly string[]): string {
   const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more guests`] : [...names];
   const last = shown.pop()!;
-  return `, with ${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
+  return `${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
+}
+
+/** Only the organiser can add guests by the link to a split. Anyone else is told who is missing, so no share looks right without them. */
+export function guestsLeftOut(card: Pick<NightCard, "people" | "coming" | "organiserName">): string | null {
+  const names = card.coming?.guests ?? [];
+  if (names.length === 0 || card.people.some((p) => p.me && p.organiser)) return null;
+  const one = names.length === 1;
+  return `${joinNames(names)} joined by the link and ${one ? "isn't" : "aren't"} in this split. Only ${card.organiserName ?? "the organiser"} can add ${one ? "a guest" : "guests"}: ask them to share the split.`;
 }
 
 /** "Fri 5 Dec · 7:30pm". */

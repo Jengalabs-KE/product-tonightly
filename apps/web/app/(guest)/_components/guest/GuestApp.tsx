@@ -206,12 +206,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const goneNote = nothingListed ? <p className="pg-note" role="status" data-testid="all-gone">{allGoneLine(card)}</p> : null;
 
   // A tap that is marked but not yet saved must not look saved.
-  const savingLine = (
-    <>
-      <p className="pg-saving" role="status">{saving.length > 0 ? <span>Saving your answer…</span> : null}</p>
-      {me && takesAnswers(card) ? <p className="pg-fn pg-pad" data-testid="as-you">{signedInLine(me.firstName)}</p> : null}
-    </>
-  );
+  const savingLine = <p className="pg-saving" role="status">{saving.length > 0 ? <span>Saving your answer…</span> : null}</p>;
+  const asYou = me && takesAnswers(card) ? <p className="pg-fn" style={{ marginBottom: 12 }} data-testid="as-you">{signedInLine(me.firstName)}</p> : null;
 
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
@@ -251,6 +247,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     return (
       <ItsOn code={code} card={card} busy={busy} saving={answering} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
         {savingLine}
+        {asYou}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} /> : null}
       </ItsOn>
@@ -262,6 +259,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       {savingLine}
       <Hero card={card} photo={leadingPhoto(card.options)} />
       <div className="pg-section pg-pad">
+        {asYou}
         {card.mode === "open" ? (
           <>
             <ComingPanel card={card} saving={answering} onAnswer={answer} />

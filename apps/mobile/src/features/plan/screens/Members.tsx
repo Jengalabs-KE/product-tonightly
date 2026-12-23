@@ -127,6 +127,8 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       setAddOpen(false);
     } catch (e) {
       setErr(messageFor(e));
+      // Also after the people-limit sheet, which closed this one.
+      setAddOpen(true);
     } finally {
       setBusy(false);
     }
@@ -226,7 +228,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
         <Row key={`guest-${i}`} left={<Avatar name={name} size={38} />} title={name} detail="In · guest, no app" detailTone="success" testID={`guest-${i}`} />
       ))}
       {open && iOrganise ? (
-        <Row left={<IconTile icon="users-three" />} title="Add from crews and recent plans" detail="People you've planned with before" onPress={() => setAddOpen(true)} testID="add-people" right={<Icon name="caret-right" size={18} />} />
+        <Row left={<IconTile icon="users-three" />} title="Add from crews and recent plans" detail="People you've planned with before" onPress={() => { setErr(null); setAddOpen(true); }} testID="add-people" right={<Icon name="caret-right" size={18} />} />
       ) : null}
       {open && iOrganise ? (
         <Row left={<IconTile icon="device-mobile" />} title="Add from contacts" detail="Asks first. Only matched friends are kept." onPress={() => void openContacts()} testID="add-contacts" right={<Icon name="caret-right" size={18} />} />
@@ -251,6 +253,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
               <Icon name={picked.has(p.userId) ? "check-circle" : "plus"} size={22} weight={picked.has(p.userId) ? "fill" : "regular"} color={picked.has(p.userId) ? c.success : c["text-muted"]} />
             </Pressable>
           ))}
+          {err ? <View style={{ marginTop: 12 }} testID="add-error"><Notice tone="error">{err}</Notice></View> : null}
           <View style={{ marginTop: 12 }}>
             <Button full disabled={picked.size === 0} loading={busy} onPress={() => void tryAdd()} testID="add-picked">{picked.size ? `Add ${picked.size}` : "Pick people to add"}</Button>
           </View>

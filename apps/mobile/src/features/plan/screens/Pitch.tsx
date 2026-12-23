@@ -1,4 +1,4 @@
-/** Pitch (screen 26): the counter, search inside the plan, Tilly's picks, and what's pitched so far. */
+/** Pitch (screen 26): the counter, search inside the plan, Tilly's picks (when there are any), and what's pitched so far. */
 import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -154,31 +154,27 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
         </>
       )}
 
-      {tillyPicks.length || plan.settings.tillyPicks ? (
+      {tillyPicks.length ? (
         <View style={{ marginTop: 20 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <TillyAvatar size={24} label={null} />
             <Text variant="title-3" heading>Tilly's picks for your crew</Text>
           </View>
-          {tillyPicks.length === 0 ? (
-            <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Tilly adds up to 3 picks that fit everyone, once the time is set.</Text>
-          ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 10 }}>
-              {tillyPicks.map((p) => {
-                const art = artFor(p.target?.category, p.id);
-                return (
-                  <Card key={p.id} width={250} style={{ overflow: "hidden" }}>
-                    <Illustration kind={art.kind} variant={art.variant} style={{ height: 100 }} topLeft={<Badge tone="glow" icon="sparkle">Tilly's pick</Badge>} />
-                    <View style={{ padding: 12 }}>
-                      <Text variant="label">{p.target?.name ?? "No longer listed"}</Text>
-                      <Text variant="caption" color="muted" lines={2}>{p.reason ?? pitchMeta(p)}</Text>
-                      {p.tableStatus ? <Text variant="caption" color="text-2">{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-                    </View>
-                  </Card>
-                );
-              })}
-            </ScrollView>
-          )}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingVertical: 10 }}>
+            {tillyPicks.map((p) => {
+              const art = artFor(p.target?.category, p.id);
+              return (
+                <Card key={p.id} width={250} style={{ overflow: "hidden" }}>
+                  <Illustration kind={art.kind} variant={art.variant} style={{ height: 100 }} topLeft={<Badge tone="glow" icon="sparkle">Tilly's pick</Badge>} />
+                  <View style={{ padding: 12 }}>
+                    <Text variant="label">{p.target?.name ?? "No longer listed"}</Text>
+                    <Text variant="caption" color="muted" lines={2}>{p.reason ?? pitchMeta(p)}</Text>
+                    {p.tableStatus ? <Text variant="caption" color="text-2">{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
+                  </View>
+                </Card>
+              );
+            })}
+          </ScrollView>
         </View>
       ) : null}
 

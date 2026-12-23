@@ -1,7 +1,7 @@
 /**
- * People you can add to a Plan: your Crews and the people from your recent plans (the API lets an
- * organiser add people who share a Crew with them or follow them). Contacts are matched by hash
- * only, once B09 adds a route for it.
+ * People you can add to a Plan: your Crews and the people from your recent plans who follow you (the
+ * API lets an organiser add only people who share a Crew with them or follow them). Contacts are
+ * matched by hash only, once B09 adds a route for it.
  */
 import type { Client } from "@tonightly/contracts";
 import * as Contacts from "expo-contacts";
@@ -25,9 +25,11 @@ export async function candidates(api: Client, myId: string, exclude: ReadonlySet
   const { crews } = await api.call("listCrews").catch(() => ({ crews: [] as Array<{ id: string; name: string }> }));
   const crewDetails = await Promise.all(crews.slice(0, 6).map((c) => api.call("getCrew", { params: { crewId: c.id } }).then((r) => r.crew).catch(() => null)));
   for (const c of crewDetails) if (c) for (const m of c.members) add(m.userId, m.firstName, c.name);
+  const { users } = await api.call("listFollowers").catch(() => ({ users: [] as Array<{ id: string }> }));
+  const followers = new Set(users.map((u) => u.id));
   const { plans } = await api.call("listPlans", {}).catch(() => ({ plans: [] as Array<{ id: string }> }));
   const recent = await Promise.all(plans.slice(0, recentPlans).map((p) => api.call("getPlan", { params: { planId: p.id } }).then((r) => r.plan).catch(() => null)));
-  for (const p of recent) if (p) for (const m of p.members) if (m.kind === "member") add(m.userId, m.firstName, "A recent plan");
+  for (const p of recent) if (p) for (const m of p.members) if (m.kind === "member" && followers.has(m.userId)) add(m.userId, m.firstName, "A recent plan");
   return [...out.values()];
 }
 

@@ -78,6 +78,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   const plans = new Map<string, PlanRow>();
   /** The status each plan had when it was called off (the API keeps it in plans.settings). */
   const calledOffFrom = new Map<string, string>();
+  /** People who follow me, and people the server refuses to invite (it takes crew-mates and followers only). */
+  const followers = new Set<string>();
+  const refused = new Set<string>();
 
   const memberOut = (m: Member, p: PlanRow) => ({
     userId: m.userId, firstName: m.firstName, photoPath: null, kind: "member" as const, role: m.role, state: m.state, joinedVia: m.joinedVia,
@@ -200,6 +203,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       return json(201, { consent: c });
     }
     if (path === "/me/devices") return json(201, { device: { id: uuid(), platform: body!.platform, appVersion: body!.appVersion ?? null, lastSeen: iso() } });
+    if (path === "/me/followers") {
+      return json(200, { users: [...followers].map((id) => ({ id, handle: null, firstName: names[id] ?? null, photoPath: null, cityId: null, kind: "member", bio: null, favouriteCuisine: null, persona: null })) });
+    }
     if (path === "/crews" && method === "GET") return json(200, { crews: crews.map((c) => ({ id: c.id, name: c.name, memberCount: c.members.length, myRole: c.myRole })) });
     if (seg[0] === "crews" && seg[1]) {
       const c = crews.find((x) => x.id === seg[1]);
@@ -268,6 +274,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       return json(200, { plan: planOut(p, me) });
     }
     if (sub === "members" && method === "POST") {
+      if ((body!.userIds as string[]).some((u) => refused.has(u))) return err(400, "bad_request", "You can invite only people you know on Plansy.");
       for (const u of body!.userIds as string[]) if (!p.members.some((m) => m.userId === u)) p.members.push({ userId: u, firstName: names[u] ?? null, role: "member", state: "invited", joinApproved: true, joinedVia: "app", joinedAt: iso() });
       return json(201, { plan: planOut(p, me) });
     }
@@ -446,6 +453,20 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     calls,
     plans,
     as,
+    setFollowers(ids: string[]) {
+      followers.clear();
+      for (const id of ids) followers.add(id);
+    },
+    dropCrews() {
+      crews.length = 0;
+    },
+    refuseInvite(id: string) {
+      refused.add(id);
+    },
+    /** A made-up person who shares no crew with me. */
+    name(id: string, firstName: string) {
+      names[id] = firstName;
+    },
     setOffline(v: boolean) {
       offline = v;
     },

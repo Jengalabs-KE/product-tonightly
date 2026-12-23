@@ -1,9 +1,9 @@
 /**
- * New plan (screen 21): who, occasion, day, time window, when the Huddle closes, Tilly's picks. With no account
+ * New plan (screen 21): who, occasion, day, time window, when the Huddle closes. With no account
  * the plan is kept on this phone instead (plan/24 row PF27): nothing is sent, so there is nobody to invite and no
  * closing time yet.
  */
-import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -100,7 +100,6 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const [day, setDay] = useState(today);
   const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
   const [deadlineChoice, setDeadlineChoice] = useState<"default" | "1h" | "before1h">("default");
-  const [tilly, setTilly] = useState(true);
   // How the group decides, and how long people join and pitch before the vote opens (F12, F20).
   const [decide, setDecide] = useState<"open" | "simple">("open");
   const [pitchFor, setPitchFor] = useState<0 | 1 | 3>(0);
@@ -191,7 +190,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     const q = (ms: number) => new Date(Math.floor(ms / 900_000) * 900_000);
     if (deadlineChoice === "1h") return q(Math.min(now.getTime() + 3600_000, start - 15 * 60_000));
     if (deadlineChoice === "before1h") return q(start - 3600_000);
-    return q(def.getTime());
+    // Never round a short-notice suggestion back to a time that is too soon.
+    const quarter = q(def.getTime());
+    return quarter.getTime() > now.getTime() + 10 * 60_000 ? quarter : def;
   }, [deadlineChoice, startIso, now]);
   const startsTooSoon = new Date(startIso).getTime() < now.getTime() + 30 * 60_000;
   const deadlineBad = deadline.getTime() <= now.getTime() + 10 * 60_000;
@@ -218,7 +219,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       targetName: item?.title.slice(0, 80),
       occasion,
       mode: decide,
-      tillyPicks: tilly,
+      // Nothing adds Tilly's picks yet, so none are promised: off, as the web has it.
+      tillyPicks: false,
       planDate: day,
       window: { start: startIso, end: endIso },
       cards,
@@ -246,7 +248,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards } }
             : { planDate: day, proposedWindow: { start: startIso, end: endIso } }),
           deadline: deadline.toISOString(),
-          settings: { tillyPicks: tilly },
+          settings: { tillyPicks: false },
           ...(memberIds.length ? { memberIds } : {}),
         },
       });
@@ -376,9 +378,6 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             {notTonight.map((t) => <Chip key={t} size="sm" selected onPress={() => setNotTonight(notTonight.filter((x) => x !== t))}>{`${t}  x`}</Chip>)}
           </View>
         </View>}
-        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 4 }}>
-          <Toggle checked={tilly} onChange={setTilly} label="Tilly adds picks" description="Up to 3, from your crew's taste" />
-        </View>
       </Card>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
 
@@ -395,7 +394,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
               onPress={() => setExtraIds(extraIds.includes(p.userId) ? extraIds.filter((x) => x !== p.userId) : [...extraIds, p.userId])}
               right={extraIds.includes(p.userId) ? <Icon name="check" size={18} weight="bold" /> : null} />
           ))}
-          {crews && crews.length === 0 ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>No crews yet. You can save this group as a crew later.</Text> : null}
+          {crews && crews.length === 0 ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>No crews yet. Invite friends on the next screen.</Text> : null}
         </View>
       </Sheet>
     </Screen>

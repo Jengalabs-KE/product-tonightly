@@ -49,11 +49,17 @@ export function sliderFor(o: Occasion): { min: number; max: number; suggest: [nu
   }
 }
 
-/** Default deadline: the earlier of 2 hours before the window starts and 3 hours after creation. */
+/**
+ * Default deadline: the earlier of 2 hours before the window starts and 3 hours after creation. At short
+ * notice that can already be past, so, as the API does, the vote stays open at least 30 minutes, and
+ * closes 5 minutes before the start at the latest (half-way there when the start is nearer than 10).
+ */
 export function defaultDeadline(windowStart: string, createdAt: Date): Date {
-  const a = new Date(windowStart).getTime() - 2 * 3600_000;
-  const b = createdAt.getTime() + 3 * 3600_000;
-  return new Date(Math.min(a, b));
+  const start = new Date(windowStart).getTime();
+  const made = createdAt.getTime();
+  const usual = Math.min(start - 2 * 3600_000, made + 3 * 3600_000);
+  const last = start - Math.min(5 * 60_000, Math.ceil(Math.max(0, start - made) / 2));
+  return new Date(Math.max(usual, Math.min(made + 30 * 60_000, last)));
 }
 
 /** Plans that still take answers, pitches and votes. */

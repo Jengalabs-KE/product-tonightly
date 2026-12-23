@@ -68,7 +68,7 @@ describe("F-4: group plan with three members", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
     // The same keys apps/api/test/guests/phone-plan.test.ts sends to the real API.
-    expect(body).toMatchObject({ mode: "open", occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
+    expect(body).toMatchObject({ mode: "open", occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: false } });
     expect(body.memberIds).toEqual([WANJIRU, OTIENO]);
     const planId = [...h.api.plans.keys()][0]!;
     expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/members?new=1`);

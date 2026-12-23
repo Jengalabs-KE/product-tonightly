@@ -333,9 +333,10 @@ def test_an_age_limit_a_private_party_children_and_free_entry_after_a_host_s_nam
 @pytest.mark.parametrize("title, kept", [
     ("Hosted by Kilele Hub: Made-up jazz night", "Made-up jazz night"),
     ("Hosted by Jane Testperson - Kilele Hub: Made-up jazz night", "Made-up jazz night"),
-    ("Hosted by Jane Testperson | Kilele Hub - Made-up jazz night", "Made-up jazz night"),  # the organiser goes too
+    ("Hosted by Kilele Hub | Jane Testperson: Made-up jazz night", "Made-up jazz night"),
     ("(Hosted by Jane Testperson) Made-up jazz night", "Made-up jazz night"),
-    ("Hosted by Jane Testperson – Made-up jazz 7:30pm", "Made-up jazz 7:30pm"),
+    ("(Hosted by Jane Testperson [Kilele Hub] | Pat Testperson) Made-up jazz night", "Made-up jazz night"),
+    ("(Hosted by Kilele Hub: Jane Testperson) Made-up jazz night", "Made-up jazz night"),
     ("Hosted by Kilele Hub: Made-up jazz, hosted by Jane Testperson", "Made-up jazz"),
     ("Hosted by Jane Testperson", ""),
     ("Hosted by Jane Testperson (Kilele Hub)", ""),
@@ -344,6 +345,40 @@ def test_a_title_that_starts_with_hosted_by_keeps_the_words_after_the_name(title
     _, ev = luma_event(title)
     assert ev.title == kept
     assert "testperson" not in repr(ev).lower() and "kilele" not in repr(ev).lower()
+
+
+@pytest.mark.parametrize("title", [
+    "Hosted by Kilele Hub | Jane Testperson - Made-up jazz night",
+    "Hosted by Kilele Hub - Jane Testperson",
+    "Hosted by Kilele Hub – Jane Testperson",
+    "Hosted by Kilele Hub (Westlands) Jane Testperson",
+    "(Hosted by Kilele Hub) | Jane Testperson - Made-up jazz night",
+    "(Hosted by Kilele Hub) and Jane Testperson",
+    "(Hosted by Kilele Hub | Jane Testperson",
+])
+@pytest.mark.parametrize("host", ["Kilele Hub", "Kilele Hub and Jane Testperson"])
+def test_nothing_is_kept_when_a_second_name_may_follow_the_first(title, host):
+    _, ev = luma_event(title, host)
+    assert ev.title == "" and "testperson" not in repr(ev).lower()
+
+
+@pytest.mark.parametrize("title", ["Hosted by Kilele Hub: Jane Testperson - Made-up jazz night",
+                                   "(Hosted by Kilele Hub) Jane Testperson - Made-up jazz night"])
+@pytest.mark.parametrize("host", ["Kilele Hub and Jane Testperson", "Kilele Hub, Jane Testperson", "Jane Testperson & Kilele Hub"])
+def test_each_name_in_the_organiser_line_is_taken_out_of_the_words_kept(title, host):
+    _, ev = luma_event(title, host)
+    assert ev.title == "Made-up jazz night" and "testperson" not in repr(ev).lower()
+
+
+def test_a_second_name_in_a_title_is_in_no_table_after_three_nights(make_store):
+    store = make_store()
+    feed = (luma_feed(["Kilele Hub and Jane Testperson"] * 4)
+            .replace("SUMMARY:Made-up evening 0", "SUMMARY:Hosted by Kilele Hub | Jane Testperson - Made-up evening 0")
+            .replace("SUMMARY:Made-up evening 2", "SUMMARY:Hosted by Kilele Hub - Jane Testperson"))
+    for night in range(3):
+        luma_run(store, LumaSite(feed), now=NIGHT + timedelta(days=night))
+    assert set(visible(store)) - {""} == {"Made-up supper", "Made-up evening 3"}
+    assert [t for t, rows in everything_stored(store).items() if "testperson" in rows] == []
 
 
 def test_a_luma_rss_title_is_read_whole_before_the_name_is_cut():

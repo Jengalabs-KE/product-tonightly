@@ -70,12 +70,12 @@ def test_broken_search_trends_job_alerts_once_and_recovers(tmp_path, receiver):
     # In place of the service's own .venv: the real command, with a saved feed and its own store and state folder.
     starter = repo / "services/discovery/.venv/bin/discovery"
     starter.parent.mkdir(parents=True)
-    starter.write_text(f'#!/usr/bin/env bash\nPYTHONPATH="{SERVICE / "src"}" exec "{sys.executable}" -m discovery.cli "$@" '
+    starter.write_text(f'#!/usr/bin/env bash\nunset DISCOVERY_DATABASE_URL\nPYTHONPATH="{SERVICE / "src"}" exec "{sys.executable}" -m discovery.cli "$@" '
                        f'--db "{tmp_path / "d.db"}" --var-dir "{var}" --fixtures "{fix}" --optout "{tmp_path / "o.json"}" '
                        f'--config-dir "{tmp_path / "cfg"}" --now "$FAKE_NOW"\n')
     starter.chmod(0o755)
     settings = tmp_path / "discovery.env"
-    settings.write_text("DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x\n")  # --db above is what is used
+    settings.write_text("DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x\n")  # must be set; the starter above uses --db
     settings.chmod(0o600)
     webhook = f"http://127.0.0.1:{port}/discovery"  # discovery's own notices point at the stand-in too
     base = {k: v for k, v in os.environ.items() if not k.startswith(("JOB", "ALERT_", "PLANSY_", "DISCOVERY_"))}

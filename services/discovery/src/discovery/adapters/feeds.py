@@ -255,26 +255,42 @@ def short_text(text: str | None, limit: int = 1500) -> str:
 # "Hosted by Jane Testperson and Kilele Hub": the rest of the line names the hosts.
 HOSTED_BY = re.compile(r"[\s(\[|,:–—-]{0,20}\b(?:co-?)?(?:hosted|organi[sz]ed) by\b[ \t:]*([^\n]*)", re.I)
 
-# Where a host's name ends in a title that starts with "Hosted by ...": a colon first ("Hosted by A - B: Jazz"),
-# else a closing bracket, a bar or a dash with spaces.
-NAME_ENDS = (re.compile(r":\s"), re.compile(r"[)\]]|\||\s-\s|\s?[–—]\s"))
+# What parts one name from the next in a "Hosted by" line or an organiser line.
+BETWEEN_NAMES = re.compile(r"\s*(?:[,|&+/–—]|\s-\s|^-|\band\b)\s*", re.I)
+
+
+def after_bracket(text: str) -> str | None:
+    """The words after the bracket that was open before `text` closes, or None when it never does."""
+    depth = 1
+    for i, c in enumerate(text):
+        depth += (c in "([") - (c in ")]")
+        if depth == 0:
+            return text[i + 1:]
+    return None
 
 
 def without_hosts(title: str, organiser: str | None) -> str:
-    """The title with its "Hosted by ..." part cut to the end of the line. When that leaves nothing, the words
-    after the name, with the organiser's own name taken out of them too."""
+    """The title with its "Hosted by ..." part cut to the end of the line. When that leaves nothing, the words after
+    a colon, or after the closing bracket of "(Hosted by ...)", with each organiser name taken out. Any other mark
+    can stand between two names, so nothing is kept after it."""
     kept = HOSTED_BY.sub("", title).strip()
     named = HOSTED_BY.search(title)
     if kept or not named:
         return kept
-    for ends in NAME_ENDS:
-        after = ends.split(named.group(1), maxsplit=1)
-        if len(after) == 2:
-            rest = HOSTED_BY.sub("", after[1])
-            if organiser and organiser.strip():
-                rest = re.sub(rf"(?<!\w){re.escape(organiser.strip())}(?!\w)", "", rest, flags=re.I)
-            return rest.strip(" \t|:,–—-")
-    return ""
+    rest = None
+    if re.match(r"\s*[(\[]\s*(?:co-?)?(?:hosted|organi[sz]ed)\b", named.group(0), re.I):
+        rest = after_bracket(named.group(1))
+        if rest is not None and BETWEEN_NAMES.match(rest):
+            rest = None
+    colon = re.split(r":\s", named.group(1) if rest is None else rest, maxsplit=1)
+    rest = colon[1] if len(colon) == 2 else rest
+    if rest is None:
+        return ""
+    rest = HOSTED_BY.sub("", rest)
+    whole = (organiser or "").strip()
+    for name in [n for n in (whole, *BETWEEN_NAMES.split(whole)) if len(n) > 1]:  # not the "R" of "R&B Nights"
+        rest = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "", rest, flags=re.I)
+    return rest.strip(" \t|:,–—-")
 
 
 def hosts_named(*texts: str) -> list[str]:

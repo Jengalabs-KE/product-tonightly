@@ -33,7 +33,7 @@ In the tables, "robots" is today's result for the exact address. "Terms" says if
 **Known limits of the Luma feed (22 Dec, pfsrc-fix2).**
 
 - No host name is kept, so every Luma business event waits for a person ("business event with no named organiser"), for good, not only the first 20. This is safe but steady work. It ends only if we later keep an organiser that matches a known venue.
-- A person's name inside an event's own title ("Supper with ...") or place name is still kept, because it is part of the title or place. A "Hosted by ..." or "Organised by ..." part is cut, with everything after it on the line. The checks for cancelled, postponed, age limit, children, private parties and free entry read the whole title first. When the title starts with "Hosted by", the words after the name are kept. If a second name follows a dash or a bar there and is not the organiser's, that second name can stay in the title.
+- A person's name inside an event's own title ("Supper with ...") or place name is still kept, because it is part of the title or place. A "Hosted by ..." or "Organised by ..." part is cut, with everything after it on the line. The checks for cancelled, postponed, age limit, children, private parties and free entry read the whole title first. When the title starts with "Hosted by", only the words after a colon, or after the closing bracket of "(Hosted by ...)", are kept, without any name from the organiser line. After any other mark nothing is kept, and the event is rejected with "no title".
 - An organiser opt-out matches the whole name (case, accents and punctuation do not matter), in the organiser line or a "Hosted by" line.
 
 ## Scheduled server jobs (`infra/jobs/sources.conf`, the 13 of DECISIONS #52)

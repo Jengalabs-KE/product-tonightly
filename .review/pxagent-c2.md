@@ -12,7 +12,7 @@ Reviewed: `claude/pxagent-booking-fixes-vi28u6` at `25726f456`, merged locally w
 
 "Seen" means I ran it on a local database through the real routes, worker and desk functions, with made-up data. "Read" means from the code only.
 
-## The four questions
+## What the brief asked
 
 | Question | Answer |
 | --- | --- |

@@ -5,7 +5,7 @@ Majors: 0
 Minors: 3 (1 new here, 2 left from round 1)
 Tests: fail (1 old test, which fails the same on main without this branch and depends on the time of day. Everything else passes.)
 
-Checked: `claude/pvdead-main-integration-1oe8cx` at `45bb4bf92`, merged locally with `origin/main` at **`f58ce8595`**. The merge was not pushed. Both were the newest when the last run ended (18:55 UTC, 23 Dec 2026).
+Checked: `pvdead-main-integration-1oe8cx` at `45bb4bf92`, merged locally with `origin/main` at **`f58ce8595`**. The merge was not pushed. Both were the newest when the last run ended (18:55 UTC, 23 Dec 2026).
 Reviewer: a session that did not write this code. Report only, nothing fixed. Made-up data only.
 
 **Ready to land.** No conflict with main. Finding 1 is a few lines and worth doing soon after.

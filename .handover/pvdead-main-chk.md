@@ -12,7 +12,7 @@ Two documents only: this one and the report. No code. The merge was made locally
 
 ## What I checked
 
-- `claude/pvdead-main-integration-1oe8cx` at `45bb4bf92`, merged with `origin/main` at `f58ce8595`. No conflict.
+- `pvdead-main-integration-1oe8cx` at `45bb4bf92`, merged with `origin/main` at `f58ce8595`. No conflict.
 - Main moved twice during the check. I ran everything again on the last one.
 - The two things that differ from the reviewed part: both are main's own rule, and both are right.
 

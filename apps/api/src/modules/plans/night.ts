@@ -20,7 +20,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { queueNotification } from "../whatsapp/notify-lib";
-import { isLoop, lockPlanRow, type PlanRow } from "./engine";
+import { isLoop, lockPlanRow, organiserOnly, type PlanRow } from "./engine";
 import { isIDecide, noVoteHere } from "./i-decide-state";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
@@ -54,6 +54,15 @@ export function reminderDueTimes(loop: Loop): number[] {
   return v2.reminderTimes(from, cutoff).map((r) => r.at);
 }
 
+/**
+ * With no place yet a reminder asks for one, so it goes only to people who may add it. Older-flow
+ * plans read `simple` (the column's default) and let everyone add one.
+ */
+function canAct(loop: Loop, id: string): boolean {
+  if (loop.input.options.length > 0 || !isLoop(loop.row) || !organiserOnly(loop.row)) return true;
+  return id === loop.row.organiserId || id === loop.row.coOrganiserId;
+}
+
 /** The `plan_nudge` timer of a group-loop plan: the reminders now due, each to a person once. */
 export async function remindLoop(tx: Tx, planId: string): Promise<{ reminded: number; slots: string[] } | { skipped: string }> {
   const loop = await loadLoop(tx, planId, { forUpdate: true });
@@ -77,6 +86,8 @@ export async function remindLoop(tx: Tx, planId: string): Promise<{ reminded: nu
         on conflict (plan_id, user_id, slot) where slot <> 'manual' do nothing returning id`;
       if (!row) continue;
       sent.add(`${id}|${slot}`);
+      // The slot is spent even when nothing is sent, so a later run never sends two at once.
+      if (!canAct(loop, id)) continue;
       await notify(tx, [id], "plan_nudge", { planId, slot, missing, closesAt: new Date(cutoff).toISOString() });
       reminded++;
     }
@@ -99,7 +110,7 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
   // The older flow saves every vote as kind `vote` on a plan whose mode reads `simple` (the column's
   // default), where the engine looks for a `pick` only: there, any vote on a live place is an answer.
   const answered = new Set(isLoop(loop.row) ? [] : loop.input.votes.map((v) => v.personId));
-  const who = v2.nudgeTargets(loop.input, last).filter((id) => mem.has(id) && id !== by && !answered.has(id));
+  const who = v2.nudgeTargets(loop.input, last).filter((id) => mem.has(id) && id !== by && !answered.has(id) && canAct(loop, id));
   for (const id of who) {
     await tx`insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${planId}, ${id}, 'manual')`;
   }
@@ -113,7 +124,7 @@ export async function nudgeCount(tx: Tx, loop: Loop): Promise<number> {
   const rows = await tx<{ userId: string; at: Date }[]>`
     select user_id, max(sent_at) as at from public.plan_reminders_sent where plan_id = ${loop.row.id} and slot = 'manual' group by user_id`;
   const mem = members(loop);
-  return v2.nudgeTargets(loop.input, new Map(rows.map((r) => [r.userId, r.at.getTime()]))).filter((id) => mem.has(id)).length;
+  return v2.nudgeTargets(loop.input, new Map(rows.map((r) => [r.userId, r.at.getTime()]))).filter((id) => mem.has(id) && canAct(loop, id)).length;
 }
 
 // ---------------------------------------------------------------------------

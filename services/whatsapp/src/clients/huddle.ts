@@ -27,7 +27,10 @@ export interface PlanSummary {
   deadline: Date;
   status: PlanStatus;
   pitches: PitchSummary[];
+  /** Left out when the winner is an event that was called off: nothing may say "It's on" then. */
   winner?: PitchSummary;
+  /** The winning event, when it was cancelled or postponed. */
+  calledOff?: { name: string; how: 'cancelled' | 'postponed' };
   inCount: number;
   maxMembers: number;
 }

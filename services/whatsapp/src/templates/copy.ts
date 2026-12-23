@@ -33,6 +33,7 @@ export const copy = {
     `Got it: ${vote === 'in' ? "you're in on" : vote === 'maybe' ? 'maybe on' : 'pass on'} ${place}. ` +
     `So far: ${tally.in} in, ${tally.maybe} maybe, ${tally.pass} pass.`,
   voteLocked: (place: string) => `Voting has closed. It's on at ${place}.`,
+  voteCalledOff: (event: string, how: 'cancelled' | 'postponed') => `Voting has closed, but ${event} was ${how}. Check with the organiser.`,
   noPitches: 'Nobody has pitched a spot yet. Pitch the first one in the app.',
   cantMakeIt: (occasion: string) => `No worries, you're out of the ${occasion} plan. Tap below if that changes.`,
   backIn: (occasion: string) => `Welcome back. You're in the ${occasion} plan again.`,

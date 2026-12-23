@@ -3,6 +3,7 @@ import type { ArtName } from "@tonightly/ui-native/v2";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { ExampleData } from "@/src/features/explore/v3/ExampleData";
 import { NotFoundScreen } from "@/src/shell/NotFound";
 import { Screen } from "@/src/shell/Screen";
 import { Button, LoadingState, NavBar, Text, space } from "@/src/ui";
@@ -16,10 +17,15 @@ export function U1Gate({ children }: { children: ReactNode }) {
 export function U1Page({ title, testID, children }: { title: string; testID: string; children: ReactNode }) {
   const router = useRouter();
   return (
-    <Screen testID={testID} padded={false}>
-      <NavBar title={title} onBack={() => (router.canGoBack() ? router.back() : router.replace("/tonight"))} />
-      <View style={{ gap: space[4], marginTop: space[3] }}>{children}</View>
-    </Screen>
+    <View style={{ flex: 1 }}>
+      <ExampleData />
+      <View style={{ flex: 1 }}>
+        <Screen testID={testID} padded={false}>
+          <NavBar title={title} onBack={() => (router.canGoBack() ? router.back() : router.replace("/tonight"))} />
+          <View style={{ gap: space[4], marginTop: space[3] }}>{children}</View>
+        </Screen>
+      </View>
+    </View>
   );
 }
 

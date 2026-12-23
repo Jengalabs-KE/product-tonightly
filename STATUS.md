@@ -1,5 +1,45 @@
 # Status
 
+## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
+
+Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
+
+Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).
+
+## 23 Dec 2026: staff can take a phone number out of a guest suggestion (idecide-phone), checked and ready to land
+
+Check (`.review/idecide-phone-r1.md`): no blockers, no majors. Database step 20261224020200.
+
+## 23 Dec 2026: called-off and postponed events, and places checked recently (pf20), checked and ready to land
+
+Last check (`.review/pf20-lastchk.md`): no blockers, no majors; its minor 1 (a day with no time) is fixed in this commit. The two database steps are now 20261224020000 and 20261224020100.
+
+## 23 Dec 2026: notifications ask only for what the plan allows (pf35e2), checked and ready to land
+
+Review (`.review/pf35e2-r1.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: a guest who says That's me can open the plan (pxthatsme), built, waiting to land
+
+Their moved vote made the plan answer 500 on web and phone. It reads now, votes already moved too. See `.handover/pxthatsme.md`.
+
+## 23 Dec 2026: web plans and the night feel better (pfw3: PF33, PF34, group W3), built, waiting for review
+
+Four fixes: every tap on the plan pages answers; going back shows the last answer at once; locking a plan moves on as soon as the answer is in; pages no longer jump while they load. Not yet checked on a real phone. Details: `.handover/pfw3.md`.
+
+## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
+
+Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.
+
+## 23 Dec 2026: phone app bugs (pfp4), checked and ready to land
+
+Review (`.review/pfp4-r1.md`): no blockers, no majors, four minors.
+
+## 23 Dec 2026: notifications about a plan only ask for what the plan allows (pf35e2), built, not yet checked
+
+The join, reopen and "no place yet" messages match Simply decide, one-place and "I decide" plans. No "pitch" reminder goes to a friend who cannot add a place. Another branch exists for this task: land one. Details in `.handover/pf35e2.md`.
+
 ## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
 
 Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.
@@ -43,6 +83,10 @@ Review (`.review/pxstale2-r1.md`): no blockers; the one major is already on main
 ## 23 Dec 2026: the decided card never says nobody voted when people did (pf35fm), checked and ready to land
 
 Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
+
+## 23 Dec 2026: a phone number in a reported guest suggestion no longer stays with the desk (idecide-phone), built, waiting for its check
+
+Closing such a report takes the words out of the desk's copy, and staff can do it on a closed report too. The feature stays off in production. Before it is switched on, the API must serve the console's report actions (`.handover/idecide-phone.md`).
 
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
@@ -297,6 +341,12 @@ All eight review findings are fixed and origin/main is merged in. The bill stays
 ## 22 Dec 2026: "I decide", ask the group about one place (web, API and link preview; built, waiting for review)
 
 Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about one place, friends say yes, no or suggest, and that person says "It's on". Behind the switch `I_DECIDE`: on for staging, off for production. No database change. An organiser and three guests finished the whole flow in a browser on the real API, at phone and laptop size, light and dark. Preview pictures: `design/i-decide-2026-12-22/`. Hand-over: `.handover/idecide.md`. Next: review, then the phone app as a second task (it also needs the app-link files, so that the link opens the app).
+
+## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
+
+Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261224020000`, `20261224020100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
+
+Fourth fix (pf20-fix4, 23 Dec; done, waiting for the last check): WhatsApp no longer answers "It's on" for a cancelled or postponed event, and moving a plan off a postponed event tells the group the time changed. Main is merged in with one count, `coming`. Before landing: give the two migrations new numbers after main's latest. Hand-over: `.handover/pf20-fix4.md`.
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

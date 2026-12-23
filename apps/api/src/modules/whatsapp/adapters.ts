@@ -131,8 +131,8 @@ export class DbHuddleClient implements HuddleClient {
       if (!p) return null;
       // A pitch that is gone is not offered. A decided Plan still names the one it decided on.
       const decided = isOpen(p.status) ? null : p.winner;
-      const pitches = await tx<{ pitchId: string; placeName: string; area: string | null; priceMinor: number | null; currency: string | null }[]>`
-        select x.id as pitch_id, coalesce(pl.name, e.title, ac.title, 'A spot') as place_name, a.name as area,
+      const pitches = await tx<{ pitchId: string; placeName: string; area: string | null; priceMinor: number | null; currency: string | null; eventStatus: string | null }[]>`
+        select x.id as pitch_id, e.status as event_status, coalesce(pl.name, e.title, ac.title, 'A spot') as place_name, a.name as area,
                pl.price_per_head_minor as price_minor, coalesce(c.currency, 'KES') as currency
           from public.pitches x
           left join public.places pl on pl.id = x.place_id
@@ -151,7 +151,10 @@ export class DbHuddleClient implements HuddleClient {
       }));
       const start = p.ws ?? p.deadline ?? new Date();
       const end = p.we ?? new Date(start.getTime() + 3 * 3600_000);
-      const winner = p.winner ? summary.find((x) => x.pitchId === p.winner) : undefined;
+      const won = p.winner ? summary.find((x) => x.pitchId === p.winner) : undefined;
+      // An event cancelled or postponed since is not "on": it is told as called off, never as the winner.
+      const status = pitches.find((x) => x.pitchId === p.winner)?.eventStatus;
+      const how = status === "cancelled" || status === "postponed" ? status : null;
       return {
         planId: p.id,
         code: p.linkCode ?? p.keycode ?? "",
@@ -163,7 +166,7 @@ export class DbHuddleClient implements HuddleClient {
         deadline: p.deadline ?? start,
         status: statusOf(p.status),
         pitches: summary,
-        ...(winner ? { winner } : {}),
+        ...(won ? (how ? { calledOff: { name: won.placeName, how } } : { winner: won }) : {}),
         inCount: p.inCount,
         maxMembers: p.maxMembers,
       };

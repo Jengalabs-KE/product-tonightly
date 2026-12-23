@@ -2,7 +2,7 @@ import type { CapRole, TypeDef } from "./catalogue";
 import { ALL_TYPES, capTypes } from "./catalogue";
 import type { Tx } from "./db";
 import { type Counts, type Facts, type PlanFacts, type Pref } from "./policy";
-import type { RenderCtx, RenderPlan } from "./templates";
+import type { PlanAsk, RenderCtx, RenderPlan } from "./templates";
 import { DEFAULT_TZ, parseQuietRange, startOfLocalDay } from "./time";
 import { remindLimitFor } from "@tonightly/contracts";
 
@@ -56,6 +56,19 @@ const DAY = 86_400_000;
 export const LEASE_MS = 5 * 60_000;
 
 /**
+ * What a friend may do on this plan, by the same rules as apps/api. Older-flow plans (no `loop`)
+ * read `simple` but let everyone pitch and vote.
+ */
+function askOf(r: { mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean; hasPlaces: boolean }): PlanAsk {
+  if (r.iDecide) return "see_plan";
+  if (!r.loop) return "vote";
+  if (r.shape === "rsvp" || r.shape === "pick_time") return "see_plan";
+  if (r.mode !== "simple") return "vote";
+  if (r.suggestAnother) return "pick_or_add";
+  return r.hasPlaces ? "pick" : "see_plan";
+}
+
+/**
  * Everything the policy and the template need about one notification, read in the same
  * transaction that will claim it. Each query passes `now` from the caller's clock.
  */
@@ -99,7 +112,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       id: string; kind: "plan" | "party"; title: string | null; occasion: string | null; status: string; planDate: string | null;
       deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
       memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
-      remindRank: number | null;
+      remindRank: number | null; eventOff: boolean | null;
+      mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean; coOrganiser: boolean; hasPlaces: boolean;
     }[]>`
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
@@ -108,6 +122,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
                 left join public.places pl on pl.id = pi.place_id left join public.events ev on ev.id = pi.event_id
                 left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
                where pi.id = p.decided_pitch_id) as place_name,
+             (select ev.status in ('cancelled', 'postponed') from public.pitches pi join public.events ev on ev.id = pi.event_id
+               where pi.id = p.decided_pitch_id) as event_off,
              (select o.first_name from public.users o where o.id = p.organiser_id) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,
              (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
@@ -116,6 +132,12 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
                 join public.plan_members vm on vm.plan_id = v.plan_id and vm.user_id = v.user_id and vm.join_approved and vm.state = 'in'
                where v.plan_id = p.id) as voted_count,
              b.party_size,
+             p.mode, p.shape,
+             coalesce(p.settings ->> 'loop' = 'v2', false) as loop,
+             coalesce(p.settings -> 'suggest_another' = 'true'::jsonb, false) as suggest_another,
+             coalesce(jsonb_typeof(p.settings -> 'i_decide') = 'object', false) as i_decide,
+             coalesce(p.co_organiser_id = ${row.userId}, false) as co_organiser,
+             exists (select 1 from public.pitches x where x.plan_id = p.id and x.status = 'active') as has_places,
              -- pb2b: the recipient's place in the reminder order: the organiser first, then by when added.
              -- Members who said no are not counted, so the next person moves up.
              (select q.rk from (select x.user_id, row_number() over (order by (x.user_id = p.organiser_id) desc, x.created_at, x.user_id)::int as rk
@@ -145,10 +167,12 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       const madeFor = dateIn(p, "start");
       const startMoved = madeFor !== null && (start === null || Math.abs(madeFor.getTime() - start.getTime()) > 60_000);
       // pb2b: nobody is on Plus yet (no payment exists), so every organiser's plan is Free.
-      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
+      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved, eventOff: r.eventOff === true, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
+      const ask = askOf(r);
       renderPlan = {
         id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,
         organiserFirstName: r.organiserFirstName, inCount: r.inCount, votedCount: r.votedCount, partySize: r.partySize,
+        ask, canAddPlaces: isOrganiser || r.coOrganiser || ask === "vote" || ask === "pick_or_add",
       };
     }
   }

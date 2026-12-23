@@ -24,7 +24,7 @@ export const COLUMNS = {
     "id, channel, requester_verified, scope, targets, legal_notice, received_at, due_at, hidden_at, state, decided_by, decision_reason, reply_sent, subject, link, request_type, relation, details, contact_type, created_at",
   reports: "id, reporter_id, target_table, target_id, target_field, reason, note, status, decided_by, decision, appeal_state, created_at, updated_at, category, due_by, first_look_by",
   /** What a guest typed on an "I decide" plan, once reported: the desk's copy. The live words are never read here. */
-  plan_guest_word_reports: "report_id, text, written_at",
+  plan_guest_word_reports: "report_id, text, written_at, text_removed_at",
   bookings:
     "id, plan_id, place_id, attempt, route, state, requested_slot, acceptable_window, party_size, table_name, notes, code, confirmed_slot, confirmed_by, deposit_asked_minor, currency, hard_stop_at, message_count, state_version, demo, created_at, updated_at",
   booking_handoffs: "booking_id, asked_at, holder, taken_at, with_desk, question",

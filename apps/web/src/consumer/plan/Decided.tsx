@@ -4,7 +4,7 @@
 // gives the venue's own WhatsApp or phone, and says so.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -13,6 +13,13 @@ import type { PlanData } from "./usePlan";
 import { isOpen, nobodyAnswered, onTheNight, organiserAlone, voteTimeUp, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
+
+/** Members who are in by name, then anyone else (guests) as a number only. */
+function whoIsIn(names: string[], going: number): string {
+  const more = going - names.length;
+  if (!names.length) return more > 0 ? `${more} going` : "Nobody has said they're in yet";
+  return more > 0 ? `${names.join(", ")} and ${more} more` : names.join(", ");
+}
 
 /** `initial` starts the panel in a given state (tests and the screenshot script); pages never pass it. */
 export function LockPanel({ data, onChange, initial }: { data: PlanData; onChange: () => void; initial?: { deciding?: boolean } }) {
@@ -52,11 +59,9 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   const lock = async () => {
     setDeciding(true);
     setError(null);
-    const started = Date.now();
     try {
       await api.call("lockPlan", { params: { planId: plan.id } });
-      // A short beat so "Deciding" reads as a moment, not a flicker (screen 29).
-      await new Promise((r) => setTimeout(r, Math.max(0, 1200 - (Date.now() - started))));
+      // M8-10: on to the answer as soon as it is in. "It's on" settles in by itself (plan.css).
       onChange();
     } catch (e) {
       setError(errorText(e));
@@ -97,7 +102,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
 }
 
 /** `initial` gives the winner's place without the API (tests and the screenshot script); pages never pass it. */
-export function Decided({ data, onChange, initial }: { data: PlanData; onChange: () => void; initial?: { place?: Place } }) {
+export function Decided({ data, onChange, initial, settle }: { data: PlanData; onChange: () => void; initial?: { place?: Place }; settle?: boolean }) {
   const { api } = useSession();
   const { plan, result, pitches } = data;
   const [busy, setBusy] = useState<string | null>(null);
@@ -143,7 +148,13 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   const reasons = result.reasons.filter((r) => r !== result.summary);
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
-  const coming = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
+  const coming = plan.members.filter((m) => m.joinApproved && m.state === "in");
+  const maybe = plan.members.filter((m) => m.joinApproved && m.state === "maybe").length;
+  // Members and guests who are in; only members are named.
+  const going = comingOf(plan).count;
+  const seats = tableSizeOf(plan);
+  const changed = eventStatusWord(winner.target?.eventStatus);
+  const off = eventOffHeadline(winner.target?.eventStatus);
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
@@ -159,13 +170,14 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
 
   return (
     <div className="plw-sections">
-      <section className="plw-itson" aria-labelledby="itson-h">
+      <section className={settle ? "plw-itson plw-settle" : "plw-itson"} aria-labelledby="itson-h">
         <div className="plw-itson-head">
-          <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>
-          <p className="plw-itson-kicker t-overline">It&apos;s on</p>
+          {off ? null : <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>}
+          <p className="plw-itson-kicker t-overline">{off ?? "It's on"}</p>
           <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
-          <Text variant="body" color="2" as="p">{when} · {coming.length} coming</Text>
+          <Text variant="body" color="2" as="p">{when} · {going} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>
+        {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
         {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
         {reasons.length ? (
           <ul className="plw-reasons" aria-label="Why it won">
@@ -195,7 +207,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
         <dl className="plw-facts t-body">
           <div><dt>Where</dt><dd>{href ? <Link href={href}>{name}</Link> : name}{place?.address ? `, ${place.address}` : ""}</dd></div>
           <div><dt>When</dt><dd>{when}</dd></div>
-          <div><dt>Who</dt><dd>{coming.map((m) => m.firstName ?? "Guest").join(", ") || "Just you so far"}</dd></div>
+          <div><dt>Who</dt><dd>{whoIsIn(coming.map((m) => m.firstName ?? "Guest"), going)}{maybe ? ` · ${maybe} maybe` : ""}</dd></div>
         </dl>
         <div className="plw-row plw-gap-top">
           {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
@@ -206,10 +218,10 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           <div className="plw-stack plw-gap-top">
             <div>
               <Text variant="label" as="p">Book the table</Text>
-              <Text variant="footnote" color="muted" as="p">Message or call the venue yourself: a table for {coming.length}, {when}.</Text>
+              <Text variant="footnote" color="muted" as="p">Message or call the venue yourself: a table for {seats}, {when}.</Text>
             </div>
             <div className="plw-row">
-              {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
+              {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${seats}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
               {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
             </div>
           </div>

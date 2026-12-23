@@ -8,6 +8,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The made-up screens show only where the server says it is local, a test or staging (madeUpAllowed).
+process.env.TONIGHTLY_ENV = "test";
+
 // The map itself is MapLibre in the browser; here its pins are written into the markup as data.
 vi.mock("@/src/consumer/components/ExploreMapLoader", () => ({
   ExploreMapLoader: ({ pins, centre }: { pins: unknown[]; centre: unknown }) => <div data-testid="map" data-pins={JSON.stringify(pins)} data-centre={JSON.stringify(centre)} />,

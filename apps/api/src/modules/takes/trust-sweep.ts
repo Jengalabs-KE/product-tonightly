@@ -120,7 +120,7 @@ export async function refreshWeights(tx: Tx, userIds: string[] | null): Promise<
 
 /**
  * The nightly Takes job: trust and weights for everyone, B30's retention rules and the 90-day
- * removal counts. B09 schedules it (README, "Hand-over to B09"); until then run it by hand.
+ * removal counts. The worker runs it every night (schedule row `takes_nightly`, kind `takes.nightly`).
  */
 export async function runTakesNightly(deps: Deps): Promise<Record<string, unknown>> {
   return deps.db.service(null, async (tx) => {

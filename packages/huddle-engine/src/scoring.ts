@@ -192,7 +192,7 @@ export function scorePlace(place: Place, ctx: ScoreContext): PlaceScore {
     },
     members,
     votes: counts,
-    travel: { average: avgTravel, longest },
+    travel: { average: avgTravel, longest, known: known.length > 0 && known.length === ctx.members.length },
     failures: ctx.filter.failures,
     unknowns: ctx.filter.unknowns,
     pitchedBy: ctx.pitchedBy ?? [],

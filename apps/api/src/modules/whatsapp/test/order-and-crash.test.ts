@@ -110,7 +110,9 @@ describe("a unit of work whose save failed, then retried", () => {
     await e.restart();
     expect(await spent()).toBeCloseTo(before + cost, 4);
     expect(await rows()).toHaveLength(1);
-    const [day] = await e.admin.sql<{ n: number }[]>`select spend_micro_usd as n from public.budget_days where service = 'whatsapp' order by day desc limit 1`;
+    // The gateway's own day: another file's test moves its clock past midnight and leaves a later day here.
+    const today = await e.rt.run(async (gw) => gw.costReport().day);
+    const [day] = await e.admin.sql<{ n: number }[]>`select spend_micro_usd as n from public.budget_days where service = 'whatsapp' and day = ${today}`;
     expect(day!.n / 1e6).toBeCloseTo(before + cost, 4);
     // Free-form replies count toward the month's free allowance in the same way.
     const who = waNumber();

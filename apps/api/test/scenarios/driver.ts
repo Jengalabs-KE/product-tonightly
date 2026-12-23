@@ -129,7 +129,7 @@ export async function crew(
   const day = tableDay();
   const { plan } = await org.client.call("createPlan", {
     body: {
-      occasion: "dinner", ...day, preset: "simple", ...(mode ? { mode } : {}), options: ids,
+      occasion: "dinner", ...day, preset: "simple", ...(mode ? { mode } : {}), ...(ids.length > 0 ? { options: ids } : {}),
       ...(shape === "pick_place" ? {} : { shape, slots: slotTimes(day) }),
     },
   });

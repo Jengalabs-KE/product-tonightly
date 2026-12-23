@@ -34,5 +34,5 @@ Each one: pick a place, make the plan, share the link, join, vote, lock, "It's o
 
 ## Where a step is not what a person would do
 
-- The table size is typed (F3), after checking that the form and the WhatsApp message offer the number of account holders who are in.
+- The table size is typed, after checking that the form and the WhatsApp message offer everyone who is in, browser guests too.
 - To try "We're here", the night is moved to "now" in the test database (`makeItTonight`).

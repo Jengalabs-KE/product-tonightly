@@ -4,6 +4,7 @@ import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Te
 import { listCountText, matchText, type HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
+import { useOffline } from "@/src/shell/OfflineBanner";
 
 /** The width of a card in a row (the kit's Tonight shelf: 156 to 168). */
 export const TILE_WIDTH = 168;
@@ -72,12 +73,12 @@ function EndsFlag({ item }: { item: HubItem }) {
 }
 
 /** Everything a card says, in one sentence for screen readers. */
-export function spokenCard(item: HubItem): string {
+export function spokenCard(item: HubItem, offline = false): string {
   const proof = `${item.checked.text}${item.checked.stale ? ", may be out of date" : ""}. Source: ${item.source}`;
   const flags = item.badges.map((b) => b.text).join(". ");
   switch (item.kind) {
     case "place":
-      return [item.name, item.meta, item.travel, item.openNow === true ? "Open now" : item.openNow === false ? "Closed now" : null, item.rating ? `${item.rating} out of 5 on Plansy` : null, matchText(item.match) ?? item.why, flags, item.noLiveInfo ? "No live space info yet" : null, item.claimed ? "Claimed by the venue" : null, proof].filter(Boolean).join(". ");
+      return [item.name, item.meta, item.travel, offline ? null : openWords(item), item.rating ? `${item.rating} out of 5 on Plansy` : null, matchText(item.match) ?? item.why, flags, item.noLiveInfo ? "No live space info yet" : null, item.claimed ? "Claimed by the venue" : null, proof].filter(Boolean).join(". ");
     case "event":
       return [item.title, item.when, item.where, item.price, matchText(item.match), trustText(item.label), flags, proof].filter(Boolean).join(". ");
     case "deal":
@@ -114,10 +115,18 @@ function EventTrust({ item }: { item: Extract<HubItem, { kind: "event" }> }) {
   return <TrustMark kind={item.label} />;
 }
 
-/** "Open now" or "Closed now" when the feed knows (Right Now promises it). */
+/** The open word on a place card. Hours nobody checked in the last 7 days never say "Open now". */
+export function openWords(item: Extract<HubItem, { kind: "place" }>): string | null {
+  if (item.openNow === null) return null;
+  if (item.hoursStale) return item.openNow ? "Usually open now" : "Hours may have changed";
+  return item.openNow ? "Open now" : "Closed now";
+}
+
+/** The open word, when the feed knows. Nothing while offline: a saved card can't know what is open now. */
 function OpenLine({ item }: { item: HubItem }) {
-  if (item.kind !== "place" || item.openNow === null) return null;
-  return <Text variant="footnote" weight={600} color={item.openNow ? "success" : "text-muted"}>{item.openNow ? "Open now" : "Closed now"}</Text>;
+  const offline = useOffline();
+  if (offline || item.kind !== "place" || item.openNow === null) return null;
+  return <Text variant="footnote" weight={600} color={item.openNow && !item.hoursStale ? "success" : "text-muted"}>{openWords(item)}</Text>;
 }
 
 function Why({ text }: { text: string | null }) {
@@ -176,13 +185,14 @@ function photoTag(item: HubItem): { tag: ReactNode; rest: BadgeSpec[] } {
 
 /** A card for a row (Tonight, Explore): the photo (or "No photo yet"), the name, one meta line, the flags and the proof line. */
 export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: CardProps & { width?: number }) {
+  const offline = useOffline();
   if (lowData) return <CompactTile item={item} onPress={onPress} width={width} saved={saved} onSave={onSave} />;
   if (item.kind === "take" || item.kind === "visit") return <TakeTile item={item} onPress={onPress} width={width} />;
   const { tag, rest } = photoTag(item);
   const name = title(item);
   return (
     <View style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item)} onPress={onPress}>
+      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress}>
         <Photo uri={null} width={width} height={width} radius={radius.lg}>
           {tag ? <View style={{ position: "absolute", top: space[3], left: space[3] }}>{tag}</View> : null}
         </Photo>
@@ -205,10 +215,11 @@ export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, l
 
 /** Low data: text first, no photo block. */
 function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; onPress: () => void; width: number; saved?: boolean; onSave?: () => void }) {
+  const offline = useOffline();
   const name = title(item);
   return (
     <Surface style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
+      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
         {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600} lines={1}>{item.when}</Text> : null}
         <Text variant="headline" lines={2}>{name}</Text>
         <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
@@ -224,9 +235,10 @@ function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; o
 }
 
 function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "take" | "visit" }>; onPress: () => void; width?: number }) {
+  const offline = useOffline();
   return (
     <Surface style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item)} onPress={onPress} style={{ padding: space[3], gap: space[2] }}>
+      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[2] }}>
         <Text variant="headline" lines={1}>{item.author}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{item.kind === "visit" ? `Went to ${item.target}` : `On ${item.target}`}</Text>
         {item.verified ? <Credential>Verified visit</Credential> : null}
@@ -240,6 +252,7 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
 
 /** A full-width row for lists (feed screens, Right Now, search results). */
 export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
+  const offline = useOffline();
   const c = useTheme().colors;
   if (item.kind === "take" || item.kind === "visit") return <View style={{ marginHorizontal: space.gutter }}><TakeTile item={item} onPress={onPress} /></View>;
   const name = title(item);
@@ -247,7 +260,7 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
   return (
     <Surface style={{ marginHorizontal: space.gutter }}>
       <View style={{ flexDirection: "row", gap: space[3], padding: space[3], alignItems: "flex-start" }}>
-        <Pressable role="button" testID={testID} aria-label={spokenCard(item)} onPress={onPress}
+        <Pressable role="button" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress}
           style={({ pressed }) => [{ flex: 1, flexDirection: "row", gap: space[3] }, pressed && { opacity: 0.85 }]}>
           {lowData ? null : <Photo uri={null} width={76} height={76} radius={radius.md} quiet />}
           <View style={{ flex: 1, gap: space[1] }}>

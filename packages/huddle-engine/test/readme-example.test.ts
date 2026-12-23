@@ -9,7 +9,7 @@ it("README worked example: Friday dinner for three", () => {
   expect(r.winner?.name).toBe("Kilimani Rooftop");
   expect(r.reasons).toEqual(["Most liked", "nobody said no"]);
   expect(r.summary).toBe(
-    "Kilimani Rooftop won. 3 of 3 said yes, nobody said no, and everyone can get there in under 35 minutes.",
+    "Kilimani Rooftop won. 3 of 3 said yes, nobody said no, and everyone can get there in about 35 minutes, our estimate.",
   );
   expect(r.winner?.score).toBe(0.7718);
   expect(r.ranking.map((p) => [p.placeId, p.canWin, p.failures.map((f) => f.publicText)])).toEqual([

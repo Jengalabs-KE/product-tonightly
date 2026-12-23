@@ -353,3 +353,62 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     expect(await rows(optedOut.id)).toEqual([]);
   });
 });
+
+describe("no reminder for a called-off event (pf20-fix2)", () => {
+  /** A locked Plan whose winner is a made-up event with this status. */
+  async function eventPlan(status: string) {
+    const g = await group();
+    const p = await plan(g.amani, { start: at("20:00"), status: "locked", members: [{ person: g.otieno }] });
+    const eventId = randomUUID();
+    await owner()`insert into public.events (id, title, category, starts_at, ends_at, city_id, listing_status, label, place_id, status)
+                  values (${eventId}, 'Made-up Gig', 'events', ${at("20:00")}, ${at("23:00")}, ${await nairobi()}, 'live', 'verified', ${p.placeId}, ${status})`;
+    await owner()`update public.pitches set place_id = null, event_id = ${eventId} where plan_id = ${p.id}`;
+    return { g, p, eventId };
+  }
+
+  it.each(["cancelled", "postponed"])("%s: nothing is queued", async (status) => {
+    const { g } = await eventPlan(status);
+    await reminders(at("19:16"), g.otieno.id);
+    expect(await types(g.otieno)).toEqual([]);
+  });
+
+  it("called off after it was queued: dropped at delivery", async () => {
+    const { g, eventId } = await eventPlan("scheduled");
+    await reminders(at("19:16"), g.otieno.id);
+    expect(await types(g.otieno)).toEqual(["plan_reminder:leave_now"]);
+    await owner()`update public.events set status = 'cancelled' where id = ${eventId}`;
+    const push = new MockPush();
+    const n = new Notifier({ db: service(), push, clock: () => at("19:17"), config: cfg });
+    await n.drain(100, { userId: g.otieno.id });
+    expect((await rows(g.otieno.id))[0]).toMatchObject({ state: "suppressed", suppressionReason: "stale" });
+  });
+
+  // pf20-fix3: an event called off during the vote can still win; the lock's own message must not say it is on.
+  const told = async (status: string, type: string, extra: Record<string, string> = {}) => {
+    const { g, p } = await eventPlan(status);
+    await owner()`insert into public.notifications (user_id, type, payload, created_at) values (${g.otieno.id}, ${type}, ${owner().json({ planId: p.id, ...extra })}, ${at("14:00")})`;
+    const push = new MockPush();
+    await new Notifier({ db: service(), push, clock: () => at("14:01"), config: cfg }).drain(100, { userId: g.otieno.id });
+    return (await rows(g.otieno.id))[0]!;
+  };
+
+  it.each(["cancelled", "postponed"])("%s: no \"It's on\" and no \"The plan changed\"", async (status) => {
+    for (const type of ["plan_locked", "plan_place_changed"]) {
+      expect(await told(status, type)).toMatchObject({ type, state: "suppressed", suppressionReason: "stale" });
+    }
+  });
+
+  it.each(["cancelled", "postponed"])("%s: a move to a new day still reaches the group (pf20-fix4)", async (status) => {
+    expect(await told(status, "plan_changed", { change: "time" })).toMatchObject({ type: "plan_changed", state: "sent", channel: "push" });
+  });
+
+  it.each(["scheduled", "sold_out"])("%s: both still go", async (status) => {
+    for (const type of ["plan_locked", "plan_place_changed"]) expect(await told(status, type)).toMatchObject({ type, state: "sent" });
+  });
+
+  it.each([["cancelled", []], ["postponed", []], ["scheduled", ["review_nudge"]]])("%s: 'How was it?' the morning after", async (status, want) => {
+    const { g } = await eventPlan(status);
+    await run((e) => (tx) => produceReviewNudges(tx, e), { now: at("10:00", "2027-02-06"), onlyUserId: g.otieno.id });
+    expect(await types(g.otieno)).toEqual(want);
+  });
+});

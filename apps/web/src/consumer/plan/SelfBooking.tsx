@@ -5,13 +5,14 @@
 // After a hand-off (a person on the desk, or a new organiser) it says so, in the API's own words.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LoadingState, Text } from "@tonightly/ui-web/v2";
+import { Text } from "@tonightly/ui-web/v2";
 import type { SelfRoute } from "@tonightly/contracts";
 import { API_URL } from "../lib/config";
 import { CITY_TZ, cityParts } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, ErrorState, Heading, Notice, TextField, Toggle } from "./kit";
+import { PageShape } from "./PageShape";
 import type { callSelf as CallSelf } from "./selfBookingCalls";
 import { phaseOf, type SelfBooking } from "./selfBookingPhase";
 import { planTitle, type Plan } from "./words";
@@ -69,7 +70,9 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       setPlace({ id: live?.placeId ?? pitch?.placeId ?? null, name: pitch?.target?.name ?? null });
       const slot = live?.slot ?? suggestedSlot(p.plan);
       if (slot) setTime((t) => t || hhmm(slot));
-      setSize((s) => s || String(Math.max(1, p.plan.members.filter((m) => m.joinApproved && m.state === "in").length)));
+      // Not `tableSizeOf`: importing it here makes this page heavier.
+      const size0 = p.plan.coming?.count ?? p.plan.members.filter((m) => m.joinApproved && m.state === "in").length;
+      setSize((s) => s || String(Math.min(40, Math.max(1, size0))));
       setName((n) => n || p.plan.members.find((m) => m.userId === (state.me?.id ?? ""))?.firstName || "");
     } catch (e) {
       setFailed(true);
@@ -84,7 +87,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   }, [initial, load]);
 
   if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
-  if (!plan) return <div className="plw-page"><LoadingState label="Loading" /></div>;
+  if (!plan) return <PageShape label="Loading" blocks={[64, 420]} className="plw-page plw-narrow" />;
 
   const venue = place.name ?? "the venue";
   const phase = phaseOf(plan.status, booking);

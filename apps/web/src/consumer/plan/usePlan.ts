@@ -6,6 +6,7 @@ import type { ResponseOf } from "@tonightly/contracts";
 import { ApiCallError } from "@tonightly/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "../session/SessionProvider";
+import { forgetPlans, recall, remember } from "./lastAnswer";
 import { isOpen, type Plan } from "./words";
 
 export type Pitch = ResponseOf<"listPitches">["pitches"][number];
@@ -24,12 +25,14 @@ export type PlanData = {
 };
 
 export function usePlan(planId: string) {
-  const { api } = useSession();
-  const [data, setData] = useState<PlanData | null>(null);
+  const { api, state } = useSession();
+  const meId = state.me?.id ?? "";
+  // Back on a plan already read: it draws at once, and the load below brings it up to date.
+  const [data, setData] = useState<PlanData | null>(() => recall<PlanData>(meId, planId));
   const [error, setError] = useState<ApiCallError | Error | null>(null);
   const loading = useRef(false);
   const again = useRef(false);
-  const ticks = useRef(0);
+  const ticks = useRef(data?.tick ?? 0);
 
   const self = useRef<() => Promise<void>>(async () => undefined);
   const reload = useCallback(async (): Promise<void> => {
@@ -59,6 +62,7 @@ export function usePlan(planId: string) {
       });
       setError(null);
     } catch (e) {
+      if (e instanceof ApiCallError && (e.code === "not_found" || e.code === "forbidden")) forgetPlans(planId);
       setError(e instanceof Error ? e : new Error("failed"));
     } finally {
       loading.current = false;
@@ -68,6 +72,9 @@ export function usePlan(planId: string) {
   useEffect(() => {
     self.current = reload;
   }, [reload]);
+  useEffect(() => {
+    if (data?.plan.id === planId) remember(meId, planId, data);
+  }, [data, meId, planId]);
 
   useEffect(() => {
     // reload sets state only after the network answers.

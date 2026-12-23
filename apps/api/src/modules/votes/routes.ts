@@ -24,6 +24,8 @@ import { joinLine, takeSeatOr } from "../plans/seats";
 
 type Value = "love" | "in" | "maybe" | "pass";
 type Via = "list" | "swipe" | "whatsapp";
+/** What a stored vote can say: a guest's vote that moved to the member keeps `guest_page`. */
+type StoredVia = Via | "guest_page";
 type Kind = "pick" | "vote" | "repick";
 
 /**
@@ -121,7 +123,7 @@ export const voteHandlers: Handlers = {
     const rows = await deps.db.asUser(user.userId, async (tx) => {
       const [p] = await tx<{ id: string }[]>`select id from public.plans where id = ${params.planId}`;
       if (!p) throw notFound("No such Plan.");
-      return tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
+      return tx<{ pitchId: string; value: Value; via: StoredVia; castAt: Date; kind: Kind }[]>`
         select pitch_id, value, via, cast_at, kind from public.votes where plan_id = ${params.planId} and user_id = ${user.userId}
          order by cast_at`;
     });

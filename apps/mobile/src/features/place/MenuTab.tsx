@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useApi, useSession } from "@/src/shell/Shell";
-import { Button, Chip, ChipRow, Field, Icon, Notice, Surface, Text, space, useTheme } from "@/src/ui";
+import { Button, Chip, ChipRow, Field, Icon, ListRowSkeleton, Notice, Surface, Text, space, useTheme } from "@/src/ui";
 import { LoadError } from "../explore/components/Parts";
 import type { MenuItem, MenuResponse } from "../explore/hub/routes";
 import { agoText } from "../explore/hub/time";
@@ -54,7 +54,7 @@ export function MenuTab({ menu, placeName, startSafeOnly, mine: me }: { menu: As
   const filtering = mine && allergies.length > 0;
   const items = useMemo(() => (m ? filterMenu(m.items, { q, myAllergies: filtering, diets }, allergies) : []), [m, q, filtering, diets, allergies]);
   if (menu.status === "error") return <LoadError error={menu.error} onRetry={menu.reload} />;
-  if (menu.status === "loading") return <Text variant="body" color="text-muted">Loading the menu…</Text>;
+  if (menu.status === "loading") return <View style={{ marginHorizontal: -space.gutter }}><ListRowSkeleton label="Loading the menu" lead={0} /></View>;
   if (menu.data === null) {
     return <Notice tone="plain" icon="info">{`Menus aren't on Plansy yet. Ask ${placeName} for theirs, and tell staff about any allergies.`}</Notice>;
   }

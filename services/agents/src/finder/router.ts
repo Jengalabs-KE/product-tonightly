@@ -308,7 +308,7 @@ export class Finder {
     query = withTypedLimits(query, text);
     // The Explore words (things to do, with kids, outdoors, free, late, sundowner) are read by rules,
     // whoever parsed the Ask: the model's prompt does not know them.
-    query = withExploreWords(query, text);
+    query = withExploreWords(query, text, this.vocab);
     parsed = query;
     const limits = mergeLimits(user.limits, query, text);
     const now = clock.now();
@@ -944,6 +944,7 @@ export class Finder {
   private placeCandidate(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], level: 1 | 2 | 3, stats?: ReqStats): Candidate | undefined {
     // Not counted as "left out for your needs": it was never an option.
     if (isEveryday(p)) return undefined;
+    if (unwanted(q, p.tags)) return undefined;
     const check = checkPlace(p, limits);
     if (!check.ok) {
       if (stats) stats.leftOut++;
@@ -989,6 +990,7 @@ export class Finder {
     level: 1 | 2 | 3,
     stats?: ReqStats,
   ): Candidate | undefined {
+    if (unwanted(q, e.tags)) return undefined;
     const check = checkEvent(e, limits, venue);
     if (!check.ok) {
       // Cancelled and sold-out events are not "left out for your needs".
@@ -1038,6 +1040,7 @@ export class Finder {
     areas: string[],
   ): Candidate | undefined {
     const it = f.item;
+    if (unwanted(q, [...it.tags, ...(venue?.tags ?? [])])) return undefined;
     const area = it.area ?? venue?.area;
     const cautions: string[] = [];
     // Hard limits we cannot confirm from a page are treated as not met.
@@ -1193,6 +1196,7 @@ export class Finder {
       q.intent,
       q.categories,
       [...q.tags].sort(),
+      [...(q.avoidTags ?? [])].sort(),
       q.venueName ? normalise(q.venueName) : '',
       q.area ?? '',
       q.near,
@@ -1307,6 +1311,11 @@ export function refine(prev: StructuredQuery, text: string): StructuredQuery | u
   if (t === FOLLOW_UPS.anywhere.toLowerCase()) return { ...prev, area: undefined, clarify: undefined };
   if (t === FOLLOW_UPS.weekend.toLowerCase()) return { ...prev, when: { kind: 'this_weekend' }, clarify: undefined };
   return undefined;
+}
+
+/** Carries something the Ask said no to ("sio rooftop"). A named venue is shown as asked. */
+function unwanted(q: StructuredQuery, tags: string[]): boolean {
+  return !q.venueName && (q.avoidTags ?? []).some((t) => tags.includes(t));
 }
 
 function areaFit(area: string, wanted: string | undefined, areas: string[]): number {

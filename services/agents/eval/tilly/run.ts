@@ -26,7 +26,7 @@ type AskPicks = (
 const ENGINE = '../../../../apps/api/src/modules/ask/engine.ts';
 
 /** The 50 asks through the path the API uses without a model: rules parse, then the one engine. */
-export async function runAsks(): Promise<PickSetResult> {
+export async function runAsks(asks: Parameters<typeof runPickSet>[1] = ASKS): Promise<PickSetResult> {
   const { askPicks } = (await import(/* @vite-ignore */ fileURLToPath(new URL(ENGINE, import.meta.url)))) as { askPicks: AskPicks };
   return runPickSet((a) => {
     // The router asks one question when the read has nothing to search on (finder/router.ts), so no picks.
@@ -37,7 +37,7 @@ export async function runAsks(): Promise<PickSetResult> {
       centres: CENTRES,
     });
     return { picks: r.picks, advisories: r.advisories };
-  }, ASKS);
+  }, asks);
 }
 
 export interface Totals {

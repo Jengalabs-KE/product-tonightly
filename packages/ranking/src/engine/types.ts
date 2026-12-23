@@ -130,6 +130,8 @@ export interface EngineAsk {
   categories?: string[];
   /** Vibe, cuisine and venue words, as tag slugs. A strong pull, never a filter. */
   tags?: string[];
+  /** Tag slugs the person said no to: an item carrying one is never picked. A hard limit. */
+  avoidTags?: string[];
   /** Diets that must be confirmed. A hard limit. */
   diets?: string[];
   /** Allergens: a place that says it cannot keep one out is never picked; one that does not say is flagged. */

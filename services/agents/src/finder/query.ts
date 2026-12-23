@@ -57,6 +57,8 @@ export const StructuredQuerySchema = z
     intent: z.enum(INTENTS).optional(),
     categories: z.array(z.enum(CATEGORIES)).default([]),
     tags: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(6).default([]),
+    /** Tags the Ask says they do not want ("sio rooftop", "no sushi"): nothing carrying one is offered. */
+    avoidTags: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(6).optional(),
     venueName: z.string().max(80).optional(),
     area: z.string().max(40).optional(),
     near: z.boolean().default(true),

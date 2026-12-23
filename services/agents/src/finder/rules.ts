@@ -106,7 +106,7 @@ const ALLERGY_PHRASES: RegExp[] = [
 /** A list after a cue: "allergic to nuts and shellfish", "allergies: peanuts, shellfish", "can't eat nuts or dairy". */
 const ALLERGY_LISTS = /\b(?:allerg(?:ic|y|ies)(?:\s+to)?|can'?t\s+(?:eat|have)|cannot\s+(?:eat|have)|mzio\s+wa)\s*:?\s*([a-z ,&/-]{2,80})/gi;
 
-const NO_ALCOHOL = /\b(no[ -]alcohol|zero[ -]alcohol|alcohol[ -]free|non[ -]?alcoholic|(?:without|no|bila|hakuna|zero)\s+(?:alcohol|booze|pombe|drinks?)|sober|teetotal(?:ler)?|dry night|mocktails? only|only mocktails?|(?:i|we) (?:don'?t|do not|never) drink|not drinking|no drinking|none of us drinks?|nobody drinks|no one drinks|non[ -]?drinkers?|sitaki pombe|mbali na pombe|sinywi|sikunywi|hatunywi|sitakunywi|sitakunywa)\b/i;
+const NO_ALCOHOL = /\b(no[ -]alcohol|zero[ -]alcohol|alcohol[ -]free|non[ -]?alcoholic|(?:without|no|bila|hakuna|zero)\s+(?:alcohol|booze|pombe|drinks?)|sober|teetotal(?:ler)?|dry night|mocktails? only|only mocktails?|(?:i|we) (?:don'?t|do not|never) drink|not drinking|no drinking|none of us drinks?|nobody drinks|no one drinks|non[ -]?drinkers?|sitaki pombe|mbali na pombe|(?:sinywi|sikunywi|hatunywi|sitakunywi|sitakunywa)(?:\s+(?:pombe|bia))?)\b/i;
 
 const NUM = String.raw`(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)(?![\d.,]\d)(?!\d)`;
 const NOT_MONEY = String.raw`(?!\s*(?:people|persons?|guests?|pax|watu|seats?|capacity|m\b|metres?|meters?|km|kms|kilometres?|min|mins|minutes?|hrs?|hours?|years?|yrs?|%))`;
@@ -116,7 +116,9 @@ const SUFFIX = String.raw`(?:\s*(k|thao|thou|bob|\/=)\b)?`;
  * than 2000"), and cues that are a budget only with a money word ("up to KSh 2,000", "max 1.5k",
  * "1500 max each"): "up to 80" and "max 200 capacity" are not money.
  */
-const BUDGET_SURE = new RegExp(String.raw`\b(?:under|below|less than|budget(?:\s+(?:of|ni|is))?\s*:?|(?:no|not)\s+more\s+than|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}`, 'i');
+const BUDGET_SURE = new RegExp(String.raw`\b(?:under|below|less than|(?:budget|bajeti)(?:\s+(?:of|ni|is|ya|yangu(?:\s+ni)?|yetu(?:\s+ni)?))?\s*:?|(?:no|not)\s+more\s+than|chini ya|isizidi|isiyozidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}`, 'i');
+/** "Niko na 800 bob" (I have 800): a budget only with a currency or a money word, so "tuko na 10" stays a count. */
+const BUDGET_HAVE = new RegExp(String.raw`\b(?:niko na|tuko na|nina|tuna)\s+(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}`, 'i');
 const BUDGET_CUED = new RegExp(String.raw`\b(?:up to|max(?:imum)?|within|at most|tops)\s*(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}(\s*(?:each|per person|a head|pp|kila mtu))?`, 'i');
 const BUDGET_TRAILING = new RegExp(String.raw`(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}\s*(?:max(?:imum)?|tops|at most)\b${NOT_MONEY}`, 'i');
 
@@ -128,13 +130,18 @@ function money(n: string, suffix: string | undefined): number | undefined {
 }
 
 /** The budget phrase that was read as a budget, and its value; nothing when no phrase gave a budget. */
-function budgetMatch(text: string): { kes: number; phrase: string } | undefined {
+function budgetMatch(text: string): { kes: number; phrase: string; have?: true } | undefined {
   const found = (m: RegExpExecArray, n: string, suffix: string | undefined) => {
     const kes = money(n, suffix);
     return kes === undefined ? undefined : { kes, phrase: m[0] };
   };
   const sure = BUDGET_SURE.exec(text);
   if (sure) return found(sure, sure[1]!, sure[2]);
+  const have = BUDGET_HAVE.exec(text);
+  if (have && (have[1] || have[3])) {
+    const b = found(have, have[2]!, have[3]);
+    return b && { ...b, have: true };
+  }
   const cued = BUDGET_CUED.exec(text);
   if (cued && (cued[1] || cued[3] || cued[4])) return found(cued, cued[2]!, cued[3]);
   const trailing = BUDGET_TRAILING.exec(text);
@@ -287,6 +294,8 @@ function whenFromText(text: string): When | undefined {
   if (/\b(today|leo|this (?:morning|afternoon|evening))\b/.test(t)) return withPod({ kind: 'today' });
   for (const wd of WEEKDAYS) if (new RegExp(`\\b${wd}\\b`).test(t)) return withPod({ kind: 'weekday', weekday: wd });
   for (const [word, wd] of [...SW_WEEKDAYS, ...SHORT_WEEKDAYS]) if (new RegExp(`\\b${word}\\b`).test(t)) return withPod({ kind: 'weekday', weekday: wd });
+  // "Jioni hii", "mchana" with no day word is today's. A meal ("chakula cha mchana", lunch) or a greeting is not a time.
+  if (/\b(jioni|mchana|alasiri)\b/.test(t.replace(/\b(?:chakula|chai|habari)\s+(?:cha|ya|za)\s+(?:mchana|jioni|alasiri)\b/g, ' '))) return withPod({ kind: 'today' });
   // "usiku" on its own is tonight ("quiz night" is not: that is the name of a thing).
   if (/\busiku\b/.test(t)) return pod === 'late' ? { kind: 'tonight', partOfDay: 'late' } : { kind: 'tonight' };
   // A late, sundowner or daytime Ask with no day is today's.
@@ -441,17 +450,78 @@ export function exploreWordsFromText(text: string): ExploreWords {
   };
 }
 
+// ---------- "not this" and "after the club" ----------
+
+/**
+ * Words that take away the thing named right after them: "sio rooftop", "not a club", "no sushi",
+ * "bila karaoke". "Why not" and "if not" ask for it. "Si" is left out: in Sheng "si tuende karaoke"
+ * means "why don't we".
+ */
+const NOT_CUE = String.raw`(?<!\b(?:why|if)\s)\b(?:sio|siyo|sitaki|hatutaki|bila|not|no|without|except|hate|avoid|skip|anything but|instead of|(?:don'?t|do not) (?:want|like|need))`;
+const NOT_BETWEEN = String.raw`(?:\s+(?:a|an|the|any|another|more|some|to|go|going|kuenda|kwenda|ya|za|cha|wa|kwa|in|on|at))*?`;
+/** Venue words that are a category, not a tag: taken out of the read, nothing to leave out of the results. */
+const NOT_VENUES = ['bar', 'club', 'clubbing', 'pub', 'klabu', 'kilabu', 'disco'];
+/** "No kids" and "no wifi needed" drop the word; they are not a reason to hide every place that has it. */
+const NEVER_AVOIDED = new Set(['kids', 'work_friendly']);
+
+const notCache = new WeakMap<RuleVocabulary, RegExp>();
+function notPhrase(vocab: RuleVocabulary): RegExp {
+  let re = notCache.get(vocab);
+  if (!re) {
+    const words = [...vocab.tags.flatMap((t) => t.words), ...THING_WORDS.flatMap((t) => t.words), ...NOT_VENUES];
+    const any = [...new Set(words.map((w) => w.toLowerCase().trim()).filter(Boolean))]
+      .sort((a, b) => b.length - a.length)
+      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('|');
+    // Not "no walk-ins": a hyphen that goes on makes it another word.
+    const thing = String.raw`(?:${any})s?(?![a-z]|-[a-z])`;
+    re = new RegExp(String.raw`${NOT_CUE}${NOT_BETWEEN}\s+${thing}(?:\s*,?\s*(?:or|nor|wala|au)\s+(?:an?\s+)?${thing})*`, 'gi');
+    notCache.set(vocab, re);
+  }
+  return re;
+}
+
+/** The text without the things the person said they do not want, and the tags of those things. */
+function readNot(text: string, vocab: RuleVocabulary): { rest: string; avoid: string[] } {
+  const all = [...vocab.tags, ...THING_WORDS];
+  const tagsIn = (s: string) => all.filter((t) => t.words.some((w) => hasWord(s, w) || hasWord(s, `${w}s`))).map((t) => t.tag);
+  const taken: string[] = [];
+  const normal = text.replace(/[‘’]/g, "'");
+  const rest = normal.replace(notPhrase(vocab), (phrase) => {
+    taken.push(phrase.toLowerCase());
+    return ' ';
+  });
+  if (!taken.length) return { rest: text, avoid: [] };
+  // Named again elsewhere in the same Ask: wanted after all.
+  const wanted = new Set(tagsIn(rest.toLowerCase()));
+  const avoid = [...new Set(taken.flatMap(tagsIn))].filter((t) => !wanted.has(t) && !NEVER_AVOIDED.has(t));
+  return { rest, avoid: avoid.slice(0, 6) };
+}
+
+/** "Food after the club" asks for food: the club is when, not what. Only when food or drink is named. */
+function withoutTheNightBefore(text: string): string {
+  const rest = text.replace(/\b(?:after|baada\s+ya)\s+(?:(?:the|a|our)\s+(?:club|party|disco)|club|clubbing|partying|disco|klabu|kilabu)\b/gi, ' ');
+  return /\b(?:food|eat|eats|chakula|kula|drinks?|kunywa|vinywaji|breakfast|brunch|lunch|dinner|snacks?)\b/i.test(rest) ? rest : text;
+}
+
+/** Swahili and Sheng for "cheap". */
+const CHEAP_SW = /\b(?:bei\s+(?:poa|nafuu|rahisi|chee|ya\s+chini)|(?:si|sio|siyo)\s+ghali)\b/i;
+
 /**
  * The Explore words, merged into a parse whoever made it (the model does not know these fields).
- * Filters only ever get stricter; kinds and things to do are added when the parse has none.
+ * Filters only ever get stricter; kinds and things to do are added when the parse has none. What the
+ * words say they do not want is taken out of the tags, whoever put it there.
  */
-export function withExploreWords(q: StructuredQuery, text: string): StructuredQuery {
-  const w = exploreWordsFromText(text);
+export function withExploreWords(q: StructuredQuery, text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): StructuredQuery {
+  const not = readNot(text, vocab);
+  const w = exploreWordsFromText(not.rest);
   const filters: AskFilters = { ...w.filters, ...q.filters };
   if (w.filters.kids) filters.kids = true;
   if (w.filters.free) filters.free = true;
-  const tags = [...new Set([...q.tags, ...w.tags])].slice(0, 6);
+  const avoid = [...new Set([...(q.avoidTags ?? []), ...not.avoid])].slice(0, 6);
+  const tags = [...new Set([...q.tags, ...w.tags])].filter((t) => !avoid.includes(t)).slice(0, 6);
   const out: StructuredQuery = { ...q, tags };
+  if (avoid.length) out.avoidTags = avoid;
   if (Object.keys(filters).length) out.filters = filters;
   if (!q.kinds?.length && w.kinds.length) out.kinds = w.kinds;
   if (!q.thingKinds?.length && w.thingKinds.length) out.thingKinds = w.thingKinds;
@@ -475,7 +545,8 @@ function hasWord(text: string, w: string): boolean {
  * passed the unsafe backstop, and a rules answer is a best effort shown with a plain note.
  */
 export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): StructuredQuery {
-  const lower = withoutLimitPhrases(text).toLowerCase();
+  const not = readNot(withoutTheNightBefore(text), vocab);
+  const lower = withoutLimitPhrases(not.rest).toLowerCase();
   const tags = vocab.tags.filter((t) => t.words.some((w) => hasWord(lower, w)));
   const area = areaFromText(lower, vocab);
   // Events sit in their own category (a jazz night can be "nightlife" or "food"), so a tag that
@@ -488,12 +559,14 @@ export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULA
     else if (/\b(eat|food|restaurant|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/.test(lower)) categories.push('food');
   }
   // The Explore words: things to do, "with kids", outdoors, free, a date idea, "near me".
-  const words = exploreWordsFromText(withoutLimitPhrases(text));
+  const words = exploreWordsFromText(withoutLimitPhrases(not.rest));
+  // "Chakula cha bei poa" is cheap eats. Only when food is all that is asked: a named dish keeps its own tag.
+  const cheap = CHEAP_SW.test(lower) && !tags.length && !words.tags.length && categories.length === 1 && categories[0] === 'food';
   const out: StructuredQuery = {
     topic: 'going_out',
     intent: intent ?? (categories[0] === 'food' ? 'food' : categories.length ? 'venue' : undefined),
     categories,
-    tags: [...new Set([...tags.map((t) => t.tag), ...words.tags])].slice(0, 6),
+    tags: [...new Set([...tags.map((t) => t.tag), ...words.tags, ...(cheap ? ['cheap_eats'] : [])])].slice(0, 6),
     area,
     near: !/\b(only in|exactly in|right in)\b/.test(lower),
     when: whenFromText(text),
@@ -511,6 +584,7 @@ export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULA
   if (words.thingKinds.length) out.thingKinds = words.thingKinds;
   if (Object.keys(words.filters).length) out.filters = words.filters;
   if (words.nearMe && !area) out.nearMe = true;
+  if (not.avoid.length) out.avoidTags = not.avoid;
   return out;
 }
 
@@ -650,7 +724,9 @@ const UNDERSTOOD_PHRASES: RegExp[] = [
 export function unexplainedWords(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): string[] {
   let t = withoutLimitPhrases(text.replace(/[‘’]/g, "'"), true).toLowerCase();
   const budget = budgetMatch(t);
-  if (budget) t = t.replace(budget.phrase, ' ');
+  // "Niko na 500 bob" is read as a limit, but does not by itself skip the model: an Ask said that way
+  // goes on to say things the model reads better than these rules.
+  if (budget && !budget.have) t = t.replace(budget.phrase, ' ');
   // "outside Westlands", "nje ya Kilimani": not the outdoors and not that area, but anywhere else.
   const areaNames = [...vocab.areas, ...Object.keys(AREA_ALIASES)].map((a) => a.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (areaNames.length) {

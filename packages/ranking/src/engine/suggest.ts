@@ -159,6 +159,7 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   const status = lc(item.status);
   if (status === "cancelled" || status === "canceled" || status === "ended" || status.startsWith("closed")) return "closed";
   if (a.exclude?.includes(item.id)) return "already_pitched";
+  if (a.avoidTags && (item.tags ?? []).some((t) => a.avoidTags!.includes(t))) return "not_wanted";
   if (a.kinds && a.kinds.length > 0 && !a.kinds.includes(item.kind)) return "kind";
   const cat = lc(item.category);
   if (c.cats.size > 0) {

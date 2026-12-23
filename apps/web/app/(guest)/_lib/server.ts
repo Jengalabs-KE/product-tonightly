@@ -31,8 +31,9 @@ const noStore: typeof fetch = async (input, init) =>
   fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(await siteHeaders()) }, cache: "no-store", signal: AbortSignal.timeout(5000) });
 
 /**
- * Answers kept for 30 s per link. All previews leave this server signed out, so the API counts them
- * against one address; WhatsApp's crawler and a busy Friday would otherwise use that allowance up.
+ * Answers kept for 30 s per link. With GUEST_GATEWAY_SECRET set, the API counts each preview against the
+ * visitor's own address (`siteHeaders`). Without it, all previews count against this server's one address,
+ * and WhatsApp's crawler and a busy Friday would use that allowance up.
  * Outages are not kept, so the next open tries again.
  */
 const TTL_MS = 30_000;

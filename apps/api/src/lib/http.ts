@@ -41,12 +41,14 @@ export function handler<N extends RouteName>(_name: N, fn: Handler<N>): Handler<
 
 /**
  * The guest web site calls the API from its own server, so every guest would share one address.
- * For guest routes only, and only with the shared secret (GUEST_GATEWAY_SECRET, set on both sides),
- * its server may say whose browser it is. With no secret, a wrong secret or a bad address, the
+ * For guest routes and the link previews only, and only with the shared secret (GUEST_GATEWAY_SECRET,
+ * set on both sides), its server may say whose browser it is. With no secret, a wrong secret or a bad address, the
  * headers are ignored.
  */
+const FROM_GUEST_SITE = ["/guest/", "/plans/link/", "/parties/link/"];
+
 export function guestClientIp(c: Context, secret: string | null | undefined): string | null {
-  if (!secret || !c.req.path.startsWith("/guest/")) return null;
+  if (!secret || !FROM_GUEST_SITE.some((p) => c.req.path.startsWith(p))) return null;
   if (!safeEqual(c.req.header("x-guest-gateway") ?? "", secret)) return null;
   const ip = c.req.header("x-guest-client-ip")?.trim();
   return ip && isIP(ip) ? ip : null;

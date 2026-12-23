@@ -6,6 +6,12 @@
 - **Legal links on the web:** a build with no landing site address no longer links to the visitor's own machine. Privacy opens the web app's `/privacy`; removal shows the support email. `STAGING_LANDING_URL` turns on the site's pages later.
 - **Next:** second review. Still open: no page shows the community rules or the takedown policy.
 
+## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
+
+Third check (`.review/pvcons-c3.md`): no blockers, no majors. After a withdrawal nothing more is saved, also when both arrive together.
+
+Open: four minors in the review (two need small follow-ups: the warehouse flag and an old marketing job). Before real users: a one-time clean-up of what was left by withdrawals made before this. Decide before an AI key is set: typed questions to Tilly after a "no". Small follow-up: the latest consent answer is chosen by clock time, so a database clock that steps back can pick the older one (seen on a developer machine; the race tests fail there for that reason). One WhatsApp test now records consent before it links a number.
+
 ## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
 
 Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.

@@ -25,7 +25,7 @@ shows in "who's going".
 `createParty`, `listMyParties`, `partyPreview`, `getMyParty`, `updateParty`, `cancelParty`,
 `rsvpParty`, `listPartyGuests`, `decidePartyGuest`, `listPartyMessages`, `postPartyMessage`,
 `reportParty` (saved with a category and due times like every other report; a safety worry or harassment
-added to an open report moves it up, and earlier words stay in the note).
+added to an open report moves it up, and earlier words stay in the note, harassment gets its one-hour first look, and due times only get earlier).
 
 ## How it is built
 

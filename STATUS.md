@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: safety reports are read before they are closed (pxrep, first fix), ready for its second review
+
+Staff cannot close a report that changed after they opened it, and party safety reports come first. A second report about a Take by the same person is now never dropped: a safety concern moves the report up however old it is, and every word is kept. Review: `.review/pxrep-r1.md`; hand-over: `.handover/pxrep-fix1.md`. Deploy: both migrations, then API and console, then discovery.
+
+Open: one minor (another person's report saved in the same few milliseconds as the queue is read).
+
 ## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
 
 Third check (`.review/pvcons-c3.md`): no blockers, no majors. After a withdrawal nothing more is saved, also when both arrive together.

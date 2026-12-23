@@ -200,14 +200,33 @@ describe("pf22-fix1: nothing a person sends is lost", () => {
     expect((await signals(me.userId, place!)).map((x) => x.claim)).toEqual(["wrong_hours", "closed", "safety"]);
   });
 
-  it("keeps a new safety note whole when the old note is full", async () => {
+  it("keeps both notes whole when the old note is long", async () => {
     const [place] = await seedPlaces(env, 1);
     const me = await signIn(env);
     await report(me, place!, "closed", "x".repeat(500));
     await report(me, place!, "safety", "Fire exit is locked");
     const [row] = await reports(me.userId, place!);
-    expect(row!.note).toHaveLength(500);
-    expect(row!.note!.endsWith("\nFire exit is locked")).toBe(true);
+    expect(row!.note).toBe(`Also: It has closed. ${"x".repeat(500)}\nFire exit is locked`);
+  });
+
+  it("keeps two long safety notes, and says so when the report can't hold more", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    for (let i = 1; i <= 7; i++) await report(me, place!, "safety", `${i}`.repeat(500));
+    await expect(report(me, place!, "safety", "8".repeat(500))).rejects.toMatchObject({ status: 409 });
+    const [row] = await reports(me.userId, place!);
+    for (let i = 1; i <= 7; i++) expect(row!.note).toContain(`${i}`.repeat(500));
+  });
+
+  it("never makes a report due later when it moves up to safety", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    await report(me, place!, "wrong_hours");
+    await env.admin.sql`update public.reports set due_by = now() + interval '8 hours' where reporter_id = ${me.userId}`;
+    await report(me, place!, "safety", "The stairs are broken");
+    const [row] = await env.admin.sql<{ due: number }[]>`
+      select round(extract(epoch from due_by - now()) / 3600)::int as due from public.reports where reporter_id = ${me.userId}`;
+    expect(row!.due).toBe(8);
   });
 
   it("takes a note with a zero character, without it", async () => {
@@ -309,10 +328,7 @@ describe("pxrep: a decision only settles the words staff read", () => {
 
     await send(me, b!, "closed", "x".repeat(500));
     await send(me, b!, "safety", "Fire exit is locked");
-    const note = (await reports(me.userId, b!))[0]!.note!;
-    expect(note).toHaveLength(500);
-    expect(note.startsWith("Also: It has closed. xxx")).toBe(true);
-    expect(note.endsWith("\nFire exit is locked")).toBe(true);
+    expect((await reports(me.userId, b!))[0]!.note).toBe(`Also: It has closed. ${"x".repeat(500)}\nFire exit is locked`);
 
     // "Something else" is no fact of its own: nothing to add.
     await send(me, c!, "other", "The photo is of another building");

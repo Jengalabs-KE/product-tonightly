@@ -2,6 +2,7 @@ import type { Deps } from "../../deps";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, forbidden, notFound } from "../../lib/errors";
 import { staffRolesOf } from "../../lib/http";
+import { hasLines, joinNotes } from "../../lib/report-note";
 import {
   ACTIONS_FOR,
   AUTO_HOLD_REASONS,
@@ -161,6 +162,55 @@ export const versionOf = (tx: Tx) => tx`
   to_char(r.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '~' ||
   to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
+interface OpenReport {
+  id: string;
+  status: "open" | "reviewing";
+  createdAt: Date;
+  reason: string;
+  category: ModerationCategory | null;
+  note: string | null;
+}
+
+/**
+ * How serious a kind of report is. A legal notice stays the founder's whatever is added to it, so
+ * nothing ranks above it.
+ */
+const SERIOUS: Record<ModerationCategory, number> = { dispute: 0, fraud: 1, spam: 2, other: 2, safety: 3, harm: 4, legal: 5 };
+
+/** A reason and its words, as a line in the note of a report that carries another reason. */
+const also = (reason: string, words: string | null) => `Also: ${reason.replaceAll("_", " ")}${words ? `: ${words}` : ""}`;
+
+/**
+ * Adds a second report by the same person to the one still open, so that nothing they said is lost.
+ * A more serious reason becomes the report's reason, by its kind and never by the clock: an old spam
+ * report is due sooner than a new safety concern. The other reason and its words go into the note.
+ * Due times only ever get earlier.
+ */
+async function addToReport(
+  tx: Tx,
+  open: OpenReport,
+  add: { reason: string; category: ModerationCategory; words: string | null; dueBy: Date; firstLookBy: Date | null },
+): Promise<void> {
+  const sameReason = add.reason === open.reason;
+  const line = also(add.reason, add.words);
+  // The report's own reason and words come first in the note, without a label.
+  const repeat = sameReason
+    ? !add.words || `${open.note ?? ""}\n`.startsWith(`${add.words}\n`) || hasLines(open.note, line)
+    : hasLines(open.note, line);
+  if (repeat) return;
+
+  if (SERIOUS[add.category] > SERIOUS[open.category ?? "other"]) {
+    const note = joinNotes(also(open.reason, open.note), add.words ?? "", { moveUp: true, addedFirst: true });
+    await tx`update public.reports set reason = ${add.reason}, category = ${add.category}, note = ${note},
+                    due_by = least(due_by, ${add.dueBy}::timestamptz), first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz)
+              where id = ${open.id}`;
+    return;
+  }
+  const note = joinNotes(open.note, sameReason && !open.note ? add.words! : line);
+  // New words about harm get their first look within the hour, also on a report of another kind.
+  await tx`update public.reports set note = ${note}, first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz) where id = ${open.id}`;
+}
+
 async function rolesOf(deps: Deps, userId: string) {
   return staffRolesOf(deps, userId);
 }
@@ -194,20 +244,24 @@ export const takeModerationHandlers: TakeHandlers = {
       }
       const category = categoryOf(body.reason);
       const { dueBy, firstLookBy } = await dueTimes(tx, category);
-      const [r] = await tx<{ id: string; status: "open"; createdAt: Date }[]>`
-        insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by, first_look_by)
-        values (${user.userId}, ${table}, ${body.targetId}, ${body.reason}, ${category}, ${source}, ${body.note ?? null}, ${dueBy}, ${firstLookBy})
-        on conflict (reporter_id, target_table, target_id) where status in ('open', 'reviewing') and reporter_id is not null
-        -- Reporting again with a more urgent reason moves the report up; a less urgent one changes nothing.
-        do update set reason = excluded.reason, category = excluded.category, due_by = excluded.due_by,
-                      first_look_by = excluded.first_look_by, note = coalesce(excluded.note, public.reports.note)
-          where excluded.due_by < public.reports.due_by
-        returning id, status, created_at`;
-      const row =
-        r ??
-        (await tx<{ id: string; status: "open"; createdAt: Date }[]>`
-          select id, status, created_at from public.reports where reporter_id = ${user.userId} and target_table = ${table}
-             and target_id = ${body.targetId} and status in ('open', 'reviewing')`)[0]!;
+      // One report at a time from this person on this item, so two sent at once are handled one by one.
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`report|${user.userId}|${table}|${body.targetId}`}, 0))`;
+      // Locked: staff can't decide it while words are added; one decided first is no longer found.
+      const [open] = await tx<OpenReport[]>`
+        select id, status, created_at, reason, category, note from public.reports
+         where reporter_id = ${user.userId} and target_table = ${table} and target_id = ${body.targetId}
+           and status in ('open', 'reviewing') for update`;
+      let row: Pick<OpenReport, "id" | "status" | "createdAt">;
+      if (open) {
+        await addToReport(tx, open, { reason: body.reason, category, words: body.note || null, dueBy, firstLookBy });
+        row = open;
+      } else {
+        const [r] = await tx<OpenReport[]>`
+          insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by, first_look_by)
+          values (${user.userId}, ${table}, ${body.targetId}, ${body.reason}, ${category}, ${source}, ${body.note || null}, ${dueBy}, ${firstLookBy})
+          returning id, status, created_at`;
+        row = r!;
+      }
       // Personal details: a phone number is the clear case, hidden at once until a person checks.
       // Abuse: listed abusive or sexual words are the clear case (a post from before the check, say).
       const personal = body.reason === "personal_data" || body.reason === "doxxing";

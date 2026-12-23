@@ -15,7 +15,6 @@
  * week's wait after we turn one down.
  */
 import {
-  LISTING_NOTE_MAX,
   LISTING_REPORTS_PER_DAY,
   LISTING_REPORT_REASONS,
   PAGE_CLAIMS_PER_DAY,
@@ -27,6 +26,7 @@ import {
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { hasLines, joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
 
 const TABLE: Record<ListingKind, "places" | "events"> = { place: "places", event: "events" };
@@ -68,15 +68,6 @@ function alsoFact(kind: ListingKind, reason: ListingReportReason): string {
   return label ? `Also: ${label}.` : "";
 }
 
-/** Both notes within the database's limit. The one that matters more is kept whole. */
-export function joinNotes(old: string | null, added: string, addedFirst: boolean): string {
-  if (!old) return added.slice(0, LISTING_NOTE_MAX);
-  if (!added || old.includes(added)) return old;
-  const room = (keep: string) => Math.max(0, LISTING_NOTE_MAX - keep.length - 1);
-  const joined = addedFirst ? `${old.slice(0, room(added))}\n${added}` : `${old}\n${added.slice(0, room(old))}`;
-  return joined.trim().slice(0, LISTING_NOTE_MAX);
-}
-
 /** The freshness signal: the same fact from the same person counts once a month. */
 async function signal(tx: Tx, userId: string, table: string, body: ReportBody) {
   if (!isFieldClaim(body.reason)) return;
@@ -105,11 +96,12 @@ async function settleRepeat(tx: Tx, userId: string, table: string, body: ReportB
   const added = [also, body.note ?? ""].filter(Boolean).join(" ");
   // Moving up replaces the reason, so the first fact goes into the note too, before the person's words.
   const old = moveUp ? [alsoFact(body.kind, mine.reason), mine.note ?? ""].filter(Boolean).join(" ") || null : mine.note;
-  const note = added ? joinNotes(old, added, urgent || mine.reason !== "safety") : old;
+  const note = added && !hasLines(old, added) ? joinNotes(old, added, { moveUp }) : old;
   if (moveUp) {
     const { dueBy, firstLookBy } = await dueTimes(tx, "safety");
+    // Never later than it was due before.
     await tx`update public.reports set reason = 'safety', category = 'safety', target_field = null,
-                    note = ${note}, due_by = ${dueBy}, first_look_by = ${firstLookBy}
+                    note = ${note}, due_by = least(due_by, ${dueBy}::timestamptz), first_look_by = ${firstLookBy}
               where id = ${mine.id}`;
   } else if (note !== mine.note) {
     await tx`update public.reports set note = ${note} where id = ${mine.id}`;

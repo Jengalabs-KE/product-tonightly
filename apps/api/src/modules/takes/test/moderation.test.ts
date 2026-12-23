@@ -577,7 +577,7 @@ describe("pxrep: a decision only settles the words staff read", () => {
     const [item] = await queueItem(take.id);
     await report(r, take.id, "safety", "Drinks are being spiked");
     for (const action of ["dismiss", "hide", "remove"] as const) await expectError(decide(item!, action), 409);
-    expect(await state(take.id)).toEqual([{ reason: "safety", status: "open", note: "Drinks are being spiked" }]);
+    expect(await state(take.id)).toEqual([{ reason: "safety", status: "open", note: "Drinks are being spiked\nAlso: spam" }]);
     // Read again, it can be decided.
     await decide((await queueItem(take.id))[0]!, "dismiss");
     expect((await state(take.id))[0]!.status).toBe("dismissed");
@@ -710,4 +710,112 @@ describe("final check", () => {
     await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "No number." } });
     expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
   });
+});
+
+describe("pxrep: nothing one person reports about a Take is lost", () => {
+  type Reason = "spam" | "safety" | "threat" | "legal" | "venue_dispute";
+  const report = (who: Person, id: string, reason: Reason, note?: string) =>
+    who.api.call("createReport", { body: { targetType: "take", targetId: id, reason, ...(note ? { note } : {}) } });
+  const rows = (takeId: string) => env.admin.sql<{ id: string; reason: string; category: string; status: string; note: string | null; due: number; first: number | null }[]>`
+    select id, reason, category, status, note, round(extract(epoch from due_by - now()) / 3600)::int as due,
+           round(extract(epoch from first_look_by - now()) / 3600)::int as first
+      from public.reports where target_id = ${takeId} order by created_at`;
+  /** Makes the open report `hours` older, with its due times. */
+  const age = (takeId: string, hours: number) => env.admin.sql`
+    update public.reports set created_at = created_at - make_interval(hours => ${hours}), due_by = due_by - make_interval(hours => ${hours}),
+           first_look_by = first_look_by - make_interval(hours => ${hours}) where target_id = ${takeId}`;
+
+  it("moves a spam report up to safety however old it is, and never makes it due later", async () => {
+    for (const [hours, due] of [[0, 24], [20, 24], [25, 23], [40, 8], [60, -12]] as const) {
+      const { take } = await takeBy();
+      const r = await env.person();
+      const first = await report(r, take.id, "spam", "Same text everywhere");
+      await age(take.id, hours);
+      expect((await report(r, take.id, "safety", "Drinks are being spiked")).report.id).toBe(first.report.id);
+      expect(await rows(take.id), `${hours} hours old`).toEqual([
+        { id: first.report.id, reason: "safety", category: "safety", status: "open", note: "Drinks are being spiked\nAlso: spam: Same text everywhere", due, first: null },
+      ]);
+    }
+  });
+
+  it("keeps a safety concern added to a threat report, and a threat added to a safety report", async () => {
+    const { take } = await takeBy();
+    const r = await env.person();
+    await report(r, take.id, "threat", "Threatens staff");
+    await report(r, take.id, "safety", "Drinks are being spiked");
+    expect(await rows(take.id)).toMatchObject([{ reason: "threat", category: "harm", note: "Threatens staff\nAlso: safety: Drinks are being spiked", due: 24, first: 1 }]);
+
+    const { take: other } = await takeBy();
+    await report(r, other.id, "safety", "Drinks are being spiked");
+    await report(r, other.id, "threat", "Threatens staff");
+    expect(await rows(other.id)).toMatchObject([{ reason: "threat", category: "harm", note: "Threatens staff\nAlso: safety: Drinks are being spiked", due: 24, first: 1 }]);
+  });
+
+  it("keeps new words sent with the same reason, once each", async () => {
+    const { take } = await takeBy();
+    const r = await env.person();
+    await report(r, take.id, "safety");
+    for (const words of ["The stairs are broken", "The stairs are broken", "stairs", "Someone fell today", "Someone fell today"]) await report(r, take.id, "safety", words);
+    await report(r, take.id, "safety");
+    expect(await rows(take.id)).toMatchObject([{ reason: "safety", note: "The stairs are broken\nAlso: safety: stairs\nAlso: safety: Someone fell today" }]);
+  });
+
+  it("keeps a less serious reason too, and leaves a legal notice with the founder whatever is added", async () => {
+    const { take } = await takeBy();
+    const r = await env.person();
+    await report(r, take.id, "legal", "Letter from a lawyer");
+    await report(r, take.id, "threat", "Threatens staff");
+    await report(r, take.id, "spam");
+    expect(await rows(take.id)).toMatchObject([{ reason: "legal", category: "legal", note: "Letter from a lawyer\nAlso: threat: Threatens staff\nAlso: spam", first: 1 }]);
+    const [item] = await queueItem(take.id);
+    await expectError(mo.api.call("staffDecideReport", { params: { reportId: item!.reportId }, body: { version: item!.version, action: "dismiss", reason: "Read it" } }), 403);
+  });
+
+  it("keeps every word of long reports, and says so when a report can't hold more", async () => {
+    const { take } = await takeBy();
+    const r = await env.person();
+    const long = (i: number) => `${i}`.repeat(500);
+    for (let i = 1; i <= 7; i++) await report(r, take.id, "spam", long(i));
+    // The report route has its own hourly limit; this test is about the note.
+    const err = await expectError(report(r, take.id, "spam", long(8)), 409);
+    expect(err.message).toContain("wasn't added");
+    // Something more serious always fits.
+    await report(r, take.id, "safety", long(9));
+    const [row] = await rows(take.id);
+    expect(row!.reason).toBe("safety");
+    for (const i of [1, 2, 3, 4, 5, 6, 7, 9]) expect(row!.note).toContain(long(i));
+  });
+
+  it("loses nothing when both are sent at once", async () => {
+    for (let i = 0; i < 5; i++) {
+      const { take } = await takeBy();
+      const r = await env.person();
+      await Promise.all([report(r, take.id, "spam", "Same text everywhere"), report(r, take.id, "safety", "Drinks are being spiked")]);
+      expect(await rows(take.id)).toMatchObject([{ reason: "safety", note: "Drinks are being spiked\nAlso: spam: Same text everywhere" }]);
+    }
+  });
+
+  it("files a new report when the old one is decided while the safety concern is being saved", async () => {
+    const { take } = await takeBy();
+    const r = await env.person();
+    const { report: old } = await report(r, take.id, "spam");
+    let sent!: ReturnType<typeof report>;
+    await env.admin.sql.begin(async (tx) => {
+      await tx`update public.reports set status = 'dismissed' where id = ${old.id}`;
+      sent = report(r, take.id, "safety", "Drinks are being spiked");
+      await waitForLock();
+    });
+    await sent;
+    expect(await rows(take.id)).toMatchObject([{ reason: "spam", status: "dismissed", note: null }, { reason: "safety", status: "open", note: "Drinks are being spiked" }]);
+  });
+
+  async function waitForLock() {
+    for (let i = 0; i < 200; i++) {
+      const [w] = await env.admin.sql<{ n: number }[]>`
+        select count(*)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`;
+      if (w!.n > 0) return;
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    throw new Error("the report never waited for the decision");
+  }
 });

@@ -10,7 +10,7 @@ import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
-import { joinNotes } from "../listings/routes";
+import { joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
 import { notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
@@ -407,12 +407,14 @@ export const partyHandlers: Handlers = {
         const up = URGENT.has(category) && !URGENT.has(open.category ?? "other");
         const added = up ? open.reason : reason;
         const known = up ? "" : `${open.reason}\n${open.note ?? ""}`;
-        const note = known.includes(added) ? open.note : joinNotes(open.note, `Also: ${added}`, URGENT.has(category));
+        const note = known.includes(added) ? open.note : joinNotes(open.note, `Also: ${added}`, { moveUp: up });
+        // Due times only get earlier, and new words about harm get their first look within the hour.
         if (up) {
-          await tx`update public.reports set reason = ${reason}, category = ${category}, note = ${note}, due_by = ${dueBy}, first_look_by = ${firstLookBy}
+          await tx`update public.reports set reason = ${reason}, category = ${category}, note = ${note},
+                           due_by = least(due_by, ${dueBy}::timestamptz), first_look_by = least(first_look_by, ${firstLookBy}::timestamptz)
                     where id = ${open.id}`;
         } else if (note !== open.note) {
-          await tx`update public.reports set note = ${note} where id = ${open.id}`;
+          await tx`update public.reports set note = ${note}, first_look_by = least(first_look_by, ${firstLookBy}::timestamptz) where id = ${open.id}`;
         }
         return { reportId: open.id };
       }

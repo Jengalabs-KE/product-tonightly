@@ -351,6 +351,59 @@ describe("reports", () => {
   });
 });
 
+describe("pxrep: a report that grows", () => {
+  const sender = async () => {
+    const { planId, code } = await host();
+    const r = await signIn(env, { guest: "Sanaa" });
+    const send = (reason: "spam" | "safety" | "harassment", details?: string) =>
+      r.client.call("reportParty", { params: { planId }, body: { reason, linkCode: code, ...(details ? { details } : {}) } });
+    const rows = () => env.admin.sql<{ reason: string; note: string | null; category: string; status: string; due: number; first: number | null }[]>`
+      select reason, note, category, status, round(extract(epoch from due_by - now()) / 3600)::int as due,
+             round(extract(epoch from first_look_by - now()) / 3600)::int as first
+        from public.reports where target_id = ${planId} order by created_at`;
+    return { planId, send, rows };
+  };
+
+  it("gives harassment added to a safety report its first look within the hour", async () => {
+    const { send, rows } = await sender();
+    await send("safety", "Drinks are being spiked");
+    expect((await rows())[0]!.first).toBeNull();
+    await send("harassment", "The host threatens people");
+    expect(await rows()).toMatchObject([{ category: "safety", first: 1 }]);
+  });
+
+  it("never makes a report due later when it moves up, and keeps long words whole", async () => {
+    const { planId, send, rows } = await sender();
+    await send("spam", "x".repeat(500));
+    await env.admin.sql`update public.reports set due_by = now() + interval '8 hours' where target_id = ${planId}`;
+    await send("harassment", "y".repeat(500));
+    await send("safety", "z".repeat(500));
+    const [row] = await rows();
+    expect(row).toMatchObject({ category: "harm", due: 8, first: 1, reason: `harassment: ${"y".repeat(500)}` });
+    for (const c of ["x", "z"]) expect(row!.note).toContain(c.repeat(500));
+  });
+
+  it("files a new report when the old one is decided while the safety worry is being saved", async () => {
+    const { planId, send, rows } = await sender();
+    await send("spam");
+    let sent!: ReturnType<typeof send>;
+    await env.admin.sql.begin(async (tx) => {
+      await tx`update public.reports set status = 'dismissed' where target_id = ${planId}`;
+      sent = send("safety", "Drinks are being spiked");
+      // Decided for good only once the worry is waiting for the row this decision holds.
+      for (let i = 0; ; i++) {
+        const [w] = await env.admin.sql<{ n: number }[]>`
+          select count(*)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`;
+        if (w!.n > 0) break;
+        if (i > 200) throw new Error("the report never waited for the decision");
+        await new Promise((done) => setTimeout(done, 20));
+      }
+    });
+    await sent;
+    expect((await rows()).map((x) => [x.reason, x.status])).toEqual([["spam", "dismissed"], ["safety: Drinks are being spiked", "open"]]);
+  });
+});
+
 describe("review round 1", () => {
   it("a guest the host blocks after they answered loses the address, the venue, the messages and the reminders", async () => {
     const [placeId] = await seedPlaces(env, 1);

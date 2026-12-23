@@ -248,7 +248,7 @@ export class Gateway {
       // A venue's number that sends STOP to the people number has said stop to us: its booking
       // requests stop too, its open requests close and Tilly is told.
       if (venue && intent.kind === 'stop' && ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop') {
-        await venueOptOut(c, venue, 'whatsapp_stop');
+        await venueOptOut(c, venue, 'whatsapp_stop', ev.at);
       }
     }
     return true;
@@ -262,13 +262,13 @@ export class Gateway {
       c.sender.send(who, { type: 'text', body }, { purpose: 'venue_line_only', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:venue_line_only`, line: 'venue', allowOptedOut });
     // STOP and START work on either number (an opt-out is per number, for both lines).
     if (intent.kind === 'stop') {
-      c.optOut.add(who, now);
+      c.optOut.add(who, ev.at);
       c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, now);
       await reply(copy.stopped, true);
       return;
     }
     if (intent.kind === 'start') {
-      c.optOut.remove(who);
+      if (!c.optOut.lift(who, ev.at)) return; // sent before the STOP, delivered after it: the STOP stands
       c.consent.record({ subject: who, kind: 'wa_plan_updates', granted: true, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.join, at: now });
       await reply(copy.started);
       return;
@@ -317,6 +317,11 @@ export class Gateway {
 
   registerVenueOptIn(input: VenueOptInInput) {
     return registerVenueOptIn(this.ctx, input);
+  }
+
+  /** The booking number on record is one that sent STOP: the venue moves to it, with booking requests off until its START. */
+  registerStoppedVenue(input: VenueOptInInput) {
+    return registerStoppedVenue(this.ctx, input);
   }
 
   /** App users who turn on WhatsApp updates in Settings. Returns their WhatsApp member ref. */

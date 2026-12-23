@@ -1,4 +1,7 @@
-/** Open minors of the WhatsApp gateway closed on 23 Dec 2026. Each test failed before its fix. */
+/**
+ * Message order, retries, hand-backs and crashes in the WhatsApp worker (23 Dec 2026). Each fix has a test
+ * that failed before it. "Failed for good" and "unreadable message" passed before too: they guard the new wait.
+ */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { enqueue } from "../../../worker/queue";
 import { Worker } from "../../../worker/worker";
@@ -153,6 +156,44 @@ describe("a job handed back because the lease moved", () => {
   });
 });
 
+describe("a job whose worker stalled past the stale lock", () => {
+  const stops = (who: string) => e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${e.rt.gateway!.ctx.hasher.hash(who)}`;
+  /** A STOP is waiting, and a worker without the lease has claimed it. */
+  async function claimedStop() {
+    const who = waNumber();
+    await e.say(who, "help");
+    const standby = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-stalled", clock: e.clock });
+    const w = new Worker(e.deps, whatsappJobHandlers(standby), {});
+    await e.deliver(e.inbound.useNumber(e.wa.gateway.phoneNumberId).text(who, "STOP", new Date()));
+    const job = (await w.claim())!;
+    expect(job.kind).toBe("whatsapp.inbound");
+    await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${job.id}`;
+    return { who, w, job };
+  }
+
+  it("released, not yet taken again: the late worker leaves it alone, and the STOP is saved", async () => {
+    const { who, w, job } = await claimedStop();
+    await e.waWorker.releaseStale();
+    expect(await w.runJob(job)).toBe("lost");
+    const [j] = await e.admin.sql<{ state: string }[]>`select state from public.jobs where id = ${job.id}`;
+    expect(j!.state).toBe("queued");
+    await e.drain();
+    expect(await stops(who)).toHaveLength(1);
+  });
+
+  it("taken by a second worker that then dies: the STOP is still saved", async () => {
+    const { who, w, job } = await claimedStop();
+    await e.waWorker.releaseStale();
+    expect((await e.waWorker.claim())!.id).toBe(job.id); // and this one never finishes it
+    expect(await w.runJob(job)).toBe("lost");
+    const [j] = await e.admin.sql<{ state: string; attempts: number }[]>`select state, attempts from public.jobs where id = ${job.id}`;
+    expect(j).toEqual({ state: "running", attempts: 2 });
+    await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${job.id}`;
+    await e.drain();
+    expect(await stops(who)).toHaveLength(1);
+  });
+});
+
 describe("a booking number changed on the page while the gateway saves", () => {
   it("the old number's last words do not write its hash back over the new number", async () => {
     const v = await claim(await venueWithNumber(e));
@@ -175,6 +216,25 @@ describe("a booking number changed on the page while the gateway saves", () => {
     expect(await e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${oldHash}`).toHaveLength(1);
     await e.restart();
     expect(await e.rt.run(async (gw) => gw.ctx.venues.isOptedIn(v.placeId))).toBe(true);
+  });
+
+  it("the new number sent STOP before the command ran: the gateway leaves the old number, with requests off", async () => {
+    const v = await claim(await venueWithNumber(e));
+    const newNumber = waNumber();
+    const newHash = e.rt.gateway!.ctx.hasher.hash(newNumber);
+    const ops = await signIn(e);
+    await e.admin.sql`insert into public.staff_roles (user_id, role) values (${ops.userId}, 'ops') on conflict do nothing`;
+    const r = await api(ops, "POST", `/staff/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${newNumber}`, how: "recorded_call", evidenceRef: "call-note-22" });
+    expect(r.status).toBe(200);
+    await e.say(newNumber, "STOP", { venueLine: true });
+    const venue = () => e.rt.run(async (gw) => gw.ctx.venues.get(v.placeId)!);
+    expect(await venue()).toMatchObject({ phoneHash: newHash, optedIn: false, revokedBy: "stop" });
+    await e.restart();
+    expect(await venue()).toMatchObject({ phoneHash: newHash, optedIn: false, revokedBy: "stop" });
+    expect(await e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${newHash}`).toHaveLength(1);
+    // The new number's own START switches requests on.
+    await e.say(newNumber, "START", { venueLine: true });
+    expect(await venue()).toMatchObject({ phoneHash: newHash, optedIn: true });
   });
 });
 
@@ -220,6 +280,33 @@ describe("one person's messages while an earlier one waits for its retry", () =>
     // A START sent after the STOP still works.
     await e.say(who, "START");
     expect(await stops()).toHaveLength(0);
+  });
+
+  const optedOut = async (who: string) => (await e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${e.rt.gateway!.ctx.hasher.hash(who)}`).length === 1;
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+  it("a START sent before the STOP but delivered after it does not lift it, also after a restart; one sent later does", async () => {
+    const who = waNumber();
+    await e.say(who, "STOP", { at: ago(20) });
+    await e.say(who, "START", { at: ago(30) });
+    expect(await optedOut(who)).toBe(true);
+    await e.restart();
+    await e.say(who, "START", { at: ago(25) });
+    expect(await optedOut(who)).toBe(true);
+    await e.say(who, "START", { at: ago(10) });
+    expect(await optedOut(who)).toBe(false);
+  });
+
+  it("a START sent after the STOP but delivered before it, and waiting for its retry, still lifts it", async () => {
+    const who = waNumber();
+    await e.say(who, "help", { at: ago(40) });
+    failNextUnit();
+    await e.say(who, "START", { at: ago(20) });
+    await e.say(who, "STOP", { at: ago(30) });
+    expect(await optedOut(who)).toBe(true);
+    await retryNow();
+    await e.drain();
+    expect(await optedOut(who)).toBe(false);
   });
 
   it("an earlier message that failed for good no longer holds up the rest", async () => {

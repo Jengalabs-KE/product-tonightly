@@ -12,6 +12,7 @@ export type { Vote } from './flows/payloads.js';
 export { classify } from './flows/scope-guard.js';
 export type { ConsentKind } from './privacy/consent.js';
 export { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
+export { sentNoEarlier } from './privacy/optout.js';
 export { normalisePhone } from './privacy/redact.js';
 export { IDEMPOTENCY_TTL_MS, MemorySendKeys, type SendKeyStore, type SendResult } from './send/sender.js';
 export { FakeGraph, FetchTransport, type GraphTransport } from './send/transport.js';

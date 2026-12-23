@@ -3,7 +3,7 @@ import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
-import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId } from "./lib";
+import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId, sentNoEarlier } from "./lib";
 import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
@@ -174,7 +174,12 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         // A number that sent STOP is never switched back on from a table row: only the venue's own
         // START does that (in the gateway). A claim or booking-number code does not.
         if (gw.ctx.optOut.has(hash)) {
-          if (known) await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
+          // The gateway still holds another number for this venue (or none): it moves to the one in the row,
+          // as stopped, so nothing more goes to a number the venue has left.
+          if (known?.phoneHash !== hash) {
+            gw.registerStoppedVenue({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
+          }
+          await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
           return { refused: "the venue sent STOP" };
         }
         const same = known && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
@@ -537,11 +542,12 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
         async (gw) => {
           // One person's messages are handled in the order they came. An earlier one that waits for its
           // retry holds up the later ones, except a STOP: that works at once, and an earlier START still
-          // waiting is dropped, so its retry cannot lift the STOP that came after it.
+          // waiting is dropped, so its retry cannot lift the STOP that came after it. A START the person sent
+          // after this STOP (delivered in the wrong order) is their last word: it keeps its turn.
           const earlier = await earlierFromSender(deps, rt, gw, id, ev);
           const stop = gw.asksToStop(ev);
           if (earlier.length && !stop) return { waitUntil: new Date(Math.max(...earlier.map((x) => x.dueAt.getTime()))) };
-          return { handled: await gw.handleEvent(ev), overtaken: stop ? earlier.filter((x) => gw.asksToStart(x.ev)).map((x) => x.id) : [] };
+          return { handled: await gw.handleEvent(ev), overtaken: stop ? earlier.filter((x) => gw.asksToStart(x.ev) && sentNoEarlier(ev.at, x.ev.at)).map((x) => x.id) : [] };
         },
         async (tx, r) => {
           if ("waitUntil" in r) return;

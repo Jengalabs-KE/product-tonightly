@@ -63,7 +63,7 @@ row, so the app must show and approve exactly those), `counter_decision`, `forge
 
 ```bash
 cd apps/api
-pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 61 tests
+pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 66 tests
 TEST_DB_REUSE=1 pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # reuse it
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b22   # pgTAP incl. b22_whatsapp_test.sql
 pnpm exec tsx src/modules/whatsapp/server-main.ts      # API + these routes on API_PORT (5180-5189 locally)
@@ -84,7 +84,7 @@ database: two runs at once fail each other's tests.
 | `test/notify-outbox.test.ts` | services/notify's "It's on" reaches WhatsApp once: the same job twice plus the Plan-wide send, a worker restart, a refused send then B24's retry; a row the worker never answers for fails and is not sent later. |
 | `test/review-fixes.test.ts` | Round 3 fixes: a confirmed new booking number replaces the old one and a pause keeps it; STOP then a page "off" (or a change of owner): START does not switch requests back on; a venue's "Stop, we only have space at 9" is not a STOP. Round 2 fixes: a venue that changes hands stops getting requests until the new owner switches them on, and the old number proves nothing; a claim code twice changes rows once; B08's 12-month sweep keeps active people and opted-in venues; a late forget does not wipe someone who wrote again; a profile name with a link is not used; captions stored without numbers. Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
 
-| `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried later does not lift it; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a number changed on the page is not written back; a venue claim never lifts a STOP. |
+| `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried or delivered later does not lift it, one sent later does; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a stalled worker never closes a job it no longer holds; a number changed on the page is not written back, also when the new number sent STOP; a venue claim never lifts a STOP. |
 
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
@@ -166,10 +166,14 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
     is "not found", never "forbidden".
 22. **One person's messages are handled in the order they came.** A message waits, without spending a try, while an
     earlier one from the same number waits for its retry (until that one is handled or fails for good). A STOP never
-    waits; an earlier START still waiting is then dropped, so it cannot lift the later STOP.
+    waits; an earlier START still waiting is then dropped, so it cannot lift the later STOP (unless the person sent it after the STOP).
 23. **Agent events are saved with their unit of work** (`AgentOutbox`), so a retry never writes them twice.
 24. **A sent message's delivery and cost rows are saved with its send key**, not with the unit: a sent message cannot be
     taken back, so its cost counts even when the unit's save fails.
 25. **A number changed in the table wins over the gateway's memory.** A save about the old number leaves the row alone;
-    the waiting `venue_optin` command brings the gateway to the new one.
+    the waiting `venue_optin` command brings the gateway to the new one, as stopped when that number sent STOP.
+26. **The person's last word is judged by when they sent it.** `whatsapp_optouts.since` is the time the latest STOP was sent.
+    A START lifts it only if it was sent in the same second or later (`OptOutList.lift`); an older one delivered late is
+    ignored without an answer. A STOP delivered late always stops, also behind a newer START: when in doubt we do not write.
+27. **A job is finished or requeued only by the worker that still holds it** (`worker.ts`: running, and on the same try).
 

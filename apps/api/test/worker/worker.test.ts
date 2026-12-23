@@ -71,6 +71,29 @@ describe("job queue", () => {
     expect(r.jobs.map((j) => j.id)).toEqual([id]);
   });
 
+  it.each([
+    ["finishes", async () => ({ ok: true })],
+    ["fails", async () => { throw new Error("too late"); }],
+  ])("a worker that stalled and then %s leaves a job it no longer holds alone", async (_how, fn) => {
+    const w = new Worker(env.deps, { "test.echo": fn });
+    const id = await env.deps.db.service(null, (tx) => enqueue(tx, "test.echo", {}, { maxAttempts: 5 }));
+    const row = async () => (await env.admin.sql<{ state: string; attempts: number; result: unknown; lastError: string | null }[]>`
+      select state, attempts, result, last_error from public.jobs where id = ${id!}`)[0]!;
+    const late = (await w.claim())!;
+    await env.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${id!}`;
+    await w.releaseStale();
+    const released = await row();
+    expect(released).toMatchObject({ state: "queued", attempts: 1 });
+    expect(await w.runJob(late)).toBe("lost");
+    expect(await row()).toEqual(released);
+    // Taken again: the same worker name and job id, but another try.
+    await w.claim();
+    const taken = await row();
+    expect(taken).toMatchObject({ state: "running", attempts: 2 });
+    expect(await w.runJob(late)).toBe("lost");
+    expect(await row()).toEqual(taken);
+  });
+
   it("leaves jobs it has no handler for (booking timers are B29's)", async () => {
     await env.deps.db.service(null, (tx) => enqueue(tx, "booking.followup", {}));
     expect((await new Worker(env.deps, { "test.echo": async () => ({}) }).tick()).jobs).toHaveLength(0);

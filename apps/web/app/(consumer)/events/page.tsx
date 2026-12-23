@@ -9,6 +9,7 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
 import { browseRange, cityDay } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
+import "../explore/motion.css";
 
 export const revalidate = 300;
 
@@ -60,7 +61,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         {failed ? (
           <Notice tone="warning">We can&apos;t reach our listings right now. Try again in a moment.</Notice>
         ) : events.length ? (
-          <div className="c-grid">{events.map((e) => <EventTile key={e.id} event={e} now={now} where={wheres.get(e.id)} />)}</div>
+          <div className="c-grid c-far c-far-events">{events.map((e) => <EventTile key={e.id} event={e} now={now} where={wheres.get(e.id)} />)}</div>
         ) : (
           <EmptyState kind="no-results" title="Nothing listed yet." body={when === "tonight" ? "Try this weekend, or explore places instead." : "Try another day or kind of event."} />
         )}

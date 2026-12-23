@@ -136,20 +136,20 @@ function Results({ s, data, reset }: { s: SearchState; data: Loaded; reset: stri
       {/* Words that only things to do matched: they come first, above the stand-in places and events. */}
       {data.wordsNotMatched ? <Things things={data.things} /> : null}
       {!data.cards.length ? null : s.view === "map" ? <ResultsMap s={s} cards={data.cards} /> : (
-        <ul className="c-list" data-testid="results-list" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+        <ul className="c-list c-far c-far-results" data-testid="results-list" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
           {data.cards.map((c) => <ResultCard key={c.id} c={c} />)}
         </ul>
       )}
-      {data.wordsNotMatched ? null : <Things things={data.things} />}
+      {data.wordsNotMatched ? null : <Things things={data.things} far={s.view === "list" && data.cards.length >= 12} />}
     </>
   );
 }
 
 /** Things to do that match the words, beside the places and events. */
-function Things({ things }: { things: Card[] }) {
+function Things({ things, far = false }: { things: Card[]; far?: boolean }) {
   if (!things.length) return null;
   return (
-    <section data-testid="things-results">
+    <section data-testid="things-results" className={far ? "c-below" : undefined} style={far ? ({ "--c-below": `${3 + things.length * 6.5}rem` } as React.CSSProperties) : undefined}>
       <Text variant="title-3" as="h2">Things to do</Text>
       <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
         {things.map((c) => <ResultCard key={c.id} c={c} />)}
@@ -204,7 +204,7 @@ export function ResultsMap({ s, cards }: { s: SearchState; cards: Card[] }) {
       {offMap.length ? (
         <>
           <Text variant="caption" color="muted" as="p">Not on the map (no exact spot yet)</Text>
-          <ul data-testid="off-map" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+          <ul data-testid="off-map" className="c-far c-far-results" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
             {offMap.map((c) => <ResultCard key={c.id} c={c} />)}
           </ul>
         </>

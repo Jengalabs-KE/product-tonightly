@@ -19,3 +19,12 @@
 /* ---------- map pins ----------
    The map places a pin with transform and writes its opacity itself, so the press darkens it instead. */
 .c-pin:active { filter: brightness(0.8); }
+
+/* ---------- long lists (M5-10) ----------
+   Cards past the twelfth of a long grid or list are far below the first screen: the browser skips laying each one
+   out until it is near (pfw1's .c-below, card by card, so the grid stays one grid). --c-below is one card's usual
+   height, so the scroll bar and the way back stay right. */
+.c-far > :nth-child(n+13) { content-visibility: auto; contain-intrinsic-size: auto var(--c-below, 13.3125rem); }
+.c-far-events { --c-below: 15.625rem; }
+/* A result card has its padding on itself, and the size is what is inside it: 94 px less 24. */
+.c-far-results { --c-below: 4.375rem; }

@@ -72,3 +72,36 @@ describe("M4-07: the whole row is the link, and it presses", () => {
     expect(file("../../../src/consumer/components/ExploreMap.tsx")).toContain('import "../../../app/(consumer)/explore/motion.css";');
   });
 });
+
+describe("M5-10: cards far down a long page are laid out only when near", () => {
+  it("skips from the thirteenth card on, at one card's height", () => {
+    expect(css).toMatch(/\.c-far > :nth-child\(n\+13\) \{ content-visibility: auto; contain-intrinsic-size: auto var\(--c-below, 13\.3125rem\); \}/);
+    expect(css).toMatch(/\.c-far-events \{ --c-below: 15\.625rem; \}/);
+    expect(css).toMatch(/\.c-far-results \{ --c-below: 4\.375rem; \}/);
+  });
+
+  it("What's on, Explore and search mark their long grid or list", () => {
+    expect(file("../events/page.tsx")).toContain('className="c-grid c-far c-far-events"');
+    expect(file("./places-explore.tsx")).toContain('className="c-grid c-far"');
+  });
+
+  const card = (id: string, kind = "place") => ({ kind, id, title: id, href: `/places/${id}`, meta: "", proof: "Checked today", status: null, flags: [], lat: null, lng: null });
+  const search = (cards: number, over: Record<string, unknown> = {}) => {
+    const loaded = {
+      status: "ready", hasMore: false, understood: [], wordsNotMatched: false,
+      cards: Array.from({ length: cards }, (_, i) => card(`p${i}`)), things: [card("t1", "activity")], ...over,
+    } as unknown as Loaded;
+    return renderToStaticMarkup(<SearchView s={parse({ q: "cafe" }, "list")} data={loaded} />);
+  };
+
+  it("search: the list is marked, and Things to do under a long list is skipped as a block", () => {
+    const html = search(14);
+    expect(html).toContain('class="c-list c-far c-far-results"');
+    expect(html).toMatch(/data-testid="things-results" class="c-below" style="--c-below:9\.5rem"/);
+  });
+
+  it("never skips what shows without scrolling", () => {
+    expect(search(3)).toContain('<section data-testid="things-results"><');
+    expect(search(14, { wordsNotMatched: true })).toContain('<section data-testid="things-results"><');
+  });
+});

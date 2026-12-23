@@ -63,7 +63,7 @@ export function InviteScreen({ token: raw }: { token: string }) {
             <Text variant="body" color="text-2" style={{ textAlign: "center" }}>Send it to a friend. When they open it, they can follow you.</Text>
           ) : d.following ? (
             <View style={{ gap: space[3], alignItems: "center" }}>
-              <Text variant="body" color="text-2" style={{ textAlign: "center" }} testID="invite-following">{`You follow ${who}. Their Takes and nights out show in Seen.`}</Text>
+              <Text variant="body" color="text-2" style={{ textAlign: "center" }} testID="invite-following">{`You follow ${who}. Their Takes show in Seen.`}</Text>
               <Button onPress={() => router.replace(nav.seen() as never)} testID="open-seen">Open Seen</Button>
             </View>
           ) : !signedIn ? (

@@ -153,7 +153,7 @@ export function SeenFeedPage() {
           <div><ButtonLink href="/seen/find">Find friends</ButtonLink></div>
         </>
       ) : view.kind === "empty" ? (
-        <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take or share a night out, it shows here." />
+        <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take, it shows here." />
       ) : (
         <>
           {view.feed.items.map((i) => <Item key={i.id} i={i} />)}
@@ -318,7 +318,7 @@ export function InvitePage({ token: raw }: { token: string }) {
             <Text variant="body" color="text-2" as="p">Send it to a friend. When they open it, they can follow you.</Text>
           ) : view.kind === "following" ? (
             <>
-              <Text variant="body" color="text-2" as="p">{`You follow ${name}. Their Takes and nights out show in Seen.`}</Text>
+              <Text variant="body" color="text-2" as="p">{`You follow ${name}. Their Takes show in Seen.`}</Text>
               <ButtonLink href="/seen">Open Seen</ButtonLink>
             </>
           ) : view.kind === "sign-in" ? (

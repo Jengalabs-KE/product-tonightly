@@ -7,7 +7,7 @@ import { AVOID_AREAS, FOOD_NEEDS, sameKeys, SPEND_CAPS, toggle, type SpendCapKey
 import { useOnboarding } from "../Onboarding";
 import { readSaved, saveFoodNeeds, saveNeeds } from "../save";
 import { AuthPage, Label, TextLink } from "../v3";
-import { useSignedInGuard } from "./useStep";
+import { perPerson, useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `taste-needs`, `taste-needs-ticked` and `taste-needs-declined` (T38): food needs, the
@@ -16,17 +16,16 @@ import { useSignedInGuard } from "./useStep";
  * anything is kept. "Skip" there keeps nothing and sign-up goes on. After the yes, each tap on a food need
  * is saved at once, so the account holds what the page shows. The other two answers are saved at Done.
  */
-export function NeedsScreen() {
+export const NeedsScreen = perPerson(function NeedsScreen() {
   const router = useRouter();
   const c = useTheme().colors;
-  const { draft, update, saveDeps } = useOnboarding();
+  const { draft, update, saveDeps, inOrder } = useOnboarding();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   useSignedInGuard();
 
-  /** What the account already holds is read once per person; every save waits for it. */
-  const work = useRef<Promise<void>>(Promise.resolve());
+  /** What the account already holds is read once per person; every save waits for it (`inOrder`). */
   const known = useRef<{ limitsSaved: boolean; other: { diet: string[]; allergies: string[] } }>({ limitsSaved: false, other: { diet: [], allergies: [] } });
   const api = saveDeps?.api;
   const userId = saveDeps?.userId;
@@ -34,7 +33,7 @@ export function NeedsScreen() {
     known.current = { limitsSaved: false, other: { diet: [], allergies: [] } };
     if (!api || !userId) return;
     let live = true;
-    work.current = readSaved({ api })
+    void inOrder(() => readSaved({ api }))
       .then((s) => {
         if (!live) return;
         known.current = { limitsSaved: s.limits !== null, other: s.other };
@@ -47,7 +46,15 @@ export function NeedsScreen() {
     return () => {
       live = false;
     };
-  }, [api, userId, update]);
+  }, [api, userId, update, inOrder]);
+
+  /** The answers as they are now: a save that waited its turn sends these, not the ones at the tap. */
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+    // After a no nothing about food is kept here either, so a later yes cannot bring the old needs back.
+    if (draft.sensitiveConsent === false) known.current.other = { diet: [], allergies: [] };
+  }, [draft]);
 
   const [saving, setSaving] = useState(false);
   const last = useRef(0);
@@ -56,7 +63,7 @@ export function NeedsScreen() {
     if (!saveDeps) return;
     const mine = ++last.current;
     setSaving(true);
-    work.current = work.current.then(async () => {
+    void inOrder(async () => {
       if (mine !== last.current) return;
       try {
         await saveFoodNeeds(saveDeps, needs, known.current.other);
@@ -86,10 +93,12 @@ export function NeedsScreen() {
     setBusy(true);
     setError(null);
     try {
-      await work.current;
-      await saveNeeds(saveDeps, draft, known.current);
-      if (draft.sensitiveConsent === true) update({ savedNeeds: draft.needs });
-      known.current.limitsSaved ||= limited;
+      await inOrder(async () => {
+        const d = latest.current;
+        await saveNeeds(saveDeps, d, known.current);
+        if (d.sensitiveConsent === true) update({ savedNeeds: d.needs });
+        known.current.limitsSaved ||= d.avoid.length > 0 || d.spendCap !== null;
+      });
       router.push("/moved");
     } catch (e) {
       setError(messageFor(e));
@@ -147,4 +156,4 @@ export function NeedsScreen() {
       {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </AuthPage>
   );
-}
+});

@@ -40,6 +40,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const saves = new Map<string, { id: string; placeId?: string; eventId?: string; activityId?: string }>();
   /** Targets the fake answers 404 for (a place that is gone). */
   const gone = new Set<string>();
+  /** Calls on a slow connection: the first match waits, before or after the API has done its part. */
+  const slow: Array<{ call: string; when: "before" | "after"; gate: Promise<void> }> = [];
   let refreshGate: Promise<void> | null = null;
   let userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
   const LIMITS = new Set(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
@@ -63,7 +65,18 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
 
+  const waits = async (call: string, when: "before" | "after") => {
+    const i = slow.findIndex((x) => x.call === call && x.when === when);
+    if (i >= 0) await slow.splice(i, 1)[0]!.gate;
+  };
   const fetchImpl = (async (url: string, init?: RequestInit) => {
+    const call = `${init?.method ?? "GET"} ${new URL(url, "http://api.test").pathname.replace(/^\/api/, "")}`;
+    await waits(call, "before");
+    const res = await answer(url, init);
+    await waits(call, "after");
+    return res;
+  }) as typeof fetch;
+  const answer = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
     const path = u.pathname.replace(/^\/api/, "");
     const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -155,6 +168,12 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     expire(token: string) {
       live.delete(token);
     },
+    /** The next `call` ("PUT /me/sensitive") hangs until the returned function is called. */
+    hold(call: string, when: "before" | "after" = "after"): () => void {
+      let open!: () => void;
+      slow.push({ call, when, gate: new Promise<void>((r) => (open = r)) });
+      return open;
+    },
     /** Holds every refresh until the returned function is called. */
     holdRefresh(): () => void {
       let open!: () => void;
@@ -173,6 +192,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       saves.clear();
       sensitive = null;
       firstName = null;
+      declared18Plus = false;
     },
     savedTargets: () => [...saves.keys()],
     markGone: (id: string) => void gone.add(id),

@@ -1,5 +1,6 @@
 import type { MovedPlan } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { accountClient } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
@@ -46,6 +47,11 @@ interface OnboardingCtx {
   setMovedPlans(m: MovedPlan[]): void;
   /** Null while signed out (sign-in screens). */
   saveDeps: SaveDeps | null;
+  /**
+   * Runs this person's reads and saves of the food needs and limits one at a time, in the order asked, whichever
+   * screen asked: a slow yes can never land after the no that followed it.
+   */
+  inOrder<T>(work: () => Promise<T>): Promise<T>;
   permissions: Permissions;
   /** Time the person started, for the 60-second goal (dev log only). */
   startedAt: number;
@@ -57,7 +63,7 @@ interface OnboardingCtx {
 const Ctx = createContext<OnboardingCtx | null>(null);
 
 export function OnboardingProvider({ children, permissions = devicePermissions }: { children: ReactNode; permissions?: Permissions }) {
-  const { api, analytics, kv } = useShell();
+  const { api, analytics, kv, session: store } = useShell();
   const session = useSession();
   const userId = session.status === "signedIn" ? session.user.id : null;
   // The answers with whose they are: a change that arrives after someone else signed in is dropped.
@@ -135,6 +141,22 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
     if (userId) await kv.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined);
   }, [kv, userId]);
 
+  // For this account only: a save still waiting when someone else signs in is never sent in their name.
+  const saveDeps = useMemo<SaveDeps | null>(
+    () => (userId ? { api: accountClient(store, api, userId), analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null),
+    [store, api, analytics, kv, userId],
+  );
+  const line = useRef<{ of: string | null; last: Promise<unknown> }>({ of: null, last: Promise.resolve() });
+  const inOrder = useCallback(
+    <T,>(work: () => Promise<T>): Promise<T> => {
+      const before = line.current.of === userId ? line.current.last : Promise.resolve();
+      const next = before.then(work, work);
+      line.current = { of: userId, last: next.catch(() => undefined) };
+      return next;
+    },
+    [userId],
+  );
+
   const value = useMemo<OnboardingCtx>(
     () => ({
       draft,
@@ -155,13 +177,14 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       setTermsTickedAt,
       resendAt,
       setResendAt,
-      saveDeps: userId ? { api, analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null,
+      saveDeps,
+      inOrder,
       permissions,
       startedAt,
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, flow, codeSeconds, invite, moved, movedPlans, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, flow, codeSeconds, invite, moved, movedPlans, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

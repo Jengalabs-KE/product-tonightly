@@ -9,14 +9,14 @@ import { AREAS, BUDGET_BANDS, MAX_AREAS, TASTES, toggle, type BudgetKey } from "
 import { useOnboarding } from "../Onboarding";
 import { answerConsent, saveTaste } from "../save";
 import { AuthPage, Label, TasteTile, TextLink } from "../v3";
-import { useSignedInGuard } from "./useStep";
+import { perPerson, useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `taste` (T7): what you like, a usual budget, your areas. Short and skippable; change it
  * any time in Me. The tiles become the starting taste profile (PUT /me/taste), which shapes the match
  * scores only with the personalisation yes, asked here with the exact C-PER words (docs/legal/07).
  */
-export function TasteScreen() {
+export const TasteScreen = perPerson(function TasteScreen() {
   const router = useRouter();
   const { draft, update, saveDeps } = useOnboarding();
   const [per, setPer] = useState<boolean | null>(null);
@@ -90,4 +90,4 @@ export function TasteScreen() {
       {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </AuthPage>
   );
-}
+});

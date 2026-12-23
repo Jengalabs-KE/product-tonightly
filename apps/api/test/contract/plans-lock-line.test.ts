@@ -14,8 +14,8 @@ afterAll(async () => env.close());
 type Who = Awaited<ReturnType<typeof signIn>>;
 
 /** Wanjiru and friends who joined by the link; two places at one price, so they can tie on everything. */
-async function loopPlan(friends: number, mode: "simple" | "open" = "open") {
-  const places = await seedPlaces(env, 2, { priceMinor: 150000 });
+async function loopPlan(friends: number, mode: "simple" | "open" = "open", count = 2) {
+  const places = await seedPlaces(env, count, { priceMinor: 150000 });
   const org = await signIn(env);
   await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
   const { plan } = await org.client.call("createPlan", {
@@ -33,7 +33,8 @@ async function loopPlan(friends: number, mode: "simple" | "open" = "open") {
   // Two places added together have no fixed order, so a tie's winner and the two names are read back.
   const nameOf = (id: string | null) => (id === a!.id ? nameA : nameB);
   const tied = `A full tie between (${nameA} and ${nameB}|${nameB} and ${nameA})\\.`;
-  return { org, friends: others, planId: plan.id, a: a!.id, b: b!.id, nameA, nameB, nameOf, tied };
+  const c = places[2] ? pitches.find((p) => p.placeId === places[2])!.id : "";
+  return { org, friends: others, planId: plan.id, c, a: a!.id, b: b!.id, nameA, nameB, nameOf, tied };
 }
 
 const vote = (who: Who, planId: string, pitchId: string, value: "in" | "pass" = "in") =>
@@ -173,6 +174,100 @@ describe("the line at the lock", () => {
     await runLockTimer(p.planId);
     const r = await expectLine(p.org, p.planId, bestFit);
     expect(r.lockReason).toBe("deadline");
+  });
+
+  // People voted, but the place they chose stopped fitting someone's limit before the lock.
+  const rulingOut = (pitchId: string) =>
+    env.admin.sql`update public.places set age_limit = 18 where id = (select place_id from public.pitches where id = ${pitchId})`;
+  const noFitVotes = "No votes for a place still in the running, so this is Plansy's best fit for the group.";
+
+  it("every vote was on a ruled-out place, locked by the organiser: it does not say nobody voted", async () => {
+    const p = await loopPlan(1);
+    for (const who of [p.org, p.friends[0]!]) await vote(who, p.planId, p.a);
+    await rulingOut(p.a);
+    await lock(p.org, p.planId);
+    const r = await expectLine(p.org, p.planId, `${noFitVotes} Wanjiru confirmed it.`);
+    expect(r.winningPitchId).toBe(p.b);
+  });
+
+  it("every vote was on a ruled-out place, locked by the timer", async () => {
+    const p = await loopPlan(1);
+    for (const who of [p.org, p.friends[0]!]) await vote(who, p.planId, p.a);
+    await rulingOut(p.a);
+    await runLockTimer(p.planId);
+    const r = await expectLine(p.org, p.planId, noFitVotes);
+    expect(r.winningPitchId).toBe(p.b);
+  });
+
+  it("every pick was on a ruled-out place, locked by the organiser: it does not say nobody picked", async () => {
+    const p = await loopPlan(1, "simple");
+    for (const who of [p.org, p.friends[0]!]) await vote(who, p.planId, p.a);
+    await rulingOut(p.a);
+    await lock(p.org, p.planId);
+    await expectLine(p.org, p.planId, `No picks for a place still in the running, so ${p.nameB} stands. Wanjiru confirmed it.`);
+  });
+
+  it("every pick was on a ruled-out place, locked by the timer", async () => {
+    const p = await loopPlan(1, "simple");
+    await vote(p.friends[0]!, p.planId, p.a);
+    await rulingOut(p.a);
+    await runLockTimer(p.planId);
+    await expectLine(p.org, p.planId, `No picks for a place still in the running, so ${p.nameB} stands.`);
+  });
+
+  // Three more ways a place people chose is out of the running at the lock.
+  const turnDown = (who: Who, planId: string, pitchId: string) => who.client.call("rejectOption", { params: { planId, pitchId } });
+  const winnerName = async (p: { org: Who; planId: string }) => {
+    const { result } = await p.org.client.call("getResult", { params: { planId: p.planId } });
+    const { pitches } = await p.org.client.call("listPitches", { params: { planId: p.planId } });
+    return pitches.find((x) => x.id === result.winningPitchId)!.target!.name;
+  };
+
+  for (const how of ["organiser", "timer"] as const) {
+    const close = async (p: { org: Who; planId: string }) => (how === "organiser" ? void (await lock(p.org, p.planId)) : runLockTimer(p.planId));
+    const confirmed = how === "organiser" ? " Wanjiru confirmed it." : "";
+
+    it(`the picked place was turned down, locked by the ${how}: it does not say nobody picked`, async () => {
+      const p = await loopPlan(2, "simple");
+      for (const who of p.friends) await vote(who, p.planId, p.a);
+      await turnDown(p.org, p.planId, p.a);
+      await close(p);
+      await expectLine(
+        p.org,
+        p.planId,
+        `${p.nameA} was turned down, so ${p.nameB}, the next best, comes up. No picks for a place still in the running, so ${p.nameB} stands.${confirmed}`,
+      );
+    });
+
+    it(`one place turned down and the picked one ruled out, locked by the ${how}`, async () => {
+      const p = await loopPlan(2, "simple", 3);
+      for (const who of [p.org, ...p.friends]) await vote(who, p.planId, p.a);
+      await turnDown(p.friends[0]!, p.planId, p.c);
+      await rulingOut(p.a);
+      await close(p);
+      const r = await expectLine(p.org, p.planId, new RegExp(`No picks for a place still in the running, so .+ stands\\.${confirmed}$`));
+      expect(r.winningPitchId).toBe(p.b);
+      expect(r.why!.line).toContain(`so ${await winnerName(p)} stands.`);
+      expect(r.why!.line).not.toContain("Nobody");
+    });
+
+    it(`the friend took back the place everyone voted for, locked by the ${how}: it does not say nobody voted`, async () => {
+      const p = await loopPlan(2);
+      const [extra] = await seedPlaces(env, 1, { priceMinor: 150000 });
+      const { pitch } = await p.friends[0]!.client.call("createPitch", { params: { planId: p.planId }, body: { placeId: extra! } });
+      for (const who of [p.org, ...p.friends]) await vote(who, p.planId, pitch.id);
+      await p.friends[0]!.client.call("withdrawPitch", { params: { planId: p.planId, pitchId: pitch.id } });
+      await close(p);
+      await expectLine(p.org, p.planId, `${noFitVotes}${confirmed}`);
+    });
+  }
+
+  it("a place turned down and nobody picked: it still says nobody picked", async () => {
+    const p = await loopPlan(1, "simple");
+    await turnDown(p.friends[0]!, p.planId, p.a);
+    await lock(p.org, p.planId);
+    // The "was turned down" part shows only when the place was first in the list, which is not fixed here.
+    await expectLine(p.org, p.planId, new RegExp(`Nobody picked, so the first option, ${p.nameB}, stands\\. Wanjiru confirmed it\\.$`));
   });
 
   it("only the time was answered, locked by the timer: nobody confirmed the place", async () => {

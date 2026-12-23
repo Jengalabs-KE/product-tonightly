@@ -162,7 +162,9 @@ describe("the same route with a model switched on", () => {
     const ids = new CounterIds();
     const finder = new Finder({ model, tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock), liveWeb: false });
     const rt: Level1Runtime = { tilly: { finder }, setup: { modes: { model: "live" } }, limits: MVP_LIMITS };
-    const r = await askLevel1(rt, member(), "pizza in Kileleshwa");
+    // Words the rules do not all know, so the finder asks the model: a plain "pizza in Kileleshwa"
+    // is read by the rules alone and no host is called.
+    const r = await askLevel1(rt, member(), "pizza in Kileleshwa for my cousin's graduation");
     expect(r.route).toBe("model");
     expect(r.answer.kind).toBe("options");
     expect(r.answer.meta?.parsedBy).toBe("rules");

@@ -198,12 +198,12 @@ describe("the ask for people who signed up before", () => {
 
   it("Not now from an earlier visit keeps it quiet for 30 days, then it asks again", async () => {
     const DAY = 86_400_000;
-    localStorage.setItem("tonightly.age-later.u-5", String(Date.now() - 29 * DAY));
+    localStorage.setItem("plansy.age-later.u-5", String(Date.now() - 29 * DAY));
     await open("u-5");
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(ask()).toBeNull();
     await act(async () => root!.unmount());
-    localStorage.setItem("tonightly.age-later.u-5", String(Date.now() - 31 * DAY));
+    localStorage.setItem("plansy.age-later.u-5", String(Date.now() - 31 * DAY));
     await mount(<Plan />);
     await waitFor(() => expect(ask()).toBeTruthy());
   });

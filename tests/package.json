@@ -20,6 +20,7 @@
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@tonightly/fixtures": "workspace:*",
+    "@tonightly/geo": "workspace:*",
     "@tonightly/huddle-engine": "workspace:*"
   }
 }

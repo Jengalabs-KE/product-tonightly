@@ -364,7 +364,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         <span className="pg-tick"><CheckIcon size={30} /></span>
         <h1 className="pg-display">{card.status === "happened" ? "That was the night." : rsvp ? "You're invited." : "It's on."}</h1>
-        <p className="pg-lead">{card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
+        <p className="pg-lead">{card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
       </section>
       <div className="pg-section pg-pad">
         {w ? (

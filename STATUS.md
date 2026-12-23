@@ -8,6 +8,14 @@ Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Thre
 
 Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
 
+## 23 Dec 2026: confirming an earlier time no longer leaves a plan open (pxstale2), checked and ready to land
+
+Review (`.review/pxstale2-r1.md`): no blockers; the one major is already on main and has its own task (pxstale3), so this adds none.
+
+## 23 Dec 2026: the decided card never says nobody voted when people did (pf35fm), checked and ready to land
+
+Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
@@ -15,6 +23,10 @@ Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on
 ## 23 Dec 2026: guests can suggest a place on an I-decide plan (idecide-suggest), checked and ready to land
 
 Second check (`.review/idecide-suggest-c2.md`): no blockers, no majors, eleven minors. The feature stays off in production.
+
+## 23 Dec 2026: checks that failed on main pass again (pxmainred), checked and ready to land
+
+Review (`.review/pxmainred-r1.md`): no blockers, no majors, four minors. One lint check in services/ingest still fails on main.
 
 ## 23 Dec 2026: guests who join by link and are also members (pxguestself), checked and ready to land
 

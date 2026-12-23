@@ -110,7 +110,7 @@ compose() {
   DATABASE_URL=${DATABASE_URL:-postgresql://unset@unset/unset} \
   SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET:-unset} API_HASH_KEY=${API_HASH_KEY:-unset} \
   STAGING_TAG=${STAGING_TAG:-current} \
-    docker compose -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
+    docker compose -p plansy-staging -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
 }
 echo "Checking compose file (reads files only)..."
 compose config -q && echo "    compose.yaml is valid."

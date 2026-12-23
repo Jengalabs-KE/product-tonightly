@@ -2,7 +2,7 @@
 
 Status: finished
 
-Branch: claude/pvmot-animation-motion-3qhiu1. Ran as: Sonnet 5.6, as the brief asked for sonnet; effort medium (set by the brief). No helpers were started.
+Branch: the one assigned to this session. Ran as: the model set in the brief, effort medium. (Model names stay out of committed files; the model is in the session's reply.) No helpers were started.
 
 All four findings were still true on main. One commit each, each with a test that failed first. Number 5 (haptics) is untouched.
 

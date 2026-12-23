@@ -84,3 +84,46 @@ def test_accents_and_punctuation_are_still_kept():
     s = known("Mawingu Rooftop")
     read(s, ["Mawingú Rooftop", "Mawingu Rooftop – tonight"])
     assert stored(s) == sorted(["Mawingú Rooftop", "Mawingu Rooftop – tonight"])
+
+
+# ------------------------------------------------------------------ known venues with ø, ß, æ, ł or đ
+
+
+@pytest.mark.parametrize("venue", ["Brød Bakery", "Straße Lounge", "Æther Club", "Łódź Bar", "Đông Kitchen", "Œuf Café"])
+def test_a_known_venue_with_such_a_letter_is_kept_however_it_is_cased(venue):
+    s = known(venue)
+    title = venue.replace("ß", "ẞ").upper() + " tonight"  # plain upper() would write "SS", another spelling
+    res = read(s, [title])
+    assert (res.kept, res.dropped) == (1, 0) and stored(s) == [title]
+
+
+@pytest.mark.parametrize("title", [
+    "Brod Bakery",            # spelled without the letter: not the known name
+    "Brd Bakery",             # the letter left out
+    "Bræd Bakery",            # another such letter
+    "Brød Bakery Søren",      # a made-up person's name beside the venue
+    "Brød Bakery ø",
+    "Brød Bakery Кафе",
+])
+def test_such_a_letter_never_lets_an_unknown_word_through(title):
+    s = known("Brød Bakery")
+    res = read(s, [title])
+    assert (res.kept, res.dropped) == (0, 1) and stored(s) == []
+
+
+@pytest.mark.parametrize("typed", ["Brød Bakery", "brød bakery", "Brod Bakery"])
+def test_a_takedown_still_keeps_such_a_venue_out(typed):
+    optout = OptOutList()
+    optout.add("venues", typed)
+    s = known("Brød Bakery")
+    assert read(s, ["Brød Bakery"], optout).kept == 0 and stored(s) == []
+
+
+@pytest.mark.parametrize("typed", ["Brød Bakery", "Brod Bakery"])
+def test_a_term_takedown_removes_rows_already_stored_with_such_a_letter(typed, tmp_path):
+    s = known("Brød Bakery")
+    read(s, ["Brød Bakery"])
+    assert stored(s) == ["Brød Bakery"]
+    optout = OptOutList(path=tmp_path / "optout.json")
+    assert st.takedown_term(s, optout, typed, "drill", NOW) == 1 and stored(s) == []
+    assert read(s, ["Brød Bakery"], optout).kept == 0

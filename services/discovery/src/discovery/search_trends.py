@@ -59,6 +59,11 @@ FILLER = frozenset("""in at near me the a an and of for to on this tonight today
                       club clubs vs""".split())
 # Country names and the city are filler too: "nairobi" alone says nothing about going out.
 YEAR = re.compile(r"^(19|20)\d\d$")
+# Latin letters with no plain ASCII form under NFKD, which `norm_name` therefore drops. A term is matched with
+# them kept, so it must spell the known name as the name does. FOLD is their usual plain spelling (takedowns).
+LETTERS = "øæœßłđðþħŧŋ"
+FOLD = str.maketrans({"ø": "o", "æ": "ae", "œ": "oe", "ß": "ss", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ħ": "h",
+                      "ŧ": "t", "ŋ": "n"})
 
 SQLITE_SCHEMA = """
 create table if not exists discovery_search_trends (
@@ -139,7 +144,7 @@ def settings_for(city: CityConfig, source_id: str | None = None) -> TrendSetting
         raise SystemExit(f"no {ADAPTER} source{' ' + source_id if source_id else ''} in {city.id}")
     s = found[0]
     o = s.options
-    words = tuple(sorted({norm_name(w) for w in o.get("keep_words", []) if norm_name(w)}))
+    words = tuple(sorted({spelled(w) for w in o.get("keep_words", []) if spelled(w)}))
     url = str(o.get("url") or "")
     refused = str(o.get("refused") or "").strip()
     geo = ""
@@ -203,14 +208,14 @@ def parse_feed(text: str) -> list[FeedEntry]:
 
 @dataclass
 class Vocabulary:
-    """Known names (venues, places, live events, areas) and going-out words, as normalised word tuples."""
+    """Known names (venues, places, live events, areas) and going-out words, as word tuples (see `spelled`)."""
 
     anchors: set[tuple[str, ...]] = field(default_factory=set)
     filler: set[str] = field(default_factory=set)
     blocked: set[str] = field(default_factory=set)        # taken-down terms and venues (normalised)
 
     def add_anchor(self, name: str | None) -> None:
-        n = norm_name(name)
+        n = spelled(name)
         if len(n) >= 3:
             self.anchors.add(tuple(n.split()))
 
@@ -219,10 +224,10 @@ class Vocabulary:
         name, a going-out word or a filler word, and at least one known name or going-out word must be there."""
         if has_unchecked_letters(term):
             return None  # a letter normalisation would drop (other script) was never checked: drop the whole term
-        key = norm_name(term)
-        if not key or self.is_blocked(key):
+        key = norm_name(term)  # what is stored, and what takedowns are compared with
+        if not key or self.is_blocked(key) or self.is_blocked(folded(term)):
             return None
-        words = key.split()
+        words = spelled(term).split()
         longest = max((len(a) for a in self.anchors), default=1)
         i, anchored = 0, False
         while i < len(words):
@@ -242,12 +247,23 @@ class Vocabulary:
         return any(b and (key == b or f" {b} " in padded) for b in self.blocked)
 
 
+def spelled(text: str | None) -> str:
+    """`norm_name`, but the letters in LETTERS stay."""
+    kept = "".join(c for c in unicodedata.normalize("NFKD", text or "") if c.isascii() or c.lower() in LETTERS)
+    return " ".join(re.sub(rf"[^a-z0-9{LETTERS}]+", " ", kept.lower()).split())
+
+
+def folded(text: str | None) -> str:
+    """`norm_name` of the plain spelling: "Brød" is "brod" here, where `norm_name` alone says "brd"."""
+    return norm_name(spelled(text).translate(FOLD))
+
+
 def has_unchecked_letters(term: str) -> bool:
     """True when the term has something that `norm_name` silently drops (it keeps ASCII only) and that could
     spell a word: letters or digits of another script, and symbols, invisible characters or combining letters
-    shaped like them. Only punctuation, spaces and accents (which leave their ASCII letter behind) pass. The
-    filter checked only what norm_name kept, so when unsure the term is not kept (an emoji drops it too)."""
-    return any(not (c.isascii() or unicodedata.category(c)[0] in "PZ" or "\u0300" <= c <= "\u0362")
+    shaped like them. Only punctuation, spaces, accents (which leave their ASCII letter behind) and the letters
+    in LETTERS (which the match keeps) pass. When unsure the term is not kept (an emoji drops it too)."""
+    return any(not (c.isascii() or c.lower() in LETTERS or unicodedata.category(c)[0] in "PZ" or "\u0300" <= c <= "\u0362")
                for c in unicodedata.normalize("NFKD", term))
 
 
@@ -275,7 +291,8 @@ def vocabulary(city: CityConfig, settings: TrendSettings, store, optout: OptOutL
                             (recent.isoformat(), soon.isoformat())).fetchall():
             v.add_anchor(r[0])
     v.blocked = {norm_name(x) for x in (optout.venues | getattr(optout, "terms", set())) if norm_name(x)}
-    v.anchors = {a for a in v.anchors if not v.is_blocked(" ".join(a))}
+    v.anchors = {a for a in v.anchors
+                 if not (v.is_blocked(norm_name(" ".join(a))) or v.is_blocked(folded(" ".join(a))))}
     return v
 
 
@@ -352,8 +369,8 @@ def forget(db, *, source_key: str | None = None, blocked: set[str] | None = None
         return max(db.execute("delete from discovery_search_trends where source_key = ?", (source_key,)).rowcount, 0)
     n = 0
     probe = Vocabulary(blocked={b for b in (blocked or set()) if b})
-    for r in db.execute("select id, term_key from discovery_search_trends").fetchall():
-        if probe.is_blocked(r[1]):
+    for r in db.execute("select id, term_key, term from discovery_search_trends").fetchall():
+        if probe.is_blocked(r[1]) or probe.is_blocked(folded(r[2])):
             n += max(db.execute("delete from discovery_search_trends where id = ?", (r[0],)).rowcount, 0)
     return n
 

@@ -61,6 +61,8 @@ export interface AskRuntime {
   est: StepEstimates;
   /** US$ a minute of speech to text, as configured (TILLY_STT_PRICE_PER_MIN). */
   sttPricePerMin: number;
+  /** The fewest seconds the host bills for one note (TILLY_STT_MIN_SECONDS). */
+  sttMinSeconds: number;
 }
 
 /** What tests (and a local run) may swap in. Production builds everything from the settings. */
@@ -235,7 +237,9 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "test" || deps.config.env === "local" ? new MemoryVoiceStore() : null));
   const sttPrice = Number(env.TILLY_STT_PRICE_PER_MIN ?? "0.0007");
   const sttPricePerMin = Number.isFinite(sttPrice) && sttPrice > 0 ? sttPrice : 0.0007;
-  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin };
+  const sttMin = Number(env.TILLY_STT_MIN_SECONDS ?? "0");
+  const sttMinSeconds = Number.isFinite(sttMin) && sttMin > 0 ? sttMin : 0;
+  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin, sttMinSeconds };
 }
 
 const DIET_WORDS: Record<string, Diet> = {

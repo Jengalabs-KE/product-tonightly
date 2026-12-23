@@ -11,11 +11,11 @@
  * carries first names and votes; what is stored for the group (plan_results) is counts and one
  * line, never who voted what.
  */
-import { scoreAll, v2 } from "@tonightly/huddle-engine";
+import { scoreAll, v2, type Constraint } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
-import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { flagsOf, isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
 import { agreeSlot, decideSlotOf, hasSlots, worksBySlot } from "./slots";
@@ -35,6 +35,10 @@ export interface Loop {
   input: v2.PlanInput;
   /** Pitch id to the people whose missing 18 or older answer rules it out. Server only: each is told about themselves alone. */
   ageMissing: Map<string, string[]>;
+  /** Pitch id to why the place breaks a limit, in words the whole group may read (`flagsOf`). */
+  limitWords: Map<string, string[]>;
+  /** Pitch ids of places closed for some or all of the plan's time. */
+  closed: Set<string>;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
   /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
@@ -119,7 +123,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
 
   // Fit and the profile limits come from the v1 scorer with v2's config (no stand-in votes). Votes
   // are left out on purpose: the count decides, the fit only orders and breaks ties.
-  const fitOf = new Map<string, { fit: number; eligible: boolean; name: string; ageMissing: string[] }>();
+  const fitOf = new Map<string, { fit: number; eligible: boolean; name: string; failures: Constraint[] }>();
   if (state.places && state.profiles && state.pool.length > 0) {
     const scored = scoreAll({
       plan: state.plan,
@@ -131,7 +135,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       now: state.now,
       config: v2.V2_FIT_CONFIG,
     });
-    for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name, ageMissing: s.failures.find((f) => f.kind === "age")?.memberIds ?? [] });
+    for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name, failures: s.failures });
   }
   const targetNames = await tx<{ id: string; name: string | null }[]>`
     select x.id, coalesce(p.name, e.title, a.title) as name from public.pitches x
@@ -140,9 +144,14 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
      where x.plan_id = ${planId} and x.status = 'active'`;
   const pitchName = new Map(targetNames.map((t) => [t.id, t.name ?? "This place"]));
   const ageMissing = new Map<string, string[]>();
+  const limitWords = new Map<string, string[]>();
+  const closed = new Set<string>();
   const options: v2.Option[] = state.poolRows.map((p) => {
     const f = fitOf.get(p.targetId);
-    if (f?.ageMissing.length) ageMissing.set(p.id, f.ageMissing);
+    const missing = f?.failures.find((x) => x.kind === "age")?.memberIds ?? [];
+    if (missing.length) ageMissing.set(p.id, missing);
+    if (f && !f.eligible) limitWords.set(p.id, flagsOf(f.failures));
+    if (f?.failures.some((x) => x.kind === "hours")) closed.add(p.id);
     const o: v2.Option = {
       placeId: p.id,
       name: pitchName.get(p.id) ?? f?.name ?? "This place",
@@ -219,7 +228,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, ageMissing, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil, allVotes };
+  return { state, row, plan, input, ageMissing, limitWords, closed, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil, allVotes };
 }
 
 /** The organiser's "join and pitch until" time, from `plans.settings.pitch_until` (open vote only). */
@@ -337,7 +346,7 @@ export function decideLoop(loop: Loop): v2.PlanDecision {
     return {
       place: {
         status: "nothing_passes",
-        why: { code: "no_picks_default", line: "Every option was turned down. Plansy will offer 2 new options, or the organiser can open the vote or just pick." },
+        why: { code: "no_picks_default", line: "Every option was turned down. Plansy will offer 2 new options, or the organiser can open the vote or add another place." },
         ranking: [],
         removed,
         organiserNotes: [],
@@ -470,8 +479,39 @@ export async function lockLoop(
   }
 }
 
-const nothingPasses = () =>
-  new ApiError(409, "conflict", "No place can win yet: everyone passed, or every place was ruled out. Add a place or use \"Just pick\".");
+const listed = (names: string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/**
+ * Why no place can win, place by place, and what to do about it. Facts about a place (closed, too
+ * small) are named; a person's own need is only "doesn't fit everyone's needs", as on the card.
+ * The ways out are on the web and the phone: another place, or another time while none is agreed.
+ */
+function nothingPasses(loop: Loop, d: v2.Decision, by: string): ApiError {
+  const { row, input } = loop;
+  if (input.options.length === 0) return new ApiError(409, "conflict", "There is no place on the list yet. Add one, then lock it.");
+  const turnedDown = new Set(loop.rejects.map((r) => r.placeId));
+  const said = new Map<string, string[]>();
+  for (const o of input.options) {
+    const words = loop.limitWords.get(o.placeId);
+    const why = words?.length ? words.join(" and ")
+      : !d.removed.some((x) => x.placeId === o.placeId) ? "got Passes and nobody in"
+      : turnedDown.has(o.placeId) ? "was turned down" : "doesn't work for everyone";
+    said.set(why, [...(said.get(why) ?? []), o.name]);
+  }
+  const lines = [...said].map(([why, names]) => `${listed(names)}: ${why}.`);
+  const anyClosed = loop.closed.size > 0;
+  const max = row.shape === "rsvp" || row.shape === "pick_time" ? 1 : row.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax;
+  const another = `dd ${anyClosed ? "a place that is open then" : "another place"} with "Pitch a spot"`;
+  const mine = loop.state.poolRows.some((p) => p.pitchedBy === by);
+  const ways = [
+    input.options.length < max ? `A${another}`
+      : `The list is full: ${mine ? "take your pitch back" : "ask someone to take their pitch back"}, then a${another}`,
+    // Another time only helps a closed place, and only the organiser can agree one, while none is agreed.
+    ...(anyClosed && !row.aStart && by === row.organiserId && row.shape === "pick_place" && typeof row.settings.time_from_event !== "string"
+      ? ["agree another time"] : []),
+  ];
+  return new ApiError(409, "conflict", `No place can win yet. ${lines.join(" ")} ${ways.join(", or ")}.`);
+}
 
 /** "Lock on X now?" Yes: the organiser or co-organiser locks on the leader (T3, T4, or T2 on the leader). */
 export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<void> {
@@ -479,7 +519,7 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
   requireHost(loop, by);
   requireLoopOpen(loop.row);
   const { place } = decideLoop(loop);
-  if (place.status === "nothing_passes" || place.placeId === undefined) throw nothingPasses();
+  if (place.status === "nothing_passes" || place.placeId === undefined) throw nothingPasses(loop, place, by);
   const step = v2.lockStep(loop.input, place);
   const organiserName = loop.input.people.find((p) => p.id === by)?.name ?? "The organiser";
   let reason: v2.LockReason;
@@ -488,7 +528,7 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
   else reason = "organiser_pick";
   // Locking on the leader keeps the vote's own "why" line (the step that decided it).
   const c = v2.confirmLeader(place, organiserName, reason);
-  if (!c) throw nothingPasses();
+  if (!c) throw nothingPasses(loop, place, by);
   await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, c, organiserName), by }, place);
 }
 
@@ -541,7 +581,7 @@ export async function lockOnPlace(tx: Tx, planId: string, by: string, pitchId: s
   }
   requireHost(loop, by);
   const r = v2.justPick(loop.input, by, pitchId, place);
-  if (!r.ok) throw refusal(r.reason, ageMissingFor(loop, pitchId, by));
+  if (!r.ok) throw refusal(r.reason, loop, pitchId, by);
   await lockLoop(tx, loop, { pitchId, reason: r.lockReason, why: r.why, by }, place);
 }
 
@@ -567,7 +607,7 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
   if (target === current) throw new ApiError(409, "conflict", "The Plan is already on that place.");
   const option = loop.input.options.find((o) => o.placeId === target);
   if (!option) throw new ApiError(404, "not_found", "No such place in this Plan.");
-  if (option.breaksLimit) throw refusal("breaks_limit", ageMissingFor(loop, target, by));
+  if (option.breaksLimit) throw refusal("breaks_limit", loop, target, by);
   const s = v2.swapWhy(target);
   const why = { ...s.why, line: `Changed to ${option.name}. ${s.why.line}`.replace(/\s+$/, "") };
   await lockLoop(tx, loop, { pitchId: target, reason: s.lockReason, why, by }, place);
@@ -714,12 +754,17 @@ export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): bool
 /** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
 export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
 
-function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", ownAge = false): ApiError {
+/** What the card already says about the place: "That place is closed at the plan's time, so it can't be picked." */
+const cantPick = (words: string[]): string =>
+  `That place ${(words.length ? words : ["doesn't fit everyone's needs"]).map((w) => (w.startsWith("closed") ? `is ${w}` : w)).join(" and ")}, so it can't be picked.`;
+
+function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      return new ApiError(409, "conflict", ownAge ? OWN_AGE_MISSING : "That place doesn't fit everyone's needs, so it can't be picked.");
+      if (ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_AGE_MISSING);
+      return new ApiError(409, "conflict", cantPick(loop.limitWords.get(pitchId) ?? []));
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");
     case "unknown_place":

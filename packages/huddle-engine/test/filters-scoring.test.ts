@@ -23,10 +23,21 @@ describe("hard filters", () => {
   it("fails a place closed for part of the window, allows unknown hours with a flag", () => {
     const closes = place("x", { opening: [{ start: T0, end: T0 + 2 * H }] });
     expect(checkPlace(closes, { members: [member("a")], window }).eligible).toBe(false);
+    expect(checkPlace(closes, { members: [], window }).failures.map((f) => f.publicText)).toEqual(["closed for part of the time"]);
     const unknown = place("y", { opening: undefined });
     const r = checkPlace(unknown, { members: [member("a")], window });
     expect(r.eligible).toBe(true);
     expect(r.unknowns.map((u) => u.kind)).toContain("hours");
+  });
+
+  it("says a place is closed for all of the time when no opening overlaps it", () => {
+    const said = (opening: { start: number; end: number }[]) => checkPlace(place("x", { opening }), { members: [], window }).failures.map((f) => f.publicText);
+    expect(said([])).toEqual(["closed at the plan's time"]);
+    // Closes as the plan starts, and opens as it ends.
+    expect(said([{ start: T0, end: T0 + 1 * H }, { start: T0 + 3 * H, end: T0 + 9 * H }])).toEqual(["closed at the plan's time"]);
+    // Shut in the middle: open for some of it.
+    expect(said([{ start: T0, end: T0 + 1.5 * H }, { start: T0 + 2 * H, end: T0 + 9 * H }])).toEqual(["closed for part of the time"]);
+    expect(said([{ start: T0, end: T0 + 2 * H }, { start: T0 + 2 * H, end: T0 + 9 * H }])).toEqual([]);
   });
 
   it("hours nobody has checked lately are 'not confirmed', but known-closed still fails (U8)", () => {

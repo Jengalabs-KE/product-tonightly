@@ -176,6 +176,7 @@ function iDecideOk(d: unknown): d is GuestIDecide {
     strOrNull(d.place.name) && strOrNull(d.place.area) && (d.place.kind === "place" || d.place.kind === "event") &&
     isIso(d.start) && isIso(d.end) && isStr(d.timeZone) && isStr(d.wallpaper) && /^[a-z-]{1,40}$/.test(d.wallpaper) &&
     isCount(d.inCount) && isCount(d.inBeforeChange) && (d.changed === null || d.changed === "time" || d.changed === "place") &&
+    (d.closed === undefined || d.closed === "all" || d.closed === "part") &&
     [d.timeFixed, d.askAgain, d.full].every((b) => typeof b === "boolean") &&
     (s === null || (isObj(s) && isStr(s.id) && (s.start === null || isIso(s.start)) && strOrNull(s.placeName)))
   );

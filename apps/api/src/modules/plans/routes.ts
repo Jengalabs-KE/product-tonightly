@@ -380,7 +380,8 @@ export const planHandlers: Handlers = {
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
     // A link stops working when the Plan ends (docs/product/04 step 2).
     // A switched-off link shows nothing, like an expired one.
-    if (!p || ["cancelled", "expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false)
+    if (p?.status === "cancelled" && p.settings.anyone_with_link !== false) throw notFound("This plan was called off.");
+    if (!p || ["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false)
       throw notFound("This link has expired.");
     const linkOn = true;
     return {
@@ -451,6 +452,7 @@ export const planHandlers: Handlers = {
       requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
+      if (row.status === "cancelled") throw new ApiError(409, "plan_closed", "This plan was called off.");
       if (!takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
       const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;

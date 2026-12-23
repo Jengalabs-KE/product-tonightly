@@ -42,6 +42,8 @@ export const IDecideFacts = z.strictObject({
   /** People who said yes before the last change and have not answered since. */
   inBeforeChange: Count,
   changed: IDecideChange.nullable(),
+  /** The place is closed for all or part of the plan's time, by the hours we hold. Left out when it is open or not known. */
+  closed: z.enum(["all", "part"]).optional(),
 });
 export type IDecideFacts = z.infer<typeof IDecideFacts>;
 
@@ -230,6 +232,12 @@ export function wallpaperFor(a: { kind: "place" | "event"; category: string | nu
 }
 
 // The words ---------------------------------------------------------------------------------------
+
+/** "Test Kitchen is closed at that time, by the hours we have." Null when it is open or not known. */
+export function iDecideClosedLine(f: Pick<IDecideFacts, "closed" | "place">): string | null {
+  if (!f.closed) return null;
+  return `${f.place.name ?? "This place"} is closed ${f.closed === "all" ? "at that time" : "for part of that time"}, by the hours we have.`;
+}
 
 /** "7pm", "7:30pm", "12am", on the city's clock. */
 export function clockIn(iso: string, timeZone: string): string {

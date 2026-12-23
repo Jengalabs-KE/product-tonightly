@@ -14,7 +14,7 @@
 import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { planCard } from "./card";
+import { headCountOf, planCard } from "./card";
 import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
@@ -101,6 +101,8 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     in: m.state === "in",
     reachable: true,
     joinedAt: m.joinedAt.getTime(),
+    // Guests give no start point, so only members can count for the shorter trip.
+    ...(state.starts?.has(m.userId) ? { hasStartArea: true } : {}),
   }));
   const guests = await tx<{ id: string; kind: "light" | "named"; claimed: boolean; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
     select id, kind, token_hash is not null as claimed, first_name, state, reachable, created_at from public.plan_guests
@@ -119,6 +121,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
 
   // Fit and the profile limits come from the v1 scorer with v2's config (no stand-in votes). Votes
   // are left out on purpose: the count decides, the fit only orders and breaks ties.
+  const travelOf = new Map(state.places?.map((p) => [p.id, p.travelMinutes]));
   const fitOf = new Map<string, { fit: number; eligible: boolean; name: string; ageMissing: string[] }>();
   if (state.places && state.profiles && state.pool.length > 0) {
     const scored = scoreAll({
@@ -130,6 +133,8 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       votes: [],
       now: state.now,
       config: v2.V2_FIT_CONFIG,
+      // The plan's one head count: guests and a count set by hand included, not only the members scored.
+      groupSize: (await headCountOf(tx, row)).total,
     });
     for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name, ageMissing: s.failures.find((f) => f.kind === "age")?.memberIds ?? [] });
   }
@@ -151,6 +156,8 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       addedBy: pitcherOf(p),
     };
     if (f && !f.eligible) o.breaksLimit = true;
+    const trips = Object.entries(travelOf.get(p.targetId) ?? {}).filter((t): t is [string, number] => t[1] !== undefined);
+    if (trips.length > 0) o.travelMinutes = Object.fromEntries(trips);
     return o;
   });
 

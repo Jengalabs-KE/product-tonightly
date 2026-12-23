@@ -8,6 +8,10 @@ One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, fo
 
 Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
 
+## 23 Dec 2026: the winner rule counts guests and uses trip times (pxrules), built, waiting for a check
+
+A place too small for everyone going can no longer win, and the shorter trip breaks a tie. See `.handover/pxrules.md`.
+
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
 Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).

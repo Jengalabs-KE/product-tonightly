@@ -288,6 +288,11 @@ describe("order", () => {
     expect(suggest(ask({ tags: ["sushi"] }), items).leftOut).toEqual({ no_match: 1 });
     expect(suggest(ask({ tags: ["ramen"] }), items).picks.map((p) => p.id)).toEqual(["pizza", "sushi"]);
   });
+  it("never picks what carries a tag the person said no to", () => {
+    const r = suggest(ask({ avoidTags: ["rooftop"] }), [place("a", { tags: ["rooftop", "cocktails"] }), place("b", { tags: ["cocktails"] }), place("c")]);
+    expect(r.picks.map((p) => p.id).sort()).toEqual(["b", "c"]);
+    expect(r.leftOut).toEqual({ not_wanted: 1 });
+  });
   it("pitch leaves out what is already pitched", () => {
     const r = suggest(ask({ surface: "pitch", exclude: ["a"] }), [place("a"), place("b")]);
     expect(r.picks.map((p) => p.id)).toEqual(["b"]);

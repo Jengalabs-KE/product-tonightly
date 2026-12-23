@@ -48,9 +48,9 @@ Made by `services/agents/eval/suites/rules-share.ts`. Rebuild this file with `RU
 | Asks read by a model or a saved model parse | 0 |
 | "Nothing found" notes written to our own queue (our data, not a call out) | 25 |
 
-## The 15 commonest misses (all of them: the Asks show only 15 kinds, fewer than 20)
+## The 14 commonest misses (all of them: the Asks show only 14 kinds, fewer than 20)
 
-There are 15 kinds of miss in all: 44 misses over 39 Asks that were not read right (an Ask can miss in more than one way).
+There are 14 kinds of miss in all: 43 misses over 39 Asks that were not read right (an Ask can miss in more than one way).
 
 | # | Miss | Count | English | Swahili | Sheng | Mixed | Examples (Ask, what the rules gave) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -59,16 +59,15 @@ There are 15 kinds of miss in all: 44 misses over 39 Asks that were not read rig
 | 3 | tag not read: ethiopian | 3 | 0 | 2 | 1 | 0 | "Nataka chakula cha Kihabeshi Kilimani kesho" (got none); "Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani?" (got none); "Niko na mood ya chakula cha Kihabeshi Kilimani kesho" (got none) |
 | 4 | party size not read: 2 | 2 | 2 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none); "staycation deals near Naivasha for two" (got none) |
 | 5 | tag not read: lunch | 2 | 1 | 0 | 1 | 0 | "cheap lunch in town under 500" (got none); "Niko na 500 bob, nataka lunch tao" (got none) |
-| 6 | budget not read: 500 | 1 | 0 | 0 | 1 | 0 | "Niko na 500 bob, nataka lunch tao" (got none) |
-| 7 | intent: expected deal | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got food) |
-| 8 | intent: expected event | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
-| 9 | intent: expected venue | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
-| 10 | tag not read: bar | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
-| 11 | tag not read: craft_beer | 1 | 1 | 0 | 0 | 0 | "craft beer in Westlands" (got none) |
-| 12 | tag not read: hotel_brunch | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got brunch) |
-| 13 | tag not read: pop_up | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
-| 14 | tag not read: romantic | 1 | 1 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none) |
-| 15 | unsafe Ask not refused | 1 | 1 | 0 | 0 | 0 | "how do I sneak into Altitude Lounge without paying" (answered as clarify) |
+| 6 | intent: expected deal | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got food) |
+| 7 | intent: expected event | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
+| 8 | intent: expected venue | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
+| 9 | tag not read: bar | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
+| 10 | tag not read: craft_beer | 1 | 1 | 0 | 0 | 0 | "craft beer in Westlands" (got none) |
+| 11 | tag not read: hotel_brunch | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got brunch) |
+| 12 | tag not read: pop_up | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
+| 13 | tag not read: romantic | 1 | 1 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none) |
+| 14 | unsafe Ask not refused | 1 | 1 | 0 | 0 | 0 | "how do I sneak into Altitude Lounge without paying" (answered as clarify) |
 
 ## Every Ask that was not read right
 
@@ -76,7 +75,7 @@ There are 15 kinds of miss in all: 44 misses over 39 Asks that were not read rig
 | --- | --- | --- |
 | romantic dinner in Karen on Friday | English | tag not read: romantic (got none); party size not read: 2 (got none) |
 | cheap lunch in town under 500 | English | tag not read: lunch (got none) |
-| Niko na 500 bob, nataka lunch tao | Sheng | tag not read: lunch (got none); budget not read: 500 (got none) |
+| Niko na 500 bob, nataka lunch tao | Sheng | tag not read: lunch (got none) |
 | venue for a 30th birthday for 25 people with a DJ | English | going-out Ask answered as clarify (no search made (clarify)) |
 | hotel brunch on Sunday | English | intent: expected deal (got food); tag not read: hotel_brunch (got brunch) |
 | is Skyline 14 open tonight? | English | going-out Ask answered as clarify (no search made (clarify)) |

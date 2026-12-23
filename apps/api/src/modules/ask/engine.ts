@@ -15,6 +15,7 @@ import { exploreWhen, resolveWindow } from "../../../../../services/agents/src/f
 import { DEFAULT_TAGS } from "../../../../../services/agents/src/finder/rules";
 import { NAIROBI, type CityTime } from "../../../../../services/agents/src/util/clock";
 import {
+  GOING_OUT,
   cityClock,
   suggest,
   type Advisory,
@@ -34,6 +35,8 @@ const PART_BOUNDS: Record<string, [number, number]> = {
   evening: [19 * 60, 23 * 60],
   late: [23 * 60, 29 * 60],
 };
+
+const CAFE_TAGS = ["coffee", "work_friendly"];
 
 /** The tags whose category the rules add on their own. */
 const TAG_CATEGORY = new Map(DEFAULT_TAGS.map((t) => [t.tag, t.category as string]));
@@ -104,7 +107,11 @@ export function toEngineAsk(q: StructuredQuery, ctx: AskContext): EngineAsk {
   if (hard.length) ask.categories = hard;
   const kinds = kindsFor(q, hard.length > 0);
   if (kinds) ask.kinds = kinds;
+  // A coffee or wifi Ask wants a cafe, not an office: live search already leaves offices out (ps13),
+  // and this path does too. An Ask about business keeps them.
+  if (!hard.length && !q.categories.includes("business") && q.tags.some((t) => CAFE_TAGS.includes(t))) ask.categories = GOING_OUT.filter((c) => c !== "business");
   if (q.tags.length) ask.tags = [...q.tags];
+  if (q.avoidTags?.length) ask.avoidTags = [...q.avoidTags];
   if (q.diet.length) ask.diets = [...q.diet];
   if (q.allergies?.length) ask.allergies = [...q.allergies];
   if (q.noAlcohol) ask.noAlcohol = true;

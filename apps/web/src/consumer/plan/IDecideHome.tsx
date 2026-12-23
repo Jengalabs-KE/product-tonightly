@@ -9,7 +9,7 @@ import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
-import { LeaveBillNote } from "./LeaveBillNote";
+import { LeaveBillNote } from "./LeaveBillNoteLater";
 import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet } from "./kit";
 import { SendToGroup, sendNow, type SendHow } from "./SendToGroup";
 import type { PlanData } from "./usePlan";

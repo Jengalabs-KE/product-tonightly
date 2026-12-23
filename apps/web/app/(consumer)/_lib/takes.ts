@@ -95,11 +95,12 @@ export function httpsOnly(v: unknown): string | null {
 }
 
 /** "12 Nov" from "2026-11-12"; empty when it cannot be read. */
-export function checkedText(isoDate: string | null | undefined): string {
+export function checkedText(isoDate: string | null | undefined, now: Date = new Date()): string {
   const m = isoDate ? /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate) : null;
   const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
   const day = m ? Number(m[3]) : 0;
-  return month && day >= 1 && day <= 31 ? `${day} ${month}` : "";
+  if (!month || day < 1 || day > 31) return "";
+  return Number(m![1]) === now.getUTCFullYear() ? `${day} ${month}` : `${day} ${month} ${m![1]}`;
 }
 
 function toExcerpt(v: unknown): ExcerptCard | null {
@@ -229,6 +230,9 @@ export async function placeRatings(placeId: string, revalidate = 300): Promise<{
 
 /** "4.5" for the half-step scale. */
 export const stars = (n: number) => (Math.round(n * 2) / 2).toFixed(1);
+
+/** U34: an average is shown to one decimal, as the phone shows it, never rounded to a half. */
+export const average = (n: number) => n.toFixed(1);
 
 /** Who wrote it, as others see it: first name, else handle, else "Former user". */
 export function byline(t: TakeCard): string {

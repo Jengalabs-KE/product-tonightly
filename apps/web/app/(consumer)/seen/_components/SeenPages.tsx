@@ -2,6 +2,7 @@
 // Seen on the web (plan/13 V13): the feed of your people's Takes and nights out, Find friends from
 // your crews and plans, your invite link, and the page a friend's invite link opens.
 // Only people you follow or share a crew with show. No contacts are read here.
+import { pastDay } from "@/src/consumer/lib/format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Avatar, Button, EmptyState, Notice, Stars, Text } from "@tonightly/ui-web";
@@ -73,6 +74,7 @@ function Item({ i }: { i: SeenItem }) {
           <div style={{ flex: 1 }}>
             <Text variant="body"><strong>{who}</strong>{" on "}<Link href={targetHref(i.take.target)}><strong>{i.name}</strong></Link></Text>
             <Stars value={i.take.overall} />
+            <Text variant="caption" color="muted" as="p">{pastDay(i.take.createdAt)}</Text>
           </div>
         </div>
         {i.take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{i.take.text}</Text> : null}

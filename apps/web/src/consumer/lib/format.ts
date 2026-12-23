@@ -118,6 +118,12 @@ export function clock(at: Date | string | number, tz = CITY_TZ): string {
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** "5 Dec", with the year when it is not this year: an old opinion or check never looks new (U55). */
+export function pastDay(at: Date | string | number, now: Date = new Date(), tz = CITY_TZ): string {
+  const p = cityParts(at, tz);
+  return `${p.d} ${MONTH[p.m - 1]}${p.y === cityParts(now, tz).y ? "" : ` ${p.y}`}`;
+}
+
 /** Days between two calendar dates in the city's time (0 = same day). */
 export function dayDiff(a: Date | string | number, b: Date | string | number, tz = CITY_TZ): number {
   const pa = cityParts(a, tz);

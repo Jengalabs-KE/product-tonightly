@@ -1,5 +1,5 @@
 """The OpenStreetMap section of docs/ops/STAGING.md: what its steps say, and how its shell blocks behave with a
-stub `docker` (no Docker, no database). Skipped when the doc is not mounted (`bin/run.sh --pytest` mounts only
+stand-in scripts (no Docker, no database). Skipped when the doc is not mounted (`bin/run.sh --pytest` mounts only
 services/ingest)."""
 
 import re
@@ -14,7 +14,7 @@ DOC = INGEST.parent.parent / "docs" / "ops" / "STAGING.md"
 
 pytestmark = pytest.mark.skipif(not DOC.exists(), reason="docs/ops/STAGING.md not mounted")
 
-BACKUP = "tonightly_staging-before-osm.dump"
+RESTORE = INGEST.parent.parent / "docs" / "runbooks" / "restore.md"
 
 
 def sh(script, cwd=None, env=None, flags=("-c",)):
@@ -55,19 +55,16 @@ def test_every_shell_block_parses():
         assert r.returncode == 0, (b, r.stderr)
 
 
-def test_undo_restores_the_named_file_not_deploy_rollback():
+def test_undo_goes_through_the_restore_runbook():
     sec = section()
     undo = sec[sec.index("**To undo step D") :]
-    code = "\n".join(blocks(undo))
-    assert BACKUP in code
-    assert "pg_restore" in code and "--clean" in code and "< \"$BK\"" in code
-    assert "stop api worker" in code and "up -d --no-build api worker" in code
-    assert "--env-file infra/staging/.env.staging" in code
-    assert "deploy.sh" not in code and "rollback" not in code
-    # the restore error must not stop the restart
-    assert "|| echo" in code
-    for words in ("loses everything", "cannot drop", "started again even if the restore"):
-        assert words in undo
+    assert "(../runbooks/restore.md)" in undo and "`--from`" in undo
+    assert "## Restore" in RESTORE.read_text().splitlines()
+    # a restore over the live database brings deleted people back: no command here may do it
+    assert "Never restore over `tonightly_staging` itself" in undo
+    assert "pg_restore" not in sec and "--restore-db" not in sec
+    assert not blocks(undo)
+    assert "loses everything" in undo
 
 
 def test_guard_is_real_and_no_password_is_typed():
@@ -83,19 +80,16 @@ def test_guard_is_real_and_no_password_is_typed():
 
 def test_backup_gates_the_load():
     d = step("D")
-    code = block_with(d, "pg_dump")
-    # one chain: guard, existing-file refusal, dump, rename, non-empty check, then the load
-    needles = (
-        "staging_guard &&", '[ ! -e "$BK" ]', 'rm -f "$BK.partial"', "pg_dump",
-        'mv "$BK.partial" "$BK"', '[ -s "$BK" ]',
-    )
-    for needle in needles:
-        assert needle in code, needle
-    assert code.index("pg_dump") < code.index("run.sh osm")
-    assert "&& bash services/ingest/bin/run.sh osm" in code.replace("\\\n", "")
-    # the rm -f must never touch the final backup
-    assert 'rm -f "$BK"' not in code
-    assert "7 newest" in d
+    code = block_with(d, "run.sh osm")
+    # one chain, nothing else: guard, backup, its check, then the load
+    chain = [part.strip() for part in code.replace("\\\n", " ").strip().split("&&")]
+    assert chain[:3] == [
+        "staging_guard",
+        "bash infra/monitoring/nightly-backup.sh --apply",
+        "bash infra/monitoring/verify-backup.sh",
+    ]
+    assert len(chain) == 4 and chain[3].startswith("bash services/ingest/bin/run.sh osm ")
+    assert "newest 7" in d
 
 
 def test_overture_dry_run_names_the_release():
@@ -106,65 +100,54 @@ def test_overture_dry_run_names_the_release():
 
 # ---- stub trial of the guard and the backup chain ----
 
-STUB_DOCKER = """#!/bin/sh
-echo "docker $*" >> "$STUB_LOG"
-case "$*" in
-  *pg_dump*) if [ "$STUB_DUMP" = fail ]; then exit 1; else printf 'DUMP'; fi ;;
-esac
-"""
-STUB_RUN = """#!/bin/sh
-echo "run.sh $*" >> "$STUB_LOG"
+# Each stand-in writes down its call; the one named in STUB_FAIL then fails.
+STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$STUB_LOG"
+[ "$STUB_FAIL" != "$(basename "$0")" ]
 """
 
 
-def run_block(tmp_path, code, env_url, dump="ok", prep=None):
-    (tmp_path / "bin").mkdir(exist_ok=True)
-    d = tmp_path / "bin" / "docker"
-    d.write_text(STUB_DOCKER)
-    d.chmod(0o755)
-    ru = tmp_path / "services" / "ingest" / "bin"
-    ru.mkdir(parents=True, exist_ok=True)
-    (ru / "run.sh").write_text(STUB_RUN)
-    (tmp_path / "infra" / "staging").mkdir(parents=True, exist_ok=True)
-    if prep:
-        prep()
+def run_block(tmp_path, env_url, fail=""):
+    """Runs step D as the runbook has it, with stand-ins. Returns the result and the scripts called, in order."""
+    for name in (
+        "infra/monitoring/nightly-backup.sh", "infra/monitoring/verify-backup.sh",
+        "services/ingest/bin/run.sh", "bin/docker",
+    ):
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(STUB)
+        f.chmod(0o755)
     log = tmp_path / "log"
     log.write_text("")
     guard = block_with(step("A"), "staging_guard()").split("\n")
     guard_fn = next(line for line in guard if line.startswith("staging_guard()"))
-    script = f'{guard_fn}\nINGEST_DATABASE_URL="{env_url}"\n{code}\n'
+    script = f'{guard_fn}\nINGEST_DATABASE_URL="{env_url}"\n{block_with(step("D"), "run.sh osm")}\n'
     r = sh(
         script, cwd=tmp_path,
-        env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "STUB_LOG": str(log), "STUB_DUMP": dump},
+        env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "STUB_LOG": str(log), "STUB_FAIL": fail},
     )
-    return r, log.read_text()
+    return r, [line.split()[0] for line in log.read_text().splitlines()]
 
 
 STAGING = "postgresql://postgres:p%40ss@supabase_db_tonightly:5432/tonightly_staging"
 
 
 def test_stub_backup_then_load(tmp_path):
-    r, log = run_block(tmp_path, block_with(step("D"), "pg_dump"), STAGING)
-    assert (tmp_path / "infra/staging/backups" / BACKUP).read_text() == "DUMP"
-    assert not list((tmp_path / "infra/staging/backups").glob("*.partial"))
-    assert "run.sh osm" in log
+    r, calls = run_block(tmp_path, STAGING)
+    assert r.returncode == 0, r.stderr
+    assert calls == ["nightly-backup.sh", "verify-backup.sh", "run.sh"]
 
 
-def test_stub_failed_dump_stops_the_load(tmp_path):
-    r, log = run_block(tmp_path, block_with(step("D"), "pg_dump"), STAGING, dump="fail")
-    assert "run.sh osm" not in log
-    assert not (tmp_path / "infra/staging/backups" / BACKUP).exists()
+def test_stub_failed_backup_stops_the_load(tmp_path):
+    r, calls = run_block(tmp_path, STAGING, fail="nightly-backup.sh")
+    assert r.returncode != 0
+    assert calls == ["nightly-backup.sh"]
 
 
-def test_stub_old_backup_is_kept_and_load_is_refused(tmp_path):
-    def prep():
-        b = tmp_path / "infra/staging/backups"
-        b.mkdir(parents=True)
-        (b / BACKUP).write_text("GOOD")
-
-    r, log = run_block(tmp_path, block_with(step("D"), "pg_dump"), STAGING, prep=prep)
-    assert (tmp_path / "infra/staging/backups" / BACKUP).read_text() == "GOOD"
-    assert "pg_dump" not in log and "run.sh osm" not in log
+def test_stub_backup_that_fails_its_check_stops_the_load(tmp_path):
+    r, calls = run_block(tmp_path, STAGING, fail="verify-backup.sh")
+    assert r.returncode != 0
+    assert calls == ["nightly-backup.sh", "verify-backup.sh"]
 
 
 @pytest.mark.parametrize("url", [
@@ -173,60 +156,15 @@ def test_stub_old_backup_is_kept_and_load_is_refused(tmp_path):
     "",
 ])
 def test_stub_guard_blocks_when_not_staging(tmp_path, url):
-    r, log = run_block(tmp_path, block_with(step("D"), "pg_dump"), url)
+    r, calls = run_block(tmp_path, url)
     assert "STOP: not staging" in r.stdout
-    assert log == ""
+    assert calls == []
 
 
 def test_stub_guard_accepts_a_query_suffix(tmp_path):
-    r, log = run_block(tmp_path, block_with(step("D"), "pg_dump"), STAGING + "?sslmode=disable")
-    assert "run.sh osm" in log
-
-
-def test_stub_undo_restarts_even_when_restore_fails(tmp_path):
-    undo = section()
-    undo = undo[undo.index("**To undo step D") :]
-    code = block_with(undo, "pg_restore")
-
-    def prep():
-        b = tmp_path / "infra/staging/backups"
-        b.mkdir(parents=True)
-        (b / BACKUP).write_text("GOOD")
-
-    (tmp_path / "bin").mkdir(exist_ok=True)
-    d = tmp_path / "bin" / "docker"
-    d.write_text('#!/bin/sh\necho "docker $*" >> "$STUB_LOG"\ncase "$*" in *pg_restore*) exit 1;; esac\n')
-    d.chmod(0o755)
-    prep()
-    log = tmp_path / "log"
-    r = sh(
-        code, cwd=tmp_path,
-        env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "STUB_LOG": str(log)},
-    )
-    lines = log.read_text().splitlines()
-    stop = next(i for i, ln in enumerate(lines) if " stop api worker" in ln)
-    restore = next(i for i, ln in enumerate(lines) if "pg_restore" in ln)
-    up = next(i for i, ln in enumerate(lines) if "up -d --no-build api worker" in ln)
-    assert stop < restore < up
-    assert "pg_restore reported errors" in r.stdout
-
-
-def test_stub_undo_without_a_file_changes_nothing(tmp_path):
-    undo = section()
-    undo = undo[undo.index("**To undo step D") :]
-    code = block_with(undo, "pg_restore")
-    (tmp_path / "bin").mkdir()
-    d = tmp_path / "bin" / "docker"
-    d.write_text('#!/bin/sh\necho "docker $*" >> "$STUB_LOG"\n')
-    d.chmod(0o755)
-    log = tmp_path / "log"
-    log.write_text("")
-    r = sh(
-        code, cwd=tmp_path,
-        env={"PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin", "STUB_LOG": str(log)},
-    )
-    assert "STOP: no backup" in r.stdout
-    assert log.read_text() == ""
+    r, calls = run_block(tmp_path, STAGING + "?sslmode=disable")
+    assert r.returncode == 0, r.stderr
+    assert calls[-1] == "run.sh"
 
 
 def test_bash_is_available():

@@ -113,7 +113,8 @@ export interface ActivityItem {
  * The Activity tab: everything we have for the person, newest first, including messages that were
  * held back from the lock screen (limits, quiet hours, no device) or that no phone took, but not
  * ones that no longer apply or that the person turned off. A message past its expiry is left out, so
- * "tonight" or "has a table for 4" is not read days later as news.
+ * "tonight" or "has a table for 4" is not read days later as news. "How was it?" stays: its expiry only
+ * stops delivery, and the ask is still true the next day.
  */
 /**
  * The page cursor is "<created_at as Postgres prints it>_<id>": the exact microseconds (a JS Date
@@ -139,11 +140,11 @@ export async function listActivity(db: NotifyDb, userId: string, opts: { before?
     select id, type, content, created_at, created_at::text as created_key, opened_at from public.notifications
      where user_id = ${userId} and content is not null
        and (state in ('sent', 'delivered', 'opened', 'failed') or (state = 'suppressed' and channel = 'in_app'))
-       and not coalesce(coalesce(
+       and (type = 'review_nudge' or not coalesce(coalesce(
              case when payload ->> 'expiresAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (payload ->> 'expiresAt')::timestamptz end,
              created_at + make_interval(mins => (select s.mins from unnest(${ALERTS.map((d) => d.type)}::text[], ${ALERTS.map((d) => d.staleAfterMin)}::int[]) as s(t, mins)
                                                    where s.t = notifications.type))
-           ) <= ${now}, false)
+           ) <= ${now}, false))
        -- Sent as text: a timestamptz parameter would go through a JS Date and lose the microseconds.
        and (${cur ? cur.at : null}::text is null
             or (created_at, id) < ((${cur ? cur.at : null}::text)::timestamptz, ${cur ? cur.id : null}::uuid))

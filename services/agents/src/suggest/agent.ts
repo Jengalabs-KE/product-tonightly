@@ -26,7 +26,6 @@ import { ExploreRequestSchema, cityDateOf, dayPartsBetween, type ExploreCard, ty
 import type { ThingsSearch } from '../tools/interfaces.js';
 import type { HardLimits } from '../types.js';
 import type { CityTime } from '../util/clock.js';
-import { formatKes } from '../util/text.js';
 
 export type SuggestTrigger = 'picks' | 'more_ideas' | 'replan';
 

@@ -111,7 +111,7 @@ describe("the API's notification functions", () => {
     expect((await getSettings(service(), a.id)).types.find((t) => t.type === "plan_invite")).toMatchObject({ push: true, whatsapp: false });
   });
 
-  it("Activity leaves out what has expired: an old alert, a passed reminder; an invite stays", async () => {
+  it("Activity leaves out what has expired: an old alert, a passed reminder; an invite and the review ask stay", async () => {
     const a = await person("Priya");
     const now = zoned("2027-02-05", "11:00", TZ);
     const ago = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -124,8 +124,10 @@ describe("the API's notification functions", () => {
     await add("opening_soon", "opened yesterday", ago(20), ago(2));
     await add("plan_reminder", "tonight, passed", ago(30), ago(24));
     await add("plan_invite", "an old invite", ago(100));
+    // Its expiry (9pm the day it is sent) only stops delivery: the ask is still true afterwards.
+    await add("review_nudge", "How was it?", ago(25), ago(14));
     const titles = (await listActivity(service(), a.id, { now })).items.map((i) => i.title);
-    expect(titles).toEqual(["table, 1 hour old", "an old invite"]);
+    expect(titles).toEqual(["table, 1 hour old", "How was it?", "an old invite"]);
   });
 
   it("Activity pages by time and ID, so rows made in the same instant are never skipped", async () => {

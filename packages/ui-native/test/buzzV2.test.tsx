@@ -4,7 +4,7 @@ import { Linking } from "react-native";
 import { BuzzLine, BuzzPill, BuzzSheet, ThemeProvider, goodForBuzzStories, tokens, type BuzzSheetLike, type BuzzTextLike } from "../src/v2";
 import { StoryFrame, type Story } from "../src/v2/stories";
 import { BUZZ_STATES } from "../src/buzz/states";
-import { contrast } from "../src/a11y/contrast";
+import { composite, contrast } from "../src/a11y/contrast";
 import { THEMES, colors, forms, pkg, px, read, sameColour } from "./pui04Helpers";
 
 const typed: Story[] = goodForBuzzStories;
@@ -199,7 +199,7 @@ describe("sheet", () => {
         const row = rows[sheet.families.findIndex((f) => f.family === l.family)]!;
         expect(row.contains(links[i]!)).toBe(true);
         expect(within(row).getByText(`${l.source} · ${l.when}`)).toBeTruthy();
-        expect(links[i]!.getAttribute("aria-label")).toBe(`Open source: ${l.source}`);
+        expect(links[i]!.getAttribute("aria-label")).toBe(`Open source: ${l.source}, ${l.when}`);
         expect(links[i]!.textContent).toBe("Open source");
         fireEvent.click(links[i]!);
         expect(openURL).toHaveBeenLastCalledWith(l.url);
@@ -235,11 +235,31 @@ describe("sheet", () => {
     expect(tickets()).toBeTruthy();
   });
 
+  it("with source rows it opens tall, so Done and the footer are not below the fold; with none it stays half height", () => {
+    const sheet = state("hot").sheet!;
+    const r = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} />);
+    expect(screen.getByRole("dialog").style.maxHeight).toBe("94%");
+    r.unmount();
+    render(<BuzzSheet sheet={{ ...sheet, families: [], links: [] }} open inline onClose={() => undefined} />);
+    expect(screen.getByRole("dialog").style.maxHeight).toBe("55%");
+  });
+
+  it("two links from one source are told apart: by their time, and by a number when the time is the same too", () => {
+    const link = (url: string, when: string) => ({ family: "press", source: "City guide", url, when });
+    const sheet: BuzzSheetLike = { ...state("hot").sheet!, links: [link("https://g.example/a", "3 hours ago"), link("https://g.example/b", "today"), link("https://g.example/c", "today"), link("javascript:alert(1)", "3 hours ago")] };
+    render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} />);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual([
+      "Open source: City guide, 3 hours ago",
+      "Open source: City guide, today, link 1",
+      "Open source: City guide, today, link 2",
+    ]);
+  });
+
   it("the close button closes it too; a link whose family has no line is still shown", () => {
     const onClose = vi.fn();
     const sheet: BuzzSheetLike = { ...state("saved").sheet!, links: [{ family: "press", source: "City guide (test)", url: "https://cityguide.example/best", when: "3 hours ago" }] };
     render(<BuzzSheet sheet={sheet} open inline onClose={onClose} />);
-    expect(screen.getByRole("link", { name: "Open source: City guide (test)" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open source: City guide (test), 3 hours ago" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -269,7 +289,7 @@ describe("safe links", () => {
       ],
     };
     const { container } = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} ticketHref="javascript:alert(1)" />);
-    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Open source: Good http", "Open source: Good https"]);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Open source: Good http, today", "Open source: Good https, today"]);
     // The source is still credited by name, with no link.
     for (let i = 0; i < BAD.length; i++) expect(screen.getByText(`Bad ${i} · today`)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Get tickets" })).toBeNull();
@@ -278,6 +298,21 @@ describe("safe links", () => {
     for (const link of screen.getAllByRole("link")) fireEvent.click(link);
     expect(openURL.mock.calls.map((call: unknown[]) => call[0])).toEqual(["http://cityguide.example/a", "https://cityguide.example/b"]);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("a hidden character anywhere inside makes it no link; a capital HTTPS is still one", () => {
+    const hidden = [0x01, 0x7f, 0x80, 0x85, 0x9f, 0xad, 0x200b, 0x200e, 0x202e, 0x2060, 0x2066];
+    const sheet = state("selling-fast").sheet!;
+    for (const code of hidden) {
+      const ch = String.fromCharCode(code);
+      for (const url of [`https://${ch}x.example`, `https://x.example/a${ch}b`, `${ch}https://x.example`]) {
+        const { unmount } = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} ticketHref={url} />);
+        expect(screen.queryByRole("button", { name: "Get tickets" }), `U+${code.toString(16)} in ${JSON.stringify(url)}`).toBeNull();
+        unmount();
+      }
+    }
+    render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} ticketHref="HTTPS://tickets.example.test/e/1" />);
+    expect(screen.getByRole("button", { name: "Get tickets" })).toBeTruthy();
   });
 
   it("a ticket link that is not a web link draws no Get tickets", () => {
@@ -346,6 +381,21 @@ describe("contrast", () => {
         ["pill on a photo", contrast(c["on-photo"], c["photo-glass"], tokens.color.neutral["grey-800"])],
       ];
       for (const [name, ratio] of pairs) expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the pill's words read on the lightest photo, pure white (${theme})`, () => {
+      const c = colors[theme];
+      render(<ThemeProvider theme={theme}><BuzzPill text={state("hot").text} onPhoto testID="pill" /></ThemeProvider>);
+      const pill = screen.getByTestId("pill");
+      // Two layers of the kit's glass: the backing the pill draws, then the glass tag on it.
+      expect(sameColour(pill.style.backgroundColor, c["photo-glass"])).toBe(true);
+      expect(sameColour(tagOf(pill).style.backgroundColor, c["photo-glass"])).toBe(true);
+      expect(contrast(c["on-photo"], c["photo-glass"], composite(c["photo-glass"], "#FFFFFF"))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the pill off a photo draws no backing (${theme})`, () => {
+      render(<ThemeProvider theme={theme}><BuzzPill text={state("hot").text} testID="pill" /></ThemeProvider>);
+      expect(screen.getByTestId("pill").style.backgroundColor).toBe("");
     });
 
     it(`the sheet draws with those colours (${theme})`, () => {

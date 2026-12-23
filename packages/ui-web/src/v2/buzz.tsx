@@ -13,18 +13,21 @@ export type { BuzzIconKind, BuzzSheetLike, BuzzTextLike };
 const ICON: Record<BuzzIconKind, IconName> = { flame: "fire", ticket: "ticket", bookmark: "bookmark-simple" };
 const iconFor = (kind: BuzzIconKind): IconName => ICON[kind] ?? "fire";
 
-/** Only web links open. Anything else (javascript:, data:, tel:, a path, a space or control character inside) is no link. */
+/** Characters no one can see: the upper control characters, the soft hyphen, zero-width and text-direction marks. */
+const UNSEEN = /[\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+
+/** Only web links open. Anything else (javascript:, data:, tel:, a path, a space, control or unseen character inside) is no link. */
 function webUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
   const u = url.trim();
-  if (/\s/.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) return null;
+  if (/\s/.test(u) || UNSEEN.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32)) return null;
   return /^https?:\/\/[^/?#]+/i.test(u) ? u : null;
 }
 
 export type BuzzPillProps = {
   /** ranking.buzzText(label), or null: then nothing is drawn. Leave it null on a card that shows a warning. */
   text: BuzzTextLike | null | undefined;
-  /** On a photo: the kit's glass tag look. */
+  /** On a photo: the kit's glass tag look, over a second layer of the same glass so it reads on a white photo. */
   onPhoto?: boolean;
   testID?: string;
 };
@@ -34,7 +37,7 @@ export function BuzzPill({ text, onPhoto, testID }: BuzzPillProps) {
   if (!text || !text.pill) return null;
   return (
     <span className="bz-pill" data-buzz={text.icon} data-testid={testID}>
-      <span className="bz-vis" aria-hidden="true"><Tag kind={onPhoto ? "glass" : "new"} icon={iconFor(text.icon)}>{text.pill}</Tag></span>
+      <span className="bz-vis" aria-hidden="true" style={onPhoto ? { background: "var(--photo-glass)", borderRadius: "var(--radius-pill)" } : undefined}><Tag kind={onPhoto ? "glass" : "new"} icon={iconFor(text.icon)}>{text.pill}</Tag></span>
       <span className="bz-sr">{text.spoken}</span>
     </span>
   );
@@ -71,15 +74,25 @@ export type BuzzSheetProps = {
 
 type SourceLink = BuzzSheetLike["links"][number];
 
+/** What a screen reader calls each link: its source and time, numbered when two would still sound the same. */
+function spokenNames(links: readonly SourceLink[]): Map<SourceLink, string> {
+  const shown = links.filter((l) => webUrl(l.url));
+  const base = (l: SourceLink) => `${l.source}, ${l.when}`;
+  return new Map(shown.map((l) => {
+    const same = shown.filter((o) => base(o) === base(l));
+    return [l, same.length > 1 ? `${base(l)}, link ${same.indexOf(l) + 1}` : base(l)];
+  }));
+}
+
 /** One counted source: its name and time, and a link out when the link is a web link. */
-function SourceLine({ link }: { link: SourceLink }) {
+function SourceLine({ link, name }: { link: SourceLink; name?: string }) {
   const url = webUrl(link.url);
   return (
     <div className="bz-src">
       <Text variant="footnote" color="muted">{link.source} · {link.when}</Text>
       {url ? (
         <a className="bz-link t-label" href={url} target="_blank" rel="noopener noreferrer nofollow">
-          Open source<span className="bz-sr">: {link.source} (opens in a new tab)</span>
+          Open source<span className="bz-sr">: {name} (opens in a new tab)</span>
         </a>
       ) : null}
     </div>
@@ -94,17 +107,20 @@ export function BuzzSheet({ sheet, open, onClose, ticketHref, inline }: BuzzShee
   const links = sheet.links ?? [];
   const known = new Set(families.map((f) => f.family));
   const loose = links.filter((l) => !known.has(l.family));
+  const names = spokenNames(links);
+  const line = (l: SourceLink, i: number) => <SourceLine key={`${i}|${l.url}`} link={l} name={names.get(l)} />;
   const rows = families.map((f) => (
     <div key={f.family} className="bz-fam" data-family={f.family}>
       <Text variant="body" as="p">{f.text}</Text>
-      {links.filter((l) => l.family === f.family).map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}
+      {links.filter((l) => l.family === f.family).map(line)}
     </div>
   ));
   if (loose.length) {
-    rows.push(<div key="|loose" className="bz-fam">{loose.map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}</div>);
+    rows.push(<div key="|loose" className="bz-fam">{loose.map(line)}</div>);
   }
   return (
-    <Sheet open={open} title={sheet.title} onClose={onClose} inline={inline} grouped>
+    // Source rows do not fit in half a screen: open tall, so the footer and Done are in view.
+    <Sheet open={open} title={sheet.title} onClose={onClose} inline={inline} grouped detent={rows.length ? "large" : "medium"}>
       <div className="bz-sheet">
         {sheet.text ? (
           <div className="bz-pad">

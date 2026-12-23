@@ -20,11 +20,14 @@ const iconFor = (kind: BuzzIconKind): IconName => ICON[kind] ?? "fire";
 /** The smallest tap target (44 by 44), from the tokens. */
 const HIT = tokens.space["cell-min"];
 
-/** Only web links open. Anything else (javascript:, data:, tel:, a path, a space or control character inside) is no link. */
+/** Characters no one can see: the upper control characters, the soft hyphen, zero-width and text-direction marks. */
+const UNSEEN = /[\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+
+/** Only web links open. Anything else (javascript:, data:, tel:, a path, a space, control or unseen character inside) is no link. */
 function webUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
   const u = url.trim();
-  if (/\s/.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) return null;
+  if (/\s/.test(u) || UNSEEN.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32)) return null;
   return /^https?:\/\/[^/?#]+/i.test(u) ? u : null;
 }
 
@@ -35,16 +38,18 @@ const openUrl = (url: string) => {
 export type BuzzPillProps = {
   /** ranking.buzzText(label), or null: then nothing is drawn. Leave it null on a card that shows a warning. */
   text: BuzzTextLike | null | undefined;
-  /** On a photo: the kit's glass tag look. */
+  /** On a photo: the kit's glass tag look, over a second layer of the same glass so it reads on a white photo. */
   onPhoto?: boolean;
   testID?: string;
 };
 
 /** The label on a card. Screen readers hear the full sentence. */
 export function BuzzPill({ text, onPhoto, testID }: BuzzPillProps) {
+  const theme = useTheme();
   if (!text || !text.pill) return null;
+  const backing = onPhoto ? { backgroundColor: theme.colors["photo-glass"], borderRadius: tokens.radius.pill } : null;
   return (
-    <View accessible aria-label={text.spoken} testID={testID} style={{ alignSelf: "flex-start" }}>
+    <View accessible aria-label={text.spoken} testID={testID} style={[{ alignSelf: "flex-start" }, backing]}>
       <Tag kind={onPhoto ? "glass" : "new"} icon={iconFor(text.icon)}>{text.pill}</Tag>
     </View>
   );
@@ -84,14 +89,24 @@ export type BuzzSheetProps = {
 
 type SourceLink = BuzzSheetLike["links"][number];
 
+/** What a screen reader calls each link: its source and time, numbered when two would still sound the same. */
+function spokenNames(links: readonly SourceLink[]): Map<SourceLink, string> {
+  const shown = links.filter((l) => webUrl(l.url));
+  const base = (l: SourceLink) => `${l.source}, ${l.when}`;
+  return new Map(shown.map((l) => {
+    const same = shown.filter((o) => base(o) === base(l));
+    return [l, same.length > 1 ? `${base(l)}, link ${same.indexOf(l) + 1}` : base(l)];
+  }));
+}
+
 /** One counted source: its name and time, and a link out when the link is a web link. */
-function SourceLine({ link }: { link: SourceLink }) {
+function SourceLine({ link, name }: { link: SourceLink; name?: string }) {
   const url = webUrl(link.url);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
       <Text variant="footnote" color="text-muted" style={{ flex: 1 }}>{`${link.source} · ${link.when}`}</Text>
       {url ? (
-        <Pressable role="link" aria-label={`Open source: ${link.source}`} onPress={() => openUrl(url)}
+        <Pressable role="link" aria-label={`Open source: ${name}`} onPress={() => openUrl(url)}
           style={{ minHeight: HIT, minWidth: HIT, alignItems: "flex-end", justifyContent: "center" }}>
           <Text variant="label" color="primary-text">Open source</Text>
         </Pressable>
@@ -110,17 +125,20 @@ export function BuzzSheet({ sheet, open, onClose, ticketHref, inline }: BuzzShee
   const links = sheet.links ?? [];
   const known = new Set(families.map((f) => f.family));
   const loose = links.filter((l) => !known.has(l.family));
+  const names = spokenNames(links);
+  const line = (l: SourceLink, i: number) => <SourceLine key={`${i}|${l.url}`} link={l} name={names.get(l)} />;
   const rows = families.map((f) => (
     <View key={f.family} style={row}>
       <Text variant="body">{f.text}</Text>
-      {links.filter((l) => l.family === f.family).map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}
+      {links.filter((l) => l.family === f.family).map(line)}
     </View>
   ));
   if (loose.length) {
-    rows.push(<View key="|loose" style={row}>{loose.map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}</View>);
+    rows.push(<View key="|loose" style={row}>{loose.map(line)}</View>);
   }
   return (
-    <Sheet open={open} title={sheet.title} onClose={onClose} inline={inline} grouped>
+    // Source rows do not fit in half a screen: open tall, so the footer and Done are in view.
+    <Sheet open={open} title={sheet.title} onClose={onClose} inline={inline} grouped detent={rows.length ? "large" : "medium"}>
       <View style={{ gap: 12, paddingTop: 8 }}>
         {sheet.text ? (
           <View style={[pad, { gap: 8 }]}>

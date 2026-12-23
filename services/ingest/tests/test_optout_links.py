@@ -30,7 +30,8 @@ def test_another_commons_file_is_left_alone(pattern):
 
 
 @pytest.mark.parametrize("pattern, stopped", [
-    ("commons.wikimedia.org", True), ("https://www.wikimedia.org/", True), ("http://Commons.wikimedia.org/?utm_source=x", True),
+    ("commons.wikimedia.org", True), ("https://www.wikimedia.org/", True),
+    ("http://Commons.wikimedia.org/?utm_source=x", True),
     ("commons.m.wikimedia.org", True), ("notwikimedia.org", False), ("media.org", False),
 ])
 def test_a_domain_that_names_commons(pattern, stopped):

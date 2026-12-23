@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: the opt-out link rule is merged with main (optout-merge), built, waiting for its check
+
+Both sides are kept: the one shared link rule, and main's Luma and organiser rules. `lu.ma` and `luma.com` are one site in Python, SQL and the Ask. Next: one check, then land. See `.handover/optout-merge.md`.
+
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
 Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).

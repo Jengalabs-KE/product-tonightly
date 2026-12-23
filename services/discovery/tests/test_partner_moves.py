@@ -138,16 +138,20 @@ def test_the_listing_shows_the_new_time_after_same_event(live, change, answer):
 
 
 def publish_in_console(store, item_id: str, decision: str) -> None:
-    """The console's own function, as a made-up curator."""
+    """The console's own function, as a made-up curator. Staff are not the writer's role: it is put back
+    after, all inside the transaction the fixture rolls back."""
     staff = "00000000-0000-4000-8000-00000000f1a1"
+    (row,) = store.db.execute("""select v.id from discovery_queue q join verification_queue v on v.candidate_id = q.candidate_id
+                                  where q.item_id = ? and q.resolved_at is null""", (item_id,)).fetchall()
+    (writer,) = store.db.execute("select current_user as who").fetchall()
+    store.db.execute("reset role")
     store.db.execute("insert into auth.users (id, email) values (?, 'curator@example.test')", (staff,))
     store.db.execute("""insert into public.users (id, handle, first_name, city_id)
                         values (?, 'test_curator', 'Test', (select id from public.cities where slug = 'nairobi'))""", (staff,))
     store.db.execute("insert into public.staff_roles (user_id, role) values (?, 'curator')", (staff,))
-    (row,) = store.db.execute("""select v.id from discovery_queue q join verification_queue v on v.candidate_id = q.candidate_id
-                                  where q.item_id = ? and q.resolved_at is null""", (item_id,)).fetchall()
     edits = json.dumps({"description": "New time"}) if decision == "edit_publish" else None
     store.db.execute("select private.admin_queue_decide(?, ?, ?, ?::jsonb)", (staff, row["id"], decision, edits))
+    store.db.execute(f'set role "{writer["who"]}"')
 
 
 @pytest.mark.postgres

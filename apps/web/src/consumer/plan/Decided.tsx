@@ -4,7 +4,7 @@
 // gives the venue's own WhatsApp or phone, and says so.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -161,14 +161,16 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const when = windowText(plan);
-  const canBook = organiser && !!place && (place.status === "open" || place.status === "unverified");
+  // pt4: a real place in the friends' test is saved and planned, never booked.
+  const noBooking = organiser ? place?.bookingNote ?? null : null;
+  const canBook = organiser && !!place && !noBooking && (place.status === "open" || place.status === "unverified");
   const tonight = onTheNight(plan);
   // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
   // the night, else "Square up".
   const waIsMain = canBook && !!wa;
   // The booking page is the organiser's: save a table booked by hand, or open the one already saved.
   const booked = plan.status === "booking" || plan.status === "booked";
-  const bookingLink = organiser && winner.placeId && (booked || plan.status === "locked") ? (booked ? "See the booking" : "Booked it? Save it here") : null;
+  const bookingLink = organiser && winner.placeId && (booked || (plan.status === "locked" && !noBooking)) ? (booked ? "See the booking" : "Booked it? Save it here") : null;
 
   return (
     <div className="plw-sections">
@@ -177,6 +179,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           {off ? null : <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>}
           <p className="plw-itson-kicker t-overline">{off ?? "It's on"}</p>
           <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
+          {isMadeUpVenueName(place?.name ?? name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
           <Text variant="body" color="2" as="p">{when} · {going} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>
         {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
@@ -216,6 +219,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           {tonight ? <LinkButton href={`/night/${plan.id}`} kind={waIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
           <LinkButton href={`/night/${plan.id}/square-up`} kind={waIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
         </div>
+        {noBooking ? <Notice tone="dusk">{noBooking}</Notice> : null}
         {canBook && place ? (
           <div className="plw-stack plw-gap-top">
             <div>

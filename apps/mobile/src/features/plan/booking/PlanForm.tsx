@@ -33,6 +33,17 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   const { details, route, why, size, time, name, notes, times, busy, err, opened, ready, phoneOnly } = f;
   const clock = formatClock;
 
+  // pt4: a real place in the friends' test can be saved and planned, never booked.
+  if (place?.bookingNote) {
+    return (
+      <Screen testID="plan-booking">
+        <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Notice tone="plain">{place.bookingNote}</Notice>
+        <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      </Screen>
+    );
+  }
+
   if (!f.routeKnown) {
     return (
       <Screen testID="plan-booking">

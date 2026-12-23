@@ -1,6 +1,6 @@
 "use client";
 
-import { VOTE_TOTALS_NOTE, eventOffHeadline, eventStatusWord } from "@tonightly/contracts";
+import { MADE_UP_VENUE, VOTE_TOTALS_NOTE, eventOffHeadline, eventStatusWord, isMadeUpVenueName } from "@tonightly/contracts";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
@@ -375,6 +375,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
             <Thumb url={w.photoUrl} />
             <div className="pg-opt-body">
               <p className="pg-opt-name">{w.name}</p>
+              {isMadeUpVenueName(w.name) ? <p className="pg-opt-meta">{MADE_UP_VENUE}</p> : null}
               {w.meta ? <p className="pg-opt-meta">{w.meta}</p> : null}
               {when ? <p className="pg-opt-count">{when}{card.area ? ` · ${card.area}` : ""}</p> : null}
               {w.why ? <p className="pg-opt-meta">{w.why}</p> : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { markPromptSeen, promptSeen, browserStore } from "../../_lib/prompt";
 import { closesLine, guestPlus, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
 import { type GuestCard, type GuestOption, type VoteValue } from "../../_lib/guest/contract";
@@ -69,6 +70,7 @@ export function SimpleOptions({ options, onVote }: OptionsProps) {
           <Thumb url={o.photoUrl} />
           <div className="pg-opt-body">
             <p className="pg-opt-name">{optionLetter(i)}) {o.name}</p>
+            {isMadeUpVenueName(o.name) ? <p className="pg-opt-meta">{MADE_UP_VENUE}</p> : null}
             {o.meta ? <p className="pg-opt-meta">{o.meta}</p> : null}
             <CountLine o={o} simple />
           </div>
@@ -100,6 +102,7 @@ export function VoteOptions({ options, onVote }: OptionsProps) {
           <Thumb url={o.photoUrl} />
           <div className="pg-opt-body">
             <p className="pg-opt-name">{optionLetter(i)}) {o.name}</p>
+            {isMadeUpVenueName(o.name) ? <p className="pg-opt-meta">{MADE_UP_VENUE}</p> : null}
             {o.meta ? <p className="pg-opt-meta">{o.meta}</p> : null}
             <CountLine o={o} simple={false} />
           </div>

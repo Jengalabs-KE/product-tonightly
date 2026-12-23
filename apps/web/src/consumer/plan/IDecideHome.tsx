@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { clockIn, dayIn, iDecideHeadline, inWords, whenIn, type IDecideView, type ResponseOf } from "@tonightly/contracts";
+import { clockIn, dayIn, iDecideHeadline, inWords, isMadeUpVenueName, MADE_UP_VENUE, whenIn, type IDecideView, type ResponseOf } from "@tonightly/contracts";
 import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { eventHref, kindLabel, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -312,6 +312,8 @@ function Night({ data, plan, view, host, initial }: { data: PlanData; plan: Plan
           {onTheNight(plan) ? <LinkButton href={`/night/${plan.id}`} kind="tinted" size="sm">Open the night</LinkButton> : null}
           <LinkButton href={`/night/${plan.id}/square-up`} kind="tinted" size="sm">Square up</LinkButton>
         </div>
+        {isMadeUpVenueName(name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
+        {host && place?.bookingNote ? <Notice tone="dusk">{place.bookingNote}</Notice> : null}
         {host && (wa || tel) ? <Text variant="footnote" color="muted" as="p">No table is booked yet unless you booked one yourself.</Text> : null}
       </div>
     </Card>

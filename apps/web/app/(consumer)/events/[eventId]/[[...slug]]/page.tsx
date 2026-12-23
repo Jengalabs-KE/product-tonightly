@@ -8,7 +8,7 @@ import { FreshLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
-import { ticketAlertOffered, webLink } from "@tonightly/contracts";
+import { isMadeUpVenueName, MADE_UP_VENUE, ticketAlertOffered, webLink } from "@tonightly/contracts";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
@@ -97,6 +97,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
           <div className="c-wrap-row">
             <TrustLabel kind={e.label} />
             <FreshLine at={e.lastChecked} kind="event" now={now} />
+            {isMadeUpVenueName(venue?.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
             {e.ageLimit ? <Badge tone="warning">{e.ageLimit}+ only</Badge> : null}
           </div>
           <div className="c-mini-actions">
@@ -105,8 +106,10 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {!past ? <SuggestToPlan target={target} name={e.title} /> : null}
             {venue ? <DirectionsLink lat={venue.location.lat} lng={venue.location.lng} name={venue.name} /> : null}
           </div>
+          {/* pt4: a real event in the friends' test. */}
+          {e.bookingNote ? <Notice tone="dusk">{e.bookingNote}</Notice> : null}
           {/* pt28: only on sold-out events that have not started (DECISIONS #50). */}
-          {!past && ticketAlertOffered(e, now) ? <FreedAlertButton target={{ kind: "ticket", eventId: e.id }} name={e.title} /> : null}
+          {!past && !e.bookingNote && ticketAlertOffered(e, now) ? <FreedAlertButton target={{ kind: "ticket", eventId: e.id }} name={e.title} /> : null}
           {e.description ? <Text variant="body-lg" color="text-2" as="p">{e.description}</Text> : null}
           <dl className="c-facts">
             <div><dt>When</dt><dd>{dayLabel(e.startsAt)}, {clock(e.startsAt)}{e.endsAt ? ` – ${clock(e.endsAt)}` : ""}</dd></div>
@@ -132,7 +135,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
               {asks ? <ButtonLink href={`/plans/ask?eventId=${e.id}`} prefetch={false} variant="secondary" full>Ask the group</ButtonLink> : null}
               {!past && tickets && e.status !== "cancelled" ? <ButtonLink href={tickets} variant="secondary" icon="ticket" full external>Get tickets</ButtonLink> : null}
             </div>
-            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>{tickets ? "Tickets are sold by the organiser, not Plansy." : "We have no ticket link for this. Check with the organiser."}</Text>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>{e.bookingNote ?? (tickets ? "Tickets are sold by the organiser, not Plansy." : "We have no ticket link for this. Check with the organiser.")}</Text>
           </div>
         </aside>
       </div>

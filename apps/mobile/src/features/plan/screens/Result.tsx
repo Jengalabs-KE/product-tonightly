@@ -2,7 +2,7 @@
  * The deciding moment (screen 29) and It's on (screen 30): the winner, the top reasons in words, the
  * time, runners-up (folded), booking status, and "Can't make it". No vote buttons here (2020 notes).
  */
-import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf } from "@tonightly/contracts";
+import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -185,6 +185,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               <Illustration kind={artFor(winner.target?.category, winner.id).kind} variant={artFor(winner.target?.category, winner.id).variant} style={{ height: 110 }} />
               <View style={{ padding: 16 }}>
                 <Text variant="title-2" testID="winner">{winner.target?.name ?? "No longer listed"}</Text>
+                {isMadeUpVenueName(winner.target?.name) ? <Text variant="caption" color="text-2" testID="made-up">{MADE_UP_VENUE}</Text> : null}
                 <Text variant="body" color="text-2">{[day ? dayText(day) : null, timeText, pitchMeta(winner, true)].filter(Boolean).join(" · ")}</Text>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
                   <AvatarStack people={[...going.map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={28} />

@@ -1,6 +1,6 @@
 // Words and numbers for the consumer web. Pure functions: safe on the server and in the browser.
 // Times are shown in the city's time (Nairobi first); money in the place's own currency.
-import { STALE_LIMITS } from "@tonightly/contracts";
+import { priceAge, STALE_LIMITS } from "@tonightly/contracts";
 import type { ArtKind, TrustKind } from "@tonightly/ui-web";
 
 export const CITY_TZ = "Africa/Nairobi";
@@ -17,10 +17,10 @@ export function money(minor: number | null | undefined, currency: string | null 
   return `${whole < 0 ? "-" : ""}${sym} ${digits}`;
 }
 
-/** "KSh 1,800 a head", or "$$" from the price band when no per-head price is known. */
-export function priceLine(p: { pricePerHeadMinor: number | null; currency: string | null; priceBand: number | null }): string | null {
+/** "KSh 1,800 a head" (with its age when the place check is old), or "$$" from the band when no price is known. */
+export function priceLine(p: { pricePerHeadMinor: number | null; currency: string | null; priceBand: number | null; lastVerified?: string | null }, now: Date = new Date()): string | null {
   const m = money(p.pricePerHeadMinor, p.currency);
-  if (m) return `${m} a head`;
+  if (m) return `${m} a head${priceAge(p.lastVerified, now)}`;
   if (p.priceBand) return "$".repeat(Math.min(4, Math.max(1, p.priceBand)));
   return null;
 }

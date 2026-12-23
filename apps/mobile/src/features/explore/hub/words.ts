@@ -3,7 +3,7 @@
  * illustration that stands in for a photo. Pure functions, so they are tested without a screen.
  */
 import type { ArtKind, BadgeTone, IconName } from "@tonightly/ui-native";
-import { STALE_LIMITS } from "@tonightly/contracts";
+import { priceAge, STALE_LIMITS } from "@tonightly/contracts";
 import { agoText } from "./time";
 
 const NBSP = " ";
@@ -22,9 +22,9 @@ export function money(minor: number | null | undefined, currency: string | null 
   return `${cur}${NBSP}${n}`;
 }
 
-export function priceText(p: { pricePerHeadMinor?: number | null; priceBand?: number | null; currency?: string | null }): string | null {
+export function priceText(p: { pricePerHeadMinor?: number | null; priceBand?: number | null; currency?: string | null; lastVerified?: string | null }, now: Date = new Date()): string | null {
   const m = money(p.pricePerHeadMinor, p.currency);
-  if (m) return `${m} a head`;
+  if (m) return `${m} a head${priceAge(p.lastVerified, now)}`;
   if (p.priceBand) return ["Budget", "Mid-range", "Upmarket", "Splurge"][Math.min(3, Math.max(0, p.priceBand - 1))]!;
   return null;
 }

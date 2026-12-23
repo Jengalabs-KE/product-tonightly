@@ -387,7 +387,7 @@ describe("place facts", () => {
 
 // ---------------------------------------------------------------------------------------------------
 // pu1b: the place page, the event page, events offline and low data.
-import { LOW_DATA_BANNER, PlaceRecord, buildEventView, buildPlaceView, showPhoto, trendingHead } from "../src/data-rules";
+import { LOW_DATA_BANNER, PlaceRecord, buildEventView, buildPlaceView, showPhoto, priceAge, trendingHead } from "../src/data-rules";
 
 const fullPlace = (extra: Partial<PlaceRecord> = {}): PlaceRecord =>
   PlaceRecord.parse({
@@ -520,5 +520,15 @@ describe("what a Trending list says about its counts", () => {
     expect(trendingHead("2026-12-11T14:00:00Z", now)).toEqual({ title: "Trending now", line: "Counted today at 5pm, from the last 7 days." });
     expect(trendingHead("2026-12-11T12:00:00Z", now)).toEqual({ title: "Trending", line: "Old counts, from 3pm. Each covers the 7 days before." });
     expect(trendingHead(null, now)).toEqual({ title: "Trending now", line: null });
+  });
+});
+
+describe("the age said after a place's price", () => {
+  it("says nothing within 7 days, the month past it, and 'not checked' when never", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    expect(priceAge("2026-12-05T09:00:00Z", now)).toBe("");
+    expect(priceAge("2026-11-20T09:00:00Z", now)).toBe(", as of Nov 2026");
+    expect(priceAge(null, now)).toBe(", not checked");
+    expect(priceAge(undefined, now)).toBe("");
   });
 });

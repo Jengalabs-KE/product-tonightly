@@ -1,6 +1,6 @@
 import { EDITORIAL_TIME_ZONE, editorialMonth } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
-import type { Tx } from "../../lib/db";
+import { iso, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 
@@ -32,6 +32,7 @@ interface PickRow {
   currency: string | null;
   status: string;
   isClaimed: boolean;
+  lastVerified: Date | null;
 }
 
 export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date()) {
@@ -42,7 +43,7 @@ export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date
   const rows = await tx<PickRow[]>`
     select e.position, e.reason, p.id, p.name, p.category, p.subcategory,
            extensions.st_y(p.location::extensions.geometry) as lat, extensions.st_x(p.location::extensions.geometry) as lng,
-           p.area_id, p.price_band, p.price_per_head_minor, p.currency, p.status, p.is_claimed
+           p.area_id, p.price_band, p.price_per_head_minor, p.currency, p.status, p.is_claimed, p.last_verified
       from public.editorial_picks e join public.places p on p.id = e.place_id
      where e.area_id = ${areaId} and e.month = ${month}::date and e.published
        and private.editorial_showable(e.place_id, e.area_id)
@@ -57,7 +58,7 @@ export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date
       place: {
         id: r.id, name: r.name, category: r.category, subcategory: r.subcategory, location: { lat: r.lat, lng: r.lng },
         areaId: r.areaId, priceBand: r.priceBand, pricePerHeadMinor: r.pricePerHeadMinor, currency: r.currency,
-        status: r.status, isClaimed: r.isClaimed, distanceM: null,
+        status: r.status, isClaimed: r.isClaimed, distanceM: null, lastVerified: iso(r.lastVerified),
       },
     })),
   };

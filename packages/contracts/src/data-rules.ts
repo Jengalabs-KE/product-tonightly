@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { IsoTime } from "./common";
 import { webLink } from "./listings";
-import { DATA_TIME_ZONE, HOUR, MINUTE, DAY, STALE_LIMITS, WEEKDAYS_LONG, parts, toDate, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale } from "./data-dates";
+import { DATA_TIME_ZONE, HOUR, MINUTE, DAY, MONTHS, STALE_LIMITS, WEEKDAYS_LONG, parts, toDate, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale } from "./data-dates";
 export { DATA_TIME_ZONE, STALE_LIMITS, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale };
 
 /**
@@ -154,6 +154,18 @@ function savedWords(savedAt: string, now: Date): string {
 export function isTrendStale(lastRunAt: string | null, now: Date): boolean {
   return lastRunAt === null || now.getTime() - Date.parse(lastRunAt) > STALE_LIMITS.trendMs;
 }
+/**
+ * U47: what follows a place's price a head. A price on a place checked in the last 7 days stands alone; an older one
+ * says how old the check is; one never checked says so. Nothing is added when the server sent no date.
+ */
+export function priceAge(lastVerified: string | null | undefined, now: Date): string {
+  if (lastVerified === undefined) return "";
+  if (lastVerified === null) return ", not checked";
+  if (!isPlaceStale(lastVerified, now)) return "";
+  const p = parts(toDate(lastVerified));
+  return `, as of ${MONTHS[p.m - 1]} ${p.y}`;
+}
+
 /**
  * U38: the price on a plan's card. An event's figure is its lowest ticket, a place's is what people spend a
  * head, and 0 is free. `money` is the amount as the screen writes it ("KSh 2,200"); null with no price.

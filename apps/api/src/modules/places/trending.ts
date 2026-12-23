@@ -28,6 +28,7 @@ interface PlaceRow {
   currency: string | null;
   status: string;
   isClaimed: boolean;
+  lastVerified: Date | null;
 }
 
 interface EventRow {
@@ -49,7 +50,7 @@ async function placeCards(tx: Tx, ids: string[]) {
   const rows = await tx<PlaceRow[]>`
     select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
            extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
-           p.currency, p.status, p.is_claimed
+           p.currency, p.status, p.is_claimed, p.last_verified
       from public.places p where p.id = any(${ids}::uuid[])`;
   return new Map(
     rows.map((r) => [
@@ -57,7 +58,7 @@ async function placeCards(tx: Tx, ids: string[]) {
       {
         id: r.id, name: r.name, category: r.category, subcategory: r.subcategory, location: { lat: r.lat, lng: r.lng },
         areaId: r.areaId, priceBand: r.priceBand, pricePerHeadMinor: r.pricePerHeadMinor, currency: r.currency,
-        status: r.status, isClaimed: r.isClaimed, distanceM: null,
+        status: r.status, isClaimed: r.isClaimed, distanceM: null, lastVerified: iso(r.lastVerified),
       },
     ]),
   );

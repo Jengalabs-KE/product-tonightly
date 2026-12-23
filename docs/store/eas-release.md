@@ -58,7 +58,7 @@ You choose and pay for these. None goes into git.
 5. **Google service account key** for submit. Make it in Google Cloud, give it release rights in Play Console, then give it to EAS with `eas credentials` (Android, Google Service Account Key). EAS keeps it. The file path never goes in git.
 6. **The three build settings**, kept in the EAS `production` environment (same names as `preview`, see `apps/mobile/README.md`):
    - `EXPO_PUBLIC_API_URL`: the live API, `https`.
-   - `EXPO_PUBLIC_PRIVACY_URL`: the privacy notice page.
+   - `EXPO_PUBLIC_PRIVACY_URL`: the app's privacy notice (`https://<site>/privacy/app/`).
    - `EXPO_PUBLIC_WEB_URL`: the public site, for invite links.
 7. **Store forms** you answer in each console: privacy label (App Store Connect), Data safety form (Play), age rating, store texts and screenshots. Answer them from the permission table above and the privacy notice.
 8. **Encryption answer for Apple.** The app only uses standard HTTPS. Apple asks about this on every upload unless `ITSAppUsesNonExemptEncryption` is set. This is your legal answer, so it is not set in the file. Decide it, then add it to `app.json` under `ios.infoPlist`.
@@ -72,7 +72,7 @@ Run all of these from `apps/mobile`. Use `npx eas-cli@latest` in front of each o
 npx eas-cli@latest login
 npx eas-cli@latest init
 npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_API_URL --value https://<live-api> --visibility plaintext
-npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_PRIVACY_URL --value https://<site>/privacy --visibility plaintext
+npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_PRIVACY_URL --value https://<site>/privacy/app/ --visibility plaintext
 npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_WEB_URL --value https://<site> --visibility plaintext
 npx eas-cli@latest credentials          # Android: add the Google service account key; iPhone: let EAS make certificates
 

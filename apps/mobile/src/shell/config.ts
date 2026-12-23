@@ -29,11 +29,12 @@ export const APP_VERSION: string = Constants.expoConfig?.version ?? "0.0.0";
 /** Analytics can be switched off for a build (store review, tests). */
 export const ANALYTICS_ON = process.env.EXPO_PUBLIC_ANALYTICS !== "off";
 
-/** The privacy notice (docs/legal/01), on the landing site (B05). Set per build. */
-export const LOCAL_PRIVACY_URL = "http://127.0.0.1:5184/privacy";
-/** Blank counts as unset, the same as the API address. */
-export function privacyUrlFrom(value: string | undefined): string {
-  return value?.trim() || LOCAL_PRIVACY_URL;
+/**
+ * The app's privacy notice (docs/legal/01): the landing site's /privacy/app/, or the web app's /privacy. Set per
+ * build. Null when unset or blank: a phone has no address of its own to fall back to, and the screens say so.
+ */
+export function privacyUrlFrom(value: string | undefined): string | null {
+  return value?.trim() || null;
 }
 export const PRIVACY_URL = privacyUrlFrom(process.env.EXPO_PUBLIC_PRIVACY_URL);
 
@@ -43,9 +44,9 @@ export const TERMS_VERSION = "TOU-1";
  * The terms of use page: the same site as the privacy notice, path /terms. No separate build setting.
  * (Plain text matching, not `new URL`, so it behaves the same on every phone.)
  */
-export function termsUrlFrom(privacyUrl: string): string {
-  const origin = /^https?:\/\/[^/?#\s]+/i.exec(privacyUrl.trim())?.[0];
-  return `${origin ?? "http://127.0.0.1:5184"}/terms`;
+export function termsUrlFrom(privacyUrl: string | null): string | null {
+  const origin = /^https?:\/\/[^/?#\s]+/i.exec(privacyUrl?.trim() ?? "")?.[0];
+  return origin ? `${origin}/terms` : null;
 }
 export const TERMS_URL = termsUrlFrom(PRIVACY_URL);
 

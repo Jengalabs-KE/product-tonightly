@@ -21,6 +21,11 @@ import { recordTerms } from "../terms";
 import { WelcomeScreen } from "../screens/Welcome";
 import { harness } from "./harness";
 
+// Drawn as a build with its privacy address set; no-legal-address.test.tsx covers one without.
+vi.hoisted(() => {
+  process.env.EXPO_PUBLIC_PRIVACY_URL = "https://site.example.invalid/privacy/app/";
+});
+
 vi.setConfig({ testTimeout: 30_000 });
 type Theme = "light" | "dark";
 const THEMES: Theme[] = ["light", "dark"];

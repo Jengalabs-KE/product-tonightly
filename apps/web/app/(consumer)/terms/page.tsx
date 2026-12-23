@@ -1,11 +1,11 @@
 // The terms of use everyone accepts at sign-up: the words of docs/legal/02-terms-of-use.md, unchanged, with the
 // [bracketed] gaps left as they are. page.test.tsx fails when this page and the document differ.
-// The landing site links show only where its address is set, so no link here points at a page that is not there.
+// The landing site is linked only where its address is set; until then each link opens a page of this app.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Notice, Text } from "@tonightly/ui-web";
-import { landingPage } from "@/src/legal-links";
+import { landingPage, privacyHref } from "@/src/legal-links";
 import { TERMS_VERSION } from "@/src/consumer/session/onboarding";
+import { LegalPage, List, P, Section } from "../_lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of use",
@@ -16,48 +16,15 @@ export const metadata: Metadata = {
 /** The text is not approved by an advocate. Set to false only when the document has no open marks left. */
 const DRAFT = true;
 
-const sitePage = (path: string) => {
-  const href = landingPage(`${path}/`);
-  return href ? <a href={href}>{path}</a> : path;
-};
-
-// Paper has no dark theme and needs no menus.
-const PRINT = `@media print{
-.c-top,.c-tabs,.c-foot,.c-skip{display:none !important}
-body,.tn-root,.c-page{background:#fff !important}
-.c-page,.c-main{min-height:0 !important;padding:0 !important;margin:0 !important}
-.c-terms,.c-terms *{color:#000 !important;background:transparent !important}
-.c-terms h2{break-after:avoid}
-.c-terms li,.c-terms p{break-inside:avoid}
-}`;
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="c-stack">
-      <Text variant="title-3" as="h2">{title}</Text>
-      {children}
-    </section>
-  );
-}
-
-function P({ children }: { children: React.ReactNode }) {
-  return <Text variant="body" as="p">{children}</Text>;
-}
-
-function List({ children }: { children: React.ReactNode }) {
-  return <ul className="c-stack tn-t-body" style={{ margin: 0, paddingLeft: "1.25rem", gap: "0.375rem" }}>{children}</ul>;
-}
+/** The site's page once the site has an address; until then this app's own copy of it. */
+const sitePage = (path: string) => <Link href={landingPage(`${path}/`) ?? path}>{path}</Link>;
 
 export default function TermsOfUse() {
   return (
-    <div className="c-wrap c-narrow c-stack c-terms" style={{ paddingTop: "1.5rem", maxWidth: 720, overflowWrap: "anywhere" }}>
-      <style dangerouslySetInnerHTML={{ __html: PRINT }} />
-      {DRAFT ? <Notice tone="warning"><strong>Draft.</strong> A lawyer has not approved this text yet. Parts in [square brackets] are not filled in.</Notice> : null}
-      <article className="c-stack">
-        <Text variant="title-1" as="h1">Plansy terms of use</Text>
+    <LegalPage title="Plansy terms of use" draft={DRAFT}>
         <P><strong>Last updated:</strong> [date]. <strong>Version:</strong> [{TERMS_VERSION}].</P>
         <P>These terms are the agreement between you and <strong>Nucleus Cloud Limited</strong>, a private limited company registered in Kenya (company number PVT-AJUX26XK), trading as Jenga Labs (&quot;Plansy&quot;, &quot;we&quot;) for using the Plansy apps and website. Please read them. If you do not agree, do not use Plansy.</P>
-        <P>Your privacy is covered by our <strong>privacy notice</strong> <Link href="/privacy" aria-label="Privacy notice">[link]</Link>. Agreeing to these terms does <strong>not</strong> mean you agree to share your location, contacts or anything else; we ask for each of those separately.</P>
+        <P>Your privacy is covered by our <Link href={privacyHref()}><strong>privacy notice</strong> [link]</Link>. Agreeing to these terms does <strong>not</strong> mean you agree to share your location, contacts or anything else; we ask for each of those separately.</P>
 
         <Section title="1. Who can use Plansy">
           <List>
@@ -104,7 +71,7 @@ export default function TermsOfUse() {
           <List>
             <li>You own what you post (reviews, photos, voice notes, pitches).</li>
             <li>You give us a non-exclusive, worldwide, royalty-free licence to host, show, translate, adapt (for example, shorten for a card) and share your content inside Plansy and in links people share from it, for as long as it is on Plansy. If you delete it, we stop showing it within [48 hours], apart from copies others already shared outside the app.</li>
-            <li>You promise your content is yours to post, is honest, and follows the <strong>community rules</strong> [link].</li>
+            <li>You promise your content is yours to post, is honest, and follows the <Link href="/community-rules"><strong>community rules</strong> [link]</Link>.</li>
             <li>We may remove content or limit accounts that break the rules. We tell you why and you can appeal once.</li>
           </List>
         </Section>
@@ -123,7 +90,7 @@ export default function TermsOfUse() {
         </Section>
 
         <Section title="8. Places, events and other people's content">
-          <P>Listings link to the original ticket or venue page and say where they came from. Ratings from other services are labelled with their source. If you run a venue or an event and want a listing corrected or removed, use &quot;Remove or correct this&quot; or see our <strong>takedown policy</strong> [link].</P>
+          <P>Listings link to the original ticket or venue page and say where they came from. Ratings from other services are labelled with their source. If you run a venue or an event and want a listing corrected or removed, use &quot;Remove or correct this&quot; or see our <Link href="/takedown-policy"><strong>takedown policy</strong> [link]</Link>.</P>
         </Section>
 
         <Section title="9. Safety features">
@@ -157,7 +124,6 @@ export default function TermsOfUse() {
         <Section title="14. Contact">
           <P>Nucleus Cloud Limited (trading as Jenga Labs), [address]. <a href="mailto:support@nucleus.business">support@nucleus.business</a>.</P>
         </Section>
-      </article>
-    </div>
+    </LegalPage>
   );
 }

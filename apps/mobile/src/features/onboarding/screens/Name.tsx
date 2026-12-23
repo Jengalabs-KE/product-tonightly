@@ -22,6 +22,7 @@ import { useSignedInGuard } from "./useStep";
  */
 export function NameScreen() {
   const router = useRouter();
+  const termsUrl = TERMS_URL;
   const { api, session, kv } = useShell();
   const s = useSession();
   const me = s.status === "signedIn" ? s.user : null;
@@ -128,9 +129,13 @@ export function NameScreen() {
           <View style={{ gap: space[1] }} testID="terms-line">
             <Text variant="footnote" color="text-2">This number is new to Plansy, so this makes your account.</Text>
             <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label={TERMS_BOX} testID="terms-agree" />
-            <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
-              <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
-            </Pressable>
+            {termsUrl ? (
+              <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(termsUrl).catch(() => undefined)}>
+                <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
+              </Pressable>
+            ) : (
+              <Text variant="caption" color="text-2">The Terms of use are not linked in this build.</Text>
+            )}
           </View>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}

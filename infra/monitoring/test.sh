@@ -214,7 +214,7 @@ SQL
     wrote_after=$($P -d tonightly_staging -tA -c "select count(*) from public.jobs where k = 'postgres'")
     last=$(tail -n 1 "$BK/drill-log.tsv" 2>/dev/null | cut -f2)
     [ "$wrote_after" = $((wrote_before + 1)) ] && [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill PASSES although a row is written to staging after the snapshot (the write is certain, same snapshot)" || fail "drill: fresh drill with a certain concurrent write (exit $rc, log $last, wrote $wrote_before -> $wrote_after)" "$out"
-    has "$out" "tables: 6 in staging, 6 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (6 tables)" || fail "drill: schema coverage" "$out"
+    has "$out" "tables: 7 in staging, 7 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (7 tables)" || fail "drill: schema coverage" "$out"
     [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: drill dump deleted and scratch database dropped" || fail "drill: left something behind"
 
     # a pg_dump that fails: nothing left in backups/drill (the cleanup trap is set before the dump)

@@ -656,6 +656,46 @@ class OneHourWrittenSaa(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
 
+# pvwords, open minor 2: an honest closure notice was refused. All strings are made up.
+CLOSURE_HONEST = [
+    "Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Mgahawa utakuwa wazi Ijumaa, jikoni itafungwa kwa saa 2 kwa usafi",
+    "Duka litafungwa kwa wiki moja kwa marekebisho",
+    "Hoteli itafungwa kwa siku tatu kwa sababu ya matengenezo",
+    "Klabu inafungwa kwa siku mbili kwa renovation",
+    "Hii joint itafungwa kwa wiki mbili, ni repairs",
+    "Rooftop itafungwa kwa siku 1 kwa private event",
+    "Cafe itafungwa kwa siku mbili za sensa",
+    "The bar will be closed for two days for repairs",
+    "Our kitchen closes for one week for renovations",
+]
+CLOSURE_PUSHING = {
+    "Ofa itafungwa kwa siku mbili": "ban",
+    "Booking inafungwa kwa saa 2": "ban",
+    "Tiketi zitafungwa kwa dakika 10, nunua sasa": "ban",
+    "Voting itafungwa kwa dakika 5": "ban",
+    "Itafungwa kwa saa 3": "ban",
+    "Baa itafungwa baada ya dakika 30": "ban",
+    "Baa itafungwa kwa siku mbili, weka booking leo": "ban",
+    "Baa itafungwa kwa siku mbili": "ask",
+    "Jikoni inafungwa kwa dakika 20": "ask",
+    "Baa itafungwa kwa siku mbili kwa ukarabati, njoo leo": "ask",
+    "Ofa itafungwa kwa siku mbili kwa matengenezo": "ask",
+}
+
+
+class HonestClosureNotice(unittest.TestCase):
+    def test_honest_closure_notices_pass(self):
+        for s in CLOSURE_HONEST:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+    def test_pushing_or_unclear_closures_are_refused_or_sent_to_a_person(self):
+        for s, want in CLOSURE_PUSHING.items():
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), want, cl.lint_text(s, WORDS))
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

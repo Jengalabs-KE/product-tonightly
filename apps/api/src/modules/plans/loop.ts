@@ -14,7 +14,7 @@
 import { scoreAll, v2, type Constraint } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { planCard } from "./card";
+import { headCountOf, planCard } from "./card";
 import { flagsOf, isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
@@ -39,6 +39,10 @@ export interface Loop {
   limitWords: Map<string, string[]>;
   /** Pitch ids of places closed for some or all of the plan's time. */
   closed: Set<string>;
+  /** Pitch id to the head count it can't take. A fact about the place, so the group may be told. */
+  tooSmall: Map<string, number>;
+  /** The newest stored result of a decided plan: what was decided, whatever changed since. */
+  stored: StoredResult | null;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
   /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
@@ -49,6 +53,13 @@ export interface Loop {
   rejects: v2.Reject[];
   /** Open vote: the organiser's "join and pitch until" time (ps34, F20), or null. */
   pitchUntil: number | null;
+}
+
+interface StoredResult {
+  winner: string;
+  runnerUps: string[];
+  line: string | null;
+  counts: { pitchId: string; in: number; maybe: number; pass: number; picks: number }[];
 }
 
 /** States of a decided plan that is still going. */
@@ -105,6 +116,8 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     in: m.state === "in",
     reachable: true,
     joinedAt: m.joinedAt.getTime(),
+    // Guests give no start point, so only members can count for the shorter trip.
+    ...(state.starts?.has(m.userId) ? { hasStartArea: true } : {}),
   }));
   const guests = await tx<{ id: string; kind: "light" | "named"; claimed: boolean; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
     select id, kind, token_hash is not null as claimed, first_name, state, reachable, created_at from public.plan_guests
@@ -123,7 +136,10 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
 
   // Fit and the profile limits come from the v1 scorer with v2's config (no stand-in votes). Votes
   // are left out on purpose: the count decides, the fit only orders and breaks ties.
+  const travelOf = new Map(state.places?.map((p) => [p.id, p.travelMinutes]));
   const fitOf = new Map<string, { fit: number; eligible: boolean; name: string; failures: Constraint[] }>();
+  // The plan's one head count: guests and a count set by hand included, not only the members scored.
+  const groupSize = (await headCountOf(tx, row)).total;
   if (state.places && state.profiles && state.pool.length > 0) {
     const scored = scoreAll({
       plan: state.plan,
@@ -134,6 +150,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       votes: [],
       now: state.now,
       config: v2.V2_FIT_CONFIG,
+      groupSize,
     });
     for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name, failures: s.failures });
   }
@@ -146,12 +163,14 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
   const ageMissing = new Map<string, string[]>();
   const limitWords = new Map<string, string[]>();
   const closed = new Set<string>();
+  const tooSmall = new Map<string, number>();
   const options: v2.Option[] = state.poolRows.map((p) => {
     const f = fitOf.get(p.targetId);
     const missing = f?.failures.find((x) => x.kind === "age")?.memberIds ?? [];
     if (missing.length) ageMissing.set(p.id, missing);
     if (f && !f.eligible) limitWords.set(p.id, flagsOf(f.failures));
     if (f?.failures.some((x) => x.kind === "hours")) closed.add(p.id);
+    if (f?.failures.some((x) => x.kind === "capacity")) tooSmall.set(p.id, groupSize);
     const o: v2.Option = {
       placeId: p.id,
       name: pitchName.get(p.id) ?? f?.name ?? "This place",
@@ -160,6 +179,8 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       addedBy: pitcherOf(p),
     };
     if (f && !f.eligible) o.breaksLimit = true;
+    const trips = Object.entries(travelOf.get(p.targetId) ?? {}).filter((t): t is [string, number] => t[1] !== undefined);
+    if (trips.length > 0) o.travelMinutes = Object.fromEntries(trips);
     return o;
   });
 
@@ -212,6 +233,12 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
   if (row.decidedPitchId) plan.lockedPlaceId = row.decidedPitchId;
   if (DECIDED_LIVE.includes(row.status) && lockInfo?.lockedAt) plan.lockedAt = lockInfo.lockedAt.getTime();
 
+  const [stored] = DECIDED_LIVE.includes(row.status)
+    ? await tx<StoredResult[]>`
+        select winning_pitch_id as winner, runner_up_ids as runner_ups, why ->> 'line' as line, coalesce(counts -> 'pitches', '[]'::jsonb) as counts
+          from public.plan_results where plan_id = ${planId} and winning_pitch_id is not null order by created_at desc, id desc limit 1`
+    : [];
+
   const rejectRows = await tx<{ personId: string; pitchId: string; createdAt: Date }[]>`
     select coalesce(user_id, guest_id) as person_id, pitch_id, created_at from public.plan_rejects where plan_id = ${planId}`;
   const rejects: v2.Reject[] = rejectRows.map((r) => ({ personId: r.personId, placeId: r.pitchId, at: r.createdAt.getTime() }));
@@ -228,7 +255,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, ageMissing, limitWords, closed, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil, allVotes };
+  return { state, row, plan, input, ageMissing, limitWords, closed, tooSmall, stored: stored ?? null, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil, allVotes };
 }
 
 /** The organiser's "join and pitch until" time, from `plans.settings.pitch_until` (open vote only). */
@@ -377,14 +404,22 @@ export function resultOf(loop: Loop) {
   const winnerT = decision.placeId !== undefined ? decision.why.winner ?? decision.ranking.find((t) => t.placeId === decision.placeId) : undefined;
   const runnerT = decision.placeId !== undefined ? decision.why.runnerUp ?? decision.ranking.find((t) => t.placeId !== decision.placeId) : undefined;
   const show = ready || decidedNow;
+  // Once decided, what was stored stands: worked out again, a guest who drops out could make the winner "second best".
+  const was = decidedNow ? loop.stored : null;
+  const storedPlace = (id: string | undefined) => {
+    if (id === undefined) return null;
+    const c = was?.counts.find((x) => x.pitchId === id) ?? liveCounts(loop, id);
+    return { pitchId: id, name: loop.pitchName.get(id) ?? "This place", in: c.in, maybe: c.maybe, pass: c.pass, picks: c.picks };
+  };
   const cutoff = v2.cutoffOf(loop.input.plan);
   return {
     ready,
     because: r.because,
     phase: r.phase,
-    winner: show ? placeOf(winnerT) : null,
-    reason: show ? decision.why.line : null,
-    runnerUp: show ? placeOf(runnerT) : null,
+    winner: was ? storedPlace(was.winner) : show ? placeOf(winnerT) : null,
+    reason: was ? was.line ?? decision.why.line : show ? sizeSaid(loop, decision.why).line : null,
+    // A runner-up taken off the list since is not offered.
+    runnerUp: was ? storedPlace(was.runnerUps.find((id) => loop.pitchName.has(id))) : show ? placeOf(runnerT) : null,
     turnedDown: decision.removed.filter((x) => loop.rejects.some((j) => j.placeId === x.placeId)).map((x) => x.placeId),
     next: {
       kind: next.kind,
@@ -397,6 +432,34 @@ export function resultOf(loop: Loop) {
     },
   };
 }
+
+/** The votes standing on one place now, for a place the stored counts leave out (it was ruled out, then chosen "in the chat"). */
+function liveCounts(loop: Loop, pitchId: string) {
+  const { people, options, votes, plan } = loop.input;
+  const simple = plan.mode === "simple";
+  const t = v2.tally(options.filter((o) => o.placeId === pitchId), v2.latestVotes(votes, simple ? "pick" : "vote", people, [pitchId])).get(pitchId);
+  return { in: t?.in ?? 0, maybe: t?.maybe ?? 0, pass: t?.pass ?? 0, picks: simple ? t?.in ?? 0 : 0 };
+}
+
+/**
+ * "Nobody voted" is not so when the votes are on a place ruled out for its size, so the line says that
+ * instead. Only the size is said: any other reason a place is out may be someone's private limit.
+ */
+function sizeSaid(loop: Loop, why: v2.Why): v2.Why {
+  if (why.code !== "no_votes" && why.code !== "no_picks_default") return why;
+  const here = new Set(loop.input.people.filter((p) => p.in).map((p) => p.id));
+  const small = loop.input.options.filter((o) => loop.tooSmall.has(o.placeId)
+    && loop.input.votes.some((v) => v.placeId === o.placeId && here.has(v.personId) && (why.code === "no_votes" || (v.kind === "pick" && v.value === "in"))));
+  if (small.length === 0) return why;
+  return { ...why, line: `${listed(small.map((o) => o.name))} can't take a group of ${loop.tooSmall.get(small[0]!.placeId)}. ${notCounted(why.line)}` };
+}
+
+/** The "nobody voted" lines, said for votes that are there but on places no longer in the running. */
+const notCounted = (line: string): string =>
+  line
+    .replace("Nobody voted,", "No votes for a place still in the running,")
+    // Not anchored: after a "Not this one" the line starts with what was turned down.
+    .replace(/Nobody has picked yet, so (?:the first option, )?(.+?), stands\./, (_, name: string) => `No picks for a place still in the running, so ${name} stands.`);
 
 /** Counts per place for the group. Never who. */
 function countsOf(decision: v2.Decision) {
@@ -544,19 +607,17 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
  * `locker` is who locked, or null for the timer. Only the words change, never the place.
  * Votes on a place no longer in the running (ruled out, turned down or taken back) are not counted,
  * so the vote's line can say nobody voted when people did. It says so without naming who, or what
- * took the place out: limits are private.
+ * took the place out: limits are private. Only a place's size is said (`sizeSaid`).
  */
 function lockedWhy(loop: Loop, c: { placeId: string; why: v2.Why }, locker: string | null): v2.Why {
-  let { why } = c;
+  let why = sizeSaid(loop, c.why);
   const here = new Set(loop.input.people.filter((p) => p.in).map((p) => p.id));
   const cast = loop.allVotes.filter((v) => here.has(v.personId));
   if (why.code === "no_votes" && cast.length > 0) {
-    why = { ...why, line: why.line.replace("Nobody voted,", "No votes for a place still in the running,") };
+    why = { ...why, line: notCounted(why.line) };
   }
   if (why.code === "no_picks_default" && cast.some((v) => v.kind === "pick" && v.value === "in")) {
-    const name = loop.pitchName.get(c.placeId) ?? "the first place";
-    // Not anchored: after a "Not this one" the line starts with what was turned down.
-    why = { ...why, line: why.line.replace(/Nobody has picked yet, .+?, stands\./, () => `No picks for a place still in the running, so ${name} stands.`) };
+    why = { ...why, line: notCounted(why.line) };
   }
   const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
   if (why.code === "organiser_tiebreak" && locker !== null) {
@@ -755,21 +816,31 @@ export function requireLoopOpen(row: PlanRow): void {
 }
 
 /** Whether this person's own missing 18 or older answer is one of the things ruling the place out. */
-export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
+const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
 
 /** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
-export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
+const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
 
 /** What the card already says about the place: "That place is closed at the plan's time, so it can't be picked." */
-export const cantPick = (words: string[]): string =>
+const cantPick = (words: string[]): string =>
   `That place ${(words.length ? words : ["doesn't fit everyone's needs"]).map((w) => (w.startsWith("closed") ? `is ${w}` : w)).join(" and ")}, so it can't be picked.`;
+
+/** Why a one-place plan can't start on this place, as this person may hear it. Size first: it is about the place, not a person. */
+export function ruledOutWords(loop: Loop, pitchId: string, userId: string): string {
+  const words = loop.limitWords.get(pitchId) ?? [];
+  const size = loop.tooSmall.get(pitchId);
+  if (size === undefined && ageMissingFor(loop, pitchId, userId)) return OWN_AGE_MISSING;
+  // A closed place is said to be closed, as when it is picked.
+  if (loop.closed.has(pitchId)) return cantPick(words);
+  return size !== undefined ? `That place can't take a group of ${size}.` : "That place doesn't fit everyone's needs.";
+}
 
 function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      if (ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_AGE_MISSING);
+      if (!loop.tooSmall.has(pitchId) && ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_AGE_MISSING);
       return new ApiError(409, "conflict", cantPick(loop.limitWords.get(pitchId) ?? []));
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");

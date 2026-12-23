@@ -11,6 +11,7 @@ import { useOnboarding, type Flow } from "../Onboarding";
 import { Checkbox } from "../parts";
 import { readPhoneSaves } from "../phoneKept";
 import { onPhoneLine, readPhonePlans } from "../phonePlans";
+import { TERMS_BOX } from "../terms";
 import { AuthPage, TextLink } from "../v3";
 
 /**
@@ -121,7 +122,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
                 setAgreedAt(v ? new Date().toISOString() : null);
                 // Unticking after a code was sent takes the acceptance back: the code screen then sends you here.
                 if (!v) setTermsTickedAt(null);
-              }} label="I agree to the Terms of use and Community rules" testID="terms-agree" />
+              }} label={TERMS_BOX} testID="terms-agree" />
               <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} testID="terms-link"
                 onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
                 <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>

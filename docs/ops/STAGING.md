@@ -89,7 +89,7 @@ Git ignores this file. It never leaves the server.
 | `SMS_MAX_PER_HOUR`, `SMS_MAX_PER_DAY` | Low caps (template: 50 and 200) |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | Empty: Google and Apple sign-in stay off |
 | `STAFF_GATEWAY_SECRET` | Empty for SSH-tunnel use. **Required for the fixed link (step 8):** 32+ random characters from `openssl rand -hex 32`, typed into the file on the server. `deploy.sh` refuses a real run of the link without it |
-| `GUEST_GATEWAY_SECRET` | A new random key, 32+ characters (`openssl rand -hex 32`). Compose gives the same value to the API and the web service, so the two can never differ. With it, the API counts each web guest by their own address; without it, every guest on the guest pages shares one rate-limit bucket and the API logs a warning at start. A value under 32 characters stops the API starting. Production refuses to start without it |
+| `GUEST_GATEWAY_SECRET` | A new random key, 32+ characters (`openssl rand -hex 32`). Compose gives the same value to the API and the web service, so the two can never differ. With it, the API counts each web guest by their own address; without it, every guest on the guest pages shares one set of limits (wrong link codes then get a much higher one) and the API logs a warning at start. **Required for a public link (step 7 or 8):** `deploy.sh` refuses a real run with a link on if it is empty or too short. A value under 32 characters stops the API starting. Production refuses to start without it |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
 | `ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY` | Empty until someone sets up staff actions (see "Staff actions" below) |
 
@@ -132,7 +132,7 @@ Check health with `bash infra/staging/deploy.sh status`, and the API at `http://
 
 **Step 7 (optional, only after Nilay's yes). A link for Nilay's phone.**
 
-This puts staging on the public internet behind a random link. It uses test data only, and nothing else on the server is exposed.
+This puts staging on the public internet behind a random link. It uses test data only, and nothing else on the server is exposed. Set `GUEST_GATEWAY_SECRET` first (step 3): the first command below does not check it, and `deploy.sh` then stops without it.
 
 ```bash
 COMPOSE_PROFILES=public docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
@@ -303,22 +303,23 @@ If Nilay says no to open ports, the next best is ngrok, with its warning page. I
 2. In the Oracle Cloud console, note the server's public IPv4 address.
 3. First, on the server, check that nothing else listens on 80 or 443: `ss -ltn` and `docker ps`. If something does, stop here and ask Nilay.
 4. In the same console, add two inbound rules, TCP port 80 and TCP port 443, from `0.0.0.0/0`. Put them in a **network security group** attached to the server's network card. A security list covers the whole subnet, not one server, unless you have confirmed the server is alone in its subnet. Add nothing else.
-5. On the server, open `infra/staging/.env.staging` in an editor and set these four lines. The name is the public address with dashes in place of dots, then `.sslip.io`. The example uses a made-up address. For the fourth line, make a value with `openssl rand -hex 32` and type it in the editor. Do not paste it into chat or git.
+5. On the server, open `infra/staging/.env.staging` in an editor and set these five lines. The name is the public address with dashes in place of dots, then `.sslip.io`. The example uses a made-up address. For the two secrets, make a separate value for each with `openssl rand -hex 32` and type it in the editor. If `GUEST_GATEWAY_SECRET` is already set, keep it. Do not paste them into chat or git.
 
    ```
    STAGING_FIXED_HOST=203-0-113-7.sslip.io
    STAGING_FIXED_BIND=0.0.0.0
    STAGING_PUBLIC_URL=https://203-0-113-7.sslip.io
    STAFF_GATEWAY_SECRET=<32+ characters, typed on the server>
+   GUEST_GATEWAY_SECRET=<32+ characters, typed on the server>
    ```
 
-The staff secret means staff tools need a header that the public link never adds. `deploy.sh` refuses a real run with the link on if the secret is empty or under 32 characters. Do not put the real address or the secret in git.
+The staff secret means staff tools need a header that the public link never adds. The guest secret means each guest is counted by their own address. `deploy.sh` refuses a real run with the link on if either is empty or under 32 characters. Do not put the real address or the secrets in git.
 
 Leave the server's address as it is. Oracle can also "reserve" an address that outlives the server, but that is a new address, so it would change how you reach the server too. Its price is not confirmed.
 
 ### Switch it on (one command)
 
-Staging must already be up (steps 1 to 5). Run the command without `--apply` first. If a line in the file is wrong, it prints "Fixed link not ready".
+Staging must already be up (steps 1 to 5). Run the command without `--apply` first. If a line in the file is wrong, it prints "Fixed link not ready" or "Public link not ready".
 
 ```bash
 COMPOSE_PROFILES=fixed-link bash infra/staging/deploy.sh deploy --apply
@@ -334,7 +335,11 @@ If it does not open, read the log. If the log shows the certificate was refused 
 docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
 ```
 
-A plain `deploy.sh deploy --apply` later should leave the link running. After `deploy.sh down`, switch it on again with the command above. Always use that command to switch it on. Do not start the link with a bare `docker compose ... up`: that skips the `deploy.sh` checks (staff secret, address, name). The link's own start script only refuses a bind other than `0.0.0.0`.
+A plain `deploy.sh deploy --apply` later should leave the link running.
+
+**The first deploy after the front door got its inner port (8081) needs the link's profile.** A plain deploy does not replace a running link. A link started before that change still points at the old port, so all its visitors share one address and one sign-in limit. Run the command above once, with `COMPOSE_PROFILES=fixed-link` (for the quick link of step 7, `COMPOSE_PROFILES=public`). The quick link then gets a new web address, so follow step 7 again from its first numbered point.
+
+After `deploy.sh down`, switch it on again with the command above. Always use that command to switch it on. Do not start the link with a bare `docker compose ... up`: that skips the `deploy.sh` checks (both secrets, address, name). The link's own start script only refuses a bind other than `0.0.0.0`.
 
 ### Switch it off
 
@@ -349,7 +354,7 @@ Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.
 - **Anyone with the link can sign in as any number** when `STAGING_SEED_SIGNIN=on`. Staging holds test data only. No real names, numbers or contacts.
 - **A fixed link makes that matter more.** It never changes, and every certificate is listed in public logs. Expect strangers and bots to find it. It is not a secret.
 - **Staff tools need the staff secret.** With the link on, `STAFF_GATEWAY_SECRET` is set, so a stranger who signs in as a staff number still gets "staff tools open only through the staff gateway". Still give a staff role only to a made-up test account.
-- **All visitors share one address.** The API sees every visitor through the link as one address, so they share the per-address limits. One bot can use up the sign-in limit and lock every tester out. If that happens, wait for the limit to pass, or switch the link off. Passing the real address through is a follow-up (Caddyfile).
+- **Each visitor is counted by their own address.** The link passes the visitor's address to the front door's inner port (8081), and the front door passes that one address on. It ignores any address a caller writes. Never publish port 8081. People on one office or phone network can still share an address. Over the SSH tunnel everyone shares one address.
 - **Open only ports 80 and 443 in Oracle.** Docker's open ports skip the server's own firewall (ufw), so the Oracle rules are the gate.
 - **If the free name stops answering,** go back to step 7. The same name ending in `.nip.io` is the same service and shares the same kind of certificate limit, so it is no safe fallback.
 
@@ -357,7 +362,7 @@ Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.
 
 Use this after guest changes are merged: a guest with a shared link and no account can open the plan, vote, pitch a spot and ask Tilly. Staging must already be up (steps 1 to 5). A person runs this on the server.
 
-**1. Check the guest secret.** `infra/staging/.env.staging` should set `GUEST_GATEWAY_SECRET` (see the settings table above). Today the front door shows every visitor as one address, so on staging all guests still share one request limit.
+**1. Check the guest secret.** `infra/staging/.env.staging` should set `GUEST_GATEWAY_SECRET` (see the settings table above). With it, each guest is counted by their own address when they come through a public link. With a public link on, `deploy.sh` refuses a real run without it.
 
 **2. Redeploy from `main`.**
 
@@ -368,7 +373,7 @@ bash infra/staging/deploy.sh deploy --apply
 bash infra/staging/deploy.sh status
 ```
 
-Must be seen: the migration step applies `20261212450000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up (step 7), add `COMPOSE_PROFILES=public` in front of the `deploy` lines.
+Must be seen: the migration step applies `20261212450000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up, add its profile in front of the `deploy` lines: `COMPOSE_PROFILES=public` for the quick link (step 7), `COMPOSE_PROFILES=fixed-link` for the fixed link (step 8). The first deploy after the front door got its inner port needs this, or the link keeps the old port and its visitors share one address (step 8).
 
 **3. Make a test plan.** These calls make the same kind of plan the web and phone apps make (`"mode":"open"`). A phone build made before this change still makes older plans, and a guest link to one of those says "This link has expired". The calls need `STAGING_SEED_SIGNIN=on` (sign-in, above) and `jq`. The number and plan are made up.
 
@@ -441,7 +446,7 @@ Each command shows its plan first if you leave out `--apply`.
 
 ## Known limits
 
-- **Public links share one rate limit.** Through step 7 or step 8, the API sees every visitor at the same address. Many testers at once may be told to slow down, and through the fixed link one bot can use up the sign-in limit and lock every tester out.
+- **An old public link shares one rate limit.** A link started before the front door got its inner port shows the API every visitor at the same address, so one bot can use up the sign-in limit for every tester. Deploy once with the link's profile to fix it (step 8).
 - **The fixed link may not get a certificate.** All `sslip.io` names share one Let's Encrypt allowance of 50 a week (step 8, "Not confirmed").
 - **Map pins on the web map are off.** `/api/places` reads through Supabase's REST API, and the stack's REST API serves the main local database, not `tonightly_staging`. Search, place pages and Plans go through our API and work.
 - **Live vote totals use polling** (every 15 s on web). Supabase Realtime serves the main local database only. Both apps already fall back to polling.

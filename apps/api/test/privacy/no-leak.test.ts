@@ -89,8 +89,9 @@ describe("no endpoint returns another member's private needs or vote", () => {
     pitches.push(await chebet.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[1]! } }));
     pitches.push(await amani.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } }));
     pitches.push(await brian.client.call("createPitch", { params: { planId: plan.id }, body: { eventId } }));
-    // The pitcher gets a private warning (it may say what fails, never whose need it is) ...
-    expect(pitches[0]!.warning).toMatch(/^This place may not work for someone in the group: .*over someone's budget/);
+    // The pitcher gets a private warning (only that it does not fit, never which need or whose) ...
+    expect(pitches[0]!.warning).toMatch(/^This place may not work for someone in the group: .*it doesn't fit everyone's needs/);
+    expect(pitches[0]!.warning).not.toMatch(/budget/);
     expect(pitches[0]!.warning).not.toContain("Amani");
     // ... and the group sees only the effect, with no hint that it is a budget.
     const groupView = await chebet.client.call("listPitches", { params: { planId: plan.id } });

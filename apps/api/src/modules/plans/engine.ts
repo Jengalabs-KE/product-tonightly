@@ -10,6 +10,7 @@ import {
   CONCIERGE,
   DEFAULT_CONFIG,
   fromHuddleWord,
+  isPersonal,
   type Bookability,
   type Member,
   type Pitch as EnginePitch,
@@ -505,19 +506,19 @@ async function loadPlaces(
  * Flags the whole Plan can read. Facts about the place (hours, price, group size) are said as they
  * are; anything that comes from a person's own needs (diet, faith, allergy, age, "not tonight") is
  * (and budget caps) said only as its effect, so a small group cannot tell whose need it is (docs/product/04 step 4:
- * "The group only sees the effect"). The pitcher's private warning keeps the detail.
+ * "The group only sees the effect"). Facts come first, so the order does not tell which need it is.
+ * The pitcher's private warning says the same about other people, and names the pitcher's own limits to
+ * them (huddle-engine, `addPitch`).
  */
 export function flagsOf(
   failures: { kind: string; publicText: string }[],
   unknowns: { kind: string; publicText: string }[] = [],
 ): string[] {
-  // A budget failure comes from someone's private cap, so it is personal too.
-  const personal = new Set(["diet", "allergy", "not_tonight", "age", "budget", "area"]);
-  const out = [
-    ...failures.map((f) => (personal.has(f.kind) ? "doesn't fit everyone's needs" : f.publicText)),
-    ...unknowns.map((u) => (personal.has(u.kind) ? "needs not confirmed for everyone" : u.publicText)),
+  const said = (list: { kind: string; publicText: string }[], personal: string) => [
+    ...list.filter((x) => !isPersonal(x.kind)).map((x) => x.publicText),
+    ...(list.some((x) => isPersonal(x.kind)) ? [personal] : []),
   ];
-  return [...new Set(out)];
+  return [...new Set([...said(failures, "doesn't fit everyone's needs"), ...said(unknowns, "needs not confirmed for everyone")])];
 }
 
 /**
@@ -543,7 +544,7 @@ export function groupHelp(result: Result): string {
   if (result.status === "all_vetoed") return "Every place got too many Passes. Pitch other places and vote again.";
   const words: string[] = [];
   const kinds = new Set(result.blockers ?? []);
-  if ([...kinds].some((k) => ["diet", "allergy", "not_tonight", "age", "budget", "area"].includes(k))) words.push("everyone's needs");
+  if ([...kinds].some(isPersonal)) words.push("everyone's needs");
   if (kinds.has("hours")) words.push("the opening hours");
   if (kinds.has("capacity")) words.push("the group size");
   const why = words.length ? ` (${words.join(" and ")})` : "";

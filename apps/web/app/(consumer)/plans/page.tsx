@@ -6,5 +6,5 @@ import { RequireSignIn } from "@/src/consumer/session/RequireSignIn";
 export const metadata: Metadata = { title: "Plans", robots: { index: false } };
 
 export default function PlansPage() {
-  return <RequireSignIn signedOut={<NoAccountPlans />}><PlansList /></RequireSignIn>;
+  return <RequireSignIn askAge signedOut={<NoAccountPlans />}><PlansList /></RequireSignIn>;
 }

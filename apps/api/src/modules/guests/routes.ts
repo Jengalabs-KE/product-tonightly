@@ -12,7 +12,8 @@ import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handler, type Handlers } from "../../lib/http";
-import { GUEST, GUEST_LINK_MISSES, ipKey, type Limit } from "../../lib/limits";
+import { GUEST, type Limit } from "../../lib/limits";
+import { countingLinkMisses } from "../../lib/link-misses";
 import type { Deps } from "../../deps";
 import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
@@ -690,20 +691,12 @@ const linkHandlers = {
 } satisfies Handlers;
 
 /**
- * Every guest-link route, guarded against guessing link codes: an address past GUEST_LINK_MISSES gets
- * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address.
+ * Every guest-link route, guarded against guessing link codes: an address past its limit (`linkMissLimit`) gets
+ * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address. The limit
+ * holds for requests sent together too (lib/link-misses.ts).
  */
 export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {
-  return async (ctx) => {
-    const subject = `ip:${ipKey(ctx.ip)}`;
-    await ctx.deps.limiter.check(GUEST_LINK_MISSES, subject);
-    try {
-      return await fn(ctx);
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "link_gone") await ctx.deps.limiter.hit([GUEST_LINK_MISSES], subject).catch(() => undefined);
-      throw e;
-    }
-  };
+  return (ctx) => countingLinkMisses(ctx.deps.limiter, ctx.ip, async () => fn(ctx), "link_gone");
 }
 
 export const guestHandlers: Handlers = Object.fromEntries(

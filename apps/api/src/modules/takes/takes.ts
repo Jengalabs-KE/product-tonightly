@@ -165,7 +165,8 @@ function checkPhotoPaths(userId: string, photos: { path: string; dishTag?: strin
 
 /**
  * pf37a: a photo uploaded but not posted is cleared after two days, so a form left open longer can name a
- * file that is gone. Refused, so the person can add it again. `takeId`: photos already on it are not checked.
+ * file that is gone. Refused, so the person can add it again. The issues name each photo by its place in what
+ * was sent; the words carry no number, because the form may also show photos that were not sent. `takeId`: photos already on it are not checked.
  */
 async function checkPhotosStillThere(tx: Tx, photos: { path: string }[] = [], takeId: string | null = null): Promise<void> {
   if (!photos.length) return;
@@ -177,8 +178,8 @@ async function checkPhotosStillThere(tx: Tx, photos: { path: string }[] = [], ta
   const paths = new Set(gone.map((g) => g.path));
   const at = photos.flatMap((p, i) => (paths.has(p.path) ? [i] : []));
   throw bad(
-    at.length === 1 ? `Photo ${at[0]! + 1} waited too long and was cleared. Remove it and add this photo again.`
-      : `Photos ${at.map((i) => i + 1).join(", ")} waited too long and were cleared. Remove them and add these photos again.`,
+    at.length === 1 ? "A photo waited too long and was cleared. Remove it and add it again."
+      : `${at.length} photos waited too long and were cleared. Remove them and add them again.`,
     at.map((i) => ({ path: `body.photos.${i}.path`, message: "Add this photo again." })),
   );
 }
@@ -556,9 +557,10 @@ export const takeCoreHandlers: TakeHandlers = {
   }),
 
   createLocationCheck: takeHandler("createLocationCheck", async ({ deps, user, body }) => {
-    const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "location"));
-    if (!consent?.granted) throw new ApiError(403, "consent_needed", "Say yes to sharing your location first. We keep only whether you were there, never where.");
     const row = await deps.db.service(user.userId, async (tx) => {
+      // Read in the save's own transaction, so a withdrawal cannot land in between.
+      const consent = await latestConsent(tx, user.userId, "location");
+      if (!consent?.granted) throw new ApiError(403, "consent_needed", "Say yes to sharing your location first. We keep only whether you were there, never where.");
       const target = await loadTarget(tx, { placeId: body.placeId });
       if (!target.live || target.lat === null || target.lng === null) throw notFound("That place isn't listed.");
       const cfg = (await configValue<{ radius_m?: number; max_accuracy_m?: number; valid_days?: number; unknown_hours_pass?: boolean }>(tx, "takes.location_check", target.cityId)) ?? {};

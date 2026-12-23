@@ -20,6 +20,7 @@ import {
   createMockTools,
   createTilly,
   liveFromEnv,
+  optedOut,
   parsePrices,
   stepEstimates,
   systemClock,
@@ -32,6 +33,7 @@ import {
   type LiveSetup,
   type Meter,
   type ModelProvider,
+  type OptOutRule,
   type PageExtract,
   type SpendHold,
   type StepEstimates,
@@ -61,6 +63,9 @@ export interface AskRuntime {
   est: StepEstimates;
   /** US$ a minute of speech to text, as configured (TILLY_STT_PRICE_PER_MIN). */
   sttPricePerMin: number;
+  /** The fewest seconds the host bills for one note (TILLY_STT_MIN_SECONDS). */
+  sttMinSeconds: number;
+  log: Deps["log"];
 }
 
 /** What tests (and a local run) may swap in. Production builds everything from the settings. */
@@ -110,42 +115,27 @@ class MixedUsage implements UsagePort {
 
 /**
  * Takedowns and opt-outs are never read (hard rule 1, plan/03 11.5): sources switched off, the
- * takedown flow's `source_optouts` (domain and url), and discovery's `discovery_optouts`. Hosts are
- * compared without "www." and a trailing dot, and a domain opt-out covers its subdomains. Links are also
- * compared by the one shared rule (`private.optout_*`, migration optout_p1_01), however they are typed.
+ * takedown flow's `source_optouts` (domain and url), and discovery's `discovery_optouts`. The rows
+ * hold what staff typed, so they are compared in code, both sides in one standard spelling
+ * (services/agents/src/live/opt-out.ts). A domain opt-out covers its subdomains.
  */
 export async function isOptedOut(deps: Deps, host: string, url?: string): Promise<boolean> {
-  const h = host.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
-  const u = (url ?? "").toLowerCase();
+  const rules = await deps.db.service(null, (tx) => tx<OptOutRule[]>`
+    select 'domain' as scope, s.url_or_handle as value from public.sources s
+     where (s.opted_out or s.paused) and s.url_or_handle <> '' and s.type in ('site', 'feed', 'venue', 'partner')
+    union
+    select o.scope, o.pattern from public.source_optouts o where o.scope in ('domain', 'url')
+    union
+    select case o.kind when 'domains' then 'domain' else 'url' end, o.value
+      from public.discovery_optouts o where o.kind in ('domains', 'urls')`);
+  if (optedOut(rules, host, url)) return true;
   const [row] = await deps.db.service(null, (tx) => tx<{ n: number }[]>`
-    with d as (
-      select regexp_replace(regexp_replace(lower(s.url_or_handle), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g') as v
-        from public.sources s
-       where (s.opted_out or s.paused) and s.url_or_handle <> '' and s.type in ('site', 'feed', 'venue', 'partner')
+    select count(*)::int as n from (
+      select o.scope, o.pattern from public.source_optouts o
       union all
-      select regexp_replace(regexp_replace(lower(o.pattern), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g')
-        from public.source_optouts o where o.scope = 'domain'
-      union all
-      select regexp_replace(regexp_replace(lower(o.value), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g')
-        from public.discovery_optouts o where o.kind = 'domains'
-    ), p as (
-      -- URLs compared as host and path only: no scheme, "www.", query, fragment or trailing slash.
-      select regexp_replace(regexp_replace(regexp_replace(lower(o.pattern), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
-        from public.source_optouts o where o.scope = 'url'
-      union all
-      select regexp_replace(regexp_replace(regexp_replace(lower(o.value), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g')
-        from public.discovery_optouts o where o.kind = 'urls'
-    ), n as (
-      select regexp_replace(regexp_replace(regexp_replace(${u}, '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
-    )
-    select ((select count(*) from d where d.v <> '' and (${h} = d.v or ${h} like '%.' || d.v))
-          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or n.v like p.v || '/%'))
-          + (select count(*) from (
-               select o.scope, o.pattern from public.source_optouts o
-               union all
-               select case o.kind when 'domains' then 'domain' when 'urls' then 'url' end, o.value from public.discovery_optouts o
-             ) o where (o.scope = 'domain' and private.optout_domain_covers(o.pattern, ${h}))
-                    or (o.scope = 'url' and private.optout_link_covered(o.pattern, ${u}))))::int as n`);
+      select case o.kind when 'domains' then 'domain' when 'urls' then 'url' end, o.value from public.discovery_optouts o) o
+     where (o.scope = 'domain' and private.optout_domain_covers(o.pattern, ${host}))
+        or (o.scope = 'url' and private.optout_link_covered(o.pattern, ${url ?? ""}))`);
   return (row?.n ?? 0) > 0;
 }
 
@@ -242,7 +232,9 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "test" || deps.config.env === "local" ? new MemoryVoiceStore() : null));
   const sttPrice = Number(env.TILLY_STT_PRICE_PER_MIN ?? "0.0007");
   const sttPricePerMin = Number.isFinite(sttPrice) && sttPrice > 0 ? sttPrice : 0.0007;
-  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin };
+  const sttMin = Number(env.TILLY_STT_MIN_SECONDS ?? "0");
+  const sttMinSeconds = Number.isFinite(sttMin) && sttMin > 0 ? sttMin : 0;
+  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin, sttMinSeconds, log: deps.log };
 }
 
 const DIET_WORDS: Record<string, Diet> = {

@@ -257,7 +257,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
           select 1 where exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash})
              or (select granted = false and source = 'whatsapp_reply' from public.whatsapp_consent_log
                   where phone_hash = ${hash} and kind = 'venue_booking_requests' order by at desc, seq desc limit 1)`;
-        if (stop) throw conflict("conflict", "This venue sent STOP. Only the venue can turn booking requests back on: START from its WhatsApp, or the venue page.");
+        if (stop) throw conflict("conflict", "This venue sent STOP. Only the venue can turn booking requests back on: START from its WhatsApp.");
         await tx`
           insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
           values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), ${body.how}, ${body.evidenceRef}, ${hash}, ${`staff:${user.userId}`})

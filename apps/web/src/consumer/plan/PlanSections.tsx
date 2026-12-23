@@ -39,7 +39,9 @@ export function Invite({ plan }: { plan: Plan }) {
     );
   }
   const url = `${SITE_URL}${planLinkPath(plan.linkCode)}`;
-  const message = `${planTitle(plan)}, ${windowText(plan)}. Pitch a spot and vote: ${url}`;
+  // Simply decide: friends pick (or answer, with one place). They add no places and cast no vote.
+  const ask = plan.loop?.mode !== "simple" ? "Pitch a spot and vote" : plan.loop.shape === "pick_place" ? "Pick the place that works for you" : "Say if you're in";
+  const message = `${planTitle(plan)}, ${windowText(plan)}. ${ask}: ${url}`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);

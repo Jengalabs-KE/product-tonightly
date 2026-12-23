@@ -34,7 +34,7 @@ A venue's late yes no longer books a table the plan has moved away from. The des
 - The desk's question is kept in `booking_handoffs` only. The log is append-only, so old rows with a question are hidden from friends by the read rule.
 - Found on the way: an old request that ended set a plan with a table elsewhere back to "locked". It now leaves it alone.
 
-**Migration:** `20261223180000_pf25_02_one_plan_rule.sql`. The last item needs it. It is later than main's newest (`20261223110000`) and unique on every pushed branch. "_pf25_" stays in the name so the console's scripts apply it after B21. It was applied twice without an error.
+**Migration:** `20261224000000_pf25_02_one_plan_rule.sql`. The last item needs it. It is later than main's newest (`20261223110000`) and unique on every pushed branch. "_pf25_" stays in the name so the console's scripts apply it after B21. It was applied twice without an error.
 
 **Deploy order:** migration first, then API and notify. The new API fails on bookings without the migration.
 
@@ -110,7 +110,7 @@ Lines needed in shared files: none, except STATUS.md:
 
 > ## 23 Dec 2026: the booking agent and a plan that moved (pxagent), built, ready for review
 >
-> A venue's late yes no longer books a table the plan has moved away from; the desk and the agent use one rule. Also closed: findings 1 to 3 of `.review/pf25-c2.md` and minors 10, 12 and 13 of `.review/pf25-r1.md`. Deploy order: migration `20261223180000`, then API and notify. Demo venues only.
+> A venue's late yes no longer books a table the plan has moved away from; the desk and the agent use one rule. Also closed: findings 1 to 3 of `.review/pf25-c2.md` and minors 10, 12 and 13 of `.review/pf25-r1.md`. Deploy order: migration `20261224000000`, then API and notify. Demo venues only.
 >
 > Open: the desk has no "plan changed" way to close a request (see `.handover/pxagent.md`).
 

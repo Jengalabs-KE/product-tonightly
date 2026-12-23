@@ -11,6 +11,7 @@ import { removeLinkPlan, type LinkPlan } from "../../../app/(guest)/_lib/linkPla
 import { guestClient } from "../../../app/(guest)/_lib/guest/client";
 import { moveBrowserPlans, removeKeptPlan } from "../kept/browserPlans";
 import { useLinkLines } from "../activity/useLinkLines";
+import { PruneKeptPlans } from "../kept/pruneKept";
 import { useKeptPlans, useLinkPlans } from "../kept/useKept";
 import { browserStore } from "../session/browserKept";
 import { accountLinks } from "../session/RequireSignIn";
@@ -162,6 +163,7 @@ export function StillInBrowser({ onUnsure }: { onUnsure?: () => void } = {}) {
   if (kept.length + links.length === 0) return null;
   return (
     <>
+      <PruneKeptPlans />
       <Sheet open={!!ask} title="It may already be in your plans" onClose={() => setAsk(null)}>
         <div className="plw-stack">
           <Text variant="body" color="2" as="p">Your plans already have one like it on that day. Add it again?</Text>

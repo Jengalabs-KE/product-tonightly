@@ -6,7 +6,7 @@ import { allGoneText, comingGuests, comingOf } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Share, View } from "react-native";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
@@ -50,6 +50,8 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const organiser = plan.members.find((m) => m.role === "organiser");
   const [err, setErr] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  // Calling off a saved table: the words the organiser sends the venue (Plansy sends nothing).
+  const [venue, setVenue] = useState<string[]>([]);
 
   const sub = [day ? dayText(day) : null, window && day ? windowText(window, day) : null].filter(Boolean).join(" · ");
   const coming = comingOf(plan);
@@ -70,6 +72,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
     try {
       const r = await api.call("cancelPlan", { params: { planId: plan.id } });
       q.patch((b) => ({ ...b, plan: r.plan }));
+      setVenue((r.toSend ?? []).map((t) => t.messageToSend));
       setCancelOpen(false);
       setBackOn(null);
       setUndo(true);
@@ -86,6 +89,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       const r = await api.call("restorePlan", { params: { planId: plan.id } });
       q.patch((b) => ({ ...b, plan: r.plan }));
       setUndo(false);
+      setVenue([]);
       setBackOn({ bookingStaysCancelled: r.restored.bookingStaysCancelled });
       void q.refresh();
     } catch (e) {
@@ -122,6 +126,12 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       ) : cancelled ? (
         <View style={{ marginTop: 14 }}><Notice tone="warning">{iOrganise ? "You called this plan off." : "The organiser called this plan off."}</Notice></View>
       ) : null}
+      {venue.map((words) => (
+        <View key={words} style={{ marginTop: 12 }} testID="venue-words">
+          <Notice tone="warning">{`Plansy has not told the venue. Send them this, or say it on a call: "${words}"`}</Notice>
+          <Button variant="secondary" size="sm" icon="share-fat" onPress={() => void Share.share({ message: words })}>Send these words</Button>
+        </View>
+      ))}
       {cancelled && comeBack && !undo ? (
         <View style={{ marginTop: 12 }} testID="bring-back-card">
           <Card flat style={{ padding: 14, gap: 10 }}>
@@ -176,14 +186,14 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
 
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
-      {iOrganise && open ? (
+      {iOrganise && (open || (decided && plan.status !== "happened")) ? (
         <Pressable role="button" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
           <Text variant="label" color="error">Call the plan off</Text>
         </Pressable>
       ) : null}
       <Sheet open={cancelOpen} title="Call the plan off?" onClose={() => setCancelOpen(false)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">Everyone in the plan is told. Pitches and votes stop. You can undo it for a few seconds, or bring it back later, before it starts.</Text>
+          <Text variant="body" color="text-2">{`Everyone in the plan is told.${open ? " Pitches and votes stop." : " A table you saved is cancelled, and we give you the words for the venue."} You can undo it for a few seconds, or bring it back later, before it starts.`}</Text>
           <Button variant="danger" full onPress={() => void cancel()} testID="call-off-confirm">Call it off</Button>
           <Button variant="ghost" full onPress={() => setCancelOpen(false)}>Keep the plan</Button>
         </View>

@@ -31,19 +31,19 @@ const card = (evidence: unknown) =>
 describe("why a person is asked", () => {
   it("is on the card, in words, without record ids", () => {
     const html = card({ notes: NOTES });
-    expect(html).toContain("Why you are asked");
-    expect(html).toContain("May be the same event as another record: sources disagree on the address (Westlands Road or Ngong Road)");
-    expect(html).toContain("New source partner:mtaa (0 of 20 checks)");
+    expect(html).toContain("Why a person is asked");
+    expect(html).toContain("may be the same event as another record: sources disagree on the address (Westlands Road or Ngong Road)");
+    expect(html).toContain("new source partner:mtaa (0 of 20 checks)");
     expect(html).not.toContain("partner_0123456789ab");
   });
 
   it("names a live listing question and never repeats a line", () => {
     expect(askReasons(["same event as a live listing? the start times differ", "same event as a live listing? the start times differ"]))
-      .toEqual(["May be a listing we already have: the start times differ"]);
+      .toEqual(["may be a listing we already have: the start times differ"]);
   });
 
   it("leaves the card as it was when the writer gave no reason", () => {
-    expect(card({})).not.toContain("Why you are asked");
-    expect(card({ notes: [1, ""] })).not.toContain("Why you are asked");
+    expect(card({})).not.toContain("Why a person is asked");
+    expect(card({ notes: [1, ""] })).not.toContain("Why a person is asked");
   });
 });

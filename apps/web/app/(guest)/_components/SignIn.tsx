@@ -185,10 +185,8 @@ function CodeStep({
       const c = errorCode(e);
       sentRef.current = "";
       setError(
-        c === "code_wrong" ? "That code isn't right. Check the SMS and try again."
-          : c === "code_expired" ? "That code has expired. Send a new one."
-          : c === "code_used_up" ? "Too many tries with that code. Send a new one."
-          : errorText(e),
+        // One answer for a wrong, expired or used-up code: the API does not say which.
+        c === "code_wrong" ? "That code isn't right or has run out. Check the SMS, or send a new one." : errorText(e),
       );
       setCode("");
       input.current?.focus();

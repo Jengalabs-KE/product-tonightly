@@ -7,6 +7,8 @@ import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
+import { writePhoneSaves } from "@/src/features/onboarding/phoneKept";
+import { clearPhonePlans } from "@/src/features/onboarding/phonePlans";
 import { forgetAccount, makePrefs, type Prefs } from "./prefs";
 import { SessionStore, type SessionState } from "./session";
 
@@ -43,6 +45,9 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     beforeSignOut: async () => analytics?.flush(),
     onSignedOut: async (userId) => {
       await forgetAccount(kv, userId);
+      // Anything still kept from before the account must not move into the next one that signs in here.
+      await clearPhonePlans(kv);
+      await writePhoneSaves(kv, []);
       analytics?.newSession();
     },
   });

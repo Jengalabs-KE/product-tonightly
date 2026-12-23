@@ -14,6 +14,7 @@ export * from "./approvals";
 export * from "./system";
 export * from "./guests";
 export * from "./i-decide"; // plan/25
+export * from "./coming"; // pf35a
 export * from "./parties";
 export * from "./submissions";
 export * from "./notify";
@@ -40,3 +41,5 @@ export * from "./today-states"; // PF21
 export * from "./exploreRules";
 export * from "./exploreFixture";
 export * from "./exploreNav";
+export * from "./activity-feed"; // pf27: shared by web and phone Activity
+export * from "./kept-plans"; // pf27: plans kept on a device with no account

@@ -1,3 +1,4 @@
+import { keptPlanPassed } from "@tonightly/contracts";
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { useSession, useShell } from "@/src/shell/Shell";
 import { useOnboarding, type Flow } from "../Onboarding";
 import { Checkbox } from "../parts";
 import { readPhoneSaves } from "../phoneKept";
+import { onPhoneLine, readPhonePlans } from "../phonePlans";
 import { AuthPage, TextLink } from "../v3";
 
 /**
@@ -28,7 +30,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [kept, setKept] = useState(0);
+  const [kept, setKept] = useState<string | null>(null);
   const tracked = useRef(false);
   // Checked once, when the screen opens: after a sign-in this screen still sits under the code screen.
   const status = useSession().status;
@@ -39,7 +41,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
 
   useEffect(() => {
     let live = true;
-    void readPhoneSaves(kv).then((l) => live && setKept(l.length));
+    void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept(onPhoneLine(p.filter((x) => !keptPlanPassed(x, new Date())).length, sv.length)));
     return () => {
       live = false;
     };
@@ -103,9 +105,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
           maxLength={20}
           testID="phone-input"
         />
-        {signup && kept > 0 ? (
-          <Notice tone="dusk" icon="device-mobile">{`You have ${kept === 1 ? "1 save" : `${kept} saves`} on this phone. ${kept === 1 ? "It moves" : "They move"} to your account.`}</Notice>
-        ) : null}
+        {signup && kept ? <Notice tone="dusk" icon="device-mobile">{kept}</Notice> : null}
         {signup ? (
           <>
             {/* Told at the moment we collect the number (Kenya Data Protection Act s.29). Not a consent. */}

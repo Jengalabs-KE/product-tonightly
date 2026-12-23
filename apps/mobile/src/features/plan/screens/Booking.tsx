@@ -7,6 +7,9 @@
  *
  * The form before sending moved to `../booking/PlanForm.tsx` (and the booking sheet, `../booking/Sheet.tsx`,
  * shares its state with it). This file keeps the screen's frame, the tracker, the confirmation and re-plan.
+ *
+ * After a hand-off (a person on the desk has the request, or the organiser changed) every one of those
+ * views says so in the server's words.
  */
 import { Button, Card, Chip, ChipRow, Illustration, Mark, Notice, Sheet, Text, TillyBubble, TrackerSteps, formatClock, type TrackerStep } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -152,7 +155,8 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
           <Text variant="body" color="text-2">{`${dayText(det.planDate)}, ${formatClock(det.time)} · Table for ${det.partySize}`}</Text>
           <View style={{ marginTop: 10 }}>
             {[
-              ["Booked by", booking.route === "whatsapp" ? `Tilly, for ${det.name}` : `${det.name}, directly`],
+              // A new organiser did not send it: the name on the table is then not on this phone.
+              ["Booked by", booking.route === "whatsapp" ? (det.name ? `Tilly, for ${det.name}` : "Tilly") : `${det.name}, directly`],
               ["Deposit", booking.route === "whatsapp" ? "None" : "As you agreed with them"],
               ...(booking.freeCancelUntil ? [["Free cancellation", booking.freeCancelUntil]] : []),
               ...(booking.code ? [["Booking code", booking.code]] : []),
@@ -160,6 +164,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
           </View>
         </Card>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{phoneOnly ? "Done. For now this shows only on this phone, until you close the app. Share it with your crew so nobody misses it." : "Done. Your crew sees it in the plan."}</TillyBubble></View>
+        <HandOff booking={booking} />
         {iOrganise ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => setCancelOpen(true)} testID="cancel-booking">Cancel booking</Button> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
@@ -183,10 +188,13 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
   }
 
   if (WAITING.includes(booking.state)) {
+    const withDesk = booking.handoff?.withDesk ?? false;
     const steps: TrackerStep[] = [
       { label: "Request sent on WhatsApp", detail: at(booking.sentAt), state: "done" },
       { label: `Seen by ${venue}`, detail: booking.seenAt ? at(booking.seenAt) : undefined, state: booking.seenAt ? "done" : "now" },
-      { label: "Waiting for their reply", detail: `Usually ${booking.replyMinutes} min. If they don't reply, I'll ask you before doing anything else.`, state: booking.seenAt ? "now" : "next" },
+      withDesk
+        ? { label: "Our desk has it", detail: "A person is following this up with the venue.", state: "now" }
+        : { label: "Waiting for their reply", detail: `Usually ${booking.replyMinutes} min. If they don't reply, I'll ask you before doing anything else.`, state: booking.seenAt ? "now" : "next" },
       { label: "Confirmed to your crew", state: "next" },
     ];
     return (
@@ -198,6 +206,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
       ) : undefined}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {summary}
+        <HandOff booking={booking} />
         <Card flat style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, marginTop: 12 }}>
           <TrackerSteps steps={steps} />
         </Card>
@@ -215,6 +224,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Notice tone="warning" icon="calendar-x">{`${venue} can't do ${formatClock(det.time)}. You haven't been charged.`}</Notice>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{`They can do ${formatClock(booking.counterTime)}. Take it?`}</TillyBubble></View>
+        <HandOff booking={booking} />
         {iOrganise ? (
           <View style={{ gap: 8, marginTop: 14 }}>
             <Button full loading={busy === "counter"} onPress={() => void doit("counter")} testID="take-counter">{`Take ${formatClock(booking.counterTime)}`}</Button>
@@ -234,6 +244,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
     <Screen testID="plan-booking" tilly={tilly}>
       <PlanHeader title="Re-plan" sub={sub} onBack={back} />
       <View testID="replan"><Notice tone="warning" icon="calendar-x">{`${why} You haven't been charged.`}</Notice></View>
+      <HandOff booking={booking} />
       {iOrganise ? (
         <>
           <View style={{ marginTop: 14 }}><TillyBubble showName={false}>Here's what we can do next. Which one?</TillyBubble></View>
@@ -257,6 +268,47 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
+  );
+}
+
+/**
+ * pf25: who has the booking now. A new organiser also gets the words for the venue, to send or say
+ * themselves (Plansy sends nothing), and a button to say they have told them.
+ */
+function HandOff({ booking }: { booking: Booking }) {
+  const port = useBookings();
+  const [busy, setBusy] = useState(false);
+  const [told, setTold] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const handoff = booking.handoff;
+  // Once told, only the desk's line is still true; the poll then brings the server's answer.
+  if (!handoff || (told && !handoff.withDesk)) return null;
+  const change = told ? null : handoff.nameChange;
+  const tell = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await port.tellNameChange?.(booking.planId);
+      setTold(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ marginTop: 12, gap: 8 }} testID="handoff">
+      <Notice tone="plain">{handoff.line}</Notice>
+      {change ? (
+        <Card flat style={{ padding: 14, gap: 10 }}>
+          <Text variant="label">{`Tell ${booking.details.venue} it's ${change.name} now`}</Text>
+          <Text variant="body" color="text-2">{change.messageToSend}</Text>
+          <Button variant="secondary" full icon="share-fat" onPress={() => void Share.share({ message: change.messageToSend })}>Share the message</Button>
+          <Button full loading={busy} onPress={() => void tell()} testID="name-told">I've told them</Button>
+        </Card>
+      ) : null}
+      {err ? <Notice tone="error">{err}</Notice> : null}
+    </View>
   );
 }
 

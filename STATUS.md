@@ -1,5 +1,67 @@
 # Status
 
+## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
+
+Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.
+
+## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
+
+Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.
+
+## 23 Dec 2026: one count of who is coming (pf35a), checked and ready to land
+
+Review `.review/pf35a-r1.md`: no blockers, no majors, nine minors. Guests in the browser now count in the header, the night page and the phone's table size.
+
+Open until pf20 lands: the plan page's decided card and the booking sheet still count account holders only, so one page can show two numbers. The plan page is within 0.2 KB of its 300 KB limit: pf20 must save weight before it lands.
+
+## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
+
+`docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.
+
+Open: the yes or no questions in the document are for the founder; the questions for an advocate are unanswered; a fluent Swahili speaker must read the notices.
+
+## 23 Dec 2026: booking hand-offs to the desk (pf25), checked and ready to land
+
+Third check (`.review/pf25-c2.md`): no blockers, no majors. The migration was renumbered to `20261223110000`. Deploy order: migration, then API, then console. Demo venues only.
+
+Open: the three one-line minors in the review. Own task before any real venue: the booking agent can still confirm a table the plan has moved away from (older than this work).
+
+## 23 Dec 2026: premium feel, phone night and party screens (pfp6), checked and ready to land
+
+Review `.review/pfp6-r1.md`: no blockers, no majors, six minors. Not yet tried on a real phone: see the list in the review.
+
+## 23 Dec 2026: takedown drill and deletion in every store (pf18), checked and ready to land
+
+Fourth check (`.review/pf18-c3.md`): no blockers, no majors. Migration `20261222180000` is older than ones already on main: the deploy must allow it to be applied after them.
+
+Open: five minors in the review, as one later row. Still to build: the tag on events at a removed venue. Whoever lands the source-switch table later must add it to `infra/jobs/drill/test_registry.py`.
+
+## 23 Dec 2026: plans kept without an account (pf27), checked and ready to land
+
+Fourth check (`.review/pf27-c3.md`): no blockers, no majors. `/plans/[id]` has 0.6 KB left of its 300 KB.
+
+Open: the four minors in the review. Next, as their own tasks: the phone's name step has no way out, and the "terms of use" link on the web leads nowhere (no `/terms` page).
+
+## 23 Dec 2026: account deletion completeness (pf37a), checked and ready to land
+
+Second check (`.review/pf37a-c1.md`): no blockers, no majors. Account deletion now also clears the pay-to number, open Square ups and unposted review photos. Apply migration `20261223100000` before the new API.
+
+Open minors: see the review, findings 1 to 6.
+
+## 23 Dec 2026: booking hand-offs (pf25), second fix, on its branch, not landed
+
+Both majors and minors 3 to 6 in `.review/pf25-c1.md` are fixed. Next: a check of these changes, then landing.
+
+Deploy order: apply migration `20261223110000` first, then the API, then the console. Do not use "Take over" until the new API is live.
+
+Open minors: a second request can start while the desk holds a failed one; a suspended member can become the new organiser; friends can read the desk's question. Waiting on Nilay: a yes or no answer to the desk's question.
+
+## 23 Dec 2026: sign-in attempt limits (pf37b), checked and ready to land
+
+Second check (`.review/pf37b-c1.md`): no blockers, no majors.
+
+Open minors: the store reviewer's test number should count its hour limit before its day limit (one line, before store review starts); the web sign-in page says the same advice twice after a wrong code.
+
 ## 23 Dec 2026: whole-journey tests (pf35), checked and ready to land
 
 Second check (`.review/pf35-c1.md`): no blockers, no majors. Tests only, no product code.

@@ -1,3 +1,5 @@
 -r requirements.txt
 pytest==9.2.0
+# The takedown drill (infra/jobs/takedown-drill.sh) reads pages with services/discovery; same version as its pyproject.toml.
+trafilatura==2.4.0
 ruff==0.17.6

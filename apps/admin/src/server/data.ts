@@ -351,7 +351,13 @@ export async function takedownDetail(staff: Staff, id: string) {
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  return { t, targets, places, events, activities, rule, optouts };
+  // Removing a venue leaves the events there listed, with its name: show them before Remove, so staff can name them too.
+  const placeIds = objs.filter((o) => o.table === "places").map((o) => o.id);
+  const atVenue = placeIds.length
+    ? await c.from("events").select(COLUMNS.events_brief).in("place_id", placeIds).eq("listing_status", "live")
+        .gte("starts_at", new Date().toISOString()).order("starts_at").limit(50).then((r) => rows(r, "events at the venue"))
+    : [];
+  return { t, targets, places, events, activities, atVenue, rule, optouts };
 }
 
 export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {
@@ -395,11 +401,43 @@ export async function agentOverview(staff: Staff) {
 
 // X8 Bookings -------------------------------------------------------------------------------------
 
+/** pf25: the states in which a person on the desk can take a booking over from the booking agent. */
+export const DESK_STATES = [...STUCK_BOOKING_STATES, "approved", "sending", "counter_offered", "deposit_info"];
+
+/**
+ * The desk queue: stuck bookings, and (pf25) live bookings that the agent handed to the desk or that a
+ * person has taken over, whatever their state.
+ */
 export async function stuckBookings(staff: Staff): Promise<Row[]> {
-  const list = rows(await db(staff).from("bookings").select(`${COLUMNS.bookings}, places(id, name, phone)`)
-    .in("state", STUCK_BOOKING_STATES).order("requested_slot").limit(200), "bookings");
+  const columns = `${COLUMNS.bookings}, places(id, name, phone)`;
+  const [stuck, handed] = await Promise.all([
+    db(staff).from("bookings").select(`${columns}, booking_handoffs(${COLUMNS.booking_handoffs})`)
+      .in("state", STUCK_BOOKING_STATES).order("requested_slot").limit(200),
+    db(staff).from("bookings").select(`${columns}, booking_handoffs!inner(${COLUMNS.booking_handoffs})`)
+      .in("state", DESK_STATES).order("requested_slot").limit(200),
+  ]);
+  const byId = new Map<unknown, Row>();
+  for (const b of [...rows(handed, "bookings with the desk"), ...rows(stuck, "bookings")]) {
+    const h = handoffOf(b);
+    // A row only there for the organiser's name change is not the desk's job.
+    if (STUCK_BOOKING_STATES.includes(b.state as string) || h?.holder || h?.asked_at) byId.set(b.id, b);
+  }
   const rank: Record<string, number> = { human_review: 0, no_reply: 1, send_failed: 1, needs_info: 2, clarifying: 2 };
-  return list.sort((a, b) => (rank[a.state as string] ?? 3) - (rank[b.state as string] ?? 3));
+  const order = (b: Row) => (handoffOf(b)?.holder || handoffOf(b)?.asked_at ? 0 : rank[b.state as string] ?? 3);
+  return [...byId.values()].sort((a, b) => order(a) - order(b) || String(a.requested_slot).localeCompare(String(b.requested_slot)));
+}
+
+/** The embedded hand-off row, whether the database returns it as one object or a list. */
+export function handoffOf(b: Row): { asked_at: string | null; holder: string | null; taken_at: string | null; with_desk: boolean; question: string | null } | null {
+  const h = Array.isArray(b.booking_handoffs) ? b.booking_handoffs[0] : b.booking_handoffs;
+  return (h as ReturnType<typeof handoffOf>) ?? null;
+}
+
+/** pf25: what the venues wrote on these bookings, newest first. The words are dropped after 90 days. */
+export async function bookingReplies(staff: Staff, ids: string[]): Promise<Row[]> {
+  if (ids.length === 0) return [];
+  return rows(await db(staff).from("booking_messages").select(COLUMNS.booking_messages).in("booking_id", ids).eq("direction", "inbound")
+    .order("created_at", { ascending: false }).limit(500), "venue replies");
 }
 
 export async function bookingEvents(staff: Staff, ids: string[]): Promise<Row[]> {

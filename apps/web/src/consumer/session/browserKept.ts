@@ -48,6 +48,10 @@ function write(s: KeptStore, list: BrowserSave[]): void {
   for (const l of listeners) l();
 }
 
+export function clearBrowserSaves(s: KeptStore | null): void {
+  if (s) write(s, []);
+}
+
 function subscribe(cb: () => void): () => void {
   listeners.add(cb);
   // Another tab saving or unsaving.
@@ -86,6 +90,29 @@ export function toggleBrowserSave(s: KeptStore | null, t: KeptTarget, name: stri
   }
   write(s, [{ target: t, name, savedAt: now.toISOString() }, ...list]);
   return true;
+}
+
+/**
+ * Drops the saves whose place, event or thing to do is no longer listed (a takedown, say), so its name does not stay
+ * in the browser. Stops at the first other failure (offline, too many calls); what was not checked stays.
+ */
+export async function pruneBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null): Promise<void> {
+  if (!s) return;
+  const gone = new Set<string>();
+  for (const x of readBrowserSaves(s)) {
+    try {
+      if (x.target.kind === "place") await api.call("getPlace", { params: { placeId: x.target.placeId } });
+      else if (x.target.kind === "event") await api.call("getEvent", { params: { eventId: x.target.eventId } });
+      else await api.call("getActivity", { params: { activityId: x.target.activityId } });
+    } catch (e) {
+      const { status, code } = e as { status?: number; code?: string };
+      // Only our API's own "not found": a wrong address or a proxy also answers 404.
+      if (status === 404 && code === "not_found") gone.add(keptId(x.target));
+      else break;
+    }
+  }
+  // Read again: a save may have been made while we were asking.
+  if (gone.size) write(s, readBrowserSaves(s).filter((x) => !gone.has(keptId(x.target))));
 }
 
 /**

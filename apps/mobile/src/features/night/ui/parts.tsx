@@ -1,12 +1,14 @@
 import { EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
+import { Pressable } from "@/src/ui";
 import { PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
+import { NightCardSkeleton } from "./skeletons";
 
 export { PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
 
@@ -22,7 +24,7 @@ export function savedAgo(savedAt: number, now: number): string {
 }
 
 /** Signed out, not found, error, loading; otherwise the card (live or the saved copy). */
-export function NightFrame({ n, back, title, testID, children }: { n: UseNight; back: string; title: string; testID: string; children: (card: NightCard) => ReactNode }) {
+export function NightFrame({ n, back, title, testID, skeleton, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; children: (card: NightCard) => ReactNode }) {
   const router = useRouter();
   const s = useSession();
   const goBack = useBack(back);
@@ -60,9 +62,7 @@ export function NightFrame({ n, back, title, testID, children }: { n: UseNight; 
   return (
     <Screen testID={testID}>
       <PlanHeader title={title} onBack={goBack} />
-      <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading">
-        <ActivityIndicator />
-      </View>
+      {skeleton ?? <NightCardSkeleton />}
     </Screen>
   );
 }
@@ -120,7 +120,7 @@ export function StarPicker({ onPick, label }: { onPick: (n: number) => void; lab
   return (
     <View role="radiogroup" aria-label={label} style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable key={n} role="radio" aria-checked={false} aria-label={`${n} star${n === 1 ? "" : "s"}`} onPress={() => onPick(n)} testID={`star-${n}`}
+        <Pressable key={n} role="radio" aria-checked={false} aria-label={`${n} star${n === 1 ? "" : "s"}`} onPress={() => onPick(n)} testID={`star-${n}`} haptic="selection"
           hitSlop={4} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
           <Icon name="star" size={34} color={c["primary-text"]} />
         </Pressable>

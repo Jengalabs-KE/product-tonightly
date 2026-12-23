@@ -9,6 +9,7 @@ import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
+import { LeaveBillNote } from "./LeaveBillNote";
 import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet } from "./kit";
 import { SendToGroup, sendNow, type SendHow } from "./SendToGroup";
 import type { PlanData } from "./usePlan";
@@ -213,6 +214,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
         <Text variant="body" color="2" as="p">
           {confirm === "cancel" ? "The page behind the link will say it's off. Then you can send your group a message we write for you." : "Your answer stops counting. You can join again from the link."}
         </Text>
+        {confirm === "leave" && isDecided(plan.status) ? <LeaveBillNote planId={plan.id} meId={meId} /> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <div className="plw-row">
           <ActionButton onClick={() => (confirm === "cancel" ? callOff() : void leave())} loading={busy === "cancel" || busy === "leave"}>{confirm === "cancel" ? "Call it off" : "Leave"}</ActionButton>

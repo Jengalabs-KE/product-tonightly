@@ -6,7 +6,7 @@ Tests: pass
 1. fixed: the new Explore now follows the page's theme (`<html data-theme>`), and the place search has no `.p2`. Measured in headless Chromium, not only reasoned: on a light device with dark chosen, and on a dark device with light chosen, the Explore root, the top bar and every notice and badge take one theme, and the lowest contrast is 4.62:1.
 
 Reviewed: `origin/oracle/pui30` at `75005075`. Fix diff read: `git diff f37bc162 75005075 -- apps` (7 files under `apps/web/app/(consumer)/explore/`).
-Reviewer: a fresh session that did not write this code and is not the builder or the fixer. Model opus, effort high.
+Reviewer: a fresh session that did not write this code and is not the builder or the fixer.
 
 ## Round 2 major 1: fixed
 

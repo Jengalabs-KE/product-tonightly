@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, coerceEdit, highlightEvidence, isUrgent, orderedFields, askReasons, type Evidence } from "../lib/queue.ts";
+import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, askReasons, coerceEdit, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
 import { formatTime, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
 
@@ -156,6 +156,9 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     return () => window.removeEventListener("keydown", onKey);
   }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
 
+  const warnings = item.evidence.notes.filter(isTakedownNote);
+  const otherNotes = item.evidence.notes.filter((n) => !isTakedownNote(n));
+
   const askText = `Hello, this is Plansy. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
 
   return (
@@ -186,20 +189,21 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         </div>
       </div>
 
+      {warnings.length > 0 ? (
+        <div className="msg bad" role="note" aria-label="Warning" data-testid="notes">
+          <strong>Before you decide:</strong>
+          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {warnings.map((n, i) => <li key={i}>{n}</li>)}
+          </ul>
+        </div>
+      ) : null}
+      {otherNotes.length > 0 ? (
+        <p className="small muted" data-testid="other-notes">Why a person is asked: {askReasons(otherNotes).join("; ")}</p>
+      ) : null}
       {alwaysHuman.length > 0 ? (
         <p className="msg bad small" data-testid="always-human">
           Always checked by a person: {alwaysHuman.map((r) => REASON_LABELS[r] ?? r).join(", ")}. Never published automatically.
         </p>
-      ) : null}
-      {item.evidence.notes?.length ? (
-        <div className="msg small" data-testid="why-asked">
-          <strong>Why you are asked</strong>
-          <ul>
-            {askReasons(item.evidence.notes).map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </div>
       ) : null}
       {item.source.stopped ? <p className="msg bad small">This source is paused or opted out. Publishing will be refused.</p> : null}
 

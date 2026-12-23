@@ -556,9 +556,10 @@ export const takeCoreHandlers: TakeHandlers = {
   }),
 
   createLocationCheck: takeHandler("createLocationCheck", async ({ deps, user, body }) => {
-    const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "location"));
-    if (!consent?.granted) throw new ApiError(403, "consent_needed", "Say yes to sharing your location first. We keep only whether you were there, never where.");
     const row = await deps.db.service(user.userId, async (tx) => {
+      // Read in the save's own transaction, so a withdrawal cannot land in between.
+      const consent = await latestConsent(tx, user.userId, "location");
+      if (!consent?.granted) throw new ApiError(403, "consent_needed", "Say yes to sharing your location first. We keep only whether you were there, never where.");
       const target = await loadTarget(tx, { placeId: body.placeId });
       if (!target.live || target.lat === null || target.lng === null) throw notFound("That place isn't listed.");
       const cfg = (await configValue<{ radius_m?: number; max_accuracy_m?: number; valid_days?: number; unknown_hours_pass?: boolean }>(tx, "takes.location_check", target.cityId)) ?? {};

@@ -271,7 +271,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
             <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
-            <Button size="sm" kind="tinted" icon="heart" onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
+            <Button size="sm" kind="tinted" icon="heart" selected={saved} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
             <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}

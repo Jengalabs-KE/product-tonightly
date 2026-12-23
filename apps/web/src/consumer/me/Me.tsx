@@ -67,7 +67,7 @@ export function Me() {
     let gone = false;
     api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => !gone && setSessions([]));
     // Saves are members only: a guest gets no Want to go row, rather than a "–" that looks like an error.
-    if (me?.kind === "member") api.call("listSaves").then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
+    if (me?.kind === "member") api.call("listSaves", { query: { things: "1" } }).then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
     api.call("listCrews").then((r) => !gone && setCrews({ n: r.crews.length }), () => !gone && setCrews({ failed: true }));
     return () => { gone = true; };
   }, [api, me?.kind]);

@@ -59,6 +59,48 @@ describe("embeddings job", () => {
     });
   });
 
+  it("a no that arrives while the job writes a person's list: nothing is left of the list", async () => {
+    // Committed, not rolled back: two connections must see each other. Everything is undone at the end.
+    const id = (await db.query<{ id: string }>("select gen_random_uuid() as id")).rows[0]!.id;
+    const other = await openDb();
+    const say = (c: pg.Client, yes: boolean) => c.query("insert into public.consents (user_id, type, granted, wording_version, surface) values ($1, 'personalisation', $2, 'C-1', 'test')", [id, yes]);
+    const list = () => count("select count(*) as n from ranking.taste_neighbours where user_id = $1", [id]);
+    try {
+      await db.query("insert into auth.users (id) values ($1)", [id]);
+      await db.query("insert into public.users (id, kind, first_name, city_id, declared_18_plus) values ($1, 'member', 'Testy', (select id from public.cities where slug = 'nairobi'), true)", [id]);
+      await say(db, true);
+      await db.query("insert into public.taste_profiles (user_id, top_tags) values ($1, '{rooftop}')", [id]);
+      await runEmbeddingJob(db, new HashingEmbedder(), { kinds: ["place", "taste"] });
+      expect(await list()).toBeGreaterThan(0);
+
+      // One place to embed again, so the lists are worked out again; the new list is not committed yet.
+      await db.query("update ranking.place_docs set embedding = null, embedding_model = null, embedded_hash = null where place_id = (select place_id from ranking.place_docs where embedding is not null limit 1)");
+      await db.query("begin");
+      expect((await runEmbeddingJob(db, new HashingEmbedder(), { kinds: ["place"] })).tasteNeighbours).toBeGreaterThan(0);
+      // The withdrawal, in the order the API does it.
+      const no = (async () => {
+        await other.query("begin");
+        await other.query("select pg_advisory_xact_lock(hashtext($1))", [`personalisation:${id}`]);
+        await say(other, false);
+        await other.query("select ranking.refresh_taste_neighbours($1, 1)", [id]);
+        await other.query("delete from public.taste_profiles where user_id = $1", [id]);
+        await other.query("commit");
+      })();
+      await new Promise((r) => setTimeout(r, 500));
+      await db.query("commit");
+      await no;
+      expect(await list()).toBe(0);
+    } finally {
+      await db.query("rollback");
+      await other.end();
+      await db.query("delete from public.users where id = $1", [id]);
+      await db.query("delete from auth.users where id = $1", [id]);
+      await db.query("delete from ranking.taste_neighbours");
+      await db.query("update public.taste_profiles set taste_vector = null where taste_vector is not null");
+      await db.query("update ranking.place_docs set embedding = null, embedding_model = null, embedded_hash = null where embedding is not null");
+    }
+  });
+
   it("a taste vector moves For You towards the person's picks", async () => {
     await inTx(db, async () => {
       await runEmbeddingJob(db, new HashingEmbedder());

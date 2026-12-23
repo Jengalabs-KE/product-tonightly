@@ -114,6 +114,7 @@ services:
     image: caddy:2.10.2-alpine
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    # Publish 8080 only. 8081 believes the address it is given, so it stays on the Docker network.
     ports:
       - "127.0.0.1:${STAGING_PORT:-5188}:8080"
     restart: unless-stopped
@@ -128,7 +129,7 @@ services:
   tunnel:
     profiles: [public]
     image: cloudflare/cloudflared:2024.12.2
-    command: ["tunnel", "--no-autoupdate", "--url", "http://front:8080"]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://front:8081"]
     restart: unless-stopped
     networks: [staging]
     mem_limit: 128m
@@ -156,7 +157,7 @@ services:
         if [ "$$STAGING_FIXED_BIND" != "0.0.0.0" ]; then
           echo "fixed-link: STAGING_FIXED_BIND must be exactly 0.0.0.0, typed only after Nilay's yes (step 8)"; exit 1
         fi
-        exec caddy reverse-proxy --from "$$STAGING_FIXED_HOST" --to front:8080
+        exec caddy reverse-proxy --from "$$STAGING_FIXED_HOST" --to front:8081
     ports:
       - "${STAGING_FIXED_BIND:-127.0.0.1}:80:80"
       - "${STAGING_FIXED_BIND:-127.0.0.1}:443:443"

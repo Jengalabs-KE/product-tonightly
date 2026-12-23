@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: Tilly never picks a place that is closed or not open yet (pfrankm), brought onto main, waiting to land
+
+No new pick or fresh Tilly answer includes a place that has not opened; asked for by name, it is still shown with its notice. "Let Tilly pick" now checks again at the tap: a place that closed since the offer is not locked, and Tilly offers another. In the engine only, with no live caller yet: an area notice reaches items with no area set, an unknown price is flagged when a budget is asked, and wider places are kept for a third pick.
+
+Second check (`.review/pfrankm-c2.md`): no blockers, no majors; its minor 1 is fixed here. Still open: minors 2 to 8, of which 3 must be fixed before the live web search key goes in. See `.handover/pfrankm-main.md`.
+
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
 Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).

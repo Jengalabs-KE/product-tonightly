@@ -150,6 +150,11 @@ export const PlanLoop = z.object({
   cutoff: IsoTime.nullable(),
   /** K2: the Plan locks on the leader at this time. Null on shape D. */
   lockAt: IsoTime.nullable(),
+  /**
+   * The lock time has passed and no place can win: why, place by place, and what to do, as the caller
+   * may read it. Null otherwise. Nothing locks until a place can win.
+   */
+  noWinner: z.string().nullable().optional(),
   /** K4, shape D only: the prompt to give the venue the final number. */
   rsvpBy: IsoTime.nullable(),
   lockReason: LockReason.nullable(),

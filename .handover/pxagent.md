@@ -3,7 +3,7 @@
 Status: finished
 
 Kind: build-plus. Model: the one the brief set. Effort: medium.
-Branch: `claude/pxagent-build-tasks-1nhv7r` (assigned to this session). Please land it under a `cloud/tonightly-<task>` name (decision 146).
+Branch: the one assigned to this session (its name does not follow decision 146: please rename it when you land it).
 
 ## In short
 

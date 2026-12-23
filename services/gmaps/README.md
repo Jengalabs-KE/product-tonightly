@@ -137,7 +137,11 @@ Then for each of our places:
    would merge it with our place on their own, and with no other of our places. A near name that is
    not certain, two alike results, or a page already linked to another place go to
    `~/.local/state/plansy-gmaps/unsure.jsonl` for a person. **Nothing unsure is stored.**
-4. Shape, check the takedown list again, scan for personal data, write.
+4. Shape, scan for personal data, write.
+
+The kill switch, the takedown list and the opt-outs are read from the database again before every page
+(after the 15 s wait) and before every write. A pause during a run ends it there; a page already being
+read is finished, and nothing from it is stored.
 
 **Which places, in what order.** Our live places in drinks, nightlife, food, events and culture, not
 permanently closed and with no takedown hold. First the matched places people viewed that are a week

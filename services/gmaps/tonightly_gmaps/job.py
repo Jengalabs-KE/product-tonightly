@@ -6,11 +6,12 @@
    error. No request, no write.
 4. robots.txt, read now. Unreadable, or refusing place pages or searches: nothing is opened.
 5. Per place of ours, most viewed first, one page at a time, `min_gap_s` apart (never under 15 s), at
-   most `page_cap` pages a night, searches included:
+   most `page_cap` pages a night, searches included. The kill switch, the takedown list and the
+   opt-outs are read again before each page and before each write. Paused: the run ends there.
    skip a taken-down or opted-out place before asking anything; search by name and area (or open the
    page matched last time); stop the whole run on a wall (401, 403, 429, CAPTCHA, consent or login);
    take the page only if the loader's rules say it is this place (else: a list for a person, nothing
-   stored); shape; check the takedown list again; scan for personal data; write (or, in a dry run,
+   stored); shape; scan for personal data; check all three again; write (or, in a dry run,
    say what it would write).
 """
 
@@ -26,7 +27,7 @@ from pathlib import Path
 from . import clearance, match, parse
 from ._reuse import categories
 from ._reuse import match as loader
-from .load import StoppedByDatabase, Store, load_rows, scan_rows
+from .load import Source, StoppedByDatabase, Store, load_rows, scan_rows
 from .reader import USER_AGENT, PlaceReader, ReaderStopped, ReadFailed, may_open
 from .record import Refused, page_url, search_url, shape
 from .state import Locked, State
@@ -106,8 +107,8 @@ def run(
             if src is None:
                 return Result("stopped", ["STOP: no google_maps_web row in public.sources "
                                           "(apply migration 20261212700000).", NOTHING_DONE])
-            if src.paused or src.opted_out:
-                why = "opted out" if src.opted_out else "paused (kill switch)"
+            why = _off(src)
+            if why:
                 return Result("skipped", [f"SKIPPED: source google_maps_web is {why}. "
                                           "Switching it on is Nilay's decision.", NOTHING_DONE])
             blocks, optouts = store.blocks(), store.optouts()
@@ -146,8 +147,21 @@ def run(
     return res
 
 
+def _off(src: Source | None) -> str | None:
+    """Why the source may not be read now, or None when it may."""
+    if src is None:
+        return "gone from public.sources"
+    if src.opted_out:
+        return "opted out"
+    return "paused (kill switch)" if src.paused else None
+
+
 class _NoRoom(Exception):
     """Tonight's pages are used up."""
+
+
+class _SwitchedOff(Exception):
+    """The source was paused, opted out or removed while we ran."""
 
 
 class _TakenDown(Exception):
@@ -197,6 +211,11 @@ class _Walk:
                 if self.fails >= MAX_FAILS_IN_A_ROW:
                     self.say(f"STOP: {self.fails} pages in a row could not be read. A person should look.")
                     return
+            except _SwitchedOff as e:
+                self.res.state = "skipped"
+                self.say(f"STOP: source google_maps_web is {e}, changed during this run. Nothing more is asked "
+                         "or written.")
+                return
             except StoppedByDatabase as e:
                 self.res.state = "skipped"
                 self.say(f"STOP: the database refused the write ({e}). Nothing more is read.")
@@ -230,13 +249,24 @@ class _Walk:
             return False
         return True
 
-    def _fetch(self, url: str) -> tuple[str, parse.Node]:
+    def _check_now(self, target: match.Target, page: dict | None = None) -> None:
+        """Before every page and every write: the kill switch, the takedown list and the opt-outs as
+        they are now, not as they were when the run began (plan/03 11.5)."""
+        if self.store is not None:
+            why = _off(self.store.source())
+            if why:
+                raise _SwitchedOff(why)
+            self.blocks, self.optouts = self.store.blocks(), self.store.optouts()
+        self._check(target, page)
+
+    def _fetch(self, url: str, target: match.Target, found: dict | None = None) -> tuple[str, parse.Node]:
         if self.state.pages_today >= self.s.page_cap:
             raise _NoRoom
         if not may_open(url) or not self.robots.can_fetch(USER_AGENT, url):
             raise ReadFailed("robots.txt does not allow this address")
         # Before every page, the first one too: two runs close together still keep the gap.
         self.sleep(self.s.backoff_s * 2 ** (self.fails - 1) if self.fails else self.s.min_gap_s)
+        self._check_now(target, found)  # after the wait, so nothing can change in between
         self.state.asked_one_page()
         self.res.counts["pages_asked"] += 1
         page = self.reader.read(url)
@@ -285,8 +315,8 @@ class _Walk:
         tried = self.state.last_tried(target.place_id)
         stored = page_url(target.url)
         if stored and not (tried and tried[1] != "matched"):
-            return self._fetch(stored)
-        url, root = self._fetch(search_url(target.name, target.area, target.city, target.lat, target.lng))
+            return self._fetch(stored, target)
+        url, root = self._fetch(search_url(target.name, target.area, target.city, target.lat, target.lng), target)
         if page_url(url):
             return url, root  # one clear result: the search went straight to its page
         results = parse.search_results(root)
@@ -304,7 +334,7 @@ class _Walk:
             self.fails = 0
             return self._unsure(target, choice.reason, seen_name=choice.found.name, url=choice.found.url,
                                 score=choice.score)
-        url, root = self._fetch(choice.found.url)
+        url, root = self._fetch(choice.found.url, target, asdict(choice.found))
         if not page_url(url):
             raise ReadFailed("the result did not open a place page")
         return url, root
@@ -357,6 +387,7 @@ class _Walk:
             return
         self.res.counts["fields_dropped_for_privacy"] += len(rec.dropped)
 
+        self._check_now(target, facts)  # the last thing before the write
         tables = Counter(r.table for r in rows)
         what = ", ".join(f"{n} {t}" for t, n in sorted(tables.items()))
         got_values = (f"hours for {len(rec.hours or {})} days, rating {rec.rating}, count {rec.rating_count}, "

@@ -112,7 +112,7 @@ describe("who may not", () => {
     await expectApiError(n.a.client.call("startAlbumPhoto", { params: n.m, body: jpeg }), 409, "conflict");
     await env.admin.sql`update public.plans set status = 'cancelled' where id = ${n.planId}`;
     await expectApiError(n.a.client.call("getAlbum", { params: n.m }), 409, "conflict");
-    await expectApiError(n.g.client.call("getGuestAlbum", { params: n.gp }), 404, "link_gone");
+    await expectApiError(n.g.client.call("getGuestAlbum", { params: n.gp }), 409, "plan_closed");
   });
 });
 

@@ -15,12 +15,16 @@ const COPY: Record<MessageKind, { title: string; text: string }> = {
   },
   unavailable: { title: "We can't open this right now", text: "That didn't work on our side. Try again in a moment." },
   ended: { title: "This plan has ended", text: "It's over, so there's nothing left to answer." },
-  called_off: { title: "This plan was called off", text: "The organiser called it off. They'll tell you if there's a new one." },
+  called_off: { title: "This plan was called off", text: "There's nothing left to answer." },
 };
 
-/** One calm message with no plan data in it: an expired link, a wrong token, an outage, an ended plan. */
-export function Message({ kind, code }: { kind: MessageKind; code: string }) {
-  const { title, text } = COPY[kind];
+/**
+ * One calm message with no plan data in it: an expired link, a wrong token, an outage, an ended plan. A
+ * called-off plan also says who called it off (`by`), when the link may name them.
+ */
+export function Message({ kind, code, by = null }: { kind: MessageKind; code: string; by?: string | null }) {
+  const { title } = COPY[kind];
+  const text = kind === "called_off" && by ? `${by} called it off. ${COPY[kind].text}` : COPY[kind].text;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 

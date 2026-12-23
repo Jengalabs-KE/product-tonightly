@@ -17,6 +17,7 @@ import { countingLinkMisses } from "../../lib/link-misses";
 import type { Deps } from "../../deps";
 import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
+import { calledOffFacts, calledOffLine } from "../plans/called-off";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
 import { isOpen, lockPlanRow } from "../plans/engine";
@@ -85,6 +86,8 @@ export interface PlanRow {
   organiserId?: string | null;
   maxMembers: number;
   linkResetAt: Date | null;
+  /** Set on a called-off plan only: who called it off, where the link may say so. */
+  calledOffBy?: string | null;
 }
 export interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
@@ -103,13 +106,15 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
   takesAnswers(p) || (LATE_JOIN && DECIDED.includes(p.status));
 
 /**
- * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
- * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
+ * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, expired,
+ * or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  *
- * An "I decide" plan (plan/25): `reading` also opens a called-off one, so everyone who opened the link
- * sees that it is off. The link ends two days after the start time, when the plan expires. A called-off
- * plan keeps its page until two days after its end. A plan that happened keeps its page.
+ * A called-off plan opens for `reading`, so everyone who opened the link sees that it is off, until two
+ * days after its end; then it is the same 404. A change on it is 409.
+ *
+ * An "I decide" link (plan/25) ends two days after the start time, when the plan expires. A plan that
+ * happened keeps its page.
  */
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -119,10 +124,15 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading 
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
   const asked = p !== undefined && isIDecide(p);
-  if (!p || p.status === ("draft" as string) || (p.status === "cancelled" && !asked) || p.status === "expired") throw gone();
+  if (!p || p.status === ("draft" as string) || p.status === "expired") throw gone();
   if (asked && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
   if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
-  if (p.status === "cancelled" && !reading) throw new ApiError(409, "plan_closed", "This plan was called off.");
+  if (p.status === "cancelled") {
+    const off = await calledOffFacts(tx, p.id);
+    if (!off.readable) throw gone();
+    if (!reading) throw new ApiError(409, "plan_closed", calledOffLine(off.by));
+    p.calledOffBy = off.by;
+  }
   return p;
 }
 
@@ -234,7 +244,8 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   // pick is not counted (answer out clears it), so `picked` follows the live row. Their own votes
   // are not shown back as theirs while they are out: they stopped counting.
   // T39: with votes hidden until the vote closes, a guest sees no counts while it is open.
-  const votesHidden = p.settings.hide_votes === true && OPEN.includes(p.status);
+  // Calling the plan off does not open them.
+  const votesHidden = p.settings.hide_votes === true && (OPEN.includes(p.status) || p.status === "cancelled");
   const showTotals = g !== null && voteTotalsVisible({ voted: mineRows.length > 0, decided, hidden: votesHidden });
   const out = g?.state === "out";
   const cardOpts = opts.map((o) => {
@@ -275,7 +286,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     date: p.planDate,
     window: windowOf(p.window),
     cutoff: p.deadline ? p.deadline.toISOString() : null,
-    organiser: hideOrganiser ? null : p.organiser,
+    organiser: hideOrganiser ? null : p.status === "cancelled" ? (p.calledOffBy ?? null) : p.organiser,
     inCount: n!.n,
     options: cardOpts,
     winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null } : null,

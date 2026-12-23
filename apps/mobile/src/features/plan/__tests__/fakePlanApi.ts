@@ -240,6 +240,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (seg[0] === "plans" && seg[1] === "join") {
       const p = [...plans.values()].find((x) => x.keycode === body!.keycode);
+      if (p?.status === "cancelled" && !p.members.some((m) => m.userId === me)) return err(409, "plan_closed", `${p.members[0]!.firstName} called this plan off.`);
       if (!p) return err(404, "not_found", "That code doesn't match an open plan.");
       if (!p.members.some((m) => m.userId === me)) p.members.push({ userId: me, firstName: names[me] ?? null, role: "member", state: "in", joinApproved: true, joinedVia: "keycode", joinedAt: iso() });
       return json(200, { planId: p.id, joinApproved: true, state: "in" });

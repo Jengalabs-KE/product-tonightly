@@ -69,9 +69,7 @@ export const GUEST_JOINS_PER_HOUR = 20;
  *    full plan. POST /suggest keeps one time or one listed place per guest. POST /words keeps, in
  *    its place, up to 140 characters the guest types: plain text, at most 5 per guest per plan, seen by
  *    the organiser and that guest only, never read by code. DELETE /words takes it back, for as long as
- *    the link works, whatever the guest answered. The organiser's name is on the card only if they agreed to it. A cancelled one can still be read
- *    until two days after its end, so everyone who opened the link sees that it is off; it takes no
- *    change. Past its end time it takes no answer (409 plan_closed);
+ *    the link works, whatever the guest answered. The organiser's name is on the card only if they agreed to it. Past its end time it takes no answer (409 plan_closed);
  *  - asking Tilly (POST /ask): any guest of the plan with a token (in or out), until it has
  *    happened. Answered from our listings with the rules only: no model call, nothing booked,
  *    nothing stored but the daily count. It searches the plan's own area and time; no member's
@@ -79,10 +77,13 @@ export const GUEST_JOINS_PER_HOUR = 20;
  *    rate_limited, nothing runs);
  *  - someone signed in is not a guest: the page joins them with `joinPlan`, which also takes over the guest
  *    place this browser holds (header `x-guest-tokens`; apps/api plans/guest-place.ts);
+ *  - a cancelled plan can still be read until two days after its end, so everyone who opened the link sees
+ *    that it is off; it takes no change (409 plan_closed). `organiser` is then who called it off, or null
+ *    when the link may not say; no names are on it;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
- *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
- *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
- *    change on a happened plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
+ *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, an
+ *    expired plan, or a cancelled one past its two days), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
+ *    change on a happened or cancelled plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
  *    429 rate_limited.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });

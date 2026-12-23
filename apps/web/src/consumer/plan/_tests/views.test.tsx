@@ -153,7 +153,7 @@ describe("each state says the right thing", () => {
     expect(words("plan-no-winner")).toContain("No winner this time");
     expect(words("plan-no-winner")).toContain("Nothing on the list fits everyone's budget. Pitch a cheaper spot and vote again.");
     const off = words("plan-cancelled");
-    expect(off).toContain("This plan was called off.");
+    expect(off).toContain("You called this plan off.");
     expect(off).not.toContain("Pitch and vote");
     expect(off).not.toContain("Leave this plan");
     expect(words("plan-missing")).toContain("We can't find that plan It may have ended, or you're not in it. Ask the organiser for the link. Your plans");
@@ -167,8 +167,8 @@ describe("each state says the right thing", () => {
     const undo = words("plan-cancelled-undo");
     expect(undo).toContain("You called the plan off. Everyone in it was told. Undo");
     expect(undo).not.toContain("Bring it back");
-    for (const v of ["plan-cancelled-member", "plan-cancelled-past"]) {
-      expect(words(v)).toContain("This plan was called off.");
+    for (const [v, line] of [["plan-cancelled-member", "The organiser called this plan off."], ["plan-cancelled-past", "You called this plan off."]] as const) {
+      expect(words(v)).toContain(line);
       expect(words(v)).not.toContain("Bring it back");
       expect(words(v)).not.toContain("Undo");
     }

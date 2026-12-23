@@ -479,7 +479,7 @@ describe("who is refused", () => {
     await expectApiError(f.g.call("getGuestMyData", { params: { linkCode: "NoSuchLink9" } }), 404, "link_gone");
     await expectApiError(f.g.call("deleteGuestMyData", { params: { linkCode: "NoSuchLink9" }, body: YES }), 404, "link_gone");
     // On a plan whose link has ended, the link alone is told no more than on any other route.
-    await env.admin.sql`update public.plans set status = 'cancelled' where id = ${p.planId}`;
+    await env.admin.sql`update public.plans set status = 'expired' where id = ${p.planId}`;
     await expectApiError(caller(env).client.call("getGuestMyData", { params: p.gp }), 404, "link_gone");
     await whole(f, p);
   });

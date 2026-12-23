@@ -11,6 +11,7 @@ import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite, crewPlanInvitees } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
+import { calledOffFacts, calledOffLine } from "./called-off";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
@@ -404,7 +405,8 @@ export const planHandlers: Handlers = {
     return deps.db.service(user.userId, async (tx) => {
       const [found] = "keycode" in body
         ? await tx<{ id: string }[]>`select id from public.plans where keycode = ${body.keycode} and kind = 'plan'
-                                       and status in ('draft', 'gathering', 'voting') order by created_at desc limit 1`
+                                       and (status in ('draft', 'gathering', 'voting') or (status = 'cancelled' and settings->>'loop' = 'v2'))
+                                     order by (status = 'cancelled'), created_at desc limit 1`
         : await tx<{ id: string }[]>`select id from public.plans where link_code = ${body.linkCode} and kind = 'plan'`;
       if (!found) throw notFound("That code doesn't match an open Plan.");
       const row = await lockPlanRow(tx, found.id, true);
@@ -451,7 +453,9 @@ export const planHandlers: Handlers = {
       requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
-      if (!takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
+      const off = row.status === "cancelled" ? await calledOffFacts(tx, row.id) : null;
+      if (off && !off.readable) throw notFound("keycode" in body ? "That code doesn't match an open Plan." : "This link has expired.");
+      if (!off && !takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
       const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (removed) throw forbidden("The organiser took you off this Plan. Ask them to add you again.");
@@ -459,6 +463,8 @@ export const planHandlers: Handlers = {
         const [b] = await tx<{ blocked: boolean }[]>`select private.is_blocked_between(${row.organiserId}::uuid, ${user.userId}::uuid) as blocked`;
         if (b?.blocked) throw notFound("This link has expired.");
       }
+      // Said only to someone the open Plan would have let in or shown: after the link, removal and block checks.
+      if (off) throw new ApiError(409, "plan_closed", calledOffLine(off.by));
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
       // plan/25: a No needs no room.
       if (n!.n >= row.maxMembers && !(body.answer === "out" && isIDecide(row)))

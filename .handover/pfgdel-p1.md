@@ -1,6 +1,6 @@
 # pfgdel-p1: a guest with only a link can see and delete their data
 
-Status: started
+Status: finished
 
 Run: pfgdel-p1-a1. Model: Opus 5.6 (claude-opus-5-6), effort medium.
 
@@ -51,6 +51,30 @@ name, their version goes too. The page says this before the tap.
   `_tests/guest-my-data.test.ts`, `_e2e/my-data.e2e.ts`.
 - Docs: `docs/product/12`, a row in the draft `docs/legal/01` section 8, the guest and privacy READMEs.
 
+## Done when, with proof
+
+| Line | Proof |
+| --- | --- |
+| A test deletes a guest at each stage and finds their name, contact and words in no table | `apps/api/test/guests/my-data.test.ts` deletes at all 8 plan statuses, then searches every table for the guest's words, ID and token. Passed. A link guest has no contact details to find. |
+| Another guest, a shared link and an ended session are each refused | Same file: the link alone, another plan's guest, a made-up token, a signed-in member, a reset link (plan open and over) and a removed guest. Another guest of the same plan can only delete themselves. Passed. |
+| The organiser's plan still works | Same file: the organiser decides, books and takes new guests after a deletion; a decided plan stays decided; bills and seats settle. Passed. |
+| The page looked at, phone size, light and dark | `_e2e/my-data.e2e.ts` on the real API: 4 passed (390 px phone and 1440 px laptop, light and dark). I looked at the phone pictures in both themes, fixed two spacing faults and looked again. Pictures: `~/Work/run/pfgdel-p1-a1/tmp/shots2/`. |
+
+## Tests run
+
+- API: `test/guests` and four neighbours (coverage, route table, album, bill split): 11 files, 135 passed.
+- Contracts: 24 files, 341 passed. Web guest tests: 3 files, 40 passed.
+- Database (pgTAP): 12 files, 2,276 passed, the new one among them.
+- Type check and lint for contracts, api and web: clean.
+- "I decide" API tests (`plans-i-decide.test.ts`): 28 passed. Browser walk: 4 passed.
+- Not run: the full suites (order 33).
+
+The first API run had one failure, a made-up booking code in the test that the database does not allow. The
+first browser walk failed on the test's own theme script. Both were faults in the tests and are fixed.
+The code was reviewed only by the session that wrote it. It deletes personal data, so it needs a separate review.
+
+`fastsetup` has no settings for this project, so the test databases were made with `apps/api/scripts/test-db.sh`.
+
 ## The line that links to the page (for pfw5 and pf35a)
 
 Nothing links to the page yet. Show this once the guest has joined (`card.you`), in `GuestApp` and
@@ -59,6 +83,13 @@ Nothing links to the page yet. Show this once the guest has joined (`card.you`),
 ```tsx
 <a className="pg-link" href={`/p/${encodeURIComponent(code)}/my-data`}>See or delete what we keep about you</a>
 ```
+
+## What is left
+
+- A separate review of the deletion code.
+- pfw5 or pf35a adds the link line above. Until then a guest can only reach the page by typing its address.
+- The migration must be applied before the API that calls it goes live.
+- Nilay's answers to the questions below.
 
 ## Questions for Nilay
 

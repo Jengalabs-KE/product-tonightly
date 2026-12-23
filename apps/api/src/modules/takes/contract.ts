@@ -347,12 +347,11 @@ export const TargetSnapshot = z.object({
   /** Pattern flags and phone-number finds on this item. */
   flags: z.array(z.string()),
 });
-const DbTime = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z`;
-/** When the report last changed and when it was read, to the microsecond. Clients pass it on as it is. */
-export const ReportVersion = z.string().regex(new RegExp(`^${DbTime}~${DbTime}$`));
+/** When the report last changed, to the microsecond. Clients pass it on as it is. */
+export const ReportVersion = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
 export const QueueItem = z.object({
   reportId: Uuid,
-  /** What was read, and when. Send it back with the decision: it is refused if the report changed since. */
+  /** What was read. Send it back with the decision: it is refused if the report changed since. */
   version: ReportVersion,
   targetType: ReportTargetType,
   targetId: Uuid,
@@ -382,6 +381,11 @@ export const DecideBody = z.strictObject({
   action: ModerationActionName,
   /** The queue item's `version`. */
   version: ReportVersion,
+  /**
+   * The other reports on the same item that were on screen, each with its `version`. Only these can be
+   * settled along with this one, and only if they have not changed since. Leave it out to settle this one alone.
+   */
+  alsoRead: z.array(z.strictObject({ reportId: Uuid, version: ReportVersion })).max(200).default([]),
   /** Why, for the log. The author is told in plain words by category. */
   reason: z.string().trim().min(3).max(500),
   /** Overrides the report's category (for example, a "spam" report that turns out to be fraud). */
@@ -521,7 +525,7 @@ export const takeRoutes = {
   staffDecideReport: r({ method: "POST", path: "/staff/moderation/reports/:reportId/decision", access: "staff",
     staffRoles: MOD, limit: "staff", params: z.strictObject({ reportId: Uuid }), body: DecideBody,
     response: DecideResponse, status: 200,
-    summary: "Decide a report: closes every open report on the item; the author is told why and may appeal once." }),
+    summary: "Decide a report, and the other open reports on the item that were on screen (`alsoRead`); the author is told why and may appeal once." }),
   staffAppeals: r({ method: "GET", path: "/staff/moderation/appeals", access: "staff", staffRoles: MOD, limit: "staff",
     response: AppealQueue, status: 200, summary: "Appeals waiting, oldest first." }),
   staffDecideAppeal: r({ method: "POST", path: "/staff/moderation/notices/:noticeId/appeal-decision", access: "staff",

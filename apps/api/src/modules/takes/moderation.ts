@@ -154,13 +154,8 @@ async function putBack(tx: Tx, table: ModerationTarget, id: string, opts: { clea
   return false; // a removed venue reply is deleted; the venue may post a new one
 }
 
-/**
- * A report's version for the queue: when it last changed and when it was read. As text, because a
- * JavaScript date drops the microseconds.
- */
-export const versionOf = (tx: Tx) => tx`
-  to_char(r.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '~' ||
-  to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+/** A report's version for the queue: when it last changed. As text, because a JavaScript date drops the microseconds. */
+export const versionOf = (tx: Tx) => tx`to_char(r.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 interface OpenReport {
   id: string;
@@ -184,7 +179,8 @@ const also = (reason: string, words: string | null) => `Also: ${reason.replaceAl
  * Adds a second report by the same person to the one still open, so that nothing they said is lost.
  * A more serious reason becomes the report's reason, by its kind and never by the clock: an old spam
  * report is due sooner than a new safety concern. The other reason and its words go into the note.
- * Due times only ever get earlier.
+ * Due times only ever get earlier. Nobody has decided on the new words, so a hide under review no
+ * longer counts as this report's decision (`decision` is empty): an appeal against it can't close them.
  */
 async function addToReport(
   tx: Tx,
@@ -201,14 +197,15 @@ async function addToReport(
 
   if (SERIOUS[add.category] > SERIOUS[open.category ?? "other"]) {
     const note = joinNotes(also(open.reason, open.note), add.words ?? "", { moveUp: true, addedFirst: true });
-    await tx`update public.reports set reason = ${add.reason}, category = ${add.category}, note = ${note},
+    await tx`update public.reports set reason = ${add.reason}, category = ${add.category}, note = ${note}, decided_by = null, decision = null,
                     due_by = least(due_by, ${add.dueBy}::timestamptz), first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz)
               where id = ${open.id}`;
     return;
   }
   const note = joinNotes(open.note, sameReason && !open.note ? add.words! : line);
   // New words about harm get their first look within the hour, also on a report of another kind.
-  await tx`update public.reports set note = ${note}, first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz) where id = ${open.id}`;
+  await tx`update public.reports set note = ${note}, decided_by = null, decision = null, first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz)
+            where id = ${open.id}`;
 }
 
 async function rolesOf(deps: Deps, userId: string) {
@@ -341,15 +338,19 @@ export const takeModerationHandlers: TakeHandlers = {
   staffDecideReport: takeHandler("staffDecideReport", async ({ deps, user, params, body }) => {
     const roles = await rolesOf(deps, user.userId);
     const founder = roles.includes("founder");
-    const [changedAt, readAt] = body.version.split("~") as [string, string];
     return deps.db.service(user.userId, async (tx) => {
       const [r] = await tx<{ id: string; reporterId: string | null; targetTable: ModerationTarget; targetId: string; status: string; reason: string; category: ModerationCategory | null; same: boolean }[]>`
-        select id, reporter_id, target_table, target_id, status, reason, category, updated_at = ${changedAt}::text::timestamptz as same from public.reports where id = ${params.reportId} for update`;
+        select id, reporter_id, target_table, target_id, status, reason, category, updated_at = ${body.version}::text::timestamptz as same from public.reports where id = ${params.reportId} for update`;
       if (!r) throw notFound("No such report.");
       if (!(r.targetTable in ACTIONS_FOR)) throw bad("Decide reports on places, events and parties in their own queues.");
       if (r.status !== "open" && r.status !== "reviewing") throw conflict("conflict", `This report is already ${r.status}.`);
       // Words may have been added since it was read (a safety concern, say): never close those unread.
       if (!r.same) throw conflict("conflict", "This report has changed since you opened it. Load it again and read it before you decide.");
+      // Another report on the item was read only when it was on screen exactly as it is now. The time
+      // the queue was read can't tell: words still being saved then carry an earlier time.
+      const wasRead = tx`exists (
+        select 1 from unnest(${body.alsoRead.map((x) => x.reportId)}::uuid[], ${body.alsoRead.map((x) => x.version)}::text[]) as seen (id, version)
+         where seen.id = reports.id and seen.version::timestamptz = reports.updated_at)`;
       const stored: ModerationCategory = r.category ?? "other";
       const category: ModerationCategory = body.category ?? stored;
       // Founder only: by what the report is, and by what a moderator would turn it into.
@@ -373,8 +374,7 @@ export const takeModerationHandlers: TakeHandlers = {
         const closed = await tx`
           update public.reports set status = 'dismissed', decided_by = ${user.userId}, decision = 'item_gone'
            where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
-             and (id = ${r.id} or ((coalesce(category, 'other') <> 'legal' or ${founder}) and reason <> 'safety_report'
-                                   and updated_at <= ${readAt}::text::timestamptz))
+             and (id = ${r.id} or ((coalesce(category, 'other') <> 'legal' or ${founder}) and reason <> 'safety_report' and ${wasRead}))
           returning id`;
         await tx`select private.log('moderation.decide', 'reports', ${r.id}, ${tx.json({ action: "item_gone", closed: closed.length })})`;
         return { reportId: r.id, action: body.action, closedReports: closed.length };
@@ -396,8 +396,8 @@ export const takeModerationHandlers: TakeHandlers = {
       // of a case: its reports stay in the queue as "reviewing" until someone removes, restores or
       // dismisses ("hidden within 1 hour, reviewed within 24 hours"). Never settled by another
       // decision: legal notices, safety follow-ups, and the automatic phone-number and listed-words
-      // reports (only a person ruling on that report itself closes it), and any report filed or changed
-      // since the queue was read.
+      // reports (only a person ruling on that report itself closes it), and any report that was not on
+      // screen as it is now.
       const settlesAll = action === "remove" || action === "suspend";
       const nextStatus = action === "dismiss" ? "dismissed" : action === "hide" ? "reviewing" : "actioned";
       const touched = await tx<{ id: string }[]>`
@@ -407,7 +407,7 @@ export const takeModerationHandlers: TakeHandlers = {
                first_look_by = case when ${nextStatus} = 'reviewing' then null else first_look_by end
          where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
            and (id = ${r.id}
-                or (updated_at <= ${readAt}::text::timestamptz
+                or (${wasRead}
                     and coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number', 'auto_abusive_text')
                     and (${settlesAll} or ${action === "hide"} or coalesce(category, 'other') = ${stored})))
         returning id`;
@@ -496,9 +496,13 @@ export const takeModerationHandlers: TakeHandlers = {
           // Overturning the automatic hide is a person ruling on the number (or the words) itself.
           await putBack(tx, n.targetTable, n.targetId, { cleared: autoReason ?? undefined });
         }
-        // The hide's case is over: its reports leave the queue.
+        // The hide's case is over: its reports leave the queue. One that got new words since the hide
+        // (`addToReport` empties its decision) is no part of that case: it is open again, for staff to read.
+        // In this order: words that arrive before the first update leave their report to the second.
         await tx`update public.reports set status = 'dismissed', decision = 'appeal_overturned'
-                  where moderation_action_id = ${n.moderationActionId}::uuid and status = 'reviewing'`;
+                  where moderation_action_id = ${n.moderationActionId}::uuid and status = 'reviewing' and decision is not null`;
+        await tx`update public.reports set status = 'open', moderation_action_id = null, appeal_state = 'none'
+                  where moderation_action_id = ${n.moderationActionId}::uuid and status = 'reviewing' and decision is null`;
         if (autoReason) {
           await tx`update public.reports set status = 'dismissed', decision = 'appeal_overturned', decided_by = ${user.userId}
                     where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = ${autoReason}

@@ -20,11 +20,14 @@ const iconFor = (kind: BuzzIconKind): IconName => ICON[kind] ?? "fire";
 /** The smallest tap target (44 by 44), from the tokens. */
 const HIT = tokens.space["cell-min"];
 
-/** Only web links open. Anything else (javascript:, data:, tel:, a path, a space or control character inside) is no link. */
+/** Characters no one can see: the upper control characters, the soft hyphen, zero-width and text-direction marks. */
+const UNSEEN = /[\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+
+/** Only web links open. Anything else (javascript:, data:, tel:, a path, a space, control or unseen character inside) is no link. */
 function webUrl(url: string | null | undefined): string | null {
   if (typeof url !== "string") return null;
   const u = url.trim();
-  if (/\s/.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) return null;
+  if (/\s/.test(u) || UNSEEN.test(u) || Array.from(u).some((ch) => ch.charCodeAt(0) < 32)) return null;
   return /^https?:\/\/[^/?#]+/i.test(u) ? u : null;
 }
 

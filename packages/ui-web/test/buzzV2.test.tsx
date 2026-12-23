@@ -297,6 +297,21 @@ describe("safe links", () => {
     expect(openSpy).not.toHaveBeenCalled();
   });
 
+  it("a hidden character anywhere inside makes it no link; a capital HTTPS is still one", () => {
+    const hidden = [0x01, 0x7f, 0x80, 0x85, 0x9f, 0xad, 0x200b, 0x200e, 0x202e, 0x2060, 0x2066];
+    const sheet = state("selling-fast").sheet!;
+    for (const code of hidden) {
+      const ch = String.fromCharCode(code);
+      for (const url of [`https://${ch}x.example`, `https://x.example/a${ch}b`, `${ch}https://x.example`]) {
+        const { container, unmount } = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} ticketHref={url} />);
+        expect(container.querySelector("a.bz-ticket"), `U+${code.toString(16)} in ${JSON.stringify(url)}`).toBeNull();
+        unmount();
+      }
+    }
+    const { container } = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} ticketHref="HTTPS://tickets.example.test/e/1" />);
+    expect(container.querySelector("a.bz-ticket")).toBeTruthy();
+  });
+
   it("a ticket link that is not a web link draws no Get tickets", () => {
     for (const href of BAD) {
       const { container, unmount } = render(<BuzzSheet sheet={state("selling-fast").sheet} open inline onClose={() => undefined} ticketHref={href} />);

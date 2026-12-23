@@ -189,7 +189,7 @@ export class Finder {
   private readonly classifyCache: TtlCache<StructuredQuery>;
   private readonly answerCache: TtlCache<FinderAnswer>;
   private readonly searchCache: TtlCache<{ title: string; url: string }[]>;
-  private readonly extractCache: TtlCache<{ result: ExtractResult; page: { sourceType: ExtractedPage['sourceType'] } }>;
+  private readonly extractCache: TtlCache<{ result: ExtractResult; page: { sourceType: ExtractedPage['sourceType'] }; readAt: string }>;
 
   /** The advisory hooks: the deps' own, else the ones the finder's tools carry (the API's catalogue, ps30). */
   private readonly hooks: AdvisoryHooks;
@@ -818,7 +818,7 @@ export class Finder {
         try {
           const result = await extractFromText(this.d.model, url, `${page.title}\n${page.markdown}`, { city: user.city });
           if (result.response) ledger.addModel('model:finder.extract', result.response, 2);
-          cached = { result: { ...result, response: undefined }, page: { sourceType: page.sourceType } };
+          cached = { result: { ...result, response: undefined }, page: { sourceType: page.sourceType }, readAt: this.d.clock.now().toISOString() };
           this.extractCache.set(url, cached, TTL.page);
         } catch (e) {
           if (!(e instanceof ModelError)) throw e;
@@ -829,7 +829,7 @@ export class Finder {
       }
       this.noteExtraction(requestId, user, url, cached.result);
       grounding.addFetched(url, cached.result.cleanedText);
-      for (const item of cached.result.items) addFind(finds, item, { url, sourceType: cached.page.sourceType, seenAt: this.d.clock.now().toISOString() }, 2);
+      for (const item of cached.result.items) addFind(finds, item, { url, sourceType: cached.page.sourceType, seenAt: cached.readAt }, 2);
     }
     await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding, stats);
     return slow;

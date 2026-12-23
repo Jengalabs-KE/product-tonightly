@@ -1191,8 +1191,14 @@ class LiveWriter:
         older = self.store.moved_from(item.id) if kind == "event" else []
         if older:
             reasons = reasons + [MOVED_NOTE]
-            match_id = match_id or self.store.get(older[0]).get("listing_id")
-            match_id = str(match_id) if match_id else None
+            # The one that moved, before any other listing that merely looks alike.
+            moved_listing = self.store.get(older[0]).get("listing_id")
+            if moved_listing:
+                match_id = str(moved_listing)
+            elif match_id and self.db.execute(
+                    f"""select 1 from discovery_items where listing_table = 'events' and listing_id::text = ?
+                         and id not in ({','.join('?' * (len(older) + 1))})""", (match_id, item.id, *older)).fetchone():
+                match_id = None  # it was never listed: suggest no other time's listing in its place
         tz = self.city.tz
         urgent, due = due_by(getattr(item, "start", None), now, tz)
         evidence = {

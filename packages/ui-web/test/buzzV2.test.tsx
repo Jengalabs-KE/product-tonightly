@@ -248,6 +248,15 @@ describe("sheet", () => {
     expect(tickets()).toBeTruthy();
   });
 
+  it("with source rows it opens tall, so Done and the footer are not below the fold; with none it stays half height", () => {
+    const sheet = state("hot").sheet!;
+    const r = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} />);
+    expect(screen.getByRole("dialog").classList.contains("large")).toBe(true);
+    r.unmount();
+    render(<BuzzSheet sheet={{ ...sheet, families: [], links: [] }} open inline onClose={() => undefined} />);
+    expect(screen.getByRole("dialog").classList.contains("medium")).toBe(true);
+  });
+
   it("the close button and Esc close it too; a link whose family has no line is still shown", () => {
     const onClose = vi.fn();
     const sheet: BuzzSheetLike = { ...state("saved").sheet!, links: [{ family: "press", source: "City guide (test)", url: "https://cityguide.example/best", when: "3 hours ago" }] };

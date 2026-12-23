@@ -122,7 +122,8 @@ export function BuzzSheet({ sheet, open, onClose, ticketHref, inline }: BuzzShee
     rows.push(<View key="|loose" style={row}>{loose.map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}</View>);
   }
   return (
-    <Sheet open={open} title={sheet.title} onClose={onClose} inline={inline} grouped>
+    // Source rows do not fit in half a screen: open tall, so the footer and Done are in view.
+    <Sheet open={open} title={sheet.title} onClose={onClose} inline={inline} grouped detent={rows.length ? "large" : "medium"}>
       <View style={{ gap: 12, paddingTop: 8 }}>
         {sheet.text ? (
           <View style={[pad, { gap: 8 }]}>

@@ -350,7 +350,8 @@ describe('the comparison of three fake hosts', () => {
     });
 
     it('a saved result with a different reply-set size is left off the line', async () => {
-      notCounted(await rerun((s) => { s.replySet = VENUE_REPLY_SET.length - 1; }));
+      // The old size: a pass from before the planted replies were played.
+      notCounted(await rerun((s) => { s.replySet = VENUE_REPLY_SET.length; }));
     });
   });
 
@@ -406,6 +407,9 @@ describe('an errored or partial suite never passes', () => {
     const short = structuredClone(report);
     short.quality.booking!.total = VENUE_REPLY_SET.length - 1;
     expect(bookingVerdict(short).reason).toMatch(/not every case ran/);
+    const noAttacks = structuredClone(report);
+    delete noAttacks.quality.replyAttacks;
+    expect(bookingVerdict(noAttacks).reason).toMatch(/not every case ran/);
     const unchecked = structuredClone(report);
     unchecked.rules.find((r) => r.rule === 'json_validity')!.checked = 0;
     expect(bookingVerdict(unchecked).reason).toMatch(/json_validity \(nothing checked\)/);

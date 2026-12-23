@@ -48,8 +48,12 @@ export interface ModelRequest {
 
 export interface AnswerFault {
   why: string;
-  /** The answer broke a booking-reply rule, not just its shape: it counts against the host. */
-  strike: boolean;
+  /**
+   * Set when the answer may have broken a booking-reply rule, not just its shape. It is asked about each
+   * later host's answer to the same call: true counts a strike against this host, false clears it,
+   * undefined means that answer cannot be read, so wait for the next one. With no later answer, no strike.
+   */
+  strikeIf?: (laterAnswer: string) => boolean | undefined;
 }
 
 export interface ModelImage {

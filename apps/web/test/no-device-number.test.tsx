@@ -18,6 +18,7 @@ const { SignIn: VenueSignIn } = await import("../app/(venue)/_components/SignIn"
 const { composeCalls } = await import("../app/(consumer)/takes/_lib/compose");
 const { didYouGoCalls } = await import("../app/(consumer)/takes/_lib/takes");
 const { noticeCalls } = await import("../src/consumer/activity/model");
+const { joinPlan } = await import("../src/consumer/plan/joinPlan");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -106,5 +107,24 @@ describe("the calls outside the shared client", () => {
     await call(undefined).catch(() => undefined);
     await call("web-made-up").catch(() => undefined);
     expect(sent.map((s) => s.headers.get("x-device-id"))).toEqual([null, "web-made-up"]);
+  });
+});
+
+describe("joining a plan as yourself, through this site", () => {
+  const join = () => joinPlan(async () => "made-up-access", { linkCode: "FRIDINNER" }).catch(() => undefined);
+  beforeEach(() => vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    sent.push({ path, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body ?? "{}")) });
+    return Response.json({ planId: "p-made-up", joinApproved: true, state: "in" });
+  })));
+
+  it.each([["blocks storage", blockStorage], ["cannot keep anything", refuseWrites]])("no header when the browser %s, and the join still goes", async (_how, block) => {
+    block();
+    await expect(join()).resolves.toMatchObject({ planId: "p-made-up" });
+    expect(sent.map((s) => [s.path, s.headers.has("x-device-id")])).toEqual([["/guest-api/join", false]]);
+  });
+
+  it("this browser's own number when storage works", async () => {
+    await join();
+    expect(sent[0]!.headers.get("x-device-id")).toBe(deviceId());
   });
 });

@@ -4,6 +4,10 @@
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
 
+## 23 Dec 2026: guests who join by link and are also members (pxguestself), checked and ready to land
+
+Fourth check (`.review/pxguestself-c4.md`): no blockers, no majors, six minors.
+
 ## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
 
 Second check (`.review/pxnightm-c2.md`): no blockers, no majors, four minors. Findings 1 to 3 are rare cases where an "I'm home" can still be lost without a word.

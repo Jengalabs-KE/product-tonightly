@@ -15,7 +15,7 @@ Nothing typed in this session.
 - **Guest page.** "In your own words" beside "Another time" and "Another place". A note above the box says who sees it, when it is deleted, what is kept if it is reported, and "Please do not add phone numbers or private details". Send, Edit, Delete. Delete works after a No, after "It's on", and when the plan is off or over.
 - **Organiser's page.** A card "In their own words". Beside each text: Change the time, Change the place, Hide / Show again, Remove, Report. The two changes open the ordinary form as the plan stands.
 - **Change the place** is new for the organiser (`POST /plans/:id/i-decide/place`). Before this, an "I decide" plan could change its place only by taking a guest's listed place.
-- **Database.** `supabase/migrations/20261223220000_idecide_suggest_01_words.sql`: `plan_guest_words` (the live text) and `plan_guest_word_reports` (the desk's copy). The nightly `retention_sweep` has one more step, `plan_guest_words`.
+- **Database.** `supabase/migrations/20261224000500_idecide_suggest_01_words.sql`: `plan_guest_words` (the live text) and `plan_guest_word_reports` (the desk's copy). The nightly `retention_sweep` has one more step, `plan_guest_words`.
 - **Desk.** The Moderation page of the admin console shows the reported words as plain text.
 - **Joins per hour.** One setting, `GUEST_JOINS_PER_HOUR = 20` in `packages/contracts/src/guests.ts`. `JOIN_PER_PLAN_HOUR` is gone.
 - **Switches.** `I_DECIDE` as before. `I_DECIDE_WORDS` for typed words alone. Not set: both off in production. Off stops new texts; texts already sent can still be read, hidden, reported and deleted.

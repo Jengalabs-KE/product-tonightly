@@ -6,7 +6,8 @@ Branch: oracle/pfask-rev1-a1
 
 ## Founder said
 
-Nothing yet.
+- 23 Dec 2026, about 13:19 EAT (typed in this session, signed "Orchestrator"): "Orchestrator (order 56): landing tests go first today. Let your present test finish. From your next heavy test on, run it as: ~/Work/state/week-orch/after-landing.sh -- COMMAND (same command after the --; it waits until no landing test waits and a place is free, then runs it through bin/heavy). Skip no test. Run it in the background if it may wait long."
+  - Changed because of it: every heavy command after this time runs through `after-landing.sh`. No test is skipped.
 
 ## Done
 

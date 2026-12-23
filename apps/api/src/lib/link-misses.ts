@@ -8,7 +8,8 @@ import { ipKey, linkMissLimit, type RateLimiter } from "./limits";
 /**
  * Runs `open` if this address has a miss left. The miss is taken before the code is looked up and
  * given back unless the code turns out wrong (`wrong`: the error code this route answers then), so
- * guesses sent all at once cannot get more answers than are left.
+ * guesses sent all at once cannot get more answers than are left. Good calls that find every miss held by
+ * calls still running wait for one of those to end, instead of being refused because of each other.
  */
 export async function countingLinkMisses<T>(
   limiter: RateLimiter,
@@ -16,7 +17,7 @@ export async function countingLinkMisses<T>(
   open: () => Promise<T>,
   wrong: "not_found" | "link_gone" = "not_found",
 ): Promise<T> {
-  const giveBack = await limiter.reserve(linkMissLimit(ip), `ip:${ipKey(ip)}`);
+  const done = await limiter.reserve(linkMissLimit(ip), `ip:${ipKey(ip)}`);
   let missed = false;
   try {
     return await open();
@@ -25,6 +26,6 @@ export async function countingLinkMisses<T>(
     throw e;
   } finally {
     // A count that cannot be given back must not break an answer that is ready.
-    if (!missed) await giveBack().catch(() => undefined);
+    await done(!missed).catch(() => undefined);
   }
 }

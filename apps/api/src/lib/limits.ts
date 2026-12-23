@@ -160,10 +160,82 @@ class Over extends Error {
   readonly refused: Refused[] = [];
 }
 
+/** The longest a call waits for a place that another call holds. Long enough for a crowd's burst to pass. */
+const PLACE_WAIT_MS = 5000;
+
+/**
+ * The calls in this process that hold, ask for or wait for a place in one bucket (`RateLimiter.reserve`).
+ * It only decides who asks the database next; the database alone decides who gets a place. Somebody is
+ * always `busy` while others wait, so whoever ends last either lets the next one in or refuses them all.
+ */
+class Line {
+  /** Calls holding a place or asking for one. */
+  private busy = 0;
+  /** Places given back while nobody waited: a call refused at that same moment asks once more. */
+  private spare = 0;
+  private readonly waiting = new Set<{ go: () => void; refuse: () => void }>();
+  private refused: ApiError | null = null;
+
+  constructor(private readonly onEmpty: () => void) {}
+
+  /** Behind those already waiting; straight on when nobody is. */
+  async enter(until: number): Promise<void> {
+    if (this.waiting.size) await this.wait(until);
+    else this.busy++;
+  }
+
+  took(): void {
+    if (this.spare > 0) this.spare--;
+  }
+
+  /** The database had no place. Returns when it is worth asking again; throws the 429 when it is not. */
+  async full(refused: ApiError, until: number): Promise<void> {
+    this.refused = refused;
+    if (this.spare > 0) {
+      this.spare--;
+      return;
+    }
+    if (this.busy === 1) {
+      this.leave(false);
+      throw refused;
+    }
+    this.busy--;
+    await this.wait(until);
+  }
+
+  /** A call is done with its place; `free` when somebody else can have it. */
+  leave(free: boolean): void {
+    if (free) {
+      const [next] = this.waiting;
+      if (next) return next.go(); // takes over this call's part in `busy`
+      this.spare++;
+    }
+    if (--this.busy > 0) return;
+    for (const w of [...this.waiting]) w.refuse();
+    this.onEmpty();
+  }
+
+  private wait(until: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const end = (then: () => void) => () => {
+        clearTimeout(timer);
+        this.waiting.delete(w);
+        then();
+      };
+      const w = { go: end(resolve), refuse: end(() => reject(this.refused!)) };
+      const timer = setTimeout(w.refuse, Math.max(0, until - Date.now()));
+      this.waiting.add(w);
+    });
+  }
+}
+
 export class RateLimiter {
+  private readonly lines = new Map<string, Line>();
+
   constructor(
     private readonly db: Db,
     private readonly key: string,
+    private readonly waitMs = PLACE_WAIT_MS,
   ) {}
 
   /** Counts one hit against each limit; throws 429 if any is over. All limits are counted. */
@@ -207,31 +279,67 @@ export class RateLimiter {
   }
 
   /**
-   * Takes one place under the limit, or throws 429 and counts nothing. Returns a function that gives
-   * the place back, to the window it was taken from. For limits where only some outcomes count.
+   * Takes one place under the limit, or throws 429 and counts nothing. For limits where only some
+   * outcomes count: call the function it returns once the outcome is known, with `true` to give the
+   * place back (to the window it was taken from) and `false` to leave it counted.
+   *
+   * When every place is taken but calls in this process still hold some, the caller waits for one of them
+   * to end (at most `waitMs`) before it is refused. Nothing gets in without a place, so what is counted
+   * is as exact as without the wait. Calls held by another process are not waited for.
    */
-  async reserve(l: Limit, subject: string): Promise<() => Promise<void>> {
+  async reserve(l: Limit, subject: string): Promise<(giveBack: boolean) => Promise<void>> {
     const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+    const line = this.lines.get(bucket) ?? new Line(() => this.lines.delete(bucket));
+    this.lines.set(bucket, line);
+    const until = Date.now() + this.waitMs;
+    await line.enter(until);
+    let start: Date;
+    for (;;) {
+      let got: Date | Refused[];
+      try {
+        got = await this.takePlace(l, subject);
+      } catch (e) {
+        line.leave(true); // the place this call was let in for is still free
+        throw e;
+      }
+      if (got instanceof Date) {
+        start = got;
+        line.took();
+        break;
+      }
+      await line.full(refusal(got), until);
+    }
+    return async (giveBack) => {
+      let back = false;
+      try {
+        if (giveBack) {
+          await this.db.service(null, (tx) => tx`
+            update public.rate_limits set hits = hits - 1, updated_at = now()
+             where bucket = ${bucket} and window_start = ${start} and hits > 0`);
+          back = true;
+        }
+      } finally {
+        line.leave(back);
+      }
+    };
+  }
+
+  /** Counts one hit and returns the start of its window, or counts nothing and returns the refusal. */
+  private async takePlace(l: Limit, subject: string): Promise<Date | Refused[]> {
     const over = new Over();
-    let start: Date | undefined;
     try {
-      await this.db.service(null, async (tx) => {
+      return await this.db.service(null, async (tx) => {
         over.refused.push(...(await this.countIn(tx, [l], subject)));
         if (over.refused.length) throw over; // rolls the count back
         // now() is the transaction's, so this is the window rate_limit_hit just counted in.
         const [w] = await tx<{ start: Date }[]>`
           select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start`;
-        start = w!.start;
+        return w!.start;
       });
     } catch (e) {
       if (e !== over) throw e;
-      throw refusal(over.refused);
+      return over.refused;
     }
-    return async () => {
-      await this.db.service(null, (tx) => tx`
-        update public.rate_limits set hits = hits - 1, updated_at = now()
-         where bucket = ${bucket} and window_start = ${start!} and hits > 0`);
-    };
   }
 
   /** The limits this subject has already used up, read inside the caller's transaction. Counts nothing. */

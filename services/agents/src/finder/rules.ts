@@ -282,6 +282,25 @@ export function partOfDayFromText(text: string): When['partOfDay'] | undefined {
 
 const KESHO_KUTWA = /\b(?:kesho\s+kutwa|keshokutwa)\b/;
 
+/** A date the rules cannot read: "tarehe 31", a month or a holiday, "mwezi ujao", "siku ya ...". */
+const OTHER_DATE = /\b(?:tarehe|mwezi|wiki|mwaka|siku\s+ya|january|february|march|april|june|july|august|september|october|november|december|januari|februari|machi|aprili|mei|juni|julai|agosti|septemba|oktoba|novemba|desemba|christmas|krismasi|xmas|easter|pasaka|eid|new year|valentine'?s?)\b/;
+
+/**
+ * Whether "jioni", "mchana" or "alasiri" stands on its own, so that it means today's. It does not
+ * when the Ask has a date the rules cannot read or a number beside the word. A meal ("chakula cha
+ * mchana", lunch) or a greeting ("mchana mwema") is not a time.
+ */
+function bareDayPart(lower: string): boolean {
+  const t = lower
+    .replace(/\b(?:chakula|chai|habari)\s+(?:cha|ya|za)\s+(?:mchana|jioni|alasiri)\b/g, ' ')
+    .replace(/\b(?:mchana|jioni|alasiri)\s+(?:mwema|njema)\b/g, ' ');
+  if (!/\b(?:jioni|mchana|alasiri)\b/.test(t)) return false;
+  if (OTHER_DATE.test(t)) return false;
+  // A clock time ("saa 12 jioni") or a head count ("watu 4 jioni") is not a date.
+  const n = t.replace(/\b(?:saa|watu|tuko|tukiwa|sisi|for)\s+\d{1,3}\b|\b\d{1,3}\s+(?:watu|people|pax|guests)\b/g, ' x ');
+  return !/\b\d{1,2}(?:st|nd|rd|th)?\s+(?:ya\s+)?(?:jioni|mchana|alasiri)\b|\b(?:jioni|mchana|alasiri)\s+(?:ya\s+)?\d{1,2}(?:st|nd|rd|th)?\b(?![:.]\d|\s*(?:am|pm))/.test(n);
+}
+
 function whenFromText(text: string): When | undefined {
   const t = text.toLowerCase();
   const pod = partOfDayFromText(t);
@@ -297,8 +316,8 @@ function whenFromText(text: string): When | undefined {
   if (/\b(today|leo|this (?:morning|afternoon|evening))\b/.test(t)) return withPod({ kind: 'today' });
   for (const wd of WEEKDAYS) if (new RegExp(`\\b${wd}\\b`).test(t)) return withPod({ kind: 'weekday', weekday: wd });
   for (const [word, wd] of [...SW_WEEKDAYS, ...SHORT_WEEKDAYS]) if (new RegExp(`\\b${word}\\b`).test(t)) return withPod({ kind: 'weekday', weekday: wd });
-  // "Jioni hii", "mchana" with no day word is today's. A meal ("chakula cha mchana", lunch) or a greeting is not a time.
-  if (/\b(jioni|mchana|alasiri)\b/.test(t.replace(/\b(?:chakula|chai|habari)\s+(?:cha|ya|za)\s+(?:mchana|jioni|alasiri)\b/g, ' '))) return withPod({ kind: 'today' });
+  // "Jioni hii", "mchana" with no day word is today's.
+  if (bareDayPart(t)) return withPod({ kind: 'today' });
   // "usiku" on its own is tonight ("quiz night" is not: that is the name of a thing).
   if (/\busiku\b/.test(t)) return pod === 'late' ? { kind: 'tonight', partOfDay: 'late' } : { kind: 'tonight' };
   // A late, sundowner or daytime Ask with no day is today's.

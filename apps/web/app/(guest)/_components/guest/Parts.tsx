@@ -129,18 +129,30 @@ export function VoteOptions({ options, onVote }: OptionsProps) {
   );
 }
 
+const SWAP_WAIT_MS = 500;
+
 /**
  * Are you coming? In, or can't. Used for the open vote, RSVP plans and locked plans.
  * While an answer is being saved its button is marked; the words above change once the server has it.
  */
 export function ComingPanel({ card, saving, onAnswer, heading = "Are you coming?" }: { card: GuestCard; saving: "in" | "out" | null; onAnswer: (s: "in" | "out") => void; heading?: string }) {
   const state = card.you?.state ?? "invited";
+  // Saving an answer swaps the button for its opposite on the same spot. A second tap meant for the old
+  // one must not undo the first, so the new one waits half a second.
+  const [settled, setSettled] = useState(state);
+  const justSwapped = settled !== state;
+  useEffect(() => {
+    if (!justSwapped) return;
+    const id = window.setTimeout(() => setSettled(state), SWAP_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [state, justSwapped]);
   const button = (to: "in" | "out", rest: string, label: ReactNode) => (
     <button
       type="button"
       className={saving === to ? `pg-btn ${rest} pg-btn--${to === "in" ? "done" : "out"}` : `pg-btn ${rest}`}
       aria-pressed={saving === to || undefined}
-      onClick={() => onAnswer(to)}
+      aria-disabled={justSwapped || undefined}
+      onClick={() => (justSwapped ? undefined : onAnswer(to))}
     >
       {label}
     </button>

@@ -122,11 +122,11 @@ describe("store review sign-in (API)", () => {
   });
 
   it("does nothing when not configured: the fixed code does not sign in", async () => {
-    await expectApiError(caller(off).client.call("otpVerify", { body: { phone, code } }), 400, "code_expired");
+    await expectApiError(caller(off).client.call("otpVerify", { body: { phone, code } }), 400, "code_wrong");
   });
 
   it("stops after its end date", async () => {
-    await expectApiError(caller(expired).client.call("otpVerify", { body: { phone, code } }), 400, "code_expired");
+    await expectApiError(caller(expired).client.call("otpVerify", { body: { phone, code } }), 400, "code_wrong");
   });
 
   it("in production, the reviewer number can't be told apart from the rest of the reserved range", async () => {

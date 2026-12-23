@@ -853,6 +853,30 @@ describe("Square up on the routes", () => {
     expect(seen.squareUp.lines.find((l) => l.userId === ME)!.state).toBe("marked_paid");
   });
 
+  it("the payer is gone: everyone else still reads the bill, nobody can pay on it, and anyone can start a new one (pf37a)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME, OTIENO], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.as(OTIENO).call("squareUpShare", { params: { planId, userId: OTIENO }, body: { action: "mark_paid" } });
+    night.payerGoes();
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("payer-gone")).textContent).toContain("no longer in the plan");
+    expect(id("my-part").textContent).toBe("Your part: KSh 3,000. Not paid yet.");
+    expect(id(`share-${OTIENO}`).textContent).toContain("Says paid, not confirmed");
+    expect(screen.queryByTestId("ive-paid")).toBeNull();
+    expect(document.body.textContent).not.toContain("+254");
+    fireEvent.click(id("start-new"));
+    fireEvent.change(await find("bill-total"), { target: { value: "6,000" } });
+    fireEvent.change(id("pay-number"), { target: { value: "0000 345 678" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
+    fireEvent.click(id("review-split"));
+    fireEvent.click(await find("share-split"));
+    await waitFor(() => expect(id("collector-head")).toBeTruthy());
+    expect(night.callsTo("createSquareUp")).toHaveLength(2);
+  });
+
   it("a failed I've paid shows the error in the sheet and Try again sends it", async () => {
     const { h, planId, start, night } = await decidedPlan();
     night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents: 600_000 }, payToNumber: "+254000000222", shareNumber: true } });

@@ -551,12 +551,14 @@ With a made id, a new start time (or title, venue or address) is read as a new e
 merged into the old one without a person. If both carry the same ticket link, the new one is held for
 a person ("possible duplicate"); otherwise it is scored like any new event.
 
-**Answering a moved time** (only the start differs, and the last read no longer had the old time).
+**Answering a moved time** (the new time first appeared after the last read that had the old one).
 "Merge" in the console, or `merged` or `approved` on the command line, keeps the one listing, shows
 the new time and keeps the old one in the item's history (`time_moved`). "Reject" keeps the old time.
 **Do not remove the old listing first:** a removed listing is never brought back, so neither would
-show. A new title, venue or address is not a moved time: the old listing stays until a person removes
-it. So still ask the partner for ids.
+show. If the title, venue or address changed too, we do not suggest a moved time, and `approved` lists
+a second event. "Merge" or `merged` still shows the new time. "Publish" on a moved time replaces the
+old listing and takes over its ticket link. Two times listed together are two showings, and two events
+a person kept apart are never joined by a new time. So still ask the partner for ids.
 
 A shared ticket link alone does not prove one event. Two records on one link go to a person when one
 source gives them two ids or their addresses differ. Once a person approves both, they are kept apart

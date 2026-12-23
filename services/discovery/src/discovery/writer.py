@@ -1268,7 +1268,7 @@ class LiveWriter:
             owner = self.db.execute(
                 """select id from discovery_items where listing_table = 'events' and listing_id::text = ? and id <> ?
                     order by (listing_role = 'created') desc, id limit 1""", (str(r["match_id"]), item_id)).fetchone()
-        if owner and self.store.moved_pair(item_id, owner[0]):
+        if owner and self.store.moved_pair(item_id, owner[0], said_same=True):
             item_id = self.store.resolve(item_id, "merged", "staff", now, same_as=owner[0])
         else:
             # "Merge" says the same event, never that two events are different.
@@ -1282,8 +1282,10 @@ class LiveWriter:
                 old = (cur["listing_table"], str(cur["listing_id"])) if cur and cur["listing_id"] else None
                 if old and old != (table, lid) and cur["listing_role"] == "created" and old[0] != "venue_changes":
                     # A second listing for the same thing: hide ours, keep the one the person published.
-                    self.db.execute(f"update {old[0]} set listing_status = 'hidden' where id = ? and listing_status = 'live'",
-                                    (old[1],))
+                    hidden = self.db.execute(
+                        f"update {old[0]} set listing_status = 'hidden' where id = ? and listing_status = 'live'", (old[1],))
+                    if hidden.rowcount and old[0] == table == "events" and decision != "merge":
+                        self._move_ticket_link(old[1], lid)
                 if old == (table, lid):
                     # The person approved our own listing (often hidden while it waited): bring it back now (the
                     # console's merge touched it, so the "untouched since we hid it" rule would refuse it later).
@@ -1314,6 +1316,18 @@ class LiveWriter:
             else:
                 rep.errors.append(f"decision {item_id}: published in the console, listing not found (ask B21 to set candidates.match_id)")
         rep.decisions += 1
+
+    def _move_ticket_link(self, old_id: str, new_id: str) -> None:
+        """One listing per ticket link, so the card published the new listing without it: it moves from
+        the listing just hidden. A link the person typed on the new one stays."""
+        if self._held("events", old_id):
+            return
+        link = self.db.execute("select ticket_url from events where id = ?", (old_id,)).fetchone()[0]
+        new = self.db.execute("select ticket_url from events where id = ?", (new_id,)).fetchone()
+        if not link or new is None or new[0]:
+            return
+        self.db.execute("update events set ticket_url = null where id = ?", (old_id,))
+        self.db.execute("update events set ticket_url = ? where id = ?", (link, new_id))
 
     def _published_listing(self, r: Any) -> tuple[str, str] | None:
         kind = r["kind"]

@@ -563,18 +563,32 @@ class Store:
                 out.append(now_id)
         return out
 
-    def moved_pair(self, newer_id: str, older_id: str) -> bool:
+    def moved_pair(self, newer_id: str, older_id: str, said_same: bool = False) -> bool:
         """In a feed with no ids: `newer_id` is what the source now lists in place of `older_id`, at
-        another start. Everything else is the same, and the last read no longer had the old time."""
+        another start. It was first seen after the last read that had the old time: two times listed
+        together are two showings.
+
+        Without `said_same` this is a guess: everything but the start is the same, and nobody has said the
+        two are different events. With it a person said they are one event, so the title, venue, address
+        and link may have changed too."""
+        row = self.get(newer_id)
+        if not row or not row["first_seen"]:
+            return False
+        first_seen = _dt(row["first_seen"])
         older = self.member_records(older_id)
-        for m in self.member_records(newer_id):
+        newer = self.member_records(newer_id)
+        if not said_same:
+            apart, _ = self.merge_rules()
+            if any(frozenset((m.id, p.id)) in apart for m in newer for p in older):
+                return False
+        for m in newer:
             for p in older:
-                if not (_made(m) and _made(p)) or _facts_but_time(m) != _facts_but_time(p):
+                if not (_made(m) and _made(p)) or (not said_same and _facts_but_time(m) != _facts_but_time(p)):
                     continue
-                mine, theirs = m.sources[0], p.sources[0]
-                if mine.source != theirs.source or m.start == p.start:
+                source = m.sources[0].source
+                if source != p.sources[0].source or m.start == p.start:
                     continue
-                if all(q.sources[0].fetched_at < mine.fetched_at for q in older if q.sources[0].source == mine.source):
+                if all(q.sources[0].fetched_at < first_seen for q in older if q.sources[0].source == source):
                     return True
         return False
 
@@ -585,6 +599,16 @@ class Store:
             row = self.get(other)
             if row and row["visibility"] != "taken_down" and self.moved_pair(item_id, other):
                 rows.append(row)
+        if len(rows) > 1:
+            # Two events (told apart by a person, or both on show) are never joined by a new time: it
+            # takes the place of the nearest one only.
+            apart, _ = self.merge_rules()
+            ids = [[m.id for m in self.member_records(r["id"])] for r in rows]
+            told = any(frozenset((a, b)) in apart
+                       for i, mine in enumerate(ids) for theirs in ids[i + 1:] for a in mine for b in theirs)
+            if told or sum(r["visibility"] == "live" for r in rows) > 1:
+                start = self.item(item_id).start
+                rows = [min(rows, key=lambda r: (abs(_dt(r["start_at"]) - start), r["id"]))]
         rows.sort(key=lambda r: (not r.get("listing_id"), r["visibility"] != "live", r["id"]))
         return [r["id"] for r in rows]
 
@@ -628,7 +652,8 @@ class Store:
                 raise ValueError("resolution 'merged' needs the ID of the item it duplicates")
             if same_as == item_id:
                 raise ValueError("an item cannot be merged into itself")
-            moved = self.moved_pair(item_id, same_as) or self.moved_pair(same_as, item_id)
+            moved = (self.moved_pair(item_id, same_as, said_same=True)
+                     or self.moved_pair(same_as, item_id, said_same=True))
             mine = self.member_records(item_id)
             theirs = self.member_records(same_as)
             if not mine or not theirs:

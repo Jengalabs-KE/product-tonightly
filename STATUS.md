@@ -4,6 +4,10 @@
 
 Check of the fix (`.review/pt4-chk1.md`): no blockers, no majors, three minors. No server setting changed.
 
+## 23 Dec 2026: every staff action works through the API (pwfix-staff), built, waiting for its check
+
+With the API on, 39 console actions answered "Unknown action." and Trending said the sign-in had expired (B1 and B2 of the staff walk). The API now runs all of them, with the same role check and audit record. Hand-over: `.handover/pwfix-staff.md`.
+
 ## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
 
 Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no majors, three minors.

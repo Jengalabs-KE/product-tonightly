@@ -1,7 +1,7 @@
 /**
  * Trending now in the console (pltrend review round 1, finding 2): the /trending page, who may open
  * it, one-tap publish and "Run now". The session, the auth server and the API are stood in here; the
- * database rules are in test/db/trending.test.ts and the API's in apps/api/test/contract/trending.test.ts.
+ * database rules are in test/db/trending.test.ts and the API's in apps/api/test/admin/console-actions.test.ts.
  */
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -43,13 +43,14 @@ const { runSummary } = await import("../../src/components/TrendingRunNow.tsx");
 
 const ENTRY = "6f0e2c1a-0000-4000-8000-0000000000e1";
 const ITEM = "6f0e2c1a-0000-4000-8000-0000000000b1";
+// As the database's private.admin_trending_list writes a row, which is what the API passes on.
 const waiting = {
-  id: ENTRY, kind: "place", itemId: ITEM, cityId: "6f0e2c1a-0000-4000-8000-0000000000c1", title: "Test Trend Bar", rank: 1, score: 9.5,
-  why: "entered", reasonText: "New on the list at #1 · 5 ticket or menu taps, 5 saves", reasons: [{ signal: "link_out", count: 5 }, { signal: "save", count: 5 }],
-  status: "waiting", onList: true, createdAt: "2026-12-03T10:00:00.000Z", decidedAt: null, decidedHow: null, publishedAt: null,
+  id: ENTRY, kind: "place", item_id: ITEM, city_id: "6f0e2c1a-0000-4000-8000-0000000000c1", title: "Test Trend Bar", rank: 1, score: 9.5,
+  why: "entered", reason_text: "New on the list at #1 · 5 ticket or menu taps, 5 saves", reasons: [{ signal: "link_out", count: 5 }, { signal: "save", count: 5 }],
+  status: "waiting", on_list: true, created_at: "2026-12-03T10:00:00.000Z", decided_at: null, decided_how: null, published_at: null,
 };
 
-/** A small stand-in for the API's three staff routes and GET /trending. It keeps what was published. */
+/** A small stand-in for the API's three Trending actions and GET /trending. It keeps what was published. */
 function fakeApi() {
   const calls: { method: string; path: string; auth: string | null; body: unknown }[] = [];
   const entries = [structuredClone(waiting)];
@@ -59,21 +60,20 @@ function fakeApi() {
     const method = init?.method ?? "GET";
     const headers = new Headers(init?.headers);
     calls.push({ method, path: `${u.pathname}${u.search}`, auth: headers.get("authorization"), body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (method === "GET" && u.pathname === "/staff/trending") {
-      return json(200, { entries: entries.filter((e) => e.status === (u.searchParams.get("status") ?? "waiting")) });
+    const no = (status: number, code: string, message: string) => json(status, { ok: false, error: { code, message } });
+    const action = method === "POST" ? /^\/admin\/actions\/(.+)$/.exec(u.pathname)?.[1] : undefined;
+    const input = (action ? JSON.parse(String(init?.body)) : {}) as { status?: string; entryId?: string; decision?: string };
+    if (action === "trending.list") return json(200, { ok: true, result: entries.filter((e) => e.status === input.status) });
+    if (action === "trending.decide") {
+      const e = entries.find((x) => x.id === input.entryId);
+      if (!e) return no(404, "not_found", "trending entry not found");
+      if (input.decision === "publish" && e.status !== "waiting") return no(409, "conflict", "this item is already decided (published)");
+      e.status = input.decision === "publish" ? "published" : input.decision === "reject" ? "rejected" : "withdrawn";
+      return json(200, { ok: true, result: { id: e.id, status: e.status } });
     }
-    const m = u.pathname.match(/^\/staff\/trending\/([^/]+)\/decision$/);
-    if (method === "POST" && m) {
-      const e = entries.find((x) => x.id === m[1]);
-      if (!e) return json(404, { error: { code: "not_found", message: "That Trending item is not in the queue." } });
-      const decision = (JSON.parse(String(init?.body)) as { decision: string }).decision;
-      if (decision === "publish" && e.status !== "waiting") return json(409, { error: { code: "conflict", message: "this item is already decided (published)" } });
-      e.status = decision === "publish" ? "published" : decision === "reject" ? "rejected" : "withdrawn";
-      return json(200, { id: e.id, status: e.status });
-    }
-    if (method === "POST" && u.pathname === "/staff/trending/refresh") return json(200, { hour: "2026-12-03T10:00:00.000Z", items: 1, queued: 1, published: 0, ended: 0, runs: 1 });
+    if (action === "trending.refresh") return json(200, { ok: true, result: { hour: "2026-12-03T10:00:00.000Z", items: 1, queued: 1, published: 0, ended: 0, runs: 1 } });
     if (method === "GET" && u.pathname === "/trending") {
-      return json(200, { kind: "place", cityId: waiting.cityId, items: entries.filter((e) => e.status === "published").map((e) => ({ kind: e.kind, rank: e.rank, id: e.itemId })) });
+      return json(200, { kind: "place", cityId: waiting.city_id, items: entries.filter((e) => e.status === "published").map((e) => ({ kind: e.kind, rank: e.rank, id: e.item_id })) });
     }
     return json(404, { error: { code: "not_found", message: "No such endpoint." } });
   }) as typeof fetch;
@@ -130,7 +130,7 @@ describe("the /trending page", () => {
     expect(html).toContain('data-testid="trending-publish"');
     expect(html).toContain(`href="/places/${ITEM}"`);
     // The page read the queue from the API, as this staff member.
-    expect(api.calls).toEqual([{ method: "GET", path: "/staff/trending?status=waiting", auth: "Bearer staff-token", body: undefined }]);
+    expect(api.calls).toEqual([{ method: "POST", path: "/admin/actions/trending.list", auth: "Bearer staff-token", body: { status: "waiting" } }]);
   });
 
   it("a moderator cannot open it (404), and the queue is never read for them", async () => {
@@ -163,11 +163,11 @@ describe("the /trending page", () => {
     expect(html).toContain("Take down");
     expect(html).not.toContain('data-testid="trending-publish"');
     await page({ status: "nonsense" });
-    expect(api.calls.at(-1)!.path).toBe("/staff/trending?status=waiting");
+    expect(api.calls.at(-1)!.body).toEqual({ status: "waiting" });
   });
 
   it("says so when the queue cannot be read, instead of an empty list", async () => {
-    globalThis.fetch = (async () => new Response(JSON.stringify({ error: { code: "unavailable", message: "Down for a moment." } }), { status: 503 })) as typeof fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ ok: false, error: { code: "unavailable", message: "Down for a moment." } }), { status: 503 })) as typeof fetch;
     const html = await page();
     expect(html).toContain('data-testid="trending-failed"');
     expect(html).toContain("Could not read the Trending queue: Down for a moment.");
@@ -180,7 +180,7 @@ describe("one-tap publish from the console", () => {
     expect(await (await api.fetch("http://api.test/trending?kind=place")).json()).toMatchObject({ items: [] });
     const r = await decideTrending({ entryId: ENTRY, decision: "publish" });
     expect(r).toEqual({ ok: true, result: { id: ENTRY, status: "published" } });
-    expect(api.calls.at(-1)).toEqual({ method: "POST", path: `/staff/trending/${ENTRY}/decision`, auth: "Bearer staff-token", body: { decision: "publish" } });
+    expect(api.calls.at(-1)).toEqual({ method: "POST", path: "/admin/actions/trending.decide", auth: "Bearer staff-token", body: { entryId: ENTRY, decision: "publish" } });
     expect(await listTrending()).toEqual([]);
     expect((await listTrending({ status: "published" })).map((e) => e.id)).toEqual([ENTRY]);
     expect(await (await api.fetch("http://api.test/trending?kind=place")).json()).toMatchObject({ items: [{ kind: "place", rank: 1, id: ITEM }] });
@@ -199,12 +199,12 @@ describe("one-tap publish from the console", () => {
 });
 
 describe("Run now", () => {
-  it("ops and founder run the job through POST /staff/trending/refresh", async () => {
+  it("ops and founder run the job through the trending.refresh action", async () => {
     for (const role of ["ops", "founder"]) {
       state.roles = [role];
       const r = await refreshTrending();
       expect(r).toMatchObject({ ok: true, result: { items: 1, queued: 1 } });
-      expect(api.calls.at(-1)).toEqual({ method: "POST", path: "/staff/trending/refresh", auth: "Bearer staff-token", body: undefined });
+      expect(api.calls.at(-1)).toEqual({ method: "POST", path: "/admin/actions/trending.refresh", auth: "Bearer staff-token", body: {} });
     }
   });
 

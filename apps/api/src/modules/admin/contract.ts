@@ -1,7 +1,7 @@
 /**
- * The staff actions the admin console sends to `POST /admin/actions/{name}`. Only the collection
- * actions are served so far; the console's other actions (apps/admin/src/contract/admin.ts) answer
- * `invalid` ("Unknown action.") until they are added here.
+ * The staff actions the admin console sends to `POST /admin/actions/{name}`: the collection and tester
+ * actions are here, every other one is in console.ts. A name in none of them answers `invalid`
+ * ("Unknown action.").
  *
  * This is the API's copy of apps/admin/src/collections/{contract,defs}.ts and of the response and
  * error codes in apps/admin/src/contract/admin.ts: the console does not depend on this package.
@@ -47,7 +47,7 @@ const collectionDef = z.object({
 
 const CURATORS = ["curator", "founder"] as const;
 
-interface ActionSpec {
+export interface ActionSpec {
   roles: readonly string[];
   input: z.ZodType;
   /** The database function and its inputs after the staff ID, in the function's order. */

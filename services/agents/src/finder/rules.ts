@@ -455,9 +455,9 @@ export function exploreWordsFromText(text: string): ExploreWords {
 /**
  * Words that take away the thing named right after them: "sio rooftop", "not a club", "no sushi",
  * "bila karaoke". "Why not" and "if not" ask for it. "Si" is left out: in Sheng "si tuende karaoke"
- * means "why don't we".
+ * means "why don't we". "Don't need" is not here: it does not say the thing is unwelcome.
  */
-const NOT_CUE = String.raw`(?<!\b(?:why|if)\s)\b(?:sio|siyo|sitaki|hatutaki|bila|not|no|without|except|hate|avoid|skip|anything but|instead of|(?:don'?t|do not) (?:want|like|need))`;
+const NOT_CUE = String.raw`(?<!\b(?:why|if)\s)\b(?:sio|siyo|sitaki|hatutaki|bila|not|no|without|except|hate|avoid|skip|anything but|instead of|(?:don'?t|do not) (?:want|like))`;
 const NOT_BETWEEN = String.raw`(?:\s+(?:a|an|the|any|another|more|some|to|go|going|kuenda|kwenda|ya|za|cha|wa|kwa|in|on|at))*?`;
 /** Venue words that are a category, not a tag: taken out of the read, nothing to leave out of the results. */
 const NOT_VENUES = ['bar', 'club', 'clubbing', 'pub', 'klabu', 'kilabu', 'disco'];
@@ -481,13 +481,41 @@ function notPhrase(vocab: RuleVocabulary): RegExp {
   return re;
 }
 
+/** A word earlier in the clause that turns "without", "skip" or "avoid" back into a wish. */
+const NEGATOR = /\b(?:no|not|never|nobody|nothing|none|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wouldn'?t|couldn'?t|shouldn'?t|hakuna|hamna|sio|siyo|sitaki|hatutaki|siwezi|huwezi|hawezi|hatuwezi|haiwezi|haiwezekani)\b/;
+
+/** A cue that only refuses when no other negation comes before it: "no party without jazz" wants jazz. */
+const TURNED_BY_NEGATION = /^(?:without|bila|except|hate|avoid|skip|anything but|instead of)\b/;
+
+const CLAUSE_END = /[.,;:!?\n]|\bbut\b|\blakini\b/;
+
+/**
+ * Whether the words around a cue make it something other than a clear refusal ("can't say no to
+ * sushi", "don't skip the comedy", "is there no rooftop bar?"). Nothing is hidden then: a wrong hide
+ * takes away the very thing asked for. The negation words still send the Ask to the model.
+ */
+function unclearRefusal(phrase: string, before: string, after: string): boolean {
+  const head = before.split(CLAUSE_END).pop() ?? '';
+  const tail = after.split(CLAUSE_END)[0] ?? '';
+  if (TURNED_BY_NEGATION.test(phrase)) return NEGATOR.test(head);
+  // "Say no to", "is there no", "no X without Y", "with no" after another negation.
+  if (/^(?:no|not)\b/.test(phrase)) {
+    if (/\b(?:say|says|said|saying|sema|kusema)\s+$/.test(head)) return true;
+    if (/\b(?:is|are|was|were|isn'?t|aren'?t)\s+there\s+(?:really\s+)?$/.test(head)) return true;
+    if (/\bwith\s+$/.test(head) && NEGATOR.test(head)) return true;
+  }
+  return /\b(?:without|bila)\b(?!\s+(?:alcohol|booze|pombe|bia|drinks?)\b)/.test(tail);
+}
+
 /** The text without the things the person said they do not want, and the tags of those things. */
 function readNot(text: string, vocab: RuleVocabulary): { rest: string; avoid: string[] } {
   const all = [...vocab.tags, ...THING_WORDS];
   const tagsIn = (s: string) => all.filter((t) => t.words.some((w) => hasWord(s, w) || hasWord(s, `${w}s`))).map((t) => t.tag);
   const taken: string[] = [];
   const normal = text.replace(/[‘’]/g, "'");
-  const rest = normal.replace(notPhrase(vocab), (phrase) => {
+  const lower = normal.toLowerCase();
+  const rest = normal.replace(notPhrase(vocab), (phrase: string, at: number) => {
+    if (unclearRefusal(phrase.toLowerCase(), lower.slice(0, at), lower.slice(at + phrase.length))) return phrase;
     taken.push(phrase.toLowerCase());
     return ' ';
   });

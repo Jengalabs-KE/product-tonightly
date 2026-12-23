@@ -173,10 +173,10 @@ describe("which plans a link opens", () => {
     expect((await card(g.who, code)).you!.firstName).toBe("Chui");
   });
 
-  it("a cancelled plan is gone: every route is 404", async () => {
+  it("an expired plan is gone: every route is 404 (a called-off one says so: called-off.test.ts)", async () => {
     const { plan, code, pitchIds } = await newPlan();
     const g = await join(code);
-    await env.admin.sql`update public.plans set status = 'cancelled' where id = ${plan.id}`;
+    await env.admin.sql`update public.plans set status = 'expired' where id = ${plan.id}`;
     await expectGoneEverywhere(code, g.who, pitchIds[0]!);
   });
 });

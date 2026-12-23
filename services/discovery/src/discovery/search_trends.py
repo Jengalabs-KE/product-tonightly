@@ -46,7 +46,7 @@ from typing import Any, Iterator
 from urllib.parse import parse_qsl, urlsplit
 
 from .config import CityConfig, SourceConfig
-from .fetch import Blocked, FetchError, PoliteFetcher, SourceBlocked
+from .fetch import Blocked, FetchError, PoliteFetcher, RobotsUnread, SourceBlocked
 from .optout import OptOutList, host_of, norm_name
 
 ADAPTER = "search_trends"
@@ -76,6 +76,10 @@ class RouteRefused(Exception):
 
 
 # ------------------------------------------------------------------ the one permitted address
+
+
+# The site pushed back or sent a page that is not the feed. The job runner must not ask again (sources.conf).
+EXIT_BLOCKED = 3
 
 
 def feed_url(geo: str) -> str:
@@ -500,6 +504,8 @@ def run_once(city: CityConfig, store, fetcher: PoliteFetcher, optout: OptOutList
         check_feed_url(settings.url)
         resp = fetcher.get(settings.url)
         entries = parse_feed(resp.text)
+    except RobotsUnread as e:  # a network fault, not a refusal: the job may try again
+        result.status, result.message = "failed", _short(e)
     except (Blocked, SourceBlocked) as e:
         result.status, result.message = "blocked", f"stopped, no retry this run: {_short(e)}"
     except (FetchError, RouteRefused) as e:
@@ -616,6 +622,8 @@ def _cmd_run(args) -> int:
                        dry_run=args.dry_run, force=args.force, notifier=Notifier(var / "alerts.log"))
     print(json.dumps(res.as_dict(), indent=2) if args.json else f"{res.status}: {res.message}"
           + (f" ({res.removed} rows removed after a takedown)" if res.removed else ""))
+    if res.status == "blocked":
+        return EXIT_BLOCKED
     return 0 if res.status in ("ok", "already", "skipped", "refused") else 1
 
 

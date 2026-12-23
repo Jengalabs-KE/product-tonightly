@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .. import privacy
 from ..models import ItemKind, RawItem, SourceType, stable_id
 from ..sites import cleared_feeds, permission_problem
+from ..optout import ORGANISER_OPTED_OUT
 from .base import BaseAdapter
 
 # ---------------------------------------------------------------- iCal parsing
@@ -251,6 +252,55 @@ def short_text(text: str | None, limit: int = 1500) -> str:
     return privacy.scrub((text or "")[:limit]) or ""
 
 
+# "Hosted by Jane Testperson and Kilele Hub": the rest of the line names the hosts.
+HOSTED_BY = re.compile(r"[\s(\[|,:–—-]{0,20}\b(?:co-?)?(?:hosted|organi[sz]ed) by\b[ \t:]*([^\n]*)", re.I)
+
+# What parts one name from the next in a "Hosted by" line or an organiser line.
+BETWEEN_NAMES = re.compile(r"\s*(?:[,|&+/–—]|\s-\s|^-|\band\b)\s*", re.I)
+
+
+def after_bracket(text: str) -> str | None:
+    """The words after the bracket that was open before `text` closes, or None when it never does."""
+    depth = 1
+    for i, c in enumerate(text):
+        depth += (c in "([") - (c in ")]")
+        if depth == 0:
+            return text[i + 1:]
+    return None
+
+
+def without_hosts(title: str, organiser: str | None) -> str:
+    """The title with its "Hosted by ..." part cut to the end of the line. When that leaves nothing, the words after
+    a colon, or after the closing bracket of "(Hosted by ...)", with each organiser name taken out. Any other mark
+    can stand between two names, so nothing is kept after it."""
+    kept = HOSTED_BY.sub("", title).strip()
+    named = HOSTED_BY.search(title)
+    if kept or not named:
+        return kept
+    rest = None
+    if re.match(r"\s*[(\[]\s*(?:co-?)?(?:hosted|organi[sz]ed)\b", named.group(0), re.I):
+        rest = after_bracket(named.group(1))
+        if rest is not None and BETWEEN_NAMES.match(rest):
+            rest = None
+    colon = re.split(r":\s", named.group(1) if rest is None else rest, maxsplit=1)
+    rest = colon[1] if len(colon) == 2 else rest
+    if rest is None:
+        return ""
+    rest = HOSTED_BY.sub("", rest)
+    whole = (organiser or "").strip()
+    for name in [n for n in (whole, *BETWEEN_NAMES.split(whole)) if len(n) > 1]:  # not the "R" of "R&B Nights"
+        rest = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "", rest, flags=re.I)
+    return rest.strip(" \t|:,–—-")
+
+
+def hosts_named(*texts: str) -> list[str]:
+    """Names in every "Hosted by ..." line, whole and split at commas, "&" and "and". Never stored."""
+    names: list[str] = []
+    for line in (m.group(1) for t in texts for m in HOSTED_BY.finditer(t or "")):
+        names += [line, *re.split(r",|&|\band\b", line)]
+    return names
+
+
 # ---------------------------------------------------------------- adapters
 
 
@@ -263,6 +313,15 @@ class FeedAdapter(BaseAdapter):
     # Venue and organiser feeds (ical, rss): each URL is read only once it is cleared one by one in the
     # source block, `cleared = [{ url = "...", note = "who cleared it, when, why" }]` (plan/18 section 2c).
     needs_clearance = True
+    keeps_organiser = True
+
+    def _organiser(self, name: str | None, title: str, description: str) -> tuple[str | None, str, set[str]]:
+        """(organiser to keep, title to keep, flags). A source that keeps no organiser checks the opt-out list
+        here, while the name is still known, and then forgets it, in a "Hosted by" title too."""
+        if self.keeps_organiser:
+            return name, title, set()
+        out = any(self.ctx.optout.organiser_blocked(n) for n in [name, *hosts_named(title, description)])
+        return None, without_hosts(title, name), {ORGANISER_OPTED_OUT} if out else set()
 
     def feed_urls(self) -> list[str]:
         urls = self.opt.get("urls") or ([self.opt["url"]] if self.opt.get("url") else [])
@@ -381,7 +440,8 @@ class FeedAdapter(BaseAdapter):
             except ValueError:
                 lat = lng = None
         org = first(ev, "ORGANIZER")
-        organiser = org.params.get("CN") if org else None
+        full_title = summary  # the safety checks read this one: words after a host's name count
+        organiser, summary, org_flags = self._organiser(org.params.get("CN") if org else None, summary, description)
         status_prop = first(ev, "STATUS")
         status = (status_prop.value.upper() if status_prop else "") or None
         cats = []
@@ -405,6 +465,8 @@ class FeedAdapter(BaseAdapter):
             "series_id": series,
             "_text": short_text(description),
         }
+        if not self.keeps_organiser:
+            fields["_title"] = short_text(full_title)  # read by the normaliser, never stored
         evidence = {
             "title": "ics:SUMMARY",
             "start": "ics:DTSTART",
@@ -415,6 +477,8 @@ class FeedAdapter(BaseAdapter):
             "ticket_url": "ics:URL" if first(ev, "URL") else "ics:DESCRIPTION link",
             "organiser": "ics:ORGANIZER CN",
         }
+        if not self.keeps_organiser:
+            del evidence["organiser"]
         ext = f"{uid}#{start.isoformat()}" if series else uid
         return RawItem(
             source=self.source.id,
@@ -425,7 +489,7 @@ class FeedAdapter(BaseAdapter):
             kind=ItemKind.EVENT,
             fields=fields,
             evidence=evidence,
-            flags=_text_flags(summary, description),
+            flags=_text_flags(full_title, description) | org_flags,
             external_id=ext or stable_id("ics", url, summary, start),
         )
 
@@ -460,6 +524,8 @@ class FeedAdapter(BaseAdapter):
             end = _parse_any_date(t(f"{ns_ev}enddate"), tz)
             location = t(f"{ns_ev}location")
             venue, address, online, hidden = split_location(location) if location else (None, None, False, True)
+            full_title = re.sub(r"<[^>]+>", "", title)  # as in _ics_item
+            organiser, title, org_flags = self._organiser(t(f"{ns_ev}organizer") or None, title, description)
             published = _parse_any_date(t("pubDate") or t(f"{atom}published") or t(f"{atom}updated"), tz)
             if start is not None and (end or start) < self.ctx.now:
                 continue
@@ -480,13 +546,14 @@ class FeedAdapter(BaseAdapter):
                         "online": online,
                         "location_hidden": hidden,
                         "ticket_url": link or None,
-                        "organiser": t(f"{ns_ev}organizer") or None,
+                        "organiser": organiser,
                         "published": published,
                         "source_categories": [c.text.strip() for c in it.findall("category") if c.text],
                         "_text": short_text(re.sub(r"<[^>]+>", " ", description)),
+                        **({} if self.keeps_organiser else {"_title": short_text(full_title)}),
                     },
                     evidence={"title": "rss:title", "start": "rss:ev:startdate", "ticket_url": "rss:link"},
-                    flags=_text_flags(title, description) | ({"date_missing"} if start is None else set()),
+                    flags=_text_flags(full_title, description) | ({"date_missing"} if start is None else set()) | org_flags,
                     external_id=guid or stable_id("rss", url, title),
                 )
             )
@@ -499,6 +566,11 @@ class LumaAdapter(FeedAdapter):
     name = "luma"
     default_licence = "public-ical-facts"
     needs_clearance = False  # one city feed; its gate is the recorded permission (D6)
+    # A Luma host is often a private person, and a name alone does not show which: none is kept (Data
+    # Protection Act 2019). Later, keep one only when it matches a known venue or an approved organiser.
+    # So its feed text (organiser lines, "Hosted by" in descriptions) is not remembered either.
+    keeps_organiser = False
+    remembers_pages = False
     LINK_RE = re.compile(r"Get up-to-date information at:\s*(https://(?:luma\.com|lu\.ma)/\S+)")
 
     def ticket_url(self, ev: Component, description: str) -> str | None:

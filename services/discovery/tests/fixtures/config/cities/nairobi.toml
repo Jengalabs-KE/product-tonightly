@@ -41,7 +41,7 @@ onboarded = false
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
 # Test fixture only: a made-up record so the offline tests can read the saved feed. Not a real permission.
-permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests/fixtures" }
+permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests/fixtures", kind = "site_consent" }
 horizon_days = 60
 
 [[sources]]

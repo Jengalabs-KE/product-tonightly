@@ -31,7 +31,7 @@ TICKETING = Path(__file__).parent / "fixtures" / "ticketing"
 NIGHT = datetime(2026, 12, 3, 1, 0, tzinfo=NAIROBI)
 
 # A made-up permission record (test data only): a ticket source with none is refused (plan/18 2c).
-PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }'
+PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests", kind = "site_consent" }'
 SOURCES = """
 [[sources]]
 id = "ticketing:tsasa"
@@ -514,7 +514,10 @@ def _held_fetcher(rec):
 def test_held_hosts_come_from_every_switched_off_ticket_source():
     real = load_city("nairobi")
     assert {"mookh.com", "ticketsasa.com", "quicket.co.ke"} <= real.held_hosts()
-    assert {"luma.com", "lu.ma", "api.lu.ma"} <= real.held_hosts()  # Luma is off: its hosts are held (ps206 fix1)
+    hosts = {"luma.com", "lu.ma", "api.lu.ma"}
+    assert not hosts & real.held_hosts()  # Luma's feed is on (DECISIONS #53); its pages stay barred in fetch.py
+    real.source("luma:nairobi").enabled = False
+    assert hosts <= real.held_hosts()  # the kill switch: off, its hosts are held again (ps206 fix1)
 
 
 def test_the_fetcher_never_asks_a_switched_off_ticket_site_for_anything():

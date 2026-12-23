@@ -97,7 +97,7 @@ describe('page reader (our own, polite)', () => {
 
   it('never fetches our own network, social sites or opted-out domains', async () => {
     const { r, web } = reader({ 'https://ok.example/robots.txt': text('') }, { isOptedOut: (h) => h.endsWith('optedout.example') });
-    for (const u of ['http://127.0.0.1/admin', 'http://[::1]/', 'http://localhost:5185/', 'https://db.internal-test/x', 'file:///etc/passwd', 'https://www.instagram.com/venue/', 'https://news.optedout.example/a', 'https://user:pw@ok.example/']) {
+    for (const u of ['http://127.0.0.1/admin', 'http://[::1]/', 'http://localhost:5185/', 'https://db.internal-test/x', 'file:///etc/passwd', 'https://www.instagram.com/venue/', 'https://luma.com/some-event', 'https://lu.ma/some-event', 'https://api.lu.ma/x', 'https://news.optedout.example/a', 'https://user:pw@ok.example/']) {
       await expect(r.fetch(u, { timeoutMs: 3000 }), u).rejects.toBeInstanceOf(LiveToolError);
     }
     expect(web.seen).toHaveLength(0);

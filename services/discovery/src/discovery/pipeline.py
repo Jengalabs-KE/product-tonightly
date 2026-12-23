@@ -18,7 +18,7 @@ from .config import CityConfig, SourceConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
 from .fetch import Blocked, Fetcher, FetchError, PoliteFetcher
 from .freshness import next_check_at
-from .models import Decision, Event, EventStatus, Item, to_jsonable
+from .models import Decision, Event, EventStatus, Item, stable_id, to_jsonable
 from .normalise import normalise
 from .optout import OptOutList, norm_name
 from .scoring import ScoringContext, Verdict, decide
@@ -220,6 +220,8 @@ def run(
         raws.extend(res.items)
         report.errors.extend(res.errors)
         report.dropped.extend(res.dropped)
+        if res.organiser_opted_out and not dry_run:
+            store.take_down_opted_out([stable_id("evt", src.id, x) for x in res.organiser_opted_out], now)
         skipped_pages = list(getattr(adapter, "not_cleared", []))
         report.not_cleared.extend((src.id, u, w) for u, w in skipped_pages)
         if getattr(adapter, "clearance", None) is not None:

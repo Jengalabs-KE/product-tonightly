@@ -6,13 +6,16 @@
  * a cancelled plan and a full one. `IDecideView` is plain (props in, words out); `IDecideGuest` holds
  * the state and makes the calls.
  */
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { clockIn, dayIn, hourIn, iDecideHeadline, inWords, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
+import type { SelfChoice } from "../../_lib/guest/asSelf";
+import { signedInAs } from "../../_lib/guest/signedIn";
 import { Frame } from "./Frame";
-import { ItsOn } from "./GuestApp";
+import { ItsOn, signedInLine } from "./GuestApp";
 import { CheckIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { Message, type MessageKind } from "./Message";
@@ -22,6 +25,7 @@ import { GuestSquareUpSection } from "./SquareUp";
 export type IDecideCardData = GuestCard & { iDecide: GuestIDecide };
 
 const POLL_MS = 15_000;
+const AsSelf = dynamic(() => import("./AsSelf").then((m) => m.AsSelf));
 
 export type SuggestForm = { open: "no" | "time" | "place"; day: string; time: string; query: string; spots: Spot[] | null };
 const closedForm = (d: GuestIDecide): SuggestForm => ({ open: "no", ...whenIn(d.start, d.timeZone), query: "", spots: null });
@@ -45,11 +49,13 @@ export type ViewProps = {
   card: IDecideCardData; busy: boolean; error: string | null; notice: string | null; name: string; form: SuggestForm;
   onAnswer: (s: "in" | "out") => void; onForm: (f: SuggestForm) => void; onFind: () => void; onSuggest: (s: IDecideSuggest) => void;
   onName: (v: string) => void; onSaveName: () => void;
+  /** Said when someone is signed in here: their answer is theirs. */
+  asYou?: string | null;
   /** This guest's part of the bill, on a plan that was on. */
   children?: ReactNode;
 };
 
-export function IDecideView({ card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onName, onSaveName, children }: ViewProps) {
+export function IDecideView({ card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onName, onSaveName, asYou, children }: ViewProps) {
   const d = card.iDecide;
   const you = card.you?.state ?? "invited";
   const open = d.phase === "asking" || d.phase === "on";
@@ -94,6 +100,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
                   {said === "out" ? <CheckIcon size={18} /> : null} No
                 </button>
               </div>
+              {asYou ? <p className="pg-fn" data-testid="as-you">{asYou}</p> : null}
               {error ? <p className="pg-error" role="alert">{error}</p> : null}
             </div>
             {d.phase === "asking" ? (
@@ -205,13 +212,18 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
     }
   };
 
+  const [me, setMe] = useState<ReturnType<typeof signedInAs>>(null);
+  const [self, setSelf] = useState<{ choice: SelfChoice; rev: number } | null>(null);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sign-in lives in browser storage, which the server cannot read
+  useEffect(() => setMe(signedInAs()), [self]);
+
   const rev = card.iDecide?.rev ?? 0;
   const typed = () => name.trim() || undefined;
   /** Searching and suggesting need this browser to be on the plan. It is added with no answer yet. */
   const beHere = async () => {
     if (!cardRef.current.you) apply(await guestClient.joinWith(code, { state: "invited", rev }, typed()));
   };
-  const answer = (state: "in" | "out") => void run(async () => {
+  const answer = (state: "in" | "out") => signedInAs() ? setSelf({ choice: { kind: "answer", state }, rev }) : void run(async () => {
     apply(cardRef.current.you ? await guestClient.answer(code, state, rev) : await guestClient.joinWith(code, { state, rev }, typed()));
   });
   const find = () => void run(async () => {
@@ -241,6 +253,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
   }, [code, blocked, apply, ended]);
 
   if (blocked) return <Message kind={blocked} code={code} />;
+  if (self) return <AsSelf code={code} {...self} onBack={() => { setSelf(null); void guestClient.card(code).then(apply, ended); }} />;
   if (!card.iDecide || card.status === "expired") return <Message kind={isEndedStatus(card.status) ? "ended" : "unavailable"} code={code} />;
   // After the night the page is every other plan's: the album and the way to plan your own.
   if (card.status === "happened") return <ItsOn code={code} card={card} busy={null} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={saveName} />;
@@ -248,6 +261,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
     <IDecideView
       card={card as IDecideCardData} busy={busy} error={error} notice={notice} name={name} form={form}
       onAnswer={answer} onForm={setForm} onFind={find} onSuggest={suggest} onName={setName} onSaveName={saveName}
+      asYou={me ? signedInLine(me.firstName) : null}
     >
       {/* The bill outlasts the night: by the plan's status, not by the clock. */}
       {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}

@@ -6,11 +6,12 @@ import { deviceId } from "../session/SessionProvider";
 export type Joined = ResponseOf<"joinPlan">;
 
 export async function joinPlan(getToken: (refused?: string) => Promise<string | null>, body: NonNullable<RequestOf<"joinPlan">["body"]>): Promise<Joined> {
+  const device = deviceId(); // none when the browser cannot keep one: then no header, never a stand-in
   const send = async (token: string): Promise<Response> => {
     try {
       return await fetch("/guest-api/join", {
         method: "POST",
-        headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${token}`, "x-device-id": deviceId() },
+        headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${token}`, ...(device ? { "x-device-id": device } : {}) },
         body: JSON.stringify(body),
         cache: "no-store",
         keepalive: true, // a join already sent still arrives if the page is left

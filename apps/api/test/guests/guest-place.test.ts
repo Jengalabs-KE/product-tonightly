@@ -483,4 +483,19 @@ describe("a No over their own guest place is heard", () => {
     expect((await join(b, { linkCode: p.code, answer: "keep" }, [g.token])).body).toMatchObject({ state: "out", guestPlace: {} });
     expect(await members(p)).toEqual([{ userId: b.userId, state: "out", joinApproved: true }]);
   });
+
+  it("a member waiting in line for a seat has said yes: moving a guest place that said can't leaves them waiting", async () => {
+    const p = await plan();
+    const g = await guest(p);
+    await g.client.call("answerGuestPlan", { params: { linkCode: p.code }, body: { state: "out" } });
+    await env.admin.sql`update public.plans set seat_limit = 1 where id = ${p.id}`;
+    const b = await signIn(env);
+    expect((await join(b, { linkCode: p.code })).body).toMatchObject({ state: "invited", waitingPosition: 1 });
+    expect((await join(b, { linkCode: p.code, answer: "keep" }, [g.token])).body).toMatchObject({ state: "invited", waitingPosition: 1, guestPlace: {} });
+    expect(await members(p)).toEqual([{ userId: b.userId, state: "invited", joinApproved: true }]);
+    expect(await guests(p)).toHaveLength(0);
+    // The limit is lifted: their yes gets its seat.
+    await p.a.client.call("updatePlan", { params: { planId: p.id }, body: { seatLimit: null } });
+    expect(await members(p)).toEqual([{ userId: b.userId, state: "in", joinApproved: true }]);
+  });
 });

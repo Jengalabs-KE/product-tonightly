@@ -141,6 +141,17 @@ describe("the guest page, signed in, on a browser that holds a guest's place", (
     await see("Only they can take it off the plan.");
   });
 
+  it("Maybe, and the added name is theirs: they join as themself and the vote is saved", async () => {
+    joins = [{ ...QUESTION, guestPlaceQuestion: { firstName: "Baraka", addedByOrganiser: true } }, { planId: PLAN, joinApproved: true, state: "in", addedName: { firstName: "Baraka" } }];
+    await mount(<GuestApp code={CODE} initial={{ ...amani(), mode: "open" }} />);
+    await act(async () => box.querySelector<HTMLButtonElement>('[aria-label="Maybe on Pepper Court"]')!.click());
+    await see("it stays on the plan either way");
+    await click("Yes, that's me");
+    await waitFor(() => expect(joinBodies()[1]).toEqual({ linkCode: CODE, guestPlace: "mine" }));
+    await waitFor(() => expect(calls.find((c) => c.key.includes(`/plans/${PLAN}/`))?.body).toEqual({ value: "maybe", via: "list" }));
+    expect(guestCalls()).toEqual([]);
+  });
+
   it("no answer: going back sends nothing more", async () => {
     joins = [QUESTION];
     page = amani();

@@ -127,6 +127,12 @@ describe("a signed-in person's tap", () => {
     const off = deps({ ...joined, joinApproved: false, state: "out", notOnPlan: "no_guest_place", addedName });
     expect(await answerAsSelf(off.d, "BBBBBB", { kind: "claim" })).toEqual({ kind: "not_on", why: "no_guest_place", note: addedNameStays("Baraka") });
   });
+  it.each(["maybe", "pass"] as const)("%s, and the name they said is theirs is the organiser's: they join as anyone new does, and the vote is saved", async (value) => {
+    const { d, call, join } = deps({ ...joined, addedName: { firstName: "Baraka" } });
+    expect(await answerAsSelf(d, "BBBBBB", { kind: "vote", pitchId: "p1", value }, undefined, { guestPlace: "mine", added: true })).toEqual({ kind: "joined", planId: PLAN, note: null });
+    expect(join).toHaveBeenCalledWith({ linkCode: "BBBBBB", guestPlace: "mine" });
+    expect(call.mock.calls).toEqual([["castVote", { params: { planId: PLAN, pitchId: "p1" }, body: { value, via: "list" } }]]);
+  });
   it("a No on a plan they are not on is not a request", async () => {
     const { d, call, join } = deps({ ...joined, joinApproved: false, state: "out", notOnPlan: "nothing_to_cancel" });
     expect(await answerAsSelf(d, "BBBBBB", { kind: "answer", state: "out" })).toEqual({ kind: "not_on", why: "nothing_to_cancel" });

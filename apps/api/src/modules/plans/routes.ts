@@ -412,8 +412,10 @@ export const planHandlers: Handlers = {
           return { planId: row.id, joinApproved: true, state: existing.state, addedName: { firstName: own.firstName } };
         }
         // Their own "can't" as a member stands when they only move the place; a No now is saved by the page next.
-        // With no answer as a member yet, the "can't" they gave as a guest is theirs.
-        const guestCant = body.answer === "keep" && existing.state === "invited" && own.state === "out";
+        // With no answer as a member yet, the "can't" they gave as a guest is theirs. Someone waiting in line for a
+        // seat reads as "invited" too, but has said yes: that stands.
+        const guestCant = body.answer === "keep" && existing.state === "invited" && own.state === "out"
+          && (await positionOf(tx, row.id, { userId: user.userId })) === null;
         const cant = body.answer === "out" || guestCant || (body.answer === "keep" && existing.state === "out");
         if (cant) await offerResizeAfterOut(tx, row, own.id);
         const { foodNeedsMoved } = await moveGuestPlace(tx, row.id, user.userId, own, existing.state === "in" || cant);

@@ -80,7 +80,7 @@ export function SelfScreen({ view, onGo, onBack }: { view: SelfView; onGo: (more
             <h1 className="pg-h2">Is that you?</h1>
             <p className="pg-sub">{alreadyHere(view.name)} {view.added ? IF_ADDED_NAME : IF_THATS_YOU}</p>
             <div className="pg-center">
-              <button type="button" className="pg-btn" onClick={() => onGo({ guestPlace: "mine" })}>Yes, that&apos;s me</button>
+              <button type="button" className="pg-btn" onClick={() => onGo({ guestPlace: "mine", added: view.added })}>Yes, that&apos;s me</button>
               <button type="button" className="pg-btn pg-btn--tinted" onClick={() => onGo({ guestPlace: "not_mine" })}>No, I&apos;m someone else</button>
               {back}
             </div>

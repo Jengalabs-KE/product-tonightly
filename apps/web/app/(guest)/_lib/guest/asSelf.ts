@@ -7,7 +7,7 @@ export type SelfChoice = { kind: "vote"; pitchId: string; value: VoteValue } | {
   /** "That's me": only move this browser's guest place to the account, as it stands. */
   | { kind: "claim" };
 /** What the person has said to the questions a join can ask. */
-export type SelfSaid = { leaveFirst?: boolean; guestPlace?: "mine" | "not_mine" };
+export type SelfSaid = { leaveFirst?: boolean; guestPlace?: "mine" | "not_mine"; /** The place they said is theirs is a name the organiser added. Not sent. */ added?: boolean };
 type Joined = ResponseOf<"joinPlan">;
 export type SelfResult =
   | { kind: "joined"; planId: string; /** Something the person should know before the plan opens. */ note: string | null }
@@ -34,9 +34,11 @@ export async function answerAsSelf(d: SelfDeps, code: string, choice: SelfChoice
   // Joining says "in", so an answer to an old question must stop before it.
   if (rev !== undefined && (await d.currentRev()) !== rev) return { kind: "changed" };
   const no = choice.kind === "answer" && choice.state === "out";
-  // Only In says "I'm coming". Maybe or Pass over their own guest place leaves what they said there.
-  const keep = choice.kind === "claim" || (choice.kind === "vote" && choice.value !== "in" && said.guestPlace === "mine");
-  const r = await d.join({ linkCode: code, ...said, ...(no ? { answer: "out" as const } : keep ? { answer: "keep" as const } : {}) });
+  const { added, ...say } = said;
+  // Only In says "I'm coming". Maybe or Pass over their own guest place leaves what they said there. A name the
+  // organiser added has nothing to leave: it stays, and they join as anyone new does, so their vote is saved.
+  const keep = choice.kind === "claim" || (choice.kind === "vote" && choice.value !== "in" && say.guestPlace === "mine" && !added);
+  const r = await d.join({ linkCode: code, ...say, ...(no ? { answer: "out" as const } : keep ? { answer: "keep" as const } : {}) });
   if (r.guestPlaceQuestion) return { kind: "whose", name: r.guestPlaceQuestion.firstName, added: r.guestPlaceQuestion.addedByOrganiser === true };
   if (r.leaveFirstQuestion) return { kind: "leave", organiser: r.leaveFirstQuestion.firstOrganiserFirstName };
   if (r.notOnPlan) return { kind: "not_on", why: r.notOnPlan, ...(r.addedName ? { note: addedNameStays(r.addedName.firstName) } : {}) };

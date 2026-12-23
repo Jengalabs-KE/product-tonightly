@@ -34,6 +34,9 @@ interface OnboardingCtx {
   setResendAt(t: number): void;
   /** How long a code lasts, from the API's answer (seconds). */
   codeSeconds: number;
+  /** The test group (pt1): nothing was texted; the person types their own invite code. */
+  invite: boolean;
+  setInvite(v: boolean): void;
   setCodeSeconds(s: number): void;
   /** What moved from this phone into the account at sign-in (for "Moved to your account"). */
   moved: PhoneSave[];
@@ -63,6 +66,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [resendAt, setResendAt] = useState(0);
   const [flow, setFlow] = useState<Flow>("signup");
   const [codeSeconds, setCodeSeconds] = useState(300);
+  const [invite, setInvite] = useState(false);
   const [moved, setMoved] = useState<PhoneSave[]>([]);
   const [movedPlans, setMovedPlans] = useState<MovedPlan[]>([]);
   const [startedAt] = useState(() => Date.now());
@@ -125,6 +129,8 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       flow,
       setFlow,
       codeSeconds,
+      invite,
+      setInvite,
       setCodeSeconds,
       moved,
       setMoved,
@@ -142,7 +148,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, flow, codeSeconds, moved, movedPlans, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, flow, codeSeconds, invite, moved, movedPlans, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

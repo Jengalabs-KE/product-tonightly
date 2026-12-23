@@ -129,6 +129,8 @@ Then open `http://127.0.0.1:5188` on the Mac.
 
 **Sign-in on staging (decision 44).** Set `STAGING_SEED_SIGNIN=on` in `.env.staging`: any phone number signs in with no code (the app asks for 6 digits and takes any). Use made-up numbers only. Anyone who can open staging can sign in as any number, so with a public link (step 7) treat everything on staging as visible to whoever has the link. The API refuses to start with this switch in production.
 
+**Before any real person tests:** switch to personal invite codes. The steps are in [TESTER-CODES.md](TESTER-CODES.md).
+
 Check health with `bash infra/staging/deploy.sh status`, and the API at `http://127.0.0.1:5188/_api/health`.
 
 **Step 7 (optional, only after Nilay's yes). A link for Nilay's phone.**

@@ -4,6 +4,9 @@
 import { ApiCallError, type Client, type ClientOptions } from "@tonightly/contracts";
 
 export function createLazyClient(opts: ClientOptions): Client {
+  // What to do when the download fails. Fetched now, while this version is still being served (after a new
+  // one goes out it is too late), and not part of the first screen.
+  const recovery = import("./stale-page").catch(() => null);
   let real: Promise<Client> | null = null;
   const load = () =>
     (real ??= import("@tonightly/contracts").then(
@@ -11,7 +14,11 @@ export function createLazyClient(opts: ClientOptions): Client {
       (e: unknown) => {
         // The download failed (a dropped connection): say so like any other network failure, and try again next call.
         real = null;
-        throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
+        // A new version is told apart first. No message: every screen has its own words, and bytes are short.
+        return recovery.then(async (r) => {
+          await r?.downloadFailed(e);
+          throw new ApiCallError(0, "network", "");
+        });
       },
     ));
   return {

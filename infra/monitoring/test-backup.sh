@@ -282,7 +282,7 @@ touch "$BK/$SRC-20300101T000000Z.dump"             # still the newest file when 
 echo "The weekly drill restores the newest backup for real"
 out=$(DRILL_DB="${PREFIX}_drill" bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
 [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && [ "$(dbs | grep -c _drill)" = 0 ] && pass "drill --from-latest passes and drops its database" || fail "drill --from-latest (exit $rc)" "$out"
-has "$out" "using " && has "$out" "${B1##*/}" && ! has "$out" ".dump" && pass "it took the nightly encrypted backup, not the newer dump" || fail "drill --from-latest took another file" "$out"
+has "$(grep "^    using " <<<"$out")" "${B1##*/}" && pass "it took the nightly encrypted backup, not the newer dump" || fail "drill --from-latest took another file" "$out"
 rm -f "$BK/$SRC-20300101T000000Z.dump"
 
 echo "The deletion list itself"

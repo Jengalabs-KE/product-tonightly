@@ -8,9 +8,9 @@ Review (`.review/pfp8-r1.md`): no blockers, no majors; brought onto main with no
 
 One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, four minors.
 
-## 23 Dec 2026: the opt-out link rule is merged with main (optout-merge), built, waiting for its check
+## 23 Dec 2026: the opt-out link rule is merged with main (optout-merge), built, checked, its one major fixed (optout-merge-fix1)
 
-Both sides are kept: the one shared link rule, and main's Luma and organiser rules. `lu.ma` and `luma.com` are one site in Python, SQL and the Ask. Next: one check, then land. See `.handover/optout-merge.md`.
+Both sides are kept: the one shared link rule, and main's Luma and organiser rules. `lu.ma` and `luma.com` are one site in Python, SQL and the Ask. The check (`.review/optout-merge-chk.md` on its own branch) found one major: an opt-out with a parameter the rule does not know covered less than on main. Now only `id` and five like it make an opt-out narrower. Next: one look at the fix, then land. See `.handover/optout-merge-fix1.md`.
 
 ## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
 

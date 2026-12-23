@@ -6,9 +6,9 @@
 -- spaces against their escapes (%C3%A9, %20), a host in letters against its xn-- code, and tracking parameters
 -- (utm_*, gad_*, igsh, igshid, fbclid, mibextid, _rdc, _rdr, gclid, gbraid, wbraid, srsltid, msclkid, ttclid, mc_cid,
 -- mc_eid, si, aff, ref, _gl, _ga*, _hsenc, _hsmi, gclsrc, dclid, twclid, yclid) or one for the language (lang, language,
--- locale, hl). lu.ma is luma.com. A leading `*.` means the subdomains too. A parameter that names the page (?id=7) is kept:
--- an opt-out with one stops that page and the link that says less (no ?id), never another value; one without stops
--- the page with any parameter.
+-- locale, hl). lu.ma is luma.com. A leading `*.` means the subdomains too. Only id, fbid, story_fbid, gid, eid and pid make
+-- an opt-out narrower, because each names one thing: ?id=7 does not stop the same page with ?id=8. Every other parameter
+-- changes nothing: the opt-out stops the page with any parameter, and the pages under it.
 -- On a social site only the parameters known to name a page there are kept: those sites add new ones all the time.
 -- private.admin_add_optout stores patterns in lower case, so a key is always in lower case.
 --
@@ -210,8 +210,8 @@ begin
   -- `id=*` is "any id". `ref` says where a visitor came from, as the tracking parameters do. A name counts whole
   -- (`si` is not `site`), but for utm_, gad_ and _ga, which begin many. One that is missing makes an opt-out too narrow.
   -- On a social site it is the other way round: only id, fbid, story_fbid, gid, set, v, q and u (and eid on the old event.php) name a page, post,
-  -- photo or search. /people/abc/7 names its page by itself. /events or /profile.php does not: with every parameter
-  -- gone the opt-out would stop them all, so there the parameters stay when none of them names a page.
+  -- photo or search. /people/abc/7 names its page by itself. /events or /profile.php does not, so there the
+  -- parameters stay in the spelling when none of them names a page. They do not make an opt-out narrower.
   social := split_part(k, '/', 1) ~ '(^|\.)(instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|threads\.net|threads\.com)$';
   by_itself := k like '%/%/%' and right(k, 4) <> '.php';
   names := case when k like '%/event.php' then '^(id|fbid|story_fbid|gid|set|v|q|u|eid)=' else '^(id|fbid|story_fbid|gid|set|v|q|u)=' end;
@@ -240,23 +240,34 @@ language sql immutable parallel safe as $$
              = '.' || substring(k from '^(?:\*\.)?([^/?]*)'))
 $$;
 
+-- Both links give a value to the same parameter that names one thing, and share none: they are two pages. An empty
+-- one names nothing, and a blank or a hidden mark in a value does not count.
+create or replace function private.optout_another_thing(params text, held_params text) returns boolean
+language sql immutable parallel safe set search_path = '' as $$
+  select exists (
+    select 1
+      from (select split_part(p, '=', 1) as name, array_agg(p) as ps from unnest(string_to_array(regexp_replace(params,
+                     '[\s\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]', '', 'g'), '&')) p
+             where p ~ '^(id|fbid|story_fbid|gid|eid|pid)=.' group by 1) a
+      join (select split_part(p, '=', 1) as name, array_agg(p) as ps from unnest(string_to_array(regexp_replace(held_params,
+                     '[\s\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]', '', 'g'), '&')) p
+             where p ~ '^(id|fbid|story_fbid|gid|eid|pid)=.' group by 1) h using (name)
+     where not a.ps && h.ps)
+$$;
+
 -- A url opt-out covers its page, with any parameters, and the pages under it. One for a bare host covers the
--- host. One with a parameter that names the page covers that page, with that parameter and value, and the link that
--- says less (/page for /page?id=7): it may be the same page. Never another value (?id=8). id, fbid, story_fbid, gid, eid
--- and pid name one thing by themselves: the other parameters of such an opt-out do not make it narrower.
+-- host. The one exception: when both name one thing on the same page and the value differs, the link is another page
+-- (/page?id=8 for /page?id=7). A parameter the rule does not know changes nothing.
 create or replace function private.optout_key_covers(k text, held text) returns boolean
 language sql immutable parallel safe as $$
   select k <> '' and held <> ''
      and case when starts_with(k, '*.') then private.optout_key_in_domain(k, substring(held from '^[^/?]*'))
               else substring(held from '^[^/?]*') = substring(k from '^[^/?]*') end
-     and case when strpos(k, '?') = 0
-              then strpos(k, '/') = 0 or starts_with(coalesce(substring(held from '^[^?/]*(/[^?]*)'), '') || '/', substring(k from '/.*$') || '/')
-              else coalesce(substring(held from '^[^?/]*(/[^?]*)'), '') = coalesce(substring(k from '^[^?/]*(/[^?]*)'), '')
-                   and (string_to_array(coalesce(substring(held from '\?(.*)$'), ''), '&') <@ string_to_array(substring(k from '\?(.*)$'), '&')
-                        or string_to_array(coalesce(substring(held from '\?(.*)$'), ''), '&') @>
-                           case when k ~ '[?&](id|fbid|story_fbid|gid|eid|pid)='
-                                then array(select p from unnest(string_to_array(substring(k from '\?(.*)$'), '&')) p where p ~ '^(id|fbid|story_fbid|gid|eid|pid)=')
-                                else string_to_array(substring(k from '\?(.*)$'), '&') end) end
+     and (strpos(split_part(k, '?', 1), '/') = 0
+          or starts_with(coalesce(substring(held from '^[^?/]*(/[^?]*)'), '') || '/', substring(k from '^[^?/]*(/[^?]*)') || '/'))
+     and case when strpos(k, '?') > 0 and strpos(held, '?') > 0
+                   and coalesce(substring(held from '^[^?/]*(/[^?]*)'), '') = coalesce(substring(k from '^[^?/]*(/[^?]*)'), '')
+              then not private.optout_another_thing(substring(k from '\?(.*)$'), substring(held from '\?(.*)$')) else true end
 $$;
 
 -- The importers' test: does this opt-out name what one field of a place holds? The rule above, or the
@@ -269,7 +280,7 @@ language sql immutable parallel safe as $$
   select pat <> '' and btrim(held, E' \t\r\n') <> ''
      and case case when p_scope = 'handle' and strpos(k, '/') > 0 and private.optout_key_handle(k, true) = '' then 'url' else p_scope end
     when 'url' then private.optout_key_covers(k, held_key)
-      or (strpos(k, '/') > 0 and strpos(held, '/') = 0 and private.optout_key_covers(k, 'instagram.com/' || held_key))
+      or (strpos(split_part(k, '?', 1), '/') > 0 and strpos(held, '/') = 0 and private.optout_key_covers(k, 'instagram.com/' || held_key))
       or (strpos(held, pat) > 0
           and ((strpos(k, '/') = 0 and strpos(k, '?') = 0) or right(pat, 1) in ('/', '?', '=', '&', '#')
                or replace(held, pat, E'\x01') ~ '\u0001(?![a-z0-9_~+@-]|[^\u0001-\u007f]|\.[a-z0-9])'))
@@ -500,7 +511,7 @@ begin
      or exists (select 1 from ranking.wikipedia_optouts o where o.kind = 'article' and o.lang = new.lang
                   and o.title = new.title)
      or exists (select 1 from public.source_optouts s where s.scope = 'url'
-                  and (s.pattern = url or lower(private.optout_url_key(s.pattern)) = lower(private.optout_url_key(url))))
+                  and (s.pattern = url or split_part(lower(private.optout_url_key(s.pattern)), '?', 1) = lower(private.optout_url_key(url))))
      or exists (select 1 from public.source_optouts s where s.scope = 'domain'
                   and (private.optout_domain_covers(s.pattern, url) or private.optout_domain_covers(s.pattern, 'wikimedia.org')))
      or (new.kind = 'place' and private.pr1d_place_blocked(new.place_id)) then
@@ -511,14 +522,14 @@ begin
 end $$;
 
 -- 5. Rights: no app role. The API's page reader (Ask) asks the two plain questions as the service role. -------
-revoke execute on function private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
+revoke execute on function private.optout_url_key(text), private.optout_another_thing(text, text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
   private.optout_key_handle(text, boolean), private.optout_key_hits(text, text, text, text, text),
   private.optout_link_covered(text, text), private.optout_domain_covers(text, text), private.optout_link_hits(text, text, text),
   private.optout_link_word(text), private.optout_place_link_listed(text, text),
   private.optout_plain(text), private.optout_letters(text), private.optout_host(text)
   from public, anon, authenticated;
 -- url_key asks the four helpers as whoever calls it.
-grant execute on function private.optout_plain(text), private.optout_letters(text), private.optout_host(text),
+grant execute on function private.optout_another_thing(text, text), private.optout_plain(text), private.optout_letters(text), private.optout_host(text),
   private.optout_key_handle(text, boolean),
   private.optout_url_key(text), private.optout_key_covers(text, text), private.optout_key_in_domain(text, text),
   private.optout_link_covered(text, text), private.optout_domain_covers(text, text)

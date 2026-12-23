@@ -8,12 +8,12 @@ from the link we hold. Both sides are put in one spelling (`url_key`) before the
 - lower case (the staff console stores opt-outs in lower case), one form for each accented letter,
   escapes such as `%C3%A9` and `%20` read;
 - `\\` as `/`, no doubled or closing slash, no closing `*`, `..` and `.` worked out;
-- no tracking parameters, and the others in one order. A parameter that names the page (`?id=7`) is kept, one for
-  the language (`?lang=en`) is not;
+- no tracking parameters, and the others in one order; none for the language (`?lang=en`);
 - `lu.ma` as `luma.com`: Luma answers at both, and one event has one path;
 - on a social site, only the parameters known to name a page there: those sites add new ones all the time.
 
-When two spellings could be one page they are treated as one: this may block a little more, never less.
+When two spellings could be one page they are treated as one: this may block a little more, never less. So only a
+parameter known to name one thing (ONE_THING, `?id=7`) makes an opt-out narrower, and only against another value of it.
 
 The same rule in SQL is `private.optout_url_key` and its neighbours (migration optout_p1_01), and in
 TypeScript services/agents/src/live/opt-out.ts (the Ask). All three are tested against
@@ -36,14 +36,16 @@ _END = "/* \t\r\n\x0b\x0c\xa0"
 _SCHEME = re.compile(r"^(?:[a-z][a-z0-9+-]*:(?=[\\/]))?[\\/]+", re.IGNORECASE)
 _ESCAPES = re.compile(r"(?:%[0-9a-f]{2})+", re.IGNORECASE)
 _HIDDEN = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]")
+# A blank or such a mark in the value of an `id` never makes it another one.
+_BLANK = re.compile("[\\s\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]")
 # `ref` says where a visitor came from. It is on the list so that no opt-out typed with it does nothing.
 # A name counts whole (`si` is not `site`), but for `utm_`, `gad_` and `_ga`, which begin many. One that is missing makes an opt-out too narrow.
 _TRACKING = re.compile(r"^(?:utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid"
                        r"|mc_cid|mc_eid|si|aff|ref|_gl|_ga[^=]*|_hsenc|_hsmi|gclsrc|dclid|twclid|yclid)(?:=|$)")
 # The same page in another language. Not read on a social site, where NAMES_IT decides.
 _LANGUAGE = re.compile(r"^(?:lang|language|locale|hl)=")
-# These name one thing by themselves: with `id=7` in an opt-out, its other parameters do not make it narrower.
-_ONE_THING = re.compile(r"^(?:id|fbid|story_fbid|gid|eid|pid)=")
+# Only these make an opt-out narrower: each names one thing, so another value is another page. An empty one names nothing.
+_ONE_THING = re.compile(r"^(id|fbid|story_fbid|gid|eid|pid)=.")
 # On a social site (NO_ACCOUNT below) it is the other way round: only these name a page, post, photo or search.
 _NAMES_IT = re.compile(r"^(?:id|fbid|story_fbid|gid|set|v|q|u)=")
 _NAMES_EVENT = re.compile(r"^(?:id|fbid|story_fbid|gid|set|v|q|u|eid)=")  # on the old event.php?eid=7 only
@@ -133,8 +135,8 @@ def _params(query: str, page: str) -> str:
     if any(_in_domain(host, s) for s in NO_ACCOUNT):
         names = _NAMES_EVENT if path == "event.php" else _NAMES_IT
         named = {p for p in out if names.match(p)}
-        # /people/abc/7 names its page by itself. /events or /profile.php does not: with every parameter gone the
-        # opt-out would stop them all, so there the parameters stay when none of them names a page.
+        # /people/abc/7 names its page by itself. /events or /profile.php does not, so there the parameters stay in the
+        # spelling when none of them names a page. They do not make an opt-out narrower.
         if named or ("/" in path and not path.endswith(".php")):
             out = named
     else:
@@ -163,8 +165,8 @@ def _in_domain(host: str, domain: str) -> bool:
 
 def link_covered(pattern: str | None, link: str | None) -> bool:
     """A url opt-out covers its page, with any parameters, and the pages under it. One for a bare host covers
-    the host. One with a parameter that names the page covers that page, with that parameter and value, and the
-    link that says less (`/page` for `/page?id=7`): it may be the same page. Never another value (`?id=8`)."""
+    the host. The one exception: when both name one thing on the same page (ONE_THING) and the value differs, the
+    link is another page (`/page?id=8` for `/page?id=7`). A parameter the rule does not know changes nothing."""
     key, held = url_key(pattern), url_key(link)
     if not key or not held:
         return False
@@ -174,11 +176,16 @@ def link_covered(pattern: str | None, link: str | None) -> bool:
     held_host, _, held_path = held_page.partition("/")
     if not (_in_domain(held_host, host[2:]) if host.startswith("*.") else held_host == host):
         return False
-    if params:
-        asked, has = set(params.split("&")), set(held_params.split("&")) - {""}
-        need = {p for p in asked if _ONE_THING.match(p)} or asked
-        return held_path == path and (need <= has or has <= asked)
-    return not path or held_path == path or held_path.startswith(f"{path}/")
+    if held_path == path:
+        return not _another_thing(params, held_params)
+    return not path or held_path.startswith(f"{path}/")
+
+
+def _another_thing(params: str, held_params: str) -> bool:
+    """Both sides give a value to the same ONE_THING parameter, and share none."""
+    asked, has = ({p for p in _BLANK.sub("", side).split("&") if _ONE_THING.match(p)} for side in (params, held_params))
+    names = {p.partition("=")[0] for p in asked} & {p.partition("=")[0] for p in has}
+    return any(not any(p.startswith(f"{name}=") for p in asked & has) for name in names)
 
 
 def domain_of(link: str | None) -> str:
@@ -219,7 +226,7 @@ def social_part(link: str | None) -> str:
 def profile_covered(pattern: str | None, instagram: str | None) -> bool:
     """A url opt-out for an account, against an Instagram field that may hold only the name (`@abc`)."""
     value = (instagram or "").strip(_SPACE)
-    if not value or "/" not in url_key(pattern):
+    if not value or "/" not in url_key(pattern).partition("?")[0]:
         return False  # one for a whole host never reaches an account through its name
     return link_covered(pattern, value if "/" in value else f"instagram.com/{url_key(value)}")
 

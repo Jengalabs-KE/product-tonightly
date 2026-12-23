@@ -57,7 +57,8 @@ select is(pg_temp.stopped('url', 'https://test-rooftop.example//x/../nairobi/*')
 select is(pg_temp.stopped('url', 'https://test-rooftop.example:8443/n%61irobi'), '1:CETN 2:----', 'a port and an escape');
 select is(pg_temp.stopped('url', '*.rooftop.example./nairobi'), '1:---- 2:----', 'subdomains of another host');
 select is(pg_temp.stopped('domain', '*.test-rooftop.example.'), '1:CETN 2:CETN', 'a domain with "*." and a closing dot');
-select is(pg_temp.stopped('url', 'https://test-rooftop.example/?p=1'), '1:---- 2:----', 'one ?p= page does not stop the whole host');
+select is(pg_temp.stopped('url', 'https://test-rooftop.example/?p=1'), '1:CETN 2:CETN', 'a parameter the rule does not know does not make it narrower: the host');
+select is(pg_temp.stopped('url', 'https://test-rooftop.example/nairobi?from=app&x=1'), '1:CETN 2:----', 'a page with parameters the rule does not know');
 select is(pg_temp.stopped('url', 'https://test-rooftop.example/nairobi?lang=en'), '1:CETN 2:----', 'the same page in a language');
 select is(pg_temp.stopped('url', 'https://test-rooftop.example/nairobi?p=1'), '1:CETN 2:----', 'the link we hold says less: it may be that page');
 
@@ -77,7 +78,7 @@ select is(pg_temp.stopped(s, 'https://m.facebook.com/profile.php?fbclid=x&id=100
   from unnest(array['url', 'handle']) s;
 select is(pg_temp.stopped(s, 'https://www.facebook.com/profile.php?id=1000001' || t), '1:CETN 2:----', 'pasted from the Facebook app: ' || s || ' ' || t)
   from unnest(array['url', 'handle']) s, unnest(array['&mibextid=ZbWKwL', '&_rdc=1&_rdr', '&__cft__[0]=AZW&__tn__=-UC', '&locale=en_GB', '&rdid=AbC&share_url=x']) t;
-select is(pg_temp.stopped('url', 'https://www.facebook.com/' || p || '?locale=en_GB'), '1:---- 2:----', 'a link that names nothing does not stop the whole site: /' || p)
+select is(pg_temp.stopped('url', 'https://www.facebook.com/' || p || '?locale=en_GB'), '1:CETN 2:CETN', 'the same as without the parameter: /' || p)
   from unnest(array['', 'profile.php']) p;
 select is(pg_temp.stopped('handle', 'https://www.facebook.com/profile.php?id=100'), '1:---- 2:----', 'a shorter id is another page');
 select is(pg_temp.stopped('url', 'https://facebook.com/profile.php'), '1:CETN 2:CETN', 'without a parameter: the page with any');
@@ -130,7 +131,8 @@ begin
 end $$;
 select is(pg_temp.nightly('url', 'http://tickets-p1.example/e/7/'), 'event', 'the nightly check finds the event''s page');
 select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/7?aff=oddtdtcreator'), 'event', 'the event''s page under an affiliate link');
-select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/7?affiliate=x'), 'event', 'a parameter we do not know: the event''s own link says less, so it may be that page');
+select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/7?affiliate=x'), 'event', 'a parameter we do not know');
+select is(pg_temp.nightly('url', 'https://tickets-p1.example/e?affiliate=x'), 'event', 'and the pages below it');
 select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/8?affiliate=x'), 'none', 'another event''s page');
 select is(pg_temp.nightly('url', 'https://tickets-p1.example/?gad_source=1&gbraid=0AAA'), 'event', 'the host''s page, pasted from an ad');
 select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/70'), 'none', 'not a longer name');

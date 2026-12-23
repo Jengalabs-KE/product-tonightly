@@ -35,8 +35,11 @@ describe('a parameter that names the page', () => {
     expect(blocked('https://p1.example/page?id=1&b=2', 'https://p1.example/page?b=2&utm_source=x&id=1')).toBe(true);
     expect(blocked('https://p1.example/page?id=1', 'https://p1.example/page?id=2')).toBe(false);
     expect(blocked('https://p1.example/?id=1', 'https://p1.example/')).toBe(true); // it may be the same page
-    expect(blocked('https://p1.example/?id=1', 'https://p1.example/menu')).toBe(false);
+    expect(blocked('https://p1.example/?id=1', 'https://p1.example/menu')).toBe(true); // below it
+    expect(blocked('https://p1.example/page?x=1', 'https://p1.example/page?y=2')).toBe(true); // names nothing we know
     expect(blocked('https://p1.example/page', 'https://p1.example/page?id=2')).toBe(true);
+    expect(blocked('https://p1.example/page?id=1%E2%80%8B', 'https://p1.example/page?id=1')).toBe(true); // a mark that shows as nothing
+    expect(blocked('https://p1.example/page?id=%0A1', 'https://p1.example/page?id=1&x=1')).toBe(true);
   });
 
   it('an address that cannot be read is covered', () => {

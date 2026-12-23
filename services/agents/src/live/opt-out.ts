@@ -4,9 +4,10 @@
  * spelling: no scheme, "www.", "m.", port or fragment; the host in letters; the path with its escapes
  * read, in lower case, "\" as "/", ".." worked out, and no doubled or closing slash; no tracking
  * parameters, and none for the language. "lu.ma" is "luma.com": Luma answers at both, and one event has one path.
- * A parameter that names the page ("?id=7") is kept; on a social site, only those known to
- * name a page there, because those sites add new ones all the time. When two spellings could be one page,
- * they are treated as one: this may block a little more, never less.
+ * On a social site only the parameters known to name a page there are kept, because those sites add new
+ * ones all the time. When two spellings could be one page, they are treated as one: this may block a little
+ * more, never less. So only a parameter known to name one thing (ONE_THING, "?id=7") makes an opt-out
+ * narrower, and only against another value of it.
  *
  * The same rule in Python is services/discovery/src/discovery/optout_link.py, and in SQL
  * private.optout_url_key and its neighbours (migration optout_p1_01). All three are tested against
@@ -23,13 +24,15 @@ const SCHEME = /^(?:[a-z][a-z0-9+-]*:(?=[\\/]))?[\\/]+/i;
 /** What may surround a pasted link: any blank, and the marks that show as nothing. */
 const EDGE = /^[ \v\f\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \v\f\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+$/g;
 const HIDDEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
+/** A blank or such a mark in the value of an "id" never makes it another one. */
+const BLANK = /[\s\u0085\u00a0\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
 /** `ref` says where a visitor came from. It is on the list so that no opt-out typed with it does nothing.
  *  A name counts whole (`si` is not `site`), but for `utm_`, `gad_` and `_ga`, which begin many. One that is missing makes an opt-out too narrow. */
 const TRACKING = /^(?:utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid|mc_cid|mc_eid|si|aff|ref|_gl|_ga[^=]*|_hsenc|_hsmi|gclsrc|dclid|twclid|yclid)(?:=|$)/;
 /** The same page in another language. Not read on a social site, where NAMES_IT decides. */
 const LANGUAGE = /^(?:lang|language|locale|hl)=/;
-/** These name one thing by themselves: with "id=7" in an opt-out, its other parameters do not make it narrower. */
-const ONE_THING = /^(?:id|fbid|story_fbid|gid|eid|pid)=/;
+/** Only these make an opt-out narrower: each names one thing, so another value is another page. An empty one names nothing. */
+const ONE_THING = /^(id|fbid|story_fbid|gid|eid|pid)=./;
 /** On a social site (NO_ACCOUNT below) it is the other way round: only these name a page, post, photo or search. */
 const NAMES_IT = /^(?:id|fbid|story_fbid|gid|set|v|q|u)=/;
 /** On the old event.php?eid=7 only. */
@@ -64,8 +67,8 @@ export function urlKey(value: string): string {
 }
 
 /** A url opt-out covers its page, with any parameters, and the pages under it. One for a bare host covers the
- *  host. One with a parameter that names the page covers that page, with that parameter and value, and the link
- *  that says less ("/page" for "/page?id=7"): it may be the same page. Never another value ("?id=8"). */
+ *  host. The one exception: when both name one thing on the same page (ONE_THING) and the value differs, the link
+ *  is another page ("/page?id=8" for "/page?id=7"). A parameter the rule does not know changes nothing. */
 export function linkCovered(pattern: string, link: string): boolean {
   const key = urlKey(pattern);
   const held = urlKey(link);
@@ -75,13 +78,15 @@ export function linkCovered(pattern: string, link: string): boolean {
   const [host, path] = cut(page, '/');
   const [heldHost, heldPath] = cut(heldPage, '/');
   if (!(host.startsWith('*.') ? under(heldHost, host.slice(2)) : heldHost === host)) return false;
-  if (params) {
-    const asked = params.split('&');
-    const has = heldParams ? heldParams.split('&') : [];
-    const one = asked.filter((p) => ONE_THING.test(p));
-    return heldPath === path && ((one.length > 0 ? one : asked).every((p) => has.includes(p)) || has.every((p) => asked.includes(p)));
-  }
-  return !path || heldPath === path || heldPath.startsWith(`${path}/`);
+  if (heldPath === path) return !anotherThing(params, heldParams);
+  return !path || heldPath.startsWith(`${path}/`);
+}
+
+/** Both sides give a value to the same ONE_THING parameter, and share none. */
+function anotherThing(params: string, heldParams: string): boolean {
+  const [asked, has] = [params, heldParams].map((side) => side.replace(BLANK, '').split('&').filter((p) => ONE_THING.test(p))) as [string[], string[]];
+  const name = (p: string) => cut(p, '=')[0];
+  return asked.some((a) => has.some((h) => name(h) === name(a)) && !asked.some((p) => name(p) === name(a) && has.includes(p)));
 }
 
 /** A domain opt-out covers the host and its subdomains. It may be typed as a link. */
@@ -156,8 +161,8 @@ function plainParams(query: string, host: string, path: string): string {
   if (Object.keys(NO_ACCOUNT).some((s) => under(host, s))) {
     const names = path === 'event.php' ? NAMES_EVENT : NAMES_IT;
     const named = new Set([...out].filter((p) => names.test(p)));
-    // /people/abc/7 names its page by itself. /events or /profile.php does not: with every parameter gone the
-    // opt-out would stop them all, so there the parameters stay when none of them names a page.
+    // /people/abc/7 names its page by itself. /events or /profile.php does not, so there the parameters stay in the
+    // spelling when none of them names a page. They do not make an opt-out narrower.
     if (named.size > 0 || (path.includes('/') && !path.endsWith('.php'))) out = named;
   } else {
     out = new Set([...out].filter((p) => !LANGUAGE.test(p)));

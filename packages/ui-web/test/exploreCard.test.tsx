@@ -823,8 +823,8 @@ describe("parity", () => {
   it("the props list the same names, but for onClick here and onPress on the phone", () => {
     const web = propNames(read("src/v2/exploreCard.tsx"));
     expect(web).toContain("onClick");
-    // The 27 props of the brief (26 named below and onClick), and menuInline for the open-menu story.
-    expect(web).toHaveLength(29);
+    // The 27 props of the brief (26 named below and onClick), menuInline for the open-menu story, and itemId.
+    expect(web).toHaveLength(30);
     expect(web.map((p) => (p === "onClick" ? "onPress" : p))).toEqual(propNames(native("src/v2/exploreCard.tsx")));
     for (const p of ["kind", "title", "verified", "photo", "meta", "reasons", "shared", "personalised", "locationOn", "social", "warning", "unconfirmed", "buzz", "isNew", "loading", "onBook", "onTickets", "onDirections", "onPlanThis", "onSave", "saved", "onWhy", "onNotForMe", "onUndo", "onShare", "onReport", "hidden"]) expect(web).toContain(p);
   });

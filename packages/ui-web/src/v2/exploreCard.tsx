@@ -122,34 +122,45 @@ function cardActions(p: ActionProps): CardAction[] {
 /** How long "Hidden. Undo" stays before the app is told. */
 const UNDO_MS = 5000;
 
+type NotForMeBox = { timer: ReturnType<typeof setTimeout> | null; onNotForMe?: () => void; onUndo?: () => void };
+
+/** Ends a running Undo wait now and tells the app. False when no wait was running. */
+function tellNow(b: NotForMeBox): boolean {
+  if (b.timer === null) return false;
+  clearTimeout(b.timer);
+  b.timer = null;
+  b.onNotForMe?.();
+  return true;
+}
+
 /**
  * Not for me: the card hides at once and the app is told only when the Undo time ends. Undo inside that
- * time brings the card back and the app never hears of it. If the card leaves the screen while the time
- * is still running, the choice stands and the app is told then.
+ * time brings the card back and the app never hears of it. If the card leaves the screen, or is given
+ * another item, while the time is still running, the choice stands and the app is told then.
+ * `item` names what the card is showing: the hidden state belongs to it, not to the mounted card.
  */
-function useNotForMe(onNotForMe: (() => void) | undefined, onUndo: (() => void) | undefined) {
-  const [state, setState] = useState<"shown" | "undo" | "told">("shown");
-  const box = useRef<{ timer: ReturnType<typeof setTimeout> | null; onNotForMe?: () => void; onUndo?: () => void }>({ timer: null });
+function useNotForMe(item: string, onNotForMe: (() => void) | undefined, onUndo: (() => void) | undefined) {
+  const [at, setAt] = useState<{ item: string; phase: "shown" | "undo" | "told" }>({ item, phase: "shown" });
+  const state = at.item === item ? at.phase : "shown";
+  const box = useRef<NotForMeBox>({ timer: null });
   useEffect(() => {
     box.current.onNotForMe = onNotForMe;
     box.current.onUndo = onUndo;
   });
+  // On an item change this clean-up runs before the effect above stores the new callbacks, so the old item's are told.
   useEffect(() => {
     const b = box.current;
     return () => {
-      if (b.timer === null) return;
-      clearTimeout(b.timer);
-      b.timer = null;
-      b.onNotForMe?.();
+      if (tellNow(b)) setAt({ item, phase: "told" });
     };
-  }, []);
+  }, [item]);
   const hide = () => {
     const b = box.current;
     if (b.timer !== null) return;
-    setState("undo");
+    setAt({ item, phase: "undo" });
     b.timer = setTimeout(() => {
       b.timer = null;
-      setState("told");
+      setAt({ item, phase: "told" });
       b.onNotForMe?.();
     }, UNDO_MS);
   };
@@ -157,7 +168,7 @@ function useNotForMe(onNotForMe: (() => void) | undefined, onUndo: (() => void) 
     const b = box.current;
     if (b.timer !== null) clearTimeout(b.timer);
     b.timer = null;
-    setState("shown");
+    setAt({ item, phase: "shown" });
     b.onUndo?.();
   };
   return { state, hide, undo };
@@ -166,6 +177,8 @@ function useNotForMe(onNotForMe: (() => void) | undefined, onUndo: (() => void) 
 /* ---- rules: the same text in both kits (end) ---- */
 
 export type ExploreCardProps = {
+  /** Names the place, event or thing shown. A screen that reuses a mounted card must pass it; left out, kind and title stand in. */
+  itemId?: string;
   kind: ExploreCardKind;
   title: string;
   /** A small seal after the title. Never a tag. */
@@ -240,7 +253,7 @@ function usePhotoFailed(uri: string | null | undefined) {
 export function ExploreCard(props: ExploreCardProps) {
   const { kind, title, verified, photo, meta, reasons, shared, personalised, locationOn, social, loading, onClick, onWhy, onNotForMe, onUndo, onShare, onReport, hidden, menuInline } = props;
   const [menuOpen, setMenuOpen] = useState(false);
-  const notForMe = useNotForMe(onNotForMe, onUndo);
+  const notForMe = useNotForMe(props.itemId ?? `${kind}\n${title}`, onNotForMe, onUndo);
   const collapsed = !!hidden || notForMe.state !== "shown";
   const { ref, failed: photoFailed } = usePhotoFailed(loading || collapsed ? null : photo);
   const moreRef = useRef<HTMLButtonElement>(null);

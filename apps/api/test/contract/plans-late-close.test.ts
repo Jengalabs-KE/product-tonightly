@@ -5,6 +5,7 @@
  *
  * Time passes by moving the plan and its open timers back, so no test waits.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
@@ -15,12 +16,13 @@ beforeAll(async () => {
 afterAll(async () => env.close());
 
 const MIN = 60_000;
-const nairobiDay = (t: number) => new Date(t + 180 * MIN).toISOString().slice(0, 10);
+const NAIROBI = 180;
+const dayAt = (t: number, offsetMin: number) => new Date(t + offsetMin * MIN).toISOString().slice(0, 10);
 
-/** The day and a 3 hour window that starts `minutes` from now. */
-function soon(minutes: number) {
-  const start = Date.now() + minutes * MIN;
-  return { planDate: nairobiDay(start), proposedWindow: { start: new Date(start).toISOString(), end: new Date(start + 180 * MIN).toISOString() } };
+/** The day and a 3 hour window that starts `minutes` from now, in Nairobi unless another offset is given. */
+function soon(minutes: number, offsetMin = NAIROBI, now = Date.now()) {
+  const start = now + minutes * MIN;
+  return { planDate: dayAt(start, offsetMin), proposedWindow: { start: new Date(start).toISOString(), end: new Date(start + 180 * MIN).toISOString() } };
 }
 
 /** Places with no opening hours, so the time of day a test runs at never rules one out. */
@@ -31,11 +33,13 @@ async function alwaysOpen(n: number): Promise<string[]> {
 }
 
 /** A group plan that starts `starts` minutes from now, a friend in it, and the organiser's vote. */
-async function groupPlan(starts: number, closes?: number) {
+async function groupPlan(starts: number, closes?: number, city?: City) {
   const options = await alwaysOpen(2);
   const org = await signIn(env);
+  // One reading of the clock: asked to close at the start, the vote must not close a millisecond after it.
+  const now = Date.now();
   const { plan } = await org.client.call("createPlan", {
-    body: { occasion: "dinner", ...soon(starts), preset: "simple", options, ...(closes === undefined ? {} : { deadline: new Date(Date.now() + closes * MIN).toISOString() }) },
+    body: { occasion: "dinner", ...soon(starts, city?.offsetMin, now), preset: "simple", options, ...(city ? { cityId: city.id } : {}), ...(closes === undefined ? {} : { deadline: new Date(now + closes * MIN).toISOString() }) },
   });
   const friend = await signIn(env);
   await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
@@ -77,14 +81,33 @@ async function lines(planId: string, kind: string): Promise<number> {
   return r!.n;
 }
 
+interface City {
+  id: string;
+  offsetMin: number;
+}
+
+/**
+ * A made-up city where the clock now reads between `hour`:00 and `hour`:59, so a case that depends on the
+ * time of day gets the same one whenever it runs.
+ */
+async function cityWhereItIs(hour: number): Promise<City> {
+  return cityAhead(hour - new Date().getUTCHours());
+}
+
+/** A made-up city `hours` ahead of UTC. A whole day more or less is the same clock, so any number will do. */
+async function cityAhead(hours: number): Promise<City> {
+  const ahead = ((hours + 35) % 24) - 11;
+  const zone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+  const [c] = await env.admin.sql<{ id: string }[]>`
+    insert into public.cities (slug, name, country, time_zone, currency)
+    values (${`clock-${randomUUID().slice(0, 8)}`}, 'Clocktown', 'KE', ${zone}, 'KES') returning id`;
+  return { id: c!.id, offsetMin: ahead * 60 };
+}
+
 /** Puts the plan in a made-up city where it is between 9 and 10 in the morning now. */
 async function nineInTheMorning(planId: string): Promise<void> {
-  const ahead = ((9 - new Date().getUTCHours() + 35) % 24) - 11;
-  const zone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
-  await env.admin.sql`with c as (
-      insert into public.cities (slug, name, country, time_zone, currency)
-      values (${`morning-${planId.slice(0, 8)}`}, 'Morningtown', 'KE', ${zone}, 'KES') returning id)
-    update public.plans set city_id = (select id from c) where id = ${planId}`;
+  const { id } = await cityWhereItIs(9);
+  await env.admin.sql`update public.plans set city_id = ${id} where id = ${planId}`;
 }
 
 /** Runs the worker minute by minute until the plan locks or starts. Says how long before the start it locked. */
@@ -264,9 +287,15 @@ describe("no place could win when the vote closed, with hours to spare", () => {
   const add = async (p: Plan) =>
     (await p.org.client.call("createPitch", { params: { planId: p.planId }, body: { placeId: (await alwaysOpen(1))[0]!, source: "search" } })).pitch.id;
 
+  /**
+   * Dinner in 8 hours, later the same day: made at 9 something in the plan's city. A dinner that falls on
+   * the next day closes its vote by another rule (K1), so these cases do not take the hour they run at.
+   */
+  const dinnerToday = async () => groupPlan(480, undefined, await cityWhereItIs(9));
+
   /** Dinner in 8 hours. Every option is turned down, the vote closes, and the organiser is asked twice. */
   async function nobodyWon(mode: "open" | "simple"): Promise<Plan> {
-    const p = await groupPlan(480);
+    const p = await dinnerToday();
     if (mode === "open") await p.org.client.call("updatePlan", { params: { planId: p.planId }, body: { mode } });
     const { pitches } = await p.org.client.call("listPitches", { params: { planId: p.planId } });
     for (const { id } of pitches) {
@@ -354,7 +383,7 @@ describe("no place could win when the vote closed, with hours to spare", () => {
   });
 
   it("a vote that lands before the worker's lock look does not put it off", async () => {
-    const p = await groupPlan(480);
+    const p = await dinnerToday();
     await tick(p.planId, 121);
     await pass(p.planId, 15);
     await say(p, p.friend, p.pitchId, "in");
@@ -376,6 +405,44 @@ describe("no place could win when the vote closed, with hours to spare", () => {
     expect(await lines(p.planId, "started_undecided")).toBe(1);
     expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(2);
     expect(await notes(p.planId, "plan_locked")).toHaveLength(0);
+  });
+});
+
+describe("a dinner for tomorrow evening, planned this evening", () => {
+  /**
+   * `hours` go by. This rule reads the plan's local clock, so the city's clock turns with the plan: the
+   * dinner stays at the same time of day, and only now comes closer to it.
+   */
+  async function hoursPass(planId: string, city: City, hours: number): Promise<City> {
+    await pass(planId, hours * 60);
+    const turned = await cityAhead(city.offsetMin / 60 + hours);
+    await env.admin.sql`update public.plans set city_id = ${turned.id} where id = ${planId}`;
+    return turned;
+  }
+
+  it("voting closes at noon on the day, and the plan locks 15 minutes later", async () => {
+    const city = await cityWhereItIs(19);
+    const p = await groupPlan(24 * 60, undefined, city);
+    const [set] = await env.admin.sql<{ deadline: Date; start: Date; lock: Date }[]>`
+      select deadline, lower(proposed_window) as start,
+             (select due_at from public.job_timers where target_id = plans.id and kind = 'plan_lock_confirm' and fired_at is null) as lock
+        from public.plans where id = ${p.planId}`;
+    const local = (t: Date) => new Date(t.getTime() + city.offsetMin * MIN).toISOString().slice(0, 16);
+    const day = local(set!.start).slice(0, 10);
+    expect(local(set!.deadline)).toBe(`${day}T12:00`);
+    expect(local(set!.lock)).toBe(`${day}T12:15`);
+
+    // Some time after 11:00 on the day: the vote is still open.
+    const morning = await hoursPass(p.planId, city, 16);
+    await env.worker.tick();
+    expect((await row(p.planId)).status).not.toBe("locked");
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(0);
+
+    // Some time after 13:00: it has locked.
+    await hoursPass(p.planId, morning, 2);
+    await env.worker.tick();
+    expect(await row(p.planId)).toMatchObject({ status: "locked", pick: p.pitchId });
+    expect((await notes(p.planId, "plan_locked")).filter((n) => n.userId === p.friend.userId)).toHaveLength(1);
   });
 });
 

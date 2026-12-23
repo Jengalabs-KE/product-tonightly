@@ -75,8 +75,9 @@ function put(key: string, value: string | null) {
 const write = (s: Stored | null) => put(KEY, s && JSON.stringify(s));
 
 /** One id per browser, so the API can apply its per-device limits. A new one after each sign-out,
- * so two people who share a computer are not linked by it. */
-export function deviceId(): string {
+ * so two people who share a computer are not linked by it. None when the browser cannot keep one: send nothing
+ * then, never a stand-in, and the API counts the address. A shared stand-in would be one limit for all of them. */
+export function deviceId(): string | undefined {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {
@@ -85,9 +86,14 @@ export function deviceId(): string {
     }
     return id;
   } catch {
-    return "web-unknown-device"; // the same for every browser that blocks storage: never count by it (ask/AskAnswer.tsx)
+    return undefined;
   }
 }
+
+const deviceHeader = (): Record<string, string> => {
+  const id = typeof window === "undefined" ? undefined : deviceId();
+  return id ? { "x-device-id": id } : {};
+};
 
 /** Runs fn while holding a lock shared by every tab (falls back to no lock in old browsers). */
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -133,7 +139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [adopt]);
 
   // A bare client for the refresh call itself (no token, no retry loop).
-  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
+  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: deviceHeader() }), []);
 
   const refresh = useCallback(async (refusedToken?: string): Promise<Stored | null> => {
     while (inflight.current) {
@@ -194,7 +200,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       createLazyClient({
         baseUrl: API_URL,
         getToken,
-        headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },
+        headers: deviceHeader(),
         validate: process.env.NODE_ENV !== "production",
       }),
     [getToken],

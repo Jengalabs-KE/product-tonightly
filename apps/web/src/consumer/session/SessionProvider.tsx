@@ -41,6 +41,7 @@ function endSession() {
   clearKeptPlans(browserStore());
   clearBrowserSaves(browserStore());
   clearLinkPlans();
+  put("tonightly.web.answers", null); // the usual spend and areas given at sign-up (SignIn.tsx)
 }
 
 function read(): Stored | null {
@@ -130,11 +131,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const inflight = useRef<Promise<Stored | null> | null>(null);
 
   const over = useRef(false); // the API said this sign-in has ended
+  const leaving = useRef(false); // the person chose to sign out: what the API refuses from then on does not count
 
   const adopt = useCallback((s: Stored | null) => {
     current.current = s;
     if (s) over.current = false;
-    setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null, over: over.current });
+    setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null, over: over.current && !leaving.current });
   }, []);
 
   const keep = useCallback((s: Stored) => {
@@ -244,12 +246,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // The session lives in localStorage, which only exists in the browser: read it after mount
     // so the server and first client render agree ("loading").
     const s = read();
-    if (!s) {
-      adopt(null);
-      return;
-    }
     adopt(s);
-    if (msLeft(s) < 60_000) void refresh();
+    if (s && msLeft(s) < 60_000) void refresh();
     // Other tabs signing in, refreshing or out.
     const onStorage = (e: StorageEvent) => {
       if (e.key === KEY) adopt(read());
@@ -276,6 +274,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    leaving.current = true;
     try {
       if (current.current) await api.call("signOut");
     } catch {
@@ -286,6 +285,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     put(HAD_KEY, null);
     over.current = false;
     adopt(null);
+    leaving.current = false;
   }, [adopt, api]);
 
   const setMe = useCallback(

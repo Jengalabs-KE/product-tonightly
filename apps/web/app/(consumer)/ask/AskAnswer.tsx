@@ -2,8 +2,9 @@
 // Tilly's answer on the Ask page. The Ask is sent from the browser, because only the browser holds the
 // sign-in: a signed-in person is asked for as themselves (their own daily limit, their saved diet and
 // allergies), and a visitor by this browser's device number.
-// If a sign-in has ended, Tilly still answers, as for a visitor, and the page says on the answer that the
-// saved allergies and diet were not used, with "Sign in again" beside it. It must never leave that out.
+// If a sign-in ends while the page is open, sign-in opens and nothing more is asked. Back here without signing in,
+// Tilly answers as for a visitor, and the page says on the answer that the saved allergies and diet were not used,
+// with "Sign in again" beside it. It must never leave that out.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button, EmptyState, Notice, Text } from "@tonightly/ui-web";
@@ -127,12 +128,15 @@ export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }
   const wasSignedIn = useRef(false);
   const leaving = useRef(false);
   const { status } = state;
+  const over = state.status === "signed-out" && !!state.over;
   const who: AskWho = state.status !== "signed-in" ? "visitor" : state.me.kind === "member" ? "member" : "guest";
   const userId = state.status === "signed-in" ? state.me.id : null;
   const key = `${userId ?? "visitor"}|${text}`;
 
   useEffect(() => {
     if (status === "loading" || leaving.current) return;
+    // The sign-in ended while this page was open: sign-in is opening (SignInOver.tsx), and nobody would see an answer.
+    if (over && wasSignedIn.current) return;
     const signedIn = status === "signed-in";
     if (signedIn) {
       wasSignedIn.current = true;
@@ -173,7 +177,7 @@ export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }
       if (next && !stop.signal.aborted) setGot(next);
     });
     return () => stop.abort();
-  }, [status, key, text, getToken]);
+  }, [status, over, key, text, getToken]);
 
   const signInAgain = async () => {
     leaving.current = true; // signing out below must not send one more Ask

@@ -1,7 +1,7 @@
 # PXCLOSEVOTE: voting that closes near the start decides the plan straight away
 
 Status: finished
-Branch: `claude/pxclosevote-build-test-s8ekyc`, from `main` at `dfcf13d55`.
+Branch: `pxclosevote-build-test-s8ekyc`, from `main` at `dfcf13d55`.
 Ran as: Opus, effort as set by the session (the brief asks for medium).
 
 ## The rule
@@ -78,4 +78,5 @@ Not run: the full suite (brief), GitHub Actions, the rest of the WhatsApp, web a
 - A review by a session that did not write this.
 - Nilay: is under 20 minutes the right "near"?
 - If another branch also took decision number 58, renumber one when landing (also in `plan/12` and the code comments that name it).
+- `main` moved to `d08d1609e` while this was built. It merges with no conflicts; the merged result was not tested.
 - `STATUS.md` is left to the landing, as the last ones were.

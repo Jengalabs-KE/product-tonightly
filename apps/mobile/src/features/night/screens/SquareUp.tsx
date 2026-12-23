@@ -21,7 +21,7 @@ import { Appear, Pressable } from "@/src/ui";
 import { whatsappShareUrl } from "../../plan/logic/invite";
 import { isDecided } from "../../plan/logic/rules";
 import { loadLinkGuests, type LinkGuestsLoad } from "../data/liveSquareUp";
-import type { NightCard } from "../logic/card";
+import { guestsLeftOut, type NightCard } from "../logic/card";
 import {
   MAX_REMINDERS,
   TIP_CHOICES,
@@ -176,6 +176,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
   })();
+  const leftOut = guestsLeftOut(card, paidBy);
   const removedNames = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {
@@ -299,6 +300,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
             <Button size="sm" variant="secondary" onPress={() => void retryGuests()} testID="reload-guests">Reload</Button>
           </View>
         ) : null}
+        {leftOut ? <View style={{ marginTop: 8 }} testID="guests-left-out"><Notice tone="warning">{leftOut}</Notice></View> : null}
         {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
 
         <SectionLabel>Who pays what</SectionLabel>

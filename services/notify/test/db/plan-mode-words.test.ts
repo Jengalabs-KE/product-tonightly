@@ -19,6 +19,7 @@ interface Shape {
   shape?: string;
   settings?: Record<string, unknown>;
   coOrganiser?: boolean;
+  noPlaces?: boolean;
 }
 
 /** The words one friend is sent for one message about a plan of this shape, still open. */
@@ -29,6 +30,7 @@ async function words(type: string, o: Shape, payload: Record<string, unknown> = 
   await owner()`update public.plans set mode = ${o.mode ?? "simple"}, shape = ${o.shape ?? "pick_place"},
                   settings = ${owner().json((o.settings ?? { loop: "v2" }) as never)}, co_organiser_id = ${o.coOrganiser ? otieno.id : null}
                 where id = ${p.id}`;
+  if (o.noPlaces) await owner()`update public.pitches set status = 'withdrawn' where plan_id = ${p.id}`;
   const c = clock(at("14:00"));
   const n = new Notifier({ db: service(), push: new MockPush(), whatsapp: new MockWhatsApp(), clock: c.now, config: DEFAULT_CONFIG });
   await owner()`insert into public.notifications (user_id, type, payload, created_at)
@@ -41,6 +43,9 @@ async function words(type: string, o: Shape, payload: Record<string, unknown> = 
 describe("let in after asking to join", () => {
   it("Simply decide: pick, with no pitch and no vote", async () => {
     expect(await words("plan_join_approved", {})).toBe("You're in the dinner plan. Pick the place that works for you.");
+  });
+  it("Simply decide with no place yet: nothing to pick", async () => {
+    expect(await words("plan_join_approved", { noPlaces: true })).toBe("You're in the dinner plan. See the plan.");
   });
   it("Simply decide with 'suggest another': pitch or pick", async () => {
     expect(await words("plan_join_approved", { settings: { loop: "v2", suggest_another: true } })).toBe("You're in the dinner plan. Pitch a spot or pick one.");

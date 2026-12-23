@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: notifications about a plan only ask for what the plan allows (pf35e2), built, not yet checked
+
+The join, reopen and "no place yet" messages match Simply decide, one-place and "I decide" plans. No "pitch" reminder goes to a friend who cannot add a place. Another branch exists for this task: land one. Details in `.handover/pf35e2.md`.
+
 ## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
 
 Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.

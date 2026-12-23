@@ -59,12 +59,13 @@ export const LEASE_MS = 5 * 60_000;
  * What a friend may do on this plan, by the same rules as apps/api. Older-flow plans (no `loop`)
  * read `simple` but let everyone pitch and vote.
  */
-function askOf(r: { mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean }): PlanAsk {
+function askOf(r: { mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean; hasPlaces: boolean }): PlanAsk {
   if (r.iDecide) return "see_plan";
   if (!r.loop) return "vote";
   if (r.shape === "rsvp" || r.shape === "pick_time") return "see_plan";
   if (r.mode !== "simple") return "vote";
-  return r.suggestAnother ? "pick_or_add" : "pick";
+  if (r.suggestAnother) return "pick_or_add";
+  return r.hasPlaces ? "pick" : "see_plan";
 }
 
 /**
@@ -112,7 +113,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
       memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
       remindRank: number | null;
-      mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean; coOrganiser: boolean;
+      mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean; coOrganiser: boolean; hasPlaces: boolean;
     }[]>`
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
@@ -134,6 +135,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
              coalesce(p.settings -> 'suggest_another' = 'true'::jsonb, false) as suggest_another,
              coalesce(jsonb_typeof(p.settings -> 'i_decide') = 'object', false) as i_decide,
              coalesce(p.co_organiser_id = ${row.userId}, false) as co_organiser,
+             exists (select 1 from public.pitches x where x.plan_id = p.id and x.status = 'active') as has_places,
              -- pb2b: the recipient's place in the reminder order: the organiser first, then by when added.
              -- Members who said no are not counted, so the next person moves up.
              (select q.rk from (select x.user_id, row_number() over (order by (x.user_id = p.organiser_id) desc, x.created_at, x.user_id)::int as rk

@@ -37,7 +37,7 @@ export interface RenderPlan {
 
 /**
  * `vote`: add a place and vote. `pick`: pick one of the organiser's places (Simply decide).
- * `pick_or_add`: the same, and add one. `see_plan`: one place or "I decide", nothing to choose here.
+ * `pick_or_add`: the same, and add one. `see_plan`: nothing to choose here (one place, "I decide", or no place to pick yet).
  */
 export type PlanAsk = "vote" | "pick" | "pick_or_add" | "see_plan";
 

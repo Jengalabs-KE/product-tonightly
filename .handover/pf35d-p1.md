@@ -24,7 +24,7 @@ The order quotes "This one works for me" and says guests already see this. They 
 - New: `_tests/simple-pick.test.tsx` (choices, group name, change, take back, failed save, one-place plan).
 - `pnpm --filter @tonightly/web exec vitest run src/consumer/plan`: "Test Files 15 passed (15)", "Tests 497 passed (497)".
 - Four snapshots updated: `plan-note-member`, `-organiser`, `-empty`, `-editing`. Their fixture is a Simply decide plan (`views.tsx:23`). No other snapshot moved.
-- `pnpm turbo run typecheck lint --filter=@tonightly/web --filter=@tonightly/tests`: "Tasks: 9 successful, 9 total" (before the last class-name change).
+- `pnpm turbo run typecheck lint --filter=@tonightly/web --filter=@tonightly/tests`: "Tasks: 9 successful, 9 total" (on the final code).
 - Journey, whole run: "16 passed (3.1m)", F6 among them. **It passed only with a temporary, uncommitted change to `createAccount` (below).** It ran before the last CSS class change, which touches no selector.
 - Keyboard: the journey changes the pick with Enter and takes it back with Space. Screen reader: roles, names and pressed state are tested; no real screen reader was used, and nothing was looked at by eye.
 - The first run used 4 browsers. Later runs were to use `--workers=1` (orchestrator's message); none was needed.

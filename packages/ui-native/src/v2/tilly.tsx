@@ -16,10 +16,10 @@ import { Sheet } from "./structure";
 const R = tokens.radius;
 /** The smallest tap target (44 points). */
 const TAP = tokens.space["cell-min"];
-/** Composer controls and the field are 40 high, as the prototype's composer. */
+/** Composer buttons are 40, as the prototype's composer. */
 const CONTROL = 40;
-/** The mic sits inside the field (40 high with a 1 point edge), so it is a little smaller. */
-const MIC = 34;
+/** The mic sits inside the field, which is a full target high so the mic's touch margin fits in it. */
+const MIC = 40;
 const CHIP = 36;
 /** Extra touch area so a control smaller than 44 points still has a 44 point target. */
 const slop = (size: number) => Math.max(0, (TAP - size) / 2);
@@ -264,7 +264,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: tokens.space[2] }}>
         <GlassButton icon="camera" label="Send a photo or screenshot" size={CONTROL} onPress={onPhoto} />
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: CONTROL, paddingLeft: 14, paddingRight: voice === "unavailable" ? 14 : 2, borderRadius: R.pill, backgroundColor: c.fill, borderWidth: 1, borderColor: focused ? c.primary : "transparent" }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: TAP, paddingLeft: 14, paddingRight: voice === "unavailable" ? 14 : 1, borderRadius: R.pill, backgroundColor: c.fill, borderWidth: 1, borderColor: focused ? c.primary : "transparent" }}>
           <TextInput
             aria-label="Ask Tilly"
             placeholder="Ask Tilly…"
@@ -276,7 +276,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
             returnKeyType="send"
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, height: CONTROL - 2, paddingVertical: 0, color: c.text, outlineWidth: 0 }]}
+            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, height: TAP - 2, paddingVertical: 0, color: c.text, outlineWidth: 0 }]}
           />
           {voice === "unavailable" ? null : (
             <Pressable role="button" aria-label={listening ? "Stop listening" : "Ask by voice"} onPress={onMic} hitSlop={slop(MIC)} testID="tilly-mic"

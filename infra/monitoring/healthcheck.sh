@@ -381,10 +381,10 @@ if [ "$ALERT" = 1 ] && [ -z "$FIXTURE" ]; then
 fi
 
 # ---- Report ----
-worst=OK; bad=""
+worst=OK
 for r in "${RESULTS[@]}"; do
   IFS='|' read -r name status detail <<<"$r"
-  case "$status" in FAIL) worst=FAIL; bad+="$name($status) " ;; WARN) [ "$worst" = FAIL ] || worst=WARN; bad+="$name($status) " ;; esac
+  case "$status" in FAIL) worst=FAIL ;; WARN) [ "$worst" = FAIL ] || worst=WARN ;; esac
 done
 if [ "$JSON" = 1 ]; then
   printf '%s\n' "${RESULTS[@]}" | jq -Rn --arg w "$worst" '{overall:$w, checks:[inputs|split("|")|{name:.[0],status:.[1],detail:(.[2:]|join("|"))}]}' -c
@@ -394,21 +394,42 @@ else
 fi
 
 # ---- Alert (once per problem, repeat later, say when it is over) ----
+# A job that infra/jobs/run-job.sh has already alerted (<job>.failing) is not sent again from here, at once or as
+# a repeat: its line stays red in the report, and the runner says "recovered" itself.
+told_by_runner() { # told_by_runner <check name>
+  local job
+  case "$1" in
+    places_job|places_overture|places_osm|places_fsq|places_wikidata) job=places ;;
+    events_job) job=events ;;
+    trends) job=trends ;;
+    src_*) job="src-${1#src_}" ;;
+    *) return 1 ;;
+  esac
+  [ -f "$JOBS_STATE_DIR/$job.failing" ]
+}
 if [ "$ALERT" = 1 ]; then
   mkdir -p "$STATE_DIR"
   sf="$STATE_DIR/last-alert"
-  body=$(for r in "${RESULTS[@]}"; do IFS='|' read -r name status detail <<<"$r"; [ "$status" = OK ] || [ "$status" = SKIP ] || printf '%s %s: %s\n' "$status" "$name" "$detail"; done)
-  sig=$(printf '%s' "$bad" | sha256sum | cut -c1-16)
+  level=OK; subject=""; body=""; told=""
+  for r in "${RESULTS[@]}"; do
+    IFS='|' read -r name status detail <<<"$r"
+    case "$status" in FAIL|WARN) ;; *) continue ;; esac
+    if [ "$status" = FAIL ] && told_by_runner "$name"; then told+="$name "; continue; fi
+    [ "$status" = FAIL ] && level=FAIL || { [ "$level" = FAIL ] || level=WARN; }
+    subject+="$name($status) "; body+="$status $name: $detail"$'\n'
+  done
+  sig=$(printf '%s' "$subject" | sha256sum | cut -c1-16)
   now_s=$(date +%s)
+  [ -z "$told" ] || echo "The job runner has already sent the alert for: $told(not sent again)."
   if [ "$worst" = OK ]; then
     if [ -f "$sf" ]; then
       bash "$HERE/alert.sh" RECOVERED "Plansy staging is healthy again" <<<"All checks are OK now." && rm -f "$sf"
     fi
-  else
+  elif [ "$level" != OK ]; then
     last_sig=""; last_t=0
     [ -f "$sf" ] && IFS=' ' read -r last_sig last_t <"$sf" || true
     if [ "$sig" != "$last_sig" ] || [ $(( now_s - ${last_t:-0} )) -ge $(( ALERT_REPEAT_MINUTES * 60 )) ]; then
-      bash "$HERE/alert.sh" "$worst" "Plansy staging: $worst ${bad}" <<<"$body" && echo "$sig $now_s" >"$sf"
+      bash "$HERE/alert.sh" "$level" "Plansy staging: $level ${subject}" <<<"${body%$'\n'}" && echo "$sig $now_s" >"$sf"
     else echo "Alert already sent for this problem; next repeat after ${ALERT_REPEAT_MINUTES} min."; fi
   fi
 fi

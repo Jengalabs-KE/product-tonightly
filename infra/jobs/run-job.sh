@@ -114,6 +114,10 @@ if [ "$DRY" = 1 ]; then
 fi
 
 export JOBS_STATE_DIR="$STATE" PLANSY_UNDER_RUNJOB=1   # job-places.sh writes per-source marks here; tick.sh leaves alerting to us
+# Does this runner's alert reach a person? If so, a job does not post the same failure to its own webhook too.
+# alert.sh reads monitoring.env after the environment, so a line there wins. Nothing of the file is printed.
+ROUTES=$(bash -c '[ -f "$1" ] && . "$1" >/dev/null 2>&1; printf %s "${ALERT_ROUTES:-log}"' _ "${MONITORING_ENV_FILE:-$ROOT/infra/monitoring/monitoring.env}" 2>/dev/null)
+if grep -Eq '(^|,) *(email|whatsapp|ntfy) *(,|$)' <<<"$ROUTES"; then export PLANSY_JOB_PAGES=1; else export PLANSY_JOB_PAGES=0; fi
 mkdir -p "$STATE/logs"
 LOG="$STATE/logs/$NAME-$(date +%F).log"
 say() { printf '%s %s %s\n' "$(date -Iseconds)" "$NAME" "$1" | tee -a "$LOG"; }
@@ -216,6 +220,7 @@ fi
 result=failed; [ "$rc" = 124 ] && result=timeout
 record "$result" "$attempt" "$rc"
 say "$result after $attempt tries (exit $rc)"
-alert_fail "failed after $attempt tries" "The $NAME job failed $attempt times (last exit $rc$([ "$rc" = 124 ] && echo ", timed out after $TIMEOUT")). It runs again at its next time. Log: $LOG"
+tries=tries; times=times; [ "$attempt" != 1 ] || { tries=try; times=time; }
+alert_fail "failed after $attempt $tries" "The $NAME job failed $attempt $times (last exit $rc$([ "$rc" = 124 ] && echo ", timed out after $TIMEOUT")). It runs again at its next time. Log: $LOG"
 prune
 exit 1

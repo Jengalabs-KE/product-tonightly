@@ -289,8 +289,9 @@ export function tillyCandidates(
     items.push(item);
   }
   // Everything the group check let through, in one order; Tilly's own rules (area spread, caps,
-  // never a paid placement) are applied by the suggest agent's `choosePicks`.
-  const r: EngineResult = suggest({ ...ask, surface: "explore", limit: Math.max(1, items.length) }, items, options);
+  // never a paid placement) are applied by the suggest agent's `choosePicks`. The caller chose and
+  // widened the rows itself, so the engine leaves none out for its area: it only orders them.
+  const r: EngineResult = suggest({ ...ask, surface: "explore", limit: Math.max(1, items.length) }, items, { ...options, keepOtherAreas: true });
   const pick = new Map(r.picks.map((p) => [p.id, p]));
   return checks.map((s) => {
     const p = pick.get(s.placeId);

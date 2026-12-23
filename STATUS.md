@@ -4,6 +4,10 @@
 
 Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no majors, three minors.
 
+## 23 Dec 2026: picks never take a closed or unopened place (pfrankm), checked and ready to land
+
+Check of the merge onto main (`.review/pfrankm-main-chk.md`): no blockers, no majors, two minors.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.
@@ -27,6 +31,12 @@ Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
 ## 23 Dec 2026: premium feel on phone Ask and onboarding (pfp8, PF33 and PF34, group P8), checked and brought onto main's code, ready to land
 
 Review (`.review/pfp8-r1.md`): no blockers, no majors, five minors, all still open. Onboarding fades under Reduce Motion, taps show on every choice and link, first open holds 0.6 s in place of 1.6 s, new Ask turns fade and rise, and a card-shaped skeleton replaces the spinner. Feel, haptics and frame rate still need a real phone. No database step. Details: `.handover/pfp8.md` and `.handover/pfp8-main.md`.
+
+## 23 Dec 2026: Tilly never picks a place that is closed or not open yet (pfrankm), brought onto main, waiting to land
+
+No new pick or fresh Tilly answer includes a place that has not opened; asked for by name, it is still shown with its notice. "Let Tilly pick" now checks again at the tap: a place that closed since the offer is not locked, and Tilly offers another. In the engine only, with no live caller yet: an area notice reaches items with no area set, an unknown price is flagged when a budget is asked, and wider places are kept for a third pick.
+
+Second check (`.review/pfrankm-c2.md`): no blockers, no majors; its minor 1 is fixed here. Still open: minors 2 to 8, of which 3 must be fixed before the live web search key goes in. See `.handover/pfrankm-main.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 

@@ -17,6 +17,11 @@ Result: 0 blockers, 0 majors, 7 minors. Tests: pass. Finding 1 is worth fixing b
 
 Type check and lint of `apps/web`: clean.
 
+Run again after `main` moved to c12aff4cd (clean merge, not pushed), with type check, lint and first screens passing as before:
+
+     Test Files  130 passed (130)
+          Tests  2100 passed (2100)
+
 The first runs of the web tests and the type check failed only because the workspace packages were not built yet. `turbo` could not start `pnpm` in this container ("Exec format error"), so the packages were built with `pnpm -r` and the web app's own scripts were run directly.
 
 ## Done when

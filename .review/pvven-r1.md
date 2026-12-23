@@ -76,6 +76,8 @@ Only `apps/web` changed, and no other package depends on it.
 
 The plan page is at the limit, so the next change to it may fail this check. This branch does not touch that page.
 
+`main` moved to `c12aff4cd` during the review. The branch still merges cleanly, and I ran the same checks again on that merge: `Test Files  130 passed (130)`, `Tests  2100 passed (2100)`, type check and lint clean, first screens the same line as above. The browser checks and my own tests were done on the first merge only; the new commit does not touch the venue page.
+
 ## Not checked
 
 - The WhatsApp code route in a browser. Its opt-in step was tested by the builder.

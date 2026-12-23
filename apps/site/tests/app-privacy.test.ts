@@ -176,3 +176,10 @@ test('the store pages render, are in the footer and the sitemap, and link to eac
     assert.match(support, new RegExp(`<a href="${href}"`), `support page does not link ${href}`);
   }
 });
+
+// The phone's "terms of use" link can land here, so it must name the version people accept.
+test('the terms page shows the version mark from docs/legal/02', () => {
+  const doc = readFileSync(join(site, '../../docs/legal/02-terms-of-use.md'), 'utf8');
+  const mark = doc.match(/\*\*Version:\*\* \[([^\]]+)\]/)![1]!;
+  assert.ok(text(read('terms/index.html')).includes(`Version: ${mark}`), `terms page does not show ${mark}`);
+});

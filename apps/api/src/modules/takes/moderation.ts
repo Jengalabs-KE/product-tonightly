@@ -153,6 +153,14 @@ async function putBack(tx: Tx, table: ModerationTarget, id: string, opts: { clea
   return false; // a removed venue reply is deleted; the venue may post a new one
 }
 
+/**
+ * A report's version for the queue: when it last changed and when it was read. As text, because a
+ * JavaScript date drops the microseconds.
+ */
+export const versionOf = (tx: Tx) => tx`
+  to_char(r.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '~' ||
+  to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
 async function rolesOf(deps: Deps, userId: string) {
   return staffRolesOf(deps, userId);
 }
@@ -240,8 +248,8 @@ export const takeModerationHandlers: TakeHandlers = {
   staffModerationQueue: takeHandler("staffModerationQueue", async ({ deps, user, query }) => {
     const roles = await rolesOf(deps, user.userId);
     const items = await deps.db.service(user.userId, async (tx) => {
-      const rows = await tx<{ reportId: string; targetTable: ModerationTarget; targetId: string; reason: string; category: ModerationCategory; source: "user" | "auto" | "pattern" | "venue"; note: string | null; createdAt: Date; firstLookBy: Date | null; dueBy: Date; openReports: number }[]>`
-        select r.id as report_id, r.target_table, r.target_id, r.reason, coalesce(r.category, 'other') as category, r.source, r.note,
+      const rows = await tx<{ reportId: string; version: string; targetTable: ModerationTarget; targetId: string; reason: string; category: ModerationCategory; source: "user" | "auto" | "pattern" | "venue"; note: string | null; createdAt: Date; firstLookBy: Date | null; dueBy: Date; openReports: number }[]>`
+        select r.id as report_id, ${versionOf(tx)} as version, r.target_table, r.target_id, r.reason, coalesce(r.category, 'other') as category, r.source, r.note,
                r.created_at, r.first_look_by, coalesce(r.due_by, r.created_at + interval '48 hours') as due_by,
                (select count(*)::int from public.reports o where o.target_table = r.target_table and o.target_id = r.target_id
                   and o.status in ('open', 'reviewing')) as open_reports
@@ -254,6 +262,7 @@ export const takeModerationHandlers: TakeHandlers = {
       for (const r of rows) {
         out.push({
           reportId: r.reportId,
+          version: r.version,
           targetType: TYPE_OF[r.targetTable],
           targetId: r.targetId,
           reason: r.reason,
@@ -278,12 +287,15 @@ export const takeModerationHandlers: TakeHandlers = {
   staffDecideReport: takeHandler("staffDecideReport", async ({ deps, user, params, body }) => {
     const roles = await rolesOf(deps, user.userId);
     const founder = roles.includes("founder");
+    const [changedAt, readAt] = body.version.split("~") as [string, string];
     return deps.db.service(user.userId, async (tx) => {
-      const [r] = await tx<{ id: string; reporterId: string | null; targetTable: ModerationTarget; targetId: string; status: string; reason: string; category: ModerationCategory | null }[]>`
-        select id, reporter_id, target_table, target_id, status, reason, category from public.reports where id = ${params.reportId} for update`;
+      const [r] = await tx<{ id: string; reporterId: string | null; targetTable: ModerationTarget; targetId: string; status: string; reason: string; category: ModerationCategory | null; same: boolean }[]>`
+        select id, reporter_id, target_table, target_id, status, reason, category, updated_at = ${changedAt}::text::timestamptz as same from public.reports where id = ${params.reportId} for update`;
       if (!r) throw notFound("No such report.");
       if (!(r.targetTable in ACTIONS_FOR)) throw bad("Decide reports on places, events and parties in their own queues.");
       if (r.status !== "open" && r.status !== "reviewing") throw conflict("conflict", `This report is already ${r.status}.`);
+      // Words may have been added since it was read (a safety concern, say): never close those unread.
+      if (!r.same) throw conflict("conflict", "This report has changed since you opened it. Load it again and read it before you decide.");
       const stored: ModerationCategory = r.category ?? "other";
       const category: ModerationCategory = body.category ?? stored;
       // Founder only: by what the report is, and by what a moderator would turn it into.
@@ -307,7 +319,8 @@ export const takeModerationHandlers: TakeHandlers = {
         const closed = await tx`
           update public.reports set status = 'dismissed', decided_by = ${user.userId}, decision = 'item_gone'
            where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
-             and (id = ${r.id} or ((coalesce(category, 'other') <> 'legal' or ${founder}) and reason <> 'safety_report'))
+             and (id = ${r.id} or ((coalesce(category, 'other') <> 'legal' or ${founder}) and reason <> 'safety_report'
+                                   and updated_at <= ${readAt}::text::timestamptz))
           returning id`;
         await tx`select private.log('moderation.decide', 'reports', ${r.id}, ${tx.json({ action: "item_gone", closed: closed.length })})`;
         return { reportId: r.id, action: body.action, closedReports: closed.length };
@@ -329,7 +342,8 @@ export const takeModerationHandlers: TakeHandlers = {
       // of a case: its reports stay in the queue as "reviewing" until someone removes, restores or
       // dismisses ("hidden within 1 hour, reviewed within 24 hours"). Never settled by another
       // decision: legal notices, safety follow-ups, and the automatic phone-number and listed-words
-      // reports (only a person ruling on that report itself closes it).
+      // reports (only a person ruling on that report itself closes it), and any report filed or changed
+      // since the queue was read.
       const settlesAll = action === "remove" || action === "suspend";
       const nextStatus = action === "dismiss" ? "dismissed" : action === "hide" ? "reviewing" : "actioned";
       const touched = await tx<{ id: string }[]>`
@@ -339,7 +353,8 @@ export const takeModerationHandlers: TakeHandlers = {
                first_look_by = case when ${nextStatus} = 'reviewing' then null else first_look_by end
          where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
            and (id = ${r.id}
-                or (coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number', 'auto_abusive_text')
+                or (updated_at <= ${readAt}::text::timestamptz
+                    and coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number', 'auto_abusive_text')
                     and (${settlesAll} or ${action === "hide"} or coalesce(category, 'other') = ${stored})))
         returning id`;
       const closed = action === "hide" ? [] : touched;

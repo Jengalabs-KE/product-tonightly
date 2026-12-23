@@ -347,8 +347,13 @@ export const TargetSnapshot = z.object({
   /** Pattern flags and phone-number finds on this item. */
   flags: z.array(z.string()),
 });
+const DbTime = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z`;
+/** When the report last changed and when it was read, to the microsecond. Clients pass it on as it is. */
+export const ReportVersion = z.string().regex(new RegExp(`^${DbTime}~${DbTime}$`));
 export const QueueItem = z.object({
   reportId: Uuid,
+  /** What was read, and when. Send it back with the decision: it is refused if the report changed since. */
+  version: ReportVersion,
   targetType: ReportTargetType,
   targetId: Uuid,
   reason: z.string(),
@@ -375,6 +380,8 @@ export const Queue = z.object({ items: z.array(QueueItem) });
 export const ModerationActionName = z.enum(["dismiss", "hide", "remove", "restore", "warn", "suspend"]);
 export const DecideBody = z.strictObject({
   action: ModerationActionName,
+  /** The queue item's `version`. */
+  version: ReportVersion,
   /** Why, for the log. The author is told in plain words by category. */
   reason: z.string().trim().min(3).max(500),
   /** Overrides the report's category (for example, a "spam" report that turns out to be fraud). */

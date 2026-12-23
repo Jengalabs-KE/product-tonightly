@@ -198,7 +198,7 @@ def breaker_states(db, city_uuid: str | None, now: datetime,
     """(source breakers, city breaker) from spot checks and corrections (plan/03 10.2).
 
     Source: sampled error rate over `days` above `error_rate` with at least `min_samples` samples.
-    City: corrections (spot checks found wrong, plus field reports on our listings) per 100 listings
+    City: corrections (spot checks found wrong, plus people who reported each of our listings) per 100 listings
     the writer published this week, above `corrections_per_100`: the publish line rises to `raised_line`.
     """
     def cfg(key, default):
@@ -235,9 +235,8 @@ def breaker_states(db, city_uuid: str | None, now: datetime,
     wrong = db.execute(
         """select count(*) from spot_checks c join discovery_items i on i.listing_id = c.item_id
             where c.correct = false and c.sampled_at > ?""", (week,)).fetchone()[0]
-    reports = db.execute(
-        """select count(*) from field_reports f join discovery_items i on i.listing_id = f.target_id
-            where f.created_at > ?""", (week,)).fetchone()[0]
+    # Different people per listing, not rows: one person can send many facts about one listing.
+    reports = db.execute("select private.field_report_people(?::timestamptz)", (week,)).fetchone()[0]
     per100 = (wrong + reports) * 100.0 / published if published else 0.0
     city = {"published": published, "corrections": wrong + reports, "per_100": round(per100, 2),
             "tripped": published >= 20 and per100 > float(city_rule["corrections_per_100"]),

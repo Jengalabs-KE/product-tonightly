@@ -312,6 +312,43 @@ describe("reports", () => {
       select target_table, target_id, reason, status from public.reports where id = ${one.reportId}`;
     expect(row).toEqual({ targetTable: "party_details", targetId: planId, reason: "safety: Looks like a scam.", status: "open" });
   });
+
+  it("saves the category and due times, so a safety worry is not last in the staff list", async () => {
+    const { planId, code } = await host();
+    const want = { safety: ["safety", 24, null], harassment: ["harm", 24, 1], spam: ["spam", 48, null], other: ["other", 48, null] } as const;
+    for (const [reason, [category, due, first]] of Object.entries(want)) {
+      const r = await signIn(env, { guest: "Sanaa" });
+      const { reportId } = await r.client.call("reportParty", { params: { planId }, body: { reason: reason as keyof typeof want, linkCode: code } });
+      const [row] = await env.admin.sql`
+        select category, source, round(extract(epoch from due_by - created_at) / 3600)::int as due,
+               round(extract(epoch from first_look_by - created_at) / 3600)::int as first from public.reports where id = ${reportId}`;
+      expect(row).toEqual({ category, source: "user", due, first });
+    }
+  });
+
+  it("moves an open report up when the same person adds a safety worry, and keeps every word", async () => {
+    const { planId, code } = await host();
+    const r = await signIn(env, { guest: "Sanaa" });
+    const send = (reason: "spam" | "safety" | "harassment", details?: string) =>
+      r.client.call("reportParty", { params: { planId }, body: { reason, linkCode: code, ...(details ? { details } : {}) } });
+    const one = await send("spam", "Sells tickets");
+    expect((await send("safety", "Drinks are being spiked")).reportId).toBe(one.reportId);
+    await send("harassment", "The host threatens people");
+    await send("harassment", "The host threatens people");
+    const rows = await env.admin.sql<{ reason: string; note: string; category: string; due: number }[]>`
+      select reason, note, category, round(extract(epoch from due_by - created_at) / 3600)::int as due from public.reports where target_id = ${planId}`;
+    expect(rows).toEqual([{ reason: "safety: Drinks are being spiked", note: "Also: spam: Sells tickets\nAlso: harassment: The host threatens people", category: "safety", due: 24 }]);
+  });
+
+  it("files one report when several arrive at once, and a new one after a decision", async () => {
+    const { planId, code } = await host();
+    const r = await signIn(env, { guest: "Sanaa" });
+    const send = () => r.client.call("reportParty", { params: { planId }, body: { reason: "safety", linkCode: code } });
+    const ids = new Set((await Promise.all([send(), send(), send()])).map((x) => x.reportId));
+    expect(ids.size).toBe(1);
+    await env.admin.sql`update public.reports set status = 'dismissed' where target_id = ${planId}`;
+    expect(ids.has((await send()).reportId)).toBe(false);
+  });
 });
 
 describe("review round 1", () => {

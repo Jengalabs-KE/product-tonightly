@@ -41,7 +41,8 @@ vi.mock("@/src/server/supabase.ts", () => ({ staffClient: () => ({ from: (t: str
 vi.mock("../../src/server/supabase.ts", () => ({ staffClient: () => ({ from: (t: string) => new Query(t) }) }));
 vi.mock("@/src/server/session.ts", () => ({ requireStaff: async () => ({ userId: "u1", roles: ["moderator"], accessToken: "t" }) }));
 vi.mock("next/link", () => ({ default: () => null }));
-vi.mock("@/src/components/ActionForm.tsx", () => ({ ActionForm: () => null }));
+const forms = vi.hoisted(() => ({ fixed: [] as unknown[] }));
+vi.mock("@/src/components/ActionForm.tsx", () => ({ ActionForm: (p: { fixed?: unknown }) => { forms.fixed.push(p.fixed); return null; } }));
 
 const { REPORT_LIMIT, reportList } = await import("../../src/server/data.ts");
 const { default: Moderation } = await import("../../app/(console)/moderation/page.tsx");
@@ -54,7 +55,7 @@ const report = (id: string, category: string | null, createdAt: string, dueBy: s
 const backlog = (n: number) => Array.from({ length: n }, (_, i) => report(`old-${String(i).padStart(3, "0")}`, i % 2 ? "other" : null, "2026-12-01T08:00:00Z", "2026-12-03T08:00:00Z"));
 const staff = { accessToken: "t" } as Staff;
 
-beforeEach(() => { state.reports = []; });
+beforeEach(() => { state.reports = []; forms.fixed = []; });
 
 describe("the moderation list", () => {
   it("shows a new safety report first, behind a backlog longer than the list", async () => {
@@ -71,6 +72,12 @@ describe("the moderation list", () => {
     expect(html).toContain(`showing the first ${REPORT_LIMIT} of ${REPORT_LIMIT + 51}`);
     expect(html).toContain("<th>Due</th>");
     expect(html).toContain("safety-new");
+  });
+
+  it("sends the version on screen with each decision, to the microsecond", async () => {
+    state.reports = [{ ...report("r1", "safety", "2026-12-22T08:00:00Z", null), updated_at: "2026-12-22T08:00:00.123456+00:00" }];
+    renderToStaticMarkup(await Moderation());
+    expect(forms.fixed).toEqual([{ reportId: "r1", seen: "2026-12-22T08:00:00.123456+00:00" }]);
   });
 
   it("says nothing about a limit when everything fits", async () => {

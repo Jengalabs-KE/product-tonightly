@@ -84,7 +84,7 @@ describe("a Take with abusive or sexual words", () => {
     const { author, take } = await takeBy();
     const r = await env.person();
     const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
-    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Threat" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { version: await env.seen(rep.id), action: "hide", reason: "Threat" } });
     await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: ABUSE } });
     // Held by a moderator: no automatic notice that would promise "edit it and it comes back".
     expect((await author.api.call("listMyNotices")).notices.filter((n) => n.auto)).toHaveLength(0);
@@ -102,24 +102,24 @@ describe("a Take with abusive or sexual words", () => {
     const r2 = await env.person();
     const fake = (await r2.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
     await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: ABUSE } });
-    const d = await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { action: "dismiss", reason: "Not spam" } });
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { version: await env.seen(spam.id), action: "dismiss", reason: "Not spam" } });
     expect(d.closedReports).toBe(1);
     expect((await openReports(take.id)).map((o) => o.reason)).toEqual(["auto_abusive_text", "fake"]);
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
     // A restore through some other report does not publish it either.
-    await mo.api.call("staffDecideReport", { params: { reportId: fake.id }, body: { action: "restore", reason: "A real visit" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: fake.id }, body: { version: await env.seen(fake.id), action: "restore", reason: "A real visit" } });
     expect((await openReports(take.id)).map((o) => o.reason)).toEqual(["auto_abusive_text"]);
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
 
     const auto = (await queueItem(take.id)).find((i) => i.reason === "auto_abusive_text")!;
-    await mo2.api.call("staffDecideReport", { params: { reportId: auto.reportId }, body: { action: "dismiss", reason: "Quoting a sign, fine" } });
+    await mo2.api.call("staffDecideReport", { params: { reportId: auto.reportId }, body: { version: await env.seen(auto.reportId), action: "dismiss", reason: "Quoting a sign, fine" } });
     expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
   });
 
   it("a moderator's hide on the words report survives the author editing the words out", async () => {
     const { author, take } = await takeBy(ABUSE);
     const auto = (await queueItem(take.id)).find((i) => i.reason === "auto_abusive_text")!;
-    await mo.api.call("staffDecideReport", { params: { reportId: auto.reportId }, body: { action: "hide", reason: "Abuse confirmed" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: auto.reportId }, body: { version: await env.seen(auto.reportId), action: "hide", reason: "Abuse confirmed" } });
     await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "The bouncer was rude." } });
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
     expect((await author.api.call("listMyTakes")).takes.find((t) => t.id === take.id)!.status).toBe("hidden_pending");
@@ -171,10 +171,10 @@ describe("a phone number and abusive words together", () => {
   it("a moderator clearing one of the two leaves it hidden", async () => {
     const { take } = await takeBy(`${ABUSE}, call him on 0712 345 678`);
     const words = (await queueItem(take.id)).find((i) => i.reason === "auto_abusive_text")!;
-    await mo.api.call("staffDecideReport", { params: { reportId: words.reportId }, body: { action: "restore", reason: "Fine in context" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: words.reportId }, body: { version: await env.seen(words.reportId), action: "restore", reason: "Fine in context" } });
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
     const phone = (await queueItem(take.id)).find((i) => i.reason === "auto_phone_number")!;
-    await mo.api.call("staffDecideReport", { params: { reportId: phone.reportId }, body: { action: "restore", reason: "A booking code, not a phone" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: phone.reportId }, body: { version: await env.seen(phone.reportId), action: "restore", reason: "A booking code, not a phone" } });
     expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
   });
 });

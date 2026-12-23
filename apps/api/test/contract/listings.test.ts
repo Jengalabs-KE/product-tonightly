@@ -226,6 +226,101 @@ describe("pf22-fix1: nothing a person sends is lost", () => {
   });
 });
 
+describe("pxrep: a decision only settles the words staff read", () => {
+  const send = (me: Awaited<ReturnType<typeof signIn>>, id: string, reason: "closed" | "wrong_hours" | "safety" | "other", note?: string) =>
+    me.client.call("reportListing", { body: { kind: "place", id, reason, ...(note ? { note } : {}) } });
+  /** The open report as the Moderation page loads it: its ID and when it last changed. */
+  const load = async (userId: string) =>
+    (await env.admin.sql<{ id: string; seen: string }[]>`
+      select id, to_json(updated_at) #>> '{}' as seen from public.reports where reporter_id = ${userId} and status in ('open', 'reviewing')`)[0]!;
+  const moderator = async () => {
+    const m = await signIn(env);
+    await env.admin.sql`insert into public.staff_roles (user_id, role) values (${m.userId}, 'moderator')`;
+    return m.userId;
+  };
+  const decide = (staff: string, id: string, seen: string) =>
+    env.admin.sql`select private.admin_report_decide(${staff}, ${id}, 'dismiss', 'Hours are right', ${seen}::text::timestamptz)`;
+
+  it("refuses a decision when a safety concern was added after staff loaded the report", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    const staff = await moderator();
+    await send(me, place!, "wrong_hours");
+    const before = await load(me.userId);
+    await send(me, place!, "safety", "Drinks are being spiked");
+
+    await expect(decide(staff, before.id, before.seen)).rejects.toMatchObject({ code: "55000" });
+    expect(await reports(me.userId, place!)).toEqual([expect.objectContaining({ reason: "safety", status: "open" })]);
+    // Loaded again, with the new words on screen, it can be decided.
+    await decide(staff, before.id, (await load(me.userId)).seen);
+    expect((await reports(me.userId, place!))[0]!.status).toBe("dismissed");
+  });
+
+  it("refuses a decision that does not say which version was read", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    await send(me, place!, "closed");
+    const { id } = await load(me.userId);
+    await expect(env.admin.sql`select private.admin_report_decide(${await moderator()}, ${id}, 'dismiss', 'Not so', null)`).rejects.toMatchObject({ code: "55000" });
+    expect((await reports(me.userId, place!))[0]!.status).toBe("open");
+  });
+
+  it("files a new report when the old one is decided while the safety concern is being saved", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    const staff = await moderator();
+    await send(me, place!, "wrong_hours");
+    const { id, seen } = await load(me.userId);
+    let sent!: ReturnType<typeof send>;
+    await env.admin.sql.begin(async (tx) => {
+      await tx`select private.admin_report_decide(${staff}, ${id}, 'dismiss', 'Hours are right', ${seen}::text::timestamptz)`;
+      sent = send(me, place!, "safety", "Drinks are being spiked");
+      // Commit only once the safety concern is waiting for the row this decision holds.
+      for (let i = 0; ; i++) {
+        const [w] = await env.admin.sql<{ n: number }[]>`
+          select count(*)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`;
+        if (w!.n > 0) break;
+        if (i > 200) throw new Error("the report never waited for the decision");
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    });
+    expect(await sent).toEqual({ received: true, repeat: false });
+    const rows = await reports(me.userId, place!);
+    expect(rows.map((r) => [r.reason, r.status])).toEqual([["wrong_hours", "dismissed"], ["safety", "open"]]);
+    expect(rows[1]!.note).toBe("Drinks are being spiked");
+  });
+
+  it("files new safety words sent after a safety report was decided, but not the same ones", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    await send(me, place!, "safety", "The stairs are broken");
+    await env.admin.sql`update public.reports set status = 'dismissed' where reporter_id = ${me.userId}`;
+    expect(await send(me, place!, "safety", "The stairs are broken")).toEqual({ received: true, repeat: true, checked: true });
+    expect(await send(me, place!, "safety", "Drinks are being spiked")).toEqual({ received: true, repeat: false });
+    expect((await reports(me.userId, place!)).map((r) => [r.status, r.note])).toEqual([["dismissed", "The stairs are broken"], ["open", "Drinks are being spiked"]]);
+  });
+
+  it("keeps the first fact when a report without a note moves up to safety", async () => {
+    const [a, b, c] = await seedPlaces(env, 3);
+    const me = await signIn(env);
+    await send(me, a!, "closed");
+    await send(me, a!, "safety");
+    expect((await reports(me.userId, a!))[0]).toMatchObject({ reason: "safety", note: "Also: It has closed." });
+
+    await send(me, b!, "closed", "x".repeat(500));
+    await send(me, b!, "safety", "Fire exit is locked");
+    const note = (await reports(me.userId, b!))[0]!.note!;
+    expect(note).toHaveLength(500);
+    expect(note.startsWith("Also: It has closed. xxx")).toBe(true);
+    expect(note.endsWith("\nFire exit is locked")).toBe(true);
+
+    // "Something else" is no fact of its own: nothing to add.
+    await send(me, c!, "other", "The photo is of another building");
+    await send(me, c!, "safety", "Broken glass");
+    expect((await reports(me.userId, c!))[0]!.note).toBe("The photo is of another building\nBroken glass");
+  });
+});
+
 describe("claim this page", () => {
   it("files a request for a person to check, and gives no access", async () => {
     const me = await signIn(env);

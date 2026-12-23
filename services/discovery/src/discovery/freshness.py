@@ -19,16 +19,18 @@ from datetime import datetime, time, timedelta
 
 from .adapters.eventbrite import RecheckRun, is_eventbrite_source, other_source_url, recheck_event
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
+from .budget import BudgetSpent
 from .clearance import NotCleared
-from .fetch import Fetcher, FetchError, SourceBlocked
+from .fetch import Fetcher, FetchError, HostResting, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
 from .scoring import Verdict
 from .sites import is_luma_url, no_parser_site
-from .store import Store
+from .store import Store, _iso
 from .taxonomy import EVENT_TYPES
 
 BUSY_VENUE_REVIEWS = 200  # stands in for "top 2,000 venues" until we have our own usage data
+HOUR = timedelta(hours=1)  # partners are told "up to hourly": no page is asked for twice within this
 
 
 def next_check_at(item: Item, now: datetime) -> datetime:
@@ -164,16 +166,40 @@ def _url_held(fetcher, url: str) -> bool:
     return bool(is_held and is_held(urlsplit(url).hostname or ""))
 
 
+def _failed_lately(store: Store, now: datetime) -> dict[str, datetime]:
+    """When each page (by URL) and item (by ID) last failed to answer, within the past hour."""
+    rows = store.db.execute(
+        "select item_id, url, checked_at from discovery_rechecks where checked_at > ? and http_status is null",
+        (_iso(now - HOUR),)).fetchall()
+    out: dict[str, datetime] = {}
+    for r in rows:
+        at = r["checked_at"] if isinstance(r["checked_at"], datetime) else datetime.fromisoformat(str(r["checked_at"]))
+        for key in (r["item_id"], r["url"]):
+            if key:
+                out[key] = max(at, out.get(key, at))
+    return out
+
+
 def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: datetime, dry_run: bool = False,
                  gate=None) -> list[RecheckResult]:
     """`gate` (clearance.VenueGate): a page only venue-page sources vouch for is read only when its site
     and path are cleared, redirect hops included. Not cleared: no request, named in the result, and the
     item is looked at again tomorrow."""
     due = {i.id: i for i in store.due_for_recheck(now)}
+    failed = _failed_lately(store, now)
     for it in store.items(["live", "pending"]):
-        if it.id not in due and weekend_prewarm_due(it, now):
+        # The weekend check does not look at next_check_at, so a failure has to be remembered here.
+        if it.id not in due and it.id not in failed and weekend_prewarm_due(it, now):
             due[it.id] = it
     results: list[RecheckResult] = []
+
+    def not_answered(item: Item, url: str, before: str) -> None:
+        """Nothing came back: try again in an hour, not at the next tick."""
+        failed[url] = failed[item.id] = now
+        if not dry_run:
+            store.record_recheck(item.id, now, url, None, before, False)
+            store.update_item(item, now, next_check_at=now + HOUR)
+
     # Soonest first: when the night's page budget runs out, tonight's events have been checked.
     far = now + timedelta(days=3650)
     order = sorted(due.values(), key=lambda i: (getattr(i, "start", None) or far) if isinstance(i, Event) else far)
@@ -190,8 +216,11 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             if fallback is None:
                 note = api.skip or f"error: {api.error}"
                 results.append(RecheckResult(item.id, item.display_name, api.url or None, api.http_status, before, before, note))
-                if api.skip and not dry_run:
-                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                if api.skip:
+                    if not dry_run:
+                        store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                else:
+                    not_answered(item, api.url, before)
                 continue
             api = None
             # An Eventbrite source does not vouch for another site's page: only the other sources do, so a
@@ -224,6 +253,12 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     if not dry_run:
                         store.update_item(item, now, next_check_at=now + timedelta(days=1))
                     continue
+            if url in failed:  # another item's request for this page got no answer less than an hour ago
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                             "skipped: the page failed less than an hour ago"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=failed[url] + HOUR)
+                continue
             try:
                 resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
                 status_code, html = resp.status, resp.text
@@ -235,11 +270,15 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                 continue
             except SourceBlocked as e:
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                if not isinstance(e, HostResting):  # a resting host was not asked: check as soon as it is back
+                    not_answered(item, url, before)
                 continue
             except FetchError as e:
                 m = re.search(r"HTTP (\d{3})", str(e))
                 if not m:
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                    if not isinstance(e, BudgetSpent):  # nothing was asked: still due at the next tick
+                        not_answered(item, url, before)
                     continue
                 status_code, html = int(m.group(1)), ""
             detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)

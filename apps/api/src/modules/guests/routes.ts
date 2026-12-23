@@ -19,12 +19,13 @@ import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
-import { lockPlanRow } from "../plans/engine";
+import { isOpen, lockPlanRow } from "../plans/engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { suggest, requireSeen } from "../plans/i-decide";
 import { guestIDecide, iDecideOf, isIDecide, READABLE_AFTER_END_MS, readIDecide, requireTime } from "../plans/i-decide-state";
 import { deleteWords, guestWords, sayWords } from "../plans/i-decide-words";
+import { queueLateCheck } from "../plans/routes";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
 
@@ -527,6 +528,7 @@ const linkHandlers = {
           g.state = "in";
         else await joinLine(tx, p.id, { guestId: g.id });
       }
+      await queueLateCheck(tx, p.id);
       return buildCard(deps, tx, p, g);
     })),
 
@@ -576,6 +578,7 @@ const linkHandlers = {
       g.state = body.state;
       if (body.state === "out") await leaveLine(tx, p.id, { guestId: g.id });
       if (was === "in" && body.state !== "in") await settleSeats(tx, p.id);
+      if (isOpen(p.status)) await queueLateCheck(tx, p.id);
       return buildCard(deps, tx, p, g);
     })),
 

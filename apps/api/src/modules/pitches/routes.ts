@@ -14,7 +14,7 @@ import { makeRoomOnList } from "./room";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
 import { withTableStatus } from "./table-status";
-import { queueLockCheck } from "../plans/routes";
+import { queueLateCheck, queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
   id: string;
@@ -204,6 +204,7 @@ export async function addLoopPitch(
   if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
   // One budget cap hiding most of the open list: that person is asked, privately (plan/12 1.5).
   if (row.mode === "open") await askLimitChecks(tx, planId);
+  await queueLateCheck(tx, planId);
   // What is left to add: the list's room for a host, the one suggestion for anyone else.
   const allowance = host ? { limit: max, used, left: Math.max(0, max - used) } : { limit: 1, used: 1, left: 0 };
   return { id: created!.id, replacedPitchId, allowance };

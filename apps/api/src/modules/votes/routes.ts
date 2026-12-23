@@ -19,7 +19,7 @@ interface StoredParts {
   [k: string]: unknown;
 }
 import { readPlanView, requireMember, requireOpen, requireOrganiser, votesHiddenFor } from "../plans/read";
-import { queueLockCheck } from "../plans/routes";
+import { queueLateCheck, queueLockCheck } from "../plans/routes";
 import { joinLine, takeSeatOr } from "../plans/seats";
 
 type Value = "love" | "in" | "maybe" | "pass";
@@ -68,6 +68,8 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
     on conflict (pitch_id, user_id) where kind in ('pick', 'vote') do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
       cast_at = now(), updated_at = now()
     returning pitch_id, value, via, cast_at, kind`;
+  // After the vote closed with no place that could win, this vote can make one win.
+  await queueLateCheck(tx, row.id);
   return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: null };
 }
 
@@ -108,6 +110,8 @@ export const voteHandlers: Handlers = {
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
       await tx`delete from public.votes where pitch_id = ${params.pitchId} and user_id = ${user.userId} and plan_id = ${row.id}`;
+      // A Pass taken back can let a place win again. On an older Plan it completes no vote.
+      if (isLoop(row)) await queueLateCheck(tx, row.id);
     });
     return { ok: true as const };
   }),

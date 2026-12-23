@@ -387,6 +387,16 @@ describe("a deadline that keeps failing", () => {
     }
   });
 
+  it("a Plan that changes during the first tries is still decided", async () => {
+    const s = await stuckPlan();
+    await s.run(2);
+    await env.admin.sql`update public.plans set state_version = state_version + 1 where id = ${s.plan.id}`;
+    s.cause.on = false;
+    await s.run(1);
+    expect(await s.job()).toMatchObject({ state: "done", attempts: 3 });
+    expect(await s.status()).toBe("locked");
+  });
+
   it("a worker that dies on a late try does not end it", async () => {
     const s = await stuckPlan();
     await s.run(5);

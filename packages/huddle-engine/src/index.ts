@@ -62,7 +62,7 @@ export {
   type Turnout,
   type NudgeStep,
 } from "./lock.js";
-export { decide, scoreAll, pickOther, nextBest, reasonsFor, summaryFor, type DecideInput } from "./decide.js";
+export { decide, scoreAll, pickOther, nextBest, reasonsFor, summaryFor, fitsBudgetsGiven, type DecideInput } from "./decide.js";
 export { replan, scoreForSameGroup, resolveQuickRevote, type ReplanInput, type ReplanOption } from "./replan.js";
 export * as v2 from "./v2/index.js";
 

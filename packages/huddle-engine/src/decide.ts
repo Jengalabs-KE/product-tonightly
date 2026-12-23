@@ -203,6 +203,12 @@ function positive(p: PlaceScore): number {
   return p.votes.love + p.votes.yes;
 }
 
+/** True only when someone gave a budget, the price is known, and it sits comfortably for each who did. */
+export function fitsBudgetsGiven(score: { members: readonly { B: number; budgetGiven?: true }[]; guestOverBudget?: boolean }): boolean {
+  const given = score.members.filter((m) => m.budgetGiven);
+  return given.length > 0 && given.every((m) => m.B >= 0.9) && !score.guestOverBudget;
+}
+
 /** The top two reasons, in plain words. Never numbers. */
 export function reasonsFor(winner: PlaceScore, candidates: PlaceScore[]): string[] {
   const reasons: string[] = [];
@@ -212,7 +218,7 @@ export function reasonsFor(winner: PlaceScore, candidates: PlaceScore[]): string
   }
   if (anyVotes && winner.votes.no === 0) reasons.push("nobody said no");
   if (winner.travel.known && winner.members.length > 1 && winner.parts.fairnessTravel >= 0.4) reasons.push("fair travel for all, by our estimate");
-  if (winner.members.every((m) => m.B >= 0.9) && !winner.guestOverBudget) reasons.push("fits everyone's budget");
+  if (fitsBudgetsGiven(winner)) reasons.push("fits the budgets given");
   if (winner.parts.bookability >= 0.85) reasons.push("easy to book");
   if (!anyVotes) reasons.unshift("Best fit for the group's taste");
   if (reasons.length === 0) reasons.push("Best overall fit for the group");

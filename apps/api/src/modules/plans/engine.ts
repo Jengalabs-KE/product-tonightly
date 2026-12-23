@@ -435,9 +435,9 @@ async function loadPlaces(
   const eventRows = await tx<{
     id: string; title: string; category: string; priceMinor: number | null; startsAt: Date; endsAt: Date | null;
     ageLimit: number | null; lat: number | null; lng: number | null; lastChecked: Date | null; subcategories: string[];
-    areaId: string | null;
+    areaId: string | null; ticketUrl: string | null; status: string;
   }[]>`
-    select p.area_id, e.id, e.title, e.category, e.price_from_minor as price_minor, e.starts_at, e.ends_at, e.age_limit,
+    select p.area_id, e.id, e.title, e.category, e.ticket_url, e.status, e.price_from_minor as price_minor, e.starts_at, e.ends_at, e.age_limit,
            coalesce(extensions.st_y(e.venue_location::extensions.geometry), extensions.st_y(p.location::extensions.geometry)) as lat,
            coalesce(extensions.st_x(e.venue_location::extensions.geometry), extensions.st_x(p.location::extensions.geometry)) as lng,
            e.last_checked, e.subcategories
@@ -500,7 +500,8 @@ async function loadPlaces(
       id: e.id,
       name: e.title,
       tags: [e.category, ...e.subcategories],
-      bookability: "instant",
+      // "Easy to book" only for an event that is on and has a ticket link.
+      bookability: e.ticketUrl && e.status === "scheduled" ? "instant" : "unknown",
       opening: [overlaps ? { start: Math.min(start, window.start), end: Math.max(end, window.end) } : { start, end }],
       travelMinutes: travel(e.lat, e.lng),
     };

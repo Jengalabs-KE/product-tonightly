@@ -49,7 +49,7 @@ export interface RankedCandidate {
   score: number;
   /** Group-level flags ("needs not confirmed for everyone", "hours not confirmed"). */
   publicFlags: string[];
-  /** Every member's budget fits comfortably. */
+  /** Someone gave a budget, and the price sits comfortably for each who did. */
   fitsEveryBudget?: boolean;
   /** Longest travel time in minutes for the members who are in. */
   longestTravelMin?: number;
@@ -200,7 +200,7 @@ export function pickReason(c: RankedCandidate, groupSize: number): string {
   // the plan card draws them live.
   if (c.reason) return [...bits, ...c.reason.split(' · ').filter((b) => !CHANGES.test(b))].join(' · ').slice(0, 140);
   if (c.area) bits.push(c.area);
-  if (c.fitsEveryBudget && groupSize > 1) bits.push("fits everyone's budget");
+  if (c.fitsEveryBudget && groupSize > 1) bits.push("fits the budgets given");
   // A travel time in a small group hints where someone starts, so it is said for 4 or more (as the Plan summary does).
   if (groupSize >= 4 && c.longestTravelMin !== undefined && Number.isFinite(c.longestTravelMin)) {
     bits.push(`everyone within ${Math.max(5, Math.ceil(c.longestTravelMin / 5) * 5)} min`);

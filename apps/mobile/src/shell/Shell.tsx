@@ -1,12 +1,14 @@
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { accountKv } from "./accountKv";
 import { makeAnalytics } from "./analytics";
 import { ErrorScreen } from "./ErrorBoundary";
 import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
+import { forgetLostHomeSafe } from "@/src/features/night/data/homeSafeTell";
 import { writePhoneSaves } from "@/src/features/onboarding/phoneKept";
 import { clearPhonePlans } from "@/src/features/onboarding/phonePlans";
 import { forgetAccount, makePrefs, type Prefs } from "./prefs";
@@ -25,7 +27,7 @@ const Ctx = createContext<ShellDeps | null>(null);
 
 /** Builds the app's services: device ID, session (restored from the keychain), API client, analytics. */
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
-  const kv = opts.kv ?? defaultKv;
+  const kv = accountKv(opts.kv ?? defaultKv);
   const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
   const clientDeps = { deviceId: id, fetch: opts.fetch, baseUrl: opts.baseUrl };
@@ -37,6 +39,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     makeClient: (t) => makeClient(t, clientDeps),
     // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
     onSignedIn: async (s, isNew) => {
+      kv.open(s.user.id);
+      forgetLostHomeSafe();
       await prefs.markFirstOpenSeen();
       // No name: sign-up was left at the name step, so the rest of it is still to come.
       if (isNew || !s.user.firstName) await prefs.setOnboardingPending(s.user.id);
@@ -45,6 +49,7 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     // Events of this account leave under its own session, before it ends.
     beforeSignOut: async () => analytics?.flush(),
     onSignedOut: async (userId) => {
+      await kv.close(userId);
       await forgetAccount(kv, userId);
       // Anything still kept from before the account must not move into the next one that signs in here.
       await clearPhonePlans(kv);

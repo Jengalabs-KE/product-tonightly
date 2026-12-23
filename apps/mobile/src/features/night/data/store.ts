@@ -1,6 +1,6 @@
 /**
  * What the night keeps on the phone, per account (so a second person on the same phone never sees
- * it), and how it is removed at sign-out (`forgetNightData`, B12 request in STATUS.md):
+ * it), and how it is removed at sign-out (`forgetNightData`):
  *
  * - the night card for each plan (offline plan card, E12), kept a week after the night;
  * - the home-safe check settings for each plan;
@@ -11,7 +11,8 @@
  */
 import type { Kv } from "@/src/shell/kv";
 import { phoneDevice, type NightDevice } from "./device";
-import { stopHomeSafeRetries } from "./homeSafeTell";
+import { forgetNightSends } from "./nightSends";
+import { noteLostHomeSafe, stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { cleanTravelMin } from "../logic/leave";
@@ -164,11 +165,13 @@ export async function saveContact(kv: Kv, userId: string, c: TrustedContact | nu
 }
 
 /**
- * Everything the night kept for an account, and its home-safe alerts. Call at sign-out (B12's
- * `forgetAccount`; request in STATUS.md), so the next person on the phone sees none of it.
+ * Everything the night kept for an account, and its home-safe alerts. `forgetAccount` (shell/prefs.ts) calls it
+ * every time a session ends here, so the next person on the phone sees none of it.
  */
 export async function forgetNightData(kv: Kv, userId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
+  await noteLostHomeSafe(kv, userId).catch(() => undefined);
   stopHomeSafeRetries();
+  forgetNightSends();
   const ids = await readIndex(kv, userId);
   await Promise.all(ids.map((planId) => device.cancelAlerts(planId).catch(() => undefined)));
   await Promise.all(

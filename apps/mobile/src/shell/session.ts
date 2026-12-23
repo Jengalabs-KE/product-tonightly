@@ -68,6 +68,11 @@ export class SessionStore {
 
   getState = (): SessionState => this.state;
 
+  /** Whose access token this is right now. Changes together with the token, a moment before the app sees a sign-in. */
+  accountId(): string | null {
+    return this.stored?.user.id ?? null;
+  }
+
   private set(next: SessionState) {
     this.state = next;
     for (const fn of this.listeners) fn();
@@ -232,6 +237,14 @@ export class SessionStore {
     if (userId) await this.opts.onSignedOut?.(userId).catch(() => undefined);
     this.set({ status: "signedOut" });
   }
+}
+
+/** "Is `userId` still the account signed in?" */
+export function signedInAs(session: { getState(): { status: string; user?: { id: string } } }, userId: string): () => boolean {
+  return () => {
+    const st = session.getState();
+    return st.status === "signedIn" && st.user?.id === userId;
+  };
 }
 
 function parseStored(raw: string | null): Stored | null {

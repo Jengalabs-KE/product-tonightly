@@ -16,7 +16,8 @@ import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakeP
 import { fakeNightApi } from "./fakeNightApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
-import { stopHomeSafeRetries } from "../data/homeSafeTell";
+import { forgetLostHomeSafe, stopHomeSafeRetries } from "../data/homeSafeTell";
+import { forgetNightData } from "../data/store";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
 import { HomeSafeScreen } from "../screens/HomeSafe";
@@ -102,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   forgetPlanMemory();
   forgetNightSends();
+  forgetLostHomeSafe();
   env.params = {};
   env.net = { isConnected: true, isInternetReachable: true };
 });
@@ -394,6 +396,46 @@ describe("home safe", () => {
     // Nothing more goes out once told.
     await new Promise((r) => setTimeout(r, 50));
     expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+  });
+
+  it("'I'm home' with no answer stops saying Sending after 30 seconds, and 'Try again now' sends a new one", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    const open = holdRoute(night, "nightHomeSafe");
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    const btn = await find("im-home");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(btn);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(id("home-done-line").textContent).toBe("Sending to your crew…");
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(id("home-done-line").textContent).toContain("hasn't been told yet");
+    fireEvent.click(id("tell-again"));
+    await waitFor(() => expect(id("home-done-line").textContent).toBe("Sending to your crew…"));
+    await open();
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+    await waitFor(() => expect(id("home-done-line").textContent).toContain("Your crew can see it"));
+  });
+
+  it("signed out before 'I'm home' went: the screen says the crew wasn't told", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.setOffline(true);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    await find("tell-again");
+    await act(async () => {
+      await forgetNightData(h.kv, ME, fakeDevice());
+      await h.deps.session.signOut();
+    });
+    expect((await find("home-not-sent")).textContent).toContain("Your crew hasn't been told you're home");
+    expect(id("emergency")).toBeTruthy();
   });
 
   it("409 on 'I'm home' says the plan isn't on right now (never 'called off'), and sends nothing more by itself", async () => {

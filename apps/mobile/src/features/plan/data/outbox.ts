@@ -85,7 +85,7 @@ export type SendOutcome = { status: "sent" | "queued"; left: number };
  * later can never be queued behind (and then sent over) a newer tap. While older votes wait, this
  * one waits behind them. Throws only when the API refuses the vote for good.
  */
-export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote, timeoutMs = VOTE_TIMEOUT_MS): Promise<SendOutcome> {
+export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote, timeoutMs = VOTE_TIMEOUT_MS, isCurrent: () => boolean = () => true): Promise<SendOutcome> {
   return serial(key(userId, planId), async () => {
     const box = await readOutbox(kv, userId, planId);
     const waiting = Object.keys(box).length > 0;
@@ -94,7 +94,8 @@ export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pi
     if (!box[pitchId] || box[pitchId]!.at <= v.at) box[pitchId] = v;
     await writeOutbox(kv, userId, planId, box);
     const left = () => Object.keys(box).length;
-    if (waiting) return { status: "queued" as const, left: left() };
+    // Someone else signed in while this waited its turn: it must not go out as their vote.
+    if (waiting || !isCurrent()) return { status: "queued" as const, left: left() };
     try {
       await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
       delete box[pitchId];
@@ -137,16 +138,18 @@ export interface FlushResult {
   left: number;
 }
 
-/** Sends queued votes in the order they were cast. Stops at the first network failure. */
-export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS): Promise<FlushResult> {
-  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs));
+/** Sends queued votes in the order they were cast. Stops at the first network failure, or once `userId` is no longer signed in. */
+export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS, isCurrent: () => boolean = () => true): Promise<FlushResult> {
+  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs, isCurrent));
 }
 
-async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number): Promise<FlushResult> {
+async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number, isCurrent: () => boolean): Promise<FlushResult> {
   const box = await readOutbox(kv, userId, planId);
   const out: FlushResult = { sent: 0, dropped: [], left: 0 };
   const entries = Object.entries(box).sort((a, b) => a[1].at - b[1].at);
   for (const [pitchId, v] of entries) {
+    // The API speaks for whoever is signed in now: the rest are not theirs to send.
+    if (!isCurrent()) break;
     try {
       await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
       out.sent++;
@@ -164,8 +167,8 @@ async function flushNow(api: Client, kv: Kv, userId: string, planId: string, tim
 }
 
 /**
- * Removes every queued vote of an account from this phone. B12's sign-out should call it (request in
- * STATUS.md); the Plan screens also never send another account's queue.
+ * Removes every queued vote of an account from this phone. `forgetAccount` (shell/prefs.ts) calls it when a
+ * session ends here; the Plan screens also never send another account's queue.
  */
 export async function forgetPlanData(kv: Kv, userId: string): Promise<void> {
   const plans = await planIndex(kv, userId);

@@ -9,7 +9,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
 import { Appear, useHaptics } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
@@ -19,7 +19,7 @@ import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, crewAs
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
-import { homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, refusalOf, refusedText, signedInAs, tellCrewOutcome, type Refusal } from "../data/homeSafeTell";
+import { homeSafeLost, homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, refusalOf, refusedText, signedInAs, tellCrewOutcome, type Refusal } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
@@ -32,9 +32,20 @@ export function HomeSafeScreen() {
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
   return (
-    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe" skeleton={<HomeSafeSkeleton />} always={<Emergency />}>
+    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe" skeleton={<HomeSafeSkeleton />} always={<><NotSent planId={planId} /><Emergency /></>}>
       {(card) => <HomeSafe card={card} n={n} />}
     </NightFrame>
+  );
+}
+
+/** Signed out with an "I'm home" that never went (the session ended, or they chose to): it is gone from this phone. */
+function NotSent({ planId }: { planId: string }) {
+  const s = useSession();
+  if (s.status !== "signedOut" || !homeSafeLost(planId)) return null;
+  return (
+    <View style={{ marginTop: 14 }} testID="home-not-sent">
+      <Notice tone="error">Your crew hasn't been told you're home. Sign in and tap "I'm home" again, or message them yourself.</Notice>
+    </View>
   );
 }
 
@@ -97,8 +108,13 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     setS(next);
     await saveHomeSafe(kv, card.myId, card.planId, next).catch(() => undefined);
     const times = alertTimes(next);
-    if (times.length) setAlertsOn(await device.scheduleAlerts(card.planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url }));
-    else await device.cancelAlerts(card.planId);
+    const here = signedInAs(session, card.myId);
+    if (times.length && here()) {
+      const on = await device.scheduleAlerts(card.planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url });
+      setAlertsOn(on);
+      // Signed out meanwhile: an alert must not come up for the next person.
+      if (!here()) await device.cancelAlerts(card.planId);
+    } else await device.cancelAlerts(card.planId);
   };
 
   const turnOn = async (offset: number) => {

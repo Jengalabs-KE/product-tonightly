@@ -1,0 +1,46 @@
+/**
+ * Signing out clears the night from this phone, and with it an "I'm home" that has not reached the crew. So every
+ * button that signs out tries that message once more first, and if it still does not go, asks before losing it.
+ */
+import { useState } from "react";
+import { View } from "react-native";
+import { useShell } from "@/src/shell/Shell";
+import { signedInAs } from "@/src/shell/session";
+import { crewNotToldYet, homeSafeWaiting } from "../night/data/homeSafeTell";
+import { Button, Notice, space } from "../me/kit";
+
+export function useLeaving(go: () => Promise<void>): { leave: () => Promise<void>; checking: boolean; asking: boolean; stay: () => void } {
+  const { api, kv, session } = useShell();
+  const [checking, setChecking] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const leave = async () => {
+    const s = session.getState();
+    if (!asking && s.status === "signedIn") {
+      setChecking(true);
+      const notTold = await crewNotToldYet(api, kv, s.user.id, signedInAs(session, s.user.id)).catch(() => false);
+      setChecking(false);
+      if (notTold) {
+        setAsking(true);
+        return;
+      }
+    }
+    await go();
+  };
+  const stay = () => {
+    setAsking(false);
+    const s = session.getState();
+    if (s.status === "signedIn") homeSafeWaiting(api, kv, s.user.id, signedInAs(session, s.user.id));
+  };
+  return { leave, checking, asking, stay };
+}
+
+/** The question, in place of the button that was tapped. Staying is the filled button. */
+export function CrewNotTold({ onStay, onLeave, busy, leaveLabel = "Sign out anyway" }: { onStay: () => void; onLeave: () => void; busy?: boolean; leaveLabel?: string }) {
+  return (
+    <View style={{ gap: space[3], marginTop: space[5] }} testID="crew-not-told">
+      <Notice tone="error">Your crew hasn't been told you're home. If you sign out now, that message is deleted and won't be sent. Stay signed in and we'll keep trying while Plansy is open, or message them yourself.</Notice>
+      <Button full disabled={busy} onPress={onStay} testID="stay-signed-in">Stay signed in</Button>
+      <Button variant="danger" full loading={busy} onPress={onLeave} testID="sign-out-anyway">{leaveLabel}</Button>
+    </View>
+  );
+}

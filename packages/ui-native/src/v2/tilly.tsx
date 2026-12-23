@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { TextInput, View } from "react-native";
 import { tokens } from "./tokens";
 import { typeStyle, useTheme } from "./theme";
@@ -150,13 +150,19 @@ export type TillySheetProps = {
 export function TillySheet({ open, onClose, context, onClearContext, prompts, onPrompt, value, onChangeText, onSend, voice = "unavailable", onMic, onPhoto, onPasteLink, inline, children }: TillySheetProps) {
   const shown = (prompts ?? []).filter((p) => p.trim().length > 0).slice(0, TILLY_MAX_PROMPTS);
   const label = context?.label.trim();
+  /**
+   * The addresses already reported, so each is reported once. Held here and not in the composer, which a closed sheet
+   * removes. An address the app's text already holds when the sheet is first drawn counts as reported.
+   */
+  const reported = useRef<string[] | null>(null);
+  if (reported.current === null) reported.current = webLinks(value ?? "").map((l) => l.url);
   return (
     <Sheet open={open} title="Tilly" onClose={onClose} detent="medium" inline={inline}>
       <View style={{ paddingHorizontal: tokens.space.gutter, paddingTop: tokens.space[2], gap: tokens.space[3] }}>
         {label ? <ContextChip label={label} onClear={onClearContext} /> : null}
         {children}
         {shown.length > 0 ? <PromptTray prompts={shown} onPrompt={onPrompt} /> : null}
-        <Composer value={value} onChangeText={onChangeText} onSend={onSend} voice={voice} onMic={onMic} onPhoto={onPhoto} onPasteLink={onPasteLink} />
+        <Composer value={value} onChangeText={onChangeText} onSend={onSend} voice={voice} onMic={onMic} onPhoto={onPhoto} onPasteLink={onPasteLink} reported={reported as RefObject<string[]>} />
       </View>
     </Sheet>
   );
@@ -189,15 +195,13 @@ function PromptTray({ prompts, onPrompt }: { prompts: readonly string[]; onPromp
   );
 }
 
-type ComposerProps = Pick<TillySheetProps, "value" | "onChangeText" | "onSend" | "onMic" | "onPhoto" | "onPasteLink"> & { voice: TillyVoice };
+type ComposerProps = Pick<TillySheetProps, "value" | "onChangeText" | "onSend" | "onMic" | "onPhoto" | "onPasteLink"> & { voice: TillyVoice; reported: RefObject<string[]> };
 
-function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteLink }: ComposerProps) {
+function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteLink, reported }: ComposerProps) {
   const theme = useTheme();
   const c = theme.colors;
   const [own, setOwn] = useState("");
   const [focused, setFocused] = useState(false);
-  /** The addresses already reported, so each is reported once. */
-  const reported = useRef<string[]>([]);
   const text = value ?? own;
   const canSend = text.trim().length > 0;
   const listening = voice === "listening";

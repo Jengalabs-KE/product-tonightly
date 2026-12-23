@@ -23,8 +23,8 @@ No sum was changed.
 
 Failed first, on the old code:
 - API: 5 (the hidden organiser, no organiser left, the one from finding 2, the two deadlock tests). A sixth failed only because it ran while the deadlock tests' leftovers were still there.
-- Web: 3 (guest panel 2, night page 1). Phone: 1.
-- The new calculator test and the new contracts test were not seen failing. The calculator file could not load at that moment (a package was not built yet).
+- Web: 4 (guest panel 2, night page 1, calculator 1). Phone: 1. Contracts: 1.
+- The calculator and contracts tests were checked against the old code after the fix was written, by putting the old code back for one run.
 
 Now:
 - API (`pxbill-square-up`, `ps34-bill-split`, `pxleftshare`, `wiring2`, `route-table`), four runs in a row: `Test Files  5 passed (5)` `Tests  67 passed (67)`
@@ -45,7 +45,7 @@ Seen on the way:
 - Finding 2: yes.
 - Findings 3 to 5: yes.
 - `origin/main` merged in: yes. Main had not moved when this finished.
-- A failing test first: yes, except the two named above.
+- A failing test for each finding: yes. For the calculator and contracts tests this was checked afterwards, as said above.
 
 Existing tests changed: finding 2's expected lines; the "no organiser" test also checks `hasOrganiser: false`; the guest panel tests no longer pass `hasOrganiser` as a separate setting.
 

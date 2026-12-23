@@ -202,6 +202,8 @@ export interface EngineOptions {
   centres?: Record<string, { lat: number; lng: number }>;
   /** Fewer picks than this in the asked areas: widen to their neighbours, then the city. Default 3. */
   widenBelow?: number;
+  /** The caller already chose and widened its items: asked areas come first and none is left out for its area. */
+  keepOtherAreas?: boolean;
   /** Trending floor: the least weekly activity that can count (T22). Default 6. */
   trendingFloor?: number;
 }

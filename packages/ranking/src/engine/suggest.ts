@@ -11,7 +11,8 @@
  * is kept with a flag and loses a little score.
  *
  * Where and what: an asked area keeps its own places first and widens to its neighbours when it has
- * fewer than three (the whole city only when it and its neighbours have none). Asked words (tags)
+ * fewer than three (the whole city only when it and its neighbours have none, or when the caller
+ * already chose its items: `keepOtherAreas`). Asked words (tags)
  * pull the order; when anything matches one, only matches are picked.
  *
  * Surfaces share the order. The only surface rules (documented, tested):
@@ -424,9 +425,9 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
       widened = true;
       ordered = [...ordered, ...nearby];
     }
-    if (ordered.length === 0 && kept.length > 0) {
+    if ((options.keepOtherAreas || ordered.length === 0) && kept.length > ordered.length) {
       widened = true;
-      ordered = kept;
+      ordered = [...ordered, ...kept.filter((p) => !ordered.includes(p))];
     }
     const dropped = kept.length - ordered.length;
     if (dropped > 0) leftOut.set("area", (leftOut.get("area") ?? 0) + dropped);

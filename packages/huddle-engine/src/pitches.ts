@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, type EngineConfig } from "./config.js";
-import { isPersonal } from "./filters.js";
+import { isPersonal, ownLimitText } from "./filters.js";
 import { inMemberIds, isIn } from "./plan.js";
 import { CONCIERGE, type Constraint, type MemberId, type Pitch, type PlaceId, type Plan } from "./types.js";
 
@@ -61,16 +61,19 @@ export interface AddPitchContext {
 }
 
 /**
- * What the suggester is told, privately. Facts about the place are said as they are. Every reason that
- * comes from a person reads the same, is said once and comes last, so neither the words nor their order
- * tell which need it is. Only the suggester's own missing 18 or older answer is named, to them alone.
+ * What the suggester is told, privately. One rule for every personal limit, age included:
+ * - it is named to the suggester when they are one of the people it is about;
+ * - "it doesn't fit everyone's needs" is added, once and last, when anyone else is one of them too.
+ * So another person's missing 18 or older answer reads exactly like any other limit of theirs.
+ * Facts about the place come first, as they are. The suggester's own limits are sorted by their words:
+ * the filter's order follows who has which limit, and must not show.
  */
 function privateReasons(failures: Constraint[], by: Pitch["by"]): string[] {
-  const own = (f: Constraint) => f.kind === "age" && f.memberIds.includes(by);
+  const personal = failures.filter((f) => isPersonal(f.kind));
   return [
     ...failures.filter((f) => !isPersonal(f.kind)).map((f) => f.publicText),
-    ...(failures.some(own) ? ["it's 18+ and you haven't told us you're 18 or older"] : []),
-    ...(failures.some((f) => isPersonal(f.kind) && !own(f)) ? ["it doesn't fit everyone's needs"] : []),
+    ...personal.filter((f) => f.memberIds.includes(by)).map(ownLimitText).sort(),
+    ...(personal.some((f) => f.memberIds.some((id) => id !== by)) ? ["it doesn't fit everyone's needs"] : []),
   ];
 }
 

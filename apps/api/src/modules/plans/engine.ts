@@ -507,7 +507,8 @@ async function loadPlaces(
  * are; anything that comes from a person's own needs (diet, faith, allergy, age, "not tonight") is
  * (and budget caps) said only as its effect, so a small group cannot tell whose need it is (docs/product/04 step 4:
  * "The group only sees the effect"). Facts come first, so the order does not tell which need it is.
- * The pitcher's private warning follows the same rule (huddle-engine, `addPitch`).
+ * The pitcher's private warning says the same about other people, and names the pitcher's own limits to
+ * them (huddle-engine, `addPitch`).
  */
 export function flagsOf(
   failures: { kind: string; publicText: string }[],

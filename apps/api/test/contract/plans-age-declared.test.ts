@@ -109,7 +109,41 @@ describe("18+ places and the sign-up tick", () => {
         const other = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: pricey!, source: "search" } });
         expect(warning).toContain("it doesn't fit everyone's needs");
         expect(other.warning).toBe(warning);
-      } else expect(warning).toMatch(OWN);
+      } else {
+        expect(warning).toMatch(OWN);
+        expect(warning).not.toContain("everyone's needs");
+      }
     }
+  });
+
+  it("with the pitcher's own answer missing too, a friend's missing answer still reads like any other limit of theirs", async () => {
+    const run = async (friendTicked: boolean, friendCap: number | null) => {
+      const org = await signUp("Zawadi", false);
+      const friend = await signUp("Baraka", friendTicked);
+      const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
+      await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+      if (friendCap !== null) await friend.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: friendCap, currency: "KES" } });
+      const pitchBar = async () => (await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } })).warning;
+      const before = await pitchBar();
+      await org.client.call("updateMe", { body: { declared18Plus: true } });
+      return [before, await pitchBar()];
+    };
+    const age = await run(false, null);
+    const budget = await run(true, 100);
+    expect(age).toEqual(budget);
+    expect(age[0]).toMatch(OWN);
+    // The general words are there both before and after the pitcher answers, so answering shows nothing new.
+    for (const w of age) expect(w).toContain("it doesn't fit everyone's needs");
+    expect(age[1]).not.toMatch(OWN);
+  });
+
+  it("the pitcher's own budget is named to them", async () => {
+    const org = await signUp("Zawadi", true);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await org.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 100, currency: "KES" } });
+    const [pricey] = await seedPlaces(env, 1);
+    const { warning } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: pricey!, source: "search" } });
+    expect(warning).toContain("it's over your budget");
+    expect(warning).not.toContain("everyone's needs");
   });
 });

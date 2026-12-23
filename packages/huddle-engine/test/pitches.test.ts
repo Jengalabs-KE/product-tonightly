@@ -156,10 +156,57 @@ describe("adding pitches", () => {
       expect(warn({ ...spot, capacity: 1 }, other)).toBe("This place may not work for someone in the group: can't take a group of 2; it doesn't fit everyone's needs. Keep it or swap it?");
     });
 
-    it("the suggester's own missing answer is named to them, and says nothing about anyone else's", () => {
-      const own = "This place may not work for someone in the group: it's 18+ and you haven't told us you're 18 or older. Keep it or swap it?";
-      expect(warn({ adultsOnly: true }, {}, { is18Plus: false })).toBe(own);
-      expect(warn({ adultsOnly: true }, { is18Plus: false }, { is18Plus: false })).toBe(own);
+    const says = (...reasons: string[]) => `This place may not work for someone in the group: ${reasons.join("; ")}. Keep it or swap it?`;
+    const general = "it doesn't fit everyone's needs";
+    const ownAge = "it's 18+ and you haven't told us you're 18 or older";
+    const ownWords: Record<string, string> = {
+      age: ownAge,
+      budget: "it's over your budget",
+      diet: "it has no vegetarian options for you",
+      allergy: "it's not safe for your peanut allergy",
+      "not tonight": "you said no loud tonight",
+      area: "it's in an area you can't travel to",
+    };
+
+    it.each(kinds)("%s, about the suggester alone: named to them, with no hint of anyone else", (k, spot, mine) => {
+      expect(warn(spot, {}, mine)).toBe(says(ownWords[k]!));
+    });
+
+    it.each(kinds)("%s, about the suggester and someone else: named, and the general words are added", (k, spot, needs) => {
+      expect(warn(spot, needs, needs)).toBe(says(ownWords[k]!, general));
+    });
+
+    it.each(kinds)("%s of someone else, on an 18+ place: reads like their missing age answer, whether or not the suggester has answered", (_k, spot, other) => {
+      const bar = { ...spot, adultsOnly: true };
+      // The suggester has not answered: their own answer is named, and the rest is the same for every kind.
+      expect(warn(bar, other, { is18Plus: false })).toBe(says(ownAge, general));
+      // Once they have, only their own part goes. Nothing new appears.
+      expect(warn(bar, other)).toBe(says(general));
+    });
+
+    it("the order of the suggester's own limits does not tell who shares them", () => {
+      const spot = { diets: { vegetarian: false }, allergenSafe: { peanut: false }, tags: ["loud"] };
+      const mine = { diets: ["vegetarian" as const], allergies: ["peanut"], notTonight: ["loud"] };
+      const check = (other: Parameters<typeof member>[1]) => {
+        const r = addPitch([], pitch("spot", "a"), {
+          plan: p2,
+          // The other person comes first, so the filter meets their limits first.
+          check: () => checkPlace(place("spot", spot), { members: [member("b", other), member("a", mine)], window: p2.suggestedWindow }),
+        });
+        return r.ok ? r.warning : undefined;
+      };
+      const all = says(ownWords.diet!, ownWords.allergy!, ownWords["not tonight"]!, general);
+      expect(check({ diets: ["vegetarian"] })).toBe(all);
+      expect(check({ allergies: ["peanut"] })).toBe(all);
+      expect(check({ notTonight: ["loud"] })).toBe(all);
+    });
+
+    it("a guest's limit counts as someone else's", () => {
+      const r = addPitch([], pitch("spot", "a"), {
+        plan: p2,
+        check: () => checkPlace(place("spot", { diets: { vegetarian: false } }), { members: [member("a"), member("b")], limitOnly: [member("guest:g1", { diets: ["vegetarian"] })], window: p2.suggestedWindow }),
+      });
+      expect(r.ok && r.warning).toBe(same);
     });
   });
 

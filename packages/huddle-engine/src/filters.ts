@@ -106,6 +106,30 @@ function allergenWord(a: string): string {
 }
 
 /**
+ * A personal limit in words for the person it is about, and for nobody else.
+ * Built from the kind and the detail alone, so it cannot depend on who else has the same limit.
+ */
+export function ownLimitText(c: Constraint): string {
+  const word = (c.detail ?? "").replace(/_/g, " ");
+  switch (c.kind) {
+    case "diet":
+      return `it has no ${dietWord(c.detail ?? "")} options for you`;
+    case "allergy":
+      return `it's not safe for your ${word} allergy`;
+    case "not_tonight":
+      return `you said no ${word} tonight`;
+    case "area":
+      return "it's in an area you can't travel to";
+    case "budget":
+      return "it's over your budget";
+    case "age":
+      return "it's 18+ and you haven't told us you're 18 or older";
+    default:
+      return c.publicText;
+  }
+}
+
+/**
  * Apply the hard filters to one place. A place can win only if it passes all of them:
  * open for the whole window, every member's allergy, diet, faith and "not tonight"
  * rules, price at or below the lowest budget cap plus 10%, capacity, and age rules.

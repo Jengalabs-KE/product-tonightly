@@ -234,6 +234,8 @@ Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about
 
 Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261222200000`, `20261222200100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
 
+Fourth fix (pf20-fix4, 23 Dec; done, waiting for the last check): WhatsApp no longer answers "It's on" for a cancelled or postponed event, and moving a plan off a postponed event tells the group the time changed. Main is merged in with one count, `coming`. Before landing: give the two migrations new numbers after main's latest. Hand-over: `.handover/pf20-fix4.md`.
+
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 
 The phone app has the shared press, motion, haptics and list parts (rows M3-01, 02, 06, 10, 11, M5-02, M6-02, M8-02). It adds native libraries, so it needs a new app build, and no phone or native build has been tried yet: the first build is the proof that it starts. M6-02 shows nothing until M6-03 and 04. Review `.review/pfp2-r1.md`: no blockers or majors. Open minors: the shared `Pressable` replaces a caller's own `opacity` or `transform` (groups P3 to P8, note this); Android gains the VIBRATE permission.

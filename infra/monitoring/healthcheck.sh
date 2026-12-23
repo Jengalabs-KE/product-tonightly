@@ -396,16 +396,19 @@ fi
 # ---- Alert (once per problem, repeat later, say when it is over) ----
 # A job that infra/jobs/run-job.sh has already alerted (<job>.failing) is not sent again from here, at once or as
 # a repeat: its line stays red in the report, and the runner says "recovered" itself.
+# The mark counts only while the runner is alive: it renews the mark's time on each run that still fails. A mark
+# older than the job's own limit (schedule removed, cron dead) holds nothing back.
 told_by_runner() { # told_by_runner <check name>
-  local job
+  local job hours t
   case "$1" in
-    places_job|places_overture|places_osm|places_fsq|places_wikidata) job=places ;;
-    events_job) job=events ;;
-    trends) job=trends ;;
-    src_*) job="src-${1#src_}" ;;
+    places_job|places_overture|places_osm|places_fsq|places_wikidata) job=places; hours=$PLACES_JOB_MAX_HOURS ;;
+    events_job) job=events; hours=$EVENTS_JOB_MAX_HOURS ;;
+    trends) job=trends; hours=3 ;;   # the watch runs hourly
+    src_*) job="src-${1#src_}"   # the source's grace, third column of sources.conf
+      hours=$(awk -F'|' -v n="${1#src_}" '$1==n {print $3; exit}' "$ROOT/infra/jobs/sources.conf" 2>/dev/null || true) ;;
     *) return 1 ;;
   esac
-  [ -f "$JOBS_STATE_DIR/$job.failing" ]
+  num "$hours" && t=$(stat -c %Y "$JOBS_STATE_DIR/$job.failing" 2>/dev/null) && [ $(( $(date +%s) - t )) -le $(( hours * 3600 )) ]
 }
 if [ "$ALERT" = 1 ]; then
   mkdir -p "$STATE_DIR"
@@ -421,11 +424,17 @@ if [ "$ALERT" = 1 ]; then
   sig=$(printf '%s' "$subject" | sha256sum | cut -c1-16)
   now_s=$(date +%s)
   [ -z "$told" ] || echo "The job runner has already sent the alert for: $told(not sent again)."
-  if [ "$worst" = OK ]; then
+  # "level" leaves out what the runner alerted, so the end of everything else is said even while such a job is red.
+  if [ "$level" = OK ]; then
     if [ -f "$sf" ]; then
-      bash "$HERE/alert.sh" RECOVERED "Plansy staging is healthy again" <<<"All checks are OK now." && rm -f "$sf"
+      r_subject="Plansy staging is healthy again"; r_body="All checks are OK now."
+      if [ -n "$told" ]; then
+        r_subject="Plansy staging: other checks OK again, still failing: ${told% }"
+        r_body="All other checks are OK now. Still failing (the job runner has sent that alert): ${told% }."
+      fi
+      bash "$HERE/alert.sh" RECOVERED "$r_subject" <<<"$r_body" && rm -f "$sf"
     fi
-  elif [ "$level" != OK ]; then
+  else
     last_sig=""; last_t=0
     [ -f "$sf" ] && IFS=' ' read -r last_sig last_t <"$sf" || true
     if [ "$sig" != "$last_sig" ] || [ $(( now_s - ${last_t:-0} )) -ge $(( ALERT_REPEAT_MINUTES * 60 )) ]; then

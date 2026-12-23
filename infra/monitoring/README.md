@@ -36,6 +36,8 @@ Runbooks for what to do when an alert arrives are in `docs/runbooks/`.
 | `backup` | age of the newest dump in `infra/staging/backups` or `infra/staging/backups/nightly`, and a full read of it with `pg_restore` | red if `pg_restore` says the dump is not readable (cut off); warn if older than 48 h or none; skipped if `pg_restore` could not run or the dump is under 10 min old (`BACKUP_FRESH_MINUTES`) |
 | `drill` | `infra/staging/backups/drill-log.tsv`: the latest PASS or FAIL line | red if that line is a FAIL; warn if a NOTRUN is newer than the last PASS, only NOTRUN lines exist, or no PASS in 30 days |
 
+**A job the runner has already alerted.** `infra/jobs/run-job.sh` sends its own alert and leaves `<job>.failing`; `--alert` does not send that job again (the line stays red). The mark counts only while the runner keeps touching it, which it does on each run that still fails: `places` 192 h, `events` 7 h (both from the settings above), `trends` 3 h, a source its grace in `infra/jobs/sources.conf`. An older mark holds nothing back. When every other problem is over, the RECOVERED alert says so and names the jobs still failing; "All checks are OK now" is said only when nothing is red.
+
 Exit code is 1 if any line is `FAIL`, so cron and scripts can use it. Warnings alert the team but do not change the exit code. Every threshold is a setting name in `monitoring.env.example`.
 
 ## Zero cost, and the limits of each free piece

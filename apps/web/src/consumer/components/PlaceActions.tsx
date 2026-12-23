@@ -1,7 +1,7 @@
 "use client";
 // The action row of place, event and thing-to-do pages: Save, Suggest to a plan (only with an open
 // plan), Share, Directions.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Sheet, Text, TextField, Toggle } from "@tonightly/ui-web";
 import {
@@ -38,9 +38,14 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
     return () => { gone = true; };
   }, [api, member, targetId]);
 
+  // Not the button's `loading`: that disables it, and a disabled button drops the keyboard's focus.
+  const sending = useRef(false);
+
   const toggle = async () => {
     if (signedOut) return void toggleBrowserSave(browserStore(), target, name);
     if (state.status !== "signed-in") return router.push(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -54,6 +59,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
     } catch (e) {
       setError(errorText(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -61,7 +67,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   const on = signedOut ? kept : !!saved;
   return (
     <>
-      <Button size={size} variant="ghost" icon="heart" iconWeight={on ? "fill" : "regular"} onClick={toggle} loading={busy} aria-pressed={on} aria-label={on ? `Saved ${name}. Unsave` : `Save ${name}`}>
+      <Button size={size} variant="ghost" icon="heart" iconWeight={on ? "fill" : "regular"} onClick={toggle} className={busy ? "tn-btn-busy" : undefined} aria-busy={busy || undefined} aria-pressed={on} aria-label={on ? `Saved ${name}. Unsave` : `Save ${name}`}>
         {on ? "Saved" : "Save"}
       </Button>
       {signedOut && kept ? (

@@ -14,6 +14,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The answer for a link code that is real but shows nothing any more (ended, called off, switched off).
+ * The caller sees exactly what a wrong code gets; only the count of wrong codes tells them apart
+ * (lib/link-misses.ts).
+ */
+export class EndedLink extends ApiError {}
+
 export const bad = (message: string, issues?: { path: string; message: string }[]) =>
   new ApiError(400, "bad_request", message, undefined, issues);
 export const unauthorised = (message = "Sign in first.") => new ApiError(401, "unauthorised", message);

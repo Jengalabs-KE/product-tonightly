@@ -7,7 +7,7 @@
  */
 import { linkCode } from "../../lib/crypto";
 import { isoReq, type Tx } from "../../lib/db";
-import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
+import { ApiError, bad, EndedLink, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
 import { joinNotes } from "../../lib/report-note";
@@ -180,8 +180,9 @@ export const partyHandlers: Handlers = {
       if (!id) throw notFound("This link has expired.");
       const p = await loadParty(tx, id);
       // A link that is off, called off or over shows the same page as one that never existed.
-      if (!linkOn(p) || partyStatus(p) !== "open") throw notFound("This link has expired.");
-      if (auth && (await blockedWithHost(tx, p, auth.userId))) throw notFound("This link has expired.");
+      const ended = new EndedLink(404, "not_found", "This link has expired.");
+      if (!linkOn(p) || partyStatus(p) !== "open") throw ended;
+      if (auth && (await blockedWithHost(tx, p, auth.userId))) throw ended;
       return preview(p);
     }))),
 

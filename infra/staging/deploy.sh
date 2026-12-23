@@ -82,7 +82,9 @@ done
 
 # ---- Any public link (docs/ops/STAGING.md steps 7 and 8). "*" turns on every profile. ----
 # Without the guest secret all guests behind the link share one set of limits, so one can use them up for all.
-if [[ ",${COMPOSE_PROFILES:-}," =~ ,(public|fixed-link|\*), ]]; then
+# Docker ignores spaces around a profile's name and starts it, so the checks below read the list without them.
+profiles=${COMPOSE_PROFILES:-}; profiles=${profiles//[[:space:]]/}
+if [[ ",$profiles," =~ ,(public|fixed-link|\*), ]]; then
   guest_secret=${GUEST_GATEWAY_SECRET:-}
   if [ ${#guest_secret} -lt 32 ]; then
     echo "Public link not ready: GUEST_GATEWAY_SECRET must be set, 32+ characters (openssl rand -hex 32, typed on the server), so each guest is counted by their own address"
@@ -92,7 +94,7 @@ fi
 
 # ---- Fixed test link (docs/ops/STAGING.md step 8). Without the profile nothing here runs. ----
 # "*" turns on every profile, so it counts as fixed-link too.
-if [[ ",${COMPOSE_PROFILES:-}," == *,fixed-link,* || ",${COMPOSE_PROFILES:-}," == *,'*',* ]]; then
+if [[ ",$profiles," == *,fixed-link,* || ",$profiles," == *,'*',* ]]; then
   fixed_wrong=()
   # Staff routes must need a header the public path never adds (apps/api/src/lib/http.ts).
   staff_secret=${STAFF_GATEWAY_SECRET:-}

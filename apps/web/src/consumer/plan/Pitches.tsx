@@ -129,9 +129,11 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
 
   // "You're in" is about the person's answer, not the pick: someone in line, or on Maybe, can pick too.
   const amIn = plan.myState === "in";
+  // Someone who may add none (a friend in Simply decide) sees no counter and no button to add.
+  const { limit, left } = plan.pitchAllowance;
   const how = !simple
     ? "Vote In, Maybe or Pass on each."
-    : onePlace
+    : onePlace || !pitches.length
       ? null
       : votes.size
         ? `${amIn ? "You're in. " : ""}Tap another place to change your pick. Tap your pick again to take it back${amIn ? "; you stay in" : ""}.`
@@ -140,10 +142,10 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   return (
     <Card id="pitches" title={!open ? "The pitches" : picking ? "Which works for you?" : "Pitch and vote"} note={open && !allGone ? [how, totalsNote].filter(Boolean).join(" ") : totalsNote}>
       <div className="plw-stack">
-        {open ? (
+        {open && limit > 0 ? (
           <div className="plw-between">
-            <PitchCounter used={plan.pitchAllowance.used} total={plan.pitchAllowance.limit} />
-            <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={plan.pitchAllowance.left <= 0}>Pitch a spot</ActionButton>
+            <PitchCounter used={plan.pitchAllowance.used} total={limit} note={simple ? `You can add up to ${limit}.` : undefined} />
+            <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={left <= 0}>Pitch a spot</ActionButton>
           </div>
         ) : null}
         {pitches.length > 1 && open && !allGone && !simple ? (
@@ -153,7 +155,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
         {allGone ? <Notice>{allGone}</Notice> : null}
 
         {!pitches.length ? (
-          <Empty kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
+          <Empty kind="blank-huddle" onAction={open && left > 0 ? () => setSearchOpen(true) : undefined} body={limit > 0 ? undefined : "No places yet. The organiser adds them."} />
         ) : mode === "swipe" && open && !allGone && !simple ? (
           <SwipeView top={top} left={unvoted.length} onVote={(id, v) => void vote(id, v)} />
         ) : (

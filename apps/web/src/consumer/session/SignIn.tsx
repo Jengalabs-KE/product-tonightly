@@ -70,10 +70,24 @@ function hasTerms(userId: string): boolean {
   }
 }
 
-/** The answers the API has no place for yet (usual spend, start areas), kept in this browser. */
+/** The answers the API has no place for yet (usual spend, start areas), kept in this browser until the sign-in ends:
+ * SessionProvider.tsx removes them by this name. */
 export const LOCAL_ANSWERS_KEY = "tonightly.web.answers";
 
+/**
+ * The form starts afresh whenever the account it was filled in for is gone (ended by the API, signed out here or in
+ * another tab, or now someone else's): the next person must not see, or send as theirs, anything the last one typed
+ * or picked. A new answer kept in the form needs nothing more for this.
+ */
 export function SignIn() {
+  const { state } = useSession();
+  const id = state.status === "signed-in" ? state.me.id : null;
+  const [form, setForm] = useState({ id, round: 0 });
+  if (form.id !== id) setForm({ id, round: form.id ? form.round + 1 : form.round });
+  return <SignInForm key={form.round} />;
+}
+
+function SignInForm() {
   const { state, api, signedIn, setMe, signOut } = useSession();
   const router = useRouter();
   const params = useSearchParams();
@@ -180,18 +194,8 @@ export function SignIn() {
     }
   };
 
-  // Out of the name step without finishing it: signed out, and nothing typed is left for the next person.
-  const anotherNumber = () => run(async () => {
-    await signOut();
-    setAsking(false);
-    setResumed(null);
-    setIsNew(false);
-    setTerms(false);
-    setPhone("");
-    setCode("");
-    setName("");
-    setStep("phone");
-  });
+  // Out of the name step without finishing it: signing out starts the form afresh (SignIn above).
+  const anotherNumber = () => run(signOut);
 
   const saveName = () => run(async () => {
     if (!agreed) return;

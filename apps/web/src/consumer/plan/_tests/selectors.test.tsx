@@ -218,9 +218,18 @@ describe("what is private stays private", () => {
 });
 
 describe("a plan made on the web", () => {
-  // A shared link opens only a group-loop plan, and the web's buttons are In, Maybe and Pass.
-  it("asks for the open vote", () => {
+  // Decision 36. A shared link opens only a group-loop plan, so the mode is always sent (apps/api/test/guests/web-plan.test.ts).
+  it("is Simply decide unless changed, and says which it sends", () => {
     const source = readFileSync(new URL("../NewPlan.tsx", import.meta.url), "utf8");
-    expect(source).toMatch(/call\("createPlan",[\s\S]{0,300}mode: "open"/);
+    expect(source).toContain('useState<"simple" | "open">("simple")');
+    expect(source).toMatch(/call\("createPlan",[\s\S]{0,300}\n {10}mode,\n/);
+  });
+  it("shows Simply decide picked, and the full vote under More options, not picked", () => {
+    const html = view("new-plan");
+    const more = block(html, /<details>/) ?? "";
+    expect(attr(buttons(html, "Simply decide")[0]!.open, "aria-pressed")).toBe("true");
+    expect(text(more)).toContain("More options");
+    expect(attr(buttons(more, "Vote together")[0]!.open, "aria-pressed")).toBe("false");
+    expect(buttons(more, "Simply decide")).toHaveLength(0);
   });
 });

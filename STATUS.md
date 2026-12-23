@@ -1,8 +1,24 @@
 # Status
 
+## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
+
+Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).
+
+## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
+
+Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
+
+## 23 Dec 2026: guests who join by link and are also members (pxguestself), checked and ready to land
+
+Fourth check (`.review/pxguestself-c4.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: signed-out visitors and sign-up leftovers (pxsignedout), checked and ready to land
+
+Second check (`.review/pxsignedout-c2.md`): no blockers, no majors, one minor.
 
 ## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
 

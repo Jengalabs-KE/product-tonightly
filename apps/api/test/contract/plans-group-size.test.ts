@@ -14,17 +14,18 @@ afterAll(async () => env.close());
 type Who = Awaited<ReturnType<typeof signIn>>;
 
 /** The organiser, a friend and `guests` link guests, voting on a small place (takes 3) and a big one (takes 20). */
-async function group(guests: number) {
+async function group(guests: number, mode: "open" | "simple" = "open") {
   const places = await seedPlaces(env, 2, { priceMinor: 150000 });
   await env.admin.sql`update public.places set group_capacity = case when id = ${places[0]!} then 3 else 20 end where id = any(${places}::uuid[])`;
   const org = await signIn(env);
   const { plan } = await org.client.call("createPlan", {
-    body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", mode: "open", options: places },
+    body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", mode, options: places },
   });
   const friend = await signIn(env);
   await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
   for (let i = 0; i < guests; i++) {
-    await caller(env).client.call("joinGuestPlan", { params: { linkCode: plan.linkCode! }, body: { firstName: `Guest ${i + 1}` } });
+    const guest = caller(env);
+    await guest.client.call("joinGuestPlan", { params: { linkCode: plan.linkCode! }, body: { firstName: `Guest ${i + 1}` } });
   }
   const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
   const [small, big] = places.map((id) => pitches.find((p) => p.placeId === id)!.id) as [string, string];
@@ -62,6 +63,94 @@ describe("a place too small for the group", () => {
     await fewer.org.client.call("updatePlan", { params: { planId: fewer.planId }, body: { headCount: 3 } });
     await fewer.vote(fewer.org, fewer.small);
     expect((await lock(fewer.org, fewer.planId)).winningPitchId).toBe(fewer.small);
+  });
+});
+
+describe("the group is told when a place is too small", () => {
+  const flags = async (who: Who, planId: string, pitchId: string) =>
+    (await who.client.call("listPitches", { params: { planId } })).pitches.find((p) => p.id === pitchId)!.flags;
+  const nameOf = async (who: Who, planId: string, pitchId: string) =>
+    (await who.client.call("listPitches", { params: { planId } })).pitches.find((p) => p.id === pitchId)!.target!.name;
+  const resultNow = async (who: Who, planId: string) => (await who.client.call("getPlan", { params: { planId } })).plan.loop!.result!;
+  const closeVote = (planId: string) => env.admin.sql`
+    update public.plans set deadline = now() - interval '1 minute', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${planId}`;
+
+  it("the list warns with guests counted, to every member, and stops when they can't go", async () => {
+    const g = await group(4);
+    for (const who of [g.org, g.friend]) expect(await flags(who, g.planId, g.small)).toContain("can't take a group of 6");
+    expect((await flags(g.org, g.planId, g.big)).join()).not.toContain("group of");
+    await env.admin.sql`update public.plan_guests set state = 'out' where plan_id = ${g.planId}`;
+    expect((await flags(g.org, g.planId, g.small)).join()).not.toContain("group of");
+  });
+
+  it("the list warns on a count set by hand, and an older plan still counts members only", async () => {
+    const g = await group(0);
+    await g.org.client.call("updatePlan", { params: { planId: g.planId }, body: { headCount: 6 } });
+    expect(await flags(g.org, g.planId, g.small)).toContain("can't take a group of 6");
+    // The older kind of plan decides on members only, so its warning does too.
+    await env.admin.sql`update public.plans set settings = settings - 'loop' where id = ${g.planId}`;
+    expect((await flags(g.org, g.planId, g.small)).join()).not.toContain("group of");
+  });
+
+  it.each(["open", "simple"] as const)("the result says the size, not that nobody chose (%s), before and after the lock", async (mode) => {
+    const g = await group(4, mode);
+    const small = await nameOf(g.org, g.planId, g.small);
+    await g.vote(g.org, g.small);
+    await g.vote(g.friend, g.small);
+    await closeVote(g.planId);
+    const r = await resultNow(g.friend, g.planId);
+    expect(r.winner!.pitchId).toBe(g.big);
+    const said = `${small} can't take a group of 6. No ${mode === "open" ? "votes" : "picks"} for a place still in the running, so `;
+    expect(r.reason).toContain(said);
+    expect(r.reason).not.toContain("Nobody");
+    const why = (await lock(g.org, g.planId)).why!;
+    expect(why.line).toContain(said);
+    expect(why.line).not.toContain("Nobody");
+  });
+
+  it("when nobody chose anything the result still says so", async () => {
+    const g = await group(4);
+    await closeVote(g.planId);
+    expect((await resultNow(g.org, g.planId)).reason).toMatch(/^Nobody voted,/);
+  });
+
+  it("a place out for someone's own need is not named", async () => {
+    const g = await group(0);
+    await env.admin.sql`update public.places set group_capacity = null, age_limit = 18 where id = ${g.places[0]!}`;
+    await g.org.client.call("updateMe", { body: { declared18Plus: true } });
+    await g.vote(g.org, g.small);
+    await closeVote(g.planId);
+    expect((await resultNow(g.org, g.planId)).reason).not.toContain(await nameOf(g.org, g.planId, g.small));
+  });
+
+  it("the organiser who picks it is told the size", async () => {
+    const g = await group(4);
+    const e = await g.org.client.call("updatePlan", { params: { planId: g.planId }, body: { lock: { pitchId: g.small, how: "pick" } } }).catch((x: Error) => x);
+    expect((e as Error).message).toBe("That place can't take a group of 6, so it can't be picked.");
+  });
+
+  it("a one-place plan above the place's size is refused with the size", async () => {
+    const places = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set group_capacity = 3 where id = ${places[0]!}`;
+    const org = await signIn(env);
+    const make = (headCount: number) => org.client.call("createPlan", {
+      body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", shape: "rsvp", headCount, options: places },
+    });
+    const e = await make(6).catch((x: Error) => x);
+    expect((e as Error).message).toBe("That place can't take a group of 6.");
+    expect((await make(3)).plan.status).toBe("locked");
+  });
+
+  it("once decided the winner stays the winner, never its own runner-up, when the guests drop out", async () => {
+    const g = await group(4);
+    await g.vote(g.org, g.small);
+    await g.vote(g.friend, g.small);
+    const locked = await lock(g.org, g.planId);
+    await env.admin.sql`update public.plan_guests set state = 'out' where plan_id = ${g.planId}`;
+    const r = await resultNow(g.org, g.planId);
+    expect(r.winner!.pitchId).toBe(g.big);
+    expect(r.reason).toBe(locked.why!.line);
+    expect(r.runnerUp).toBeNull();
   });
 });
 

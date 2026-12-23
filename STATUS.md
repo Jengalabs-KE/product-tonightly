@@ -8,9 +8,9 @@ One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, fo
 
 Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
 
-## 23 Dec 2026: the winner rule counts guests and uses trip times (pxrules), built, waiting for a check
+## 23 Dec 2026: the winner rule counts guests and uses trip times, and says when a place is too small (pxrules, pxrules-fix1), fixed, waiting for a check
 
-A place too small for everyone going can no longer win, and the shorter trip breaks a tie. See `.handover/pxrules.md`.
+A place too small for everyone going can no longer win, and the shorter trip breaks a tie. The group is now told when a place is out for its size: on the list, in the result and when the organiser picks it. See `.handover/pxrules.md` and `.handover/pxrules-fix1.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 

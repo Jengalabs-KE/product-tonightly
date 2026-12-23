@@ -3,6 +3,7 @@ import { eventStatusWord } from "@tonightly/contracts";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { headCountOf } from "../plans/card";
 import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
 import { isIDecide, noVoteHere } from "../plans/i-decide-state";
 import { loadCards, readActivities, targetOf } from "../plans/from-request";
@@ -107,7 +108,8 @@ async function withFactsNow<P extends ReturnType<typeof toPitch>>(tx: Tx, planId
   if (targets.length === 0) return said;
   const state = await loadPlanState(tx, planId, { placesFor: targets });
   const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
-  const groupSize = inMemberIds(state.plan).length;
+  // The number the plan is decided on: a group-loop Plan counts guests and a count set by hand, an older one only members.
+  const groupSize = isLoop(state.row) ? (await headCountOf(tx, state.row)).total : inMemberIds(state.plan).length;
   const byId = new Map(state.places!.map((p) => [p.id, p] as const));
   return said.map((p) => {
     const place = byId.get(p.placeId ?? p.eventId ?? p.activityId ?? "");

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { ApiCallError } from "@tonightly/contracts";
 import { saveStore } from "@/src/features/explore/hub/saves";
+import { nav } from "@/src/features/me/nav";
 import { messageFor } from "@/src/shell/api";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
@@ -54,6 +55,13 @@ export function CodeScreen() {
       const s = await session.verifyPhone(phone, value);
       // Keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
       if (termsTickedAt) await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
+      // Waiting to be deleted: every other screen and call refuses this account, so go to "Keep my
+      // account". Saves kept on the phone stay there until a sign-in that can take them.
+      if (s.user.deleteAt) {
+        if (router.canDismiss()) router.dismissAll();
+        router.replace(nav.settings("delete") as never);
+        return;
+      }
       // No-account saves move in now, then the hearts show the account's list.
       const moved = await movePhoneSaves(api, kv).catch(() => []);
       setMoved(moved);

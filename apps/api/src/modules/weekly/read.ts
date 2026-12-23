@@ -3,6 +3,7 @@
  * place leaves the database: only the facts the counts need (summary.ts).
  */
 import type { Tx } from "../../lib/db";
+import { PICTURES_SHOWN, type FeedbackRow } from "./feedback";
 import type { PlanFacts, Week } from "./summary";
 
 /** A booking in one of these states has gone to the venue (or the desk, or the organiser to send). */
@@ -54,3 +55,25 @@ export async function readWeek(tx: Tx, week: Week): Promise<PlanFacts[]> {
       ) f
      where p.kind = 'plan' and p.created_at >= ${week.from} and p.created_at < ${week.to}`;
 }
+
+/**
+ * pt5: the week's feedback from testers. No id of a person or a row leaves the database. Feedback of an
+ * account that is waiting to be deleted is left out already. Only the first pictures are read.
+ */
+export async function readFeedback(tx: Tx, week: Week): Promise<FeedbackRow[]> {
+  return tx<FeedbackRow[]>`
+    select r.note as words, r.detail ->> 'screen' as screen, r.detail ->> 'mood' as mood,
+           r.detail ->> 'platform' as platform, r.detail ->> 'version' as version,
+           case when r.detail ? 'picture'
+                 and count(*) filter (where r.detail ? 'picture') over (order by r.created_at, r.id) <= ${PICTURES_SHOWN}
+                then r.detail ->> 'picture' end as picture,
+           r.created_at
+      from public.reports r join public.users u on u.id = r.reporter_id
+     where r.target_table = 'app' and u.deleted_at is null
+       and r.created_at >= ${week.from} and r.created_at < ${week.to}
+     order by r.created_at, r.id
+     limit ${MOST}`;
+}
+
+/** More than a test group can send in a week (20 people, 20 a day at the very most). */
+const MOST = 3000;

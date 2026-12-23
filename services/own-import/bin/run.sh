@@ -41,7 +41,7 @@ for v in GOOGLE_PLACES_API_KEY GOOGLE_MAPS_API_KEY; do
 done
 
 run=(docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$here:/app" -v "$vendor/tonightly_vendor:/vendor/tonightly_vendor:ro"
-  -w /app -e DATABASE_URL="$db_url" -e OWN_TEST_DB_URL="${db_url}" -e GOOGLE_PLACES_API_KEY -e GOOGLE_MAPS_API_KEY
+  -v "$here/../discovery/src:/discovery/src:ro" -w /app -e DATABASE_URL="$db_url" -e OWN_TEST_DB_URL="${db_url}" -e GOOGLE_PLACES_API_KEY -e GOOGLE_MAPS_API_KEY
   "${net_args[@]}")
 
 case "${1:-}" in

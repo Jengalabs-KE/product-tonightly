@@ -83,7 +83,9 @@ describe("one settings file", () => {
 
 describe("no payment", () => {
   it("the feature has no payment call and asks for no phone number", () => {
-    const src = readFileSync(join(__dirname, "../../../src/consumer/plus/Plus.tsx"), "utf8");
-    expect(src).not.toMatch(/mpesa|stkpush|payment_intent|createPayment|checkout|TextField|type="tel"/i);
+    for (const f of ["Plus.tsx", "PlanRow.tsx"]) {
+      const src = readFileSync(join(__dirname, "../../../src/consumer/plus", f), "utf8");
+      expect(src, f).not.toMatch(/mpesa|stkpush|payment_intent|createPayment|checkout|TextField|type="tel"/i);
+    }
   });
 });

@@ -32,6 +32,7 @@ if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
   console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
 }
 import { AfterSaveHost } from "@/src/features/suggest/afterSave";
+import { FeedbackButton } from "@/src/features/feedback/FeedbackButton";
 import { hasRoute } from "./api";
 import { playHaptic } from "./haptics";
 import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
@@ -136,6 +137,8 @@ function AppStack() {
           {/* A card's photo grows into these three (SharedPhoto in src/ui). */}
           {PHOTO_PAGES.map((name) => <Stack.Screen key={name} name={name} options={photoPageMove(reduced)} />)}
         </Stack>
+        {/* pt5: testers only; draws nothing for anyone else. */}
+        <FeedbackButton />
         {/* The one after-save toast and tray, above every screen, pushed place and event pages too. */}
         <AfterSaveHost
           bottomOffset={Math.max(insets.bottom, 25) + 64 + 12}

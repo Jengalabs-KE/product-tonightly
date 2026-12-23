@@ -1,7 +1,7 @@
 // PF21: the four Today states and "why it's trending", decided from the data's own times and switches.
 // All times are Nairobi wall-clock times turned into instants: Nairobi is UTC+3 all year.
 import { describe, expect, it } from "vitest";
-import { buildTrendWhy, type DataSource } from "../src/data-rules";
+import { buildTrendFeed, buildTrendWhy, type DataSource } from "../src/data-rules";
 import type { TodayResponse, TodayRow } from "../src/discovery";
 import { TodayResponse as TodayResponseSchema } from "../src/discovery";
 import { buildTodayStates, failedRowTitle } from "../src/today-states";
@@ -151,6 +151,18 @@ describe("why it's trending", () => {
 
   it("old counts make no claim about this week", () => {
     expect(why({ placeId: "u1-leaf", lastRunAt: at(3, 9) })).toMatchObject({ state: "missing", title: "No fresh trend counts for this place", body: expect.stringContaining("Counted 3 Dec at 9am.") });
+  });
+
+  // pf21-c1 minor 3: a copy saved on the phone is as old as the run it holds.
+  it("a saved copy of old counts makes no claim about this week either", () => {
+    expect(why({ placeId: "u1-leaf", lastRunAt: at(3, 9), savedAt: at(3, 9) })).toMatchObject({ state: "missing", title: "No fresh trend counts for this place", body: expect.stringContaining("Counted 3 Dec at 9am.") });
+    expect(why({ placeId: "u1-leaf", lastRunAt: at(11, 17), savedAt: at(11, 17) })).toMatchObject({ title: "Not trending this week" });
+  });
+
+  it("an old saved list with nothing on it does not say nothing is trending, and draws no stale line", () => {
+    const list = (lastRunAt: string) => buildTrendFeed({ trends: [], registry: U1_REGISTRY.map((s) => ({ ...s, state: "on" as const })), lastRunAt, area: null, now: NOW, savedAt: lastRunAt });
+    expect(list(at(3, 9))).toMatchObject({ state: "ready", rows: [], stale: false, staleLine: null });
+    expect(list(at(11, 17))).toMatchObject({ state: "none", title: "Nothing trending in Nairobi" });
   });
 
   it("paused sources give no number", () => {

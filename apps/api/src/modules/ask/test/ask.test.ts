@@ -247,7 +247,7 @@ describe("round 1 review: money and data rules", () => {
     expect(env.voice.files.has(path)).toBe(false);
   });
 
-  it("places closed for now are never offered; opening soon is said on the card", async () => {
+  it("places closed for now or not open yet are never offered", async () => {
     const ids = await seedTagged(env, { area: "Karen", tag: "salsa-night", category: "nightlife", n: 3 });
     await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${ids[0]!}`;
     await env.admin.sql`update public.places set status = 'opening_soon' where id = ${ids[1]!}`;
@@ -258,8 +258,8 @@ describe("round 1 review: money and data rules", () => {
     const a = (r.lines.at(-1) as { answer: { options?: { refId: string; cautions: string[] }[]; closest?: unknown[] } }).answer;
     const opts = a.options ?? [];
     expect(opts.map((o) => o.refId)).not.toContain(ids[0]);
-    const soon = opts.find((o) => o.refId === ids[1]);
-    if (soon) expect(soon.cautions.join(" ")).toMatch(/Opening soon/);
+    expect(opts.map((o) => o.refId)).toContain(ids[2]);
+    expect([...opts, ...((a.closest ?? []) as { refId: string }[])].map((o) => o.refId)).not.toContain(ids[1]);
   });
 
   it("a place taken down after an answer was cached is not shown again", async () => {
@@ -327,6 +327,24 @@ describe("round 1 review: money and data rules", () => {
     expect(await isOptedOut(env.deps, "nation-made-up.example", "https://nation-made-up.example/events/x/")).toBe(true);
     expect(await isOptedOut(env.deps, "nation-made-up.example", "http://www.nation-made-up.example/events/x/photos")).toBe(true);
     expect(await isOptedOut(env.deps, "fine.example")).toBe(false);
+  });
+
+  it("an opt-out given as a link stops the page however the link is typed", async () => {
+    const { isOptedOut } = await import("../runtime");
+    const sql = env.admin.sql;
+    await sql`insert into public.source_optouts (pattern, scope) values ('https://m.typed-p1.example/venue/42/?igsh=1', 'url'), ('https://m.host-p1.example/', 'domain') on conflict do nothing`;
+    await sql`insert into public.discovery_optouts (kind, value) values ('urls', 'http://www.found-p1.example/Page/?utm_source=qr'), ('domains', 'm.site-p1.example') on conflict do nothing`;
+    const page = (host: string, path: string) => isOptedOut(env.deps, host, `https://${host}${path}`);
+    expect(await page("typed-p1.example", "/venue/42")).toBe(true);
+    expect(await page("www.typed-p1.example", "/Venue/42/?fbclid=2#x")).toBe(true);
+    expect(await page("m.typed-p1.example", "/venue/42/menu")).toBe(true);
+    expect(await page("typed-p1.example", "/venue/420")).toBe(false);
+    expect(await page("typed-p1.example", "/venue/7")).toBe(false);
+    expect(await page("typed-p1.example", "/")).toBe(false);
+    expect(await page("found-p1.example", "/page")).toBe(true);
+    expect(await page("host-p1.example", "/any")).toBe(true);
+    expect(await page("www.site-p1.example", "/any")).toBe(true);
+    expect(await page("nothost-p1.example", "/any")).toBe(false);
   });
 
   it("the phone's feedback body (with runId) is accepted; a different runId is not", async () => {

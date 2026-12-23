@@ -919,6 +919,29 @@ describe("Square up on the routes", () => {
     expect(seen.squareUp.lines.find((l) => l.userId === ME)!.state).toBe("marked_paid");
   });
 
+  it("someone who owed deleted their account: the payer sees the part, is told, and can only confirm it or let it off (pxleftshare)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    const part = "77777777-0000-4000-8000-000000000001";
+    night.as(ME).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [ME, WANJIRU, OTIENO], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.deletesAccount(OTIENO, part);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("left-note")).textContent).toBe("Someone in this split deleted their account. Their KSh 3,000 is still in the bill. Ask them for it yourself, or let them off.");
+    expect(id("collector-head").textContent).toContain("split evenly by 3");
+    expect(id("owed").textContent).toBe("KSh 6,000");
+    expect(id(`share-${part}`).textContent).toContain("Someone who left");
+    expect(id(`share-${part}`).textContent).toContain("KSh 3,000");
+    fireEvent.click(id(`share-${part}`));
+    await find("share-actions");
+    expect(screen.queryByTestId("remind")).toBeNull();
+    fireEvent.click(id("waive"));
+    fireEvent.click(await find("waive-yes"));
+    await waitFor(() => expect(screen.queryByTestId("left-note")).toBeNull());
+    expect(id("owed").textContent).toBe("KSh 3,000");
+  });
+
   it("the payer is gone: everyone else still reads the bill, nobody can pay on it, and anyone can start a new one (pf37a)", async () => {
     const { h, planId, start, night } = await decidedPlan();
     env.params = { planId };

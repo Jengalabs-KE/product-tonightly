@@ -36,3 +36,19 @@ describe("Try again after a failed refresh", () => {
     expect(screen.queryByTestId("today-error")).toBeNull();
   });
 });
+
+// pf21-c1 minor 1: the reply came, but one row in it failed.
+describe("Try again when only some rows failed", () => {
+  const partly = { ...data, rows: [...data.rows, { key: "whats_on", title: "What's on", empty: null, failed: true, cards: [] }] };
+  it.each([["the banner's", 0], ["the failed row's", 1]])("%s button keeps the other rows", async (_which, n) => {
+    loadToday.mockReset();
+    loadToday.mockResolvedValueOnce(partly).mockRejectedValue(new Error("offline"));
+    render(<KitV2ThemeProvider theme="light"><RefreshProvider><TodayRows /></RefreshProvider></KitV2ThemeProvider>);
+    expect(await screen.findByText("Made-up Bar")).toBeTruthy();
+    fireEvent.click(screen.getAllByText("Try again")[n]!);
+    await vi.waitFor(() => expect(loadToday).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/couldn.t refresh/i)).toBeTruthy();
+    expect(screen.getByText("Made-up Bar")).toBeTruthy();
+    expect(screen.queryByTestId("today-error")).toBeNull();
+  });
+});

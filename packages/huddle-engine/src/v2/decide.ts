@@ -431,7 +431,7 @@ export function decideOpen(input: OpenInput): Decision {
       status: "nothing_passes",
       why: {
         code: "everyone_passed",
-        line: "Everyone passed on every place. Plansy will offer 2 new places, or the organiser can just pick.",
+        line: "Everyone passed on every place. Plansy will offer 2 new places, or the organiser can add another place.",
       },
       ranking: [...all].sort(byRule),
       organiserNotes: step1.organiserNotes,

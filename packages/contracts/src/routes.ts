@@ -27,6 +27,7 @@ import { editorialRoutes } from "./editorial";
 import { freedAlertRoutes } from "./alerts";
 // pf22 report a problem, claim this page
 import { listingRoutes } from "./listings";
+import { feedbackRoutes } from "./feedback";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -445,6 +446,8 @@ export const routes = {
   ...freedAlertRoutes,
   // pf22: "Report a problem" and "Claim this page" (packages/contracts/src/listings.ts)
   ...listingRoutes,
+  // pt5: the testers' feedback button (packages/contracts/src/feedback.ts)
+  ...feedbackRoutes,
   // pfgdel: a guest with only a link sees and deletes what we keep about them (packages/contracts/src/guest-data.ts)
   ...guestDataRoutes,
 } as const;

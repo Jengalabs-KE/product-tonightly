@@ -15,6 +15,8 @@ fetched (a 304, or a sitemap date that did not move), feeds are parsed again fro
 long as the parser has not changed since.
 
 What is remembered is facts after the privacy rules: no page text, no organiser that may be a person.
+A source that names private people in its text (Luma) is remembered by its hash and dates only: no text,
+no items, and no conditional request, so each run reads the real feed and checks today's opt-outs.
 It goes when the source is purged and when a takedown reaches the page (migration b26_01, store.py).
 """
 
@@ -172,6 +174,7 @@ def cache_form(raw: RawItem, city) -> RawItem:
                   "performers": list(ev.performers)})
         flags |= ev.flags
     f.pop("_text", None)
+    f.pop("_title", None)
     f.pop("description", None)
     f = {k: _scrub_value(k, v) for k, v in f.items()}
     return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, f, dict(raw.evidence),
@@ -325,15 +328,20 @@ class PageStates:
         return now - _as_dt(r[1]) < timedelta(days=30)
 
     def read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
-             lastmod: str | None = None, city=None, parser_version: str = "1") -> list[RawItem]:
-        """Fetch only what may have changed. Fetch errors propagate to the adapter (and are noted here)."""
+             lastmod: str | None = None, city=None, parser_version: str = "1", keep: bool = True) -> list[RawItem]:
+        """Fetch only what may have changed. Fetch errors propagate to the adapter (and are noted here).
+
+        `keep=False`: remember nothing that was read, only that it was (its hash and dates)."""
         from .budget import BudgetSpent
         from .fetch import Blocked, FetchError, HostResting, PageRefused, SourceBlocked
 
+        if not keep and self.write:  # text kept by an earlier version goes first, even when tonight's read fails
+            self.db.execute("""update discovery_page_state set body = null, items = '[]', etag = null, last_modified = null,
+                                 sitemap_lastmod = null where url_hash = ?""", (url_key(url),))
         if self.refused(url, now):
             raise Blocked(f"{url}: refused us or asked for a login before; not asked again for 30 days")
         try:
-            return self._read(fetcher, source_id, url, parse, now, lastmod, city, parser_version)
+            return self._read(fetcher, source_id, url, parse, now, lastmod, city, parser_version, keep)
         except (HostResting, Blocked, BudgetSpent):
             raise  # nothing was asked of this page: nothing to note
         except PageRefused:
@@ -347,9 +355,9 @@ class PageStates:
             raise
 
     def _read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
-              lastmod: str | None, city, parser_version: str) -> list[RawItem]:
+              lastmod: str | None, city, parser_version: str, keep: bool = True) -> list[RawItem]:
         st = self.get(url)
-        usable = st is not None and st.content_hash and st.parser_version == parser_version
+        usable = keep and st is not None and st.content_hash and st.parser_version == parser_version
 
         def from_memory() -> list[RawItem]:
             if st.body:  # a feed: read it again, today
@@ -380,6 +388,10 @@ class PageStates:
         h = content_hash(resp)
         items = parse(resp)  # rules are free; a model reading of the same text comes from the model queue
         self.count(source_id, "same_text" if st is not None and st.content_hash == h else "changed")
+        if not keep:
+            self.save(PageState(url, source_id, content_hash=h, parser_version=parser_version), now,
+                      changed=st is None or st.content_hash != h)
+            return items
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
         body = clean_feed_body(resp.text) if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.

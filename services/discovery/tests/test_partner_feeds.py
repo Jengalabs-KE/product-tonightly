@@ -255,6 +255,18 @@ def test_the_writer_files_a_partner_feed_as_partner_and_never_relabels_another_s
         row = conn.execute("select type, licence_class from sources where key = 'rss:was-public'").fetchone()
         assert (row["type"], row["licence_class"]) == ("feed", "public_page")
         assert "rss:was-public" in w2.stopped()
+
+        # The credit name set in the config reaches a row made before it was set; one the config does not name keeps its own.
+        conn.execute("reset role")
+        for key in ("luma:nairobi", "ical:venues"):
+            conn.execute("""insert into sources (key, type, name, url_or_handle, licence_class)
+                            values (?, 'feed', ?, ?, 'public_page')
+                            on conflict (key) do update set name = excluded.name""", (key, f"Old: {key}", f"discovery:{key}"))
+        conn.execute("set role tonightly_discovery")
+        LiveWriter(store, load_city("nairobi")).ensure_sources(NOW)
+        names = {r["key"]: r["name"] for r in conn.execute(
+            "select key, name from sources where key in ('luma:nairobi', 'ical:venues')").fetchall()}
+        assert names == {"luma:nairobi": "Luma", "ical:venues": "Old: ical:venues"}
     finally:
         conn.raw.rollback()
         conn.close()

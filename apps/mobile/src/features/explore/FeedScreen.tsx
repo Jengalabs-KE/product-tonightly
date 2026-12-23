@@ -11,7 +11,7 @@ import { useAnalytics } from "@/src/shell/Shell";
 import { Button, IconButton, List, Notice, Text, space, useTheme, type IconName } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
 import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
-import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "./components/Parts";
+import { Empty, FollowCrew, LoadError, ModeNote, RowsLoading } from "./components/Parts";
 import { nav } from "@/src/features/me/nav";
 import { itemKey, itemKind, type HubItem } from "./hub/cards";
 import { loadFeed, type FeedPage, type Mode } from "./hub/feeds";
@@ -174,7 +174,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
 
   const isCollection = feed === "collections" && !!(collectionId || occasion);
   const empty = loading ? (
-    <Loading label={`Loading ${meta.title}`} />
+    <RowsLoading label={`Loading ${meta.title}`} picture={!lowData} />
   ) : error ? (
     <LoadError error={error} onRetry={retry} />
   ) : mode === "none" ? (
@@ -202,7 +202,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         onScroll={(e) => { pull.onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }}
         scrollEventThrottle={16}
         ListEmptyComponent={empty}
-        ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
+        ListFooterComponent={items.length ? (loading ? <RowsLoading rows={2} picture={!lowData} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
         contentContainerStyle={{ paddingBottom: space[8] }}
         onEndReached={() => void more()}
         onEndReachedThreshold={0.6}

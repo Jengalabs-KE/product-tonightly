@@ -877,3 +877,28 @@ describe("Link-out taps carry the item's ID (Trending now signals)", () => {
     opened.mockRestore();
   });
 });
+
+// M9-02: each shape of page holds its own shape while it loads, not one generic loader.
+describe("Explore's loading shapes (M9-02)", () => {
+  const widths = (label: string) => [...screen.getByRole("progressbar", { name: label }).querySelectorAll<HTMLElement>("div")].map((e) => e.style.width);
+  it.each([
+    ["a feed's page", { feed: "events_tonight" }, "Loading Events tonight"],
+    ["Tomorrow", { when: "tomorrow" }, "Loading Events tomorrow"],
+  ])("%s holds rows with a picture's place", async (_what, q, label) => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.fetch = () => new Promise<never>(() => undefined);
+    params.value = q as Record<string, string>;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByRole("progressbar", { name: label });
+    expect(widths(label)).toContain("76px");
+  });
+  it("Explore's home holds a row of square cards for each feed", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.fetch = () => new Promise<never>(() => undefined);
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByRole("progressbar", { name: "Loading New this week" });
+    expect(widths("Loading New this week")).toContain("168px");
+  });
+});

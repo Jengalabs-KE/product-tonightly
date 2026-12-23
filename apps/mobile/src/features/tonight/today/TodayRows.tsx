@@ -2,14 +2,14 @@
  * Fills the Today rows from `GET /today`: the chip, the picked area and where the person is. It is the page's one list
  * (M5-03): what the screen puts above, one item per row, then what it puts below, so rows off the screen are not drawn.
  */
-import { Chip, ChipRow, List, space, type ListProps } from "@/src/ui";
+import { Chip, ChipRow, List, TAP, space, type ListProps } from "@/src/ui";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { useHubLocation } from "../../explore/hub/location";
 import { useRefresh } from "../../explore/hub/refresh";
 import { useAsync, useHubSource, useWho } from "../../explore/hub/useHub";
-import { loadToday, type TodayCard, type TodayChipKey } from "./model";
+import { expectedRows, loadToday, type TodayCard, type TodayChipKey } from "./model";
 import { todayBlocks, type TodayBlock } from "./TodayRowsView";
 
 type PageProps = Pick<ListProps<TodayBlock>, "refreshControl" | "onScroll" | "scrollEventThrottle" | "contentContainerStyle"> & { above?: ReactNode; below?: ReactNode };
@@ -30,7 +30,8 @@ export function TodayRows({ above, below, ...page }: PageProps = {}) {
   // With rows on screen (a failed refresh, or a row that failed alone), try again as a pull does, which
   // keeps them. `reload` drops what is held first.
   const retry = data.data && pull ? pull.refresh : data.reload;
-  const blocks = todayBlocks({ state: data.data ? "ready" : data.status === "error" ? "error" : "loading", data: data.data, onOpen: open, onRetry: retry,
+  const state = data.data ? "ready" : data.status === "error" ? "error" : "loading";
+  const blocks = todayBlocks({ state, data: data.data, onOpen: open, onRetry: retry, rows: expectedRows(chip, new Date()),
     areaName: loc.state.kind === "area" ? loc.state.name : null, refreshFailed: data.refreshError !== undefined, onExplore: () => router.push("/explore") });
   return (
     <List data={blocks} keyOf={blockKey} renderItem={draw}
@@ -47,7 +48,8 @@ export function TodayRows({ above, below, ...page }: PageProps = {}) {
                 {chips.map((c) => <Chip key={c.key} selected={c.key === data.data?.chip} onPress={() => setChip(c.key)}>{c.label}</Chip>)}
               </ChipRow>
             </View>
-          ) : null}
+          // The chips come with the rows: hold their height meanwhile.
+          ) : state === "loading" ? <View testID="time-chips-hold" style={{ marginTop: space[3], height: TAP }} /> : null}
         </>
       }
       ListFooterComponent={<>{below}</>}

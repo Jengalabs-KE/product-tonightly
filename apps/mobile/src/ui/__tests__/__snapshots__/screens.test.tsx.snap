@@ -668,10 +668,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-new_this_week
         role=region name="New this week"
           role=heading ink=rgb(243,244,246) "New this week"
           role=progressbar name="Loading New this week"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
@@ -688,10 +694,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-collections
         role=region name="Collections"
           role=heading ink=rgb(243,244,246) "Collections"
           role=progressbar name="Loading Collections"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
@@ -708,6 +720,9 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-business_this_month
         role=region name="Business this month"
           role=heading ink=rgb(243,244,246) "Business this month"
@@ -718,10 +733,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-deals
         role=region name="Deals and offers"
           role=heading ink=rgb(243,244,246) "Deals and offers"
           role=progressbar name="Loading Deals and offers"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
@@ -826,10 +847,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-new_this_week
         role=region name="New this week"
           role=heading ink=rgb(23,24,28) "New this week"
           role=progressbar name="Loading New this week"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
@@ -846,10 +873,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-collections
         role=region name="Collections"
           role=heading ink=rgb(23,24,28) "Collections"
           role=progressbar name="Loading Collections"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
@@ -866,6 +899,9 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-business_this_month
         role=region name="Business this month"
           role=heading ink=rgb(23,24,28) "Business this month"
@@ -876,10 +912,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-deals
         role=region name="Deals and offers"
           role=heading ink=rgb(23,24,28) "Deals and offers"
           role=progressbar name="Loading Deals and offers"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)

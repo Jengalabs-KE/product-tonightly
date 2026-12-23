@@ -4,12 +4,12 @@
  * `todayBlocks` gives the same page as separate blocks, one per row, so the screen can draw it as a list (M5-03).
  */
 import { buildTodayStates, failedRowTitle } from "@tonightly/contracts";
-import { Button, CardRow, EmptyState, ExploreCard, Photo, SectionHeader, Tag, Text, tokens } from "@tonightly/ui-native/v2";
+import { Button, CardRow, CardRowSkeleton, EmptyState, ExploreCard, Photo, SectionHeader, Tag, Text, tokens } from "@tonightly/ui-native/v2";
 import { useCallback, type ReactElement } from "react";
 import { View } from "react-native";
 import { Notice, Surface } from "@/src/ui";
 import { CardPhoto, useCardPhoto } from "../../explore/components/CardPhoto";
-import { careLine, matchLine, metaOf, type TodayCard, type TodayData } from "./model";
+import { careLine, expectedRows, matchLine, metaOf, type TodayCard, type TodayData } from "./model";
 
 export const TODAY_CARD_WIDTH = 272;
 
@@ -23,6 +23,8 @@ export type TodayRowsViewProps = {
   areaName?: string | null;
   /** A refresh failed and these rows are the ones already on screen. */
   refreshFailed?: boolean;
+  /** While loading: how many rows to hold a place for. Left out: what the server sends for the time now. */
+  rows?: number;
   /** "See places instead" and the quiet area's way out. */
   onExplore?: () => void;
 };
@@ -76,13 +78,14 @@ const cardKey = (c: TodayCard) => `${c.kind}-${c.id}`;
 /** One block of the Today page: a row, or a message that stands where rows would. */
 export type TodayBlock = { key: string; node: ReactElement };
 
-export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), areaName, refreshFailed, onExplore }: TodayRowsViewProps): TodayBlock[] {
+export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), areaName, refreshFailed, onExplore, rows }: TodayRowsViewProps): TodayBlock[] {
   if (state === "loading") {
-    return [{ key: "loading", node: (
-      <View testID="today-loading" accessibilityRole="progressbar" aria-label="Loading Today" style={{ flexDirection: "row", gap: tokens.space[3], paddingHorizontal: tokens.space.gutter, overflow: "hidden" }}>
-        {[0, 1].map((i) => <View key={i} style={{ width: TODAY_CARD_WIDTH }}><ExploreCard kind="place" title="" meta="" loading /></View>)}
+    // One row-shaped place per row to come, so the rows land where they were held (M9-02). Said aloud once.
+    return Array.from({ length: rows ?? expectedRows(undefined, now) }, (_, i) => ({ key: `loading-${i}`, node: (
+      <View testID={i ? "today-skeleton" : "today-loading"} aria-hidden={i ? true : undefined} style={{ marginTop: tokens.space[6] }}>
+        <CardRowSkeleton label="Loading Today" title count={2} width={TODAY_CARD_WIDTH} height={(TODAY_CARD_WIDTH * 3) / 4} />
       </View>
-    ) }];
+    ) }));
   }
   if (state === "error" || !data) {
     return [{ key: "error", node: <View testID="today-error"><EmptyState compact title="We can't load Today right now." body="Check your connection and try again." action={onRetry ? "Try again" : undefined} onAction={onRetry} /></View> }];

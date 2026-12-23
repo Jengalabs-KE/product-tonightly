@@ -7,13 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
-import { Chip, ChipRow, Field, Icon, IconButton, List, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName, type ListRef } from "@/src/ui";
+import { CardRowSkeleton, Chip, ChipRow, Field, Icon, IconButton, List, Segmented, Shelf, Skeleton, Tag, Text, radius, space, useTheme, type IconName, type ListRef } from "@/src/ui";
 import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
 import { QuickChips } from "./components/QuickChips";
 import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/ItemCard";
 import { WhereChip } from "./components/LocationParts";
-import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
+import { Carousel, Empty, LoadError, ModeNote, RowEmpty, RowsLoading, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
 import { TomorrowScreen } from "./TomorrowScreen";
 import { ExampleData } from "./v3/ExampleData";
@@ -243,7 +243,10 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
           <LoadError error={data.error} onRetry={data.reload} />
         </>
       ) : !data.data ? (
-        <Shelf title={meta.title} loading skeleton={{ width: tileWidth(link.feed), height: tileWidth(link.feed) }} onSeeAll={seeAll} />
+        <View role="region" aria-label={meta.title} aria-busy>
+          <SectionHead title={meta.title} />
+          <CardRowSkeleton label={`Loading ${meta.title}`} width={tileWidth(link.feed)} height={tileWidth(link.feed)} />
+        </View>
       ) : nothing ? (
         <>
           <SectionHead title={meta.title} action="See all" onAction={seeAll} />
@@ -270,7 +273,14 @@ function BrowseMap() {
     return { items: [...near.items, ...tonight.items], mode: near.mode };
   });
   if (data.status === "error" && !data.data) return <View style={{ padding: space.gutter }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (!data.data) return <Loading label="Loading the map" />;
+  if (!data.data) {
+    return (
+      <View style={{ flex: 1, gap: space[3] }}>
+        <View style={{ flex: 1, minHeight: 120 }}><Skeleton height={300} radius={0} /></View>
+        <CardRowSkeleton label="Loading the map" count={2} width={MAP_CARD} height={space[16]} />
+      </View>
+    );
+  }
   return <MapView items={data.data.items} title={`${pinsFor(data.data.items).length} near ${loc.label === "Near you" ? "you" : loc.label}`} />;
 }
 
@@ -322,7 +332,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   }, [analytics, lowData, router, saves.version, saves.canSave]);
 
   if (!data.data && data.status === "error") return <View style={{ padding: space.gutter }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (data.status !== "ready") return <Loading label="Searching" />;
+  if (data.status !== "ready") return <RowsLoading label="Searching" picture={!lowData} />;
   if (data.data.filtersNotApplied) {
     return (
       <View>

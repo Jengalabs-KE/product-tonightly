@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { expirePlan } from "../../src/modules/plans/timers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -434,5 +435,58 @@ describe("who sees an ask (plan/12 1.8: organiser and co-organiser only)", () =>
     // The co-organiser sees them all.
     await env.admin.sql`update public.plans set co_organiser_id = ${c.userId} where id = ${plan.id}`;
     expect((await list(c, plan.id)).asks).toHaveLength(2);
+  });
+});
+
+describe("no ask stays open once the plan is not decided any more", () => {
+  const lapseTimers = (planId: string) => env.admin.sql`
+    select 1 from public.job_timers where target_id = ${planId} and kind = 'repick_ask_lapse' and fired_at is null`;
+
+  it("re-opening the vote lapses the open ask; after the next lock the organiser has nothing old to keep", async () => {
+    const { org, plan, d } = await lockedSimple();
+    const { ask: mine } = await ask(d, plan.id);
+    await org.client.call("reopenPlan", { params: { planId: plan.id }, body: {} });
+    const [after] = (await list(d, plan.id)).asks;
+    expect(after).toMatchObject({ id: mine.id, status: "lapsed" });
+    expect(after!.closedAt).not.toBeNull();
+    expect(await lapseTimers(plan.id)).toHaveLength(0);
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect((await list(org, plan.id)).groups.map((g) => g.status)).toEqual(["lapsed"]);
+    await expectApiError(org.client.call("keepRepickAsk", { params: { planId: plan.id, askId: mine.id } }), 409, "conflict");
+  });
+
+  it("calling the plan off lapses it, and bringing the plan back does not open it again", async () => {
+    const { org, plan, d } = await lockedSimple();
+    await ask(d, plan.id);
+    await org.client.call("cancelPlan", { params: { planId: plan.id } });
+    expect((await list(d, plan.id)).asks.map((a) => a.status)).toEqual(["lapsed"]);
+    expect(await lapseTimers(plan.id)).toHaveLength(0);
+    await org.client.call("restorePlan", { params: { planId: plan.id } });
+    expect((await list(d, plan.id)).asks.map((a) => a.status)).toEqual(["lapsed"]);
+  });
+
+  it("an answered ask keeps its answer when the plan is called off", async () => {
+    const { org, plan, d } = await lockedSimple();
+    const { ask: mine } = await ask(d, plan.id);
+    await org.client.call("keepRepickAsk", { params: { planId: plan.id, askId: mine.id } });
+    await org.client.call("cancelPlan", { params: { planId: plan.id } });
+    expect((await list(d, plan.id)).asks.map((a) => a.status)).toEqual(["kept"]);
+  });
+
+  it("an ask whose own timer never ran is closed when the night happens and when the plan expires", async () => {
+    const over = (planId: string, hoursAgo: number) => env.admin.sql`
+      update public.plans set proposed_window = tstzrange(now() - make_interval(hours => ${hoursAgo}), now() - make_interval(hours => ${hoursAgo - 1}), '[)')
+       where id = ${planId}`;
+    const a = await lockedSimple();
+    await ask(a.d, a.plan.id);
+    await over(a.plan.id, 3);
+    await a.org.client.call("nightWent", { params: { planId: a.plan.id }, body: { went: true } });
+    expect((await list(a.d, a.plan.id)).asks.map((x) => x.status)).toEqual(["lapsed"]);
+
+    const b = await lockedSimple();
+    await ask(b.d, b.plan.id);
+    await over(b.plan.id, 50);
+    expect(await env.deps.db.service(null, (tx) => expirePlan(tx, b.plan.id))).toMatchObject({ action: "expired" });
+    expect((await list(b.d, b.plan.id)).asks.map((x) => x.status)).toEqual(["lapsed"]);
   });
 });

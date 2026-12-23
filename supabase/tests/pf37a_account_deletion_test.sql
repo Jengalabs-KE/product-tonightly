@@ -77,7 +77,11 @@ select is((select status from public.square_ups where id = pg_temp.g('905')), 'o
 update public.square_up_guest_shares set state = 'confirmed' where square_up_id = pg_temp.g('905');
 insert into public.square_up_shares (square_up_id, user_id, amount_minor) values (pg_temp.g('905'), pg_temp.g('d02'), 500);
 select private.delete_account(pg_temp.g('d02'));
-select is((select status || ':' || coalesce(pay_to_number, '-') from public.square_ups where id = pg_temp.g('905')), 'settled:-', 'nobody owes any more: settled, and the number is cleared');
+select is((select status || ':' || coalesce(pay_to_number, '-') from public.square_ups where id = pg_temp.g('905')), 'open:+254700000001', 'the last one who owes goes: the part is still owed, so it stays open (pxleftshare)');
+select is((select count(*)::int from public.square_up_guest_shares where square_up_id = pg_temp.g('905') and left_account and state = 'owed'), 1, '...with their part');
+update public.square_up_guest_shares set state = 'waived' where square_up_id = pg_temp.g('905') and state = 'owed';
+select private.settle_square_ups(array[pg_temp.g('905')]);
+select is((select status || ':' || coalesce(pay_to_number, '-') from public.square_ups where id = pg_temp.g('905')), 'settled:-', 'let off: nobody owes any more, so it is settled and the number is cleared');
 
 -- An account removed without delete_account, and a deleted Plan ------------------------------------------------
 insert into public.square_ups (id, plan_id, created_by, total_minor, currency, mode, pay_to, status, pay_to_number, draft)

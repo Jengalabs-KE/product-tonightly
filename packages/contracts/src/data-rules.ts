@@ -314,9 +314,11 @@ export function buildTrendFeed(input: {
     .filter((x) => x.week >= TREND_THRESHOLD)
     .sort((a, b) => b.week - a.week || a.t.name.localeCompare(b.t.name));
 
-  const stale = input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now);
-  // "Nothing trending" is a claim about this week: never make it from stale counts.
-  if (!scored.length && !paused.length && !stale) {
+  const old = isTrendStale(input.lastRunAt, input.now);
+  // A saved copy is marked with its saved time, not as stale.
+  const stale = input.savedAt === undefined && old;
+  // "Nothing trending" is a claim about this week: never make it from old counts, saved or not.
+  if (!scored.length && !paused.length && !old) {
     const where = input.area ?? "Nairobi";
     return { state: "none", title: `Nothing trending in ${where}`, body: `A place needs ${TREND_THRESHOLD}+ public posts this week to show here. No source is paused.` };
   }
@@ -421,8 +423,8 @@ export function buildTrendWhy(input: {
     return {
       state: "missing",
       name: trend.name,
-      // "Not trending this week" is a claim about this week: never make it from old counts.
-      title: input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now) ? "No fresh trend counts for this place" : "Not trending this week",
+      // "Not trending this week" is a claim about this week: never make it from old counts, saved or not.
+      title: isTrendStale(input.lastRunAt, input.now) ? "No fresh trend counts for this place" : "Not trending this week",
       body: `A place needs ${TREND_THRESHOLD}+ public posts in a week to trend. Counted ${at}.${pausedNote ? ` ${pausedNote}` : ""}`,
     };
   }

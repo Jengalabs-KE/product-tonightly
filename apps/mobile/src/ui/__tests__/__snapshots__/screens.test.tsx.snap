@@ -375,71 +375,99 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
       id=phosphor-react-native-caret-left-regular
     role=heading ink=rgb(243,244,246) "New this week"
     ink=rgb(211,214,220) "Places and events we found in the last 7 days"
-    bg=rgb(32,34,39)
-      role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Static Laugh Room"
-        ink=rgb(158,162,170) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
-        ink=rgb(158,162,170) "Usually open now"
-        id=phosphor-react-native-warning-fill
-        ink=rgb(255,181,71) "Peanut allergy: not confirmed"
-      role=button name="Save Static Laugh Room" bg=rgba(32,34,39,0.8)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(158,162,170) "Checked 2 days ago"
-      ink=rgb(158,162,170) "· Plansy checks"
-    bg=rgb(32,34,39)
-      role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Ndizi Grill"
-        ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
-        ink=rgb(158,162,170) "Usually open now"
-        bg=rgba(23,24,28,0.45)
-          ink=rgb(255,255,255) "18+, bring ID"
-        id=phosphor-react-native-clock-fill
-        ink=rgb(255,181,71) "Hours not checked yet"
-      role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.8)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(158,162,170) "Checked 2 days ago"
-      ink=rgb(158,162,170) "· Plansy checks"
-    bg=rgb(32,34,39)
-      role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Dusk Cocktail Club"
-        ink=rgb(158,162,170) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
-        ink=rgb(158,162,170) "Usually open now"
-      role=button name="Save Dusk Cocktail Club" bg=rgba(32,34,39,0.8)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(158,162,170) "Checked 2 days ago"
-      ink=rgb(158,162,170) "· Plansy checks"
-    bg=rgb(32,34,39)
-      role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Night Heron Lounge"
-        ink=rgb(158,162,170) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
-        ink=rgb(158,162,170) "Usually open now"
-      role=button name="Save Night Heron Lounge" bg=rgba(32,34,39,0.8)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(158,162,170) "Checked 2 days ago"
-      ink=rgb(158,162,170) "· Plansy checks"
-    bg=rgb(32,34,39)
-      role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Baobab Bakery"
-        ink=rgb(158,162,170) "Bakery · karen · KSh 1,200 a head · 10 min walk"
-      role=button name="Save Baobab Bakery" bg=rgba(32,34,39,0.8)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(158,162,170) "Checked 2 days ago"
-      ink=rgb(158,162,170) "· Plansy checks"
-    bg=rgb(32,34,39)
-      role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Hornbill Brewhouse"
-        ink=rgb(158,162,170) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
-        ink=rgb(158,162,170) "Usually open now"
-      role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.8)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(158,162,170) "Checked 2 days ago"
-      ink=rgb(158,162,170) "· Plansy checks""
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Static Laugh Room"
+          ink=rgb(158,162,170) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+          id=phosphor-react-native-warning-fill
+          ink=rgb(255,181,71) "Peanut allergy: not confirmed"
+        role=button name="Save Static Laugh Room" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Ndizi Grill"
+          ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+          bg=rgba(23,24,28,0.45)
+            ink=rgb(255,255,255) "18+, bring ID"
+          id=phosphor-react-native-clock-fill
+          ink=rgb(255,181,71) "Hours not checked yet"
+        role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Dusk Cocktail Club"
+          ink=rgb(158,162,170) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+        role=button name="Save Dusk Cocktail Club" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Night Heron Lounge"
+          ink=rgb(158,162,170) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+        role=button name="Save Night Heron Lounge" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Baobab Bakery"
+          ink=rgb(158,162,170) "Bakery · karen · KSh 1,200 a head · 10 min walk"
+        role=button name="Save Baobab Bakery" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Hornbill Brewhouse"
+          ink=rgb(158,162,170) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+        role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Night Heron Club"
+          ink=rgb(158,162,170) "Club · karen · KSh 3,500 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+        role=button name="Save Night Heron Club" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks"
+    id=press-menu
+      bg=rgb(32,34,39)
+        role=button id=feed-item-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(42,44,50)
+          ink=rgb(243,244,246) "Bizari Kitchen"
+          ink=rgb(158,162,170) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
+          ink=rgb(158,162,170) "Usually open now"
+        role=button name="Save Bizari Kitchen" bg=rgba(32,34,39,0.8)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(158,162,170) "Checked 2 days ago"
+        ink=rgb(158,162,170) "· Plansy checks""
 `;
 
 exports[`each screen renders in light and dark > Explore feed (New this week): a snapshot in each theme, and the two differ > light 1`] = `
@@ -449,71 +477,99 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
       id=phosphor-react-native-caret-left-regular
     role=heading ink=rgb(23,24,28) "New this week"
     ink=rgb(71,74,81) "Places and events we found in the last 7 days"
-    bg=rgb(255,255,255)
-      role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Static Laugh Room"
-        ink=rgb(103,106,114) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
-        ink=rgb(103,106,114) "Usually open now"
-        id=phosphor-react-native-warning-fill
-        ink=rgb(168,87,0) "Peanut allergy: not confirmed"
-      role=button name="Save Static Laugh Room" bg=rgba(255,255,255,0.78)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(103,106,114) "Checked 2 days ago"
-      ink=rgb(103,106,114) "· Plansy checks"
-    bg=rgb(255,255,255)
-      role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Ndizi Grill"
-        ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
-        ink=rgb(103,106,114) "Usually open now"
-        bg=rgba(23,24,28,0.45)
-          ink=rgb(255,255,255) "18+, bring ID"
-        id=phosphor-react-native-clock-fill
-        ink=rgb(168,87,0) "Hours not checked yet"
-      role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.78)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(103,106,114) "Checked 2 days ago"
-      ink=rgb(103,106,114) "· Plansy checks"
-    bg=rgb(255,255,255)
-      role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Dusk Cocktail Club"
-        ink=rgb(103,106,114) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
-        ink=rgb(103,106,114) "Usually open now"
-      role=button name="Save Dusk Cocktail Club" bg=rgba(255,255,255,0.78)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(103,106,114) "Checked 2 days ago"
-      ink=rgb(103,106,114) "· Plansy checks"
-    bg=rgb(255,255,255)
-      role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Night Heron Lounge"
-        ink=rgb(103,106,114) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
-        ink=rgb(103,106,114) "Usually open now"
-      role=button name="Save Night Heron Lounge" bg=rgba(255,255,255,0.78)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(103,106,114) "Checked 2 days ago"
-      ink=rgb(103,106,114) "· Plansy checks"
-    bg=rgb(255,255,255)
-      role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Baobab Bakery"
-        ink=rgb(103,106,114) "Bakery · karen · KSh 1,200 a head · 10 min walk"
-      role=button name="Save Baobab Bakery" bg=rgba(255,255,255,0.78)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(103,106,114) "Checked 2 days ago"
-      ink=rgb(103,106,114) "· Plansy checks"
-    bg=rgb(255,255,255)
-      role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-        bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Hornbill Brewhouse"
-        ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
-        ink=rgb(103,106,114) "Usually open now"
-      role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.78)
-        id=phosphor-react-native-heart-regular
-      ink=rgb(103,106,114) "Checked 2 days ago"
-      ink=rgb(103,106,114) "· Plansy checks""
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Static Laugh Room"
+          ink=rgb(103,106,114) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+          id=phosphor-react-native-warning-fill
+          ink=rgb(168,87,0) "Peanut allergy: not confirmed"
+        role=button name="Save Static Laugh Room" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Ndizi Grill"
+          ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+          bg=rgba(23,24,28,0.45)
+            ink=rgb(255,255,255) "18+, bring ID"
+          id=phosphor-react-native-clock-fill
+          ink=rgb(168,87,0) "Hours not checked yet"
+        role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Dusk Cocktail Club"
+          ink=rgb(103,106,114) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+        role=button name="Save Dusk Cocktail Club" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Night Heron Lounge"
+          ink=rgb(103,106,114) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+        role=button name="Save Night Heron Lounge" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Baobab Bakery"
+          ink=rgb(103,106,114) "Bakery · karen · KSh 1,200 a head · 10 min walk"
+        role=button name="Save Baobab Bakery" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Hornbill Brewhouse"
+          ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+        role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Night Heron Club"
+          ink=rgb(103,106,114) "Club · karen · KSh 3,500 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+        role=button name="Save Night Heron Club" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks"
+    id=press-menu
+      bg=rgb(255,255,255)
+        role=button id=feed-item-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+          bg=rgb(236,237,241)
+          ink=rgb(23,24,28) "Bizari Kitchen"
+          ink=rgb(103,106,114) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
+          ink=rgb(103,106,114) "Usually open now"
+        role=button name="Save Bizari Kitchen" bg=rgba(255,255,255,0.78)
+          id=phosphor-react-native-heart-regular
+        ink=rgb(103,106,114) "Checked 2 days ago"
+        ink=rgb(103,106,114) "· Plansy checks""
 `;
 
 exports[`each screen renders in light and dark > Explore: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -612,10 +668,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-new_this_week
         role=region name="New this week"
           role=heading ink=rgb(243,244,246) "New this week"
           role=progressbar name="Loading New this week"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
@@ -632,10 +694,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-collections
         role=region name="Collections"
           role=heading ink=rgb(243,244,246) "Collections"
           role=progressbar name="Loading Collections"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
@@ -652,6 +720,9 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-business_this_month
         role=region name="Business this month"
           role=heading ink=rgb(243,244,246) "Business this month"
@@ -662,10 +733,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
       id=row-deals
         role=region name="Deals and offers"
           role=heading ink=rgb(243,244,246) "Deals and offers"
           role=progressbar name="Loading Deals and offers"
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
+            bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
             bg=rgb(42,44,50)
@@ -770,10 +847,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-new_this_week
         role=region name="New this week"
           role=heading ink=rgb(23,24,28) "New this week"
           role=progressbar name="Loading New this week"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
@@ -790,10 +873,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-collections
         role=region name="Collections"
           role=heading ink=rgb(23,24,28) "Collections"
           role=progressbar name="Loading Collections"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
@@ -810,6 +899,9 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-business_this_month
         role=region name="Business this month"
           role=heading ink=rgb(23,24,28) "Business this month"
@@ -820,10 +912,16 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
       id=row-deals
         role=region name="Deals and offers"
           role=heading ink=rgb(23,24,28) "Deals and offers"
           role=progressbar name="Loading Deals and offers"
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
+            bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
             bg=rgb(236,237,241)
@@ -1113,36 +1211,35 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
         role=button
           bg=rgb(29,39,71)
             ink=rgb(147,178,255) "Tonight"
-    id=today-rows
-      id=today-row-picks
-        role=heading ink=rgb(243,244,246) "Picks for you"
-        id=xc
-          role=button name="Static Laugh Room. bar."
-            bg=rgb(42,44,50)
-              id=phosphor-react-native-image-regular
-              ink=rgb(158,162,170) "No photo yet"
-            ink=rgb(243,244,246) "Static Laugh Room"
-            ink=rgb(211,214,220) "bar"
-        ink=rgb(211,214,220) "Not checked yet"
-        id=xc
-          role=button name="Ndizi Grill. bar."
-            bg=rgb(42,44,50)
-              id=phosphor-react-native-image-regular
-              ink=rgb(158,162,170) "No photo yet"
-            ink=rgb(243,244,246) "Ndizi Grill"
-            ink=rgb(211,214,220) "bar"
-        ink=rgb(211,214,220) "Not checked yet"
-        id=xc
-          role=button name="Dusk Cocktail Club. bar."
-            bg=rgb(42,44,50)
-              id=phosphor-react-native-image-regular
-              ink=rgb(158,162,170) "No photo yet"
-            ink=rgb(243,244,246) "Dusk Cocktail Club"
-            ink=rgb(211,214,220) "bar"
-        ink=rgb(211,214,220) "Not checked yet"
-      id=today-row-whats_on
-        role=heading ink=rgb(243,244,246) "What's on"
-        ink=rgb(211,214,220) "Nothing listed for this row yet."
+    id=today-row-picks
+      role=heading ink=rgb(243,244,246) "Picks for you"
+      id=xc
+        role=button name="Static Laugh Room. bar."
+          bg=rgb(42,44,50)
+            id=phosphor-react-native-image-regular
+            ink=rgb(158,162,170) "No photo yet"
+          ink=rgb(243,244,246) "Static Laugh Room"
+          ink=rgb(211,214,220) "bar"
+      ink=rgb(211,214,220) "Not checked yet"
+      id=xc
+        role=button name="Ndizi Grill. bar."
+          bg=rgb(42,44,50)
+            id=phosphor-react-native-image-regular
+            ink=rgb(158,162,170) "No photo yet"
+          ink=rgb(243,244,246) "Ndizi Grill"
+          ink=rgb(211,214,220) "bar"
+      ink=rgb(211,214,220) "Not checked yet"
+      id=xc
+        role=button name="Dusk Cocktail Club. bar."
+          bg=rgb(42,44,50)
+            id=phosphor-react-native-image-regular
+            ink=rgb(158,162,170) "No photo yet"
+          ink=rgb(243,244,246) "Dusk Cocktail Club"
+          ink=rgb(211,214,220) "bar"
+      ink=rgb(211,214,220) "Not checked yet"
+    id=today-row-whats_on
+      role=heading ink=rgb(243,244,246) "What's on"
+      ink=rgb(211,214,220) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(243,244,246,0.09)
       bg=rgb(32,34,39)
       role=tab name="For you"
@@ -1150,91 +1247,99 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
       role=tab name="Seen"
         ink=rgb(211,214,220) "Seen"
     id=for-you
-      bg=rgb(32,34,39)
-        role=button id=for-you-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Static Laugh Room"
-          ink=rgb(158,162,170) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-          id=phosphor-react-native-warning-fill
-          ink=rgb(255,181,71) "Peanut allergy: not confirmed"
-        role=button name="Save Static Laugh Room" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Ndizi Grill"
-          ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-          bg=rgba(23,24,28,0.45)
-            ink=rgb(255,255,255) "18+, bring ID"
-          id=phosphor-react-native-clock-fill
-          ink=rgb(255,181,71) "Hours not checked yet"
-        role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Dusk Cocktail Club"
-          ink=rgb(158,162,170) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-        role=button name="Save Dusk Cocktail Club" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Night Heron Lounge"
-          ink=rgb(158,162,170) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-        role=button name="Save Night Heron Lounge" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Baobab Bakery"
-          ink=rgb(158,162,170) "Bakery · karen · KSh 1,200 a head · 10 min walk"
-        role=button name="Save Baobab Bakery" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Hornbill Brewhouse"
-          ink=rgb(158,162,170) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-        role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Night Heron Club"
-          ink=rgb(158,162,170) "Club · karen · KSh 3,500 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-        role=button name="Save Night Heron Club" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
-      bg=rgb(32,34,39)
-        role=button id=for-you-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(42,44,50)
-          ink=rgb(243,244,246) "Bizari Kitchen"
-          ink=rgb(158,162,170) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
-          ink=rgb(158,162,170) "Usually open now"
-        role=button name="Save Bizari Kitchen" bg=rgba(32,34,39,0.8)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(158,162,170) "Checked 2 days ago"
-        ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Static Laugh Room"
+            ink=rgb(158,162,170) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+            id=phosphor-react-native-warning-fill
+            ink=rgb(255,181,71) "Peanut allergy: not confirmed"
+          role=button name="Save Static Laugh Room" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Ndizi Grill"
+            ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+            bg=rgba(23,24,28,0.45)
+              ink=rgb(255,255,255) "18+, bring ID"
+            id=phosphor-react-native-clock-fill
+            ink=rgb(255,181,71) "Hours not checked yet"
+          role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Dusk Cocktail Club"
+            ink=rgb(158,162,170) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+          role=button name="Save Dusk Cocktail Club" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Night Heron Lounge"
+            ink=rgb(158,162,170) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+          role=button name="Save Night Heron Lounge" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Baobab Bakery"
+            ink=rgb(158,162,170) "Bakery · karen · KSh 1,200 a head · 10 min walk"
+          role=button name="Save Baobab Bakery" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Hornbill Brewhouse"
+            ink=rgb(158,162,170) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+          role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Night Heron Club"
+            ink=rgb(158,162,170) "Club · karen · KSh 3,500 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+          role=button name="Save Night Heron Club" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
+      id=press-menu
+        bg=rgb(32,34,39)
+          role=button id=for-you-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(42,44,50)
+            ink=rgb(243,244,246) "Bizari Kitchen"
+            ink=rgb(158,162,170) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
+            ink=rgb(158,162,170) "Usually open now"
+          role=button name="Save Bizari Kitchen" bg=rgba(32,34,39,0.8)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(158,162,170) "Checked 2 days ago"
+          ink=rgb(158,162,170) "· Plansy checks"
   bg=rgba(0,0,0,0)
     role=button id=tonight-paste-link name="Paste a link" bg=rgba(32,34,39,0.8)
       id=phosphor-react-native-link-regular
@@ -1289,36 +1394,35 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
         role=button
           bg=rgb(223,232,255)
             ink=rgb(27,70,209) "Tonight"
-    id=today-rows
-      id=today-row-picks
-        role=heading ink=rgb(23,24,28) "Picks for you"
-        id=xc
-          role=button name="Static Laugh Room. bar."
-            bg=rgb(236,237,241)
-              id=phosphor-react-native-image-regular
-              ink=rgb(103,106,114) "No photo yet"
-            ink=rgb(23,24,28) "Static Laugh Room"
-            ink=rgb(71,74,81) "bar"
-        ink=rgb(71,74,81) "Not checked yet"
-        id=xc
-          role=button name="Ndizi Grill. bar."
-            bg=rgb(236,237,241)
-              id=phosphor-react-native-image-regular
-              ink=rgb(103,106,114) "No photo yet"
-            ink=rgb(23,24,28) "Ndizi Grill"
-            ink=rgb(71,74,81) "bar"
-        ink=rgb(71,74,81) "Not checked yet"
-        id=xc
-          role=button name="Dusk Cocktail Club. bar."
-            bg=rgb(236,237,241)
-              id=phosphor-react-native-image-regular
-              ink=rgb(103,106,114) "No photo yet"
-            ink=rgb(23,24,28) "Dusk Cocktail Club"
-            ink=rgb(71,74,81) "bar"
-        ink=rgb(71,74,81) "Not checked yet"
-      id=today-row-whats_on
-        role=heading ink=rgb(23,24,28) "What's on"
-        ink=rgb(71,74,81) "Nothing listed for this row yet."
+    id=today-row-picks
+      role=heading ink=rgb(23,24,28) "Picks for you"
+      id=xc
+        role=button name="Static Laugh Room. bar."
+          bg=rgb(236,237,241)
+            id=phosphor-react-native-image-regular
+            ink=rgb(103,106,114) "No photo yet"
+          ink=rgb(23,24,28) "Static Laugh Room"
+          ink=rgb(71,74,81) "bar"
+      ink=rgb(71,74,81) "Not checked yet"
+      id=xc
+        role=button name="Ndizi Grill. bar."
+          bg=rgb(236,237,241)
+            id=phosphor-react-native-image-regular
+            ink=rgb(103,106,114) "No photo yet"
+          ink=rgb(23,24,28) "Ndizi Grill"
+          ink=rgb(71,74,81) "bar"
+      ink=rgb(71,74,81) "Not checked yet"
+      id=xc
+        role=button name="Dusk Cocktail Club. bar."
+          bg=rgb(236,237,241)
+            id=phosphor-react-native-image-regular
+            ink=rgb(103,106,114) "No photo yet"
+          ink=rgb(23,24,28) "Dusk Cocktail Club"
+          ink=rgb(71,74,81) "bar"
+      ink=rgb(71,74,81) "Not checked yet"
+    id=today-row-whats_on
+      role=heading ink=rgb(23,24,28) "What's on"
+      ink=rgb(71,74,81) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(23,24,28,0.07)
       bg=rgb(255,255,255)
       role=tab name="For you"
@@ -1326,91 +1430,99 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
       role=tab name="Seen"
         ink=rgb(71,74,81) "Seen"
     id=for-you
-      bg=rgb(255,255,255)
-        role=button id=for-you-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Static Laugh Room"
-          ink=rgb(103,106,114) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-          id=phosphor-react-native-warning-fill
-          ink=rgb(168,87,0) "Peanut allergy: not confirmed"
-        role=button name="Save Static Laugh Room" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Ndizi Grill"
-          ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-          bg=rgba(23,24,28,0.45)
-            ink=rgb(255,255,255) "18+, bring ID"
-          id=phosphor-react-native-clock-fill
-          ink=rgb(168,87,0) "Hours not checked yet"
-        role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Dusk Cocktail Club"
-          ink=rgb(103,106,114) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-        role=button name="Save Dusk Cocktail Club" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Night Heron Lounge"
-          ink=rgb(103,106,114) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-        role=button name="Save Night Heron Lounge" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Baobab Bakery"
-          ink=rgb(103,106,114) "Bakery · karen · KSh 1,200 a head · 10 min walk"
-        role=button name="Save Baobab Bakery" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Hornbill Brewhouse"
-          ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-        role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Night Heron Club"
-          ink=rgb(103,106,114) "Club · karen · KSh 3,500 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-        role=button name="Save Night Heron Club" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
-      bg=rgb(255,255,255)
-        role=button id=for-you-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
-          bg=rgb(236,237,241)
-          ink=rgb(23,24,28) "Bizari Kitchen"
-          ink=rgb(103,106,114) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
-          ink=rgb(103,106,114) "Usually open now"
-        role=button name="Save Bizari Kitchen" bg=rgba(255,255,255,0.78)
-          id=phosphor-react-native-heart-regular
-        ink=rgb(103,106,114) "Checked 2 days ago"
-        ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-0 name="Static Laugh Room. Comedy · westlands · KSh 3,500 a head. 10 min walk. Usually open now. Peanut allergy: not confirmed. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Static Laugh Room"
+            ink=rgb(103,106,114) "Comedy · westlands · KSh 3,500 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+            id=phosphor-react-native-warning-fill
+            ink=rgb(168,87,0) "Peanut allergy: not confirmed"
+          role=button name="Save Static Laugh Room" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Ndizi Grill"
+            ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+            bg=rgba(23,24,28,0.45)
+              ink=rgb(255,255,255) "18+, bring ID"
+            id=phosphor-react-native-clock-fill
+            ink=rgb(168,87,0) "Hours not checked yet"
+          role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-2 name="Dusk Cocktail Club. Cocktail bar · kilimani · KSh 11,050 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Dusk Cocktail Club"
+            ink=rgb(103,106,114) "Cocktail bar · kilimani · KSh 11,050 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+          role=button name="Save Dusk Cocktail Club" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-3 name="Night Heron Lounge. Lounge · kilimani · KSh 1,850 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Night Heron Lounge"
+            ink=rgb(103,106,114) "Lounge · kilimani · KSh 1,850 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+          role=button name="Save Night Heron Lounge" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-4 name="Baobab Bakery. Bakery · karen · KSh 1,200 a head. 10 min walk. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Baobab Bakery"
+            ink=rgb(103,106,114) "Bakery · karen · KSh 1,200 a head · 10 min walk"
+          role=button name="Save Baobab Bakery" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-5 name="Hornbill Brewhouse. Craft beer · karen · KSh 6,700 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Hornbill Brewhouse"
+            ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+          role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Night Heron Club"
+            ink=rgb(103,106,114) "Club · karen · KSh 3,500 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+          role=button name="Save Night Heron Club" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
+      id=press-menu
+        bg=rgb(255,255,255)
+          role=button id=for-you-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+            bg=rgb(236,237,241)
+            ink=rgb(23,24,28) "Bizari Kitchen"
+            ink=rgb(103,106,114) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
+            ink=rgb(103,106,114) "Usually open now"
+          role=button name="Save Bizari Kitchen" bg=rgba(255,255,255,0.78)
+            id=phosphor-react-native-heart-regular
+          ink=rgb(103,106,114) "Checked 2 days ago"
+          ink=rgb(103,106,114) "· Plansy checks"
   bg=rgba(0,0,0,0)
     role=button id=tonight-paste-link name="Paste a link" bg=rgba(255,255,255,0.78)
       id=phosphor-react-native-link-regular

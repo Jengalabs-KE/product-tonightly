@@ -3,6 +3,7 @@
  * Plan (plan/12 G3). Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { nudgePlan } from "../../src/modules/plans/lock";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { ok, refused, sentCounts, testCode } from "./bookings-self-helpers";
 
@@ -322,7 +323,8 @@ describe("re-open the vote (T10)", () => {
     const cutoff = Date.parse(plan.loop!.cutoff!);
     expect(cutoff).toBeGreaterThan(Date.now() + 60_000);
     expect(cutoff).toBeLessThanOrEqual(table.getTime());
-    expect((await pending(p.planId)).map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    // The half-time reminder counts from the re-open, not from the day the plan was made.
+    expect((await pending(p.planId)).map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm", "plan_nudge"]);
 
     const q = await lockedLoop();
     const at = new Date(Date.now() + 30 * 60_000).toISOString();
@@ -330,6 +332,37 @@ describe("re-open the vote (T10)", () => {
     const r = await lockedLoop();
     await expectApiError(reopen(r.org, r.planId, { deadline: new Date(Date.now() - 60_000).toISOString() }), 400);
     expect(await status(r.planId)).toBe("locked");
+  });
+
+  it("nudges as a new plan does: half-way to the new cutoff, also to a friend who had that reminder before", async () => {
+    const p = await loopPlan({ friends: 2 });
+    const [voted, silent] = p.friends;
+    await voted!.client.call("castVote", { params: { planId: p.planId, pitchId: p.pitches[0]!.id }, body: { value: "in" } });
+    // Made two days ago; the silent friend had both reminders before the lock.
+    await env.admin.sql`update public.plans set created_at = now() - interval '2 days' where id = ${p.planId}`;
+    for (const slot of ["half_time", "hour_before", "manual"])
+      await env.admin.sql`insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${p.planId}, ${silent!.userId}, ${slot})`;
+    await p.org.client.call("lockPlan", { params: { planId: p.planId } });
+    const before = Date.now();
+    await reopen(p.org, p.planId, { deadline: new Date(before + 40 * 60_000).toISOString() });
+    const nudges = (await pending(p.planId)).filter((t) => t.kind === "plan_nudge");
+    expect(nudges).toHaveLength(1);
+    expect(Math.abs(nudges[0]!.due.getTime() - (before + 20 * 60_000))).toBeLessThan(30_000);
+
+    const nudged = () => env.admin.sql<{ userId: string }[]>`
+      select user_id from public.notifications where type = 'plan_nudge' and payload ->> 'planId' = ${p.planId}`;
+    // Too early: nothing is due yet, whatever the plan's age says.
+    await env.deps.db.service(null, (tx) => nudgePlan(tx, p.planId, null));
+    expect(await nudged()).toHaveLength(0);
+    // Half-way there.
+    await env.admin.sql`update public.plans set deadline = now() + interval '15 minutes',
+        settings = jsonb_set(settings, '{reopened_at}', to_jsonb(${new Date(Date.now() - 25 * 60_000).toISOString()}::text)) where id = ${p.planId}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${p.planId} and kind = 'plan_nudge' and fired_at is null`;
+    await env.worker.tick();
+    expect((await nudged()).map((n) => n.userId)).toEqual([silent!.userId]);
+    // The organiser's own "Nudge N people" keeps its once-an-hour limit.
+    const manual = await env.admin.sql`select 1 from public.plan_reminders_sent where plan_id = ${p.planId} and slot = 'manual'`;
+    expect(manual).toHaveLength(1);
   });
 
   it("from booked (self route): gives the cancel text, ends the booking with a log row, then opens the vote", async () => {

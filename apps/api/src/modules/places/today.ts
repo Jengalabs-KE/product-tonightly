@@ -1,4 +1,4 @@
-import type { TodayCard, TodayRow, TodayResponse } from "@tonightly/contracts";
+import { QUIET_AREA_CARDS, type TodayCard, type TodayRow, type TodayResponse } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { flaggedAdult, leaveOut18 } from "../../lib/age";
 import { notFound } from "../../lib/errors";
@@ -248,8 +248,12 @@ export const todayHandlers: Handlers = {
         case "trending_near": return { cards: dedupe(trends.filter((t) => t.kind === "place").map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok };
         case "social": return { cards: dedupe(trends.filter((t) => t.reasons.some((r) => r.signal === "buzz_mention" && r.count > 0)).map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok && !trendEvents.ok };
         case "new_rising": return { cards: dedupe(trends.filter((t) => t.isNew).map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok && !trendEvents.ok };
-        // Without `nearby`, an empty row is unread, not empty: it says failed, so no area is called quiet.
-        case "reliable": return { cards: reliable, failed: !nearby.ok && (!forYou.ok || !reliable.some((c) => shown(c, at))) };
+        // Without `nearby` the read was partial: with too few cards left to tell a quiet area from an unread
+        // one, the row holds none and says failed, so no area is called quiet.
+        case "reliable": {
+          const unread = !nearby.ok && (!forYou.ok || reliable.filter((c) => shown(c, at)).length < QUIET_AREA_CARDS);
+          return { cards: unread ? [] : reliable, failed: unread };
+        }
         case "visited": return { cards: visited.ok ? visited.v : [], failed: !visited.ok };
         case "want_to_go": return { cards: saved.ok ? saved.v : [], failed: !saved.ok };
       }

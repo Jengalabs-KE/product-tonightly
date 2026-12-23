@@ -118,11 +118,11 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
       if (!places.length) return [];
       const ids = places.map((c) => c.id);
       return deps.db.service(byUserId, async (tx) => {
-        // Listed and open (or opening), as `createPitch` requires: an ended place is never a candidate.
+        // Listed and open: a place that has closed, or has not opened yet, is never a candidate.
         const live = new Set(
           (await tx<{ id: string }[]>`
             select id from public.places where id = any(${ids}::uuid[])
-               and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')`).map((r) => r.id),
+               and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily', 'opening_soon')`).map((r) => r.id),
         );
         const liveIds = ids.filter((id) => live.has(id));
         if (!liveIds.length) return [];

@@ -197,6 +197,34 @@ export function closedLine(s: Pick<Share, "state" | "amount">, paidIn?: "mpesa" 
   return s.amount > 0 ? "Not paid yet" : "Nothing to pay";
 }
 
+/** pxleftshare: a member who deleted their account. Their part stays in the bill; nothing says who it was. */
+export const LEFT_NAME = "Someone who left";
+const NO_ONE = "00000000-0000-0000-0000-000000000000";
+
+/** The line of the person who paid the bill. Once they are gone it holds an all-zero ID. */
+export const paidTheBill = (lineId: string, collectorId: string | null): boolean => lineId === (collectorId ?? NO_ONE);
+
+/** What the lines call someone who deleted their account. The person who paid has the name the page uses for them. */
+export const leftName = (lineId: string): string => (paidTheBill(lineId, null) ? "A former member" : LEFT_NAME);
+
+/** Tells the person who paid that somebody deleted their account with a part still open. Null when nobody did. */
+export function leftNote(parts: readonly { left: boolean; state: ShareState; due: number }[]): string | null {
+  const open = parts.filter((p) => p.left && p.due > 0 && (p.state === "owed" || p.state === "marked_paid"));
+  if (open.length === 0) return null;
+  const sum = (list: typeof open) => formatKsh(list.reduce((n, p) => n + p.due, 0));
+  const said = open.filter((p) => p.state === "marked_paid");
+  const one = open.length === 1;
+  const start = one
+    ? `Someone in this split deleted their account. Their ${sum(open)} is still in the bill.`
+    : `${open.length} people in this split deleted their accounts. Their parts, ${sum(open)} in all, are still in the bill.`;
+  if (said.length === 0) return `${start} Ask ${one ? "them for it" : "them"} yourself, or let them off.`;
+  if (said.length === open.length)
+    return one
+      ? `${start} They said they paid it. Check if it arrived, then confirm it or let them off.`
+      : `${start} They said they paid. Check if it arrived, then confirm each part or let them off.`;
+  return `${start} ${sum(said)} of it was marked as paid: check if it arrived, then confirm it. Ask for the rest yourself, or let them off.`;
+}
+
 /** Masks a number for screens that are not the payer's own: "+254 7•• ••• 678". */
 export function maskPhone(e164: string): string {
   const d = e164.replace(/[^0-9]/g, "");

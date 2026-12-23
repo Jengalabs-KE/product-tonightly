@@ -26,6 +26,7 @@ import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
 import { joinLine, leaveLine, settleSeats, takeSeatOr } from "./seats";
 import { clearSlotAnswers } from "./slots";
+import { reopenedAtOf } from "./timers";
 
 const LIVE = ["locked", "booking", "booked"];
 /** Booking states that hold a table or a request for one (the party size the venue has). */
@@ -46,11 +47,16 @@ function members(loop: Loop): Set<string> {
 // T34: reminders and "Nudge N people"
 // ---------------------------------------------------------------------------
 
+/** The reminders count from the share, the end of "join and pitch", or the last re-open: the latest of them. */
+function remindFrom(loop: Loop): number {
+  return Math.max(loop.plan.sharedAt ?? loop.plan.createdAt, loop.pitchUntil ?? 0, reopenedAtOf(loop.row));
+}
+
 /** When the reminder timers go for this open plan (between the share and the cutoff). */
 export function reminderDueTimes(loop: Loop): number[] {
   const cutoff = v2.cutoffOf(loop.plan);
   if (cutoff === undefined || loop.plan.state !== "open") return [];
-  const from = Math.max(loop.plan.sharedAt ?? loop.plan.createdAt, loop.pitchUntil ?? 0);
+  const from = remindFrom(loop);
   return v2.reminderTimes(from, cutoff).map((r) => r.at);
 }
 
@@ -69,7 +75,7 @@ export async function remindLoop(tx: Tx, planId: string): Promise<{ reminded: nu
   if (loop.plan.state !== "open") return { skipped: "closed" };
   const cutoff = v2.cutoffOf(loop.plan);
   if (cutoff === undefined) return { skipped: "no_cutoff" };
-  const from = Math.max(loop.plan.sharedAt ?? loop.plan.createdAt, loop.pitchUntil ?? 0);
+  const from = remindFrom(loop);
   const due = v2.remindersDue(from, cutoff, loop.state.now);
   const sentRows = await tx<{ userId: string; slot: string }[]>`
     select user_id, slot from public.plan_reminders_sent where plan_id = ${planId} and slot <> 'manual'`;

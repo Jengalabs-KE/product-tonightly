@@ -15,6 +15,8 @@ export interface GuestSquareUpLine {
   guest?: boolean;
   /** A guest's first name. The API sends none for members of the plan. */
   name?: string | null;
+  /** They deleted their account; their part stays in the bill. */
+  left?: boolean;
   due: number;
   state: "owed" | "marked_paid" | "confirmed" | "waived";
   paidIn?: PaidIn | null;

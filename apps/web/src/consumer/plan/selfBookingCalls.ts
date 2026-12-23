@@ -6,11 +6,11 @@ import { ApiCallError, type selfBookingRoutes } from "@tonightly/contracts";
 
 export type SelfCaller = { getToken: (refused?: string) => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
 
-type Name = "planBooking" | "recordSelfBooking" | "answerSelfBooking" | "tellNameChange";
+type Name = "planBooking" | "bookingTrust" | "recordSelfBooking" | "answerSelfBooking" | "tellNameChange";
 type Out<T extends { parse: (v: unknown) => unknown }> = ReturnType<T["parse"]>;
 type Routes = typeof selfBookingRoutes;
 type Params = { planId: string; bookingId?: string };
-type NoBody = "planBooking" | "tellNameChange";
+type NoBody = "planBooking" | "bookingTrust" | "tellNameChange";
 type Req<N extends Name> = N extends NoBody ? { params: Params } : { params: Params; body: Out<Routes[Exclude<N, NoBody>]["body"]> };
 type Res<N extends Name> = Out<Routes[N]["response"]>;
 

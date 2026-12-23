@@ -94,7 +94,7 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
         {squareUp.lines.map((l, i) => (
           <li key={i} className="pg-item">
             <div className="pg-grow">
-              <p className="pg-opt-name">{l.you ? "You" : l.name || "Someone in the plan"}</p>
+              <p className="pg-opt-name">{l.you ? "You" : l.name || (l.left ? "Someone who left" : "Someone in the plan")}</p>
               <p className="pg-opt-meta">{lineWords(l)}</p>
             </div>
             <span className="pg-opt-name">{ksh(l.due)}</span>

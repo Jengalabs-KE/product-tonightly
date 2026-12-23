@@ -15,7 +15,7 @@
 import type { Tx } from "../../lib/db";
 import { changeBooking, FINAL_STATES, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
 import { nightIsOpen } from "./night-window";
-import { LOOP_TIMER_KINDS } from "./timers";
+import { lapseOpenAsks, LOOP_TIMER_KINDS } from "./timers";
 
 export interface Night {
   planId: string;
@@ -70,6 +70,7 @@ async function endNight(tx: Tx, planId: string): Promise<void> {
   await tx`update public.plans set status = 'happened', state_version = state_version + 1, updated_at = now() where id = ${planId}`;
   await tx`update public.job_timers set fired_at = now(), result = 'happened', updated_at = now()
             where target_id = ${planId} and kind = any(${[...LOOP_TIMER_KINDS]}::text[]) and fired_at is null`;
+  await lapseOpenAsks(tx, planId);
 }
 
 /**

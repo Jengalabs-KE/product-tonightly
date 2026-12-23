@@ -80,7 +80,7 @@ export async function moveGuestPlace(tx: Tx, planId: string, userId: string, gue
   // plan/25: a suggestion on an "I decide" plan names its guest inside the plan's settings.
   await tx`update public.plans set settings = replace(settings::text, ${g}::text, ${userId}::text)::jsonb
             where id = ${planId} and settings -> 'i_decide' is not null`;
-  await moveBillShares(tx, planId, userId, g);
+  await moveBillShares(tx, planId, userId, guest);
   const foodNeedsMoved = await moveLimits(tx, planId, userId, g);
 
   // The line: their place in it moves, unless they already wait there as a member.
@@ -109,17 +109,22 @@ export async function tellAddedNameJoined(tx: Tx, plan: { id: string; organiserI
     dedupeKey: `plan_added_name_joined:${plan.id}:${guest.id}:${userId}` });
 }
 
-/** Money stays in the bill: the guest's part becomes the member's, unless the member already has one there. */
-async function moveBillShares(tx: Tx, planId: string, userId: string, guestId: string): Promise<void> {
+/** Money stays in the bill: the guest's part becomes the member's, unless the member already has one there:
+ * then both stay, and the guest's is marked as this member's, so it loses its name when the account is deleted. The
+ * name they had as a guest is in the bill message in the plan chat; the part remembers it for the same reason. */
+async function moveBillShares(tx: Tx, planId: string, userId: string, guest: GuestPlace): Promise<void> {
+  const guestId = guest.id;
   const moved = await tx<{ squareUpId: string }[]>`
-    insert into public.square_up_shares (square_up_id, user_id, amount_minor, state, paid_in, reminders_sent, created_at)
-    select s.square_up_id, ${userId}::uuid, s.amount_minor, s.state, s.paid_in, s.reminders_sent, s.created_at
+    insert into public.square_up_shares (square_up_id, user_id, amount_minor, state, paid_in, reminders_sent, created_at, names)
+    select s.square_up_id, ${userId}::uuid, s.amount_minor, s.state, s.paid_in, s.reminders_sent, s.created_at,
+           array_remove(array[s.first_name, ${guest.firstName}::text], null)
       from public.square_up_guest_shares s join public.square_ups u on u.id = s.square_up_id
      where u.plan_id = ${planId} and s.guest_id = ${guestId}
     on conflict (square_up_id, user_id) do nothing returning square_up_id`;
-  if (moved.length === 0) return;
   const ids = moved.map((m) => m.squareUpId);
   await tx`delete from public.square_up_guest_shares where guest_id = ${guestId} and square_up_id = any(${ids}::uuid[])`;
+  await tx`update public.square_up_guest_shares set member_id = ${userId}, updated_at = now() where guest_id = ${guestId}`;
+  if (ids.length === 0) return;
   await tx`update public.square_ups set draft = replace(draft::text, ${guestId}::text, ${userId}::text)::jsonb, updated_at = now()
             where id = any(${ids}::uuid[]) and draft is not null`;
 }

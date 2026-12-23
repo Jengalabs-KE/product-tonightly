@@ -20,6 +20,7 @@ describe("what deleting an account does, in words", () => {
     expect(words).not.toMatch(/other people are in stay|plans you organised|members are told/i);
   });
   it("says what is kept", () => {
+    expect(words).toContain("Your part of a shared bill stays for the others, without your name.");
     expect(words).toContain("We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.");
   });
 });

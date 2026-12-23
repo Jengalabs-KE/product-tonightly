@@ -1,4 +1,5 @@
 /** No database. The Today route: row order by clock, empty states, consent, everyday and started cards. */
+import { buildTodayStates } from "@tonightly/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const feedFor = vi.fn();
@@ -118,7 +119,7 @@ describe("GET /today", () => {
     expect(r.rows.find((x: Row) => x.key === "trending_near")!.failed).toBe(false);
   });
 
-  it("marks an empty Reliable row failed when the nearby read fails, and not when it still has cards", async () => {
+  it("marks Reliable failed when the nearby read fails and fewer than 3 cards are left, and not with 3", async () => {
     const feed = (items: unknown[]) => feedFor.mockImplementation(async (_d: unknown, _v: unknown, name: string) => {
       if (name === "nearby") throw new Error("down");
       return { items: name === "for_you" ? items : [], advisories: [] };
@@ -126,8 +127,23 @@ describe("GET /today", () => {
     const reliable = async () => (await run({ at: "2026-12-10T15:00:00Z" })).rows.find((x: Row) => x.key === "reliable")!;
     feed([]);
     expect(await reliable()).toMatchObject({ failed: true, empty: null });
-    feed([place("p1")]);
+    feed([place("p1"), place("p2")]);
+    expect(await reliable()).toMatchObject({ failed: true, empty: null, cards: [] });
+    feed([place("p1"), place("p2"), place("p3")]);
     expect((await reliable()).failed).toBe(false);
+    expect((await reliable()).cards).toHaveLength(3);
+  });
+
+  // pf21-c1 minor 2: a partly failed read must not end in "Not much listed in Karen".
+  it("never calls an area quiet after the nearby read failed", async () => {
+    feedFor.mockImplementation(async (_d: unknown, _v: unknown, name: string) => {
+      if (name === "nearby") throw new Error("down");
+      return { items: name === "for_you" ? [place("p1"), place("p2")] : [], advisories: [] };
+    });
+    const r = await run({ at: "2026-12-10T15:00:00Z", areaId: "area-1" });
+    const states = buildTodayStates({ data: r as never, now: new Date("2026-12-10T15:00:00Z"), areaName: "Karen" });
+    expect(states.quiet).toBeNull();
+    expect(states.errorBanner).toMatch(/didn.t load/);
   });
 
   it("with no account, reads nothing personal and says to sign in", async () => {

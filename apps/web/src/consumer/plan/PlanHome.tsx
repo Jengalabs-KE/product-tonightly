@@ -162,7 +162,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>
           <Button kind="plain" onClick={() => void bringBack()} disabled={restoring}>Undo</Button>
         </div>
-      ) : cancelled ? <Notice tone="warning">{organiser ? "You called this plan off." : "The organiser called this plan off."}</Notice> : null}
+      ) : cancelled ? <Notice tone="warning">{organiser ? "This plan was called off." /* the role may have passed to this reader since */ : "The organiser called this plan off."}</Notice> : null}
       {cancelled && comeBack && !undo ? (
         <section className="plw-card" aria-labelledby="back-h">
           <Heading id="back-h">Called it off by mistake?</Heading>

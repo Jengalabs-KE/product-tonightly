@@ -14,8 +14,27 @@ export interface Row {
 }
 export const toConsent = (r: Row): ConsentT => ({ ...r, at: isoReq(r.at) });
 
-/** The person's latest answer for one consent, or null if they never answered. */
+/**
+ * Orders one person's answers for one consent against the saves that need it, until the transaction
+ * ends. An answer takes the lock alone; saves share it, so they never wait for each other.
+ */
+export async function lockConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${`${type}:${userId}`}))`;
+}
+
+/**
+ * The person's latest answer for one consent, or null if they never answered, held until the
+ * transaction ends: a withdrawal waits for it, then clears what it saved; a withdrawal that came
+ * first is seen here. So check and save in the SAME transaction. The lock is its own statement: the
+ * read after it must see an answer that was committed while we waited.
+ */
 export async function latestConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
+  await tx`select pg_advisory_xact_lock_shared(hashtext(${`${type}:${userId}`}))`;
+  return readConsent(tx, userId, type);
+}
+
+/** The latest answer without the lock: for a request that saves nothing, or when the lock is already held. */
+export async function readConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
   const [r] = await tx<Row[]>`
     select type, granted, wording_version, surface, at from public.consents
      where user_id = ${userId} and type = ${type} order by at desc, created_at desc limit 1`;
@@ -24,7 +43,7 @@ export async function latestConsent(tx: Tx, userId: string, type: ConsentTypeT):
 
 /** Serialises one person's personalisation answers inside a transaction (released at commit). */
 export async function lockPersonalisation(tx: Tx, userId: string): Promise<void> {
-  await tx`select pg_advisory_xact_lock(hashtext(${"personalisation:" + userId}))`;
+  await lockConsent(tx, userId, "personalisation");
 }
 
 /**
@@ -95,6 +114,6 @@ export async function syncPersonalisationCopy(tx: Tx, userId: string, granted: b
  */
 export async function viewerSwitches(db: Db, userId: string | null): Promise<ViewerSwitches> {
   if (!userId) return { location: null };
-  const latest = await db.asCaller(userId, (tx) => latestConsent(tx, userId, "location"));
+  const latest = await db.asCaller(userId, (tx) => readConsent(tx, userId, "location"));
   return { location: latest ? latest.granted : false };
 }

@@ -112,11 +112,12 @@ export const userHandlers: Handlers = {
   })),
 
   putMySensitive: handler("putMySensitive", async ({ deps, user, body }) => {
-    const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "sensitive_profile"));
-    if (!consent?.granted)
-      throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies, diet and faith rules first (sensitive_profile).");
     return {
       sensitive: await deps.db.asUser(user.userId, async (tx) => {
+        // Read in the save's own transaction, so a withdrawal cannot land in between.
+        const consent = await latestConsent(tx, user.userId, "sensitive_profile");
+        if (!consent?.granted)
+          throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies, diet and faith rules first (sensitive_profile).");
         const cur = (await readSensitive(tx, user.userId)) ?? {
           allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null,
           maxSpendMinor: null, cantTravelAreaIds: [],

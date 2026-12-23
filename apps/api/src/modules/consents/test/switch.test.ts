@@ -120,9 +120,16 @@ describe("personalisation copy", () => {
     expect(onTasteProfiles(calls)[0]!.values[0]).toBe(true);
   });
 
-  it("other types take no lock", async () => {
-    const { calls } = await record("location", false);
-    expect(calls.some((c) => c.text.includes("pg_advisory_xact_lock"))).toBe(false);
+  it("every answer takes its own lock before it is stored", async () => {
+    for (const type of ["location", "contacts", "sensitive_profile", "marketing"]) {
+      for (const granted of [true, false]) {
+        const { calls } = await record(type, granted);
+        const lockAt = calls.findIndex((c) => c.text.startsWith("select pg_advisory_xact_lock(") && c.values[0] === `${type}:${ME}`);
+        const insertAt = calls.findIndex((c) => c.text.startsWith("insert into public.consents"));
+        expect(lockAt, `${type} ${granted}`).toBeGreaterThanOrEqual(0);
+        expect(lockAt, `${type} ${granted}`).toBeLessThan(insertAt);
+      }
+    }
   });
 
   it("other types leave the copy", async () => {

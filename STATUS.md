@@ -4,6 +4,10 @@
 
 Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
 
+## 23 Dec 2026: the decided card never says nobody voted when people did (pf35fm), checked and ready to land
+
+Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.

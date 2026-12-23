@@ -39,6 +39,8 @@ export interface Loop {
   pitchName: Map<string, string>;
   /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
   repickCloseAt: number | null;
+  /** Every vote and pick still stored, also on places since taken off the list. */
+  allVotes: v2.Vote[];
   /** Simply decide: "Not this one" taps by people who are in (ps34, F13). */
   rejects: v2.Reject[];
   /** Open vote: the organiser's "join and pitch until" time (ps34, F20), or null. */
@@ -152,11 +154,13 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     return o;
   });
 
-  const voteRows = await tx<{ personId: string; pitchId: string; value: v2.VoteValue; kind: v2.VoteKind; castAt: Date }[]>`
-    select coalesce(v.user_id, v.guest_id) as person_id, v.pitch_id, v.value, v.kind, v.cast_at
+  const voteRows = await tx<{ personId: string; pitchId: string; value: v2.VoteValue; kind: v2.VoteKind; castAt: Date; listed: boolean }[]>`
+    select coalesce(v.user_id, v.guest_id) as person_id, v.pitch_id, v.value, v.kind, v.cast_at, p.status = 'active' as listed
       from public.votes v join public.pitches p on p.id = v.pitch_id
-     where v.plan_id = ${planId} and p.status = 'active'`;
-  const votes: v2.Vote[] = voteRows.map((v) => ({ personId: v.personId, placeId: v.pitchId, value: v.value, kind: v.kind, at: v.castAt.getTime() }));
+     where v.plan_id = ${planId}`;
+  const allVotes: v2.Vote[] = voteRows.map((v) => ({ personId: v.personId, placeId: v.pitchId, value: v.value, kind: v.kind, at: v.castAt.getTime() }));
+  // Only votes on places still listed count; `allVotes` is for what the lock line may claim.
+  const votes = allVotes.filter((_, i) => voteRows[i]!.listed);
 
   const cantRows = await tx<{ personId: string; pitchId: string; source: "member" | "guest"; override: v2.CantOverride | null; createdAt: Date }[]>`
     select coalesce(user_id, guest_id) as person_id, pitch_id, source, override, created_at
@@ -215,7 +219,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, ageMissing, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil };
+  return { state, row, plan, input, ageMissing, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil, allVotes };
 }
 
 /** The organiser's "join and pitch until" time, from `plans.settings.pitch_until` (open vote only). */
@@ -465,9 +469,22 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
  * The vote's "why" line is written before the lock: on a full tie it says the organiser picks, and
  * with no picks that the organiser is asked to confirm. Stored at the lock it says what happened:
  * `locker` is who locked, or null for the timer. Only the words change, never the place.
+ * Votes on a place no longer in the running (ruled out, turned down or taken back) are not counted,
+ * so the vote's line can say nobody voted when people did. It says so without naming who, or what
+ * took the place out: limits are private.
  */
 function lockedWhy(loop: Loop, c: { placeId: string; why: v2.Why }, locker: string | null): v2.Why {
-  const { why } = c;
+  let { why } = c;
+  const here = new Set(loop.input.people.filter((p) => p.in).map((p) => p.id));
+  const cast = loop.allVotes.filter((v) => here.has(v.personId));
+  if (why.code === "no_votes" && cast.length > 0) {
+    why = { ...why, line: why.line.replace("Nobody voted,", "No votes for a place still in the running,") };
+  }
+  if (why.code === "no_picks_default" && cast.some((v) => v.kind === "pick" && v.value === "in")) {
+    const name = loop.pitchName.get(c.placeId) ?? "the first place";
+    // Not anchored: after a "Not this one" the line starts with what was turned down.
+    why = { ...why, line: why.line.replace(/Nobody has picked yet, .+?, stands\./, () => `No picks for a place still in the running, so ${name} stands.`) };
+  }
   const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
   if (why.code === "organiser_tiebreak" && locker !== null) {
     const name = loop.pitchName.get(c.placeId) ?? "one";

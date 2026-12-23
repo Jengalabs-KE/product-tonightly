@@ -7,7 +7,7 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
 import { Pressable } from "@/src/ui";
-import { dayOf } from "../../plan/logic/time";
+import { nightOf } from "../../explore/hub/time";
 import { PlanHeader, SectionLabel, Stepper, useBack } from "../../plan/ui/parts";
 import { createBody, draftProblem, newDraft, PARTY_TYPES, partyDays, type PartyDraft } from "../logic/party";
 
@@ -17,9 +17,8 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
   const c = useTheme().colors;
   const back = useBack("/parties");
   const [now] = useState(() => nowProp ?? new Date());
-  const today = dayOf(now);
-  const days = useMemo(() => partyDays(today), [today]);
-  const [d, setD] = useState<PartyDraft>(() => newDraft(today));
+  const days = useMemo(() => partyDays(now), [now]);
+  const [d, setD] = useState<PartyDraft>(() => newDraft(nightOf(now)));
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);

@@ -156,11 +156,24 @@ export async function bookingDetails(tx: Tx, bookingId: string): Promise<(Bookin
 
 const HOW_TO_GATEWAY = { claim_flow: "venue_claim_flow", inbound_message: "whatsapp_reply", recorded_call: "phone_call", recorded_email: "email" } as const;
 
-/** Takes back the gateway's marketing yes for this account's number, if it holds one. */
-function marketingOff(gw: Gateway, userId: string, noticeVersion: string): boolean {
-  const who = gw.ctx.contacts.resolve(userId);
-  if (!who || !gw.ctx.consent.has(who, "wa_marketing")) return false;
-  return gw.recordConsent({ memberRef: userId, kind: "wa_marketing", granted: false, noticeVersion });
+/**
+ * Every ref the gateway may know this account by: the account ID (linked by the app), and "wa:<hash>" for each
+ * number of theirs that wrote to us, which has no link. A withdrawal goes to all of them. Read inside the unit.
+ */
+async function refsOf(db: Deps["db"], userId: string): Promise<string[]> {
+  const rows = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
+    select phone_hash from public.whatsapp_contacts where user_id = ${userId}`);
+  return [userId, ...rows.map((r) => `wa:${r.phoneHash}`)];
+}
+
+/** Takes back the gateway's marketing yes for this account's numbers, where it holds one. */
+async function marketingOff(db: Deps["db"], gw: Gateway, userId: string, noticeVersion: string): Promise<boolean> {
+  let withdrawn = false;
+  for (const memberRef of await refsOf(db, userId)) {
+    const who = gw.ctx.contacts.resolve(memberRef);
+    if (who && gw.ctx.consent.has(who, "wa_marketing")) withdrawn = gw.recordConsent({ memberRef, kind: "wa_marketing", granted: false, noticeVersion }) || withdrawn;
+  }
+  return withdrawn;
 }
 
 /** The person's answers now, not the ones a job was made for: jobs run late, and again. */
@@ -234,7 +247,7 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         if (!now.updates) return { skipped: "the person withdrew" };
         await linkNumber(db, gw, cmd.userId, r.phone!, cmd.marketing && now.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], cmd.noticeVersion);
         // Plan updates on, news and offers off: an earlier marketing yes goes too.
-        if (!now.marketing) marketingOff(gw, cmd.userId, cmd.noticeVersion);
+        if (!now.marketing) await marketingOff(db, gw, cmd.userId, cmd.noticeVersion);
         return { linked: true };
       });
     }
@@ -250,7 +263,16 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         const hash = hasher.hash(r.phone!);
         const [mine] = await db.service(null, (tx) => tx`select 1 from public.whatsapp_contacts where phone_hash = ${hash} and user_id = ${cmd.userId}`);
         const had = (kind: string) => consent.history(hash).some((c) => c.kind === kind && c.granted && c.source === "app_settings");
-        if (!mine || !had("wa_plan_updates")) return { skipped: "the number was not linked before" };
+        if (!mine) return { skipped: "the number was not linked before" };
+        if (!had("wa_plan_updates")) {
+          // They came in by writing to us: the number gets back only the yes that a no in the app took from it, and no link.
+          const back = (["wa_plan_updates", "wa_marketing"] as const).filter((k) => {
+            const last = consent.latest(hash, k);
+            return (k === "wa_plan_updates" || now.marketing) && last?.granted === false && last.source === "app_settings";
+          });
+          for (const kind of back) gw.recordConsent({ memberRef: `wa:${hash}`, kind, granted: true, noticeVersion: cmd.noticeVersion });
+          return back.length ? { restored: back } : { skipped: "nothing was taken back in the app" };
+        }
         const wanted = (["wa_plan_updates", "wa_marketing"] as const).filter((k) => (k === "wa_plan_updates" || now.marketing) && had(k) && !consent.has(hash, k));
         if (!wanted.length && gw.ctx.contacts.resolve(cmd.userId) === hash) return { skipped: "already on" };
         await linkNumber(db, gw, cmd.userId, r.phone!, wanted, cmd.noticeVersion);
@@ -261,16 +283,19 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       return rt.run(async (gw) => {
         // The answer now, as in contact_on: an old job must not unlink someone who has said yes since.
         const now = await whatsappAnswers(db, cmd.userId);
-        if (!now.updates) return { unlinked: gw.unregisterContact(cmd.userId, cmd.noticeVersion) };
+        if (!now.updates) {
+          const known = (await refsOf(db, cmd.userId)).map((ref) => gw.unregisterContact(ref, cmd.noticeVersion));
+          return { unlinked: known.some(Boolean) };
+        }
         // News and offers may have been turned off with it, and not turned on again.
-        if (!now.marketing) marketingOff(gw, cmd.userId, cmd.noticeVersion);
+        if (!now.marketing) await marketingOff(db, gw, cmd.userId, cmd.noticeVersion);
         return { skipped: "the person turned it on again" };
       });
     case "marketing_off":
       return rt.run(async (gw) => {
         // As in contact_off: an old job must not take back a newer yes.
         if ((await whatsappAnswers(db, cmd.userId)).marketing) return { skipped: "the person turned it on again" };
-        return { withdrawn: marketingOff(gw, cmd.userId, cmd.noticeVersion) };
+        return { withdrawn: await marketingOff(db, gw, cmd.userId, cmd.noticeVersion) };
       });
     case "add_to_plan": {
       const [p] = await db.service(null, (tx) => tx<{ end: Date | null }[]>`

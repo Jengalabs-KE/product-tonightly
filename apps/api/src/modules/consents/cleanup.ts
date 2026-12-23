@@ -25,6 +25,19 @@ const no = (tx: Tx, type: Type) => tx`
   no as (select user_id from (select distinct on (user_id) user_id, granted from public.consents
                                where type = ${type} order by user_id, seq desc) a where not granted)`;
 
+/**
+ * The WhatsApp numbers of the people in `no`, as the table `mine`: linked by the app, or a contact that wrote
+ * to us, which has no link. `kinds` is what the gateway holds a yes for now, by its latest answer.
+ */
+const mine = (tx: Tx) => tx`
+  numbers as (select no.user_id, l.phone_hash, true as linked from public.whatsapp_member_links l join no on l.member_ref = no.user_id::text
+              union all
+              select no.user_id, c.phone_hash, false from public.whatsapp_contacts c join no on c.user_id = no.user_id),
+  mine as (select n.user_id, n.phone_hash, bool_or(n.linked) as linked,
+                  array(select a.kind from (select distinct on (kind) kind, granted from public.whatsapp_consent_log
+                                             where phone_hash = n.phone_hash order by kind, seq desc) a where a.granted) as kinds
+             from numbers n group by 1, 2)`;
+
 type Found = { userId: string; n: number }[];
 const LEFT: Left[] = [
   { type: "personalisation", what: "taste profiles", find: (tx) => tx<Found>`
@@ -32,14 +45,13 @@ const LEFT: Left[] = [
   { type: "personalisation", what: "places in taste lists", find: (tx) => tx<Found>`select user_id, places as n from private.taste_lists_after_no()` },
   { type: "notifications", what: "push tokens", find: (tx) => tx<Found>`
       with ${no(tx, "notifications")} select user_id, count(*)::int as n from public.devices join no using (user_id) group by 1` },
-  { type: "whatsapp_reminders", what: "linked WhatsApp numbers", find: (tx) => tx<Found>`
-      with ${no(tx, "whatsapp_reminders")} select no.user_id, count(*)::int as n
-        from public.whatsapp_member_links l join no on l.member_ref = no.user_id::text group by 1` },
+  // Turning WhatsApp off takes back both yeses, so a number counts while either is left.
+  { type: "whatsapp_reminders", what: "WhatsApp numbers still on", find: (tx) => tx<Found>`
+      with ${no(tx, "whatsapp_reminders")}, ${mine(tx)}
+      select user_id, count(*)::int as n from mine where linked or kinds && array['wa_plan_updates', 'wa_marketing'] group by 1` },
   { type: "marketing", what: "WhatsApp news and offers still on", find: (tx) => tx<Found>`
-      with ${no(tx, "marketing")} select no.user_id, count(*)::int as n
-        from public.whatsapp_member_links l join no on l.member_ref = no.user_id::text
-       where (select c.granted from public.whatsapp_consent_log c where c.phone_hash = l.phone_hash and c.kind = 'wa_marketing'
-               order by c.seq desc limit 1) group by 1` },
+      with ${no(tx, "marketing")}, ${mine(tx)}
+      select user_id, count(*)::int as n from mine where 'wa_marketing' = any(kinds) group by 1` },
   { type: "microphone", what: "waiting voice notes", find: (tx) => tx<Found>`
       with ${no(tx, "microphone")} select user_id, count(*)::int as n from public.ask_voice_uploads join no using (user_id) group by 1` },
   { type: "microphone", what: "recordings in Take drafts", find: (tx) => tx<Found>`

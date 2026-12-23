@@ -2,6 +2,7 @@ import type { Deps } from "../../deps";
 import { isoReq, iso, type Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { toE164 } from "../../lib/phone";
+import { retrying } from "../consents/retry";
 import { lockConsent } from "../consents/switch";
 import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./adapters";
 import type { WhatsappConfig } from "./config";
@@ -284,7 +285,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
     getMyWhatsapp: async ({ deps, user }) => ({ whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) }),
 
     putMyWhatsapp: async ({ deps, user, body }) => {
-      await deps.db.service(user.userId, async (tx) => {
+      await retrying(() => deps.db.service(user.userId, async (tx) => {
         const [u] = await tx<{ hasPhone: boolean }[]>`select phone_enc is not null as has_phone from public.users where id = ${user.userId}`;
         if (!u?.hasPhone) throw new ApiError(409, "consent_needed", "Sign in with your phone number first, so we know where to send updates.");
         await lockConsent(tx, user.userId, "whatsapp_reminders");
@@ -293,19 +294,19 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
                  (${user.userId}, 'whatsapp_reminders', true, ${body.noticeVersion}, 'app'),
                  (${user.userId}, 'marketing', ${body.marketing}, ${body.noticeVersion}, 'app')`;
         await enqueueWhatsapp(tx, { name: "contact_on", userId: user.userId, marketing: body.marketing, noticeVersion: body.noticeVersion });
-      });
+      }));
       return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
     },
 
     deleteMyWhatsapp: async ({ deps, user }) => {
-      await deps.db.service(user.userId, async (tx) => {
+      await retrying(() => deps.db.service(user.userId, async (tx) => {
         await lockConsent(tx, user.userId, "whatsapp_reminders");
         await lockConsent(tx, user.userId, "marketing");
         await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
                  (${user.userId}, 'whatsapp_reminders', false, 'wa-off-v1', 'app'),
                  (${user.userId}, 'marketing', false, 'wa-off-v1', 'app')`;
         await enqueueWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
-      });
+      }));
       return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
     },
 

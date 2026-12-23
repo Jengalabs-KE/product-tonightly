@@ -103,6 +103,40 @@ describe("the clean-up of older withdrawals", () => {
     for (const what of ["taste profiles", "places in taste lists", "push tokens", "waiting voice notes", "start points in Plans"]) expect(count(after, what), what).toBe(0);
   });
 
+  it("finds a WhatsApp number with no link, by the gateway's latest answer", async () => {
+    const { sql } = env.admin;
+    const NUMBERS = "WhatsApp numbers still on";
+    const NEWS = "WhatsApp news and offers still on";
+    const report = async () => {
+      const r = await consentCleanup(env.deps.db, { delete: false });
+      return [NUMBERS, NEWS].map((what) => r.lines.find((l) => l.what === what)!.rows);
+    };
+    /** Wrote to us on WhatsApp: a contact of this account, no link, and what the gateway holds for it. */
+    const contact = async (p: Person, answers: [kind: string, granted: boolean][]) => {
+      const hash = `ph_${p.userId.replaceAll("-", "")}`;
+      await sql`insert into public.whatsapp_contacts (phone_hash, user_id) values (${hash}, ${p.userId})`;
+      for (const [kind, granted] of answers)
+        await sql`insert into public.whatsapp_consent_log (id, phone_hash, kind, granted, source, notice_version, at)
+                  values (gen_random_uuid(), ${hash}, ${kind}, ${granted}, 'whatsapp_reply', 'v1', now())`;
+    };
+    const [on, off, backOn, never] = [await signIn(env), await signIn(env), await signIn(env), await signIn(env)];
+    const [n0, m0] = (await report()) as [number, number];
+    for (const p of [on, off]) await answered(p, false);
+    await answered(backOn, false);
+    await answered(backOn, true);
+    await contact(on, [["wa_plan_updates", false], ["wa_plan_updates", true], ["wa_marketing", true]]);
+    await contact(off, [["wa_plan_updates", true], ["wa_plan_updates", false], ["wa_marketing", true], ["wa_marketing", false]]);
+    for (const p of [backOn, never]) await contact(p, [["wa_plan_updates", true], ["wa_marketing", true]]);
+    expect(await report()).toEqual([n0 + 1, m0 + 1]);
+    // A link to the same number is not counted twice.
+    await sql`insert into public.whatsapp_member_links (member_ref, phone_hash) values (${on.userId}, ${`ph_${on.userId.replaceAll("-", "")}`})`;
+    expect(await report()).toEqual([n0 + 1, m0 + 1]);
+
+    await consentCleanup(env.deps.db, { delete: true });
+    expect(await jobs(on)).toEqual(["contact_off", "marketing_off"]);
+    for (const p of [off, backOn, never]) expect(await jobs(p)).toEqual([]);
+  });
+
   it("clears a taste list whose profile is already gone", async () => {
     const p = await signIn(env);
     await answered(p, false);

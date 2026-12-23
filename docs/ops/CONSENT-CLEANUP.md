@@ -24,6 +24,7 @@ dc exec api node apps/api/dist/consent-cleanup.js --delete
 - Only for people whose **latest** answer is a no. "Not answered yet" is not a no.
 - The answer is read again just before each deletion. Someone who has said yes since is left alone.
 - WhatsApp numbers and recordings go when the worker has run its queue.
+- "WhatsApp numbers still on" also counts people who came in by writing to us, where the gateway's latest answer is a yes.
 
 ## 3. Check
 

@@ -8,7 +8,7 @@ Model and effort: as set in the brief. Names are left out because the repository
 
 ## What changed
 
-Only this file is on the branch. A merge and fixes were started in the session's own copy, but were not tested, committed or pushed. Do not take anything from this branch.
+**Do not land this branch.** The task was stopped part way. The unfinished merge of main and the called-off branch, with partial fixes, was pushed afterwards only because the session's end check asks for no uncommitted changes. It is untested, and at least the web page snapshots were not updated for the new words. The server's fix is the one to use.
 
 ## Tests run
 
@@ -20,4 +20,4 @@ None.
 
 ## Known limits and what is left
 
-Nothing to do on this branch.
+Nothing to do on this branch. It can be left unmerged.

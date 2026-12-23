@@ -1,12 +1,16 @@
 "use client";
 // New plan (screen 21): occasion, day, time window, who can join. Defaults are set so one tap works.
 // Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
+// With no account (`keep`), the same form keeps the plan in this browser: nothing is sent, so there is no crew,
+// join approval or voting time to choose yet.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiCallError } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
 import { planWhen, thingWindow } from "../lib/things";
+import { keepPlan } from "../kept/browserPlans";
+import { browserStore } from "../session/browserKept";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, LinkButton, TimeRangeSlider, Toggle } from "./kit";
@@ -17,8 +21,14 @@ type Day = "today" | "tomorrow" | "other";
 type Crew = { id: string; name: string; memberCount: number };
 type Target = { name: string; category: string };
 
+/** A name for one entry in this browser's list; it means nothing anywhere else. */
+const newKeptId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+export const KEEP_FULL = "This browser already keeps as many plans as it can. Remove one in Plans first.";
+export const KEEP_FAILED = "This browser won't keep it. Check that storage is on, or make an account.";
+
 /** `initial` starts the form without the API (tests and the screenshot script); pages never pass it. */
-export function NewPlan({ initial, askOn = false }: { initial?: { target?: Target; crews?: Crew[] }; /** plan/25: "Ask the group" is switched on. */ askOn?: boolean } = {}) {
+export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?: Target; crews?: Crew[] }; /** plan/25: "Ask the group" is switched on. */ askOn?: boolean; keep?: boolean } = {}) {
   const { api } = useSession();
   const router = useRouter();
   const sp = useSearchParams();
@@ -45,7 +55,7 @@ export function NewPlan({ initial, askOn = false }: { initial?: { target?: Targe
 
   useEffect(() => {
     let gone = false;
-    api.call("listCrews").then((r) => !gone && setCrews(r.crews), () => undefined);
+    if (!keep) api.call("listCrews").then((r) => !gone && setCrews(r.crews), () => undefined);
     if (placeId)
       api.call("getPlace", { params: { placeId } }).then((r) => {
         if (gone) return;
@@ -83,7 +93,7 @@ export function NewPlan({ initial, askOn = false }: { initial?: { target?: Targe
         else setError(errorText(e));
       });
     return () => { gone = true; };
-  }, [api, placeId, eventId, activityId, now]);
+  }, [api, keep, placeId, eventId, activityId, now]);
 
   const planDate = day === "today" ? cityDate(now) : day === "tomorrow" ? cityDate(now, 1) : otherDate;
   const startIso = wallToIso(planDate, window[0]);
@@ -92,7 +102,30 @@ export function NewPlan({ initial, askOn = false }: { initial?: { target?: Targe
   const picked = choices.find((c) => c.label === deadline);
   const deadlineOk = !deadline || !!picked;
 
+  const keepHere = () => {
+    const card = placeId ? { placeId } : eventId ? { eventId } : activityId && !noThing ? { activityId } : null;
+    const kept = keepPlan(browserStore(), {
+      id: newKeptId(),
+      title: title.trim() || undefined,
+      // Shown in the list only; the thing's name is never copied into the plan itself.
+      targetName: card ? target?.name.slice(0, 80) : undefined,
+      occasion,
+      mode: "open",
+      tillyPicks: false,
+      planDate,
+      window: { start: startIso, end: wallToIso(planDate, window[1]) },
+      cards: card ? [card] : [],
+      savedAt: new Date().toISOString(),
+    });
+    if (kept === "kept") {
+      // Stays busy until Plans opens, so a second tap can't keep it twice.
+      setBusy(true);
+      router.push("/plans");
+    } else setError(kept === "full" ? KEEP_FULL : KEEP_FAILED);
+  };
+
   const create = async () => {
+    if (keep) return keepHere();
     setBusy(true);
     setError(null);
     try {
@@ -131,7 +164,9 @@ export function NewPlan({ initial, askOn = false }: { initial?: { target?: Targe
       <div className="plw-pad">
         <Heading level={1} variant="large-title">New plan</Heading>
         <Text variant="body" color="2" as="p" className="plw-intro">
-          {target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
+          {keep
+            ? <>{target ? <>Starting with <b>{target.name}</b>. </> : null}No account yet: this plan stays in this browser. Make an account to invite friends and vote.</>
+            : target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
         </Text>
       </div>
       {askOn && !activityId ? (
@@ -179,18 +214,18 @@ export function NewPlan({ initial, askOn = false }: { initial?: { target?: Targe
             </select>
           </div>
         ) : null}
-        <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />
-        <div>
+        {keep ? null : <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />}
+        {keep ? null : <div>
           <label className="plw-label t-overline" htmlFor="plan-deadline">When voting closes</label>
           <select id="plan-deadline" className="plw-select t-body-lg" value={deadlineOk ? deadline : ""} onChange={(e) => setDeadline(e.target.value)}>
             <option value="">We&apos;ll pick a fair time (recommended)</option>
             {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
           <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.</Text>
-        </div>
+        </div>}
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>Start the plan</ActionButton></div>
+      <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>{keep ? "Keep it in this browser" : "Start the plan"}</ActionButton></div>
     </form>
   );
 }

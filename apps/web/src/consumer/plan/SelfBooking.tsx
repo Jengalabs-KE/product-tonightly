@@ -7,13 +7,14 @@
 // After a hand-off (a person on the desk, or a new organiser) it says so, in the API's own words.
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LoadingState, Text } from "@tonightly/ui-web/v2";
+import { Text } from "@tonightly/ui-web/v2";
 import type { ResponseOf, SelfRoute } from "@tonightly/contracts";
 import { API_URL } from "../lib/config";
 import { CITY_TZ, cityParts } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, ErrorState, Heading, LinkButton, Notice, TextField, Toggle } from "./kit";
+import { PageShape } from "./PageShape";
 import type { callSelf as CallSelf } from "./selfBookingCalls";
 import { phaseOf, type SelfBooking } from "./selfBookingPhase";
 import { planTitle, type Plan } from "./words";
@@ -158,7 +159,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   }, [initial, read]);
 
   if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
-  if (!plan) return <div className="plw-page"><LoadingState label="Loading" /></div>;
+  if (!plan) return <PageShape label="Loading" blocks={[64, 420]} className="plw-page plw-narrow" />;
 
   const venue = place.name ?? "the venue";
   const phase = phaseOf(plan.status, booking);

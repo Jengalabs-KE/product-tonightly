@@ -15,6 +15,7 @@ import { browserStore } from "../session/browserKept";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, LinkButton, TimeRangeSlider, Toggle } from "./kit";
+import { forgetPlans } from "./lastAnswer";
 import { deadlineChoices } from "./PlanSections";
 import { OCCASIONS, type Occasion } from "./words";
 
@@ -145,6 +146,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
           settings: { approvalNeeded: approval, tillyPicks: false },
         },
       });
+      forgetPlans();
       let pitchFailed = false;
       if (placeId || eventId) {
         try {
@@ -165,7 +167,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
     <form className="plw-page plw-narrow" onSubmit={(e) => { e.preventDefault(); void create(); }}>
       <div className="plw-pad">
         <Heading level={1} variant="large-title">New plan</Heading>
-        <Text variant="body" color="2" as="p" className="plw-intro">
+        <Text variant="body" color="2" as="p" className="plw-intro plw-two-lines">
           {keep
             ? <>{target ? <>Starting with <b>{target.name}</b>. </> : null}No account yet: this plan stays in this browser. Make an account to invite friends and vote.</>
             : target ? <>Starting with <b>{target.name}</b> as the first pitch. {mode === "open" ? "Your crew can add more." : "You can add 2 more."}</>
@@ -208,15 +210,6 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
       {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
       <div className="plw-card plw-stack">
         <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
-        {crews.length ? (
-          <div>
-            <label className="plw-label t-overline" htmlFor="plan-crew">Crew (optional)</label>
-            <select id="plan-crew" className="plw-select t-body-lg" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
-              <option value="">No crew: I&apos;ll share a link</option>
-              {crews.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.memberCount})</option>)}
-            </select>
-          </div>
-        ) : null}
         {keep ? null : <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />}
         {keep ? null : <div>
           <label className="plw-label t-overline" htmlFor="plan-deadline">When voting closes</label>
@@ -236,6 +229,16 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
             <Text variant="footnote" color="muted" as="p" className="plw-intro">Everyone votes In, Maybe or Pass. It decides when time is up.</Text>
           </details>
         </fieldset>
+        {/* Last: the crews arrive after the form is up, and must not push what is being read (M9-11). */}
+        {crews.length ? (
+          <div>
+            <label className="plw-label t-overline" htmlFor="plan-crew">Crew (optional)</label>
+            <select id="plan-crew" className="plw-select t-body-lg" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
+              <option value="">No crew: I&apos;ll share a link</option>
+              {crews.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.memberCount})</option>)}
+            </select>
+          </div>
+        ) : null}
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>{keep ? "Keep it in this browser" : "Start the plan"}</ActionButton></div>

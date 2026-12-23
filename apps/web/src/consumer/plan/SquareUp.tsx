@@ -3,10 +3,11 @@
 // the organiser from their own M-Pesa; Plansy never holds or moves money (plan/00, payments).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { LoadingState, Text } from "@tonightly/ui-web/v2";
+import { Text } from "@tonightly/ui-web/v2";
 import { money } from "../lib/format";
 import { useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Chip, ChipRow, ErrorState, Heading, Notice, SegmentedControl, TextField } from "./kit";
+import { PageShape } from "./PageShape";
 import { calculateSquareUp, type SquareUpReply } from "./squareup-action";
 import { loadGuests, memberPayers, type GuestsLoad, type Payer } from "./squareup-people";
 import { planTitle, type Plan } from "./words";
@@ -47,7 +48,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
   }, [api, planId]);
 
   if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
-  if (!plan) return <div className="plw-page"><LoadingState label="Loading" /></div>;
+  if (!plan) return <PageShape label="Loading" blocks={[140, 460]} className="plw-page plw-narrow" />;
   const people = [...memberPayers(plan), ...guests.guests];
   const name = (id: string) => people.find((p) => p.id === id)?.name ?? "Guest";
   const organiser = plan.members.find((m) => m.role === "organiser");

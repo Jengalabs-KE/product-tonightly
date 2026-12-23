@@ -10,6 +10,8 @@ import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import type { Decided as DecidedPart, LockPanel as LockPart } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice } from "./kit";
+import { PageShape } from "./PageShape";
+import { forgetPlans } from "./lastAnswer";
 import { later } from "./later";
 import type { IDecideInitial } from "./IDecideHome";
 import { Pitches, preloadPitchParts, type PitchesInitial } from "./Pitches";
@@ -19,7 +21,8 @@ import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, 
 import { usePlan, type PlanData } from "./usePlan";
 import { canBringBack, isOpen } from "./words";
 
-const loading = <div className="plw-page"><LoadingState label="Loading the plan" /></div>;
+// The header, the steps, your answer and the first card.
+const loading = <PageShape label="Loading the plan" blocks={[188, 56, 44, 320]} className="plw-page plw-wide" />;
 const LeaveSheet = later(() => import("./LeaveSheet").then((m) => m.LeaveSheet));
 const IDecideHome = later(() => import("./IDecideHome").then((m) => m.IDecideHome), loading);
 // The result and the lock panel need the plan first, so their code is fetched beside it, not with the page.
@@ -72,6 +75,9 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const meId = state.status === "signed-in" ? state.me.id : "";
+  // M8-10: "It's on" settles in only for someone who was watching while it was open.
+  const [sawOpen, setSawOpen] = useState(false);
+  if (!sawOpen && data && isOpen(data.plan.status)) setSawOpen(true);
   // Fetched while the plan itself is being read, so no plan waits twice.
   useEffect(() => { for (const part of [IDecideHome, Decided, LockPanel]) part.preload().catch(() => undefined); }, []);
   useEffect(() => {
@@ -114,7 +120,10 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       if (confirmLeave === "cancel") await api.call("cancelPlan", { params: { planId: plan.id } });
       else await api.call("removeMember", { params: { planId: plan.id, userId: meId } });
       setConfirmLeave(null);
-      if (confirmLeave === "leave") router.push("/plans");
+      if (confirmLeave === "leave") {
+        forgetPlans(plan.id);
+        router.push("/plans");
+      }
       else {
         setRestored(null);
         setUndo(true);
@@ -176,7 +185,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from didn&apos;t go in as a pitch. Pitch it again, or another, below.</Notice> : null}
 
       <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} />
-      {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} /> : null}
+      {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} settle={sawOpen} /> : null}
       {open && organiser ? <Invite plan={plan} /> : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />
       <Seats plan={plan} onChange={() => void reload()} initial={initial?.seats} />

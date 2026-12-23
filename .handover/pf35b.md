@@ -112,7 +112,7 @@ Not run: the API's database tests, as no API file changed.
 
 ## Shared lines
 
-- `tests/journey/faults.journey.ts`: the F4 and F5 `test.fail` lines are gone, and one F3 case is new. F1 is left alone.
+- `tests/journey/faults.journey.ts`: the F4 and F5 `test.fail` lines are gone, and one F3 case is new.
 - `tests/journey/groups.journey.ts`: the booking step, with the F4 workaround gone. One line gone from its `README.md`. `support/db.ts` has a new `addGuest`.
 
 ## STATUS.md line
@@ -120,5 +120,5 @@ Not run: the API's database tests, as no API file changed.
 ```
 ## 23 Dec 2026: from "It's on" to a booked table (pf35b, on its branch, not landed)
 
-The decided page leads to one booking page. "Message them on your WhatsApp" opens the organiser's own WhatsApp with the words written, and nothing is saved until they say they sent it. Plansy sends nothing and says so. The number of people follows late joiners. Journey faults F2, F3, F4 and F5 are closed; F1 is still open. Next: the "I decide" page has its own WhatsApp link that records nothing.
+The decided page leads to one booking page. "Message them on your WhatsApp" opens the organiser's own WhatsApp with the words written, and nothing is saved until they say they sent it. Plansy sends nothing and says so. The number of people follows late joiners. Journey faults F2, F3, F4 and F5 are closed. Next: the "I decide" page has its own WhatsApp link that records nothing.
 ```

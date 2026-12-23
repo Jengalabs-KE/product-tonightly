@@ -155,7 +155,7 @@ and test people live only inside the tests.
 | Refund total | automatic | Refunds on one payment that have not failed can never add up to more than the amount paid. The payment's row is locked while a refund is added or changed, so two requests at once cannot both pass. The insert fails with `23514`. |
 | Field provenance | automatic | A loader that writes `places` columns directly (B01's Overture import) has the columns **its statement changes** recorded as `place_field_values` from the single source in `source_ids`, or from `set_config('tonightly.source', '<key>', true)`. Columns a statement does not change are never attributed to it. Whenever a statement changes a listing column on a place that has other sources, the winning values are put back, so a venue's own answer beats every bulk reload. |
 | Data export | `select private.export_user_data('<user id>')` | One JSON document from every column in the personal data map. |
-| Opt-out check | `select * from private.optout_violations()` | Should return no rows. One rule compares an opt-out with a link, here and everywhere else: `private.optout_url_key` and its neighbours (migration optout_p1_01). `http`, `www.`, `m.`, capitals, a last slash, a `#` part and tracking parameters do not matter; `/abc` does not stop `/abcdef`. The Python twin is `services/discovery/src/discovery/optout_link.py`. Both are tested on one list, `services/discovery/tests/fixtures/optout_links.json`: change one and you must change the other. |
+| Opt-out check | `select * from private.optout_violations()` | Should return no rows. One rule compares an opt-out with a link, here and everywhere else: `private.optout_url_key` and its neighbours (migration optout_p1_01). `http`, `www.`, `m.`, a port, capitals, `\` for `/`, a doubled or last slash, a closing `*`, `..`, a `#` part, accents and spaces or their `%` codes, a host's `xn--` code and tracking parameters do not matter; a leading `*.` covers the subdomains; `/abc` does not stop `/abcdef`. An opt-out with a parameter that names the page (`?id=1`) stops only that page; one without stops the page with any. A handle typed as a link that names no account (`/profile.php?id=1`, `/p/...`) stops that link only. The Python twin is `services/discovery/src/discovery/optout_link.py`, the Ask's is `services/agents/src/live/opt-out.ts`. All are tested on one list, `services/discovery/tests/fixtures/optout_links.json`: change one and you must change the others. |
 | Analytics partitions | `select private.ensure_events_raw_partitions(7)` | The sweep calls it; the worker may too. |
 
 ### Tests
@@ -270,12 +270,12 @@ in the venue note (it needs the deletion and export jobs first), and the logging
   subdomain, or is the page, and hides the levels it touched. From then on a link under it is refused on insert and update
   (55000). Opt-outs that exist when the migration runs are applied at once. The matching rules:
   - **Domain:** the host is the domain or ends with `.domain`. Lower case, `www.` and any scheme or path typed with the
-    domain ignored, no wildcards. `notguide.example` is not `guide.example`. Since optout-p1 the shared link rule below
-    decides, so a domain typed with `m.` works too.
-  - **Page (URL):** compared as text after these steps: lower case; scheme optional (`www.press.example/best` matches
+    domain ignored, no wildcards but a leading `*.`. `notguide.example` is not `guide.example`. Since optout-p1 the shared
+    link rule (see "Opt-out check" above) decides, so a domain typed with `m.` works too.
+  - **Page (URL):** compared by the shared rule's spelling, but only as the same page: lower case; scheme optional (`www.press.example/best` matches
     `https://www.press.example/best`); `www.` dropped; a `:80` or `:443` port dropped; fragment (`#...`) dropped; closing
     slash dropped. The **query stays**, because it names the page: an opt-out of `blog.example/?p=1` leaves `?p=2` alone.
-    Only tracking parameters (`utm_*`, `igsh`, `igshid`, `fbclid`, `gclid`) are dropped, and the other parameters are sorted, so their order
+    Only tracking parameters (`utm_*`, `igsh`, `igshid`, `fbclid`, `gclid`, `ref`) are dropped, and any on a social account link; the others are sorted, so their order
     does not matter. An opt-out typed without a query matches only a link without a real parameter; it does not match the
     pages below it. Add the exact address, with its query, for each address that must go.
   - **Link check:** a link host is letters, digits, dots and hyphens, ends with a letter or digit, and may have a port.

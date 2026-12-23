@@ -82,7 +82,7 @@ function Intro({ place }: { place: ClaimPlace }) {
       <Text variant="overline" color="accent" as="p">Claim your listing</Text>
       <Text variant="display" as="h1">Is this your place?</Text>
       <Text variant="body-lg" color="text-2" as="p">
-        Claim {place.name} free to fix your hours, menu, photos and allergy info, and to see bookings from Plansy.
+        Claim {place.name} free to fix your hours and details, and to see bookings from Plansy. Menu, photos and allergy info come next.
       </Text>
       <NotYours />
     </div>
@@ -257,7 +257,7 @@ function Steps({ place }: { place: ClaimPlace }) {
         <section className="v-card" aria-labelledby="v-start">
           <Text variant="overline" color="accent" as="p">Claim your listing</Text>
           <Text variant="title-1" as="h1" id="v-start">Is this your place?</Text>
-          <Text variant="body" color="text-2" as="p">Claim it free to fix your hours, menu, photos and allergy info, and to see bookings from Plansy. It takes about 10 minutes.</Text>
+          <Text variant="body" color="text-2" as="p">Claim it free to fix your hours and details, and to see bookings from Plansy. Menu, photos and allergy info come next. It takes about 10 minutes.</Text>
           {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again{mockOn ? ": documents work best" : " with a link from your website or Instagram"}.</Notice> : null}
           {place.isClaimed ? (
             <Notice tone="warning">Someone has already claimed {place.name}. If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right.</Notice>

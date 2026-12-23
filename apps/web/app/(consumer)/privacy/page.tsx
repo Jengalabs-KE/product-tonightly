@@ -40,7 +40,7 @@ export default function PrivacyAtAGlance() {
             </div>
           ))}
         </dl>
-        <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>Map tiles come from OpenFreeMap, which sees your connection address when the map loads. Place data comes from public sources and data we buy: business facts and, where allowed, review text, never reviewers' names, photos or profiles.</Text>
+        <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>Map tiles come from OpenFreeMap, which sees your connection address when the map loads. Place data comes from open map data, public pages, venues and Takes: business facts only, never reviewers' names, photos or profiles.</Text>
       </section>
       <section aria-labelledby="rights-h" className="c-panel-flat">
         <Text variant="title-3" as="h2" id="rights-h">Your rights</Text>

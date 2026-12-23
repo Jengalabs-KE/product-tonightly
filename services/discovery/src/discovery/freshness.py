@@ -18,15 +18,17 @@ import re
 from urllib.parse import urlsplit
 from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from .adapters.eventbrite import (RecheckRun, eventbrite_link, is_eventbrite_source, other_source_url,
                                   recheck_event)
+from .adapters.feeds import _parse_any_date
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .budget import BudgetSpent
 from .clearance import NotCleared
 from .fetch import Fetcher, FetchError, HostResting, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
-from .optout import OptOutList
+from .optout import OptOutList, norm_name
 from .scoring import Verdict
 from .sites import is_luma_url, no_parser_site
 from .store import Store, _iso
@@ -104,25 +106,55 @@ def visible_text(html: str) -> str:
     return " ".join(_TAGS.sub(" ", html).split())
 
 
-def detect_event_status(http_status: int, html: str) -> EventStatus | None:
+def _node_status(node: dict) -> EventStatus | None:
+    """What one event's own markup says about it, or None when it says nothing."""
+    st = EVENT_STATUS.get(str(node.get("eventStatus", "")).rsplit("/", 1)[-1])
+    if st == "cancelled":
+        return EventStatus.CANCELLED
+    if st == "postponed":
+        return EventStatus.POSTPONED
+    if st == "moved":
+        return EventStatus.MOVED
+    offers = node.get("offers")
+    offers = offers if isinstance(offers, list) else [offers] if offers else []
+    avail = [str(o.get("availability", "")).rsplit("/", 1)[-1] for o in offers if isinstance(o, dict)]
+    if avail and all(a in ("SoldOut", "OutOfStock") for a in avail):
+        return EventStatus.SOLD_OUT
+    if st == "scheduled":
+        return EventStatus.SCHEDULED
+    return None
+
+
+def _same_name(a: str, b: str) -> bool:
+    # norm_name drops non-Latin letters, so a name left empty is compared as written.
+    return (norm_name(a) or a.strip().casefold()) == (norm_name(b) or b.strip().casefold())
+
+
+def _is_about(node: dict, item: Event) -> bool:
+    """The node has the event's name and start. A time with no zone is in the event's own zone."""
+    if item.start is None or not _same_name(str(node.get("name", "")), item.display_name):
+        return False
+    start = _parse_any_date(str(node.get("startDate", "")), ZoneInfo(item.timezone))
+    return start is not None and start == item.start
+
+
+def detect_event_status(http_status: int, html: str, item: Event | None = None,
+                        due: bool = True) -> EventStatus | None:
+    """`item` is the event asked about; `due` is False when it borrows another item's read of the page.
+    None: the page does not say anything about this event, so its status stays."""
     if http_status in (404, 410):
         return EventStatus.REMOVED
-    for node in extract_jsonld(html):
-        if set(types_of(node)) & EVENT_TYPES:
-            st = EVENT_STATUS.get(str(node.get("eventStatus", "")).rsplit("/", 1)[-1])
-            if st == "cancelled":
-                return EventStatus.CANCELLED
-            if st == "postponed":
-                return EventStatus.POSTPONED
-            if st == "moved":
-                return EventStatus.MOVED
-            offers = node.get("offers")
-            offers = offers if isinstance(offers, list) else [offers] if offers else []
-            avail = [str(o.get("availability", "")).rsplit("/", 1)[-1] for o in offers if isinstance(o, dict)]
-            if avail and all(a in ("SoldOut", "OutOfStock") for a in avail):
-                return EventStatus.SOLD_OUT
-            if st == "scheduled":
-                return EventStatus.SCHEDULED
+    nodes = [n for n in extract_jsonld(html) if set(types_of(n)) & EVENT_TYPES]
+    if item is not None and nodes and (len(nodes) > 1 or not due):
+        own = next((n for n in nodes if _is_about(n, item)), None)
+        if own is None:
+            return None
+        if len(nodes) > 1:  # page-wide words cannot say which event they mean
+            return _node_status(own)
+    for node in nodes:
+        status = _node_status(node)
+        if status:
+            return status
     text = visible_text(html)[:20_000]
     for rx, status in EVENT_SIGNALS:
         if rx.search(text):
@@ -291,7 +323,10 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                 except NotCleared as e:  # a redirect hop left the cleared pages
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
                                                  f"skipped: not cleared ({e.why})"))
+                    # The site was asked, so the hour counts: the weekend check ignores next_check_at.
+                    asked[page] = asked[item.id] = now
                     if not dry_run:
+                        store.record_recheck(item.id, now, page, None, before, False)
                         store.update_item(item, now, next_check_at=now + timedelta(days=1))
                     continue
                 except SourceBlocked as e:
@@ -309,10 +344,16 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     status_code, html = int(m.group(1)), ""
                 read[page] = (status_code, html, final_url)
                 for other in sharing.get(page, []):
-                    if other.id not in queued and (gate is None or not gate.why_not(other, recheck_url(other))):
+                    # Events only: a place's status never changes by itself, so the same words would queue it
+                    # again at every read and undo the staff decision. A place reads this when it is due.
+                    if isinstance(other, Event) and other.id not in queued and (
+                            gate is None or not gate.why_not(other, recheck_url(other))):
                         queued.add(other.id)
                         order.append(other)
-            detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
+            if isinstance(item, Event):
+                detected = detect_event_status(status_code, html, item, due=item.id in due)
+            else:
+                detected = detect_place_status(status_code, html)
         after = str(detected) if detected else before
         action = "unchanged"
         cols: dict = {}

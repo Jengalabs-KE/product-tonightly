@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: guest details are removed when asked, and my-data says so (pt3a), checked and ready to land
+
+One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, four minors.
+
 ## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
 
 Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.

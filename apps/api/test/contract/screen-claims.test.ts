@@ -147,7 +147,8 @@ describe("turning personalised picks off (U23)", () => {
     await say(true);
     expect(await taste(me.userId)).toMatchObject({ categoryWeights: { food: 1 }, topTags: ["rooftop"], v: true, personalisation: true });
     await say(false);
-    expect(await taste(me.userId)).toEqual({ categoryWeights: {}, topTags: [], v: false, personalisation: false });
+    // The API deletes the whole row (consents/routes.ts), so nothing is left to read.
+    expect(await taste(me.userId)).toBeUndefined();
   });
 });
 

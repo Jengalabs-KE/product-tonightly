@@ -19,7 +19,7 @@ In short: the main promise holds. A venue's late yes no longer books a table the
 
 **1. major. After a re-vote, a kept yes never ends, and the venue is never told. (Seen)**
 - Where: `apps/api/src/modules/plans/close.ts:162` (re-open) and `:101` (call off) stop every timer of the plan's bookings, the hard stop too. `private.pf25_arm_hard_stop` (`20261223110000`, line 144) does not put it back, because the booking's own copy still lists it.
-- Case: a group-loop plan (the kind the app's presets make). The venue does not answer, the organiser opens the vote again, the venue says yes, the group picks another place.
+- Case: a group-loop plan (the kind the "New plan" screen on the phone makes). The venue does not answer, the organiser opens the vote again, the venue says yes, the group picks another place.
 - Result: the yes is kept, as it should be. But no timer is left on the request. The hand-over says the venue hears something at the hard stop at the latest. That does not happen here. The request stays open after the table time, and the venue holds a table until the organiser taps withdraw or the desk closes it.
 - Also seen, same cause:
   - The group picks the same place again: the organiser keeps reading "Our desk is checking the venue's yes", with no end.

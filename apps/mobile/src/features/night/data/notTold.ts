@@ -11,7 +11,8 @@ import { checkState } from "../logic/homeSafe";
 import { HOME_SAFE_REFUSED_TEXT, homeSafeRefusal, onHomeSafeSettled, waitingPlans } from "./homeSafeTell";
 import { loadHomeSafe, readIndex, saveHomeSafe } from "./store";
 
-const KEY = "tonightly.night.not-told";
+export const NOT_TOLD_KEY = "tonightly.night.not-told";
+const KEY = NOT_TOLD_KEY;
 /** "Home safe" sent the next day would only confuse the crew: after this long it is not sent, and the person is told so. */
 export const SEND_WITHIN_MS = 12 * 3600_000;
 
@@ -89,7 +90,7 @@ export async function keepNotTold(kv: Kv, userId: string, now = Date.now()): Pro
     if (homeAt !== null) homes.push({ planId, at: homeAt });
   }
   let checkOff = false;
-  for (const planId of await readIndex(kv, userId)) {
+  for (const planId of await readIndex(kv, userId).catch(() => [])) {
     const state = checkState(await loadHomeSafe(kv, userId, planId), now);
     if (state === "waiting" || state === "due" || state === "second") checkOff = true;
   }

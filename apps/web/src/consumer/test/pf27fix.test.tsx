@@ -122,7 +122,7 @@ describe("major 1: a session that ends by itself", () => {
   it("a refused refresh clears kept plans and opened links, and forgets the guest cookie", async () => {
     seedLists();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
-    routes["POST /auth/refresh"] = () => ({ status: 401, body: { error: { code: "unauthorized", message: "Signed out." } } });
+    routes["POST /auth/refresh"] = () => ({ status: 401, body: { error: { code: "session_ended", message: "Signed out." } } });
     await mount(provider);
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(listsEmpty()).toBe(true);
@@ -156,6 +156,10 @@ describe("major 1: a session that ends by itself", () => {
     ["a 401 HTML page", html(401)],
     ["another service's 403 JSON", () => new Response('{"message":"Forbidden"}', { status: 403 })],
     ["an empty 404", () => new Response("", { status: 404 })],
+    ["an empty 401", () => new Response("", { status: 401 })],
+    ["an empty 403", () => new Response("", { status: 403 })],
+    ["another service's 401 JSON", () => new Response('{"error":{"code":"unauthorized","message":"Log in to the network."}}', { status: 401 })],
+    ["another service's 404 JSON", () => new Response('{"code":404}', { status: 404 })],
   ])("fix 2: %s on refresh keeps the session and everything in the browser", async (_name, reply) => {
     seedLists();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));

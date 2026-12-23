@@ -1,7 +1,7 @@
 import type { Kv } from "./kv";
 
-const FIRST_OPEN = "tonightly.first-open-seen";
-const PENDING = "tonightly.onboarding-pending";
+export const FIRST_OPEN_KEY = "tonightly.first-open-seen";
+export const PENDING_KEY = "tonightly.onboarding-pending";
 
 /** Keys for answers kept on the phone, one set per account, so a second person never sees them. */
 export const accountKeys = {
@@ -23,30 +23,17 @@ export interface Prefs {
 export function makePrefs(store: Kv): Prefs {
   return {
     async firstOpenSeen() {
-      return (await store.get(FIRST_OPEN).catch(() => null)) === "1";
+      return (await store.get(FIRST_OPEN_KEY).catch(() => null)) === "1";
     },
     async markFirstOpenSeen() {
-      await store.set(FIRST_OPEN, "1").catch(() => undefined);
+      await store.set(FIRST_OPEN_KEY, "1").catch(() => undefined);
     },
     async onboardingPendingFor() {
-      return store.get(PENDING).catch(() => null);
+      return store.get(PENDING_KEY).catch(() => null);
     },
     async setOnboardingPending(userId) {
-      if (userId) await store.set(PENDING, userId).catch(() => undefined);
-      else await store.remove(PENDING).catch(() => undefined);
+      if (userId) await store.set(PENDING_KEY, userId).catch(() => undefined);
+      else await store.remove(PENDING_KEY).catch(() => undefined);
     },
   };
-}
-
-/**
- * The answers and flags kept for an account, removed when its session ends here. The night and unsent votes are cleared
- * beside it in `bootShell` (Shell.tsx): they need the phone's notifications, which must not load with these flags.
- */
-export async function forgetAccount(store: Kv, userId: string): Promise<void> {
-  await Promise.all([
-    store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),
-    store.remove(accountKeys.localAnswers(userId)).catch(() => undefined),
-    store.remove(accountKeys.ageLater(userId)).catch(() => undefined),
-  ]);
-  if ((await store.get(PENDING).catch(() => null)) === userId) await store.remove(PENDING).catch(() => undefined);
 }

@@ -14,6 +14,7 @@ import { clearKeptPlans } from "../kept/keptList";
 import { API_URL } from "../lib/config";
 import { createLazyClient } from "../lib/lazy-client";
 import { browserStore, clearBrowserSaves } from "./browserKept";
+import { clearBrowser } from "./browserKeys";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -34,13 +35,16 @@ const toStored = ({ sessionId: _id, isNewAccount: _new, ...s }: Session): Stored
 const msLeft = (s: Stored) => Date.parse(s.expiresAt) - Date.now();
 
 /** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved. */
-function endSession() {
+function endSession(userId?: string) {
   write(null);
   // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
   for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
   clearKeptPlans(browserStore());
   clearBrowserSaves(browserStore());
   clearLinkPlans();
+  // Nor stay signed in on a plan link. Loaded only then: this file is on every page.
+  const link = clearBrowser(userId);
+  if (link) void import("../../../app/(guest)/_lib/api").then((m) => m.endLinkSession(link)).catch(() => {});
 }
 
 function read(): Stored | null {
@@ -51,7 +55,7 @@ function read(): Stored | null {
     if (!s.refreshToken || !s.user?.id) return null;
     put(HAD_KEY, "1");
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
-      endSession();
+      endSession(s.user.id);
       return null;
     }
     return s;
@@ -169,10 +173,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Whatever is stored now stands: a sign-out or a newer sign-in meanwhile, and after a conflict any of it.
         const now = read();
         if (conflict || now?.refreshToken !== latest.refreshToken) return now;
-        // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
-        // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
-        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return now;
-        endSession();
+        // Only our API's own refusal ends the session (the phone's rule, shell/session.ts): 401 session_ended, or 400
+        // bad_request for a malformed token. A proxy's 401, 403 or 404 keeps it, to try again later, whatever its body.
+        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request")))) return now;
+        endSession(latest.user.id);
         return null;
       }
     }).finally(() => {
@@ -259,7 +263,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // Signed out here either way; the API ends the session when the token expires.
     }
-    endSession();
+    endSession(current.current?.user.id);
     put(DEVICE_KEY, null);
     put(HAD_KEY, null);
     adopt(null);

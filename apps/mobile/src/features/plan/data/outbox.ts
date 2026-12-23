@@ -4,7 +4,8 @@
  * account and per Plan, small enough for the keychain (at most 12 places in a Plan).
  */
 import { ApiCallError, type Client } from "@tonightly/contracts";
-import type { Kv } from "@/src/shell/kv";
+import { removeKeys, type Kv } from "@/src/shell/kv";
+import { inTurn } from "@/src/shell/turns";
 import type { AppVote } from "../logic/huddle";
 
 export interface QueuedVote {
@@ -17,10 +18,13 @@ export type PlanOutbox = Record<string, QueuedVote>;
 
 const key = (userId: string, planId: string) => `tonightly.plan.outbox.${userId}.${planId}`;
 const indexKey = (userId: string) => `tonightly.plan.outbox.${userId}`;
+export const outboxKeys = { votes: key, index: indexKey };
 
+/** Throws when the phone will not read it: an index taken for empty would leave votes nobody can find. */
 async function planIndex(kv: Kv, userId: string): Promise<string[]> {
+  const raw = await kv.get(indexKey(userId));
   try {
-    const v = JSON.parse((await kv.get(indexKey(userId))) ?? "[]") as unknown;
+    const v = JSON.parse(raw ?? "[]") as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
     return [];
@@ -38,15 +42,23 @@ export async function readOutbox(kv: Kv, userId: string, planId: string): Promis
 }
 
 async function writeOutbox(kv: Kv, userId: string, planId: string, box: PlanOutbox): Promise<void> {
-  const plans = new Set(await planIndex(kv, userId));
-  if (Object.keys(box).length) {
-    await kv.set(key(userId, planId), JSON.stringify(box)).catch(() => undefined);
-    plans.add(planId);
-  } else {
-    await kv.remove(key(userId, planId)).catch(() => undefined);
-    plans.delete(planId);
+  // The index names the plan before its votes are there and until they are gone, so sign-out always finds them.
+  const keepIndex = (inIt: boolean) => inTurn(kv, indexKey(userId), async () => {
+    const plans = await planIndex(kv, userId);
+    if (plans.includes(planId) === inIt) return;
+    await kv.set(indexKey(userId), JSON.stringify(inIt ? [...plans, planId] : plans.filter((p) => p !== planId)));
+  });
+  try {
+    if (Object.keys(box).length) {
+      await keepIndex(true);
+      await kv.set(key(userId, planId), JSON.stringify(box));
+    } else {
+      await kv.remove(key(userId, planId));
+      await keepIndex(false);
+    }
+  } catch {
+    // The phone would not store it: the vote still sends when there is a connection.
   }
-  await kv.set(indexKey(userId), JSON.stringify([...plans])).catch(() => undefined);
 }
 
 /** One change at a time per plan, so a vote queued during a flush is never written over. */
@@ -167,11 +179,11 @@ async function flushNow(api: Client, kv: Kv, userId: string, planId: string, tim
 }
 
 /**
- * Removes every queued vote of an account from this phone. `bootShell` (shell/Shell.tsx) calls it when a
- * session ends here; the Plan screens also never send another account's queue.
+ * Removes every queued vote of an account from this phone. The session store calls it whenever a session ends
+ * (shell/phoneKeys.ts). Throws when something may be left; the index then stays, so another try finds the rest.
  */
 export async function forgetPlanData(kv: Kv, userId: string): Promise<void> {
   const plans = await planIndex(kv, userId);
-  await Promise.all(plans.map((p) => kv.remove(key(userId, p)).catch(() => undefined)));
-  await kv.remove(indexKey(userId)).catch(() => undefined);
+  await removeKeys(kv, plans.map((p) => key(userId, p)));
+  await kv.remove(indexKey(userId));
 }

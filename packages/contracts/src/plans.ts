@@ -861,7 +861,8 @@ export const VoteKind = z.enum(["pick", "vote", "repick"]);
 export const MyVote = z.object({
   pitchId: Uuid,
   value: VoteValue,
-  via: z.enum(["list", "swipe", "whatsapp"]),
+  /** `guest_page`: made on the plan link before they had an account, and moved to them when they joined. Read only: nobody sends it. */
+  via: z.enum(["list", "swipe", "whatsapp", "guest_page"]),
   castAt: IsoTime,
   /** Group loop: a Simple-mode pick, an open vote, or a quick re-pick vote. */
   kind: VoteKind.optional(),

@@ -17,7 +17,9 @@ export const toConsent = (r: Row): ConsentT => ({ ...r, at: isoReq(r.at) });
 
 /**
  * Orders one person's answers for one consent against the saves that need it, until the transaction
- * ends. An answer takes the lock alone; saves share it, so they never wait for each other.
+ * ends. An answer takes the lock alone; saves share it, so they never wait for each other. Whoever
+ * writes an answer takes it first, so `seq` is also the order in which the answers were saved. More
+ * than one type in a transaction: whatsapp_reminders before marketing.
  */
 export async function lockConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<void> {
   await tx`select pg_advisory_xact_lock(hashtext(${`${type}:${userId}`}))`;
@@ -34,11 +36,11 @@ export async function latestConsent(tx: Tx, userId: string, type: ConsentTypeT):
   return readConsent(tx, userId, type);
 }
 
-/** The latest answer without the lock: for a request that saves nothing, or when the lock is already held. */
+/** The latest answer (the highest `seq`; never by time, a clock can step back) without the lock: for a request that saves nothing, or when the lock is already held. */
 export async function readConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
   const [r] = await tx<Row[]>`
     select type, granted, wording_version, surface, at from public.consents
-     where user_id = ${userId} and type = ${type} order by at desc, created_at desc limit 1`;
+     where user_id = ${userId} and type = ${type} order by seq desc limit 1`;
   return r ? toConsent(r) : null;
 }
 

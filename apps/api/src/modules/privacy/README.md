@@ -13,6 +13,8 @@ After the grace period the worker's nightly `system.retention_sweep` runs `priva
 
 Mounted in `src/app.ts` (`mountPrivacy`). Tests: `test/contract/privacy.test.ts`.
 
+A guest with only a plan link has no account, so none of the above is theirs. They use `GET /guest/plans/:linkCode/my-data` and `POST .../my-data/delete` with their guest token (`modules/guests/my-data.ts`, `private.delete_guest`; tests: `test/guests/my-data.test.ts`).
+
 ## Signing in again while deletion is pending (pssec, 8 Dec 2026)
 
 Inside the 7 grace days the person can sign in again (phone code, Google or Apple) and keep the account:

@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { testCode } from "../contract/bookings-self-helpers";
 import { sha256 } from "../../src/lib/crypto";
 
 let env: TestEnv;
@@ -352,7 +353,7 @@ describe("the plan around it", () => {
     const f = await fullGuest(p);
     await env.admin.sql`update public.plans set status = 'booking', decided_pitch_id = ${p.pitches[0]!} where id = ${p.planId}`;
     await env.admin.sql`insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
-      select ${p.planId}, place_id, ${p.org.userId}, 1, 'call_self', 'handed_off', now() + interval '1 day', ${await goingTo(p.planId)}, ${`T${randomUUID().slice(0, 5).toUpperCase()}`}
+      select ${p.planId}, place_id, ${p.org.userId}, 1, 'call_self', 'handed_off', now() + interval '1 day', ${await goingTo(p.planId)}, ${testCode()}
         from public.pitches where id = ${p.pitches[0]!}`;
     await env.admin.sql`delete from public.plan_guest_still_coming where guest_id = ${f.id}`;
     await f.g.call("deleteGuestMyData", { params: p.gp, body: YES });

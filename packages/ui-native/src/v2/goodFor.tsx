@@ -31,7 +31,8 @@ export const GOOD_FOR: readonly GoodForOption[] = [
 export const GROUP_SIZE = { min: 2, max: 20, start: 4 } as const;
 
 const clampSize = (n: number) => Math.min(GROUP_SIZE.max, Math.max(GROUP_SIZE.min, Math.round(n)));
-const sizeOrNull = (n: number | null | undefined) => (typeof n === "number" && Number.isFinite(n) ? clampSize(n) : null);
+// The screen holds the number. One the stepper could not have given is not shown as another number.
+const sizeOrNull = (n: number | null | undefined) => (typeof n === "number" && Number.isInteger(n) && n >= GROUP_SIZE.min && n <= GROUP_SIZE.max ? n : null);
 
 /** The smallest tap target (44 by 44), from the tokens. */
 const HIT = tokens.space["cell-min"];
@@ -41,7 +42,7 @@ export type GoodForChipsProps = {
   value: readonly GoodForId[];
   /** Called with the new list after a tap (the tapped id added at the end, or taken out). */
   onChange: (ids: GoodForId[]) => void;
-  /** How many people "Groups" is set to, if any. The chip then reads "Groups of 6". */
+  /** How many people "Groups" is set to, a whole number from 2 to 20. The chip then reads "Groups of 6"; with anything else, "Groups". */
   groupSize?: number | null;
   /** Called with the number when the person taps Done in the "How many of you?" sheet. */
   onGroupSize?: (n: number) => void;

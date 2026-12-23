@@ -220,12 +220,20 @@ describe("groups stepper", () => {
     expect(chip("Groups of 6").textContent).toBe("Groups of 6");
   });
 
-  it("a size outside 2 to 20 is brought inside it", () => {
-    const { unmount } = render(<GoodForChips value={["groups"]} groupSize={50} onChange={() => undefined} />);
-    expect(chip("Groups of 20")).toBeTruthy();
-    unmount();
-    render(<GoodForChips value={[]} groupSize={0} onChange={() => undefined} initialSheetOpen inline />);
-    expect(count()).toBe("2");
+  it("a size that is not a whole number from 2 to 20 is not shown: the chip reads Groups and the sheet starts at 4", () => {
+    for (const bad of [50, 21, 1, 0, -3, 6.5, Number.NaN, Number.POSITIVE_INFINITY, "6" as unknown as number, null, undefined]) {
+      const on = render(<GoodForChips value={["groups"]} groupSize={bad} onChange={() => undefined} />);
+      expect(chip("Groups").getAttribute("aria-selected"), String(bad)).toBe("true");
+      on.unmount();
+      const off = render(<GoodForChips value={[]} groupSize={bad} onChange={() => undefined} initialSheetOpen inline />);
+      expect(count(), String(bad)).toBe("4");
+      off.unmount();
+    }
+    for (const good of [2, 20]) {
+      const r = render(<GoodForChips value={["groups"]} groupSize={good} onChange={() => undefined} />);
+      expect(chip(`Groups of ${good}`)).toBeTruthy();
+      r.unmount();
+    }
   });
 
   it("a tap on the chosen Groups chip turns it off without opening the sheet", () => {

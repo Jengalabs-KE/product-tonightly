@@ -130,7 +130,8 @@ export async function verifyOtp(
   const reserved = !seeded && (reviewer || reservedInProduction(deps, e164));
   if (reserved) {
     await deps.limiter.hit(OTP.reservedPerIp, `ip:${ipKey(a.ip)}`);
-    await deps.limiter.hit(OTP.reservedPerPhone, `phone:${phoneHash}`);
+    // The hour first, then the day: a try the hour refuses must not use up the reviewer's day.
+    for (const l of OTP.reservedPerPhone) await deps.limiter.hit([l], `phone:${phoneHash}`);
   }
   const reviewerOk = reviewer && safeEqual(a.code, deps.config.storeReview!.code);
   if (reserved && !reviewerOk) {

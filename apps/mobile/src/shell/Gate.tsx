@@ -1,4 +1,4 @@
-import { Redirect } from "expo-router";
+import { Redirect, usePathname, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useSession, useShell } from "./Shell";
 
@@ -6,8 +6,9 @@ export type GateTarget = "/first-open" | "/name" | "/taste" | "/tonight" | "/set
 
 /**
  * Where the app opens: "Keep my account" for an account waiting to be deleted (nothing else works
- * for it), the first-open moment once, the rest of sign-up for a new account that left half-way (the
- * name if it has none yet, else the taste pick), else Tonight.
+ * for it), the first-open moment once, the rest of sign-up for an account that left half-way, else Tonight.
+ * No name means the name step, whatever the mark on this phone says (signing out removes it); with a name, the mark
+ * means the taste pick.
  */
 export async function decideStart(opts: {
   firstOpenSeen: boolean;
@@ -17,7 +18,8 @@ export async function decideStart(opts: {
   deletionPending?: boolean;
 }): Promise<GateTarget> {
   if (opts.signedInUserId && opts.deletionPending) return "/settings?page=delete";
-  if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return opts.hasName ? "/taste" : "/name";
+  if (opts.signedInUserId && !opts.hasName) return "/name";
+  if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return "/taste";
   if (!opts.firstOpenSeen && !opts.signedInUserId) return "/first-open";
   return "/tonight";
 }
@@ -41,4 +43,19 @@ export function Gate() {
   }, [prefs, session.status, userId, hasName, deletionPending]);
   if (!to) return null;
   return <Redirect href={to} />;
+}
+
+/** Where an account with no name may be: the start screen and the code screen (each sends it on), the name step, and
+ * settings, for what someone must reach without a name (the web leaves its privacy page open too). */
+const OPEN_WITHOUT_NAME: ReadonlySet<string> = new Set(["/", "/code", "/name", "/settings"]);
+
+/** The web's NameGate, for the ways in that do not pass the start screen: a link, a tapped notification, Back. */
+export function useNameGate() {
+  const router = useRouter();
+  const path = usePathname();
+  const s = useSession();
+  const unnamed = s.status === "signedIn" && !s.user.firstName && !s.user.deleteAt;
+  useEffect(() => {
+    if (unnamed && !OPEN_WITHOUT_NAME.has(path)) router.replace("/name");
+  }, [unnamed, path, router]);
 }

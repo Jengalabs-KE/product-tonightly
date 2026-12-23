@@ -147,6 +147,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (latest.accessToken !== refusedToken && msLeft(latest) > 60_000) return latest;
       try {
         const s = await bare.call("refresh", { body: { refreshToken: latest.refreshToken } });
+        const now = read();
+        // Signed out in some tab while this was on its way: the answer is dropped, and what it renewed ends at the API.
+        if (!now) void createLazyClient({ baseUrl: API_URL, getToken: () => s.accessToken }).call("signOut").catch(() => {});
+        // Or somebody signed in since: theirs stands.
+        if (now?.refreshToken !== latest.refreshToken) return now;
         const next = toStored(s);
         write(next);
         return next;
@@ -155,12 +160,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // inside its grace window. Wait a beat and take whatever is stored now.
         const conflict = e instanceof ApiCallError && e.code === "conflict";
         if (conflict) await new Promise((r) => setTimeout(r, 1200));
+        // Whatever is stored now stands: a sign-out or a newer sign-in meanwhile, and after a conflict any of it.
+        const now = read();
+        if (conflict || now?.refreshToken !== latest.refreshToken) return now;
         // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
         // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
-        else if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return latest;
-        // Somebody may have stored a newer session meanwhile; after a conflict, whatever is stored is kept.
-        const now = read();
-        if (now && (conflict || now.refreshToken !== latest.refreshToken)) return now;
+        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return now;
         endSession();
         return null;
       }

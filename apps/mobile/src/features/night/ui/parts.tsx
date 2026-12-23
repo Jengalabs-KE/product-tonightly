@@ -24,7 +24,7 @@ export function savedAgo(savedAt: number, now: number): string {
 }
 
 /** Signed out, not found, error, loading; otherwise the card (live or the saved copy). */
-export function NightFrame({ n, back, title, testID, skeleton, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; children: (card: NightCard) => ReactNode }) {
+export function NightFrame({ n, back, title, testID, skeleton, always, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** Shown under every state that has no card: nothing here may wait for one. */ always?: ReactNode; children: (card: NightCard) => ReactNode }) {
   const router = useRouter();
   const s = useSession();
   const goBack = useBack(back);
@@ -33,6 +33,7 @@ export function NightFrame({ n, back, title, testID, skeleton, children }: { n: 
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
         <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => router.push("/welcome")} />
+        {always}
       </Screen>
     );
   }
@@ -42,6 +43,7 @@ export function NightFrame({ n, back, title, testID, skeleton, children }: { n: 
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
         <EmptyState kind="no-plans" title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
+        {always}
       </Screen>
     );
   }
@@ -56,6 +58,7 @@ export function NightFrame({ n, back, title, testID, skeleton, children }: { n: 
         ) : (
           <ErrorState kind="broke" onAction={() => void n.q.refresh()} />
         )}
+        {always}
       </Screen>
     );
   }
@@ -63,6 +66,7 @@ export function NightFrame({ n, back, title, testID, skeleton, children }: { n: 
     <Screen testID={testID}>
       <PlanHeader title={title} onBack={goBack} />
       {skeleton ?? <NightCardSkeleton />}
+      {always}
     </Screen>
   );
 }

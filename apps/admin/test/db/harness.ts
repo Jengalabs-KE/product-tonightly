@@ -80,6 +80,14 @@ export function pf25Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** pxrep (reports): deciding a report needs the version staff read. Applied after B21; safe to run again. */
+export function pxrepMigrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_pxrep_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -113,6 +121,7 @@ export class Db {
     for (const sql of ps30Migrations()) await this.client.query(sql);
     for (const sql of ps209Redefinitions()) await this.client.query(sql);
     for (const sql of pf25Migrations()) await this.client.query(sql);
+    for (const sql of pxrepMigrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);
@@ -269,6 +278,11 @@ export class Db {
       [cand.id, opts.reasons ?? ["mid_confidence"], opts.urgent ?? false],
     );
     return { item: item.id, candidate: cand.id };
+  }
+
+  /** When a report last changed, as the Moderation page gets it. */
+  async seen(report: string): Promise<string> {
+    return (await this.one<{ seen: string }>(`select to_json(updated_at) #>> '{}' as seen from public.reports where id = $1`, [report])).seen;
   }
 
   async audit(action: string, targetId: string): Promise<{ actor: string; detail: Record<string, unknown> }[]> {

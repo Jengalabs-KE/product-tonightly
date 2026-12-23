@@ -141,15 +141,18 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
 
   // A refused token gets one refresh and one retry; then the page goes back to sign-in.
   const retrying = useCallback(
-    <T,>(run: () => Promise<T>): Promise<T> =>
-      run().catch(async (e: unknown) => {
+    <T,>(run: (token: () => Promise<string | null>) => Promise<T>): Promise<T> => {
+      // The token this call went out with. By the time it is refused, a newer one may be in place.
+      let sent: string | null = null;
+      const token = async () => (sent = await getToken());
+      return run(token).catch(async (e: unknown) => {
         if (!(e instanceof ApiCallError) || e.status !== 401 || !current.current) throw e;
-        const refused = current.current.accessToken;
+        const refused = sent ?? current.current.accessToken;
         const s = await refresh(refused);
         // No new token (offline, or the API is down): keep the session and show the error.
         if (!s || s.accessToken === refused) throw e;
         try {
-          return await run();
+          return await run(token);
         } catch (e2) {
           if (e2 instanceof ApiCallError && e2.status === 401) {
             writeStored(null);
@@ -157,22 +160,22 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
           }
           throw e2;
         }
-      }),
-    [adopt, refresh],
+      });
+    },
+    [adopt, getToken, refresh],
   );
 
   // getToken reads refs when a call is made, never during render (same as the consumer provider).
-  const api = useMemo<Client>(() => {
-    // eslint-disable-next-line react-hooks/refs
-    const c = createLazyClient({ baseUrl: apiBase(), getToken, fetch: withDevice, validate: process.env.NODE_ENV !== "production" });
-    return { call: (name, req) => retrying(() => c.call(name, req)) };
-  }, [getToken, withDevice, retrying]);
+  // A client per call, so each call knows which token it sent; the contracts load once all the same.
+  const api = useMemo<Client>(
+    () => ({ call: (name, req) => retrying((token) => createLazyClient({ baseUrl: apiBase(), getToken: token, fetch: withDevice, validate: process.env.NODE_ENV !== "production" }).call(name, req)) }),
+    [withDevice, retrying],
+  );
 
   const venue = useMemo<VenueCaller>(() => {
-    // eslint-disable-next-line react-hooks/refs
-    const c = createVenueCaller({ baseUrl: apiBase(), mockBase: MOCK_BASE, mockOn, getToken, fetch: (input, init) => withDevice(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }) });
-    return (name, req) => retrying(() => c(name, req));
-  }, [getToken, withDevice, mockOn, retrying]);
+    const f: typeof fetch = (input, init) => withDevice(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) });
+    return (name, req) => retrying((token) => createVenueCaller({ baseUrl: apiBase(), mockBase: MOCK_BASE, mockOn, getToken: token, fetch: f })(name, req));
+  }, [withDevice, mockOn, retrying]);
 
   useEffect(() => {
     const s = readStored();

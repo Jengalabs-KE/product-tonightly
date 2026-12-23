@@ -86,6 +86,19 @@ export function phoneText(s: string): string {
 /** "Street food" from a slug like "street-food". */
 export const words = (slug: string) => slug.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
 
+/** Tags whose name is not just the slug in words. */
+const TAG_NAMES: Record<string, string> = {
+  "m-pesa-accepted": "M-Pesa accepted",
+  "lgbtq-friendly": "LGBTQ friendly",
+  "step-free": "Step-free",
+  "gluten-free-options": "Gluten-free options",
+  "alcohol-free": "Alcohol-free",
+  "well-lit-entrance": "Well-lit entrance",
+};
+
+/** A tag's name. A label the API wrote itself is kept; one that is only the slug in words is mended. */
+export const tagLabel = (slug: string, label = words(slug)) => (label === words(slug) ? TAG_NAMES[slug] ?? label : label);
+
 /** "+254 7•• •• 3214": enough to recognise a number without showing it. */
 export function maskPhone(s: string): string {
   const d = s.replace(/\D/g, "");

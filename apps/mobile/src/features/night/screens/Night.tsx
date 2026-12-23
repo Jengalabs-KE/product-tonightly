@@ -6,7 +6,7 @@
  */
 import { Button, Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
@@ -27,6 +27,7 @@ import { loadContact, loadHomeSafe, loadTravel, saveTravel } from "../data/store
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
 import { LiveNightAlbum } from "../ui/Album";
+import { liveOnWeb, useSpoken } from "../ui/spoken";
 import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
 
 export function PlanDirectionsScreen() {
@@ -164,11 +165,19 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   // "We're here" ticks at once and is taken back if the server says no (M8-05). The crew is only said
   // to see it once the server has it.
   const hereSaved = !!marks.view?.me.hereAt;
+  // The error tap is for this screen only: felt somewhere else it says nothing. The words wait here.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => void (onScreen.current = false);
+  }, []);
   const sayHere = async () => {
     if (marks.hereBusy) return;
     play("success");
-    if ((await marks.imHere()) === false) play("error");
+    if ((await marks.imHere()) === false && onScreen.current) play("error");
   };
+  useSpoken(marks.hereError ?? (hereSaved ? "You're here. Your crew can see it." : marks.hereBusy ? "You're here. Sending to your crew…" : null), marks.hereBusy || marks.hereError !== null);
+  useSpoken(marks.askBusy ? "Sending to your crew…" : marks.askError ?? askNote?.text ?? null, true);
   const hereNow = marks.view?.here.map((x) => x.userId) ?? [];
   if (marks.view && marks.hereBusy && !hereNow.includes(card.myId)) hereNow.push(card.myId);
 
@@ -307,7 +316,10 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 <SectionLabel>On the night</SectionLabel>
                 <View style={{ gap: 8 }} testID="on-the-night">
                   {hereSaved || marks.hereBusy ? (
-                    <Notice tone="success" icon="check-circle">{hereSaved ? "You're here. Your crew can see it." : "You're here."}</Notice>
+                    <View style={{ gap: 6 }} aria-live={liveOnWeb()}>
+                      <Notice tone="success" icon="check-circle">{hereSaved ? "You're here. Your crew can see it." : "You're here."}</Notice>
+                      {!hereSaved ? <Text variant="caption" color="muted" testID="here-sending">Sending to your crew…</Text> : null}
+                    </View>
                   ) : phase === "soon" || phase === "on" ? (
                     <Button full variant="secondary" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
                   ) : null}
@@ -317,7 +329,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   {askable && ask.kind === "ready" ? (
                     <View style={{ gap: 6 }} testID="ask-crew">
                       <Button full variant="secondary" loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
-                      {marks.askBusy ? <Text variant="caption" color="muted" testID="ask-sending" aria-live="polite">Sending to your crew…</Text> : null}
+                      {marks.askBusy ? <Text variant="caption" color="muted" testID="ask-sending" aria-live={liveOnWeb()}>Sending to your crew…</Text> : null}
                       <Text variant="caption" color="muted">{`A Plansy notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven't said they're home. It reaches them only if their notifications are on.${ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn't check on anyone by itself.`}</Text>
                     </View>
                   ) : null}

@@ -2,6 +2,7 @@ import type { Deps } from "../../deps";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, forbidden, notFound } from "../../lib/errors";
 import { staffRolesOf } from "../../lib/http";
+import { hasLines, joinNotes } from "../../lib/report-note";
 import {
   ACTIONS_FOR,
   AUTO_HOLD_REASONS,
@@ -153,6 +154,63 @@ async function putBack(tx: Tx, table: ModerationTarget, id: string, opts: { clea
   return false; // a removed venue reply is deleted; the venue may post a new one
 }
 
+/**
+ * A report's version for the queue: when it last changed and when it was read. As text, because a
+ * JavaScript date drops the microseconds.
+ */
+export const versionOf = (tx: Tx) => tx`
+  to_char(r.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '~' ||
+  to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+interface OpenReport {
+  id: string;
+  status: "open" | "reviewing";
+  createdAt: Date;
+  reason: string;
+  category: ModerationCategory | null;
+  note: string | null;
+}
+
+/**
+ * How serious a kind of report is. A legal notice stays the founder's whatever is added to it, so
+ * nothing ranks above it.
+ */
+const SERIOUS: Record<ModerationCategory, number> = { dispute: 0, fraud: 1, spam: 2, other: 2, safety: 3, harm: 4, legal: 5 };
+
+/** A reason and its words, as a line in the note of a report that carries another reason. */
+const also = (reason: string, words: string | null) => `Also: ${reason.replaceAll("_", " ")}${words ? `: ${words}` : ""}`;
+
+/**
+ * Adds a second report by the same person to the one still open, so that nothing they said is lost.
+ * A more serious reason becomes the report's reason, by its kind and never by the clock: an old spam
+ * report is due sooner than a new safety concern. The other reason and its words go into the note.
+ * Due times only ever get earlier.
+ */
+async function addToReport(
+  tx: Tx,
+  open: OpenReport,
+  add: { reason: string; category: ModerationCategory; words: string | null; dueBy: Date; firstLookBy: Date | null },
+): Promise<void> {
+  const sameReason = add.reason === open.reason;
+  const line = also(add.reason, add.words);
+  // The report's own reason and words come first in the note, without a label.
+  const repeat = sameReason
+    ? !add.words || `${open.note ?? ""}\n`.startsWith(`${add.words}\n`) || hasLines(open.note, line)
+    : hasLines(open.note, line);
+  if (repeat) return;
+
+  if (SERIOUS[add.category] > SERIOUS[open.category ?? "other"]) {
+    const note = joinNotes(also(open.reason, open.note), add.words ?? "", { moveUp: true, addedFirst: true });
+    await tx`update public.reports set reason = ${add.reason}, category = ${add.category}, note = ${note},
+                    due_by = least(due_by, ${add.dueBy}::timestamptz), first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz)
+              where id = ${open.id}`;
+    return;
+  }
+  const note = joinNotes(open.note, sameReason && !open.note ? add.words! : line);
+  // New words about harm get their first look within the hour, also on a report of another kind.
+  await tx`update public.reports set note = ${note}, first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz) where id = ${open.id}`;
+}
+
 async function rolesOf(deps: Deps, userId: string) {
   return staffRolesOf(deps, userId);
 }
@@ -186,20 +244,24 @@ export const takeModerationHandlers: TakeHandlers = {
       }
       const category = categoryOf(body.reason);
       const { dueBy, firstLookBy } = await dueTimes(tx, category);
-      const [r] = await tx<{ id: string; status: "open"; createdAt: Date }[]>`
-        insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by, first_look_by)
-        values (${user.userId}, ${table}, ${body.targetId}, ${body.reason}, ${category}, ${source}, ${body.note ?? null}, ${dueBy}, ${firstLookBy})
-        on conflict (reporter_id, target_table, target_id) where status in ('open', 'reviewing') and reporter_id is not null
-        -- Reporting again with a more urgent reason moves the report up; a less urgent one changes nothing.
-        do update set reason = excluded.reason, category = excluded.category, due_by = excluded.due_by,
-                      first_look_by = excluded.first_look_by, note = coalesce(excluded.note, public.reports.note)
-          where excluded.due_by < public.reports.due_by
-        returning id, status, created_at`;
-      const row =
-        r ??
-        (await tx<{ id: string; status: "open"; createdAt: Date }[]>`
-          select id, status, created_at from public.reports where reporter_id = ${user.userId} and target_table = ${table}
-             and target_id = ${body.targetId} and status in ('open', 'reviewing')`)[0]!;
+      // One report at a time from this person on this item, so two sent at once are handled one by one.
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`report|${user.userId}|${table}|${body.targetId}`}, 0))`;
+      // Locked: staff can't decide it while words are added; one decided first is no longer found.
+      const [open] = await tx<OpenReport[]>`
+        select id, status, created_at, reason, category, note from public.reports
+         where reporter_id = ${user.userId} and target_table = ${table} and target_id = ${body.targetId}
+           and status in ('open', 'reviewing') for update`;
+      let row: Pick<OpenReport, "id" | "status" | "createdAt">;
+      if (open) {
+        await addToReport(tx, open, { reason: body.reason, category, words: body.note || null, dueBy, firstLookBy });
+        row = open;
+      } else {
+        const [r] = await tx<OpenReport[]>`
+          insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by, first_look_by)
+          values (${user.userId}, ${table}, ${body.targetId}, ${body.reason}, ${category}, ${source}, ${body.note || null}, ${dueBy}, ${firstLookBy})
+          returning id, status, created_at`;
+        row = r!;
+      }
       // Personal details: a phone number is the clear case, hidden at once until a person checks.
       // Abuse: listed abusive or sexual words are the clear case (a post from before the check, say).
       const personal = body.reason === "personal_data" || body.reason === "doxxing";
@@ -240,8 +302,8 @@ export const takeModerationHandlers: TakeHandlers = {
   staffModerationQueue: takeHandler("staffModerationQueue", async ({ deps, user, query }) => {
     const roles = await rolesOf(deps, user.userId);
     const items = await deps.db.service(user.userId, async (tx) => {
-      const rows = await tx<{ reportId: string; targetTable: ModerationTarget; targetId: string; reason: string; category: ModerationCategory; source: "user" | "auto" | "pattern" | "venue"; note: string | null; createdAt: Date; firstLookBy: Date | null; dueBy: Date; openReports: number }[]>`
-        select r.id as report_id, r.target_table, r.target_id, r.reason, coalesce(r.category, 'other') as category, r.source, r.note,
+      const rows = await tx<{ reportId: string; version: string; targetTable: ModerationTarget; targetId: string; reason: string; category: ModerationCategory; source: "user" | "auto" | "pattern" | "venue"; note: string | null; createdAt: Date; firstLookBy: Date | null; dueBy: Date; openReports: number }[]>`
+        select r.id as report_id, ${versionOf(tx)} as version, r.target_table, r.target_id, r.reason, coalesce(r.category, 'other') as category, r.source, r.note,
                r.created_at, r.first_look_by, coalesce(r.due_by, r.created_at + interval '48 hours') as due_by,
                (select count(*)::int from public.reports o where o.target_table = r.target_table and o.target_id = r.target_id
                   and o.status in ('open', 'reviewing')) as open_reports
@@ -254,6 +316,7 @@ export const takeModerationHandlers: TakeHandlers = {
       for (const r of rows) {
         out.push({
           reportId: r.reportId,
+          version: r.version,
           targetType: TYPE_OF[r.targetTable],
           targetId: r.targetId,
           reason: r.reason,
@@ -278,12 +341,15 @@ export const takeModerationHandlers: TakeHandlers = {
   staffDecideReport: takeHandler("staffDecideReport", async ({ deps, user, params, body }) => {
     const roles = await rolesOf(deps, user.userId);
     const founder = roles.includes("founder");
+    const [changedAt, readAt] = body.version.split("~") as [string, string];
     return deps.db.service(user.userId, async (tx) => {
-      const [r] = await tx<{ id: string; reporterId: string | null; targetTable: ModerationTarget; targetId: string; status: string; reason: string; category: ModerationCategory | null }[]>`
-        select id, reporter_id, target_table, target_id, status, reason, category from public.reports where id = ${params.reportId} for update`;
+      const [r] = await tx<{ id: string; reporterId: string | null; targetTable: ModerationTarget; targetId: string; status: string; reason: string; category: ModerationCategory | null; same: boolean }[]>`
+        select id, reporter_id, target_table, target_id, status, reason, category, updated_at = ${changedAt}::text::timestamptz as same from public.reports where id = ${params.reportId} for update`;
       if (!r) throw notFound("No such report.");
       if (!(r.targetTable in ACTIONS_FOR)) throw bad("Decide reports on places, events and parties in their own queues.");
       if (r.status !== "open" && r.status !== "reviewing") throw conflict("conflict", `This report is already ${r.status}.`);
+      // Words may have been added since it was read (a safety concern, say): never close those unread.
+      if (!r.same) throw conflict("conflict", "This report has changed since you opened it. Load it again and read it before you decide.");
       const stored: ModerationCategory = r.category ?? "other";
       const category: ModerationCategory = body.category ?? stored;
       // Founder only: by what the report is, and by what a moderator would turn it into.
@@ -307,7 +373,8 @@ export const takeModerationHandlers: TakeHandlers = {
         const closed = await tx`
           update public.reports set status = 'dismissed', decided_by = ${user.userId}, decision = 'item_gone'
            where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
-             and (id = ${r.id} or ((coalesce(category, 'other') <> 'legal' or ${founder}) and reason <> 'safety_report'))
+             and (id = ${r.id} or ((coalesce(category, 'other') <> 'legal' or ${founder}) and reason <> 'safety_report'
+                                   and updated_at <= ${readAt}::text::timestamptz))
           returning id`;
         await tx`select private.log('moderation.decide', 'reports', ${r.id}, ${tx.json({ action: "item_gone", closed: closed.length })})`;
         return { reportId: r.id, action: body.action, closedReports: closed.length };
@@ -329,7 +396,8 @@ export const takeModerationHandlers: TakeHandlers = {
       // of a case: its reports stay in the queue as "reviewing" until someone removes, restores or
       // dismisses ("hidden within 1 hour, reviewed within 24 hours"). Never settled by another
       // decision: legal notices, safety follow-ups, and the automatic phone-number and listed-words
-      // reports (only a person ruling on that report itself closes it).
+      // reports (only a person ruling on that report itself closes it), and any report filed or changed
+      // since the queue was read.
       const settlesAll = action === "remove" || action === "suspend";
       const nextStatus = action === "dismiss" ? "dismissed" : action === "hide" ? "reviewing" : "actioned";
       const touched = await tx<{ id: string }[]>`
@@ -339,7 +407,8 @@ export const takeModerationHandlers: TakeHandlers = {
                first_look_by = case when ${nextStatus} = 'reviewing' then null else first_look_by end
          where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
            and (id = ${r.id}
-                or (coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number', 'auto_abusive_text')
+                or (updated_at <= ${readAt}::text::timestamptz
+                    and coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number', 'auto_abusive_text')
                     and (${settlesAll} or ${action === "hide"} or coalesce(category, 'other') = ${stored})))
         returning id`;
       const closed = action === "hide" ? [] : touched;

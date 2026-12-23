@@ -25,7 +25,7 @@ describe("B1: appeals", () => {
   async function staffSuspension(): Promise<string> {
     const r = await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason)
       values ($1, 'users', $2, 'abuse') returning id`, [db.world.users.member, db.world.users.curator2]);
-    expectOk(await db.act("founder", "report.decide", { reportId: r.id, action: "suspend", reason: "Leaked data" }));
+    expectOk(await db.act("founder", "report.decide", { reportId: r.id, seen: await db.seen(r.id), action: "suspend", reason: "Leaked data" }));
     return r.id;
   }
 
@@ -53,7 +53,7 @@ describe("M1 and M2: takedowns hold their listings", () => {
     expect(codeOf(await db.act("curator", "listing.status", { table: "places", id: db.world.place, status: "live", reason: R }))).toBe("conflict");
     const rep = await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason)
       values ($1, 'places', $2, 'wrong') returning id`, [db.world.users.member, db.world.place]);
-    expect(codeOf(await db.act("moderator", "report.decide", { reportId: rep.id, action: "restore", reason: R }))).toBe("conflict");
+    expect(codeOf(await db.act("moderator", "report.decide", { reportId: rep.id, seen: await db.seen(rep.id), action: "restore", reason: R }))).toBe("conflict");
     expect(await status("places", db.world.place)).toBe("hidden");
   });
 

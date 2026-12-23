@@ -2,37 +2,30 @@
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Prose from '../../components/Prose.astro';
-import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
-// Source: docs/legal/02-terms-of-use.md, version 0.3 (8 Dec 2026). Keep the two in step.
-const updated = '8 December 2026';
-const version = 'Terms of use, draft 0.3';
-// Anything not decided yet. While this list has an entry the page shows the "draft" line.
-const open: string[] = [
-  'our registered office address',
-  'how fast we stop showing content you delete',
-  'how much notice we give before the terms change',
-  'the limit on what we owe you',
-  'the payment partner for deposits (from a later version)',
-];
-const draft = open.length > 0;
+// The words of docs/legal/02-terms-of-use.md, unchanged, gaps in [brackets] included: this page carries the version
+// mark people accept. tests/app-privacy.test.ts fails when the two differ. Company details and the email are written
+// out, not read from settings, so a build cannot change the text.
+/** The text is not approved by an advocate. Set to false only when the document has no open marks left. */
+const draft = true;
 ---
-<Base title="Plansy terms of use" description={`The agreement between you and ${COMPANY.name} for using the Plansy apps and website, in plain words.`}>
-  <PageIntro overline="Terms" title="Terms of use." lead={`The agreement between you and ${COMPANY.name} for using Plansy. Last updated ${updated}.`} />
+<Base title="Plansy terms of use" description="The agreement between you and Nucleus Cloud Limited for using the Plansy apps and website, in plain words.">
+  <PageIntro overline="Terms" title="Plansy terms of use" />
 
   <Prose>
     {draft && (
       <div class="draft" role="note" data-draft-notice>
-        <p><strong>Draft, waiting for a lawyer to read it.</strong> Parts marked <span class="tbc">[to be confirmed]</span> are not decided yet. They are: {open.join('; ')}.</p>
+        <p><strong>Draft.</strong> A lawyer has not approved this text yet. Parts in [square brackets] are not filled in.</p>
       </div>
     )}
 
+    <p><b>Last updated:</b> [date]. <b>Version:</b> [TOU-1].</p>
     <p>
-      These terms are the agreement between you and <b>{COMPANY.name}</b>, a private limited company registered in Kenya
-      (company number {COMPANY.number}), trading as {COMPANY.tradingAs} ("Plansy", "we"), for using the Plansy apps and
-      website. Please read them. If you do not agree, do not use Plansy.
+      These terms are the agreement between you and <b>Nucleus Cloud Limited</b>, a private limited company registered in
+      Kenya (company number PVT-AJUX26XK), trading as Jenga Labs ("Plansy", "we") for using the Plansy apps and website.
+      Please read them. If you do not agree, do not use Plansy.
     </p>
     <p>
-      Your privacy is covered by our <a href="/privacy/app/">privacy notice</a>. Agreeing to these terms does <b>not</b>
+      Your privacy is covered by our <a href="/privacy/app/"><b>privacy notice</b> [link]</a>. Agreeing to these terms does <b>not</b>
       mean you agree to share your location, contacts or anything else; we ask for each of those separately.
     </p>
 
@@ -67,7 +60,7 @@ const draft = open.length > 0;
     <h2 id="money">5. Money, splits and fees</h2>
     <ul>
       <li>The bill split is a calculator. Each person pays from their own M-Pesa or card. We are not party to payments between friends.</li>
-      <li>Where you pay a venue through Plansy (deposits, in a later version), the payment is made through <span class="tbc">[to be confirmed: licensed payment partner]</span> and needs your PIN or card confirmation. Fees and refund rules are shown before you pay.</li>
+      <li>Where you pay a venue through Plansy (deposits, from V1), the payment is made through [licensed payment partner] and needs your PIN or card confirmation. Fees and refund rules are shown before you pay.</li>
       <li>Some links to tickets, rides and stays earn us a fee. We say so next to the link. It never changes rankings.</li>
       <li>Venues can pay for promoted spots, which are always labelled "Promoted". <b>Paying Plansy never changes a venue's reviews, ratings or place in group votes.</b></li>
     </ul>
@@ -75,8 +68,8 @@ const draft = open.length > 0;
     <h2 id="content">6. Your content</h2>
     <ul>
       <li>You own what you post (reviews, photos, voice notes, pitches).</li>
-      <li>You give us a non-exclusive, worldwide, royalty-free licence to host, show, translate, adapt (for example, shorten for a card) and share your content inside Plansy and in links people share from it, for as long as it is on Plansy. If you delete it, we stop showing it within <span class="tbc">[to be confirmed: 48 hours]</span>, apart from copies others already shared outside the app.</li>
-      <li>You promise your content is yours to post, is honest, and follows our community rules.</li>
+      <li>You give us a non-exclusive, worldwide, royalty-free licence to host, show, translate, adapt (for example, shorten for a card) and share your content inside Plansy and in links people share from it, for as long as it is on Plansy. If you delete it, we stop showing it within [48 hours], apart from copies others already shared outside the app.</li>
+      <li>You promise your content is yours to post, is honest, and follows the <b>community rules</b> [link].</li>
       <li>We may remove content or limit accounts that break the rules. We tell you why and you can appeal once.</li>
     </ul>
 
@@ -89,11 +82,11 @@ const draft = open.length > 0;
       <li>Try to break into accounts or systems, or get around our limits.</li>
       <li>Use Plansy to send spam, including through plan links or WhatsApp.</li>
       <li>Pretend to be someone else, or to be a venue you do not run.</li>
-      <li>Post, share or ask for anything that sexually abuses or exploits a child. We remove it, ban the account and report it to the authorities. See our <a href="/child-safety/">child safety standards</a>.</li>
+      <li>Post, share or ask for anything that sexually abuses or exploits a child. We remove it, ban the account and report it to the authorities (our child safety standards, on the Plansy website at <a href="/child-safety/">/child-safety</a>).</li>
     </ul>
 
     <h2 id="listings">8. Places, events and other people's content</h2>
-    <p>Listings link to the original ticket or venue page and say where they came from. Ratings from other services are labelled with their source. If you run a venue or an event and want a listing corrected or removed, use "Remove or correct this" or our <a href="/takedown/">removal page</a>.</p>
+    <p>Listings link to the original ticket or venue page and say where they came from. Ratings from other services are labelled with their source. If you run a venue or an event and want a listing corrected or removed, use <a href="/takedown/">"Remove or correct this"</a> or see our <b>takedown policy</b> [link].</p>
 
     <h2 id="safety">9. Safety features</h2>
     <p>"Share my plan", "Home safe?" and the emergency button help, but <b>they are not an emergency service.</b> In an emergency call <b>999 or 112</b>. Venues are responsible for checking ID at the door.</p>
@@ -103,8 +96,8 @@ const draft = open.length > 0;
 
     <h2 id="changes">11. Changes and ending</h2>
     <ul>
-      <li>We may change Plansy or these terms. For changes that matter, we tell you in the app at least <span class="tbc">[to be confirmed: 14]</span> days before. If you keep using Plansy after that, the new terms apply. If you do not agree, you can delete your account.</li>
-      <li>You can delete your account at any time: in the app, Me, then Settings, then "Delete my account", or on our <a href="/delete-account/">delete your account</a> page. We complete it within 14 days.</li>
+      <li>We may change Plansy or these terms. For changes that matter, we tell you in the app at least [14] days before. If you keep using Plansy after that, the new terms apply. If you do not agree, you can delete your account.</li>
+      <li>You can delete your account at any time: Settings → Privacy → Delete my account, or on the web at the Plansy website's <a href="/delete-account/">/delete-account</a> page. We complete it within 14 days (privacy notice, section 8).</li>
       <li>We may suspend or close an account that seriously or repeatedly breaks these terms, with notice where we can.</li>
     </ul>
 
@@ -112,14 +105,13 @@ const draft = open.length > 0;
     <ul>
       <li>We provide Plansy with reasonable skill and care. Nothing in these terms limits rights you have under the <b>Consumer Protection Act 2012</b> or other Kenyan law that cannot be limited.</li>
       <li>We are not responsible for what venues, organisers, ticket sellers, ride companies or other users do, or for losses we could not reasonably foresee.</li>
-      <li>Where the law allows, our total liability to you is limited to the greater of KES <span class="tbc">[to be confirmed]</span> or what you paid us in the last 12 months.</li>
+      <li>Where the law allows, our total liability to you is limited to the greater of KES [amount] or what you paid us in the last 12 months.</li>
     </ul>
 
     <h2 id="disputes">13. Disputes</h2>
-    <p>Tell us first: <a href={`mailto:${email}`}>{email}</a>. We aim to reply within 5 working days. If we cannot fix it, Kenyan law applies and the courts of Kenya decide. You can also complain to the ODPC about privacy, or the Competition Authority of Kenya about consumer issues.</p>
+    <p>Tell us first: <a href="mailto:support@nucleus.business">support@nucleus.business</a>. We aim to reply within 5 working days. If we cannot fix it, Kenyan law applies and the courts of Kenya decide. You can also complain to the ODPC about privacy, or the Competition Authority of Kenya about consumer issues.</p>
 
     <h2 id="contact">14. Contact</h2>
-    <p>{COMPANY.name} (trading as {COMPANY.tradingAs}), <span class="tbc">[to be confirmed: address]</span>. <a href={`mailto:${email}`}>{email}</a>.</p>
-    <p>This is {version}, dated {updated}.</p>
+    <p>Nucleus Cloud Limited (trading as Jenga Labs), [address]. <a href="mailto:support@nucleus.business">support@nucleus.business</a>.</p>
   </Prose>
 </Base>

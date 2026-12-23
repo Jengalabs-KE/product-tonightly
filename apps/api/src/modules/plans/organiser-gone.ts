@@ -17,7 +17,7 @@
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { enqueue } from "../../worker/queue";
-import { isOpen, lockPlanRow, OPEN_STATUSES } from "./engine";
+import { lockPlanRow, OPEN_STATUSES } from "./engine";
 import { handOverOrganiser, nextOrganiser } from "./handover";
 
 export const ORGANISER_GONE_JOB = "plan.organiser_gone";
@@ -82,7 +82,6 @@ async function handOverOne(tx: Tx, planId: string): Promise<"handedOver" | "call
   // plan/25: the person who left agreed to their own name on the link. The new organiser has not been asked.
   await tx`update public.plans set settings = jsonb_set(settings, '{i_decide,show_name}', 'false'::jsonb), updated_at = now()
             where id = ${planId} and settings #> '{i_decide,show_name}' = 'true'::jsonb`;
-  if (isOpen(row.status)) await enqueue(tx, "plan.check_lock", { planId }, { dedupeKey: `plan.check_lock:${planId}`, priority: 1 });
   return "handedOver";
 }
 

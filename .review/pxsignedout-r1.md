@@ -11,7 +11,7 @@ Verdict: not ready to land. Fix finding 1. Findings 2 and 3 are small and can go
 
 ## What was reviewed
 
-`origin/claude/pxsignedout-redirect-qabvw4` at `6d1f4a33c`, merged locally with `origin/main` at `11a3e8cd5` (not pushed). No conflict. `.handover/pxsignedout.md` names no separate task file, so its own "Done when" lines were used. It changes one package, the web app.
+`origin/pxsignedout-redirect-qabvw4` at `6d1f4a33c`, merged locally with `origin/main` at `11a3e8cd5` (not pushed). No conflict. `.handover/pxsignedout.md` names no separate task file, so its own "Done when" lines were used. It changes one package, the web app.
 
 ## The three questions
 

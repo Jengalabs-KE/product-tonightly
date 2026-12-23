@@ -3,7 +3,7 @@
 Status: finished
 
 Ran as: the model and effort the brief set (its header line), no helpers. The model name is left out here, because nothing pushed may name an AI tool.
-Branch: `claude/pxsignedout-rev-sa5gkd`. Report only: no code changed.
+Branch: `pxsignedout-rev-sa5gkd`. Report only: no code changed.
 
 ## Result
 

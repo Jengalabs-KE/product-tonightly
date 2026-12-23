@@ -306,7 +306,7 @@ export async function loadProfiles(
       -- The sensitive profile counts only while its consent is a yes (it can be written straight
       -- through PostgREST, which does not check the consent).
       left join lateral (select c.granted from public.consents c where c.user_id = m.user_id and c.type = 'sensitive_profile'
-                          order by c.at desc, c.created_at desc limit 1) sc on true
+                          order by c.seq desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = m.user_id and sc.granted
       left join public.plan_private_needs n on n.plan_id = m.plan_id and n.user_id = m.user_id
       left join public.areas a on a.id = coalesce(n.start_area_id, s.usual_start_areas[1])

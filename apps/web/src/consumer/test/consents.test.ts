@@ -2,7 +2,7 @@
 // agreed to; turning contacts or location on shows the words and records only a Yes; health facts on goes through the
 // food-needs form with nothing ticked and its own tick.
 import { describe, expect, it } from "vitest";
-import { CONSENT_ROWS, OFF, latestConsents, onAnswer, tapConsent, withdrawalBody } from "../me/consentFlow";
+import { CONSENT_ROWS, OFF, latestConsents, onAgainNote, onAnswer, tapConsent, withdrawalBody } from "../me/consentFlow";
 
 const row = (type: string, granted: boolean, at: string, wordingVersion = "v") => ({ type, granted, at, wordingVersion });
 
@@ -44,5 +44,19 @@ describe("what a tap does", () => {
     expect(OFF.contacts.body).toMatch(/deletes your matches/);
     expect(OFF.sensitive_profile.button).toBe("Turn off and delete");
     expect(OFF.location.done).toMatch(/Distances stop showing/);
+  });
+});
+
+describe("on again after a no", () => {
+  it("says what must be set again, and where", () => {
+    expect(onAgainNote("personalisation", false)).toMatch(/taste profile was deleted.*Interests.*New near you/);
+    expect(onAgainNote("notifications", false)).toMatch(/open it again/);
+    expect(onAgainNote("whatsapp_reminders", false)).toMatch(/linked again.*START/);
+  });
+
+  it("says nothing on a first yes, a yes after a yes, or where all is back", () => {
+    expect(onAgainNote("personalisation", undefined)).toBeNull();
+    expect(onAgainNote("personalisation", true)).toBeNull();
+    expect(onAgainNote("marketing", false)).toBeNull();
   });
 });

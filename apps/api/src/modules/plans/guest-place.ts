@@ -133,7 +133,7 @@ async function moveLimits(tx: Tx, planId: string, userId: string, guestId: strin
   const [l] = await tx<{ food: boolean; consent: boolean }[]>`
     select cardinality(l.diet) + cardinality(l.allergies) > 0 as food,
            coalesce((select c.granted from public.consents c where c.user_id = ${userId} and c.type = 'sensitive_profile'
-                      order by c.at desc, c.created_at desc limit 1), false) as consent
+                      order by c.seq desc limit 1), false) as consent
       from public.plan_guest_limits l where l.guest_id = ${guestId}`;
   if (!l) return true;
   await tx`

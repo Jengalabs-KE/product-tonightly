@@ -976,7 +976,7 @@ async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
            extensions.st_y(n.start_point::extensions.geometry) as lat, extensions.st_x(n.start_point::extensions.geometry) as lng
       from public.plan_private_needs n
       left join lateral (select c.granted from public.consents c where c.user_id = n.user_id and c.type = 'sensitive_profile'
-                          order by c.at desc, c.created_at desc limit 1) sc on true
+                          order by c.seq desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = n.user_id
      where n.plan_id = ${planId} and n.user_id = ${userId}`);
   if (!n) return null;

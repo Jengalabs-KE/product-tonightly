@@ -23,7 +23,7 @@ export async function loadSwitches(tx: Tx, userIds: readonly string[], type: str
   const consents = await tx<{ userId: string; type: string; granted: boolean; wordingVersion: string | null }[]>`
     select distinct on (user_id, type) user_id, type, granted, wording_version from public.consents
      where user_id = any(${ids}::uuid[]) and type in ('notifications', 'marketing')
-     order by user_id, type, at desc, created_at desc`;
+     order by user_id, type, seq desc`;
   for (const c of consents) {
     const p = out.get(c.userId);
     if (!p) continue;

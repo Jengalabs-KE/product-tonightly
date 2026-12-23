@@ -253,7 +253,7 @@ export async function limitsOf(deps: Deps, userId: string): Promise<{ limits: Ha
            case when s.date_of_birth is not null then extract(year from age(s.date_of_birth))::int end as age
       from public.users u
       left join lateral (select c.granted from public.consents c where c.user_id = u.id and c.type = 'sensitive_profile'
-                          order by c.at desc, c.created_at desc limit 1) sc on true
+                          order by c.seq desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = u.id and sc.granted
      where u.id = ${userId}`);
   const words = [...(row?.diet ?? []), ...(row?.faithRules ?? [])].map((w) => w.toLowerCase());

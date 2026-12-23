@@ -12,6 +12,7 @@
 import type { BookingHandoff } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
+import { movedLine } from "./agent/plan-moved";
 
 export const DESK_LINE = "Our desk is handling this booking. Nothing is booked until the venue says yes.";
 export const NAME_CHANGE_LINE = "You run this plan now. The venue still has the old name for the table. Tell them, then tap the button.";
@@ -39,7 +40,8 @@ export async function askDeskFor(tx: Tx, bookingId: string): Promise<void> {
            on conflict (booking_id) do update set asked_at = coalesce(h.asked_at, excluded.asked_at), updated_at = now()`;
 }
 
-export type HandoffNotice = "desk" | "desk_expired" | "desk_expired_yes" | "desk_venue_stop" | "you_organise";
+export type HandoffNotice = "desk" | "desk_expired" | "desk_expired_yes" | "desk_venue_stop" | "plan_moved_yes" | "plan_moved_reply"
+  | "plan_moved_unsent" | "you_organise";
 
 /** A row in the organiser's Activity. None on a plan that is called off or over. */
 export async function tellOrganiser(tx: Tx, planId: string, booking: { id: string; placeId: string }, what: HandoffNotice): Promise<void> {
@@ -60,6 +62,8 @@ function when(at: Date, zone: string): string {
 
 interface Row extends Hold {
   state: string;
+  placeName: string;
+  agent: boolean;
   partySize: number;
   code: string;
   slot: Date;
@@ -70,14 +74,16 @@ interface Row extends Hold {
 /** What the screens show about a hand-off, or null when there is nothing to say. */
 export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: boolean): Promise<BookingHandoff | null> {
   const [r] = await tx<Row[]>`
-    select h.holder, h.with_desk, h.question, h.name_change_due, b.state, b.party_size, b.code,
+    select h.holder, coalesce(h.with_desk, false) as with_desk, h.question, coalesce(h.name_change_due, false) as name_change_due,
+           b.state, b.agent_memory is not null as agent, pl.name as place_name, b.party_size, b.code,
            coalesce(b.confirmed_slot, b.requested_slot) as slot, c.time_zone, u.first_name
-      from public.booking_handoffs h
-      join public.bookings b on b.id = h.booking_id
+      from public.bookings b
+      left join public.booking_handoffs h on h.booking_id = b.id
+      join public.places pl on pl.id = b.place_id
       join public.plans p on p.id = b.plan_id
       left join public.cities c on c.id = p.city_id
       left join public.users u on u.id = p.organiser_id
-     where h.booking_id = ${booking.id}`;
+     where b.id = ${booking.id}`;
   if (!r) return null;
   const nameChange = isOrganiser && r.nameChangeDue && r.firstName
     ? {
@@ -90,6 +96,10 @@ export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: 
     const line = isOrganiser && r.state === "needs_info" && r.question ? deskAsks(r.question) : DESK_LINE;
     return { withDesk: true, line, nameChange };
   }
+  // A plan that moved comes first: the venue is not asked to rename a table the group may not want.
+  const moved = r.agent ? await movedLine(tx, { id: booking.id, state: r.state, placeName: r.placeName }) : null;
+  // A plan that is called off or over has nothing to hand on; the booking's own status says it.
+  if (moved) return moved.why === "over" ? null : { withDesk: false, line: moved.line, nameChange: null };
   return nameChange ? { withDesk: false, line: NAME_CHANGE_LINE, nameChange } : null;
 }
 
@@ -108,7 +118,7 @@ export async function confirmNameTold(tx: Tx, plan: { id: string; status: string
   // The booking agent keeps its own copy of the name: both change together.
   await tx`update public.bookings set table_name = ${u!.firstName},
              agent_memory = case when agent_memory is null then null else jsonb_set(agent_memory, '{details,tableName}', to_jsonb(${u!.firstName}::text)) end,
-             updated_at = now()
+             state_version = state_version + 1, updated_at = now()
             where id = ${bookingId}`;
   await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
            values (${bookingId}, ${plan.id}, ${b.state}, ${b.state}, 'user', jsonb_build_object('what', 'name_change_told', 'by', private.actor()))`;

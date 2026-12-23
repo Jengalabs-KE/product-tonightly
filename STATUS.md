@@ -4,6 +4,14 @@
 
 Second check (`.review/pt1-c2.md`): no blockers, no majors, six minors. Switched on only where `TESTER_CODES` is set; see docs/ops/TESTER-CODES.md before switching.
 
+## 23 Dec 2026: browsers that block storage no longer share one sign-in limit (pxdevtext), checked and ready to land
+
+Review `.review/pxdevtext-r1.md`: no blockers, no majors, one minor.
+
+## 23 Dec 2026: a venue's late yes no longer books a table the plan moved away from (pxagent), checked and ready to land
+
+Second check (`.review/pxagent-c2.md`): no blockers, no majors. Fix its minors 1, 2 and 4 before any real venue is switched on. Migration renumbered to 20261224000000. Deploy order: migration, then API, worker and notify.
+
 ## 23 Dec 2026: safety reports keep what was added (pxrep), checked and ready to land
 
 Second check (`.review/pxrep-c2.md`): no blockers, no majors, six minors. Migrations renumbered to 20261223160000 and 20261223170000. After the new API is up, run 20261223160000_pxrep_01_reports.sql once more.

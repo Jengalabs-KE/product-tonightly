@@ -101,7 +101,7 @@ export const appealLine = (a: ModNotice["appeal"]): string | null =>
 
 export const openNotices = (notices: ModNotice[]): ModNotice[] => notices.filter((n) => n.appeal.state !== "overturned");
 
-export function noticeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: typeof fetch = fetch) {
+export function noticeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string | undefined, f: typeof fetch = fetch) {
   async function call<R>(method: "GET" | "POST", path: string, body?: unknown): Promise<R> {
     const token = await getToken();
     if (!token) throw new ApiCallError(401, "unauthorised", "Sign in first.");
@@ -109,7 +109,7 @@ export function noticeCalls(base: string, getToken: () => Promise<string | null>
     try {
       res = await f(`${base.replace(/\/$/, "")}${path}`, {
         method,
-        headers: { accept: "application/json", authorization: `Bearer ${token}`, "x-device-id": deviceId, ...(body ? { "content-type": "application/json" } : {}) },
+        headers: { accept: "application/json", authorization: `Bearer ${token}`, ...(deviceId ? { "x-device-id": deviceId } : {}), ...(body ? { "content-type": "application/json" } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
     } catch {

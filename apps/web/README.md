@@ -47,6 +47,7 @@ build**), `NEXT_PUBLIC_LANDING_URL` (the landing site, for the full notices and 
 pnpm --filter @tonightly/web lint
 pnpm --filter @tonightly/web typecheck
 pnpm --filter @tonightly/web test            # unit tests, then the first-screen check below
+pnpm --filter @tonightly/web test <file>     # that file only
 pnpm --filter @tonightly/web first-screen    # builds, then fails if any page's first screen passes 300 KB
 pnpm --filter @tonightly/web e2e             # Playwright F-2, F-3, F-4, small phones (starts or reuses API, worker, web)
 E2E_PROD=1 pnpm --filter @tonightly/web e2e  # against `next build && next start` on 5180: adds page weight

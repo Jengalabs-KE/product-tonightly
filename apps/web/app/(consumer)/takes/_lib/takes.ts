@@ -75,7 +75,8 @@ export async function loadTake(takeId: string, base: string, f: Fetch = fetch): 
 }
 
 export class CallError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `issues`: the fields the API names in a refusal, when it does. */
+  constructor(readonly status: number, message: string, readonly issues?: { path: string }[]) {
     super(message);
   }
 }

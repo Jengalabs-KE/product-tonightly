@@ -70,6 +70,8 @@ export function b17World() {
   let seenScript: Array<Array<["take" | "visit", string]>> | null = null;
   /** pb7 tests: routes that answer 500, as "DELETE /takes/:id" or "GET /me/seen?page=1". */
   const failing = new Set<string>();
+  /** pxbill: the next POST /takes finds the files of these photos (by place in what was sent) cleared. */
+  const cleared: number[] = [];
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   let plusAskedAt: string | null = null;
@@ -93,6 +95,9 @@ export function b17World() {
     if (method === "GET" && path === "/tags") return json(200, { groups: [{ group: "taste", tags: [{ slug: "delicious", label: "Delicious" }] }, { group: "vibe", tags: [{ slug: "chill", label: "Chill" }] }, { group: "music", tags: [{ slug: "live-music", label: "Live music" }] }] });
     if (method === "GET" && (m = /^\/places\/([^/]+)$/.exec(path))) return json(200, { place: { id: m[1], name: "Saffron Yard", category: "food", subcategory: "grill", location: { lat: -1.26, lng: 36.8 }, areaId: null, priceBand: 2, pricePerHeadMinor: null, currency: "KES", status: "open", isClaimed: false, distanceM: null, address: null, cityId: null, phone: null, whatsapp: null, website: null, instagram: null, hours: null, bookingMethod: null, groupCapacity: null, ageLimit: null, description: null, opensOn: null, lastVerified: null, lastSeen: null, credits: [] } });
     if (method === "POST" && path === "/takes") {
+      // pxbill: as the API, a photo whose file was cleared is refused and named by its place in what was sent.
+      const at = cleared.splice(0);
+      if (at.length) return json(400, { error: { code: "bad_request", message: "A photo waited too long and was cleared. Remove it and add it again.", issues: at.map((i) => ({ path: `body.photos.${i}.path`, message: "Add this photo again." })) } });
       const t = take({ id: uuid(), mine: true, overall: Number(body!.overall), text: (body!.text as string) ?? null, author: { id: ME, handle: null, firstName: "Asha", photoPath: null }, commentCount: 0, reactions: { counts: {}, mine: [] } });
       takes.set(t.id, t);
       comments.set(t.id, []);
@@ -270,7 +275,7 @@ export function b17World() {
     set seenPages(v: number) { seenPages = v; },
     get seenScript() { return seenScript; },
     set seenScript(v: Array<Array<["take" | "visit", string]>> | null) { seenScript = v; },
-    failing,
+    failing, cleared,
     set deleteGate(v: Promise<void> | null) { deleteGate = v; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {

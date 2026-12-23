@@ -863,7 +863,9 @@ describe("Square up on the routes", () => {
     night.as(OTIENO).call("squareUpShare", { params: { planId, userId: OTIENO }, body: { action: "mark_paid" } });
     night.payerGoes();
     render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
-    expect((await find("payer-gone")).textContent).toContain("no longer in the plan");
+    expect((await find("payer-gone")).textContent).toContain("left the plan or deleted their account");
+    expect(id("payer-gone").textContent).not.toContain("no longer in the plan"); // wrong once they come back (pxbill)
+    expect(screen.queryByTestId("guests-organiser-only")).toBeNull(); // no guests in this one
     expect(id("my-part").textContent).toBe("Your part: KSh 3,000. Not paid yet.");
     expect(id(`share-${OTIENO}`).textContent).toContain("Says paid, not confirmed");
     expect(screen.queryByTestId("ive-paid")).toBeNull();
@@ -876,6 +878,24 @@ describe("Square up on the routes", () => {
     fireEvent.click(await find("share-split"));
     await waitFor(() => expect(id("collector-head")).toBeTruthy());
     expect(night.callsTo("createSquareUp")).toHaveLength(2);
+  });
+
+  it.each([[true, "the organiser"], [false, "another member"]])("the payer is gone from a bill with a guest by link, organiser %s: %s reads who can include the guest (pxbill)", async (organiser) => {
+    const { h, planId, start } = await decidedPlan();
+    const guest = "66666666-0000-4000-8000-000000000001";
+    const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], linkGuests: [{ guestId: guest, firstName: "Testguest", state: "in" }] });
+    nights.set(h, night);
+    env.params = { planId };
+    if (!organiser) for (const m of h.api.plans.get(planId)!.members) m.role = m.userId === WANJIRU ? "organiser" : "member";
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME, guest], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.payerGoes();
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    await find("payer-gone");
+    expect(id(`share-${guest}`).textContent).toContain("Testguest (guest)");
+    if (organiser) expect(screen.queryByTestId("guests-organiser-only")).toBeNull();
+    else expect(id("guests-organiser-only").textContent).toBe("Only the organiser can include guests who came by the link. Ask them to start the new one.");
   });
 
   it("a failed I've paid shows the error in the sheet and Try again sends it", async () => {

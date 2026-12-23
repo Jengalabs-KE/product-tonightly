@@ -267,7 +267,9 @@ describe("an 'I paid' tick is saved and shown to the organiser", () => {
     const stay = { [WANJIRU]: "Wanjiru", [OTIENO]: "Otieno", [ACHIENG]: "Achieng" }; // the payer is not in the plan any more
     const out = html(<PayerGoneView card={card} su={su} names={stay} onStartNew={() => undefined} />);
     const t = text(out);
-    expect(t).toContain("The person who paid this bill is no longer in the plan");
+    expect(t).toContain("The person who paid this bill left the plan or deleted their account");
+    expect(t).not.toContain("no longer in the plan"); // wrong once they come back (pxbill)
+    expect(t).not.toContain("Only the organiser"); // no guests in this one
     expect(t).toContain("Your part: KSh 2,920. Not paid yet.");
     expect(t).toContain("Says paid in cash, not confirmed");
     expect(t).toContain("A former member");
@@ -275,6 +277,29 @@ describe("an 'I paid' tick is saved and shown to the organiser", () => {
     expect(out.match(/<button/g)).toHaveLength(1);
     expect(t).toContain("Start a new one");
     expect(t).not.toContain("+254");
+  });
+
+  it("a closed bill with guests by link: other members read that only the organiser can include them (pxbill)", async () => {
+    const guest = "66666666-0000-4000-8000-000000000001";
+    const draw = async (as: string) => {
+      const { world, card } = await setup({}, as);
+      const a = computeSplit(draft({ total: "11,680" }));
+      if (!a.ok) throw new Error("split");
+      const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+      if (!made.ok) throw new Error(made.message);
+      const su = SquareUpViewShape.parse({
+        ...made.squareUp, collectorId: null, payTo: null, payerGone: true,
+        lines: made.squareUp.lines.map((l) => (l.userId === ACHIENG ? { ...l, userId: guest, guest: true, name: "Testguest" } : l)),
+      });
+      return { card, t: text(html(<PayerGoneView card={card} su={su} names={NAMES} onStartNew={() => undefined} />)) };
+    };
+    const member = await draw(WANJIRU);
+    expect(member.card.myRole).not.toBe("organiser");
+    expect(member.t).toContain("Testguest (guest)");
+    expect(member.t).toContain("Only the organiser can include guests who came by the link. Ask them to start the new one.");
+    const organiser = await draw(ME);
+    expect(organiser.card.myRole).toBe("organiser");
+    expect(organiser.t).not.toContain("Only the organiser");
   });
 
   it("reminders: at most two per person, noted on the route, and start over only while nobody has paid", async () => {

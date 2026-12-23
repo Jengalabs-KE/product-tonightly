@@ -70,7 +70,7 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
         {squareUp.status === "settled" ? " Everyone is squared up." : ""}
       </p>
       <p className="pg-note" role="status" data-testid="my-part">{mineWords}</p>
-      {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill is no longer in the plan, so nobody can pay or confirm on it any more. If money is still owed, ask someone in the plan to start a new one.</p> : null}
+      {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill left the plan or deleted their account, so nobody can pay or confirm on it any more. If money is still owed, ask the organiser to start a new one.</p> : null}
       {owes ? (
         <>
           {number ? <p className="pg-sub" data-testid="pay-to">Send {amount} on M-Pesa to {number}, the number of the person who paid the bill. Or hand them cash.</p> : null}

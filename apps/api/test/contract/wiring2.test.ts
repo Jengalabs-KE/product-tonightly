@@ -317,7 +317,13 @@ describe("Square up", () => {
     expect(row.draft).not.toContain(b.userId);
     const seen = (await a.client.call("getSquareUp", { params: { planId } })).squareUp!;
     expect(seen).toMatchObject({ id: squareUp!.id, payerGone: true, collectorId: null, payTo: null });
+    // pxbill: their own line stays, without their ID, also for themselves if they come back.
     expect(seen.lines).toHaveLength(3);
+    expect(seen.lines[0]).toMatchObject({ userId: "00000000-0000-0000-0000-000000000000", share: 1000, state: "confirmed", guest: false });
+    expect(seen.lines.slice(1).map((l) => l.userId)).toEqual([a.userId, c.userId]);
+    expect(JSON.stringify(seen)).not.toContain(b.userId);
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state) values (${planId}, ${b.userId}, 'member', 'in')`;
+    expect(JSON.stringify(await b.client.call("getSquareUp", { params: { planId } }))).not.toContain(b.userId);
     expect((await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId]) })).squareUp!.collectorId).toBe(a.userId);
   });
 

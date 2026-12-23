@@ -129,16 +129,16 @@ describe("timers", () => {
     expect(jobHandlers[TIMER_JOBS.booking_selfcheck!]).toBeDefined();
   });
 
-  it("a timer for an old version of the Plan does nothing", async () => {
+  it("a deadline timer for an old version of the Plan reads the deadline the Plan has now, and leaves it open", async () => {
     const a = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
-    // Changing the deadline bumps the version; force the old timer due as well.
+    // The Plan's deadline is still ahead; a timer from an older version is due.
     await env.admin.sql`insert into public.job_timers (kind, target_id, due_at, expected_version) values ('plan_deadline', ${plan.id}, now() - interval '1 minute', ${plan.version - 1})`;
     const r = await env.worker.tick();
     const job = r.jobs.find((j) => j.kind === "plan.deadline");
     expect(job?.outcome).toBe("done");
     const [res] = await env.admin.sql<{ result: { action: string } }[]>`select result from public.jobs where id = ${job!.id}`;
-    expect(res!.result.action).toBe("stale");
+    expect(res!.result.action).toBe("open");
     expect((await a.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("gathering");
   });
 

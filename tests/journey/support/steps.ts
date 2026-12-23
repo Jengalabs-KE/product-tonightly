@@ -60,17 +60,12 @@ export async function searchAndPick(page: Page, place: PlaceKey): Promise<void> 
 
 /**
  * Pick a place while signed out, make the account the app asks for, and arrive on "New plan".
- * Known fault F1: after "Plan this" the account ask sends the new person back to the page before,
- * so they have to tap the place again. The journey does what a person would do.
  */
 export async function pickAndSignUp(person: Person, via: "ask" | "search", place: PlaceKey): Promise<void> {
   const { page } = person;
   if (via === "ask") await askAndPick(page, place);
   else await searchAndPick(page, place);
   await createAccount(person);
-  if (!/\/plans\/new/.test(page.url())) {
-    await planThis(page, place);
-  }
   await expect(page.getByRole("heading", { name: "New plan" })).toBeVisible();
 }
 

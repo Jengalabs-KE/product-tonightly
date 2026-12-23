@@ -1,3 +1,4 @@
+import { lastClose } from "@tonightly/huddle-engine";
 import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -259,7 +260,8 @@ export const voteHandlers: Handlers = {
       const [t] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
       const start = (row.aStart ?? row.wStart)?.getTime() ?? Infinity;
       let deadline = body.deadline ? Date.parse(body.deadline) : Math.min(t!.now + 3600_000, start);
-      if (deadline > start) deadline = start;
+      // It leaves the Plan time to decide before it starts.
+      deadline = Math.min(deadline, lastClose(t!.now, start) ?? start);
       if (deadline <= t!.now + 60_000) throw new ApiError(400, "bad_request", "The new deadline must be at least a minute from now, before the time starts.");
       // Everyone votes again: the old votes decided the old result and would lock it again at once.
       await tx`delete from public.votes where plan_id = ${row.id}`;

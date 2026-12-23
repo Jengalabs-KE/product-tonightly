@@ -48,6 +48,7 @@ describe("account ask on pages that need an account", () => {
   it("offers Create account and Sign in, both back to this page", () => {
     session.state = { status: "signed-out" };
     nav.path = "/plans/new";
+    nav.params = new URLSearchParams();
     const html = renderToStaticMarkup(<RequireSignIn title="Start a plan with friends?"><p>secret</p></RequireSignIn>);
     expect(text(html)).toContain("Start a plan with friends?");
     expect(html).toContain('href="/sign-in?mode=create&amp;next=%2Fplans%2Fnew"');

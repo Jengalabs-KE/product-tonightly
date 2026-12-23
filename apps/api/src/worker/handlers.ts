@@ -37,14 +37,19 @@ const str = (v: unknown): string => {
 };
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
+/**
+ * A Plan's time is up. The timer's version is not compared: "Most people", the "then:" line and a seat
+ * taken all raise the Plan's version and leave its deadline alone, and nothing else would ever decide it.
+ * The rules read the deadline the Plan has now, so one that was moved ahead stays open.
+ */
+const deadline: JobHandler = (deps, job) => deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline" }));
+
 export const jobHandlers: Record<string, JobHandler> = {
   /** A Plan's deadline timer fired: lock, extend once, or lock asking the organiser to confirm. */
-  "plan.deadline": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+  "plan.deadline": (deps, job) => deadline(deps, job),
 
   /** K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied). */
-  "plan.lock_confirm": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+  "plan.lock_confirm": (deps, job) => deadline(deps, job),
 
   /** K4 of a shape D plan: prompt the organiser for the final number. No state change. */
   "plan.rsvp_by": (deps, job) => deps.db.service(null, (tx) => rsvpPrompt(tx, str(job.payload.planId))),

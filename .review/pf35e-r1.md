@@ -8,7 +8,7 @@ Verdict: not ready. Fix finding 1 (four small lines and their snapshots), then c
 
 # pf35e: the web's New plan is "Simply decide", and guests join and pick
 
-Reviewed: `origin/claude/web-plan-guest-join-pick-qp1gm6` at `7ac029ab5`, merged locally with `origin/main` at `11a3e8cd5` (clean, not pushed). It is not built on pf20.
+Reviewed: `origin/web-plan-guest-join-pick-qp1gm6` at `7ac029ab5`, merged locally with `origin/main` at `11a3e8cd5` (clean, not pushed). It is not built on pf20.
 Reviewer: a fresh session that did not build this.
 "Shown" means I made it happen on the local merge with made-up data. "Read" means code only.
 

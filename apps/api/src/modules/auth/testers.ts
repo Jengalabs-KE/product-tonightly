@@ -38,7 +38,7 @@ async function phoneHashOf(tx: Tx, e164: string): Promise<string> {
 }
 
 /** Tries, and new codes, are taken one at a time, so tries sent together can't slip past the count. */
-const oneAtATime = (tx: Tx) => tx`select pg_advisory_xact_lock(hashtext('tonightly.tester_codes'))`;
+const oneAtATime = (tx: Tx) => tx`select pg_advisory_xact_lock(hashtext('plansy.tester_codes'))`;
 
 // The refusals say what is wrong with the code. None says anything about the number.
 const wrong = () => new ApiError(400, "code_wrong", "That code isn't right for this number. Check both and try again.");

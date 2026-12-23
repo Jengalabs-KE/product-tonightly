@@ -100,12 +100,13 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     const times = alertTimes(next);
     // Asked of the account, which is gone as soon as a sign-out starts.
     const here = () => session.accountId() === card.myId;
+    const off = () => device.cancelAlerts(card.planId).catch(() => undefined);
     if (times.length && here()) {
       const on = await device.scheduleAlerts(card.planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url });
       setAlertsOn(on);
       // Signed out meanwhile: an alert must not come up for the next person.
-      if (!here()) await device.cancelAlerts(card.planId);
-    } else await device.cancelAlerts(card.planId);
+      if (!here()) await off();
+    } else await off();
   };
 
   const turnOn = async (offset: number) => {

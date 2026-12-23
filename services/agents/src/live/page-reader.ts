@@ -7,6 +7,7 @@
  * - logged out, no cookies, an honest user agent, one page per host at a time, a gap between them;
  * - a 401, 403, 407 or 429, a challenge or captcha page, or a redirect to a login page stops that
  *   host for the rest of the run: we never retry another way;
+ * - a site that discovery refuses or holds (never-read-sites.ts) is asked nothing, robots.txt included;
  * - opted-out domains (takedowns, `sources.opted_out`) are never fetched;
  * - only http and https on public addresses: nothing on our own network (loopback, private ranges);
  * - at most 1.5 MB per page; only HTML and plain text.
@@ -22,6 +23,7 @@ import https from 'node:https';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { Costed, ExtractedPage, PageExtract } from '../tools/interfaces.js';
+import { NEVER_READ_SITES } from './never-read-sites.js';
 import { LiveToolError } from './web-search.js';
 
 export const READER_AGENT = 'PlansyReader';
@@ -56,8 +58,27 @@ export const DEFAULT_DOMAINS: Record<ExtractedPage['sourceType'], string[]> = {
   unknown: [],
 };
 
-/** Social sites are never fetched by the reader (plan/10 sections 4 and 6). */
-const NEVER_FETCH = ['facebook.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitter.com', 'threads.net', 'google.com', 'maps.google.com'];
+/** Never fetched: every site discovery refuses or holds (one list, made there), and all of google.com. */
+const NEVER_FETCH = [...NEVER_READ_SITES, 'google.com'];
+
+/** Is this address on a list entry? Same rules as `_matches` in services/discovery/src/discovery/sites.py. */
+function onEntry(u: URL, entry: string): boolean {
+  const slash = entry.indexOf('/');
+  const domain = slash < 0 ? entry : entry.slice(0, slash);
+  const host = u.hostname.toLowerCase();
+  if (domain.endsWith('.*')) {
+    const name = domain.slice(0, -2).replaceAll('.', '\\.');
+    if (!new RegExp(`(^|\\.)${name}\\.[a-z]{2,}(\\.[a-z]{2,})?$`).test(host)) return false;
+  } else if (!hostMatches(host, domain)) return false;
+  return slash < 0 || `${plainPath(u.pathname)}/`.startsWith(`${entry.slice(slash)}/`);
+}
+
+/** A path in one spelling: escapes read (also escaped twice), one slash at a time, lower case. */
+function plainPath(path: string): string {
+  let p = path;
+  for (let i = 0; i < 5 && p.includes('%'); i++) p = p.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  return p.toLowerCase().replace(/[\\/]+/g, '/');
+}
 
 const CHALLENGE = [
   '<title>just a moment', 'cf-challenge', 'challenge-platform', 'challenges.cloudflare.com', 'cf-turnstile', 'attention required',
@@ -379,7 +400,8 @@ export class PoliteReader implements PageExtract {
       throw new LiveToolError(`${u.host}: only the standard web ports are fetched`, false, 'not_allowed');
     }
     const host = u.hostname.toLowerCase();
-    if (NEVER_FETCH.some((d) => hostMatches(host, d))) throw new LiveToolError(`${host} is never fetched by the reader`, false, 'not_allowed');
+    // Before the name look-up and robots.txt, and on every hop: a refused site gets no request at all.
+    if (NEVER_FETCH.some((d) => onEntry(u, d))) throw new LiveToolError(`${host} is never fetched by the reader`, false, 'not_allowed');
     const since = this.blocked.get(host);
     if (since !== undefined && this.now() - since < DAY_MS) throw new LiveToolError(`${host} pushed back earlier; not retrying`, false, 'blocked');
     if (await this.o.isOptedOut?.(host, u.toString())) throw new LiveToolError(`${host} has opted out`, false, 'not_allowed');

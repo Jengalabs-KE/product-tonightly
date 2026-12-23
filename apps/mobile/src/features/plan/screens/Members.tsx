@@ -15,6 +15,7 @@ import { comingGuests, comingOf, comingText, peopleLine, remindLimitFor } from "
 import { PeopleLimitLine, PeopleLimitSheet } from "@/src/features/plus";
 import { inviteMessage, planLink, voteIsOpen, voteReminderMessage, whatsappShareUrl } from "../logic/invite";
 import { isOpen } from "../logic/rules";
+import { markRemindSheetSeen, remindSheetSeen } from "../data/remindSheet";
 import { usePlan } from "../data/usePlan";
 import { candidates, matchContacts, type Candidate, type MatchOutcome } from "../data/people";
 import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
@@ -94,12 +95,11 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   const counted = plan.members.filter((m) => m.joinApproved && m.state !== "out").length;
   const coming = comingOf(plan);
   const [limitFor, setLimitFor] = useState<string | null>(null);
-  const sheetKey = `plansy.plan.remind-sheet.${plan.id}`;
   const tryAdd = async () => {
     const limit = remindLimitFor("free");
     const before = counted;
     const crosses = before <= limit && before + picked.size > limit;
-    if (crosses && !(await kv.get(sheetKey).catch(() => null))) {
+    if (crosses && !(q.myId && (await remindSheetSeen(kv, q.myId, plan.id)))) {
       // The first person past the limit, in the order they were picked. The add sheet closes first:
       // two sheets at once do not show on iOS.
       const past = [...picked][limit - before];
@@ -111,7 +111,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   };
   // Shown once per plan: spent only when the organiser goes ahead and adds.
   const addPastLimit = async () => {
-    await kv.set(sheetKey, "1").catch(() => undefined);
+    if (q.myId) await markRemindSheetSeen(kv, q.myId, plan.id);
     await addPicked();
   };
 

@@ -61,7 +61,7 @@ describe("the 18 or older question on a plan", () => {
     fireEvent.click(await screen.findByTestId("age-later"));
     expect(screen.queryByTestId("age-ask")).toBeNull();
     expect(sent(h)).toEqual([]);
-    const [key] = Object.keys(h.kv.data).filter((k) => k.startsWith("tonightly.age-later."));
+    const [key] = Object.keys(h.kv.data).filter((k) => k.startsWith("plansy.age-later."));
     const again = async (daysAgo: number) => {
       cleanup();
       h.kv.data[key!] = String(Date.now() - daysAgo * 86_400_000);

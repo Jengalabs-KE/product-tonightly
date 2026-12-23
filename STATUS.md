@@ -1,5 +1,41 @@
 # Status
 
+## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
+
+Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).
+
+## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
+
+Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
+
+## 23 Dec 2026: confirming an earlier time no longer leaves a plan open (pxstale2), checked and ready to land
+
+Review (`.review/pxstale2-r1.md`): no blockers; the one major is already on main and has its own task (pxstale3), so this adds none.
+
+## 23 Dec 2026: the decided card never says nobody voted when people did (pf35fm), checked and ready to land
+
+Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
+
+## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
+
+Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
+
+## 23 Dec 2026: nothing of one person stays for the next after sign-out (pxforget), checked and ready to land
+
+Second check (`.review/pxforget-c2.md`): no blockers, no majors, ten minors.
+
+## 23 Dec 2026: checks that failed on main pass again (pxmainred), checked and ready to land
+
+Review (`.review/pxmainred-r1.md`): no blockers, no majors, four minors. One lint check in services/ingest still fails on main.
+
+## 23 Dec 2026: guests who join by link and are also members (pxguestself), checked and ready to land
+
+Fourth check (`.review/pxguestself-c4.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: signed-out visitors and sign-up leftovers (pxsignedout), checked and ready to land
+
+Second check (`.review/pxsignedout-c2.md`): no blockers, no majors, one minor.
+
 ## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
 
 Second check (`.review/pxnightm-c2.md`): no blockers, no majors, four minors. Findings 1 to 3 are rare cases where an "I'm home" can still be lost without a word.

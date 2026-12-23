@@ -2,7 +2,6 @@
 
 Status: finished
 
-Model: the one named in the brief. Effort: high. Started from `origin/main` at b6934a8d4. Main has since moved by two commits (to 11a3e8cd5); a trial merge is clean. One of them also changes `views.test.tsx.snap`, on other entries.
 
 ## For the orchestrator
 

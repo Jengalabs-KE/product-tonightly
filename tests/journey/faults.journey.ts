@@ -43,7 +43,6 @@ test("KNOWN FAULT F1: after sign-up the chosen place is lost (apps/web/src/consu
   await askAndPick(person.page, "acacia", true);
   await createAccount(person);
   await person.page.waitForLoadState("networkidle");
-  test.fail(true, "F1: the account ask remembers the page before the one the person is on");
   await expect(person.page).toHaveURL(/\/plans\/new\?placeId=/, SOON);
 });
 

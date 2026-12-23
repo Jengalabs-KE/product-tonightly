@@ -276,9 +276,9 @@ export function flagWords(f: string): string {
  */
 export function travelText(minutes: number | null, from: unknown, area: string | null = null): string | null {
   if (minutes === null) return null;
-  if (area) return `${minutes} min from ${area}`;
-  if (from === "city" || from === undefined || from === null || from === "device") return `${minutes} min from the city centre`;
-  return `${minutes} min away`;
+  if (area) return `about ${minutes} min from ${area}`;
+  if (from === "city" || from === undefined || from === null || from === "device") return `about ${minutes} min from the city centre`;
+  return `about ${minutes} min away`;
 }
 
 /**

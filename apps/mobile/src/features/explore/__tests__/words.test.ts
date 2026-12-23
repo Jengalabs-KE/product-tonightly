@@ -68,8 +68,8 @@ describe("the brand on screens", () => {
 
 describe("travel", () => {
   it("walks short trips and says where it measures from", () => {
-    expect(travelText({ travel_min: 4, distance_km: 0.45, from: "device" })).toBe("6 min walk");
-    expect(travelText({ travel_min: 12, distance_km: 2.7, from: "city" })).toBe("12 min drive from the city centre");
+    expect(travelText({ travel_min: 4, distance_km: 0.45, from: "device" })).toBe("about 6 min walk");
+    expect(travelText({ travel_min: 12, distance_km: 2.7, from: "city" })).toBe("about 12 min drive from the city centre");
     expect(travelText({})).toBeNull();
   });
 });

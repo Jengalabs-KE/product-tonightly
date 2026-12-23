@@ -280,7 +280,7 @@ With `TILLY_MODEL_PROVIDER=openai-compat` and `TILLY_MODEL_CHAIN=groq,cerebras,g
 | `TILLY_GROQ_MODEL`, `TILLY_CEREBRAS_MODEL`, `TILLY_GEMINI_MODEL` | Model per host. No default: free-tier model ids change often |
 | `TILLY_GROQ_BASE_URL` (and the same for the others) | Optional. Defaults: `https://api.groq.com/openai/v1`, `https://api.cerebras.ai/v1`, `https://generativelanguage.googleapis.com/v1beta/openai` (checked against each host's docs on 8 Dec 2026) |
 | `TILLY_GROQ_JSON_MODE` (and the others) | Optional `prompt` for a host that refuses `response_format`. The adapter also finds this out by itself |
-| `TILLY_BOOKING_HOSTS` | Hosts allowed to read venue booking replies. Default none (plan row 1.13) |
+| `TILLY_BOOKING_HOSTS` | `host:model` pairs allowed to read venue booking replies, as the bake-off report writes them. Default none (plan row 1.13) |
 | `TILLY_MODEL_TIMEOUT_MS` | Per host, default 8000 |
 
 How it behaves:
@@ -289,11 +289,24 @@ How it behaves:
 - A host that hit its limit is left alone until its Retry-After passes (60 s if it gave none, at most an hour). A refused key rests the host 15 minutes; a host that was down, 30 s.
 - When every host fails, a `ModelError` is thrown and the finder answers by its rules.
 - A host with no key or no model is skipped. With no usable host, the model mode is `off` and the rules answer.
-- Booking replies go only to hosts in `TILLY_BOOKING_HOSTS`. With the list empty, the rules read the reply; one they cannot read throws, so the booking is never marked confirmed by a free host.
+- Booking replies go only to hosts in `TILLY_BOOKING_HOSTS`. With the list empty, the rules read the reply; one they cannot read is "unclear", so Tilly asks the venue for YES or NO, and a second unclear reply goes to a person. See [Which host may read a booking reply](#which-host-may-read-a-booking-reply).
 - Free hosts are priced at $0. The per-person daily limit and the spend breakers still apply.
 - `describeLive` shows `chain: groq ready, cerebras skipped (CEREBRAS_API_KEY is not set), ...` and never a key.
 
 Tests: `test/fallback-chain.test.ts` (fake hosts and a fake clock; no real key).
+
+### Which host may read a booking reply
+
+A host that fails the booking-reply rules is not used for bookings (plan/24 row PF30).
+
+1. **Before it is used.** Only a host and model that passed the [bake-off](#model-bake-off) belong in `TILLY_BOOKING_HOSTS`. A single host set up without the chain never reads a booking reply.
+2. **The order.** The listed hosts are tried in chain order. One that is down or slow, or that half answers, is passed over for that reply. When none can be read, the reply is "unclear" or, in an outage, is read again later.
+3. **A model's "yes" is checked in code.** It does not confirm when the words hold a plain refusal ("booked out", "hatuna nafasi") or a planted instruction. Tilly asks the venue for YES or NO.
+4. **A host caught saying yes to a refusal** twice reads no more bookings until the service restarts.
+
+**The limit.** Step 3 catches only those two things. A listed host that says yes to a merely vague reply ("Should be fine I think") is believed. So the list must come from a bake-off run, and a host should be run again when it changes.
+
+Tests with made-up hosts that lie, stall, half answer and obey planted text: `eval/bakeoff/booking-gate.test.ts`.
 
 ## Model bake-off
 

@@ -26,6 +26,7 @@ import {
   ModelError,
   estimateTokens,
   priceCall,
+  refuseBookingReply,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -64,6 +65,8 @@ export interface OpenAICompatConfig {
   sleep?: (ms: number) => Promise<void>;
   /** Name shown in reports, for example "deepinfra" or "local-llama". */
   name?: string;
+  /** False: this host has not passed the booking-reply rules, so it is never sent a booking reply. */
+  bookingReplies?: boolean;
 }
 
 interface ChatChoice {
@@ -105,6 +108,7 @@ export class OpenAICompatProvider implements ModelProvider {
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
+    if (this.cfg.bookingReplies === false) refuseBookingReply(req);
     const ep = this.endpointFor(req);
     const epKey = `${ep.baseUrl}|${ep.model}`;
     let useJsonFormat = req.json && (ep.jsonMode ?? 'json_object') === 'json_object' && !this.promptJson.has(epKey);

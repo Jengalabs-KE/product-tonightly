@@ -295,8 +295,8 @@ describe('free-host chain: booking replies', () => {
     const clear = await readReply(provider, 'We are fully booked tonight', 'table for 6');
     expect(clear).toMatchObject({ by: 'rules', reply: { kind: 'full' } });
     expect(calls).toHaveLength(0);
-    // A reply the rules cannot read is not sent to any free host.
-    await expect(readReply(provider, 'Should be fine I think', 'table for 6')).rejects.toThrow(ModelError);
+    // A reply the rules cannot read is not sent to any free host: it is unclear.
+    await expect(readReply(provider, 'Should be fine I think', 'table for 6')).resolves.toMatchObject({ by: 'rules', reply: { kind: 'unclear' } });
     expect(calls).toHaveLength(0);
 
     const clock = new ManualClock('2026-12-03T11:00:00Z');
@@ -305,13 +305,13 @@ describe('free-host chain: booking replies', () => {
     const agent = new BookingAgent({ tools: createMockTools(clock, ids), taps: taps.verifier(), audit: new AuditLog(clock), clock, ids, model: provider });
     const b = await agent.create(req);
     await agent.handle(b.id, { type: 'user_tap', approvalId: taps.issue({ userId: 'u_org', action: 'send_booking_request', subjectId: b.id, scope: agent.approvalScope(b.id, 'send_booking_request') }).id });
-    await expect(agent.handle(b.id, { type: 'venue_reply', text: 'Should be fine I think' })).rejects.toThrow(ModelError);
+    await agent.handle(b.id, { type: 'venue_reply', text: 'Should be fine I think' });
     expect(b.state).not.toBe('confirmed');
     expect(calls).toHaveLength(0);
   });
 
   it('a host named in TILLY_BOOKING_HOSTS may read booking replies; the others still may not', async () => {
-    const { provider, calls } = chain({ groq: [ok('{"kind":"unclear","confidence":0.2}')], cerebras: [ok('{"kind":"unclear","confidence":0.2}')] }, { ...FULL_ENV, TILLY_BOOKING_HOSTS: 'cerebras' });
+    const { provider, calls } = chain({ groq: [ok('{"kind":"unclear","confidence":0.2}')], cerebras: [ok('{"kind":"unclear","confidence":0.2}')] }, { ...FULL_ENV, TILLY_BOOKING_HOSTS: 'cerebras:cerebras-test-model' });
     await readReply(provider, 'Should be fine I think', 'table for 6');
     expect(calls.map((c) => c.host)).toEqual(['cerebras']);
   });

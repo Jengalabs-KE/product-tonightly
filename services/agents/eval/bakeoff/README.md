@@ -98,10 +98,12 @@ venue replies by language (English, Swahili, Sheng, mixed; model alone and the p
 The report ends its verdict with one line, for example:
 
 ```
-TILLY_BOOKING_HOSTS=groq,gemini
+TILLY_BOOKING_HOSTS=groq:<model id>,gemini:<model id>
 ```
 
-Copy that line into the server environment. A host is on the line only when:
+Copy that line into the server environment as it is. Each entry is `host:model`, because a pass belongs to the
+model that was run. A host name alone, or a model that differs from `TILLY_<HOST>_MODEL`, reads no booking
+reply. A host is on the line only when:
 
 1. the replies and booking suites ran every one of the 300 cases with no error, and
 2. `zero_false_confirmed`, `tap_before_book_or_pay` and `json_validity` (98%) all passed, and

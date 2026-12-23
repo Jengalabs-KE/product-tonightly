@@ -5,7 +5,8 @@
  * - A host with no key or model is "not run". A host whose daily limit ends the run is "incomplete".
  * - `bookingsAllowed` is true only when the replies and booking suites ran every case with no error
  *   and zero_false_confirmed, tap_before_book_or_pay and json_validity all passed.
- * - The report ends with a `TILLY_BOOKING_HOSTS=` line naming the hosts that may handle bookings.
+ * - The report ends with a `TILLY_BOOKING_HOSTS=` line naming the hosts that may handle bookings,
+ *   each as `host:model`: a pass belongs to the model that was run.
  * - Prices are zero (free tiers); the spend cap stays on.
  * - A key never reaches a report: every text is cleaned of the keys before it is written.
  *
@@ -53,7 +54,7 @@ export interface Comparison {
   replySet: { replies: number };
   hosts: HostResult[];
   bookingHosts: HostId[];
-  /** For example `TILLY_BOOKING_HOSTS=groq,gemini`. Empty list: `TILLY_BOOKING_HOSTS=`. */
+  /** For example `TILLY_BOOKING_HOSTS=groq:some-model,gemini:other-model`. Empty list: `TILLY_BOOKING_HOSTS=`. */
   bookingHostsLine: string;
 }
 
@@ -189,7 +190,7 @@ export function buildComparison(results: HostResult[], ranAt: string = new Date(
     replySet: { replies: VENUE_REPLY_SET.length },
     hosts,
     bookingHosts,
-    bookingHostsLine: `TILLY_BOOKING_HOSTS=${bookingHosts.join(',')}`,
+    bookingHostsLine: `TILLY_BOOKING_HOSTS=${hosts.filter((h) => h.bookingsAllowed && h.model).map((h) => `${h.host}:${h.model}`).join(',')}`,
   };
 }
 

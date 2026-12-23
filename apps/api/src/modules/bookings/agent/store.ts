@@ -43,13 +43,17 @@ const LIVE: readonly string[] = ["approved", "sending", "sent", "delivered", "re
 
 /** The reply reader's model: the recorded stand-in, or the configured provider when switched on. */
 let readerOverride: ModelProvider | null = null;
+/** Built once: the chain remembers which hosts are resting or struck off, so it must outlive one reply. */
+let liveReader: ModelProvider | null = null;
 export function replyModel(): ModelProvider {
   if (readerOverride) return readerOverride;
-  return process.env.TILLY_BOOKING_READER === "live" ? withRedaction(providerFromEnv()) : TB.demoReplyModel();
+  if (process.env.TILLY_BOOKING_READER !== "live") return TB.demoReplyModel();
+  return (liveReader ??= withRedaction(providerFromEnv()));
 }
 /** Tests only: read replies with this model. Pass null to go back to the default. */
 export function setReplyModelForTests(m: ModelProvider | null): void {
   readerOverride = m;
+  liveReader = null;
 }
 
 export function newCode(): string {

@@ -1,5 +1,5 @@
 import type { PlanRequest, PlanRequestInput } from "@tonightly/contracts";
-import { defaultDeadline, timeOptions, v2 } from "@tonightly/huddle-engine";
+import { activeWindow, defaultDeadline, lastClose, timeOptions, v2 } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
@@ -71,6 +71,11 @@ async function settleDeadline(tx: Tx, planId: string): Promise<void> {
   if (state.row.settings.custom_deadline !== true) {
     const d = defaultDeadline({ ...state.plan, deadline: undefined } as typeof state.plan);
     await tx`update public.plans set deadline = ${new Date(d)}, updated_at = now() where id = ${planId}`;
+  } else if (state.row.deadline) {
+    // The organiser's own deadline still leaves the Plan time to decide before it starts.
+    const last = lastClose(state.now, activeWindow(state.plan).start);
+    if (last !== undefined && state.row.deadline.getTime() > last)
+      await tx`update public.plans set deadline = ${new Date(last)}, updated_at = now() where id = ${planId}`;
   }
   await scheduleTimers(tx, await loadPlanState(tx, planId, { forUpdate: true }));
 }

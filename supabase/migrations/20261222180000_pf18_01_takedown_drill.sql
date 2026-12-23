@@ -469,6 +469,100 @@ begin
   update public.discovery_items set listing_table = null, listing_id = null, listing_role = null where id = p_item;
 end $$;
 
+-- 3b. Questions that did not come from the discovery run --------------------------------------------
+-- A person's submission, Tilly's finder or an importer can bring a removed listing back as a question. Whoever saves
+-- the candidate, and whichever comes first, it carries the writer's note (TWIN_NOTE in discovery/writer.py) while it
+-- waits. It is never deleted for this: that would close the person's submission as rejected.
+-- Names are compared without case, accents, spaces and punctuation, as the writer does. The two indexes hold the same
+-- expression, written out: whoever writes a listing need not have the right to run the function.
+create or replace function private.pf18_name_key(p text) returns text
+language sql immutable set search_path = '' as $$
+  select nullif(regexp_replace(lower(normalize(p, NFKD)), '[^[:alnum:]]+', '', 'g'), '')
+$$;
+
+create index pf18_places_closed_name_idx on public.places
+  ((regexp_replace(lower(normalize(name, NFKD)), '[^[:alnum:]]+', '', 'g'))) where listing_status in ('removed', 'hidden');
+create index pf18_events_closed_name_idx on public.events
+  ((regexp_replace(lower(normalize(title, NFKD)), '[^[:alnum:]]+', '', 'g'))) where listing_status in ('removed', 'hidden');
+
+-- The start is text a person or a model wrote. Another start the same night may still be the same event. With no time
+-- zone or only a date, a day either way; with no readable start, the name alone is enough for a warning.
+create or replace function private.pf18_same_night(p_start text, p_at timestamptz) returns boolean
+language plpgsql stable set search_path = '' as $$
+begin
+  if p_start is null or p_at is null then
+    return true;
+  end if;
+  return p_start::timestamptz between p_at - x and p_at + x
+    from (select case when p_start ~* '\d:\d\d.*(z|[+-]\d\d(:?\d\d)?)$' then interval '12 hours' else interval '1 day' end as x) w;
+exception when data_exception then
+  return true;
+end $$;
+
+-- Does this candidate have the name (and night, for an event) of a listing that is removed, or hidden by an open request?
+create or replace function private.pf18_may_be_taken_down(p_kind text, p_fields jsonb) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case
+    when p_kind = 'event' then exists (
+      select 1 from public.events e
+       where e.listing_status in ('removed', 'hidden')
+         and regexp_replace(lower(normalize(e.title, NFKD)), '[^[:alnum:]]+', '', 'g')
+             = private.pf18_name_key(p_fields ->> 'title')
+         and private.pf18_same_night(p_fields ->> 'starts_at', e.starts_at)
+         and (e.listing_status = 'removed' or private.admin_takedown_hold('events', e.id) is not null))
+    when p_kind in ('place', 'venue_change') then exists (
+      select 1 from public.places p
+       where p.listing_status in ('removed', 'hidden')
+         and regexp_replace(lower(normalize(p.name, NFKD)), '[^[:alnum:]]+', '', 'g')
+             = private.pf18_name_key(coalesce(p_fields ->> 'name', p_fields ->> 'venue_text'))
+         and (p.listing_status = 'removed' or private.admin_takedown_hold('places', p.id) is not null))
+    else false end
+$$;
+
+create or replace function private.pf18_warn_candidate() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  note constant text := 'may be a removed listing: check before publishing';
+  notes jsonb := coalesce(nullif(new.evidence -> 'notes', 'null'::jsonb), '[]'::jsonb);
+begin
+  if coalesce(new.decision, 'queued') not in ('queued', 'held') or jsonb_typeof(new.evidence) <> 'object'
+     or not private.pf18_may_be_taken_down(new.kind, new.fields) then
+    return new;
+  end if;
+  if jsonb_typeof(notes) <> 'array' then
+    notes := jsonb_build_array(notes);
+  end if;
+  if not notes @> to_jsonb(note) then
+    new.evidence := new.evidence || jsonb_build_object('notes', notes || to_jsonb(note));
+  end if;
+  return new;
+end $$;
+create trigger b_pf18_warn before insert or update on public.candidates
+  for each row execute function private.pf18_warn_candidate();
+
+-- A listing is removed, or hidden by an open request: the questions that wait get the note (the trigger above adds it).
+create or replace function private.pf18_warn_waiting() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_name text := private.pf18_name_key(case when tg_table_name = 'events' then to_jsonb(new) ->> 'title' else to_jsonb(new) ->> 'name' end);
+begin
+  with same_name as materialized (
+    select c.id, c.kind, c.fields from public.candidates c
+     where coalesce(c.decision, 'queued') in ('queued', 'held')
+       and (c.kind = 'event') = (tg_table_name = 'events')
+       and private.pf18_name_key(coalesce(c.fields ->> 'title', c.fields ->> 'name', c.fields ->> 'venue_text')) = v_name)
+  update public.candidates c set updated_at = now()
+    from same_name s where s.id = c.id and private.pf18_may_be_taken_down(s.kind, s.fields);
+  return null;
+end $$;
+-- Named to run last, after the removal has dropped the candidates that go with the listing.
+create trigger zz_pf18_warn_waiting after update of listing_status on public.places
+  for each row when (new.listing_status in ('removed', 'hidden') and old.listing_status is distinct from new.listing_status)
+  execute function private.pf18_warn_waiting();
+create trigger zz_pf18_warn_waiting after update of listing_status on public.events
+  for each row when (new.listing_status in ('removed', 'hidden') and old.listing_status is distinct from new.listing_status)
+  execute function private.pf18_warn_waiting();
+
 -- 4. Who reads a Take about a listing that is not shown (P6) ------------------------------------------
 -- Is the place or event of a Take listed? A record merged into another is hidden, but its Takes stay on it: it counts
 -- as listed while the record it was merged into is live.
@@ -522,6 +616,8 @@ begin
     perform private.pf18_clear_listing(r.t, r.id);
     n := n + 1;
   end loop;
+  update public.candidates c set updated_at = now()   -- the note, for the questions that wait (section 3b)
+   where coalesce(c.decision, 'queued') in ('queued', 'held') and private.pf18_may_be_taken_down(c.kind, c.fields);
   if n = 0 then
     return 0;
   end if;
@@ -556,7 +652,8 @@ revoke execute on function
   private.photo_url_hash(text), private.pf18_keep_photo_out(), private.photo_takedown(uuid, uuid),
   private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean), private.pf18_forget_pages(text[]),
   private.pf18_drop_candidates(text[]), private.pf18_clear_listing(text, uuid), private.pf18_clear_removed(),
-  private.take_listed(uuid, uuid),
+  private.take_listed(uuid, uuid), private.pf18_name_key(text), private.pf18_same_night(text, timestamptz),
+  private.pf18_may_be_taken_down(text, jsonb), private.pf18_warn_candidate(), private.pf18_warn_waiting(),
   private.pf18_on_listing_removed(), private.pf18_keep_place_copy_out(), private.pf18_keep_derived_out(),
   private.discovery_held_places(float8, float8, float8, float8), private.discovery_forget_twin(text, text, uuid)
   from public, anon, authenticated, service_role;

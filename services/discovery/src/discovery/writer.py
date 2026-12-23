@@ -249,6 +249,9 @@ class SyncReport:
 TWIN_NOTE = "may be a removed listing: check before publishing"
 VENUE_NOTE = "the venue may be a removed listing: check before publishing"
 
+HIDDEN_NOTE = "may be a place staff hid: check before publishing"
+
+SAME_NAME_M = 500  # a find this near a removed place, with the same full name, is a question for a curator
 SAME_PLACE_M = 50  # a find this near a removed place, with the same full name, is that place
 LIVE_WINDOW = timedelta(days=1)  # live listings read for a sighting: 1 day before to 1 day after its start
 
@@ -407,7 +410,10 @@ class LiveWriter:
                 return None  # an open place matches: it is that one
             venue = self._held_places().match(item.name, item.lat, item.lng)
             if venue is None:
-                return None
+                # Further off than a match goes, but the same full name: a branch, or a poor map point.
+                far = next((v for v in self._held_places().venues if norm_name(item.name) == norm_name(v.name) != ""
+                            and (distance_m(item.lat, item.lng, v.lat, v.lng) or 0) <= SAME_NAME_M), None)
+                return ("places", far.id, False) if far else None
             # Sure only for the same full name within 50 m: "Zebra Bar" and "Zebra Restaurant" can be neighbours, a
             # branch of a chain can share the name (no map point), and a place staff only hid may be the match.
             d = distance_m(item.lat, item.lng, venue.lat, venue.lng)
@@ -995,6 +1001,9 @@ class LiveWriter:
             self._link(item.id, "places", match.id, "attached")
             self._place_values(match.id, item, float(r["confidence"]), now)
             rep.attached += 1
+            return
+        if not r["human_resolved"] and self._hidden_places().match(item.name, item.lat, item.lng):
+            self._ask_curator(r, item, HIDDEN_NOTE, now, rep)
             return
         if item.lat is None or item.lng is None:
             rep.refused.append((item.id, "a new place needs a map point"))

@@ -13,7 +13,7 @@ from conftest import NAIROBI
 
 from discovery.dedupe import KnownVenue, VenueRegistry
 from discovery.models import Event, Place, SourceLink, SourceType
-from discovery.writer import TWIN_NOTE, VENUE_NOTE, LiveWriter, SyncReport, find_live_match
+from discovery.writer import HIDDEN_NOTE, TWIN_NOTE, VENUE_NOTE, LiveWriter, SyncReport, find_live_match
 
 START = datetime(2026, 12, 5, 19, 0, tzinfo=NAIROBI)
 PLACE = "11111111-1111-1111-1111-111111111111"
@@ -272,6 +272,19 @@ def test_a_find_that_may_be_a_place_staff_hid_is_never_emptied():
     w = make_writer([], held_places=[gone], hidden_places=[hid])
     rep = publish_place(w, place("Zebra Terrace Lounge"))
     assert asked(w, rep, TWIN_NOTE)
+
+
+@pytest.mark.parametrize("metres,question", [(160, True), (480, True), (520, False)])
+def test_the_full_name_of_a_removed_venue_further_off_goes_to_a_curator_up_to_500_m(metres, question):
+    w = make_writer([], held_places=[KnownVenue(PLACE, "Zebra Terrace Lounge", LAT + metres / 111_195, LNG, False)])
+    assert w._taken_down_twin(place("ZEBRA Terrace Lounge")) == (("places", PLACE, False) if question else None)
+    assert w._taken_down_twin(place("Zebra Terrace")) is None  # partly alike and this far off: another place
+
+
+def test_a_find_that_matches_only_a_place_staff_hid_goes_to_a_curator():
+    hid = KnownVenue("hid", "Zebra Terrace Lounge", LAT, LNG, False)
+    w = make_writer([], hidden_places=[hid])
+    assert asked(w, publish_place(w, place("Zebra Terrace Lounge")), HIDDEN_NOTE)
 
 
 def test_a_removed_venue_found_with_no_map_point_goes_to_a_curator():  # finding 2

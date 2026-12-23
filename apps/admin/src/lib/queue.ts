@@ -8,7 +8,7 @@
  *   { text?: string,          what the source said, as read (page excerpt, poster text, feed item)
  *     url?: string,           the page or post it came from
  *     poster_url?: string,    a link to the poster (never re-hosted without consent)
- *     notes?: string[],       what the writer wants the curator to know before deciding (shown as a warning)
+ *     notes?: string[],       what the writer wants the curator to know before deciding (a takedown note is a warning)
  *     organiser_contact?: string, a public business contact for "Ask the organiser"
  *     fields?: { [field]: { quote: string } | string } }   the words each field was read from
  */
@@ -91,10 +91,13 @@ export interface Evidence {
   keep_id?: string;
   hide_id?: string;
   next_step?: string;
-  /** Shown as a warning at the top: "may be a removed listing: check before publishing", say. */
+  /** Shown at the top. Only the takedown notes are a red warning (isTakedownNote). */
   notes: string[];
   fields: Record<string, string>;
 }
+
+/** "may be a removed listing: ..." and "the venue may be a removed listing: ..." (discovery's writer.py, migration pf18_01). */
+export const isTakedownNote = (note: string): boolean => note.includes("may be a removed listing");
 
 export function parseEvidence(raw: unknown): Evidence {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};

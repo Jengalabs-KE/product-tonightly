@@ -33,7 +33,21 @@ describe("notes on a queue item", () => {
     expect(html.indexOf(note)).toBeLessThan(html.indexOf('data-testid="fields"'));
     expect(html.indexOf(note)).toBeLessThan(html.indexOf('data-testid="approve"'));
   });
+  it("keeps the red box for the takedown notes, and shows the other reasons as plain text below it", () => {
+    const venue = "the venue may be a removed listing: check before publishing";
+    const html = page({ notes: ["confidence 0.84 is below 0.90", venue, "new venue"] });
+    const box = html.slice(html.indexOf('data-testid="notes"'), html.indexOf('data-testid="other-notes"'));
+    expect(box).toContain(venue);
+    expect(box).not.toContain("confidence 0.84");
+    expect(html.slice(html.indexOf('data-testid="other-notes"'))).toContain("confidence 0.84 is below 0.90; new venue");
+  });
+  it("shows no red box for ordinary reasons", () => {
+    const html = page({ notes: ["confidence 0.84 is below 0.90"] });
+    expect(html).not.toContain('data-testid="notes"');
+    expect(html).toContain("confidence 0.84 is below 0.90");
+  });
   it("shows no warning without a note", () => {
     expect(page({})).not.toContain('data-testid="notes"');
+    expect(page({})).not.toContain('data-testid="other-notes"');
   });
 });

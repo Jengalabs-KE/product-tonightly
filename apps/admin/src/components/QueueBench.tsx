@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, coerceEdit, highlightEvidence, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
+import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, coerceEdit, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
 import { formatTime, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
 
@@ -156,6 +156,9 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     return () => window.removeEventListener("keydown", onKey);
   }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
 
+  const warnings = item.evidence.notes.filter(isTakedownNote);
+  const otherNotes = item.evidence.notes.filter((n) => !isTakedownNote(n));
+
   const askText = `Hello, this is Plansy. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
 
   return (
@@ -186,13 +189,16 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         </div>
       </div>
 
-      {item.evidence.notes.length > 0 ? (
+      {warnings.length > 0 ? (
         <div className="msg bad" role="note" aria-label="Warning" data-testid="notes">
           <strong>Before you decide:</strong>
           <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-            {item.evidence.notes.map((n, i) => <li key={i}>{n}</li>)}
+            {warnings.map((n, i) => <li key={i}>{n}</li>)}
           </ul>
         </div>
+      ) : null}
+      {otherNotes.length > 0 ? (
+        <p className="small muted" data-testid="other-notes">Why a person is asked: {otherNotes.join("; ")}</p>
       ) : null}
       {alwaysHuman.length > 0 ? (
         <p className="msg bad small" data-testid="always-human">

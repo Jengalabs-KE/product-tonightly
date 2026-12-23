@@ -48,6 +48,12 @@ export interface Config {
    */
   stagingSeedSignIn: boolean;
   /**
+   * TESTER_CODES (pt1): nobody signs in without a live personal invite code (modules/auth/testers.ts).
+   * Closes every other way in: the open test sign-in, SMS codes, Google, Apple and the store reviewer's
+   * number. "on", "off" or empty; anything else stops the API, and so does any value in production.
+   */
+  testerCodes: boolean;
+  /**
    * STORE_REVIEW_PHONE and STORE_REVIEW_CODE (app store review): one fixed number in the reserved
    * +254 000 range signs in with one fixed 6-digit code and no SMS, so Apple and Google reviewers can
    * sign in from anywhere. Off unless both are set. Works in every environment, production included,
@@ -77,6 +83,16 @@ function int(v: string | undefined, fallback: number): number {
 export const SEED_SIGNIN_IN_PRODUCTION =
   "refusing to start: STAGING_SEED_SIGNIN is set but TONIGHTLY_ENV is production. " +
   "That switch lets any phone number sign in with no code and is for staging only. Remove it from the production settings.";
+
+export const TESTER_CODES_IN_PRODUCTION =
+  "refusing to start: TESTER_CODES is set but TONIGHTLY_ENV is production. " +
+  "Tester invite codes are for the test group only. Remove it from the production settings.";
+
+export const TESTER_CODES_AND_SEED =
+  "refusing to start: TESTER_CODES and STAGING_SEED_SIGNIN are both set. " +
+  "One asks for a personal code, the other lets any phone number in with none. Empty STAGING_SEED_SIGNIN.";
+
+export const TESTER_CODES_BAD = 'refusing to start: TESTER_CODES must be "on", "off" or empty.';
 
 export const STORE_REVIEW_BAD =
   "refusing to start: STORE_REVIEW_PHONE and STORE_REVIEW_CODE must be set together, the phone must be in the " +
@@ -109,6 +125,11 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   if (!["local", "test", "staging", "production"].includes(env)) throw new Error(`TONIGHTLY_ENV ${env} is not known`);
   // Any value at all counts as set here ("ON", "true", "1" too): a typo must not slip into production.
   if (env === "production" && (e.STAGING_SEED_SIGNIN ?? "").trim() !== "") throw new Error(SEED_SIGNIN_IN_PRODUCTION);
+  const testers = (e.TESTER_CODES ?? "").trim();
+  if (env === "production" && testers !== "") throw new Error(TESTER_CODES_IN_PRODUCTION);
+  // A typo must not leave the door in a state nobody meant.
+  if (!["", "on", "off"].includes(testers)) throw new Error(TESTER_CODES_BAD);
+  if (testers === "on" && !["", "off"].includes((e.STAGING_SEED_SIGNIN ?? "").trim())) throw new Error(TESTER_CODES_AND_SEED);
   const port = int(e.API_PORT, API_PORT);
   if (env === "local" && (port < 5180 || port > 5189)) throw new Error("local API port must be in 5180-5189");
   const cfg: Config = {
@@ -139,6 +160,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     workerId: e.WORKER_ID ?? `worker-${process.pid}`,
     workerPollMs: int(e.WORKER_POLL_MS, 1000),
     stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
+    testerCodes: testers === "on",
     storeReview: storeReviewFrom(e),
     iDecide: iDecideOn(e),
   };
@@ -167,6 +189,8 @@ export function seedSignInActive(cfg: Config): boolean {
 /** Refuses demo values outside local and test. */
 export function checkConfig(cfg: Config): void {
   if (cfg.env === "production" && cfg.stagingSeedSignIn) throw new Error(SEED_SIGNIN_IN_PRODUCTION);
+  if (cfg.env === "production" && cfg.testerCodes) throw new Error(TESTER_CODES_IN_PRODUCTION);
+  if (cfg.testerCodes && cfg.stagingSeedSignIn) throw new Error(TESTER_CODES_AND_SEED);
   if (cfg.env === "staging" || cfg.env === "production") {
     const problems: string[] = [];
     if (cfg.jwtSecret === LOCAL_JWT_SECRET || cfg.jwtSecret.length < 32) problems.push("SUPABASE_JWT_SECRET");

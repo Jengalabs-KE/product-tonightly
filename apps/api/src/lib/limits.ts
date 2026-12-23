@@ -78,6 +78,21 @@ export const OTP = {
 } as const;
 
 /**
+ * Tester invite codes (pt1): only refused tries count, per address and for everyone together. Over a
+ * limit, no code is looked at until the window ends, right or wrong. The total's windows are short, so
+ * someone filling it on purpose holds testers up for minutes, not a day. People already signed in are
+ * not touched.
+ */
+export const TESTER = {
+  wrongPerIp: [
+    { name: "tester.wrong.ip.hour", windowSeconds: 3600, max: 10 },
+    { name: "tester.wrong.ip.day", windowSeconds: 86400, max: 30 },
+  ],
+  wrongPerSite: [{ name: "tester.wrong.ip48.hour", windowSeconds: 3600, max: 30 }],
+  wrongTotal: [{ name: "tester.wrong.total.10min", windowSeconds: 600, max: 60 }],
+} as const;
+
+/**
  * Guest links (plan/17 T9): link codes are 10 random characters (about 58 bits), so guessing one is
  * hopeless, but every miss is still counted per address. Past the limit that address gets 429 on
  * every guest-link route, hits and misses alike, so it cannot keep probing. With GUEST_GATEWAY_SECRET
@@ -164,11 +179,21 @@ export class RateLimiter {
 
   /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */
   async check(l: Limit, subject: string): Promise<void> {
-    const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
-    const [row] = await this.db.service(null, (tx) => tx<{ over: boolean; retryAfterSeconds: number }[]>`
-      with w as (select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start)
-      select coalesce((select r.hits from public.rate_limits r, w where r.bucket = ${bucket} and r.window_start = w.start), 0) >= ${l.max} as over,
-             greatest(1, ceil(extract(epoch from ((select start from w) + make_interval(secs => ${l.windowSeconds}) - now())))::integer) as retry_after_seconds`);
-    if (row?.over) throw rateLimited(row.retryAfterSeconds);
+    const refused = await this.db.service(null, (tx) => this.overIn(tx, [l], subject));
+    if (refused.length) throw refusal(refused);
+  }
+
+  /** The limits this subject has already used up, read inside the caller's transaction. Counts nothing. */
+  async overIn(tx: Tx, limits: readonly Limit[], subject: string): Promise<Refused[]> {
+    const refused: Refused[] = [];
+    for (const l of limits) {
+      const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+      const [row] = await tx<{ over: boolean; retryAfterSeconds: number }[]>`
+        with w as (select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start)
+        select coalesce((select r.hits from public.rate_limits r, w where r.bucket = ${bucket} and r.window_start = w.start), 0) >= ${l.max} as over,
+               greatest(1, ceil(extract(epoch from ((select start from w) + make_interval(secs => ${l.windowSeconds}) - now())))::integer) as retry_after_seconds`;
+      if (row?.over) refused.push({ name: l.name, retryAfterSeconds: row.retryAfterSeconds });
+    }
+    return refused;
   }
 }

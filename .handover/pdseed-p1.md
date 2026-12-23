@@ -43,8 +43,7 @@ Each new test failed before its fix.
 
 ## Base
 
-The branch is still on 76cfb9e5c; `origin/main` is ahead (11a3e8cd5 when checked first). I did not move it, because the brief forbids merging main. Of the files touched, none changed on main. `cli.py` did (the tick exit code), but this branch does not change it. STATUS.md, `services/discovery/src` for the two changed files and the finding lists match.
-
+The branch is still on 76cfb9e5c; `origin/main` is ahead (11a3e8cd5 when checked first). I did not move it, because the brief forbids merging main. Of the files touched, none changed on main. `cli.py` did (the tick exit code), but this branch does not change it.
 ## Other changes (not made here)
 
 1. **A4 exit code**, `services/discovery/src/discovery/cli.py`, `cmd_seed_probe`. Not applied or tested: the order allows only the guard in that file. Replace both `return 0` lines after `c = report.counts()` (the `--json` one and the last one) with:

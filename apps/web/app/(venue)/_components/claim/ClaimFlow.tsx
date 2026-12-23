@@ -11,6 +11,7 @@ import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Not
 import { VENUE_TERMS_VERSION, landingUrl } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, words } from "../../_lib/format";
+import { onRadioKeys, radioTab } from "../../_lib/radios";
 import { useVenueSession } from "../../_lib/session";
 import { OPTIN, PROMISES, TERMS_SUMMARY } from "../../_lib/terms";
 import type { ClaimMethod, ClaimRole, VenueClaim, WhatsappCode } from "../../_lib/types";
@@ -272,7 +273,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       {phase === "method" ? (
         <section className="v-card" aria-labelledby="v-method">
           <Text variant="title-2" as="h1" id="v-method">How will you prove it&apos;s yours?</Text>
-          <div className="v-options" role="radiogroup" aria-label="Way to prove it">
+          <div className="v-options" role="radiogroup" aria-label="Way to prove it" onKeyDown={onRadioKeys}>
             <Option on={method === "code"} disabled={!place.whatsapp} onPick={() => setMethod("code")} icon="whatsapp-logo" title="A code by WhatsApp (fastest)"
               body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : "There is no WhatsApp number on this listing. Use a link or documents."} />
             <Option on={method === "site_link"} onPick={() => setMethod("site_link")} icon="link" title="A link from your website or Instagram"
@@ -430,7 +431,7 @@ function WithdrawButton({ busy, onWithdraw }: { busy: boolean; onWithdraw: () =>
 
 function Option({ on, onPick, icon, title, body, disabled }: { on: boolean; onPick: () => void; icon: "whatsapp-logo" | "link" | "storefront"; title: string; body: string; disabled?: boolean }) {
   return (
-    <button type="button" role="radio" aria-checked={on} disabled={disabled} className={`v-option${on ? " v-option-on" : ""}`} onClick={onPick}>
+    <button type="button" role="radio" aria-checked={on} tabIndex={radioTab(on, false, false)} disabled={disabled} className={`v-option${on ? " v-option-on" : ""}`} onClick={onPick}>
       <span className="v-option-icon" aria-hidden><Icon name={icon} weight={on ? "fill" : "regular"} size={22} /></span>
       <span className="tn-grow">
         <Text variant="label" as="span" className="v-block">{title}</Text>

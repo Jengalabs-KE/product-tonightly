@@ -8,7 +8,7 @@
  */
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { clockIn, dayIn, hourIn, iDecideClosedLine, iDecideHeadline, inWords, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
+import { clockIn, dayIn, hourIn, iDecideClosedLine, iDecideHeadline, inWords, isMadeUpVenueName, MADE_UP_VENUE, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
@@ -80,7 +80,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
         <div className="pg-hero-top"><Logo height={22} tone="white" /><span className="pg-bar-note">No app needed</span></div>
         {card.organiser && d.phase === "asking" ? <p className="pg-hero-by"><Avatar name={card.organiser} onPhoto /><span>{card.organiser} is asking</span></p> : null}
         <h1 className="pg-hero-title pg-ask-title" id="pg-title">{iDecideHeadline(d)}</h1>
-        <p className="pg-hero-meta">{[dayIn(d.start, d.timeZone), d.place.area].filter(Boolean).join(" · ")}</p>
+        <p className="pg-hero-meta">{[isMadeUpVenueName(d.place.name) ? MADE_UP_VENUE : null, dayIn(d.start, d.timeZone), d.place.area].filter(Boolean).join(" · ")}</p>
       </section>
       <div className="pg-section pg-pad">
         {d.phase === "off" ? (
@@ -184,7 +184,7 @@ function SuggestFields({ d, who, form, busy, isEvent, onForm, onFind, onSuggest,
             <ul className="pg-list">
               {form.spots.map((s) => (
                 <li key={s.placeId} className="pg-item">
-                  <div className="pg-grow"><p className="pg-opt-name">{s.name}</p>{s.meta ? <p className="pg-opt-meta">{s.meta}</p> : null}</div>
+                  <div className="pg-grow"><p className="pg-opt-name">{s.name}</p>{isMadeUpVenueName(s.name) ? <p className="pg-opt-meta">{MADE_UP_VENUE}</p> : null}{s.meta ? <p className="pg-opt-meta">{s.meta}</p> : null}</div>
                   <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy} onClick={() => onSuggest({ placeId: s.placeId })} aria-label={`Suggest ${s.name}`}>Suggest</button>
                 </li>
               ))}

@@ -46,7 +46,11 @@ export async function loadNight(api: Client, planId: string, myId: string): Prom
       // The place page only adds the address, pin and the venue's own numbers: the card works without it.
       place = await api.call("getPlace", { params: { placeId: winner.placeId } }).then((r) => r.place, () => null);
     }
-    return { kind: "ready", card: buildCard({ plan, winner, place, myId }) };
+    // An event has no place page here: ask it only whether it can be booked (pt4).
+    const bookingNote = !winner?.placeId && winner?.eventId
+      ? await api.call("getEvent", { params: { eventId: winner.eventId } }).then((r) => r.event.bookingNote ?? null, () => null)
+      : place?.bookingNote ?? null;
+    return { kind: "ready", card: buildCard({ plan, winner, place, bookingNote, myId }) };
   } catch (e) {
     if (isNoAccess(e)) return { kind: "no_access" };
     return { kind: "error", offline: isOffline(e), message: plainError(e) };

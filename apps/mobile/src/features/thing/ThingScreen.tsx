@@ -2,7 +2,7 @@
  * A thing to do (docs/product/20-explore-and-things-to-do.md): facts, sources, booking, Plan this.
  * The API returns listed ones only, so one that was hidden or taken down shows as not listed.
  */
-import { ApiCallError, type Activity } from "@tonightly/contracts";
+import { ApiCallError, isMadeUpVenueName, MADE_UP_VENUE, type Activity } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -81,6 +81,8 @@ function ThingBody({ thing }: { thing: Activity }) {
           <Button size="sm" kind="tinted" icon="heart" testID="save-thing" selected={saved} label={saved ? `Saved: ${thing.title}. Tap to unsave` : `Save ${thing.title}`}
             onPress={() => (saves.canSave ? void saves.toggle(target, thing.title) : router.push("/welcome"))}>{saved ? "Saved" : "Save"}</Button>
         </View>
+        {isMadeUpVenueName(thing.placeName) ? <Text variant="headline">{MADE_UP_VENUE}</Text> : null}
+        {thing.bookingNote ? <Notice tone="plain" icon="info">{thing.bookingNote}</Notice> : null}
         {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
         <Surface flat style={{ padding: space[4], gap: space[2] }}>
           {facts.map(([label, value]) => (

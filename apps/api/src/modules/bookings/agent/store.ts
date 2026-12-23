@@ -17,6 +17,7 @@ import { randomInt } from "node:crypto";
 import type { Tx } from "../../../lib/db";
 import { isoReq } from "../../../lib/db";
 import { ApiError, notFound } from "../../../lib/errors";
+import { venueVerdicts } from "../../../lib/venue-guard";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
 import { askDeskFor, handoffView, tellOrganiser } from "../handoff";
@@ -249,6 +250,12 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
   const ports: TB.ExecutorPorts = {
     sendFacts: (b) => demoFacts(tx, b.details.placeId),
     send: async (b, a) => {
+      // pt4: the last point before the agent's message leaves. Made-up venue, made-up contacts, in every setting.
+      if ((await venueVerdicts(tx, [b.details.placeId])).get(b.details.placeId) !== true) {
+        await tx`insert into public.agent_actions (actor, on_behalf_of, action, target_table, target_id, approval_id, result, refusal_reason)
+                 values ('booking_agent', ${b.organiserId}, ${"send:" + a.step}, 'bookings', ${b.id}, ${a.approvalId}, 'refused', 'not a made-up venue')`;
+        return "failed_perm";
+      }
       // A covered send goes out under the request's spent tap: that tap must exist, be this booking's, and be
       // spent. It may be a previous organiser's (pf25); a new, unspent tap must be the organiser's own.
       const fresh = a.approvalId === opts.freshApprovalId;

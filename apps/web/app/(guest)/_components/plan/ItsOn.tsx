@@ -8,7 +8,7 @@ import { icsFile } from "../../_lib/ics";
 import { directionsUrl, pitchMeta } from "../../_lib/places";
 import { art } from "./VoteCard";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
-import { comingOf, eventOffHeadline, eventStatusWord, webLink, type ResponseOf } from "@tonightly/contracts";
+import { comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, webLink, type ResponseOf } from "@tonightly/contracts";
 import type { Place } from "../../_lib/types";
 
 type Event = ResponseOf<"getEvent">["event"];
@@ -130,6 +130,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
             <Text variant="title-2" as="h3" id="g-night-title">{name}</Text>
             {winner.target?.label ? <TrustLabel kind={winner.target.label} /> : null}
           </div>
+          {isMadeUpVenueName(place?.name ?? name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
           <Text variant="caption" color="muted" as="p">{winner.target ? pitchMeta(winner.target) : null}</Text>
           {result.reasons.length ? (
             <ul className="g-why" aria-label="Why it won">
@@ -153,7 +154,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
             ) : null}
           </div>
           {plan.status === "locked" && !waitingConfirm ? (
-            <Text variant="caption" color="text-2" as="p" className="g-gap-md">{organiser} sorts out the booking. You&apos;ll see it here.</Text>
+            <Text variant="caption" color="text-2" as="p" className="g-gap-md">{place?.bookingNote ?? event?.bookingNote ?? `${organiser} sorts out the booking. You'll see it here.`}</Text>
           ) : null}
           {loopSecond && !runnerUps.length ? (
             <div data-testid="loop-runner-up"><Text variant="caption" color="muted" as="p" className="g-gap-md">{`Second best: ${loopSecond}`}</Text></div>

@@ -40,6 +40,8 @@ export interface CardVenue {
   /** The venue's own public numbers (from its place page). */
   phone: string | null;
   whatsapp: string | null;
+  /** pt4: why it cannot be booked in the friends' test; null or missing when it can. */
+  bookingNote?: string | null;
   /** Source credits we must show with place facts. */
   credits: string[];
 }
@@ -91,8 +93,8 @@ function comingCard(plan: Plan): NonNullable<NightCard["coming"]> {
   return { count: c.count, maybe: c.maybe, guests: comingGuests(c) };
 }
 
-export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; myId: string }): NightCard {
-  const { plan, winner, place, myId } = input;
+export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; bookingNote?: string | null; myId: string }): NightCard {
+  const { plan, winner, place, bookingNote, myId } = input;
   const window = plan.agreedWindow ?? plan.proposedWindow;
   const eventStart = winner?.target?.startsAt ? Date.parse(winner.target.startsAt) : NaN;
   let startMs: number | null = null;
@@ -120,6 +122,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
         lng: place?.location.lng ?? null,
         phone: place?.phone ?? null,
         whatsapp: place?.whatsapp ?? null,
+        ...(bookingNote ? { bookingNote } : {}),
         credits: (place?.credits ?? []).map((c) => c.attribution ?? c.source).filter((c, i, a) => !!c && a.indexOf(c) === i),
       }
     : null;

@@ -11,6 +11,7 @@ import type { z } from "zod";
 import type { Deps } from "../../deps";
 import { bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { mayRemind } from "../../lib/venue-guard";
 import type { JobHandler } from "../../worker/handlers";
 import { whatsappNotifyOutbox } from "../whatsapp/jobs";
 import {
@@ -70,6 +71,7 @@ export function workerNotifier(deps: Deps, push?: PushProvider): Notifier {
     db: deps.db,
     push: push ?? new ExpoPush({ fetch, accessToken: process.env.EXPO_ACCESS_TOKEN ?? null }),
     whatsappOutbox: whatsappNotifyOutbox,
+    mayGo: (tx, row) => mayRemind(deps, tx, row), // pt4
     log: deps.log,
   });
 }

@@ -5,6 +5,7 @@ import { configWarnings } from "./config";
 import type { Deps } from "./deps";
 import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
+import { venueOutlet } from "./lib/venue-guard";
 import { adminActionRoutes, mountAdmin } from "./modules/admin";
 import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
@@ -148,6 +149,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   const usual = limitTo(64 * 1024);
   const withPicture = limitTo(256 * 1024); // pt5: a tester's feedback can carry one small picture
   app.use("*", (c, next) => (c.req.path === "/feedback" ? withPicture : usual)(c, next));
+  app.use("*", venueOutlet(deps)); // pt4: with testers on, no answer or redirect carries a real venue's contact
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)

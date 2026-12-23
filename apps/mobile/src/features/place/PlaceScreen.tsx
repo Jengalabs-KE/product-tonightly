@@ -13,7 +13,7 @@ import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, Credential, IconButton, Notice, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
-import { ApiCallError, isPlaceStale, takesPlansyBookings } from "@tonightly/contracts";
+import { ApiCallError, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
 import { LoadError } from "../explore/components/Parts";
@@ -263,6 +263,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           {offer ? <OfferCard offer={offer} /> : null}
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
+          {isMadeUpVenueName(place.name) ? <Tag>{MADE_UP_VENUE}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>
           <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, place.ageLimit && place.ageLimit >= 18 ? "18+" : null].filter(Boolean).join(" · ")}</Text>
           {place.status !== "open" || offline ? null : hours ? (
@@ -279,6 +280,9 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <Ratings ratings={ratings.status === "ready" ? ratings.data : null} state={ratings.status === "error" ? "failed" : ratings.status === "loading" ? "loading" : ratings.data === null ? "missing" : "ready"} signedIn={signedIn} onOpen={() => setTab("reviews")} />
 
           <PlaceVibes vibes={place.vibes} />
+
+          {/* pt4: a real place in the friends' test. The server has already taken its number and links out. */}
+          {place.bookingNote ? <Notice tone="plain" icon="info">{place.bookingNote}</Notice> : null}
 
           {/* pt28: only on places that take Plansy bookings (DECISIONS #50). */}
           {takesPlansyBookings(place) ? <FreedAlertRow target={{ kind: "table", placeId: place.id }} name={place.name} /> : null}
@@ -362,7 +366,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
         ) : (
           <View style={{ flex: 1 }}><Button kind="tinted" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
-        {notTrading ? null : (
+        {notTrading || place.bookingNote ? null : (
           <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={book} testID="book">Book</Button></View>
         )}
       </View>
@@ -431,9 +435,9 @@ function Overview({ place, width }: { place: Place; width: number }) {
             <Text variant="body" weight={l.today ? 700 : 400}>{l.day}</Text>
             <Text variant="body" weight={l.today ? 700 : 400} color="text-2">{l.text}</Text>
           </View>
-        )) : <Text variant="body" color="text-2">Not checked yet. Call ahead.</Text>}
+        )) : <Text variant="body" color="text-2">{place.bookingNote ? "Not checked yet." : "Not checked yet. Call ahead."}</Text>}
         {lines && stale ? (
-          <Text variant="footnote" color="text-muted">{place.lastVerified ? `Last ${freshnessLine(place, now).text.replace("Checked", "checked")}. They may have changed: call ahead.` : "We haven't checked these hours. Call ahead."}</Text>
+          <Text variant="footnote" color="text-muted">{place.lastVerified ? `Last ${freshnessLine(place, now).text.replace("Checked", "checked")}. They may have changed${place.bookingNote ? "." : ": call ahead."}` : `We haven't checked these hours.${place.bookingNote ? "" : " Call ahead."}`}</Text>
         ) : null}
       </View>
       {place.address ? <Text variant="body" color="text-2">{place.address}</Text> : null}

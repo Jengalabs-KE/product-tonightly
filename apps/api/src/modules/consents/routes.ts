@@ -44,7 +44,8 @@ export const consentHandlers: Handlers = {
       // Two answers in flight (a double tap, two devices) are taken one after the other, and never
       // alongside a save that needs this consent (latestConsent).
       await lockConsent(tx, user.userId, body.type);
-      const before = await readConsent(tx, user.userId, body.type);
+      const onWhatsapp = body.type === "whatsapp_reminders" || body.type === "marketing";
+      const before = onWhatsapp && body.granted ? await readConsent(tx, user.userId, body.type) : null;
       const [r] = await tx<Row[]>`
         insert into public.consents (user_id, type, granted, wording_version, surface)
         values (${user.userId}, ${body.type}, ${body.granted}, ${body.wordingVersion}, ${body.surface})
@@ -59,7 +60,7 @@ export const consentHandlers: Handlers = {
         await clearAfterNo(tx, user.userId, body.type, body.wordingVersion);
       }
       // On again after a no: the job links the number, and takes the marketing yes, that were there before.
-      if (body.granted && before?.granted === false && (body.type === "whatsapp_reminders" || body.type === "marketing")) {
+      if (before?.granted === false) {
         await enqueueWhatsapp(tx, { name: "contact_again", userId: user.userId, noticeVersion: body.wordingVersion });
       }
       return r!;

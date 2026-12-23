@@ -50,8 +50,9 @@ describe("the link of a called-off plan", () => {
     await p.callOff();
     const after = await p.read();
     expect(after).toMatchObject({ status: "cancelled", organiser: "Kipenzi", names: null, you: null, plusGuests: 0 });
-    // Only what says the plan is off differs: nothing is added for someone with the link alone.
-    expect({ ...after, status: before.status, suggest: before.suggest }).toEqual(before);
+    // A called-off vote is an emptier card: apart from who called it off, nothing of the open plan's is on it.
+    expect(after).toMatchObject({ options: [], winner: null, cutoff: null, inCount: 0 });
+    expect(after.title).toBe(before.title);
     const own = await p.guest.call("getGuestPlan", { params: p.link });
     expect(own).toMatchObject({ status: "cancelled", organiser: "Kipenzi", names: null, you: { firstName: "Zuri" } });
     expect(JSON.stringify([after, own])).not.toContain("Barasa");
@@ -67,13 +68,12 @@ describe("the link of a called-off plan", () => {
     ]) expect(await refusal(work)).toEqual(SAID);
   });
 
-  it("votes the organiser hid stay hidden", async () => {
+  it("votes the organiser hid stay hidden: no places or counts are on it", async () => {
     const p = await plan();
     await settings(p, { hide_votes: true });
     await p.callOff();
     const own = await p.guest.call("getGuestPlan", { params: p.link });
-    expect(own.votesHidden).toBe(true);
-    expect(own.options.every((o) => o.counts === null)).toBe(true);
+    expect(own.options).toEqual([]);
   });
 
   it("is still gone when switched off, and two days after the plan's end", async () => {

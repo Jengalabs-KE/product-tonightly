@@ -195,7 +195,7 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 /** A vote plan that was called off, for whoever still holds its link. */
 const offCard = (p: PlanRow, g: GuestRow | null): GuestCard => ({
   planId: p.id, status: p.status, mode: p.mode, shape: p.shape, title: words(p.occasion) ?? p.title, area: null, date: p.planDate,
-  window: windowOf(p.window), cutoff: null, organiser: null, inCount: 0, options: [], winner: null,
+  window: windowOf(p.window), cutoff: null, organiser: p.calledOffBy ?? null, inCount: 0, options: [], winner: null,
   you: g ? { firstName: g.firstName, state: g.state } : null, names: null, plusGuests: 0,
 });
 

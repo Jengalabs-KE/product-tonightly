@@ -11,7 +11,7 @@ Nothing yet.
 
 An opt-out by link now works however the link is typed. `http` or `https`, with or without `www.` or `m.`, capitals, a last slash, a `#` part and tracking parameters (`utm_*`, `igsh`, `igshid`, `fbclid`, `gclid`) make no difference. A parameter that names the page (`?id=7`) still counts.
 
-- **In SQL:** `private.optout_url_key` and its neighbours, in one new migration, `20261223120000_optout_p1_01_link_rule.sql`.
+- **In SQL:** `private.optout_url_key` and its neighbours, in one new migration, `20261223130000_optout_p1_01_link_rule.sql`.
 - **In Python:** `services/discovery/src/discovery/optout_link.py`.
 - **One list of examples tests both:** `services/discovery/tests/fixtures/optout_links.json`.
 - **Opt-outs already stored work without retyping.** They are compared by the new rule when they are read. No stored row is changed.

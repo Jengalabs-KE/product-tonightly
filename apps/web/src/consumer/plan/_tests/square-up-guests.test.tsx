@@ -90,6 +90,34 @@ describe("the bill calculator with guests who came by the link", () => {
     await open();
     expect(page()).toContain("Who's paying · 4");
   });
+  it("tells a member how many people a head count set by hand has that this split does not", async () => {
+    const left = () => document.querySelector('[data-testid="hand-count-left-out"]')?.textContent ?? null;
+    plan = locked({ coming: coming({ count: 12, setByHand: true }) }, WANJIRU);
+    await open();
+    expect(left()).toBe("8 more people aren't in this split. The head count was set to 12 by hand. The shares here may be too high until their part is off the bill.");
+    await act(async () => root.unmount());
+    plan = locked({ coming: coming({ count: 5, setByHand: true }) }, WANJIRU);
+    await open();
+    expect(left()).toMatch(/^1 more person isn't in this split\. /);
+    await act(async () => root.unmount());
+    plan = locked({ coming: coming({ count: 4, setByHand: true }) }, WANJIRU);
+    await open();
+    expect(left()).toBeNull();
+    await act(async () => root.unmount());
+    plan = locked({ coming: coming({ count: 12, setByHand: true }) }); // the organiser has the whole guest list
+    await open();
+    expect(left()).toBeNull();
+  });
+  it("with no organiser left, says that nobody can be named to settle with", async () => {
+    plan = locked({ organiserId: null, members: [member(WANJIRU), member(OTIENO)] }, WANJIRU);
+    await open();
+    expect(page()).toContain("This plan has no organiser any more, so we can't name who to settle with. Send your share to whoever paid, from your own M-Pesa.");
+    expect(page()).not.toContain("the organiser");
+    await total("4,000");
+    await tap("Work it out");
+    expect(shares()).toHaveLength(4);
+    expect(page()).not.toContain("the organiser");
+  });
   it("a plan with no guests, or an older API with no count, lists its members as before", async () => {
     plan = locked({ coming: undefined, members: [member(ME), member(WANJIRU), member(OTIENO, { state: "maybe" })] }, WANJIRU);
     await open();

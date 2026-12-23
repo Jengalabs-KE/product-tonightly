@@ -3,6 +3,7 @@
 // the organiser from their own M-Pesa; Plansy never holds or moves money (plan/00, payments).
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { comingOf, handCountLeftOut, NO_ORGANISER } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { money } from "../lib/format";
 import { useSession } from "../session/SessionProvider";
@@ -52,6 +53,9 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
   const people = [...memberPayers(plan), ...guests.guests];
   const name = (id: string) => people.find((p) => p.id === id)?.name ?? "Guest";
   const organiser = plan.members.find((m) => m.role === "organiser");
+  const coming = comingOf(plan);
+  // The organiser set that count and has the whole guest list; a member sees only the guests named to them.
+  const leftOut = coming.setByHand && plan.myRole !== "organiser" ? handCountLeftOut(coming.count, starters(people).length) : null;
   const totalNum = Math.round(Number(total.replace(/[, ]/g, "")));
 
   const reloadGuests = async () => {
@@ -83,7 +87,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
       <div className="plw-pad">
         <Link href={`/plans/${plan.id}`} className="plw-back t-label">← {planTitle(plan)}</Link>
         <Heading level={1} variant="large-title">Square up</Heading>
-        <Text variant="body" color="2" as="p" className="plw-intro">Work out who owes what. Everyone pays {organiser?.firstName ?? "the organiser"} from their own M-Pesa. Plansy never touches the money.</Text>
+        <Text variant="body" color="2" as="p" className="plw-intro">Work out who owes what. {organiser ? `Everyone pays ${organiser.firstName ?? "the organiser"} from their own M-Pesa.` : `${NO_ORGANISER} Send your share to whoever paid, from your own M-Pesa.`} Plansy never touches the money.</Text>
       </div>
       <Card id="bill" title="The bill">
         <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void calc(); }}>
@@ -109,6 +113,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
               })}
             </div>
           </fieldset>
+          {leftOut ? <div data-testid="hand-count-left-out"><Notice tone="warning">{leftOut}</Notice></div> : null}
           {guests.failed ? (
             <div className="plw-stack">
               <Notice tone="warning">Guests who joined by the link didn&apos;t load, so they aren&apos;t in the split.</Notice>
@@ -129,7 +134,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
               </li>
             ))}
           </ul>
-          <Text variant="footnote" color="muted" as="p" className="plw-gap-top">Shares are whole shillings and add up to the total. Pay {organiser?.firstName ?? "the organiser"} from your own M-Pesa.</Text>
+          <Text variant="footnote" color="muted" as="p" className="plw-gap-top">Shares are whole shillings and add up to the total. Pay {organiser ? organiser.firstName ?? "the organiser" : "whoever paid"} from your own M-Pesa.</Text>
         </Card>
       ) : null}
     </div>

@@ -79,6 +79,91 @@ describe("starting a Square up while someone in it goes", () => {
   });
 });
 
+/** pxsplit2: the nightly run deletes every due account in one transaction and keeps each lock to the end. */
+describe("the nightly deletion at the same moment", () => {
+  const due = (id: string, daysAgo: number) => env.admin.sql`update public.users set deleted_at = now() - make_interval(days => ${daysAgo}) where id = ${id}`;
+  const still = async (ids: string[]) => (await env.admin.sql`select 1 from public.users where id = any (${ids}::uuid[])`).length;
+  const kept = (p: Promise<unknown>) => p.then((v) => v, (e: unknown) => e);
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("two people of one split are due and someone starts that bill: neither fails on a lock", async () => {
+    const t = await table();
+    // Due in the opposite order to their IDs: the run used to lock them by date, the start locks them by ID.
+    const [low, high] = [t.b.userId, t.c.userId].sort() as [string, string];
+    await due(high, 2);
+    await due(low, 1);
+    let night: Promise<unknown> | undefined;
+    let start: Promise<unknown> | undefined;
+    // This holds the plan's members, so the run stops part way: after its first account, or before any.
+    await env.admin.sql.begin(async (tx) => {
+      await tx`select 1 from public.plan_members where plan_id = ${t.planId} for update`;
+      night = kept(env.admin.sql.begin(async (n) => (await n<{ n: number }[]>`select private.delete_due_accounts() as n`)[0]!.n));
+      await someoneWaits(tx);
+      start = kept(t.org.client.call("createSquareUp", { params: { planId: t.planId }, body: body([t.org.userId, t.b.userId, t.c.userId]) }));
+      await pause(300);
+    });
+    expect(await start).toMatchObject({ status: 400, message: "Someone in the split isn't in this Plan." });
+    expect(await night).toBe(2);
+    expect(await still([t.b.userId, t.c.userId])).toBe(0);
+  });
+
+  it("a reminder to someone whose account is being deleted: neither fails on a lock", async () => {
+    const t = await table();
+    const params = { planId: t.planId };
+    await t.org.client.call("createSquareUp", { params, body: body([t.org.userId, t.b.userId, t.c.userId]) });
+    await due(t.b.userId, 1);
+    const remind = (userId: string) => t.org.client.call("squareUpShare", { params: { ...params, userId }, body: { action: "remind" } });
+    let gone: Promise<unknown> | undefined;
+    const night = env.admin.sql.begin(async (tx) => {
+      await tx`select 1 from public.users where id = ${t.b.userId} for update`; // the run's first lock
+      gone = kept(remind(t.b.userId));
+      await someoneWaits(tx);
+      return (await tx<{ n: number }[]>`select private.delete_due_accounts() as n`)[0]!.n;
+    }).then((n) => n, (e: { code?: string }) => e.code);
+    expect(await night).toBe(1);
+    expect(await gone).toMatchObject({ status: 404, message: "They're not in this Square up." });
+    // The others can still be reminded, once each time, and the bill is as it was for them.
+    const left = (await remind(t.c.userId)).squareUp!;
+    expect(left.lines.map((l) => [l.userId, l.share, l.remindersSent])).toEqual([[t.org.userId, 1000, 0], [t.c.userId, 1000, 1]]);
+  });
+
+  it("the run, reminders and new bills all at once, many times: every account goes and nothing answers Busy", async () => {
+    for (let round = 0; round < 12; round++) {
+      const t = await table();
+      const params = { planId: t.planId };
+      await t.org.client.call("createSquareUp", { params, body: body([t.org.userId, t.b.userId, t.c.userId]) });
+      const next = await table();
+      await due(t.b.userId, 1 + (round % 2));
+      await due(t.c.userId, 2 - (round % 2));
+      await due(next.b.userId, 3);
+      await due(next.c.userId, 1);
+      const remind = (userId: string) => kept(t.org.client.call("squareUpShare", { params: { ...params, userId }, body: { action: "remind" } }));
+      const [night, ...rest] = await Promise.all([
+        pause(round % 4).then(() => env.admin.sql<{ n: number }[]>`select private.delete_due_accounts() as n`),
+        remind(t.b.userId),
+        pause(round % 3).then(() => remind(t.c.userId)),
+        pause(round % 5).then(() => kept(next.org.client.call("createSquareUp", { params: { planId: next.planId }, body: body([next.org.userId, next.b.userId, next.c.userId]) }))),
+      ]);
+      expect(night[0]!.n).toBe(4);
+      expect(await still([t.b.userId, t.c.userId, next.b.userId, next.c.userId])).toBe(0);
+      for (const r of rest) expect((r as { status?: number }).status, JSON.stringify(r)).not.toBe(503);
+    }
+  }, 120_000);
+
+  it("someone who takes the request back while the run waits for their account keeps it", async () => {
+    const t = await table();
+    await due(t.b.userId, 1);
+    let night: Promise<unknown> | undefined;
+    await env.admin.sql.begin(async (tx) => {
+      await tx`update public.users set deleted_at = null where id = ${t.b.userId}`;
+      night = kept(env.admin.sql<{ n: number }[]>`select private.delete_due_accounts() as n`.then((r) => r[0]!.n));
+      await someoneWaits(tx);
+    });
+    expect(typeof (await night)).toBe("number"); // the run finished
+    expect(await still([t.b.userId])).toBe(1);
+  });
+});
+
 describe("the migration tidies Square ups from before", () => {
   const file = new URL("../../../../supabase/migrations/20261223130000_pxbill_01_old_square_ups.sql", import.meta.url);
 

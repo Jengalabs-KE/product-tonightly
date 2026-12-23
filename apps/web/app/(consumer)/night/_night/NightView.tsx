@@ -215,7 +215,7 @@ export function NightView(p: NightViewProps) {
               <Section id="after" title="Afterwards">
                 <div className="c-stack" style={{ gap: "0.625rem" }}>
                   <ButtonLink href={`/night/${card.planId}/square-up`} variant={afterNight ? "primary" : "secondary"} icon="cards" full>Square up</ButtonLink>
-                  <Text variant="caption" color="muted" as="p">Split the bill. Everyone pays {card.organiserName ?? "the organiser"} from their own M-Pesa. Plansy never touches the money.</Text>
+                  <Text variant="caption" color="muted" as="p">Split the bill. Everyone pays {card.organiserName ?? "whoever paid"} from their own M-Pesa. Plansy never touches the money.</Text>
                   {v ? <ButtonLink href={whatsappShareUrl(shareText)} external variant="whatsapp" size="sm" icon="whatsapp-logo">Share my plan on WhatsApp</ButtonLink> : null}
                   {v ? <div data-testid="share-text"><Text variant="caption" color="muted" as="p">{shareText}</Text></div> : null}
                   {card.status === "happened" && live && p.album ? p.album : null}

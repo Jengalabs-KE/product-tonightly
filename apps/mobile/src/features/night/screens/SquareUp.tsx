@@ -8,7 +8,7 @@
  * no bounce and no confetti (DESIGN-NOTES principle 4). Nothing on these screens starts a payment,
  * and none asks for a card or an M-Pesa PIN.
  */
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, guestsLeftOut, noOrganiserOnBill } from "@tonightly/contracts";
 import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import { Appear, Pressable } from "@/src/ui";
 import { whatsappShareUrl } from "../../plan/logic/invite";
 import { isDecided } from "../../plan/logic/rules";
 import { loadLinkGuests, type LinkGuestsLoad } from "../data/liveSquareUp";
-import { guestsLeftOut, type NightCard } from "../logic/card";
+import type { NightCard } from "../logic/card";
 import {
   MAX_REMINDERS,
   TIP_CHOICES,
@@ -580,7 +580,8 @@ function PayerGone({ card, n, su, sub, onBack, onStartNew }: { card: NightCard; 
         <View style={{ gap: 8, marginTop: 18 }}>
           {mine ? <Text variant="label" testID="my-part">{`Your part: ${formatKsh(mine.amount)}. ${closedLine(mine, su.paidIn?.[card.myId])}.`}</Text> : null}
           <Text variant="body" color="text-2">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
-          {su.guestIds?.length && !card.people.find((x) => x.me)?.organiser ? <Text variant="body" color="text-2" testID="guests-organiser-only">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
+          {card.organiserName === null ? <Text variant="body" color="text-2" testID="no-organiser">{noOrganiserOnBill(!!su.guestIds?.length)}</Text>
+            : su.guestIds?.length && !card.people.find((x) => x.me)?.organiser ? <Text variant="body" color="text-2" testID="guests-organiser-only">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
           <Button full onPress={onStartNew} testID="start-new">Start a new one</Button>
         </View>
       </Appear>

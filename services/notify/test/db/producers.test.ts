@@ -220,7 +220,7 @@ describe("Thursday weekend ideas", () => {
     expect((await rows(g.otieno.id))[0]).toMatchObject({
       state: "sent",
       class: "alert",
-      content: { body: "3 ideas for Saturday with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?", url: `tonightly://crew/${c}/new-plan` },
+      content: { body: "3 ideas for this weekend with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?", url: `tonightly://crew/${c}/new-plan` },
     });
   });
 

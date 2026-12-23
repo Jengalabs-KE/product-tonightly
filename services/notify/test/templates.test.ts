@@ -149,7 +149,7 @@ describe("the brand samples", () => {
   });
   it("Thursday ideas", () => {
     const r = render(ctx("thursday_plan", { payload: VARIANTS.thursday_plan![0] }));
-    expect(r.body).toBe("3 ideas for Saturday with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?");
+    expect(r.body).toBe("3 ideas for this weekend with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?");
     expect(r.url).toBe("tonightly://crew/00000000-0000-4000-8000-000000000004/new-plan");
   });
   it("an event at a place found from visit history does not name the place on the lock screen", () => {
@@ -203,7 +203,7 @@ describe("the brand samples", () => {
     });
   });
   it("new near you", () => {
-    expect(render(ctx("new_near_you"))).toMatchObject({ title: "New in Westlands", body: "Hornbill Taproom just opened. Take a look?" });
+    expect(render(ctx("new_near_you"))).toMatchObject({ title: "New in Westlands", body: "New on Plansy: Hornbill Taproom. Take a look?" });
   });
 });
 

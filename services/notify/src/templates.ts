@@ -280,7 +280,7 @@ const RENDER: Record<string, Renderer> = {
       .filter(Boolean)
       .slice(0, 3);
     const crew = clean(c.crew?.name, 30);
-    const head = `${ideas.length} idea${ideas.length === 1 ? "" : "s"} for Saturday${crew ? ` with ${crew}` : ""}`;
+    const head = `${ideas.length} idea${ideas.length === 1 ? "" : "s"} for this weekend${crew ? ` with ${crew}` : ""}`;
     return fit("This weekend?", `${head}: ${ideas.join(", ")}. Start a plan?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight");
   },
   favourite_place_event: (c) => {
@@ -298,7 +298,7 @@ const RENDER: Record<string, Renderer> = {
     const p = c.place;
     if (!p) return fit("New near you", "Something new opened near you.", "tonightly://explore");
     const area = clean(p.areaName);
-    return fit(area ? `New in ${area}` : "New near you", `${clean(p.name)} just opened. Take a look?`, `tonightly://place/${p.id}`);
+    return fit(area ? `New in ${area}` : "New near you", `New on Plansy: ${clean(p.name)}. Take a look?`, `tonightly://place/${p.id}`);
   },
   opening_soon: (c) => {
     const p = c.place;

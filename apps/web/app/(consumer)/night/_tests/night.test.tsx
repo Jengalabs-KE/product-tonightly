@@ -442,6 +442,8 @@ describe("links are plain links to other apps, never a paid service", () => {
     expect(msg).toContain("Amani is at Saffron Yard, 12 Riverside Lane, Westlands on Sat 5 Dec from 7pm until about 10pm with 2 friends.");
     expect(msg).toContain("https://www.google.com/maps/search/?api=1&query=-1.2641%2C36.8029");
     expect(msg).toContain("Sent from Plansy so you know where I'll be.");
+    // No end known: none is printed (U51).
+    expect(sharePlanMessage({ ...c, endKnown: false }, "Amani")).toContain("from 7pm with 2 friends.");
     expect(msg).not.toMatch(/phone|\+254/i);
   });
   it("directions and ride links add no money step", async () => {
@@ -481,7 +483,7 @@ describe("pf20-fix2: an event that is off, and guests in the count", () => {
     expect(text(html(<NightView {...props({ ...c, eventStatus: "scheduled" }, at)} />))).toContain("Leave now");
   });
 
-  it("the card takes the event's status from the winning pitch, and the going count from the plan", async () => {
+  it("the card takes the event's status from the winning pitch, and the coming count from the plan", async () => {
     const world = makeWorld();
     const api = world.api(ME);
     const plan = (await api.call("getPlan", { params: { planId: PLAN } })).plan;

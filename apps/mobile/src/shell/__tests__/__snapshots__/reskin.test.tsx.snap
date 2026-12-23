@@ -98,38 +98,20 @@ exports[`each shell part renders in light and dark > Not found: a snapshot in ea
       ink=rgb(255,255,255) "Go to Today""
 `;
 
-exports[`each shell part renders in light and dark > Offline (no saved time): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+exports[`each shell part renders in light and dark > Offline: a snapshot in each theme, and the two differ only in colour > dark 1`] = `
 "id=offline-banner
   role=status bg=rgba(243,244,246,0.09)
     id=phosphor-react-native-wifi-slash-regular
-    ink=rgb(211,214,220) "You're offline. Showing what was saved."
+    ink=rgb(211,214,220) "You're offline. This may be out of date."
     role=button name="Retry"
       ink=rgb(243,244,246) "Retry""
 `;
 
-exports[`each shell part renders in light and dark > Offline (no saved time): a snapshot in each theme, and the two differ only in colour > light 1`] = `
+exports[`each shell part renders in light and dark > Offline: a snapshot in each theme, and the two differ only in colour > light 1`] = `
 "id=offline-banner
   role=status bg=rgba(23,24,28,0.07)
     id=phosphor-react-native-wifi-slash-regular
-    ink=rgb(71,74,81) "You're offline. Showing what was saved."
-    role=button name="Retry"
-      ink=rgb(23,24,28) "Retry""
-`;
-
-exports[`each shell part renders in light and dark > Offline (saved time): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
-"id=offline-banner
-  role=status bg=rgba(243,244,246,0.09)
-    id=phosphor-react-native-wifi-slash-regular
-    ink=rgb(211,214,220) "You're offline. Showing what was saved at 6:12pm."
-    role=button name="Retry"
-      ink=rgb(243,244,246) "Retry""
-`;
-
-exports[`each shell part renders in light and dark > Offline (saved time): a snapshot in each theme, and the two differ only in colour > light 1`] = `
-"id=offline-banner
-  role=status bg=rgba(23,24,28,0.07)
-    id=phosphor-react-native-wifi-slash-regular
-    ink=rgb(71,74,81) "You're offline. Showing what was saved at 6:12pm."
+    ink=rgb(71,74,81) "You're offline. This may be out of date."
     role=button name="Retry"
       ink=rgb(23,24,28) "Retry""
 `;

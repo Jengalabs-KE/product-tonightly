@@ -1,9 +1,9 @@
 // The Takes tab and the ratings rows on a place page, from the real Takes routes.
 import { Badge, EmptyState, Notice, Text } from "@tonightly/ui-web";
-import { dayLabel } from "@/src/consumer/lib/format";
+import { pastDay } from "@/src/consumer/lib/format";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { QuickReactions } from "./QuickReactions";
-import { byline, checkedText, excerptsTitle, outsideDetail, outsideValue, ratingsLink, stars, takesCount, type DishCard, type OutsideCard, type RatingsCard, type TakeCard } from "./takes";
+import { byline, checkedText, excerptsTitle, outsideDetail, outsideValue, ratingsLink, average, stars, takesCount, type DishCard, type OutsideCard, type RatingsCard, type TakeCard } from "./takes";
 
 const VERIFIED: Record<TakeCard["verification"]["level"], string | null> = {
   v0: null,
@@ -72,7 +72,7 @@ function TakesList({ takes }: { takes: TakeCard[] }) {
               <Text variant="label" as="span">{byline(t)}</Text>
               <Badge tone="dusk" icon="star">{stars(t.overall)}</Badge>
               {ver ? <Badge tone="success" icon="seal-check">{ver}</Badge> : null}
-              <Text variant="caption" color="muted" as="span">{dayLabel(t.createdAt)}{t.editedAt ? " · edited" : ""}</Text>
+              <Text variant="caption" color="muted" as="span">{pastDay(t.createdAt)}{t.editedAt ? " · edited" : ""}</Text>
             </div>
             {t.text ? <Text variant="body" as="p" style={{ marginTop: 6, whiteSpace: "pre-line" }}>{t.text}</Text> : null}
             {t.dishes.length ? <Text variant="caption" as="p" style={{ marginTop: 4 }} data-testid="take-dishes">Had: {t.dishes.join(" · ")}</Text> : null}
@@ -94,12 +94,12 @@ export function RatingsRows({ ratings, failed }: { ratings: RatingsCard | null; 
       <div className="c-ratings" style={{ marginTop: "0.75rem" }}>
         <div className="c-rating">
           <Text variant="caption" color="muted" as="p">Friends</Text>
-          <Text variant="label" as="p">{ratings?.friends ? `${stars(ratings.friends.rating)} from ${ratings.friends.count}` : "See friends' ratings in the app"}</Text>
+          <Text variant="label" as="p">{ratings?.friends ? `${average(ratings.friends.rating)} from ${ratings.friends.count}` : "See friends' ratings in the app"}</Text>
         </div>
         <div className="c-rating">
           <Text variant="caption" color="muted" as="p">Plansy</Text>
           <Text variant="label" as="p">
-            {failed || !t ? "Can't load right now" : t.state === "rated" && t.rating !== null ? `${stars(t.rating)} from ${t.count} takes` : t.count ? t.label : "No takes yet"}
+            {failed || !t ? "Can't load right now" : t.state === "rated" && t.rating !== null ? `${average(t.rating)} from ${t.count} takes` : t.count ? t.label : "No takes yet"}
           </Text>
         </div>
         {o ? (
@@ -116,7 +116,7 @@ export function RatingsRows({ ratings, failed }: { ratings: RatingsCard | null; 
         </div>
       ) : null}
       {ratings?.removedForRules ? (
-        <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We removed {ratings.removedForRules} takes here for breaking our rules.</Text>
+        <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We removed {ratings.removedForRules} {ratings.removedForRules === 1 ? "take" : "takes"} here for breaking our rules in the last 90 days.</Text>
       ) : null}
     </>
   );

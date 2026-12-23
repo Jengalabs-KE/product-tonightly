@@ -25,9 +25,9 @@ export function expectedRows(chip: TodayChipKey | undefined, at: Date): number {
   return chip === "late" || chip === "right_now" || (!chip && (hh >= 22 || hh < 5)) ? 9 : 8;
 }
 
-/** "87% match · Open now": only when the engine ranked the card; otherwise nothing, never a made-up number. */
+/** The engine's reason, only when it ranked the card. No percentage (U33): a 0 to 1 score read "0% match". */
 export function matchLine(c: Pick<TodayCard, "match">): string | null {
-  return c.match ? `${Math.round(c.match.score * 100)}% match · ${c.match.reason}` : null;
+  return c.match?.reason || null;
 }
 
 /** "Sold out · Checked 3 hours ago": the card's warnings and its last check. Always said, never dropped. */

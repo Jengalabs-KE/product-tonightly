@@ -269,6 +269,9 @@ describe("each way out is refused for a real-looking venue", () => {
     expect(scrub({ placeId: REAL, reviewsLink: { text: "x", url: "https://www.google.com/maps", source: "Google" } })).toHaveProperty("reviewsLink", null);
     expect(scrub({ sheet: { links: [{ family: "whatsapp", url: "https://instagram.com/p/1" }] } })).toEqual({ sheet: { links: [] } });
     expect(scrub({ card: { placeId: REAL, eventId: null, sources: [{ label: "Site", url: "https://realvenue.co.ke" }] } })).toHaveProperty("card.sources", [{ label: "Site", url: `/places/${REAL}` }]);
+    // Our own listing is already there under its own name: the venue's site is dropped, not renamed onto it.
+    expect(scrub({ card: { placeId: REAL, sources: [{ label: "OpenStreetMap", url: `/places/${REAL}` }, { label: "Their website", url: "https://realvenue.co.ke" }] } }))
+      .toHaveProperty("card.sources", [{ label: "OpenStreetMap", url: `/places/${REAL}` }]);
     expect(scrub({ activity: { id: "a", sources: [{ name: "Site", url: "https://realvenue.co.ke" }] } })).toHaveProperty("activity.sources", [{ name: "Site", url: null }]);
   });
 

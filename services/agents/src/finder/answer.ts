@@ -35,7 +35,8 @@ export interface FinderOption {
   trust: TrustLabel;
   trustLabel: 'Verified' | 'Found' | 'Unconfirmed';
   confidence: number;
-  freshness: { checkedAt: string; label: string };
+  /** `seenOnly`: nobody checked it. `checkedAt` is then only when a source last listed it, and the label says so. */
+  freshness: { checkedAt: string; label: string; seenOnly?: boolean };
   sources: SourceLink[];
   cautions: string[];
   actions: OptionAction[];
@@ -141,6 +142,12 @@ export type FinderAnswer =
 
 export function trustLabel(t: TrustLabel): FinderOption['trustLabel'] {
   return t === 'verified' ? 'Verified' : t === 'found' ? 'Found' : 'Unconfirmed';
+}
+
+/** For a record nobody checked: the date a source last listed it, never called a check. */
+export function seenFreshness(seenAt: string): { checkedAt: string; label: string; seenOnly: true } {
+  const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(seenAt));
+  return { checkedAt: seenAt, label: `not checked yet, seen in a source ${day}`, seenOnly: true };
 }
 
 export function freshnessLabel(checkedAt: string, now: Date): string {

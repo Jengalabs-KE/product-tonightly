@@ -9,7 +9,7 @@ import { TodayRowsView } from "../today/TodayRowsView";
 afterEach(cleanup);
 const card = (over: Record<string, unknown> = {}) => ({
   kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
-  startsAt: null, priceFromKes: 1800, flags: [], match: { score: 0.87, reason: "Open now", signals: {} }, facts: [], ...over,
+  startsAt: null, priceFromKes: 1800, flags: [], match: { score: 0.486, reason: "Open now", signals: {} }, facts: [], ...over,
 });
 const data = (rows: unknown[]) => ({
   at: "2026-12-10T15:00:00Z", chip: "tonight", rows, advisories: [], usedPosition: false, personal: false,
@@ -19,9 +19,10 @@ const show = (ui: React.ReactElement, theme: "light" | "dark" = "light") => rend
 
 describe("Today rows (phone)", () => {
   for (const theme of ["light", "dark"] as const) {
-    it(`shows the match and reason on a card, ${theme}`, () => {
+    it(`shows the reason and no percentage on a card (U33), ${theme}`, () => {
       show(<TodayRowsView state="ready" data={data([{ key: "picks", title: "Picks for you", cards: [card()], empty: null, failed: false }])} />, theme);
-      expect(screen.getByText("87% match · Open now")).toBeTruthy();
+      expect(screen.getByText("Open now")).toBeTruthy();
+      expect(screen.queryByText(/% match/)).toBeNull();
       expect(screen.getByText("Picks for you")).toBeTruthy();
     });
   }

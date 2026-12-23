@@ -98,7 +98,7 @@ export function PlusUpgradeView({ t = TIERS, initial = "month" }: { t?: TierSett
         <li>{`${t.plus.asksPerDay} Tilly asks a day`}</li>
         <li>{`Tilly reminds up to ${t.plus.remindPerPlan} people in a plan`}</li>
       </ul>
-      <Text variant="caption" color="muted" as="p">It doesn&apos;t renew by itself. You can stay on Free and keep every plan.</Text>
+      <Text variant="caption" color="muted" as="p">You can stay on Free and keep every plan.</Text>
       {/* Paying is row B3: until then every Continue ends at "Payment is not open yet". */}
       <Link href={plusHref.notOpen} className="tn-btn" style={LINK} data-testid="plus-continue">Continue</Link>
     </div>
@@ -113,7 +113,7 @@ export function PlusNotOpenView() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const signedIn = state.status === "signed-in";
-  // Saves a date on the account and sends nothing; the plan page then says it is saved.
+  // Saves a date on the account and sends nothing; no message is promised, the plan page says it is noted.
   const remember = async () => {
     setBusy(true);
     setErr(null);
@@ -129,9 +129,9 @@ export function PlusNotOpenView() {
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "3rem", maxWidth: 520, textAlign: "center" }} data-testid="plus-not-open">
       <Text variant="title-1" as="h1">Payment is not open yet</Text>
-      <Text variant="body" color="muted" as="p">Plus isn&apos;t on sale yet. Nothing has been charged. We can tell you in the app when it opens.</Text>
+      <Text variant="body" color="muted" as="p">Plus isn&apos;t on sale yet. Nothing has been charged. You can tell us you&apos;re interested.</Text>
       {err ? <Notice tone="error">{err}</Notice> : null}
-      {signedIn ? <Button full loading={busy} onClick={() => void remember()} data-testid="notify-when-open">Tell me when it opens</Button> : null}
+      {signedIn ? <Button full loading={busy} onClick={() => void remember()} data-testid="notify-when-open">I&apos;m interested</Button> : null}
       <Link href="/" className="tn-t-label" style={{ ...LINK, justifyContent: "center" }}>Back to Plansy</Link>
     </div>
   );
@@ -158,7 +158,7 @@ export function MePlanView({ plan, failed, t = TIERS }: { plan: MyPlan | null; f
         <Text variant="title-3" as="p">{plan?.tier === "plus" ? "Plus" : "Free"}</Text>
         <ExampleTag t={t} />
       </div>
-      {plan?.notifyWhenOpenAt ? <Notice tone="success">We&apos;ll tell you in the app when Plus opens. Nothing has been charged.</Notice> : null}
+      {plan?.notifyWhenOpenAt ? <Notice tone="success">We&apos;ve noted your interest. Nothing has been charged.</Notice> : null}
       {failed ? <Notice tone="warning">Today&apos;s count didn&apos;t load. Your plans keep working.</Notice> : null}
       <section className="c-panel-flat" aria-labelledby="your-plan-h">
         <Text variant="title-3" as="h2" id="your-plan-h">Your plan</Text>
@@ -218,7 +218,7 @@ export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = fal
       <Text variant="body" as="p">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don&apos;t use asks.</Text>
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
         {member
-          ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link>
+          ? t.plusOnSale ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link> : null
           : guest ? null : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
         <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link>
       </div>

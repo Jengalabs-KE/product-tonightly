@@ -41,7 +41,6 @@ import { useNameGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { NotToldBanner, useNotTold } from "./NotToldBanner";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
-import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
 import { loadAppearance, useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
@@ -113,7 +112,6 @@ function AppStack() {
   const { offline, retry } = useOfflineWithRetry();
   // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
   const strip = useLeaving(offline || null);
-  const savedAt = useSavedAt();
   const notTold = useNotTold() !== null;
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -126,7 +124,7 @@ function AppStack() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
-      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} savedAt={savedAt} onRetry={retry} />
+      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
       <NotToldBanner top={strip.shown ? 0 : insets.top} />
       {/* A banner covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={strip.shown || notTold ? { ...insets, top: 0 } : insets}>

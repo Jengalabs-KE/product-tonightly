@@ -4,6 +4,7 @@
 // rather than showing made-up Takes. Only our own members' Takes show (decision 46). Rules in ../_lib/feed.ts.
 // Friends' cards carry reactions (the existing kinds; v3's Agree / Want to go / Useful wait on Nilay's call); your own
 // cards carry a "…" menu to open or delete the Take. Friends pages on with More Takes.
+import { pastDay } from "@/src/consumer/lib/format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -120,6 +121,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                   <div style={{ flex: 1 }}>
                     <Text variant="body"><strong>{who}</strong>{where ? <>{" at "}<Link href={targetHref(take.target)}><strong>{where}</strong></Link></> : naming ? <span aria-hidden data-testid="takes-naming">{" at "}<span style={{ display: "inline-block" }}><Skeleton width={96} height={12} radius={6} /></span></span> : null}</Text>
                     <Stars value={take.overall} />
+                    <Text variant="caption" color="muted" as="p">{pastDay(take.createdAt)}</Text>
                     {take.status !== "live" ? <Text variant="caption" color="muted" as="p">{take.status === "removed" ? "Removed" : "Hidden while we check it"}</Text> : null}
                   </div>
                   {take.mine && onDelete ? <YourTakeMenu take={take} where={where} onDelete={onDelete} /> : null}

@@ -208,9 +208,13 @@ export function withoutRealVenues(value: unknown, v: Verdicts, held = false): un
     } else if (LINK_LISTS.has(k) && Array.isArray(val)) {
       out[key] = val.filter((x) => !isObject(x) || typeof x.url !== "string" || (ok && isMadeUpContact(x.url)));
     } else if (SOURCE_LISTS.has(k) && Array.isArray(val)) {
-      out[key] = val.map((x) => {
-        if (!isObject(x) || typeof x.url !== "string" || x.url.startsWith("/") || (ok && isMadeUpContact(x.url))) return x;
-        return { ...x, url: "label" in x ? ownPage(value) : null };
+      const page = ownPage(value);
+      const listed = page !== "" && val.some((x) => isObject(x) && x.url === page);
+      out[key] = val.flatMap((x) => {
+        if (!isObject(x) || typeof x.url !== "string" || x.url.startsWith("/") || (ok && isMadeUpContact(x.url))) return [x];
+        // Our own page is on the list under its own name: "Their website" is never put on it as a second name.
+        if ("label" in x && listed) return [];
+        return [{ ...x, url: "label" in x ? page : null }];
       });
     } else if (k === "actions" && Array.isArray(val)) {
       out[key] = val.filter((x) => {

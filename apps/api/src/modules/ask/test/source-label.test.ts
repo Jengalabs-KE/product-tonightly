@@ -31,3 +31,16 @@ describe("card label ignores google_maps_web", () => {
     }
   });
 });
+
+describe("the source name goes with its own link (U45)", () => {
+  it("credits the data source on our listing, and names the venue's site as theirs", async () => {
+    const [id] = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set website = 'https://venue.example' where id = ${id!}`;
+    await env.admin.sql`insert into public.place_sources (place_id, source, source_id, licence, attribution)
+                        values (${id!}, 'osm', ${"test-osm-site-" + id}, 'test', 'test')`;
+    const [first, site] = (await new DbCatalog(env.deps).get(id!))!.sources;
+    expect(first).toMatchObject({ label: "OpenStreetMap", url: `/places/${id}` });
+    // The site's link carries no date of ours and no other source's name.
+    expect(site).toEqual({ url: "https://venue.example", label: "Their website", seenAt: "" });
+  });
+});

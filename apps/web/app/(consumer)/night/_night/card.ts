@@ -55,6 +55,8 @@ export interface NightCard {
   /** Epoch ms; null until the plan has a time. */
   startMs: number | null;
   endMs: number | null;
+  /** True when the plan's window says when it ends. Otherwise `endMs` is a stand-in, never printed. */
+  endKnown?: boolean;
   timeFrom: "event" | "window" | null;
   venue: CardVenue | null;
   people: CardPerson[];
@@ -108,9 +110,11 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     timeFrom = "window";
   }
   if (startMs !== null && Number.isNaN(startMs)) startMs = null;
+  let endKnown = false;
   if (startMs !== null) {
     const wEnd = window ? Date.parse(window.end) : NaN;
-    endMs = Number.isFinite(wEnd) && wEnd > startMs ? wEnd : startMs + DEFAULT_LENGTH_MIN * 60_000;
+    endKnown = Number.isFinite(wEnd) && wEnd > startMs;
+    endMs = endKnown ? wEnd : startMs + DEFAULT_LENGTH_MIN * 60_000;
   }
   const venue: CardVenue | null = winner
     ? {
@@ -135,6 +139,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     tz: CITY_TZ,
     startMs,
     endMs,
+    endKnown,
     timeFrom,
     venue,
     people: plan.members.filter((m) => m.joinApproved).map((m) => ({ id: m.userId, name: nameOf(m), state: m.state, organiser: m.role === "organiser", me: m.userId === myId, guest: m.kind === "guest" })),

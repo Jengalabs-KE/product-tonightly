@@ -10,14 +10,15 @@ const CHIPS = [
 ] as TodayData["chips"];
 const card = (over: Record<string, unknown> = {}) => ({
   kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
-  startsAt: null, priceFromKes: null, flags: [], match: { score: 0.87, reason: "Open now · near you", signals: {} }, facts: [], ...over,
+  startsAt: null, priceFromKes: null, flags: [], match: { score: 0.486, reason: "Open now · near you", signals: {} }, facts: [], ...over,
 });
 const data = (rows: unknown[]): TodayData => ({ at: NOW.toISOString(), chip: "tonight", chips: CHIPS, rows, advisories: [], usedPosition: false, personal: false }) as TodayData;
 
 describe("Today rows", () => {
-  it("shows the engine's match and reason on a card", () => {
+  it("shows the engine's reason on a card, and no made-up percentage (U33)", () => {
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "picks", title: "Picks for you", cards: [card()], empty: null, failed: false }])} />);
-    expect(html).toContain("87% match · Open now · near you");
+    expect(html).toContain("Open now · near you");
+    expect(html).not.toContain("% match");
     expect(html).toContain("Picks for you");
   });
 

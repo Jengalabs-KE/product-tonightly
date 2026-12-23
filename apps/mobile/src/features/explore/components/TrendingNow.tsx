@@ -4,6 +4,7 @@
  * empty states are shown; on Tonight the strip hides when there is nothing to show.
  */
 import { Segmented, Text, space } from "@/src/ui";
+import { trendingHead } from "@tonightly/contracts";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -29,13 +30,14 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
   const wants = (k: TrendingKind) => compact || (picked ?? "event") === k;
   const events = useAsync(wants("event") ? "trending-now:event" : null, () => loadTrending(api, "event"));
   const places = useAsync(wants("place") ? "trending-now:place" : null, () => loadTrending(api, "place"));
-  const none = (d: typeof events) => d.status === "ready" && d.data.length === 0;
-  const kind: TrendingKind = picked ?? (compact && none(events) && places.status === "ready" && places.data.length > 0 ? "place" : "event");
+  const none = (d: typeof events) => d.status === "ready" && d.data.rows.length === 0;
+  const kind: TrendingKind = picked ?? (compact && none(events) && places.status === "ready" && places.data.rows.length > 0 ? "place" : "event");
   const data = kind === "event" ? events : places;
   const other = kind === "event" ? places : events;
   // The route is not on this API yet: say nothing rather than show an error.
   if (data.status === "error" && !data.data && isMissingRoute(data.error)) return null;
-  const rows = (data.data ?? []).slice(0, compact ? 3 : 10);
+  const rows = (data.data?.rows ?? []).slice(0, compact ? 3 : 10);
+  const head = trendingHead(data.data?.countedAt, new Date());
   // Tonight hides the strip only when nothing trends at all: no events and no places. If one kind
   // is empty and the other is not, the strip and its switch stay, so the person can always get back.
   if (compact && none(events) && none(places)) return null;
@@ -43,7 +45,7 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
   const waiting = compact && picked === null && none(data) && other.status === "loading";
   return (
     <View testID={testID}>
-      <SectionHead title="Trending now" sub="From real saves, plans and buzz in Nairobi" />
+      <SectionHead title={head.title} sub={["From real saves, plans and buzz in Nairobi.", head.line].filter(Boolean).join(" ")} />
       {/* Only the switch is padded here: the header, rows and error notice add the gutter themselves. */}
       <View style={{ paddingHorizontal: space.gutter }} testID={`${testID}-switch`}>
         <Segmented label="Trending" value={kind} onChange={(v) => setPicked(v)}
@@ -57,7 +59,7 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
         ) : rows.length === 0 && compact ? (
           <View testID={`${testID}-none`} style={{ paddingHorizontal: space.gutter }}>
             <Text variant="footnote" color="text-muted">
-              {`${kind === "event" ? "No events are trending yet." : "No places are trending yet."}${(other.data?.length ?? 0) > 0 ? (kind === "event" ? " Places are." : " Events are.") : ""}`}
+              {`${kind === "event" ? "No events are trending yet." : "No places are trending yet."}${(other.data?.rows.length ?? 0) > 0 ? (kind === "event" ? " Places are." : " Events are.") : ""}`}
             </Text>
           </View>
         ) : rows.length === 0 ? (

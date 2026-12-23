@@ -6,7 +6,7 @@
 // them, in the words the guest page uses. The server refuses anything else there.
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { allGoneText, ApiCallError, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
+import { allGoneText, ApiCallError, cardChecked, cardPrice, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
@@ -28,10 +28,11 @@ export type PitchesInitial = { mode?: "list" | "swipe"; searchOpen?: boolean; hi
 export function pitchMeta(p: Pitch): string {
   const t = p.target;
   if (!t) return "No longer listed";
-  const each = money(t.pricePerHeadMinor, t.currency);
   // Only a thing to do sends the top of its price.
-  const price = t.priceMaxMinor !== undefined ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency) : each ? `${each} a head` : null;
-  return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), price]);
+  const price = t.priceMaxMinor !== undefined
+    ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
+    : cardPrice(t.pricePerHeadMinor, money(t.pricePerHeadMinor, t.currency), !!t.startsAt);
+  return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), price, cardChecked(t.checkedAt, new Date())]);
 }
 
 /** A place, event or thing to do that was hidden or taken down. The API refuses votes on it, so none are offered. */

@@ -307,7 +307,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
             {hasTime && !afterNight && phase !== "on" ? (
               <View testID="travel" style={{ gap: 8, marginTop: 10 }}>
-                <Text variant="caption" color="muted">How long does it take you to get there? We use it for "leave now".</Text>
+                <Text variant="caption" color="muted">{`How long does it take you to get there? We use it for "leave now".${travel === null ? ` Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.` : ""}`}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {TRAVEL_CHOICES.map((m) => (
                     <Chip key={m} selected={(travel ?? DEFAULT_TRAVEL_MIN) === m} onPress={() => pickTravel(m)}>{`${m} min`}</Chip>

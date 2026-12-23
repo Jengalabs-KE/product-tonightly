@@ -120,7 +120,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {e.dressCode ? <div><dt>Dress code</dt><dd>{e.dressCode}</dd></div> : null}
           </dl>
           <Text variant="caption" color="muted" as="p">
-            {e.label === "verified" ? "Confirmed by the organiser or our team." : e.label === "found" ? "Found on the organiser's public pages. Check details before you buy." : "Not confirmed by the organiser yet. Check before you go."}
+            {e.label === "verified" ? "Listed by two sources, or checked by our team." : e.label === "found" ? "Found on a public page. Check details before you buy." : "Not confirmed by the organiser yet. Check before you go."}
           </Text>
           <div style={{ display: "flex", justifyContent: "flex-start" }}>
             <ReportProblem name={e.title} target={{ kind: "event", id: e.id }} />

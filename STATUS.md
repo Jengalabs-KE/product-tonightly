@@ -36,6 +36,10 @@ Check of fix 2 (`.review/pt5-c2.md`): no blockers, no majors.
 
 Second check (`.review/pxrules-chk2.md`): no blockers, no majors, five minors.
 
+## 23 Dec 2026: small claims on screen are true (pf20m), checked and ready to land
+
+Check of the merge onto main (`.review/pf20m-main-chk.md`): no blockers, no majors, seven minors. The match percentage is gone from Today on purpose (U33).
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.
@@ -73,6 +77,10 @@ Second check (`.review/pfrankm-c2.md`): no blockers, no majors; its minor 1 is f
 ## 23 Dec 2026: the winner rule counts guests and uses trip times, and says when a place is too small (pxrules, pxrules-fix1), fixed, waiting for a check
 
 A place too small for everyone going can no longer win, and the shorter trip breaks a tie. The group is now told when a place is out for its size: on the list, in the result and when the organiser picks it. See `.handover/pxrules.md` and `.handover/pxrules-fix1.md`.
+
+## 23 Dec 2026: screen claims U25 to U67 fixed (pf20m), brought onto main, ready to land
+
+Screens now show a source or date, say "not known", or drop the claim. A few are partly fixed or wait on a choice. Each claim, its test, and five questions for Nilay: `.handover/pf20m.md`. What was settled while bringing it onto main: `.handover/pf20m-main.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 

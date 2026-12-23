@@ -52,7 +52,7 @@ describe("places", () => {
     expect(artForPlace("drinks", "x").kind).toBe("rooftop");
   });
   it("writes a short meta line", () => {
-    expect(placeMeta({ category: "food", pricePerHeadMinor: 240000, currency: "KES", priceBand: 2 })).toBe("Food · KSh 2,400 a head");
+    expect(placeMeta({ category: "food", pricePerHeadMinor: 240000, currency: "KES", priceBand: 2 })).toBe("Food · about KSh 2,400 a head");
     expect(placeMeta({ category: "drinks", pricePerHeadMinor: null, currency: null, priceBand: 2 })).toBe("Drinks · KSh KSh");
   });
   it("puts an event's day and time first", () => {

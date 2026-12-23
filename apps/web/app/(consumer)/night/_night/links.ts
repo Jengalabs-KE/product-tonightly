@@ -110,7 +110,7 @@ export function googleCalendarUrl(card: NightCard): string | null {
 export function sharePlanMessage(card: NightCard, from: string | null): string {
   const who = from ? `${from} is` : "I'm";
   const place = card.venue ? `${card.venue.name}${card.venue.address ? `, ${card.venue.address}` : ""}` : "out";
-  const when = card.startMs !== null ? ` on ${dayLabel(card.startMs, card.tz)} from ${clock(card.startMs, card.tz)}${card.endMs !== null ? ` until about ${clock(card.endMs, card.tz)}` : ""}` : "";
+  const when = card.startMs !== null ? ` on ${dayLabel(card.startMs, card.tz)} from ${clock(card.startMs, card.tz)}${card.endKnown && card.endMs !== null ? ` until about ${clock(card.endMs, card.tz)}` : ""}` : "";
   const crew = card.people.filter((p) => p.state === "in" && !p.me).length;
   const withWho = crew ? ` with ${crew} friend${crew === 1 ? "" : "s"}` : "";
   const map = card.venue ? ` Map: ${mapPinUrl(card.venue)}.` : "";

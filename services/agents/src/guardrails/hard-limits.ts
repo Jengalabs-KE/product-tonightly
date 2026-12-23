@@ -49,6 +49,9 @@ export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): Limit
   const cautions: string[] = [];
   if (e.status === 'cancelled' || e.status === 'postponed') reasons.push(e.status);
   if (e.status === 'sold_out') reasons.push('sold out');
+  // U36: still offered, never as if nothing had changed.
+  if (e.status === 'moved') cautions.push('This event moved. Check the new place and time before you go.');
+  if (e.status === 'expected') cautions.push('Expected, not confirmed yet. Check before you go.');
   if (l.ageYears !== undefined && e.ageMin !== undefined && l.ageYears < e.ageMin) reasons.push(`${e.ageMin}+ only`);
   if (l.ageYears !== undefined && l.ageYears < 18 && e.ageMin === undefined && venue?.alcoholFocus && venue.ageMin === undefined) reasons.push('18+ likely');
   if (l.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > l.budgetMaxKes) reasons.push('over budget');

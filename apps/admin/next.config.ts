@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  transpilePackages: ["@tonightly/tokens"],
+  transpilePackages: ["@tonightly/contracts", "@tonightly/tokens"],
   poweredByHeader: false,
   // Do not write agent instruction files into the repo on `next dev`.
   agentRules: false,

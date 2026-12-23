@@ -42,6 +42,6 @@ describe('weekend ideas on WhatsApp', () => {
     expect(crewLabel('🎉 The Squad')).toBe('The Squad');
     expect(crewLabel('📞')).toBe('your crew');
     const text = renderTemplate('weekend_ideas', [crewLabel('The Squad'), ideaNames(['Hornbill Taproom', 'Salsa night']), 'https://plansy.example/app/crew/c1/new-plan']);
-    expect(text).toContain('Ideas for Saturday with The Squad: Hornbill Taproom, Salsa night.');
+    expect(text).toContain('Ideas for this weekend with The Squad: Hornbill Taproom, Salsa night.');
   });
 });

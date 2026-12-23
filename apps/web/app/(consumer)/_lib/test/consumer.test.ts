@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isDeletionStatus } from "../../me/privacy/_parts/rights-api";
-import { byline, checkedText, excerptsTitle, httpsOnly, outsideDetail, outsideValue, ratingsLink, stars, takesCount, tapReaction, toDishes, toRatings, toTake } from "../takes";
+import { byline, checkedText, excerptsTitle, httpsOnly, outsideDetail, outsideValue, average, ratingsLink, stars, takesCount, tapReaction, toDishes, toRatings, toTake } from "../takes";
 
 const CONSUMER = resolve(import.meta.dirname, "../..");
 const OWNED_ELSEWHERE = ["plans", "night"];
@@ -138,6 +138,7 @@ describe("Takes readers", () => {
     expect(toRatings({ tonightly: { state: "odd" } })).toBeNull();
     expect(stars(4.24)).toBe("4.0");
     expect(stars(4.26)).toBe("4.5");
+    expect(average(4.26)).toBe("4.3"); // U34
   });
 });
 
@@ -173,7 +174,8 @@ describe("outside rating on the place page (plan/19 row 2.7)", () => {
     const r = toRatings({ ...base, outside: { ...outside, excerpts: [{ ...outside.excerpts[0], name: "Jane Example", profileUrl: "https://x.test" }] } })!;
     expect(r.outside!.excerpts).toEqual([{ author: "A Google Maps reviewer", text: "Lovely terrace.", rating: 5, date: "2026-11-07" }]);
     expect(excerptsTitle(r.outside!)).toBe("From Google");
-    expect(checkedText(r.outside!.excerpts[0]!.date)).toBe("7 Nov");
+    expect(checkedText(r.outside!.excerpts[0]!.date, new Date("2026-12-01T00:00:00Z"))).toBe("7 Nov");
+    expect(checkedText(r.outside!.excerpts[0]!.date, new Date("2027-12-01T00:00:00Z"))).toBe("7 Nov 2026"); // U55
     const many = toRatings({ ...base, outside: { ...outside, excerpts: Array.from({ length: 7 }, () => outside.excerpts[0]) } })!;
     expect(many.outside!.excerpts).toHaveLength(5);
   });

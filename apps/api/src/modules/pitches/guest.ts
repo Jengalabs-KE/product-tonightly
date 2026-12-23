@@ -9,6 +9,7 @@ import { ApiError, conflict, forbidden } from "../../lib/errors";
 import { flagsOf, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
 import { loadCards } from "../plans/from-request";
 import { askLimitChecks } from "../plans/list";
+import { queueLateCheck } from "../plans/routes";
 import { suggestionsCloseAt } from "../plans/timers";
 import { canMakeRoom, makeRoomOnList } from "./room";
 
@@ -97,5 +98,6 @@ export async function addGuestPitch(
     returning id`;
   if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
   if (row.mode === "open") await askLimitChecks(tx, planId);
+  await queueLateCheck(tx, planId);
   return { id: created!.id };
 }

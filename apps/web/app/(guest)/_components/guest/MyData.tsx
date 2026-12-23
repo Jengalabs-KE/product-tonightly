@@ -99,8 +99,8 @@ export function DeletedNote({ nameStays }: { nameStays: boolean }) {
     <Frame>
       <section className="pg-done" role="status" data-testid="my-data-deleted">
         <span className="pg-tick"><CheckIcon size={30} /></span>
-        <h1 className="pg-display" tabIndex={-1}>Your data is deleted.</h1>
-        <p className="pg-lead">
+        <h1 className="pg-display" style={{ marginTop: 16 }}>Your data is deleted.</h1>
+        <p className="pg-lead" style={{ marginTop: 8 }}>
           What you added to this plan is gone, and this browser is no longer on it. The plan goes on for the others.
           {nameStays ? " The name the organiser typed is still on their list." : ""}
         </p>
@@ -146,7 +146,7 @@ export function MyDataView({ data, sure, busy, error, onSure, onDelete }: {
             {stays(data).map((s) => <li key={s} className="pg-sub">{s}</li>)}
           </ul>
         </section>
-        <p className="pg-note">This can&apos;t be undone. We tell nobody that you deleted your data{data.nameFromOrganiser ? "" : ", but the others may see you are no longer on the plan"}.</p>
+        <p className="pg-note" style={{ marginTop: 12 }}>This can&apos;t be undone. We tell nobody that you deleted your data{data.nameFromOrganiser ? "" : ", but the others may see you are no longer on the plan"}.</p>
 
         {sure ? (
           <div role="group" aria-labelledby="sure" data-testid="my-data-sure" style={{ marginTop: 20 }}>

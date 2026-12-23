@@ -21,7 +21,7 @@ for (const theme of ["light", "dark"] as const) {
     let n = 0;
     const person = async (): Promise<BrowserContext> => {
       const ctx = await browser.newContext({ ...info.project.use, colorScheme: theme });
-      await ctx.addInitScript((t) => localStorage.setItem("tn.theme", t), theme);
+      await ctx.addInitScript((t) => { if (location.protocol.startsWith("http")) localStorage.setItem("tn.theme", t); }, theme); // a blank tab has no storage
       ctx.on("page", (page) => page.on("pageerror", (e) => problems.push(e.message)));
       return ctx;
     };
@@ -61,6 +61,7 @@ for (const theme of ["light", "dark"] as const) {
     await second.goto(`/p/${code}/my-data`);
     await page.goto(`/p/${code}/my-data`);
     const list = page.getByTestId("my-data");
+    await expect(list).toBeVisible();
     for (const w of ["Zuri", "You're in", "Food: Halal", "Allergies: Nuts", "KSh 2,500", "What goes", "What stays", "This can't be undone."]) await expect(list).toContainText(w);
     await look(page, "my-data");
     await page.getByRole("button", { name: "Delete my data" }).click();

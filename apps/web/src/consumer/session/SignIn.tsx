@@ -119,6 +119,15 @@ export function SignIn() {
     setIsNew(true);
     setStep("name");
   }
+  // The API ended the sign-in part way through the steps after the code: start again, with nothing typed left.
+  if (state.status === "signed-out" && state.over && step !== "phone" && step !== "code") {
+    setResumed(null);
+    setIsNew(false);
+    setTerms(false);
+    setCode("");
+    setName("");
+    setStep("phone");
+  }
   useEffect(() => {
     if (state.status === "signed-in" && !unnamed && step === "phone") router.replace(next);
   }, [state.status, unnamed, step, next, router]);

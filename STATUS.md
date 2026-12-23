@@ -18,6 +18,12 @@ Second check (`.review/pvwa-c2.md`): no blockers, no majors. A STOP is now lifte
 
 Open: the nine minors in the review.
 
+## 23 Dec 2026: the link limit counts each visitor (pfsecip), checked and ready to land
+
+Second check (`.review/pfsecip-c2.md`): no blockers, no majors. Must be in before pfsecm goes to the test site. The server needs the guest gateway secret set, and the first deploy needs the profile of the link in use (see the runbook and `.handover/pfsecip.md`).
+
+Open: the five small points in the review.
+
 ## 23 Dec 2026: opted-out addresses and the AI spend cap (pvai), checked and ready to land
 
 Second check (`.review/pvai-c2.md`): no blockers, no majors. A model call that fails after it was sent now keeps its estimate, and an opted-out address is matched in its standard form in the Ask and in discovery.

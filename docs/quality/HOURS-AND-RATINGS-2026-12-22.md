@@ -10,8 +10,8 @@ https://claude.ai/artifact/9iWdBJpqxfaKQENkj6sCtY
   carries neither.
 - **The first fill will add very few hours.** OpenStreetMap would give hours to 113 places. A small fix to our
   reader would make that 270.
-- **Google pages are not "built".** There is a frame that makes no request. Even switched on, as designed it would
-  show nothing in the app.
+- **Google Maps public pages give nothing yet.** The reader is built, but the source is paused. See "Decided
+  on 22 December" below.
 - **Ratings can only come from our own users' Takes,** or from Google. A place needs 5 Takes before a number shows.
 
 ## The table
@@ -100,32 +100,16 @@ phone's Trending now places and, for most places, the top of the phone place pag
 case does guess:** if a week has some days and not others, a missing day shows as "Closed". That is right for OpenStreetMap, where an unlisted day means closed. It is wrong
 for a venue website when our reader could not read one line. Fix this before venuecrawl is switched on.
 
-## One question for you: where should hours and ratings come from?
+## Decided on 22 December: Google Maps public pages
 
-On 22 December you answered "Google Maps public pages". This asks again because the plan said the job was built,
-and it is not, and the job has been held until you decide with Google's terms in front of you.
+You chose to collect from Google Maps public pages. Google's terms forbid it, and you accepted that risk
+(DECISIONS #46 and #53; the answer is recorded in `services/gmaps/clearance.json`). Where the job stands on
+23 December:
 
-**A. Keep Google pages off (recommended).** Hours from OpenStreetMap, venue claims and cleared venue websites.
-Ratings from our users' Takes. Cost: nothing. What you get: most places keep saying "not known", and ratings stay
-empty until testers post enough Takes. This also affects the 100-place check, which asks whether hours are right.
-
-**B. Go further with Google Maps public pages.**
-
-- **The terms forbid it.** Read on 8 December 2026, not re-read today. The Google Maps Additional Terms
-  (27 January 2026) say you may not "mass download or create bulk feeds of the content", or use Google Maps to
-  build a "business listings database" for a similar service. Google's Terms of Service (30 July 2026) list
-  "scraping content that doesn't belong to you" as a ground to suspend access. Its robots.txt does allow place
-  pages.
-- **What could happen:** Google blocks this server's address; a legal letter; having to remove the data; a
-  suspended Google key if we hold one.
-- **What it still needs after your yes:** a reader to be written; a change to the job's own rule, which refuses to
-  run while the terms forbid it; a Google place ID for each place (staging has none, and getting them needs a Google
-  key with billing on); and more work to show anything, because the job stores what it reads where no screen shows it.
-- **It is slow:** at 40 pages a night, one pass over 9,161 places takes about 230 nights.
-
-**Why A:** B risks a block and a letter for data that would take months to collect and would not yet show. A is
-thin, but honest. Google's paid-account route (its Places service, with a free monthly allowance) is a separate
-decision and is not part of this question.
+- **The reader is built** (`services/gmaps`).
+- **The source is still paused, and it is not scheduled.**
+- **Its one trial read no page.** Google showed its "limited view" for signed-out visitors, and the job stopped.
+- **So nothing it reads shows in the app yet.**
 
 ## Count again after the first fill
 

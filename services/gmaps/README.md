@@ -128,8 +128,11 @@ python -m tonightly_gmaps run --targets tests/fixtures/targets.jsonl --dry-run -
 Clearance gate; kill switch; one-run lock; a wall met earlier today stops it; robots.txt read now.
 Then for each of our places:
 
-1. Skip it, before asking anything, if it is taken down or opted out.
+1. Skip it, before asking anything, if it is taken down or opted out. An opt-out is looked for in our
+   name, our ID, our outside IDs, our website and our Instagram; "@handle" and "handle" are the same.
 2. Search `/maps/search/<name> <area> <city>` centred on our pin, or open the page matched last time.
+   The result's name and Google ID, then the page's name, Google ID and website, get the same test. If
+   only they are opted out, nothing is stored and our place is not tried again for 90 days.
 3. Take the page only if the loader's own rules (`services/vendor-import/tonightly_vendor/match.py`)
    would merge it with our place on their own, and with no other of our places. A near name that is
    not certain, two alike results, or a page already linked to another place go to

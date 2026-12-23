@@ -29,6 +29,8 @@ class Target:
     website: str | None = None
     url: str | None = None  # the page we matched last time
     views: int = 0
+    instagram: str | None = None  # only for opt-outs, like the outside IDs
+    external_ids: tuple[str, ...] = ()
 
     def distance(self, lat: float, lng: float) -> float:
         return distance_m(self.lat, self.lng, lat, lng)

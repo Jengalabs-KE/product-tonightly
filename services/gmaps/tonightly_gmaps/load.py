@@ -14,7 +14,7 @@ facts for a person (a rival marking a place closed is a known trick).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Protocol
 
@@ -82,6 +82,7 @@ class Store(Protocol):
     def blocks(self) -> list[Block]: ...
     def optouts(self) -> list[tuple[str, str]]: ...
     def targets(self) -> list[Target]: ...
+    def with_handles(self, targets: list[Target]) -> list[Target]: ...
     def nearby(self, target: Target) -> list[Target]: ...
     def find_place(self, google_place_id: str) -> str | None: ...
     def write(self, place_id: str, rows: list[LoadRow]) -> None: ...
@@ -151,6 +152,25 @@ class PgStore:
         self.conn.commit()
         return [Target(i, n, lat, lng, cat, area, city, phone, web, url, views)
                 for i, n, lat, lng, cat, area, city, phone, web, url, views in rows]
+
+    def with_handles(self, targets: list[Target]) -> list[Target]:
+        """The same places with what an opt-out may name and a targets file does not carry: the
+        Instagram and outside IDs we hold, and our website when the file gives none."""
+        rows = self.conn.execute(
+            """select p.id::text, p.website, p.instagram,
+                      coalesce((select array_agg(e.external_id) from public.place_external_ids e
+                                 where e.place_id = p.id), '{}')
+                 from public.places p where p.id = any(%s::uuid[])""",
+            ([t.place_id for t in targets],),
+        ).fetchall()
+        self.conn.commit()
+        held = {i: (web, insta, tuple(ids)) for i, web, insta, ids in rows}
+        out = []
+        for t in targets:
+            web, insta, ids = held.get(t.place_id.lower(), (None, None, ()))
+            out.append(replace(t, website=t.website or web, instagram=insta or t.instagram,
+                               external_ids=ids or t.external_ids))
+        return out
 
     def nearby(self, target: Target) -> list[Target]:
         """Our other places close by, of any category: a page may fit one of them better."""

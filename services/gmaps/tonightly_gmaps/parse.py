@@ -177,6 +177,12 @@ def read_link(url: str) -> Link:
     return Link(gid[1] if gid else None, lat, lng)
 
 
+def link_ids(url: str | None) -> list[str]:
+    """Every Google ID a place link carries, of either kind: an opt-out may name any of them."""
+    text = unquote(url or "")
+    return _CHIJ.findall(text) + _FEATURE.findall(text)
+
+
 # Search results ------------------------------------------------------------------------------------
 
 

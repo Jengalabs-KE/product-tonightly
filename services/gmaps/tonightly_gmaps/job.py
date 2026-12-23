@@ -19,7 +19,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -30,7 +30,7 @@ from .load import StoppedByDatabase, Store, load_rows, scan_rows
 from .reader import USER_AGENT, PlaceReader, ReaderStopped, ReadFailed, may_open
 from .record import Refused, page_url, search_url, shape
 from .state import Locked, State
-from .takedown import Block, blocked, name_key
+from .takedown import Block, blocked, blocked_id, name_key
 
 MIN_GAP_FLOOR_S = 15.0
 PAGE_CAP_CEILING = 50
@@ -113,6 +113,7 @@ def run(
             blocks, optouts = store.blocks(), store.optouts()
             if targets is None:
                 targets = store.targets()
+            targets = store.with_handles(targets)
         src_id = src.id if store is not None else "<google_maps_web source>"
 
         try:
@@ -149,6 +150,10 @@ class _NoRoom(Exception):
     """Tonight's pages are used up."""
 
 
+class _TakenDown(Exception):
+    """This place, or the page found for it, is taken down or opted out."""
+
+
 class _Walk:
     def __init__(self, reader, store, state, targets, src_id, blocks, optouts, s: Settings, dry_run,
                  sleep, now, res: Result) -> None:
@@ -176,6 +181,8 @@ class _Walk:
                 self._place(target)
             except _NoRoom:
                 self.res.counts["left_for_next_night"] += 1
+            except _TakenDown:
+                self._taken_down(target)
             except ReaderStopped as e:
                 self.state.met_a_wall()
                 self.res.state = "stopped_by_site"
@@ -257,7 +264,21 @@ class _Walk:
 
     def _taken_down(self, target: match.Target) -> None:
         self.res.counts["taken_down"] += 1
-        self.say(f"skip {target.name!r}: taken down or opted out, never read again")
+        self.say(f"skip {target.name!r}: taken down or opted out. Nothing stored")
+
+    def _check(self, target: match.Target, page: dict | None = None) -> None:
+        """Raises _TakenDown when a takedown or an opt-out names our place or, once we know it, the
+        page found for it (`page`: name, place_id, url, lat, lng, website)."""
+        page = page or {}
+        listed = any(blocked_id(i, target.place_id, self.blocks) for i in _ids(target, page))
+        listed = listed or blocked("", None, target.name, target.lat, target.lng, self.blocks)
+        listed = listed or blocked("", None, page.get("name"), page.get("lat"), page.get("lng"), self.blocks)
+        if not listed and not opted_out(target, self.optouts, page):
+            return
+        if page:
+            # Only the page may be named, not our place: without this it would be read again every night.
+            self._remember(target, "refused")
+        raise _TakenDown
 
     def _page_for(self, target: match.Target) -> tuple[str, parse.Node] | None:
         """The place page to judge: the one matched last time, or one found by searching."""
@@ -278,6 +299,7 @@ class _Walk:
         if choice.action == "none":
             self.fails = 0
             return self._not_found(target, choice.reason)
+        self._check(target, asdict(choice.found))  # before its page is asked for
         if choice.action == "unsure":
             self.fails = 0
             return self._unsure(target, choice.reason, seen_name=choice.found.name, url=choice.found.url,
@@ -294,9 +316,7 @@ class _Walk:
 
     def _place(self, target: match.Target) -> None:
         # Takedowns and opt-outs first: nothing is asked about such a place.
-        if blocked("", target.place_id, target.name, target.lat, target.lng, self.blocks) \
-                or opted_out(target, self.optouts):
-            return self._taken_down(target)
+        self._check(target)
 
         got = self._page_for(target)
         if got is None:
@@ -306,6 +326,7 @@ class _Walk:
         if facts is None:
             raise ReadFailed("the page holds no place name")
         self.fails = 0
+        self._check(target, facts)  # before anything of the page is kept, the unsure list too
         seen = {"seen_name": facts["name"], "url": facts["url"]}
         if facts["lat"] is None or facts["place_id"] is None:
             return self._unsure(target, "the page gives no pin or no ID", **seen)
@@ -327,9 +348,6 @@ class _Walk:
             self._remember(target, "refused")
             self.say(f"skip {target.name!r}: {e}")
             return
-        if blocked(gid, target.place_id, rec.name, rec.lat, rec.lng, self.blocks) \
-                or opted_out(target, self.optouts, rec.website):
-            return self._taken_down(target)
         rows = load_rows(rec, target.place_id, self.src_id)
         findings = scan_rows(rows)
         if findings:
@@ -362,15 +380,29 @@ class _Walk:
         self.say(line)
 
 
-def opted_out(target: match.Target, optouts: list[tuple[str, str]], website: str | None = None) -> bool:
-    """An opt-out names a venue (by name or our ID), or a domain, address or handle in its website."""
-    sites = [w.lower() for w in (target.website, website) if w]
+def _ids(target: match.Target, page: dict) -> list[str]:
+    """Every outside ID of our place and of the page found for it."""
+    ids = [*target.external_ids, *parse.link_ids(target.url), page.get("place_id") or page.get("google_place_id"),
+           *parse.link_ids(page.get("url"))]
+    return [i for i in ids if i] or [""]
+
+
+def opted_out(target: match.Target, optouts: list[tuple[str, str]], page: dict | None = None) -> bool:
+    """The vendor importer's test (`_opted_out` there): an opt-out names a venue (by name, our ID or an
+    outside ID), or a domain, address or handle in its website or Instagram. Both our place and the page
+    found for it are looked at. A handle may be written with or without its "@"."""
+    page = page or {}
+    texts = [t.lower() for t in (target.website, target.instagram, page.get("website")) if t]
+    ids = {i.lower() for i in (target.place_id, *_ids(target, page)) if i}
+    names = {name_key(target.name), name_key(page.get("name"))} - {""}
     for pattern, scope in optouts:
-        if not pattern:
+        pattern = pattern.strip().lower()
+        if scope == "venue":
+            if pattern in ids or name_key(pattern) in names:
+                return True
             continue
-        if scope == "venue" and (pattern == target.place_id.lower()
-                                 or (name_key(pattern) and name_key(pattern) == name_key(target.name))):
-            return True
-        if scope != "venue" and any(pattern in w for w in sites):
+        if scope == "handle":
+            pattern = pattern.lstrip("@")
+        if pattern and any(pattern in t for t in texts):
             return True
     return False

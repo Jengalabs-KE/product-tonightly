@@ -4,6 +4,7 @@ fakes and made-up pages only."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 from conftest import (
@@ -300,6 +301,79 @@ def test_opt_out_of_the_website_the_page_shows_stops_the_write(run_job):
     store = FakeStore(optouts=[("test-rooftop.example", "domain")])
     run_job([ROOFTOP], store=store)
     assert store.written == []
+
+
+@pytest.mark.parametrize("optout, handles", [
+    (("@testrooftop", "handle"), {"instagram": "testrooftop"}),
+    (("testrooftop", "handle"), {"instagram": "@TestRooftop"}),
+    (("https://www.instagram.com/testrooftop", "url"), {"instagram": "https://www.instagram.com/testrooftop/"}),
+    ((ROOFTOP_GID.lower(), "venue"), {"external_ids": (ROOFTOP_GID,)}),
+    (("node/9", "venue"), {"external_ids": ("NODE/9",)}),
+])
+def test_opt_out_by_the_instagram_or_outside_id_on_file_asks_nothing(run_job, web, optout, handles):
+    store = FakeStore(optouts=[optout], handles={ROOFTOP.place_id: handles})
+    res = run_job([ROOFTOP], reader=web, store=store)
+    assert web.calls == [] and store.written == [] and res.counts["taken_down"] == 1
+
+
+def test_an_at_handle_opt_out_meets_the_website(run_job, web):
+    ours = target(1, ROOFTOP.name, lat=ROOFTOP.lat, lng=ROOFTOP.lng, website="https://instagram.com/testrooftop")
+    res = run_job([ours], reader=web, store=FakeStore(optouts=[("@testrooftop", "handle")]))
+    assert web.calls == [] and res.counts["taken_down"] == 1
+
+
+def test_an_empty_handle_opts_nobody_out(run_job):
+    store = FakeStore(optouts=[("@", "handle"), ("", "venue"), ("  ", "domain")],
+                      handles={ROOFTOP.place_id: {"instagram": "@testrooftop"}})
+    run_job([ROOFTOP], store=store)
+    assert [pid for pid, _ in store.written] == [ROOFTOP.place_id]
+
+
+SHORT = target(1, "Test Rooftop", lat=ROOFTOP.lat, lng=ROOFTOP.lng)  # Google calls it "Test Rooftop Lounge"
+ROOFTOP_PAGE = ("https://www.google.com/maps/place/Test+Rooftop+Lounge/data=!4m7!3m6!1s0xaaa1:0xbbb1!8m2"
+                f"!3d-1.2921000!4d36.8219000!19s{ROOFTOP_GID}")
+
+
+class _Straight(FixtureReader):
+    """The search goes straight to the place page, so its name and ID are known only once it is read."""
+
+    def read(self, url):
+        page = super().read("https://www.google.com/maps/place/Test+Rooftop+Lounge")
+        self.calls[-1] = url
+        return type(page)(ROOFTOP_PAGE, page.html)
+
+
+PAGE_OPTOUTS = [("test rooftop lounge", "venue"), (ROOFTOP_GID.lower(), "venue"), ("0xaaa1:0xbbb1", "venue")]
+
+
+def test_the_short_name_is_ours_without_an_opt_out(run_job):
+    store = FakeStore()
+    run_job([SHORT], reader=_Straight(WEB), store=store)
+    assert [pid for pid, _ in store.written] == [SHORT.place_id]
+
+
+@pytest.mark.parametrize("optout", PAGE_OPTOUTS)
+def test_opt_out_by_the_pages_name_or_id_stops_the_write(run_job, tmp_path, optout):
+    store = FakeStore(optouts=[optout])
+    res = run_job([SHORT], reader=_Straight(WEB), store=store)
+    assert store.written == [] and _unsure(tmp_path) == [] and res.counts["taken_down"] == 1
+    again = _Straight(WEB)
+    run_job([SHORT], reader=again, store=store)
+    assert again.calls == []  # not read again the next time either
+
+
+@pytest.mark.parametrize("optout", PAGE_OPTOUTS)
+def test_an_opted_out_search_result_is_not_opened(run_job, web, tmp_path, optout):
+    store = FakeStore(optouts=[optout])
+    res = run_job([replace(SHORT, name="Test Rooftop Lounge Bar")], reader=web, store=store)
+    assert len(web.calls) == 1 and "/maps/search/" in web.calls[0]
+    assert store.written == [] and _unsure(tmp_path) == [] and res.counts["taken_down"] == 1
+
+
+def test_opt_out_by_the_id_in_the_link_we_keep_asks_nothing(run_job, web):
+    kept = target(1, "Test Rooftop", lat=ROOFTOP.lat, lng=ROOFTOP.lng, url=ROOFTOP_PAGE)
+    res = run_job([kept], reader=web, store=FakeStore(optouts=[(ROOFTOP_GID.lower(), "venue")]))
+    assert web.calls == [] and res.counts["taken_down"] == 1
 
 
 def test_takedown_rule():

@@ -14,3 +14,27 @@ describe("a place that has not opened yet (finding 6)", () => {
     expect(r.leftOut).toEqual({ not_open_yet: 1 });
   });
 });
+
+describe("a notice about an area, and an item with no area set (finding 7)", () => {
+  const notice = (action: "warn" | "hide", date = "2026-12-11") => ({ advisories: [{ areas: ["CBD"], date, action, note: "Made-up march in the CBD." }] });
+  const items = [place("a"), place("b", { area: null })];
+
+  it.each(["hide", "warn"] as const)("carries the %s notice, since it may be in that area", (action) => {
+    const r = suggest(ASK, items, notice(action));
+    const b = r.picks.find((p) => p.id === "b")!;
+    expect(b.warnings).toEqual(["Made-up march in the CBD."]);
+    expect(b.flags).toContain("advisory:cbd");
+    // An item known to be elsewhere is not touched.
+    expect(r.picks.find((p) => p.id === "a")!.warnings).toEqual([]);
+  });
+
+  it("carries nothing for a notice on another day", () => {
+    const r = suggest(ASK, items, notice("hide", "2026-12-15"));
+    expect(r.picks.flatMap((p) => p.warnings)).toEqual([]);
+  });
+
+  it("is still left out when the whole city is hidden", () => {
+    const r = suggest(ASK, items, { advisories: [{ areas: ["*"], date: "2026-12-11", action: "hide", note: "Made-up flood." }] });
+    expect(r.picks).toEqual([]);
+  });
+});

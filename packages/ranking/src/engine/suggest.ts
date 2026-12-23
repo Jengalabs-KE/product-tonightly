@@ -132,10 +132,14 @@ function itemDates(item: EngineItem, c: { dates: Set<string>; tz: string }): Set
   return c.dates;
 }
 
+/**
+ * The advisories that touch an item on the dates it is used. An item with no area set cannot be said
+ * to be outside any area, so every area's notice touches it.
+ */
 function advisoryFor(item: EngineItem, advisories: Advisory[], c: { dates: Set<string>; tz: string }): Advisory[] {
   const area = lc(item.area);
   const dates = itemDates(item, c);
-  return advisories.filter((a) => dates.has(a.date) && a.areas.some((x) => x === "*" || (area !== "" && lc(x) === area)));
+  return advisories.filter((a) => dates.has(a.date) && a.areas.some((x) => x === "*" || area === "" || lc(x) === area));
 }
 
 interface Ctx {
@@ -198,7 +202,8 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   if (typeof a.groupSize === "number" && typeof item.capacity === "number" && item.capacity < a.groupSize) return "capacity";
   if (a.setting && item.setting && item.setting !== "both" && item.setting !== a.setting) return "setting";
   if (item.kind === "place" && openForWindow(item, c.start, c.end, c.tz) === false) return "hours";
-  if (advisoryFor(item, c.advisories, c).some((x) => x.action === "hide")) return "advisory";
+  // A hide leaves out what is known to be in the area. With no area set, the item stays and carries the note.
+  if (advisoryFor(item, c.advisories, c).some((x) => x.action === "hide" && (lc(item.area) !== "" || x.areas.includes("*")))) return "advisory";
   return undefined;
 }
 
@@ -382,7 +387,8 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
     const s = signalsOf(item, c);
     const flags = flagsOf(item, s, c);
     const unconfirmed = flags.filter((f) => f.startsWith("unconfirmed:") || f === "hours_unknown" || f === "capacity_unknown").length;
-    const warn = advisoryFor(item, advisories, c).filter((x) => x.action === "warn");
+    // What still touches a kept item is a warning: a warn, or a hide on an item with no area.
+    const warn = advisoryFor(item, advisories, c);
     if (warn.length > 0) flags.push(...warn.map((x) => `advisory:${lc(x.areas[0] ?? "*")}`));
     const pick: EnginePick = {
       id: item.id,

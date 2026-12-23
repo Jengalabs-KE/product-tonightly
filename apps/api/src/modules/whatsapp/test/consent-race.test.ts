@@ -21,7 +21,7 @@ const onJobsLast = () => e.admin.sql`
 
 async function latest(userId: string, type: string): Promise<boolean> {
   const [r] = await e.admin.sql<{ granted: boolean }[]>`
-    select granted from public.consents where user_id = ${userId} and type = ${type} order by at desc, created_at desc limit 1`;
+    select granted from public.consents where user_id = ${userId} and type = ${type} order by seq desc limit 1`;
   return r!.granted;
 }
 
@@ -143,5 +143,94 @@ describe("a withdrawal and the job that links the number", () => {
       }
     }
     expect(kept).toBe(0);
+  });
+});
+
+describe("off, then on again", () => {
+  /** The waiting jobs of this name run last, as they do when their first try failed. */
+  const last = (name: string) => e.admin.sql`
+    update public.jobs set priority = 9 where kind = 'whatsapp.command' and state = 'queued' and payload ->> 'name' = ${name}`;
+  const ALL = { linked: true, updates: true, marketing: true };
+
+  async function on(): Promise<Awaited<ReturnType<typeof signIn>>> {
+    const m = await signIn(e);
+    expect((await api(m, "PUT", "/me/whatsapp", ON)).status).toBe(200);
+    await e.drain();
+    expect(held(m.userId)).toEqual(ALL);
+    return m;
+  }
+
+  it("an old \"news and offers off\" job that runs late does not take back a newer yes", async () => {
+    const m = await on();
+    await settings(m, "marketing", false);
+    // The new yes comes by the app's WhatsApp switch, and its job runs first.
+    await api(m, "PUT", "/me/whatsapp", ON);
+    expect(await last("marketing_off")).toHaveProperty("count", 1);
+    await e.drain();
+    expect(await latest(m.userId, "marketing")).toBe(true);
+    expect(held(m.userId)).toEqual(ALL);
+  });
+
+  it("news and offers off and on again in Settings: the gateway has its yes back", async () => {
+    const m = await on();
+    await settings(m, "marketing", false);
+    await e.drain();
+    expect(held(m.userId)).toEqual({ ...ALL, marketing: false });
+    await settings(m, "marketing", true);
+    await e.drain();
+    expect(held(m.userId)).toEqual(ALL);
+  });
+
+  it("WhatsApp off and on again in Settings: the number is linked again, with what was on before", async () => {
+    const m = await on();
+    await settings(m, "whatsapp_reminders", false);
+    await e.drain();
+    expect(held(m.userId).linked).toBe(false);
+    await settings(m, "whatsapp_reminders", true);
+    await e.drain();
+    // News and offers was never turned off, so it is back too.
+    expect(held(m.userId)).toEqual(ALL);
+    // The same with the jobs in the wrong order.
+    await settings(m, "whatsapp_reminders", false);
+    await settings(m, "whatsapp_reminders", true);
+    await last("contact_off");
+    await e.drain();
+    expect(held(m.userId)).toEqual(ALL);
+  });
+
+  it("an \"on again\" job that runs after a newer no brings nothing back", async () => {
+    const m = await on();
+    await settings(m, "whatsapp_reminders", false);
+    await settings(m, "whatsapp_reminders", true);
+    await settings(m, "whatsapp_reminders", false);
+    expect(await last("contact_again")).toHaveProperty("count", 1);
+    await e.drain();
+    expect(held(m.userId).linked).toBe(false);
+  });
+
+  it("nothing that was not on before: no number for someone who never linked it, no news and offers never agreed to on WhatsApp", async () => {
+    const never = await signIn(e);
+    await settings(never, "whatsapp_reminders", false);
+    await settings(never, "whatsapp_reminders", true);
+    const plain = await signIn(e);
+    await api(plain, "PUT", "/me/whatsapp", { ...ON, marketing: false });
+    await e.drain();
+    await settings(plain, "whatsapp_reminders", false);
+    await settings(plain, "whatsapp_reminders", true);
+    await settings(plain, "marketing", true);
+    await e.drain();
+    expect(held(never.userId).linked).toBe(false);
+    expect(held(plain.userId)).toEqual({ ...ALL, marketing: false });
+  });
+
+  it("after a restart the gateway goes by the order too, when its clock had stepped back", async () => {
+    const m = await on();
+    e.clock.advance(-3_600_000);
+    await settings(m, "marketing", false);
+    await e.drain();
+    e.clock.advance(3_600_000);
+    await e.restart();
+    await on(); // someone else: the new gateway reads everything from the database
+    expect(held(m.userId)).toEqual({ ...ALL, marketing: false });
   });
 });

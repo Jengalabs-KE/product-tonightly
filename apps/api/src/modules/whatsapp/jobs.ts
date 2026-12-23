@@ -23,6 +23,8 @@ export type WhatsappCommand =
   | { name: "contact_off"; userId: string; noticeVersion: string }
   /** The person turned news and offers off in the app: only the marketing consent goes, plan updates stay. */
   | { name: "marketing_off"; userId: string; noticeVersion: string }
+  /** WhatsApp, or news and offers, turned on again in Settings after a no: brings back what was on before, never more. */
+  | { name: "contact_again"; userId: string; noticeVersion: string }
   /** An app member with WhatsApp updates on is in this Plan: send them its updates on WhatsApp. */
   | { name: "add_to_plan"; planId: string; userId: string }
   | { name: "plan_invite"; planId: string; userId: string }
@@ -161,6 +163,23 @@ function marketingOff(gw: Gateway, userId: string, noticeVersion: string): boole
   return gw.recordConsent({ memberRef: userId, kind: "wa_marketing", granted: false, noticeVersion });
 }
 
+/** The person's answers now, not the ones a job was made for: jobs run late, and again. */
+function whatsappAnswers(db: Deps["db"], userId: string): Promise<{ updates: boolean; marketing: boolean }> {
+  return db.service(null, async (tx) => ({
+    updates: (await readConsent(tx, userId, "whatsapp_reminders"))?.granted === true,
+    marketing: (await readConsent(tx, userId, "marketing"))?.granted === true,
+  }));
+}
+
+/** Links the number to the account, with these consents, in the gateway and in the table. */
+async function linkNumber(db: Deps["db"], gw: Gateway, userId: string, phone: string, consent: ("wa_plan_updates" | "wa_marketing")[], noticeVersion: string): Promise<void> {
+  const { waRef } = gw.registerContact({ memberRef: userId, phone, consent, noticeVersion });
+  await db.service(null, (tx) => tx`
+    insert into public.whatsapp_contacts (phone_hash, user_id, opted_out)
+    values (${waRef.slice(3)}, ${userId}, exists (select 1 from public.whatsapp_optouts where phone_hash = ${waRef.slice(3)}))
+    on conflict (phone_hash) do update set user_id = excluded.user_id, updated_at = now()`);
+}
+
 export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand): Promise<Record<string, unknown>> {
   const db = deps.db;
   switch (cmd.name) {
@@ -211,35 +230,48 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         // The answer now, not the one this job was made for: it may run again after a withdrawal.
         // A withdrawal from here on (DELETE /me/whatsapp, or the switch in Settings: recordConsent)
         // brings its own contact_off or marketing_off job, which runs after this unit.
-        const now = await db.service(null, async (tx) => ({
-          updates: (await readConsent(tx, cmd.userId, "whatsapp_reminders"))?.granted === true,
-          marketing: (await readConsent(tx, cmd.userId, "marketing"))?.granted === true,
-        }));
+        const now = await whatsappAnswers(db, cmd.userId);
         if (!now.updates) return { skipped: "the person withdrew" };
-        const { waRef } = gw.registerContact({ memberRef: cmd.userId, phone: r.phone!, consent: cmd.marketing && now.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], noticeVersion: cmd.noticeVersion });
+        await linkNumber(db, gw, cmd.userId, r.phone!, cmd.marketing && now.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], cmd.noticeVersion);
         // Plan updates on, news and offers off: an earlier marketing yes goes too.
         if (!now.marketing) marketingOff(gw, cmd.userId, cmd.noticeVersion);
-        await db.service(null, (tx) => tx`
-          insert into public.whatsapp_contacts (phone_hash, user_id, opted_out)
-          values (${waRef.slice(3)}, ${cmd.userId}, exists (select 1 from public.whatsapp_optouts where phone_hash = ${waRef.slice(3)}))
-          on conflict (phone_hash) do update set user_id = excluded.user_id, updated_at = now()`);
+        return { linked: true };
+      });
+    }
+    case "contact_again": {
+      const [r] = await db.service(null, (tx) => tx<{ phone: string | null }[]>`select private.wa_user_phone(${cmd.userId}) as phone`);
+      if (!r?.phone) return { skipped: "no number on the account" };
+      return rt.run(async (gw) => {
+        const now = await whatsappAnswers(db, cmd.userId);
+        if (!now.updates) return { skipped: "WhatsApp updates are off" };
+        // Only what this person had on this number before, by the app's own switch. A yes in Settings, or
+        // at web sign-in, does not link a number that was never linked.
+        const { hasher, consent } = gw.ctx;
+        const hash = hasher.hash(r.phone!);
+        const [mine] = await db.service(null, (tx) => tx`select 1 from public.whatsapp_contacts where phone_hash = ${hash} and user_id = ${cmd.userId}`);
+        const had = (kind: string) => consent.history(hash).some((c) => c.kind === kind && c.granted && c.source === "app_settings");
+        if (!mine || !had("wa_plan_updates")) return { skipped: "the number was not linked before" };
+        const wanted = (["wa_plan_updates", "wa_marketing"] as const).filter((k) => (k === "wa_plan_updates" || now.marketing) && had(k) && !consent.has(hash, k));
+        if (!wanted.length && gw.ctx.contacts.resolve(cmd.userId) === hash) return { skipped: "already on" };
+        await linkNumber(db, gw, cmd.userId, r.phone!, wanted, cmd.noticeVersion);
         return { linked: true };
       });
     }
     case "contact_off":
       return rt.run(async (gw) => {
         // The answer now, as in contact_on: an old job must not unlink someone who has said yes since.
-        const now = await db.service(null, async (tx) => ({
-          updates: (await readConsent(tx, cmd.userId, "whatsapp_reminders"))?.granted === true,
-          marketing: (await readConsent(tx, cmd.userId, "marketing"))?.granted === true,
-        }));
+        const now = await whatsappAnswers(db, cmd.userId);
         if (!now.updates) return { unlinked: gw.unregisterContact(cmd.userId, cmd.noticeVersion) };
         // News and offers may have been turned off with it, and not turned on again.
         if (!now.marketing) marketingOff(gw, cmd.userId, cmd.noticeVersion);
         return { skipped: "the person turned it on again" };
       });
     case "marketing_off":
-      return rt.run(async (gw) => ({ withdrawn: marketingOff(gw, cmd.userId, cmd.noticeVersion) }));
+      return rt.run(async (gw) => {
+        // As in contact_off: an old job must not take back a newer yes.
+        if ((await whatsappAnswers(db, cmd.userId)).marketing) return { skipped: "the person turned it on again" };
+        return { withdrawn: marketingOff(gw, cmd.userId, cmd.noticeVersion) };
+      });
     case "add_to_plan": {
       const [p] = await db.service(null, (tx) => tx<{ end: Date | null }[]>`
         select upper(coalesce(agreed_window, proposed_window)) as end from public.plans where id = ${cmd.planId}`);

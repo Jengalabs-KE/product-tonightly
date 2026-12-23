@@ -52,6 +52,18 @@ export const SETTINGS_LINES: Array<{ type: ConsentType; label: string; line: str
   { type: "marketing", label: "News and offers", line: "Occasional messages about new features and deals." },
 ];
 
+/**
+ * Said after a yes that follows a no: what the no deleted and the yes cannot bring back, and where to
+ * set it again. Plain notes, not consent words. The web says the same (src/consumer/me/consentFlow.ts).
+ */
+export const ON_AGAIN: Partial<Record<ConsentType, string>> = {
+  personalisation: "Personalised picks are on. Your old taste profile was deleted: open Settings, then Interests, and save what you like again. Until then you get no \"New near you\" alerts.",
+  microphone: "Microphone is on. Voice notes you hadn't posted were deleted, so record them again.",
+};
+
+/** Under a permission that is off and that this page has no question for. */
+export const ON_ELSEWHERE = "To turn it on again, sign in on the Plansy website and open Privacy.";
+
 /** The latest answer per type from GET /me/consents (rows are append-only; newest wins). */
 export function latestConsents<C extends { type: string; granted: boolean; at: string }>(rows: C[]): Map<string, C> {
   const out = new Map<string, C>();

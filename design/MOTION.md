@@ -107,7 +107,7 @@ Write movement only for people who allow it. Under Reduce Motion the spring, `sl
 }
 ```
 
-Older browsers ignore the spring curves (`linear()`), so the thing changes with no motion. In `element.animate`, an unknown curve throws: check `CSS.supports("animation-timing-function", easing)` first.
+A browser without `linear()` gets the plain curve in the spring variables (`pop` gets the pop curve), so the thing still moves. In `element.animate`, an unknown curve still throws: check `CSS.supports("animation-timing-function", easing)` first.
 
 ## Haptics
 

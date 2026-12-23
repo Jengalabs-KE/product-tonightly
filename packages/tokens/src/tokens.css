@@ -240,6 +240,14 @@
   --toast-icon: #4CD483;
   --toast-action: #93B2FF;
 }
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --motion-spring-snappy: var(--motion-easing-standard);
+    --motion-spring-smooth: var(--motion-easing-standard);
+    --motion-spring-gentle: var(--motion-easing-standard);
+    --motion-spring-pop: var(--motion-easing-pop);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-spring-snappy: var(--motion-easing-standard);

@@ -49,6 +49,20 @@ export function springCssLines(springs, pad = "  ") {
 }
 
 /**
+ * For a browser without linear() (Safari before 17.2). A spring variable it cannot read makes it drop the whole
+ * `transition` or `animation` line, so each spring becomes a plain curve there; the times stay.
+ */
+export function noLinearCss(motion) {
+  return [
+    "@supports not (transition-timing-function: linear(0, 1)) {",
+    "  :root {",
+    ...Object.keys(motion.spring).map((name) => `    --motion-spring-${name}: var(--motion-easing-${name === "pop" ? "pop" : "standard"});`),
+    "  }",
+    "}",
+  ];
+}
+
+/**
  * Reduce Motion for the tokens: every spring becomes the plain curve at the 150 ms fade, and the long times
  * drop to it too. The CSS that uses them must also fade instead of moving (design/MOTION.md).
  */

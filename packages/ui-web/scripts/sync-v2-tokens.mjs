@@ -31,6 +31,7 @@ const scoped = readFileSync(resolve(tokensDir, "tokens.css"), "utf8")
   .replace(":root {", ".p2 {")
   .replace(':root:not([data-theme="light"]) {', ".p2.p2-system {")
   .replace(':root[data-theme="dark"] {', ".p2.p2-dark {")
+  .replace(/(@supports not \(transition-timing-function: linear\(0, 1\)\) \{\s*):root \{/, "$1.p2 {")
   .replace(/(@media \(prefers-reduced-motion: reduce\) \{\s*):root \{/, "$1.p2 {");
 if (!scoped.includes(".p2.p2-dark {") || !scoped.includes(".p2.p2-system {") || scoped.includes(":root")) throw new Error("tokens.css changed shape; update sync-v2-tokens.mjs");
 // Kit v3 roles, scoped like the brand tokens above, plus a class for each text style v3 adds.

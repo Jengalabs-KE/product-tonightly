@@ -33,7 +33,7 @@ Also seen:
 - With the API silenced, going back showed the Plans list, and going forward showed the plan, with no skeleton.
 - With Reduce Motion, "It's on" has no animation. Without it, one 0.35 s settle.
 
-Press check (every tappable thing in each drawn page state): running again after the last style change; result to follow.
+Press check: 1,153 presses across the drawn page states. Everything answered except the dark backdrop behind an open sheet, which is not a button and stays still on purpose.
 
 ## Tests run
 

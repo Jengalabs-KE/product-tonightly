@@ -69,7 +69,7 @@ Fixtures                    Tests  37 passed (37)
 Database tests (pgTAP), every file in supabase/tests: 5814 ok, 0 not ok, every file exit 0
 infra/staging/test-staging.sh: 0 FAIL
 Type checks: api, web, mobile, admin, fixtures, notify, ui-web, ui-native: exit 0
-Lint on the main changed files: exit 0
+Lint on the main changed files: no errors printed
 ```
 
 - One web test failed once: `browserKeys.test.tsx`, "takes all of it", in the first run, beside the API and database tests. It then passed 14 times out of 14, 12 of them under load. This work does not touch that file. I did not catch the cause.

@@ -38,6 +38,7 @@ import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldO
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useNameGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
+import { NotToldBanner, useNotTold } from "./NotToldBanner";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
@@ -112,6 +113,7 @@ function AppStack() {
   // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
   const strip = useLeaving(offline || null);
   const savedAt = useSavedAt();
+  const notTold = useNotTold() !== null;
   const insets = useSafeAreaInsets();
   const router = useRouter();
   useScreenTracking();
@@ -124,8 +126,9 @@ function AppStack() {
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
       <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} savedAt={savedAt} onRetry={retry} />
-      {/* The banner covers the top safe area, so the screens below it start at zero. */}
-      <SafeAreaInsetsContext.Provider value={strip.shown ? { ...insets, top: 0 } : insets}>
+      <NotToldBanner top={strip.shown ? 0 : insets.top} />
+      {/* A banner covers the top safe area, so the screens below it start at zero. */}
+      <SafeAreaInsetsContext.Provider value={strip.shown || notTold ? { ...insets, top: 0 } : insets}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />

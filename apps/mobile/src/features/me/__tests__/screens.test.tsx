@@ -3,11 +3,14 @@
  * sends, and what a person sees when a route is not switched on yet.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
 import { saveStore, useSaves } from "../../explore/hub/saves";
 import { SettingsPageView as SettingsScreen } from "../../settings";
+import { stopHomeSafeRetries } from "../../night/data/homeSafeTell";
+import { loadHomeSafe, saveHomeSafe } from "../../night/data/store";
 import { DataPage } from "../../settings/Data";
 import { removeExportFiles } from "../../settings/rights";
 import { resetLowData, setLowData } from "../../settings/lowData";
@@ -778,5 +781,68 @@ describe("Settings and privacy", () => {
     press(await screen.findByTestId("sign-out"));
     await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
     expect(router.replace).toHaveBeenCalledWith("/tonight");
+  });
+});
+
+describe("signing out with an \"I'm home\" the crew has not had", () => {
+  const PLAN_ID = "cccccccc-0000-4000-8000-000000000001";
+  /** The home-safe route: answers no until `online`. */
+  async function unsent() {
+    const h = await b17Harness();
+    const st = h.deps.session.getState();
+    const me = st.status === "signedIn" ? st.user.id : "";
+    const net = { online: false, tries: 0 };
+    const real = h.deps.api.call.bind(h.deps.api);
+    vi.spyOn(h.deps.api, "call").mockImplementation(((name: string, req: unknown) => {
+      if (name !== "nightHomeSafe") return real(name as never, req as never);
+      net.tries++;
+      return net.online ? Promise.resolve({}) : Promise.reject(new ApiCallError(0, "network", "offline"));
+    }) as never);
+    await saveHomeSafe(h.kv, me, PLAN_ID, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    const status = () => h.deps.session.getState().status;
+    return { h, me, net, status };
+  }
+  afterEach(() => stopHomeSafeRetries());
+
+  it("tries once more, then asks; staying keeps the message and the session", async () => {
+    const { h, me, net, status } = await unsent();
+    render(h.wrap(<SettingsScreen />));
+    press(await screen.findByTestId("sign-out"));
+    expect((await screen.findByTestId("crew-not-told")).textContent).toContain("Your crew hasn't been told you're home");
+    expect(net.tries).toBe(1);
+    press(tid("stay-signed-in"));
+    expect(await screen.findByTestId("sign-out")).toBeTruthy();
+    expect(status()).toBe("signedIn");
+    expect((await loadHomeSafe(h.kv, me, PLAN_ID)).homeAt).toBe(2);
+  });
+
+  it("signs out anyway when they say so", async () => {
+    const { h, status } = await unsent();
+    render(h.wrap(<SettingsScreen />));
+    press(await screen.findByTestId("sign-out"));
+    press(await screen.findByTestId("sign-out-anyway"));
+    await waitFor(() => expect(status()).toBe("signedOut"));
+  });
+
+  it("does not ask when the last try gets through", async () => {
+    const { h, net, status } = await unsent();
+    net.online = true;
+    render(h.wrap(<SettingsScreen />));
+    press(await screen.findByTestId("sign-out"));
+    await waitFor(() => expect(status()).toBe("signedOut"));
+    expect(net.tries).toBe(1);
+    expect(screen.queryByTestId("crew-not-told")).toBeNull();
+  });
+
+  it("Sign out everywhere asks first too, before any session is ended", async () => {
+    const { h, status } = await unsent();
+    render(h.wrap(<SettingsScreen page="sessions" />));
+    press(await screen.findByTestId("sign-out-everywhere"));
+    press(await screen.findByTestId("sign-out-everywhere-confirm"));
+    await screen.findByTestId("crew-not-told");
+    expect(h.world.signedOutEverywhere).toBe(0);
+    press(tid("sign-out-anyway"));
+    await waitFor(() => expect(h.world.signedOutEverywhere).toBe(1));
+    await waitFor(() => expect(status()).toBe("signedOut"));
   });
 });

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiCallError } from "@tonightly/contracts";
 import { memoryKv } from "@/src/shell/kv.web";
 import { HOME_SAFE_REFUSED_TEXT, homeSafeRefusal, outcomeOfError, refusalOf, refusedText, retryHomeSafe, startHomeSafeRetries, stopHomeSafeRetries, tellCrew, tellCrewOutcome } from "../data/homeSafeTell";
@@ -180,5 +180,74 @@ describe("I'm home safe: no connection still retries", () => {
     expect(await retryHomeSafe(client, kv, A)).toBe(false);
     expect(homeSafeRefusal(A, PLAN)).toBe("not-on");
     expect(homeSafeRefusal(A, PLAN2)).toBeNull();
+  });
+});
+
+describe("I'm home safe: a call that never answers", () => {
+  /** Each call waits until the test answers it. */
+  function stuckApi() {
+    const calls: Array<{ ok: () => void; fail: (e: unknown) => void }> = [];
+    return { calls, client: { call: () => new Promise((ok, fail) => calls.push({ ok: () => ok({}), fail })) } as never };
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  async function stuck() {
+    vi.useFakeTimers();
+    const kv = memoryKv();
+    await saveHomeSafe(kv, A, PLAN, waiting);
+    return { kv, ...stuckApi() };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("ends as 'waiting' after 30 seconds, and the next tap sends a new one", async () => {
+    const { kv, client, calls } = await stuck();
+    let first: string | null = null;
+    void tellCrewOutcome(client, kv, A, PLAN).then((o) => (first = o));
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(first).toBeNull();
+    void tellCrewOutcome(client, kv, A, PLAN); // a second tap meanwhile is the same try
+    await settle();
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(first).toBe("waiting");
+    const second = tellCrewOutcome(client, kv, A, PLAN);
+    await settle();
+    expect(calls).toHaveLength(2);
+    calls[1]!.ok();
+    expect(await second).toBe("told");
+    expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(true);
+  });
+
+  it("the retries send a new one too", async () => {
+    const { kv, client, calls } = await stuck();
+    startHomeSafeRetries(client, kv, A, () => true);
+    await vi.advanceTimersByTimeAsync(30_000 + 60_000);
+    expect(calls).toHaveLength(2);
+    calls[1]!.ok();
+    await settle();
+    expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(true);
+  });
+
+  it("a late yes still counts, and a newer try that fails does not take it back", async () => {
+    const { kv, client, calls } = await stuck();
+    void tellCrewOutcome(client, kv, A, PLAN);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const second = tellCrewOutcome(client, kv, A, PLAN);
+    await settle();
+    calls[0]!.ok();
+    await settle();
+    expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(true);
+    calls[1]!.fail(new ApiCallError(0, "network", "offline"));
+    expect(await second).toBe("told");
+  });
+
+  it("a late no says nothing about a newer try", async () => {
+    const { kv, client, calls } = await stuck();
+    void tellCrewOutcome(client, kv, A, PLAN);
+    await vi.advanceTimersByTimeAsync(30_000);
+    void tellCrewOutcome(client, kv, A, PLAN);
+    await settle();
+    calls[0]!.fail(status(403));
+    await settle();
+    expect(homeSafeRefusal(A, PLAN)).toBeNull();
   });
 });

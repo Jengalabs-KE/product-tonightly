@@ -15,6 +15,9 @@ import { ApiCallError, type NightAskResult, type NightView } from "@tonightly/co
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
+import { listen, note, sentFor, stillKept, type Sent } from "./nightSends";
+
+export { forgetNightSends } from "./nightSends";
 
 export interface UseNightMarks {
   view: NightView | null | undefined;
@@ -34,31 +37,6 @@ export interface UseNightMarks {
 /** The client sets no time limit of its own. After this long, "Sending" gives way to plain words and the button. */
 export const HERE_WAIT_MS = 30_000;
 
-/** What has been sent for one account's plan. Kept in memory only. */
-interface Sent {
-  hereBusy: boolean;
-  hereError: string | null;
-  /** Counts the answers to sends; `latest` is the newest one. */
-  answers: number;
-  latest: NightView | null;
-  /** Counts the "We're here" sends, so an old one that ends late says nothing about a newer one. */
-  tries: number;
-}
-
-const NOTHING_SENT: Sent = { hereBusy: false, hereError: null, answers: 0, latest: null, tries: 0 };
-const sent = new Map<string, Sent>();
-const listeners = new Set<() => void>();
-const sentFor = (key: string) => sent.get(key) ?? NOTHING_SENT;
-function note(key: string, change: Partial<Sent>) {
-  sent.set(key, { ...sentFor(key), ...change });
-  listeners.forEach((l) => l());
-}
-const listen = (l: () => void) => {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-};
-/** Forgets every send (tests: made-up plan ids repeat). */
-export const forgetNightSends = () => sent.clear();
 const answered = (key: string, view: NightView, change: Partial<Sent> = {}) => note(key, { ...change, latest: view, answers: sentFor(key).answers + 1 });
 
 function hereWords(e: unknown): string {
@@ -121,12 +99,13 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
     if (sentFor(key).hereBusy) return null;
     const mine = sentFor(key).tries + 1;
     note(key, { hereBusy: true, hereError: null, tries: mine });
-    const newest = () => sentFor(key).tries === mine;
+    const kept = stillKept();
+    const newest = () => kept() && sentFor(key).tries === mine;
     const call = api.call("nightHere", { params: { planId } });
     // A mark the server has counts whenever its answer comes.
     const done = call.then(
       (v) => {
-        answered(key, v, { hereBusy: false, hereError: null });
+        if (kept()) answered(key, v, { hereBusy: false, hereError: null });
         return true;
       },
       (e: unknown) => {
@@ -154,9 +133,10 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
     asking.current = true;
     setAskBusy(true);
     setAskError(null);
+    const kept = stillKept();
     try {
       const r = await api.call("nightAskHomeSafe", { params: { planId } });
-      answered(key, r.night);
+      if (kept()) answered(key, r.night);
       return r;
     } catch (e) {
       setAskError(messageFor(e));

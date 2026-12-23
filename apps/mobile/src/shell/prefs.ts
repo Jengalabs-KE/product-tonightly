@@ -38,7 +38,10 @@ export function makePrefs(store: Kv): Prefs {
   };
 }
 
-/** Everything the phone kept for an account, removed when its session ends here. */
+/**
+ * The answers and flags kept for an account, removed when its session ends here. The night and unsent votes are cleared
+ * beside it in `bootShell` (Shell.tsx): they need the phone's notifications, which must not load with these flags.
+ */
 export async function forgetAccount(store: Kv, userId: string): Promise<void> {
   await Promise.all([
     store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),

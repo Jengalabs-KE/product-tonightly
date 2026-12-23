@@ -4,7 +4,7 @@ Status: finished
 
 Effort: medium, as the brief set it. The model is the one the brief named. It is left out here because the repository keeps AI names out.
 
-Base: `claude/tonightly-product-fixes-dz34ip` merged with `origin/main` at `e75d7fa89`, no conflict. Phone app only: no route, database or web change.
+Base: `claude/tonightly-product-fixes-dz34ip` merged with `origin/main` at `e75d7fa89`. `main` moved to `3892a1512` near the end (the same night fixes, landed as one commit) and is merged in too. Its app code was identical to this branch's base, so the three conflicts kept this branch's side. Phone app only: no route, database or web change.
 
 ## What changed (under `apps/mobile/src/`)
 
@@ -20,7 +20,7 @@ Also updated: the night and plan READMEs, and rows 23 and 41 of `docs/legal/19-t
 
 Failed first: with the old source put back, 20 of the 21 new tests failed. The other one, "the same person still gets the one retry", passed before too: it is there so the fix does not take that retry away.
 
-The tests of the changed files and those beside them, in `apps/mobile`, all on the final code:
+The tests of the changed files and those beside them, in `apps/mobile`, on the final app code:
 
 - `shell` (`session`, `signOut`, `shell-walk`), `features/settings`, `features/me`:
 
@@ -41,6 +41,8 @@ The tests of the changed files and those beside them, in `apps/mobile`, all on t
 
       Test Files  16 passed (16)
             Tests  318 passed (318)
+
+After the last merge, `signOut`, `session` and `features/night` ran again (`Test Files  11 passed (11)`, `Tests  247 passed (247)`).
 
 Typecheck of `apps/mobile` and ESLint on the changed files: clean. The full suite was not run, as the brief asked.
 

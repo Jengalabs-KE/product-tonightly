@@ -4,6 +4,10 @@
 
 Second check (`.review/pxrep-c2.md`): no blockers, no majors, six minors. Migrations renumbered to 20261223160000 and 20261223170000. After the new API is up, run 20261223160000_pxrep_01_reports.sql once more.
 
+## 23 Dec 2026: safer night screens (pxnight), checked and ready to land
+
+Review `.review/pxnight-r1.md`: the branch adds no blocker or major. Three majors in it are older than the branch (safety messages, and what stays on a shared phone) and have their own task.
+
 ## 23 Dec 2026: venue pages: claim by keyboard, and a session that survives a reload (pvven), checked and ready to land
 
 Review `.review/pvven-r1.md`: no blockers, no majors, seven minors (finding 1 is worth doing soon).

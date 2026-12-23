@@ -66,7 +66,7 @@ Fails on main too (the same file was run on main at `40d5c1d1a`):
 Failed once, not on main, and passed when run again:
 
 - Phone `me/__tests__/screens.test.tsx`, "off then on brings WhatsApp back too". Failed in the full phone run with other suites running beside it. Run again with one other file, it passed here and on main. pf20m does not change that file.
-- API WhatsApp `huddle-parity` (2,000 random plans) passed its 5-second limit once under load. With a 30-second limit it passes, here and on main.
+- API WhatsApp `huddle-parity` (2,000 random plans) went over its 5-second limit once under load. With a 30-second limit it passes, here and on main.
 
 ## Done when
 
@@ -81,7 +81,7 @@ Failed once, not on main, and passed when run again:
 - `i-decide-lazy.test.tsx` still passes, but it no longer proves that the view is fetched on demand: main's test helper fetches the late parts first. Main's `later.test.tsx` covers late loading itself.
 - `/me` has 0.2 KB left before the limit. That is main's.
 - Not run: the browser journey, the Playwright specs, the database SQL tests (no database step here), the phone's own API tests (`test:api`), a real phone.
-- Main moved by two commits during this work (`909259897`, `1a34c5bd4`). A trial merge with them has no conflict. They are not in this branch, and the merged result was not tested.
+- Main moved by two commits during this work (`909259897`, `1a34c5bd4`). A trial merge with them has one conflict, in `STATUS.md` only, where both sides add an entry at the top: keep both. They are not in this branch, and the merged result was not tested.
 
 ## What is left
 

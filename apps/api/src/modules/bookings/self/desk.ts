@@ -57,7 +57,7 @@ export const deskHandlers: SelfHandlers = {
         if (b.state !== "confirmed" && (FINAL_STATES as readonly string[]).includes(b.state))
           throw new ApiError(409, "conflict", "This booking has ended. Nothing to change.");
       }
-      const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId} and listing_status <> 'removed'`;
+      const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId} and listing_status <> 'removed' and private.place_open_to_plan(id, ${plan.id})`;
       if (!place) throw notFound("No such place.");
       await requireMadeUp(deps, tx, place.id); // pt4
       const [open] = await tx<{ id: string }[]>`select id from public.booking_desk_requests

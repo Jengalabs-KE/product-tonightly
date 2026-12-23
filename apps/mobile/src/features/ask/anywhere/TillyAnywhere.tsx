@@ -6,12 +6,14 @@
 import { Button, Notice, Text, TillyButton, TillySheet, useTheme } from "@tonightly/ui-native/v2";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useReducer, useRef, useState, type ComponentRef } from "react";
-import { AccessibilityInfo, ActivityIndicator, Platform, View, findNodeHandle } from "react-native";
+import { AccessibilityInfo, Platform, View, findNodeHandle } from "react-native";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { Appear, Icon, MyBubble } from "@/src/ui";
 import { openLink, openOption, planHref, saveOption } from "../components/actions";
 import { FeedbackSheet } from "../components/FeedbackSheet";
-import { TurnView, type TurnHandlers } from "../components/TurnView";
+import { OptionSkeleton } from "../components/skeletons";
+import { INDENT, STATUS_HEIGHT, TurnView, type TurnHandlers } from "../components/TurnView";
 import type { AskOption, AskStreamEvent } from "../model/contract";
 import { failureOf } from "../model/errors";
 import { uuid } from "../model/ids";
@@ -232,7 +234,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
             {notice ? <Notice tone="warning">{notice}</Notice> : null}
             {shared.interleave(turns.map((t, i) => ({
               key: t.id,
-              node: <TurnBlock turn={t} first={i === 0} chat={turns.length > 1} now={now} latest={i === turns.length - 1} quota={thread.quota} h={handlers} />,
+              node: <Appear><TurnBlock turn={t} first={i === 0} chat={turns.length > 1} now={now} latest={i === turns.length - 1} quota={thread.quota} h={handlers} /></Appear>,
             })))}
           </View>
         ) : null}
@@ -260,9 +262,14 @@ function TurnBlock({ turn, first, chat, now, latest, quota, h }: { turn: Turn; f
   }
   if (turn.status === "streaming" && !turn.searching && !turn.options.length) {
     return (
-      <View role="status" aria-live="polite" testID="tilly-loading" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <ActivityIndicator size="small" color={c["text-muted"]} />
-        <Text variant="body" color="text-2">{WORDS.loading}</Text>
+      // The same order as the turn that follows: the question, the status line, then the place the card will land.
+      <View style={{ gap: 12 }}>
+        {chat ? <MyBubble>{turn.text}</MyBubble> : turn.text ? <View testID="tilly-asked"><Text variant="footnote" color="text-2" lines={2}>{turn.text}</Text></View> : null}
+        <View role="status" aria-live="polite" testID="tilly-loading" style={{ flexDirection: "row", alignItems: "center", gap: 12, marginLeft: INDENT, minHeight: STATUS_HEIGHT }}>
+          <Icon name="sparkle" size={18} color={c["text-muted"]} />
+          <Text variant="body" color="text-2">{WORDS.loading}</Text>
+        </View>
+        <View style={{ marginLeft: first && !chat ? 0 : INDENT }}><OptionSkeleton big={first && !chat} /></View>
       </View>
     );
   }

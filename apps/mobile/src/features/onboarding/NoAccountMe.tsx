@@ -1,9 +1,10 @@
 import { Button, Card, Icon, radius, space, Text, useTheme } from "../me/kit";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
+import { Pressable } from "@/src/ui";
 import { phoneKindName, prunePhoneSaves, readPhoneSaves, type PhoneSave } from "./phoneKept";
 import { prunePhonePlans, readPhonePlans } from "./phonePlans";
 
@@ -74,7 +75,7 @@ export function NoAccountMe() {
 function Row({ icon, title, value, onPress, testID }: { icon: "heart" | "sliders-horizontal" | "calendar-check"; title: string; value?: string; onPress?: () => void; testID?: string }) {
   const c = useTheme().colors;
   return (
-    <Pressable role={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress} testID={testID} aria-label={value ? `${title}, ${value}` : title}
+    <Pressable role={onPress ? "button" : undefined} feedback="row" onPress={onPress} disabled={!onPress} testID={testID} aria-label={value ? `${title}, ${value}` : title}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: space[12], paddingHorizontal: space[3] }}>
       <View style={{ width: space[8], height: space[8], borderRadius: radius.sm, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
         <Icon name={icon} size={16} weight="fill" color={c["primary-text"]} />

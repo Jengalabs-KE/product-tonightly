@@ -115,7 +115,7 @@ The script does this, in order:
 1. Checks that the Supabase stack is up.
 2. Keeps the running images as `:previous`.
 3. Builds the new images. If the build fails, staging is left exactly as it was.
-4. Backs up the app schemas of the database to `infra/staging/backups/` (written as `.partial`, renamed only on success).
+4. Backs up the app schemas of the database to `infra/staging/backups/` (written as `.partial`, renamed only on success). The file is readable by its owner only and is removed after 7 days. It is not what you restore from: that is the nightly encrypted backup. Before a risky migration, take one first: `bash infra/monitoring/nightly-backup.sh --apply`.
 5. Applies only the new migrations, each in its own transaction.
 6. Starts or replaces the containers.
 
@@ -186,17 +186,14 @@ bash services/ingest/bin/run.sh osm --area nairobi --fetch overpass --dry-run
 
 Measured on 8 Dec 2026 (Overture 2026-11-18.0): `loaded` 3,630, `matched` 968, `new` 2,266, `unsure` 396. The three after `loaded` add up to it. Later days differ a little. Stop and ask if the counts are far from these.
 
-**D. Back up, then load.** One block: the load runs only if every step before it worked (the guard, the backup, a non-empty file). If a file `tonightly_staging-before-osm.dump` already exists, the block stops and leaves it alone, because it may be the good backup from before an earlier load. If you are sure the earlier load never ran, move that file away by hand first.
+**D. Back up, then load.** One block: the load runs only if every step before it worked (the guard, the encrypted backup, its check). The backup needs its key ([restore.md](../runbooks/restore.md), "The key").
 
 ```bash
-BK=infra/staging/backups/tonightly_staging-before-osm.dump
-staging_guard && [ ! -e "$BK" ] && mkdir -p infra/staging/backups && rm -f "$BK.partial" \
-  && docker exec supabase_db_tonightly pg_dump -U postgres -Fc -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging > "$BK.partial" \
-  && mv "$BK.partial" "$BK" && [ -s "$BK" ] && ls -lh "$BK" \
+staging_guard && bash infra/monitoring/nightly-backup.sh --apply && bash infra/monitoring/verify-backup.sh \
   && bash services/ingest/bin/run.sh osm --area nairobi --fetch overpass --review-file data/osm-review-nairobi.jsonl
 ```
 
-If it stops before the load, one of those steps failed. The guard prints `STOP: not staging`; the other steps print nothing, so check the file with `ls -l "$BK"`. `deploy.sh` keeps only the 7 newest dumps, so a later deploy can delete this file. Copy it somewhere safe if you need it for longer.
+If it stops before the load, read the `STOP:` line. Write down the name of the backup it made (`Done: ...backup.gpg`): the newest 7 are kept, so undo within a few days or not at all.
 
 Expect `loaded`, `matched`, `new` and `unsure` close to the dry run, and `refreshed`, `waiting` and `skipped_removed` at 0 (`skipped_removed` counts venues we took down). The load is one transaction: if it fails, nothing is written. Running it again is safe: `matched`, `new` and `unsure` drop to about 0, and the earlier ones show as `refreshed` and `waiting`.
 
@@ -209,26 +206,9 @@ unset INGEST_DATABASE_URL
 
 It prints `places`, `filled`, `no_text` and `unparsed`. `filled` 0 is normal straight after step D, which already stored the hours it could read. This step catches places that hold a map record and still have no hours.
 
-**To undo step D.** This puts the database back exactly as the step D backup had it. Do not use `deploy.sh rollback` for this: it needs a `:previous` image, restores the newest dump (not this one) and swaps the app images.
+**To undo step D.** Restore the backup step D made into an empty database, then put that one in use: [restore.md](../runbooks/restore.md), "Restore". Choose the backup you wrote down with `--from`, and add `--photos skip`. Never restore over `tonightly_staging` itself: people who deleted their account or their guest data since would come back.
 
-```bash
-BK=infra/staging/backups/tonightly_staging-before-osm.dump
-sc() { docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging "$@"; }
-if [ -s "$BK" ]; then
-  sc stop api worker
-  docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging < "$BK" || echo "pg_restore reported errors: read them above"
-  sc up -d --no-build api worker
-  sc ps
-else echo "STOP: no backup at $BK"; fi
-```
-
-What to expect:
-
-- It **loses everything done on staging after the backup**, not only the OpenStreetMap load.
-- A few "cannot drop" lines are normal with `--clean`. Read anything else.
-- `--clean` puts back every table that was in the backup. A table created after the backup is not dropped. The OpenStreetMap load only adds and changes rows, so this does not matter here.
-- api and worker are started again even if the restore printed errors, so staging is never left stopped. Check the errors, then check the app.
-- If the backup file has been rotated out (see step D), there is nothing to restore from; the block stops and changes nothing.
+It **loses everything done on staging after the backup**, not only the OpenStreetMap load. People deleted since stay deleted.
 
 ## Staff actions (publishing collections)
 
@@ -432,7 +412,7 @@ To switch it off again, empty `TILLY_MODEL_PROVIDER` and redeploy. To change a k
 | --- | --- |
 | Close the fixed public link | Step 8, "Switch it off" |
 | The new version misbehaves; the database is fine | `bash infra/staging/deploy.sh rollback --apply` (the previous images, no rebuild) |
-| A migration broke the data | `bash infra/staging/deploy.sh rollback --restore-db --apply` (the previous images plus the newest backup) |
+| A migration broke the data | Restore the newest good backup into an **empty** database and put it in use: [restore.md](../runbooks/restore.md), "Restore" (`infra/monitoring/restore.sh`). `deploy.sh` never restores the database |
 | Stop staging altogether | `bash infra/staging/deploy.sh down --apply` (the database, images and backups stay) |
 | Start over from zero | Take a backup, drop `tonightly_staging` by hand, then run step 4 again. Only with Nilay's yes |
 
@@ -444,7 +424,7 @@ Each command shows its plan first if you leave out `--apply`.
 - **Dry run is the default.** Without `--apply` the script runs only `docker compose config`, which reads files, and prints the steps.
 - **One port, localhost only.** The front door binds to `127.0.0.1:5188`. The API, web and database have no host port. The one exception is step 8, off until Nilay says yes.
 - **Secrets by name only.** Values live in `infra/staging/.env.staging` on the server (mode 600, git-ignored). The script never prints them.
-- **No personal data in git.** Backups stay in `infra/staging/backups/` on the server, git-ignored, and only the last 7 are kept. Staging has test people only. No copy of production data, ever (plan/01).
+- **No personal data in git.** Backups stay in `infra/staging/backups/` on the server, git-ignored. `deploy.sh` dumps: the last 7, none older than 7 days. Nightly backups are encrypted: the last 7, none older than 30 days except the newest. Staging has test people only. No copy of production data, ever (plan/01).
 - **Search engines stay out.** Every response carries `X-Robots-Tag: noindex`.
 
 ## Known limits

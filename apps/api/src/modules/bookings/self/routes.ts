@@ -238,7 +238,7 @@ export const selfBookingHandlers: SelfHandlers = {
       if (slot.getTime() < Date.now() - 2 * 3600_000 || slot.getTime() > Date.now() + 90 * 86_400_000)
         throw bad("The table time must be from 2 hours ago to 90 days ahead.");
       const [place] = await tx<{ id: string; pricePerHeadMinor: number | null; currency: string | null }[]>`
-        select id, price_per_head_minor, currency from public.places where id = ${body.placeId} and listing_status <> 'removed'`;
+        select id, price_per_head_minor, currency from public.places where id = ${body.placeId} and listing_status <> 'removed' and private.place_open_to_plan(id, ${plan.id})`;
       if (!place) throw notFound("No such place.");
       await requireMadeUp(deps, tx, place.id); // pt4
 
@@ -393,7 +393,7 @@ export const selfBookingHandlers: SelfHandlers = {
       const walk = mayBook(rec, true);
       let venue = null;
       if (query.placeId) {
-        const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${query.placeId} and listing_status <> 'removed'`;
+        const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${query.placeId} and listing_status <> 'removed' and private.place_open_to_plan(id, ${plan.id})`;
         if (!place) throw notFound("No such place.");
         venue = await venueReplyRecord(tx, place.id);
       }

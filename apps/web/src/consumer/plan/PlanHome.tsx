@@ -3,7 +3,7 @@
 // "It's on" and the night. Private answers (budget, no-gos, who voted what) never show to others.
 import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { eventOffHeadline, ApiCallError, type ResponseOf } from "@tonightly/contracts";
+import { eventOffHeadline, placeShutHeadline, ApiCallError, type ResponseOf } from "@tonightly/contracts";
 import { UNDO_CALL_OFF_MS } from "../lib/optimistic";
 import { Button, LoadingState, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -114,6 +114,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const open = isOpen(plan.status);
   const organiser = plan.myRole === "organiser";
   const decided = !open && data.result;
+  const won = data.pitches.find((p) => p.id === data.result?.winningPitchId)?.target;
 
   const leave = async () => {
     setBusy(true);
@@ -159,7 +160,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
 
   return (
     <div className="plw-page plw-wide">
-      <PlanHeader plan={plan} pitchCount={data.pitches.length} offTag={eventOffHeadline(data.pitches.find((p) => p.id === data.result?.winningPitchId)?.target?.eventStatus)} onChange={() => void reload()} />
+      <PlanHeader plan={plan} pitchCount={data.pitches.length} offTag={eventOffHeadline(won?.eventStatus) ?? placeShutHeadline(won?.placeStatus)} onChange={() => void reload()} />
       {cancelled && undo && comeBack ? (
         <div className="plw-row">
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>

@@ -754,6 +754,25 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     expect(document.body.textContent).not.toMatch(/table for 3/);
     expect((await find("headline")).textContent).toBe("This event was cancelled");
   });
+
+  it.each([["closed_temporarily", "closed for now"], ["closed_permanently", "closed for good"]])("a decided place that is %s says so (walk 4, M5)", async (status, word) => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.lock(planId);
+    patch(h, "listPitches", async (real) => {
+      const r = (await real()) as { pitches: { target: object | null }[] };
+      return { pitches: r.pitches.map((p) => ({ ...p, target: { ...p.target, placeStatus: status } })) };
+    });
+    env.params = { planId };
+    const shown = render(h.wrap(<PlanResultScreen />));
+    expect((await find("place-closed")).textContent).toContain(`We have ${PLACES[0]!.name} as ${word}.`);
+    expect((await find("headline")).textContent).toBe(`This place is ${word}`);
+    expect(screen.queryByTestId("book-tilly")).toBeNull();
+    shown.unmount();
+    render(h.wrap(<PlanScreen />));
+    expect((await find("place-closed")).textContent).toContain(word);
+  });
 });
 
 describe("a member who has not voted (GD-10)", () => {

@@ -4,7 +4,7 @@
 // this card only leads there, so a table asked for is always a table recorded.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, type ResponseOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -154,7 +154,10 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
   const going = comingOf(plan).count;
   const seats = tableSizeOf(plan);
   const changed = eventStatusWord(winner.target?.eventStatus);
-  const off = eventOffHeadline(winner.target?.eventStatus);
+  // The place's status comes with the pitch, so "It's on" never shows first; the place page may add it.
+  const placeStatus = !winner.placeId || plan.status === "happened" ? null : winner.target?.placeStatus ?? place?.status;
+  const closed = placeShutNotice(name, placeStatus, organiser ? undefined : plan.members.find((m) => m.role === "organiser")?.firstName ?? "the organiser");
+  const off = eventOffHeadline(winner.target?.eventStatus) ?? placeShutHeadline(placeStatus);
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
   const when = windowText(plan);
   // pt4: a real place in the friends' test is saved and planned, never booked.
@@ -164,7 +167,7 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
   const booked = plan.status === "booking" || plan.status === "booked";
   const canBook = organiser && !!winner.placeId && (booked || (plan.status === "locked" && !noBooking));
   // A place we know is shut takes no table; one booked by hand can still be saved.
-  const shut = isShut(place);
+  const shut = isShut(place) || !!closed;
   const bookingLink = !canBook ? null : booked ? "See the booking" : shut ? "Booked it? Save it here" : "Book the table";
   // One filled button here: "Book the table" when it shows, else the night screen on the night, else "Square up".
   const bookIsMain = bookingLink === "Book the table";
@@ -174,12 +177,13 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
       <section className={settle ? "plw-itson plw-settle" : "plw-itson"} aria-labelledby="itson-h">
         <div className="plw-itson-head">
           {off ? null : <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>}
-          <p className="plw-itson-kicker t-overline">{off ?? "It's on"}</p>
+          <p className={off ? "plw-itson-kicker plw-itson-off t-overline" : "plw-itson-kicker t-overline"}>{off ?? "It's on"}</p>
           <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
           {isMadeUpVenueName(place?.name ?? name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
           <Text variant="body" color="2" as="p">{when} · {going} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>
         {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
+        {closed ? <Notice tone="warning">{closed}</Notice> : null}
         {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
         {reasons.length ? (
           <ul className="plw-reasons" aria-label="Why it won">

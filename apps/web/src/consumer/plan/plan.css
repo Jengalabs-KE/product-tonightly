@@ -373,6 +373,7 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-itson { margin: 0 var(--gutter); padding: var(--space-6) var(--space-4) var(--space-4); border-radius: var(--radius-xl); background: var(--card); display: flex; flex-direction: column; gap: var(--space-3); }
 .p2 .plw-itson-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-1); padding-bottom: var(--space-2); }
 .p2 .plw-itson-kicker { margin-top: var(--space-2); color: var(--success); text-transform: uppercase; }
+.p2 .plw-itson-kicker.plw-itson-off { color: var(--warning-text); }
 .p2 .plw-deciding { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-4) 0; }
 .p2 .plw-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .p2 .plw-reasons > li { display: flex; align-items: flex-start; gap: 6px; }

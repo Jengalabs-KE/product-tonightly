@@ -798,14 +798,15 @@ describe("signing out with an \"I'm home\" the crew has not had", () => {
       net.tries++;
       return net.online ? Promise.resolve({}) : Promise.reject(new ApiCallError(0, "network", "offline"));
     }) as never);
-    await saveHomeSafe(h.kv, me, PLAN_ID, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    const tapped = Date.now();
+    await saveHomeSafe(h.kv, me, PLAN_ID, { on: true, at: 1, homeAt: tapped, snoozedAt: null, told: false });
     const status = () => h.deps.session.getState().status;
-    return { h, me, net, status };
+    return { h, me, net, status, tapped };
   }
   afterEach(() => stopHomeSafeRetries());
 
   it("tries once more, then asks; staying keeps the message and the session", async () => {
-    const { h, me, net, status } = await unsent();
+    const { h, me, net, status, tapped } = await unsent();
     render(h.wrap(<SettingsScreen />));
     press(await screen.findByTestId("sign-out"));
     expect((await screen.findByTestId("crew-not-told")).textContent).toContain("Your crew hasn't been told you're home");
@@ -813,7 +814,7 @@ describe("signing out with an \"I'm home\" the crew has not had", () => {
     press(tid("stay-signed-in"));
     expect(await screen.findByTestId("sign-out")).toBeTruthy();
     expect(status()).toBe("signedIn");
-    expect((await loadHomeSafe(h.kv, me, PLAN_ID)).homeAt).toBe(2);
+    expect((await loadHomeSafe(h.kv, me, PLAN_ID)).homeAt).toBe(tapped);
   });
 
   it("signs out anyway when they say so", async () => {

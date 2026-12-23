@@ -122,6 +122,19 @@ describe("the crew hasn't been told", () => {
     expect(p.deps.session.getState().status).toBe("signedIn");
   });
 
+  it("refused by the try before a sign-out: asks first, says why, and does not promise to keep trying", async () => {
+    const p = await phone();
+    await saveHomeSafe(p.deps.kv, A, PLAN, { ...tapped, homeAt: Date.now() });
+    p.net.home = 409;
+    p.draw(<SettingsHome />);
+    fireEvent.click(screen.getByTestId("sign-out"));
+    const ask = await screen.findByTestId("crew-not-told");
+    await waitFor(() => expect(ask.textContent).toContain("Your crew wasn't told you're home"));
+    expect(ask.textContent).not.toContain("keep trying");
+    expect(screen.getByTestId("not-told").textContent).toContain("This plan isn't on right now");
+    expect(p.deps.session.getState().status).toBe("signedIn");
+  });
+
   it("signed in again but still no connection: says it is still trying; a refusal is said too", async () => {
     const p = await phone();
     await saveHomeSafe(p.deps.kv, A, PLAN, { ...tapped, homeAt: Date.now() });

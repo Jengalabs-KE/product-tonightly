@@ -141,7 +141,7 @@ describe("telling the crew I'm home", () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((r) => (release = r));
     const api = { call: async () => { posts++; await gate; return { message: {} }; } } as never;
-    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: Date.now(), snoozedAt: null, told: false });
     const a = tellCrew(api, kv, A, PLAN);
     const b = retryHomeSafe(api, kv, A);
     release();
@@ -155,7 +155,7 @@ describe("telling the crew I'm home", () => {
   it("keeps it waiting when Plansy can't be reached", async () => {
     const kv = memoryKv();
     const api = { call: async () => { throw new Error("offline"); } } as never;
-    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: Date.now(), snoozedAt: null, told: false });
     expect(await retryHomeSafe(api, kv, A)).toBe(false);
     expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(false);
   });
@@ -163,7 +163,7 @@ describe("telling the crew I'm home", () => {
     const kv = memoryKv();
     let posts = 0;
     const api = { call: async () => { posts++; return { message: {} }; } } as never;
-    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: Date.now(), snoozedAt: null, told: false });
     let signedIn: string | null = B; // A signed out, B signed in on the same phone
     expect(await tellCrew(api, kv, A, PLAN, () => signedIn === A)).toBe(false);
     startHomeSafeRetries(api, kv, A, () => signedIn === A, 5);
@@ -182,8 +182,8 @@ describe("telling the crew I'm home", () => {
     const posted: string[] = [];
     const api = { call: async (_n: string, o: { params: { planId: string } }) => { await gate; if (!online) throw new Error("offline"); posted.push(o.params.planId); return { message: {} }; } } as never;
     const PLAN_B = "bbbbbbbb-0000-4000-8000-000000000002";
-    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
-    await saveHomeSafe(kv, B, PLAN_B, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: Date.now(), snoozedAt: null, told: false });
+    await saveHomeSafe(kv, B, PLAN_B, { on: true, at: 1, homeAt: Date.now(), snoozedAt: null, told: false });
     let signedIn = A;
     startHomeSafeRetries(api, kv, A, () => signedIn === A, 5);
     await new Promise((r) => setTimeout(r, 10)); // A's post is on its way

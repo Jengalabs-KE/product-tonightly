@@ -16,7 +16,10 @@ import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakeP
 import { fakeNightApi } from "./fakeNightApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
-import { stopHomeSafeRetries } from "../data/homeSafeTell";
+import { retryHomeSafe, stopHomeSafeRetries } from "../data/homeSafeTell";
+import { getNotTold, keepNotTold, loadNotTold, notToldText } from "../data/notTold";
+import { saveHomeSafe } from "../data/store";
+import { memoryKv } from "@/src/shell/kv.web";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
 import { HomeSafeScreen } from "../screens/HomeSafe";
@@ -503,6 +506,65 @@ describe("home safe", () => {
     expect(screen.queryByTestId("check-again")).toBeNull();
     expect(screen.queryByTestId("tell-again")).toBeNull();
     expect(night.as(ME).call("getNight", { params: { planId } })).toMatchObject({ homeSafe: [{ userId: ME }] });
+  });
+
+  it("refused after the person left the screen: kept to be said on every screen", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    await loadNotTold(h.deps.kv);
+    const open = holdRoute(night, "nightHomeSafe");
+    night.failNext("nightHomeSafe", new ApiCallError(409, "conflict" as never, "This Plan isn't decided yet."), 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    await waitFor(() => expect(id("home-done-line").textContent).toBe("Sending to your crew…"));
+    cleanup();
+    expect(getNotTold()).toBeNull();
+    await open();
+    await waitFor(() => expect(notToldText(getNotTold(), ME)?.text).toContain("This plan isn't on right now"));
+  });
+
+  it("refused by a retry while the screen is open: the screen stops saying we'll keep trying", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.failNext("nightHomeSafe", undefined, 1);
+    const wrap = withPorts(h, { device: fakeDevice(), now: () => start + 2 * H });
+    render(wrap(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    await find("tell-again");
+    night.failNext("nightHomeSafe", new ApiCallError(403, "forbidden" as never, "Not yours."), 1);
+    await act(async () => void (await retryHomeSafe(night.routed(h.client, ME), h.deps.kv, ME)));
+    expect(id("home-done-line").textContent).toContain("You're no longer on this plan");
+    expect(id("home-done-line").textContent).not.toContain("keep trying");
+  });
+
+  it("'Check again' that is itself the end of the session keeps the message", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    await loadNotTold(h.deps.kv);
+    night.failNext("nightHomeSafe", new ApiCallError(409, "conflict" as never, "This Plan isn't decided yet."), 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    await find("check-again");
+    // The server ends the session during the call, before the note of it is written.
+    night.failNext("nightHomeSafe", new ApiCallError(401, "unauthorised" as never, "Sign in first."), 1);
+    await keepNotTold(memoryKv(), ME);
+    vi.spyOn(h.deps.session, "accountId").mockReturnValue(null);
+    fireEvent.click(id("check-again"));
+    await waitFor(() => expect(getNotTold()?.homes.map((x) => x.planId)).toEqual([planId]));
+  });
+
+  it("a tap over 12 hours old is not sent from here either, and no button offers it", async () => {
+    const { h, planId, night } = await decidedPlan();
+    env.params = { planId };
+    await saveHomeSafe(h.deps.kv, ME, planId, { on: true, at: 1, homeAt: Date.now() - 13 * H, snoozedAt: null, told: false });
+    render(withPorts(h, { device: fakeDevice(), now: Date.now })(<HomeSafeScreen />));
+    await waitFor(() => expect(id("home-done-line").textContent).toMatch(/more than 12 hours.*Your crew wasn't told/));
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    expect(screen.queryByTestId("check-again")).toBeNull();
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(0);
   });
 
   it("the night card says the crew wasn't told after a refusal, and 'not posted yet' only while it is still waiting", async () => {

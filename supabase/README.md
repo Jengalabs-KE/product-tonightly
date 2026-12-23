@@ -175,6 +175,7 @@ made-up people (`_fixtures.psql`):
   the source switch after a purge, field provenance, deletion (files, warehouse, one failure, the
   14-day clock), payment guards and the smaller guards.
 - `g2_group_loop_test.sql` and `g2_holds_approvals_test.sql`: the group loop (G2) rules above.
+- `idecide_suggest_words_test.sql`: what a guest types on an "I decide" plan: length and plain text, who can read it, deletion, the 30 days, and the safety desk's copy of a reported one.
 - `pbp_good_for_test.sql`: the good-for tables (see "Good-for" below).
 
 The tests expect an empty database (`pnpm db:reset` first). pgTAP runs in one session, so it cannot

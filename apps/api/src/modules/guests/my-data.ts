@@ -11,6 +11,7 @@ import { ApiError } from "../../lib/errors";
 import { isoReq, type Tx } from "../../lib/db";
 import { handler, type Handlers } from "../../lib/http";
 import { lockPlanRow } from "../plans/engine";
+import { typedBy } from "../plans/i-decide-words";
 import { offerResizeAfterOut } from "../plans/night";
 import { settleSeats } from "../plans/seats";
 import { guardLinkMisses, loadGuest, loadPlan, type GuestRow, type PlanRow } from "./routes";
@@ -69,8 +70,9 @@ async function myData(tx: Tx, p: OwnPlan, g: GuestRow): Promise<GuestMyData> {
   const bills = await tx<{ amountMinor: string | number; currency: string; state: GuestMyData["bills"][number]["state"] }[]>`
     select h.amount_minor, s.currency, h.state from public.square_up_guest_shares h join public.square_ups s on s.id = h.square_up_id
      where h.guest_id = ${g.id} order by h.created_at`;
-  const [rest] = await tx<{ still: GuestMyData["stillComing"]; waiting: boolean; asked: boolean; photos: number }[]>`
-    select (select answer from public.plan_guest_still_coming where guest_id = ${g.id}) as still,
+  const [rest] = await tx<{ iDecide: boolean; still: GuestMyData["stillComing"]; waiting: boolean; asked: boolean; photos: number }[]>`
+    select (select settings ? 'i_decide' from public.plans where id = ${p.id}) as i_decide,
+           (select answer from public.plan_guest_still_coming where guest_id = ${g.id}) as still,
            exists (select 1 from public.plan_seat_line where guest_id = ${g.id}) as waiting,
            exists (select 1 from public.plan_repick_asks where guest_id = ${g.id}) as asked,
            (select count(*)::int from public.plan_album_photos where guest_id = ${g.id} and removed_at is null) as photos`;
@@ -87,6 +89,8 @@ async function myData(tx: Tx, p: OwnPlan, g: GuestRow): Promise<GuestMyData> {
     cant: [...cant],
     needs: needs ? { ...needs, maxSpendMinor: needs.maxSpendMinor === null ? null : Number(needs.maxSpendMinor), currency: needs.currency as never } : null,
     suggestions: suggested.map((s) => ({ place: s.place, start: s.start ? isoReq(s.start) : null, chosen: s.chosen })),
+    iDecide: rest!.iDecide,
+    typed: await typedBy(tx, g.id),
     askedForAnotherPlace: rest!.asked,
     photos: rest!.photos,
     bills: bills.map((b) => ({ amountMinor: Number(b.amountMinor), currency: b.currency as never, state: b.state })),

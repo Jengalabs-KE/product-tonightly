@@ -48,6 +48,7 @@ export function IDecideWordsCard({ planId, tick, onTime, onPlace, initial }: {
       setBusy(null);
     }
   };
+  const change = (go: () => void) => () => { setDone(null); go(); };
   const hide = (w: IDecideWords, hidden: boolean) => void act(w.id, () => api.call("hideIDecideWords", { params: { ...params, wordsId: w.id }, body: { hidden } }));
   const open = (what: "remove" | "report", on: IDecideWords) => { setReason(null); setError(null); setAsk({ what, on }); };
   const yes = () => {
@@ -60,8 +61,8 @@ export function IDecideWordsCard({ planId, tick, onTime, onPlace, initial }: {
   if (words.length === 0 && !done && !ask) return null;
   return (
     <>
-      <Card id="own-words" title="In their own words" note="Only you see these. They change nothing by themselves: you decide.">
-        {done ? <p className="t-body c-muted" role="status">{done}</p> : null}
+      <Card id="own-words" title="In their own words" note="Only you and the person who wrote each one can see it. They change nothing by themselves: you decide.">
+        {done ? <p className="t-body c-muted plw-words-done" role="status">{done}</p> : null}
         {error && !ask ? <Notice tone="error">{error}</Notice> : null}
         {words.length ? (
           <ul className="plw-plain-list" data-testid="own-words">
@@ -75,8 +76,8 @@ export function IDecideWordsCard({ planId, tick, onTime, onPlace, initial }: {
                 )}
                 {!w.hidden && (onTime || onPlace) ? (
                   <div className="plw-row">
-                    {onTime ? <ActionButton kind="tinted" size="sm" icon="clock" disabled={!!busy} onClick={onTime}>Change the time</ActionButton> : null}
-                    {onPlace ? <ActionButton kind="tinted" size="sm" icon="map-pin" disabled={!!busy} onClick={onPlace}>Change the place</ActionButton> : null}
+                    {onTime ? <ActionButton kind="tinted" size="sm" icon="clock" disabled={!!busy} onClick={change(onTime)}>Change the time</ActionButton> : null}
+                    {onPlace ? <ActionButton kind="tinted" size="sm" icon="map-pin" disabled={!!busy} onClick={change(onPlace)}>Change the place</ActionButton> : null}
                   </div>
                 ) : null}
                 <div className="plw-row">
@@ -89,7 +90,7 @@ export function IDecideWordsCard({ planId, tick, onTime, onPlace, initial }: {
           </ul>
         ) : null}
       </Card>
-      <Sheet open={!!ask} title={ask?.what === "report" ? "Report this suggestion?" : "Remove this suggestion?"} onClose={() => setAsk(null)}>
+      <Sheet open={!!ask} detent={ask?.what === "report" ? "large" : "medium"} title={ask?.what === "report" ? "Report this suggestion?" : "Remove this suggestion?"} onClose={() => setAsk(null)}>
         {ask?.what === "report" ? (
           <>
             <Text variant="body" color="2" as="p">It leaves this plan at once, for you and for the person who wrote it. Our safety desk keeps a copy for {REPORT_KEEP_YEARS} years.</Text>

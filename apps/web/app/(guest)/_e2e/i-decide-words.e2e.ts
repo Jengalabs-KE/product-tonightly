@@ -35,9 +35,12 @@ for (const theme of ["light", "dark"] as const) {
     const look = async (page: Page, name: string) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name} fits`).toBeLessThanOrEqual(0);
       if (!process.env.SHOTS) return;
+      // Sheets slide in: wait until nothing moves. A sheet is on the screen, so it is not a whole-page picture.
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+      const sheet = await page.getByRole("dialog").count();
       const dir = join(process.env.SHOTS, `${info.project.name}-${theme}`);
       mkdirSync(dir, { recursive: true });
-      await page.screenshot({ path: join(dir, `${String(++n).padStart(2, "0")}-${name}.png`), fullPage: true });
+      await page.screenshot({ path: join(dir, `${String(++n).padStart(2, "0")}-${name}.png`), fullPage: sheet === 0 });
     };
 
     // The organiser asks.
@@ -89,6 +92,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(mine(juma)).toHaveText("Somewhere with parking");
     await expect(juma.locator("body")).not.toContainText("eat first");
 
+    // Everything kept about Neema is on their own page, with what they typed.
+    await neema.goto(`${link}/my-data`);
+    await expect(neema.getByText("Could we eat first? Say 8:30")).toBeVisible();
+    await expect(neema.getByText(/If the organiser reported something you typed/)).toBeVisible();
+    await look(neema, "guest-my-data");
+
     // 2. The organiser reads them. Nothing about the plan has changed.
     // By its plain address: ?send=ask opens the send sheet again on a reload.
     await amani.goto(new URL(amani.url()).pathname);
@@ -126,6 +135,7 @@ for (const theme of ["light", "dark"] as const) {
     // 3. The organiser changes the time by their own tap: the form opens as the plan stands, not as the text says.
     await row("eat first").getByRole("button", { name: "Change the time" }).click();
     await expect(amani.getByLabel("Time", { exact: true })).toHaveValue("19:00");
+    await amani.getByLabel("Time", { exact: true }).scrollIntoViewIfNeeded();
     await look(amani, "organiser-change-time");
     await amani.getByLabel("Time", { exact: true }).fill("20:30");
     await amani.getByRole("button", { name: "Save the new time" }).click();
@@ -148,7 +158,7 @@ for (const theme of ["light", "dark"] as const) {
     // 4. It's on: suggestions close, and Neema, who said no, can still delete theirs.
     await amani.getByRole("button", { name: "It's on" }).click();
     await expect(amani.getByRole("dialog", { name: "Tell your group" })).toBeVisible();
-    await neema.reload();
+    await neema.goto(link);
     await expect(neema.getByRole("heading", { level: 1 })).toHaveText("It's on: Pepper Court at 8:30pm");
     await expect(neema.getByRole("button", { name: /Suggest something/ })).toHaveCount(0);
     await look(neema, "guest-on-can-delete");

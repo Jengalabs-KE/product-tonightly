@@ -28,7 +28,7 @@ const full = (over: Partial<GuestMyData> = {}): GuestMyData => ({
   plan: { title: "Friday dinner", status: "locked" }, firstName: "Zuri", nameFromOrganiser: false, joinedAt: "2026-12-01T10:00:00.000Z", answer: "in", stillComing: "late",
   waitingForSeat: false, votes: [{ place: "Test Kitchen One", value: "in" }, { place: null, value: "pass" }], times: ["2026-12-05T16:30:00.000Z"],
   cant: [{ place: "Test Kitchen Two", reason: "Too far for me" }], needs: { diet: ["halal"], allergies: ["nuts"], maxSpendMinor: 250_000, currency: "KES", areas: ["Westlands"] },
-  suggestions: [{ place: "Test Kitchen Three", start: null, chosen: false }], askedForAnotherPlace: true, photos: 2,
+  suggestions: [{ place: "Test Kitchen Three", start: null, chosen: false }], iDecide: false, typed: null, askedForAnotherPlace: true, photos: 2,
   bills: [{ amountMinor: 150_000, currency: "KES", state: "owed" }], ...over,
 });
 const bare = (over: Partial<GuestMyData> = {}): GuestMyData => full({
@@ -43,6 +43,13 @@ describe("what the page says", () => {
     const html = view(full());
     for (const w of ["Zuri", "Still coming: late", "Test Kitchen One: In", "A place no longer listed: Pass", "Sat 5 Dec, 7:30pm", "Test Kitchen Two: “Too far for me”",
       "Food: Halal", "Allergies: Nuts", "KSh 2,500", "Westlands", "Test Kitchen Three", "2 photos in the album", "KSh 1,500, not paid yet", "We never asked for them"]) expect(html).toContain(w);
+  });
+  it("on an \"I decide\" plan: what they typed, as letters, and what our safety desk would keep", () => {
+    const html = view(bare({ iDecide: true, typed: "<b>Eat first</b> https://evil.example" }));
+    expect(html).toContain("&lt;b&gt;Eat first&lt;/b&gt; https://evil.example");
+    expect(html).not.toContain("href=\"https://evil.example");
+    expect(html).toContain("If the organiser reported something you typed, our safety desk keeps its copy for 3 years from the report.");
+    expect(view(full())).not.toContain("safety desk");
   });
   it("leaves out what there is none of", () => {
     expect(rows(bare()).map((r) => r.label)).toEqual(["Name", "Answer", "Phone, email, notifications"]);

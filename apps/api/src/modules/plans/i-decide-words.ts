@@ -19,6 +19,10 @@ import { requireOrganiser } from "./read";
 /** As for the other suggestions: never more waiting than a full plan could hold. */
 const MAX_WAITING = 40;
 
+/** What this guest typed, for their own "What Plansy keeps about you" page. */
+export const typedBy = async (tx: Tx, guestId: string): Promise<string | null> =>
+  (await tx<{ text: string }[]>`select text from public.plan_guest_words where guest_id = ${guestId}`)[0]?.text ?? null;
+
 /** The typed part of the guest card: this guest's own words, and whether the plan takes any. */
 export async function guestWords(tx: Tx, s: IDecideRow, guestId: string | null, switchOn: boolean): Promise<NonNullable<GuestIDecide["words"]>> {
   const [g] = guestId === null ? [] : await tx<{ typed: number; mine: string | null }[]>`

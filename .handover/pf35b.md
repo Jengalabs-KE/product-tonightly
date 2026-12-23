@@ -6,7 +6,7 @@ Run as: the model named on the brief's Model line, effort medium (model names ar
 
 ## For the orchestrator
 
-- **Branch name.** The assigned branch does not follow the naming rule in the repository rules. I pushed only to it, as told. Cherry-pick the `pf35b:` commits to keep the name out of `main`.
+- **Branch name.** The assigned branch does not follow the naming rule in the repository rules. I pushed only to it, as told. The commits do not carry the branch name. The latest `main` (`909259897`) is merged in, with the clash in `SelfBooking.tsx` settled. Bring over the whole branch as one change: picking the first commits alone would clash again.
 - No migration, no new setting, no API change.
 
 ## Was each fault still there?
@@ -18,6 +18,7 @@ Run as: the model named on the brief's Model line, effort medium (model names ar
 | F2, two ways to book side by side | Still there | Fixed |
 | F4, a booking recorded, nothing sent, nothing said | Still there | Fixed |
 | F5, "1 people" | Still there | Fixed |
+| F1, not in this brief | Already fixed. Its case still has "KNOWN FAULT" in its title. | |
 | Booking agent, `routes.ts` | Already fixed, with a test. Not touched. | |
 | Booking agent, `manager.ts` | Still there | Fixed |
 
@@ -55,8 +56,8 @@ Only the changed files' tests and those beside them. The full suite was not run.
 Web plan folder (`src/consumer/plan`, with a new `self-booking-taps.test.tsx`):
 
 ```
- Test Files  21 passed (21)
-      Tests  638 passed (638)
+ Test Files  22 passed (22)
+      Tests  656 passed (656)
 ```
 
 `src/consumer/test/signed-out.test.tsx`, which names these pages:
@@ -80,13 +81,13 @@ Running 17 tests using 4 workers
   17 passed (1.7m)
 ```
 
-After one last change of words on the decided page, the F3, F4 and F5 cases again on the final code:
+That run was before the latest `main` was merged in. After the merge, the F3, F4 and F5 cases and both groups of 3 again, on the final code:
 
 ```
-  6 passed (24.9s)
+  8 passed (43.0s)
 ```
 
-First-screen size: budget kept. The booking page is 242.3 KB of 300 KB. Type check is clean for web, agents and tests. Lint is clean on the changed folders.
+First-screen size: budget kept. On the final code the booking page is 243.1 KB of 300 KB and the plan page 296.6 KB of 300 KB. Type check is clean for web, agents and tests. Lint is clean on the changed folders.
 
 Not run: the API's database tests, as no API file changed.
 

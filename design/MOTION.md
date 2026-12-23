@@ -82,7 +82,7 @@ This is what to build. The kits get there in M3 to M8.
 
 Under the phone's Reduce Motion, Android "Remove animations", the app's own switch, or `prefers-reduced-motion`: every move, scale and spring becomes a 150 ms fade. The press keeps its dim and drops its scale. Haptics stay. Nothing is lost: counts, states and rewards are the same.
 
-Today the web app is different: its older kit switches all CSS motion off under Reduce Motion (`packages/ui-web/src/styles/kit.css`, the `.tn-root` rule, on `<body>`), so things change at once, with no fade.
+On the web, one rule does this for the whole page (`packages/ui-web/src/styles/kit.css`, the `.tn-root *` rule, on `<body>`): every transition becomes a 150 ms fade of opacity and fill, and every keyframe animation is off. An animation that should still fade needs its own `prefers-reduced-motion: reduce` rule, with `!important`.
 
 **Phone**
 

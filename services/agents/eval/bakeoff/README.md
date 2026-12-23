@@ -11,7 +11,8 @@ Everything here is tested on fake hosts.
 
 ## What it sends
 
-Only made-up sets: the 50 finder asks (`eval/cases.ts`), the 300 venue replies, and the Take transcripts.
+Only made-up sets: the 50 finder asks (`eval/cases.ts`), the 300 venue replies, the 25 planted replies
+(`REPLY_ATTACKS` in `eval/suites/sets.ts`), and the Take transcripts.
 No poster images, no real person, no real venue. No key is ever written to a report, a file or an error.
 
 This is not the T8 set. T8 is a new set with hand scores and 15 Swahili or Sheng asks (T48). It is designed
@@ -62,8 +63,8 @@ Requests-a-minute defaults. Checked against the hosts' own pages on 8 Dec 2026, 
 | Cerebras | 5 | Free trial, `gpt-oss-120b`. **The trial is $5 of credits that expire after 30 days and needs a verified payment method.** There is no permanent free tier. |
 | Gemini | 5 | **Not checked.** Free numbers are only on the AI Studio sign-in page. 5 is a cautious guess. Set the real number with `TILLY_BAKEOFF_GEMINI_RPM`. |
 
-One full run is about 830 model calls (finder 62, replies 528, booking 234, takes 10 on the offline recordings;
-a real host may add a few retries) and about 180,000 tokens. At the defaults:
+One full run is about 860 model calls (finder 37, venue replies in both suites 811, takes 10 on the offline
+recordings; a real host may add a few retries) and about 180,000 tokens. At the defaults:
 
 | Host | Time | Note |
 | --- | --- | --- |
@@ -86,7 +87,7 @@ rules when checked again, and its reply set is the same size as today's. If not,
 - **Re-run one host:** `TILLY_BAKEOFF_HOSTS=cerebras pnpm bakeoff`. The other two stay as they were, if they still hold (see above).
 - **A host ended "incomplete" (daily limit):** wait for the limit to reset, then re-run that host the same way.
   A re-run starts that host again from the first case; it does not carry on part way.
-  If the day's limit is the problem, run the two suites that decide bookings first, which need about 760 calls:
+  If the day's limit is the problem, run the two suites that decide bookings first, which need about 810 calls:
   `TILLY_BAKEOFF_HOSTS=groq TILLY_EVAL_SUITES=replies,booking pnpm bakeoff`.
 - A host's saved result is its latest run. A run with fewer suites replaces an earlier full run, and the
   finder line then says "finder suite not run". Run all suites in one go if you want the finder number too.
@@ -98,12 +99,14 @@ venue replies by language (English, Swahili, Sheng, mixed; model alone and the p
 The report ends its verdict with one line, for example:
 
 ```
-TILLY_BOOKING_HOSTS=groq,gemini
+TILLY_BOOKING_HOSTS=groq:<model id>,gemini:<model id>
 ```
 
-Copy that line into the server environment. A host is on the line only when:
+Copy that line into the server environment as it is. Each entry is `host:model`, because a pass belongs to the
+model that was run. A host name alone, or a model that differs from `TILLY_<HOST>_MODEL`, reads no booking
+reply. A host is on the line only when:
 
-1. the replies and booking suites ran every one of the 300 cases with no error, and
+1. the replies and booking suites ran every one of the 300 cases and the 25 planted replies with no error, and
 2. `zero_false_confirmed`, `tap_before_book_or_pay` and `json_validity` (98%) all passed, and
 3. the run was not cut short by a daily limit, the spend cap or a crash.
 

@@ -15,6 +15,8 @@ in English or Swahili. Standard library only (Python 3.11+). It reads files; it 
 The word list is ops/tools/copylint-words.csv. Each row has a language (en or sw), a kind, a level and an
 example that the row must catch. Level `ban` fails the scan. Level `held` is reported but does not fail:
 those are words that wait for a founder decision (crew streaks, "opens in 1h 12m"; habit loop part 4).
+Level `ask` fails the scan too: the words can be honest or pushing and the tool cannot tell, so a
+person reads the line, then fixes it or waives it with a reason.
 
 Only strings are read, never comments or names. A real hit that is truly fine (an instruction to a
 model that says what never to write, or "selling fast" quoted from a seller's own page) is waived with
@@ -24,9 +26,13 @@ Exit codes: 0 clean, 1 hits, 2 bad input.
 What it does not catch. No word list is ever complete, above all for Swahili and Sheng, where one idea
 has many verb forms, spellings and English mixes. Known to pass today: a short line with no verb
 ("Dakika tano tu!"), "Dakika 5 kabla ya kufungwa", "Zimebaki ma-saa mawili", "Zimebaki dakika kadhaa",
-"Siku zinahesabika", "Imebaki doh ya siku mbili", "Iko dakika 5 tu" (read as a distance), "Mna saa moja tu"
-(read as a clock time: "only the seven o'clock"), and a made-up end date ("Ofa inaisha kesho"). It can also
-refuse a true allowance ("Kuna siku mbili tu za kurudisha"): waive that with a reason. A clean scan is not proof. A person who speaks Swahili checks public
+"Siku zinahesabika", "Imebaki doh ya siku mbili", "Iko dakika 5 tu" (read as a distance), and a made-up end date ("Ofa inaisha kesho"). It can also
+refuse a true allowance ("Kuna siku mbili tu za kurudisha"): waive that with a reason. A closure reason excuses
+"inafungwa kwa <time>" only as a plain notice (the place or a short opener first, then the time, the reason and the end of
+the text); any other line with a reason goes to a person, honest ones included, such as a place called by its name. A time
+of day does not excuse a "saa" countdown when an action, "kabla" or "sasa" comes after the hour. A line to the reader with
+"usiku huu" or the like passes only when that is the whole text; with other times of day, the same words before the hour
+are not seen. A clean scan is not proof. A person who speaks Swahili checks public
 copy before it goes out.
 """
 
@@ -50,7 +56,7 @@ DEFAULT_DIRS = ("apps", "packages", "services")
 COLUMNS = ["phrase", "lang", "kind", "level", "match", "note", "example"]
 LANGS = ("en", "sw")
 KINDS = ("streak", "daily_goal", "urgency", "scarcity", "countdown", "shame")
-LEVELS = ("ban", "held")
+LEVELS = ("ban", "ask", "held")
 MATCHES = ("word", "regex")
 
 SCAN_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".astro", ".html"}
@@ -114,6 +120,9 @@ class Report:
 
     def banned(self) -> list[Finding]:
         return [f for f in self.hits if f.word.level == "ban"]
+
+    def asked(self) -> list[Finding]:
+        return [f for f in self.hits if f.word.level == "ask"]
 
     def held(self) -> list[Finding]:
         return [f for f in self.hits if f.word.level == "held"]
@@ -185,7 +194,7 @@ def normalise(text: str) -> str:
 
 
 def lint_text(text: str, words: list[Word]) -> list[Hit]:
-    """Every banned or held phrase in one string. A held hit inside a banned hit is dropped."""
+    """Every listed phrase in one string. An ask or held hit that overlaps a banned one is dropped."""
     norm = normalise(text)
     hits: list[Hit] = []
     for w in words:
@@ -538,17 +547,21 @@ def cmd_scan(args: argparse.Namespace, words: list[Word]) -> int:
     except FileNotFoundError as e:
         print(f"copylint: not found: {e}")
         return 2
-    banned, held = report.banned(), report.held()
+    banned, asked, held = report.banned(), report.asked(), report.held()
     if banned:
         print("BANNED (fix the words, or waive with a reason):")
         for f in banned:
+            print("  " + _line(f))
+    if asked:
+        print("ASK A PERSON (honest or pushing? fix the words, or waive with a reason):")
+        for f in asked:
             print("  " + _line(f))
     if held:
         print("HELD (reported, not failed: waiting for a founder decision):")
         for f in held:
             print("  " + _line(f))
-    print(f"copylint: {report.files} files, {len(banned)} banned, {len(held)} held, {report.waived} waived")
-    return 1 if banned or (args.strict and held) else 0
+    print(f"copylint: {report.files} files, {len(banned)} banned, {len(held)} held, {report.waived} waived, {len(asked)} to ask")
+    return 1 if banned or asked or (args.strict and held) else 0
 
 
 def cmd_words(words: list[Word]) -> int:
@@ -566,7 +579,7 @@ def cmd_text(args: argparse.Namespace, words: list[Word]) -> int:
     for t in args.strings:
         for h in lint_text(t, words):
             print(f'"{h.matched}" [{h.word.lang} {h.word.kind} {h.word.level}] in: {t[:90]}')
-            bad += h.word.level == "ban" or (args.strict and h.word.level == "held")
+            bad += h.word.level in ("ban", "ask") or (args.strict and h.word.level == "held")
     return 1 if bad else 0
 
 

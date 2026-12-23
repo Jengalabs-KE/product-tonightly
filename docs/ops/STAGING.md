@@ -420,7 +420,7 @@ Must be seen: a link ending in a 10-character code (not `null`); then `"status":
    TILLY_GROQ_MODEL=...        TILLY_CEREBRAS_MODEL=...        TILLY_GEMINI_MODEL=...
    TILLY_BOOKING_HOSTS=
    ```
-   Pick each model from the host's own models page on the day. On 8 Dec 2026 those pages listed, for example, `openai/gpt-oss-20b` (Groq), `gpt-oss-120b` (Cerebras) and `gemini-3.1-flash-lite` (Gemini); free-tier models change often, so check first. A host with no key or no model is skipped. Leave `TILLY_BOOKING_HOSTS` empty: no free host reads venue booking replies until one passes the booking bake-off (plan row 1.13).
+   Pick each model from the host's own models page on the day. On 8 Dec 2026 those pages listed, for example, `openai/gpt-oss-20b` (Groq), `gpt-oss-120b` (Cerebras) and `gemini-3.1-flash-lite` (Gemini); free-tier models change often, so check first. A host with no key or no model is skipped. Leave `TILLY_BOOKING_HOSTS` empty: no free host reads venue booking replies until one passes the booking bake-off (plan row 1.13). After a pass, copy the report's line as it is. Each entry is `host:model`: change the model and that host reads no bookings until it is run again. Never write the line by hand.
 3. Redeploy: `bash infra/staging/deploy.sh deploy --apply`. Only the `api` and `worker` containers read these settings.
 4. Check: Ask something on staging. It should answer, and it should still answer if every host is at its limit. (`describeLive` in `services/agents/src/live/config.ts` reports `chain: groq ready, ...` without keys, but the API does not print it at start yet.) A typo in `TILLY_MODEL_CHAIN` stops the API at start: read `deploy.sh status` and the API log.
 

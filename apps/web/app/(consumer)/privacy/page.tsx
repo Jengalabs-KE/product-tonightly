@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 const COLLECT: Array<[string, string]> = [
   ["Your phone number and first name", "To sign you in with a code and to show your crew who you are. Nobody else sees your number."],
   ["What you do in plans", "Pitches, votes, time answers and plan chat, to run the plan. You see the vote totals once you've voted, and everyone in the plan sees them once it is decided. In a small plan, the totals can show how each person voted."],
+  ["What you type from a plan link, with no account", "One short suggestion, if you choose to write one. Only the person who decides the plan sees it, with your first name or “Guest”. We delete it 30 days after the plan's date, or when you delete it. If it is reported, our safety desk keeps a copy for 3 years."],
   ["Your private plan answers", "Budget and “not tonight” items, to find a place that fits everyone. Only you see them; we keep them 30 days after the plan."],
   ["Saves and settings", "Places and events you save, your theme and privacy choices."],
   ["Device and security data", "A random ID for this browser, the type of device and the address you connect from, to stop abuse and keep sign-in safe."],

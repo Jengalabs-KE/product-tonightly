@@ -13,6 +13,9 @@
  * - A name the organiser typed is the organiser's: what was said under it goes, the name stays on their
  *   list (`nameStays`), and so does its part of a bill, under the name the organiser typed. Anyone with the
  *   link can take a free name, so neither is ever removed from here.
+ * - What they typed on an "I decide" plan (`typed`) goes too. If the organiser reported it, the safety desk's
+ *   copy stays with the report for `REPORT_KEEP_YEARS`. The page says so to everyone on such a plan (`iDecide`)
+ *   and never says whether theirs was reported.
  * - A second delete is 401: there is nothing left under that token.
  */
 import { z } from "zod";
@@ -49,6 +52,10 @@ export const GuestMyData = z.strictObject({
     .nullable(),
   /** A place, or on an "I decide" plan a place or a time. `chosen`: the group picked it, so it stays. */
   suggestions: z.array(z.strictObject({ place: PlaceName, start: IsoTime.nullable(), chosen: z.boolean() })),
+  /** An "I decide" plan, where a guest can type a suggestion. */
+  iDecide: z.boolean(),
+  /** What they typed there in their own words, as it is kept. */
+  typed: z.string().nullable(),
   askedForAnotherPlace: z.boolean(),
   photos: Count,
   bills: z.array(z.strictObject({ amountMinor: Count, currency: CurrencyCode, state: z.enum(["owed", "marked_paid", "confirmed", "waived"]) })),

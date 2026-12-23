@@ -22,6 +22,9 @@ export interface GuestBackend {
   ask(code: string, token: string, question: string): Promise<Outcome<AskAnswer>>;
   /** plan/25: another time or another listed place, for the organiser to take or leave. */
   suggest(code: string, token: string, body: IDecideSuggest): Promise<Outcome<GuestCard>>;
+  /** plan/25: a suggestion in the guest's own words, for the organiser only. */
+  sayWords(code: string, token: string, text: string): Promise<Outcome<GuestCard>>;
+  deleteWords(code: string, token: string): Promise<Outcome<GuestCard>>;
   /** T36: take the seat offered from the line. */
   takeSeat(code: string, token: string): Promise<Outcome<GuestCard>>;
   /** T36: leave the line, or turn down the seat offered. */
@@ -70,7 +73,7 @@ async function send(
   token: string | null,
   body?: unknown,
   /** Pitching and Ask: a refusal says why in the API's own words, and a limit stays a 429. */
-  opts: { ownWords?: boolean; timeoutMs?: number } = {},
+  opts: { ownWords?: boolean; limitWords?: boolean; timeoutMs?: number } = {},
 ): Promise<Outcome<unknown>> {
   if (!isLinkCode(code)) return fail("gone");
   const base = apiBase();
@@ -106,7 +109,11 @@ async function send(
     return fail("refused", said);
   }
   if (reason) return fail(reason);
-  if (res.status === 429) return fail("unavailable", "Too many tries. Wait a minute and try again.");
+  if (res.status === 429) {
+    // A join: 20 people have joined in an hour, say, and the API says when to try again.
+    const said = opts.limitWords && typeof json?.error?.message === "string" ? json.error.message.trim().slice(0, 300) : "";
+    return fail("unavailable", said || "Too many tries. Wait a minute and try again.");
+  }
   // An API without the guest routes answers 404, 405 or 501 with its own codes: the page falls back.
   if (res.status === 404 || res.status === 405 || res.status === 501) {
     console.warn(`guest page: the API has no guest route for ${method} /guest/plans/:code${path} (HTTP ${res.status}); falling back to the phone-and-code page`);
@@ -129,7 +136,7 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
   return {
     card: async (code, token) => asCard(await send(f, code, "", "GET", token)),
     join: async (code, firstName, first) => {
-      const o = await send(f, code, "/join", "POST", null, { ...(firstName ? { firstName } : {}), ...first }, first ? { ownWords: true } : {});
+      const o = await send(f, code, "/join", "POST", null, { ...(firstName ? { firstName } : {}), ...first }, first ? { ownWords: true } : { limitWords: true });
       if (!o.ok) return o;
       const v = o.value as { token?: unknown; card?: unknown };
       return typeof v.token === "string" && v.token.length >= 16 && isGuestCard(v.card) ? ok({ token: v.token, card: v.card }) : fail("unavailable");
@@ -145,6 +152,8 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
     },
     pitch: async (code, token, target) => asCard(await send(f, code, "/pitches", "POST", token, target, { ownWords: true })),
     suggest: async (code, token, body) => asCard(await send(f, code, "/suggest", "POST", token, body, { ownWords: true })),
+    sayWords: async (code, token, text) => asCard(await send(f, code, "/words", "POST", token, { text }, { ownWords: true })),
+    deleteWords: async (code, token) => asCard(await send(f, code, "/words", "DELETE", token, undefined, { ownWords: true })),
     takeSeat: async (code, token) => asCard(await send(f, code, "/seat", "POST", token, undefined, { ownWords: true })),
     leaveLine: async (code, token) => asCard(await send(f, code, "/line", "DELETE", token, undefined, { ownWords: true })),
     ask: async (code, token, question) => {

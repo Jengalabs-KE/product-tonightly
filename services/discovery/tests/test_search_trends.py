@@ -13,7 +13,7 @@ import pytest
 from discovery import search_trends as st
 from discovery.cli import main as cli_main
 from discovery.config import load_city
-from discovery.fetch import Blocked, PoliteFetcher, Response, fixture_transport
+from discovery.fetch import Blocked, FetchError, PoliteFetcher, Response, fixture_transport
 from discovery.monitor import Notifier
 from discovery.optout import OptOutList
 from discovery.schedule import NOT_CRAWLED
@@ -86,9 +86,10 @@ def stored_terms(s: Store) -> list[str]:
 # ------------------------------------------------------------------ switched off and kill switches
 
 
-def test_ships_switched_off_and_makes_no_request():
+def test_is_committed_on_and_switched_off_makes_no_request():
     c = load_city("nairobi")
-    assert c.source(SID).enabled is False
+    assert c.source(SID).enabled is True  # DECISIONS #53
+    c.source(SID).enabled = False
     rec = Recorder()
     res = run(c, store_with_known(), rec)
     assert res.status == "skipped" and "switched off" in res.message
@@ -440,9 +441,15 @@ def test_cli_run_with_lock_taken_does_nothing(tmp_path, capsys):
     assert code == 0 and "holds the lock" in capsys.readouterr().out
 
 
-def test_cli_dry_run_of_the_shipped_config_asks_nothing(tmp_path, capsys):
+def test_cli_dry_run_of_a_switched_off_city_file_asks_nothing(tmp_path, capsys):
+    cities = tmp_path / "cfg" / "cities"
+    cities.mkdir(parents=True)
+    text = (Path(st.__file__).resolve().parents[2] / "config" / "cities" / "nairobi.toml").read_text()
+    head, block = text.split('id = "gtrends:nairobi"', 1)
+    (cities / "nairobi.toml").write_text(head + 'id = "gtrends:nairobi"' + block.replace("enabled = true", "enabled = false", 1))
     code = cli_main(["search-trends", "--city", "nairobi", "--dry-run", "--db", str(tmp_path / "d.db"),
-                     "--var-dir", str(tmp_path), "--fixtures", str(FIX), "--optout", str(tmp_path / "o.json")])
+                     "--var-dir", str(tmp_path), "--fixtures", str(FIX), "--optout", str(tmp_path / "o.json"),
+                     "--config-dir", str(tmp_path / "cfg")])
     assert code == 0 and capsys.readouterr().out.startswith("skipped: switched off")
 
 
@@ -510,3 +517,24 @@ def test_store_flow_on_both_databases(make_store, tmp_path):
     assert st.rows(s.db, SID) == []
     rec = Recorder()
     assert run(c, s, rec, now=NOW + timedelta(hours=1)).status == "skipped" and rec.asked == []
+
+
+@pytest.mark.parametrize("fault", ["timeout", "500", "challenge", "login"])
+def test_a_robots_txt_that_could_not_be_read_is_a_failed_run_not_a_blocked_one(fault):
+    """Failed is tried again by the job; blocked never is. Nothing is fetched either way."""
+    class Faulty(Recorder):
+        def __call__(self, url, headers, timeout):
+            if url == ROBOTS and fault == "timeout":
+                self.asked.append(url)
+                raise FetchError(f"{url}: timed out")
+            return super().__call__(url, headers, timeout)
+
+    answers = {"500": Response(ROBOTS, 500, "oops"),
+               "challenge": Response(ROBOTS, 503, "<html><title>Just a moment...</title></html>", "text/html"),
+               "login": Response(ROBOTS, 302, "", location="https://trends.google.com/accounts/login")}
+    rec = Faulty({ROBOTS: answers[fault]} if fault in answers else {})
+    res = run(city(), store_with_known(), rec, notifier=Notifier(None, webhook=""))
+    said_no = fault in ("challenge", "login")
+    assert res.status == ("blocked" if said_no else "failed") and rec.feed_calls == 0
+    assert ("could not be read" in res.message) is not said_no
+    assert (f"source_blocked:{SID}" in res.alerts) is said_no

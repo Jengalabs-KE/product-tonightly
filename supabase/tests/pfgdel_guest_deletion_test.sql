@@ -15,10 +15,12 @@ create function pg_temp.guest(n text, k text, nm text) returns void language sql
 select set_eq('select table_name || ''.'' || column_name || '' '' || on_delete from private.guest_columns()', array[
   'votes.guest_id cascade', 'plan_slot_answers.guest_id cascade', 'plan_cants.guest_id cascade', 'plan_rejects.guest_id cascade',
   'plan_repick_asks.guest_id cascade', 'plan_guest_limits.guest_id cascade', 'plan_guest_still_coming.guest_id cascade',
-  'plan_seat_line.guest_id cascade', 'plan_album_photos.guest_id cascade',
+  'plan_seat_line.guest_id cascade', 'plan_guest_words.guest_id cascade', 'plan_album_photos.guest_id cascade',
   'pitches.guest_id set null', 'square_up_guest_shares.guest_id set null'], 'every table that names a guest is on the list');
+-- One is meant to: the safety desk's copy of a reported suggestion, kept as long as its report (plan/25).
 select is((select array_agg(c.table_name::text || '.' || c.column_name order by 1) from information_schema.columns c
             where c.table_schema in ('public', 'pseudo') and c.column_name ~ 'guest_?id'
+              and c.table_name <> 'plan_guest_word_reports'
               and not exists (select 1 from private.guest_columns() g where g.table_name = c.table_name and g.column_name = c.column_name)),
           null, 'no table keeps a guest''s ID without a foreign key');
 

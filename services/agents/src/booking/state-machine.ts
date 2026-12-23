@@ -611,7 +611,8 @@ export type BookingEvent =
   | { type: 'send_failed_perm'; key: string; reason: string }
   | { type: 'message_status'; key: string; status: 'delivered' | 'read' | 'failed' }
   | VenueReply
-  | { type: 'timer_fired'; timerId: string; ctx?: SendContext }
+  /** `keptYes` (hard stop only): the venue said yes and the yes was kept, not acted on. It may hold a table, so it is told. */
+  | { type: 'timer_fired'; timerId: string; ctx?: SendContext; keptYes?: boolean }
   | { type: 'accept_counter'; approval: ApprovalRecord | null }
   | { type: 'decline_counter' }
   | { type: 'organiser_answer'; approval: ApprovalRecord | null; text: string }
@@ -1691,7 +1692,7 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
   return ignore(b, 'status does not move this state');
 }
 
-function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Date, cfg: BookingRulesConfig): StepResult {
+function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?: boolean }, now: Date, cfg: BookingRulesConfig): StepResult {
   const t = b.timers.find((x) => x.id === ev.timerId);
   // The state moved on (the timer was cancelled) or it already fired: do nothing (8.3, last paragraph).
   if (!t) return ignore(b, 'timer not live');
@@ -1760,7 +1761,7 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext }, now: Da
         // The venue is holding the time it offered: ask it to release it.
         s.send('counter_release', b.approvalId, requestCover(b));
         s.b.closedToVenue = true;
-      } else if (!b.venueAnswered || undelivered) s.closeWithVenue();
+      } else if (!b.venueAnswered || undelivered || ev.keptYes) s.closeWithVenue();
       if (undelivered) s.actions.push({ type: 'hand_to_desk', reason: 'hard stop with an undelivered acceptance: the venue may hold a table' });
       s.notify('expired', ['call_yourself', 'walk_in', 'replan']);
       return result(s, b, 'expired');

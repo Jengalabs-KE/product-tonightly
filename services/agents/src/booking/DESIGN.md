@@ -237,7 +237,8 @@ These are choices. Each has a test. Review 1 may overrule any of them; the chang
 2. **T2 stops at the first reply.** The 45-minute window and the follow-up are cancelled by any venue reply. Every
    entry into `waiting` afterwards starts a fresh 45-minute window, capped by the hard stop (fix1).
 3. **Hard stop covers `no_reply` too.** 8.3 says "any waiting state". The closing note goes only to a venue that never
-   answered, as 8.3 says.
+   answered, as 8.3 says, or whose yes was kept because the plan had moved or the desk had the booking (`keptYes`):
+   it may hold a table.
 4. **A deposit marked paid is never released automatically** (`plan/12` 2.3 and 2.5): at the hard stop (in any waiting
    state, T18) and when a counter-offer lapses (T82) it goes to the desk with nothing sent, and `withdraw` with reason
    `plan_moved_on` is refused. The organiser can still withdraw by hand. STOP with a deposit marked paid gives the

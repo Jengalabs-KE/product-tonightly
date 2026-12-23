@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Worker } from "../../src/worker/worker";
-import { nairobi, signIn, testEnv, type TestEnv } from "../helpers";
+import { nairobi, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { lockedPlan, ok, planStatus, refused, type Crew, type Person } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
@@ -426,5 +426,164 @@ describe("the desk's question is for the organiser", () => {
     expect(friend.length).toBeGreaterThan(0);
     expect(JSON.stringify(friend)).not.toMatch(/question/i);
     expect(JSON.stringify(await readable(c.org, id))).toMatch(/Old question/);
+  });
+});
+
+/**
+ * pxagent-fix1 (.review/pxagent-r1.md finding 1): the plans the "New plan" screen makes. There, opening the
+ * vote again and calling off used to stop every timer of the plan's bookings, the hard stop too.
+ */
+describe("a group-loop plan: a request always ends by itself, and the venue is told", () => {
+  type Loop = Night & { other: string };
+  const vote = (who: Person, planId: string, pitchId: string, value: "in") =>
+    who.client.call("castVote", { params: { planId, pitchId }, body: { value } });
+  const lock = (c: Night) => c.org.client.call("lockPlan", { params: { planId: c.planId } });
+  const decided = async (planId: string) =>
+    (await env.admin.sql<{ id: string | null }[]>`select decided_pitch_id as id from public.plans where id = ${planId}`)[0]!.id;
+
+  /** Two places, one friend, locked on the first by the group's own vote. */
+  async function loopNight(script = "silent"): Promise<Loop> {
+    const [org, member, guest, outsider] = [await signIn(env), await signIn(env), await signIn(env, { guest: "Test Guest" }), await signIn(env)];
+    const [venueId, elsewhere] = [await demoVenue(script), await demoVenue("silent")];
+    const t = tomorrowEvening();
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...t, preset: "simple", options: [venueId, elsewhere] } });
+    await member.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    const at = (id: string) => pitches.find((p) => p.placeId === id)!.id;
+    const c: Loop = { org, member, guest, outsider, planId: plan.id, placeId: elsewhere, slot: t.proposedWindow.start, venueId, picked: at(venueId), other: at(elsewhere) };
+    await vote(member, c.planId, c.picked, "in");
+    await lock(c);
+    expect(await decided(c.planId)).toBe(c.picked);
+    return c;
+  }
+  async function unansweredLoop(): Promise<{ c: Loop; id: string }> {
+    const c = await loopNight();
+    const id = await sent(c);
+    await drain(id);
+    expect((await row(id)).state).toBe("no_reply");
+    return { c, id };
+  }
+  async function pickElsewhere(c: Loop) {
+    await vote(c.member, c.planId, c.other, "in");
+    await lock(c);
+    expect(await decided(c.planId)).toBe(c.other);
+  }
+  /** Nobody taps anything: the worker alone ends it. Nothing is left to fire, and the venue has the note once. */
+  async function endsByItself(c: Loop, id: string, plan: string) {
+    expect(await fireNext(id, "hard_stop")).toBe(true);
+    expect((await row(id)).state).toBe("expired");
+    expect((await outbound(id)).filter((k) => k === "closing")).toHaveLength(1);
+    expect(await planStatus(env, c.planId)).toBe(plan);
+    expect(await fireNext(id, "hard_stop")).toBe(false);
+    expect(await bookedNotices(c.planId)).toBe(0);
+  }
+
+  it("the vote opened again: a kept yes ends at the hard stop", async () => {
+    const { c, id } = await unansweredLoop();
+    await reopen(c);
+    await venueSays(id, YES);
+    expect((await row(id)).state).toBe("no_reply");
+    await endsByItself(c, id, "voting");
+  });
+
+  it("the vote opened again, and the venue never answers: it still ends", async () => {
+    const { c, id } = await unansweredLoop();
+    await reopen(c);
+    await endsByItself(c, id, "voting");
+  });
+
+  it("another place picked: the kept yes ends at the hard stop", async () => {
+    const { c, id } = await unansweredLoop();
+    await reopen(c);
+    await venueSays(id, YES);
+    await pickElsewhere(c);
+    await endsByItself(c, id, "locked");
+    // They were told of the yes when it came; the group wants another place, so there is nothing to call about.
+    expect(await notices(c.org)).toEqual(["plan_moved_yes"]);
+  });
+
+  it("the same place picked again after the yes: it ends, and the organiser is told to check", async () => {
+    const { c, id } = await unansweredLoop();
+    await reopen(c);
+    await venueSays(id, YES);
+    await lock(c);
+    expect(await decided(c.planId)).toBe(c.picked);
+    expect((await get(c.org, c.planId)).status.headline).toMatch(/desk is checking/);
+    await endsByItself(c, id, "locked");
+    expect((await get(c.org, c.planId)).status.headline).not.toMatch(/desk is checking/);
+    expect(await notices(c.org)).toEqual(["plan_moved_yes", "desk_expired_yes"]);
+  });
+
+  it("the desk takes it over after the vote is opened again, then forgets it", async () => {
+    for (const yes of [true, false]) {
+      const { c, id } = await unansweredLoop();
+      await reopen(c);
+      if (yes) await venueSays(id, YES);
+      await takeOver(await staff(), id);
+      await endsByItself(c, id, "voting");
+    }
+  });
+
+  it("the desk had it before the vote was opened again", async () => {
+    const { c, id } = await unansweredLoop();
+    await takeOver(await staff(), id);
+    await reopen(c);
+    await venueSays(id, YES);
+    await endsByItself(c, id, "voting");
+  });
+
+  it("a request whose hard stop was lost before this fix gets it back when the desk takes it over", async () => {
+    const { c, id } = await unansweredLoop();
+    await env.admin.sql`update public.job_timers set fired_at = now(), result = 'replaced' where target_id = ${id} and fired_at is null`;
+    await takeOver(await staff(), id);
+    await endsByItself(c, id, "locked");
+  });
+
+  it("a yes from a venue that had asked something first: it is told too", async () => {
+    const { c, id } = await unansweredLoop();
+    await venueSays(id, "Under what name?");
+    expect((await outbound(id)).at(-1)).toBe("answer");
+    await drain(id);
+    expect((await row(id)).state).toBe("no_reply");
+    await reopen(c);
+    await venueSays(id, YES);
+    await endsByItself(c, id, "voting");
+  });
+
+  it("the plan called off after a kept yes: the request closes at once and the venue is told", async () => {
+    const { c, id } = await unansweredLoop();
+    await reopen(c);
+    await venueSays(id, YES);
+    const r = await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
+    expect(r.toSend).toEqual([]);
+    expect((await row(id)).state).toBe("withdrawn");
+    expect((await outbound(id)).filter((k) => k === "closing")).toHaveLength(1);
+    expect(await planStatus(env, c.planId)).toBe("cancelled");
+    expect((await get(c.org, c.planId)).status.detail).toMatch(/venue was told/);
+    // A later yes books nothing, and the note is not sent twice.
+    await venueSays(id, YES);
+    expect((await row(id)).state).toBe("withdrawn");
+    expect((await outbound(id)).filter((k) => k === "closing")).toHaveLength(1);
+  });
+
+  it("the plan called off with no vote in between, also while the desk has it", async () => {
+    for (const desk of [false, true]) {
+      const { c, id } = await unansweredLoop();
+      if (desk) await takeOver(await staff(), id);
+      await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
+      expect((await row(id)).state).toBe("withdrawn");
+      expect((await outbound(id)).at(-1)).toBe("closing");
+      expect(await planStatus(env, c.planId)).toBe("cancelled");
+      const [h] = await env.admin.sql`select 1 from public.booking_handoffs where booking_id = ${id} and holder is not null`;
+      expect(h).toBeUndefined();
+    }
+  });
+
+  it("the plan called off when the request never reached the venue: closed, and no note goes out", async () => {
+    const c = await loopNight();
+    const id = await bounced(c);
+    await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
+    expect((await row(id)).state).toBe("withdrawn");
+    expect(await outbound(id)).toEqual(["request"]);
   });
 });

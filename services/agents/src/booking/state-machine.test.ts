@@ -1844,6 +1844,18 @@ describe('r2 findings 10, 11 and 15 (F4)', () => {
     const r = next(exp, reply('YES'), new Date(new Date(exp.details.slot).getTime() - ms(60)));
     expect(has(r, 'hand_to_desk')).toBe(true);
   });
+
+  it('hard stop: a venue that had answered is told only when it said yes and the yes was kept', () => {
+    const b0 = sent();
+    const asked = ok(next(b0, reply('NEEDS_INFO', { asks: ['name'] }), at(b0, 3)));
+    expect(asked.state).toBe('waiting');
+    const t = timerOf(asked, 'hard_stop');
+    const stop = (keptYes: boolean) => next(asked, { type: 'timer_fired', timerId: t.id, keptYes }, new Date(t.dueAt));
+    expect(sends(stop(false))).toEqual([]);
+    const told = stop(true);
+    expect(told.booking.state).toBe('expired');
+    expect(sends(told).map((s) => s.step)).toEqual(['closing']);
+  });
 });
 
 // ---------- handed_off, held and released (plan/03 8.2, added from plan/12) ----------

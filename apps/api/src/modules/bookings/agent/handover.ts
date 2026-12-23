@@ -55,8 +55,8 @@ export async function bookingsChangeHands(tx: Tx, planId: string, organiserId: s
 }
 
 /**
- * Nobody is left to run the plan: every request the agent still has open is withdrawn, with its closing
- * note to the venue. A confirmed table stays (plans/handover.ts).
+ * The plan is called off, or nobody is left to run it: every request the agent still has open is withdrawn, with its closing
+ * note to the venue. A confirmed table stays (plans/handover.ts; plans/close.ts refuses the cancel while there is one).
  */
 export async function bookingsLeftBehind(tx: Tx, planId: string): Promise<void> {
   const open = await tx<{ id: string }[]>`

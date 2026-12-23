@@ -375,7 +375,7 @@ describe("rule 7: report", () => {
     const copies = await env.admin.sql`select * from public.plan_guest_word_reports where report_id = ${reports[0]!.id}`;
     expect(copies).toHaveLength(1);
     expect(copies[0]).toMatchObject({ text: "Marker rude", planId: s.plan.id });
-    expect(Object.keys(copies[0]!).sort()).toEqual(["createdAt", "guestId", "planId", "reportId", "text", "writtenAt"]);
+    expect(Object.keys(copies[0]!).sort()).toEqual(["createdAt", "guestId", "planId", "reportId", "text", "textRemovedAt", "writtenAt"]);
 
     // By row rules: the organiser, a member and a stranger see none; a moderator does.
     const see = async (userId: string) => (await env.deps.db.asUser(userId, (tx) => tx`select 1 from public.plan_guest_word_reports where report_id = ${reports[0]!.id}`)).length;

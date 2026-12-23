@@ -297,6 +297,21 @@ async function openReports(c: ReturnType<typeof db>): Promise<{ open: Row[]; ope
   };
 }
 
+/** How many closed reports that still hold a guest's words show on one page. */
+export const CLOSED_WORDS_PAGE = 25;
+
+/** Closed reports whose copy still holds what the guest typed, newest first, so staff can take the words out. */
+export async function closedWords(staff: Staff, page: number): Promise<{ rows: Row[]; total: number }> {
+  const from = (page - 1) * CLOSED_WORDS_PAGE;
+  const r = await db(staff).from("plan_guest_word_reports")
+    .select(`${COLUMNS.plan_guest_word_reports}, reports!inner(reason, decision, status, decided_at)`, { count: "exact" })
+    .in("reports.status", ["actioned", "dismissed"]).not("text", "is", null)
+    .order("created_at", { ascending: false }).order("report_id", { ascending: false }).range(from, from + CLOSED_WORDS_PAGE - 1);
+  // A page past the end is an empty page, not an error.
+  if (r.error?.code === "PGRST103") return { rows: [], total: from };
+  return { rows: rows(r, "closed reports"), total: r.count ?? 0 };
+}
+
 export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row> }> {
   const c = db(staff);
   const [{ open, openTotal }, appeals] = await Promise.all([

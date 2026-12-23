@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
+
+Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
+
 ## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
 
 Second check (`.review/pxnightm-c2.md`): no blockers, no majors, four minors. Findings 1 to 3 are rare cases where an "I'm home" can still be lost without a word.

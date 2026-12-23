@@ -20,12 +20,18 @@ function get(url) {
   });
 }
 
-/** The parts of one route's first screen. Throws unless every answer is a 200: a redirect or an error
- * has no first screen, and must never read as "kept". */
+/** What React writes into a 200 page when a part of it failed after the answer started: the `$RX` call
+ * (not found, or a throw), or a boundary already failed with a digest. An empty digest is healthy: that
+ * part is left to the browser on purpose. */
+const BROKEN = /\$RX\("|<template data-dgst="(?!BAILOUT)[^"]/;
+
+/** The parts of one route's first screen. Throws unless every answer is a 200 and the page was drawn
+ * whole: a redirect or an error has no first screen, and must never read as "kept". */
 export async function measureRoute(base, route) {
   const page = await get(new URL(route, base).href);
   if (page.status !== 200) throw new Error(`${route}: server answered ${page.status}, not 200`);
   const html = (page.gz ? zlib.gunzipSync(page.raw) : page.raw).toString("utf8");
+  if (BROKEN.test(html)) throw new Error(`${route}: the page broke while it was drawn (answered 200)`);
   const parts = [{ url: `${route} (html)`, bytes: page.wire }];
   for (const a of assetsOf(html)) {
     const r = await get(new URL(a, base).href);

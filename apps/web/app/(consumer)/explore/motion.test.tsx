@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { loadU1, scenarioOf } from "../_lib/u1/load";
+import MapLoading from "../map/loading";
+import SearchLoading from "../search/loading";
 import { SearchView, type Loaded } from "../search/SearchView";
 import { parse } from "../search/model";
 import { TrendWhyView } from "../trending/TrendWhyView";
 import { TrendingView } from "../trending/TrendingView";
 import { EventPageView, EventsView } from "../u1/EventsDataView";
-import { PlacePageView } from "../u1/PlaceDataView";
+import { PlacePageView, PlacePhotosView } from "../u1/PlaceDataView";
 
 const NOW = new Date("2026-12-11T15:00:00Z");
 const file = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -134,5 +136,40 @@ describe("M6-11: a card grows into its page's heading", () => {
       "./places-explore.tsx", "./v3/ExploreV3.tsx", "../trending/TrendingView.tsx", "../trending/TrendWhyView.tsx",
       "../u1/EventsDataView.tsx", "../u1/PlaceDataView.tsx", "../search/SearchView.tsx", "../places/[placeId]/[[...slug]]/page.tsx",
     ]) expect(file(list), list).toContain("<CardGrow />");
+  });
+});
+
+describe("M9-10: something in the shape of what is coming while it loads", () => {
+  it("search waits as a box, three rows of chips and four result cards, and still says it is searching", () => {
+    const html = renderToStaticMarkup(<SearchLoading />);
+    expect(html).toContain('data-testid="search-loading"');
+    expect(html).toContain('<p role="status" class="tn-sr">Searching…</p>');
+    expect(html.match(/<li class="tn-card"/g)).toHaveLength(4);
+    expect(html.match(/tn-skel/g)!.length).toBe(6 + 4 * 3);
+  });
+  it("the empty map box has a still drawing under it, wherever the box appears", () => {
+    expect(css).toMatch(/\.c-map \{\s*background-image: url\("data:image\/svg\+xml,/);
+    expect(renderToStaticMarkup(<MapLoading />)).toContain('class="c-map"');
+    for (const where of ["../map/loading.tsx", "../../../src/consumer/components/ExploreMapLoader.tsx", "../../../src/consumer/components/ExploreMap.tsx"]) {
+      expect(file(where), where).toMatch(/import "[^"]*explore\/motion\.css"/);
+    }
+  });
+  it("photos fade with the state token, and a waiting one does not fade out first", () => {
+    expect(css).toContain(".c-photo { transition: opacity var(--motion-duration-state) var(--motion-easing-standard); }");
+    expect(css).toContain(".c-photo[data-waiting] { opacity: 0; transition: none; }");
+  });
+  it("every photo on these pages has a width and a height", async () => {
+    const u1 = await data();
+    for (const html of [
+      renderToStaticMarkup(<PlacePageView data={u1} placeId="u1-mlima" now={NOW} alert={null} />),
+      renderToStaticMarkup(<PlacePhotosView data={u1} placeId="u1-mlima" now={NOW} />),
+    ]) {
+      const photos = html.match(/<img[^>]*>/g)!;
+      expect(photos.length).toBeGreaterThan(0);
+      for (const p of photos) expect(p).toMatch(/width="1200" height="900"/);
+    }
+    const place = file("../places/[placeId]/[[...slug]]/page.tsx");
+    expect(place).not.toContain("<img");
+    expect(place).toMatch(/<Photo [^\n]*width=\{1200\} height=\{900\}/);
   });
 });

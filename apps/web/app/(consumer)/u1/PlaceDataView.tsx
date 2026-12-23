@@ -12,6 +12,7 @@ import { LinkWait } from "@/src/consumer/lib/LinkWait";
 import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
 import { CardGrow } from "../explore/CardGrow";
+import { Photo } from "../explore/Photo";
 
 type Ready = Extract<U1Data, { status: "ready" }>;
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
@@ -71,7 +72,7 @@ export function PlacePageView({ data, placeId, now, alert }: { data: U1Data; pla
       <figure style={{ margin: "0.75rem 0 0" }}>
         {v.hero.kind === "photo" ? (
           <Link href={placeHref(place.id, "photos")} aria-label={`See all photos, ${v.hero.count}`} style={{ position: "relative", display: "block" }}>
-            <img src={v.hero.url} alt={v.hero.alt} style={{ width: "100%", height: 340, objectFit: "cover", borderRadius: "var(--radius-lg)", display: "block" }} />
+            <Photo src={v.hero.url} alt={v.hero.alt} width={1200} height={900} style={{ width: "100%", height: 340, objectFit: "cover", borderRadius: "var(--radius-lg)", display: "block" }} />
             <span style={{ position: "absolute", right: 12, bottom: 12 }}><Badge tone="glass">{v.hero.count}</Badge></span>
           </Link>
         ) : (
@@ -205,7 +206,7 @@ export function PlacePhotosView({ data, placeId, now }: { data: U1Data; placeId:
           {v.photos.map((p) => (
             <li key={p.url}>
               <figure style={{ margin: 0 }}>
-                <img src={p.url} alt={p.alt} loading="lazy" style={{ width: "100%", borderRadius: "var(--radius-lg)", display: "block" }} />
+                <Photo src={p.url} alt={p.alt} loading="lazy" width={1200} height={900} style={{ width: "100%", height: "auto", aspectRatio: "4 / 3", objectFit: "cover", borderRadius: "var(--radius-lg)", display: "block" }} />
                 <figcaption><Text variant="caption" color="muted" as="span">{p.credit}</Text></figcaption>
               </figure>
             </li>

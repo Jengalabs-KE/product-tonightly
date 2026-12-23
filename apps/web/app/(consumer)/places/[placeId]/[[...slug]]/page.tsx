@@ -22,6 +22,7 @@ import { PopularHere, RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 import { PlaceVibes } from "../../../_lib/Vibes";
 import { placePhotoHref } from "../../_lib/photo";
 import { CardGrow } from "../../../explore/CardGrow";
+import { Photo } from "../../../explore/Photo";
 
 export const revalidate = 600;
 
@@ -154,7 +155,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
       <div className="c-gallery" aria-hidden={hero ? undefined : true}>
         {hero ? (
           // A plain img from this site's own photo route (the content policy allows our images only), sized by the grid.
-          <img src={placePhotoHref(place.id, hero.id)} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
+          <Photo src={placePhotoHref(place.id, hero.id)} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} width={1200} height={900} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
         ) : (
           <Illustration kind={art} variant={v} />
         )}

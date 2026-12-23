@@ -37,3 +37,16 @@
   .c-grow-to { view-transition-name: plansy-card; }
   ::view-transition-group(plansy-card) { animation-duration: var(--motion-duration-slow); }
 }
+
+/* While things load. A photo fades in as it lands (Photo.tsx). The fade is opacity only, so it stays under
+   Reduce Motion, where MOTION.md turns moves into fades. */
+.c-photo { transition: opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.c-photo[data-waiting] { opacity: 0; transition: none; }
+
+/* A still drawing of streets, under the live map: it shows until the map draws over it, or stays if the map
+   never comes. It is a pattern, not a map of anywhere. The grey reads on both the light and dark surface. */
+.c-map {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' fill='none' stroke='%23808890' stroke-opacity='.28'%3E%3Cpath d='M0 62H240M0 178H240M74 0V240M186 0V240' stroke-width='7'/%3E%3Cpath d='M0 240L240 0' stroke-width='11'/%3E%3Cpath d='M0 18H240M0 120H74M186 140H240M28 0V240M132 62V178M214 178V240' stroke-width='2'/%3E%3C/svg%3E");
+  background-size: 15rem 15rem;
+  background-position: center;
+}

@@ -1,4 +1,6 @@
+// The map's still drawing (explore/motion.css) holds its place until the map is here.
 import { Text } from "@tonightly/ui-web";
+import "../explore/motion.css";
 
 export default function MapLoading() {
   return (

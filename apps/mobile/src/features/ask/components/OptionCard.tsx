@@ -50,6 +50,14 @@ export function sourceWords(label: string): string {
   return /^their /i.test(label) ? label.replace(/^Their/, "their") : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 
+/** A live find opens at its source. With no link there is nothing to open, so no button is drawn. */
+export const canOpen = (o: AskOption): boolean => o.origin === "database" || safeUrl(o.sources[0]?.url) !== null;
+
+/** pt4: in the friends' test the API sends a live find's source with its link emptied. */
+function LinkHidden({ o }: { o: AskOption }) {
+  return canOpen(o) || o.sources[0]?.url !== "" ? null : <Text variant="footnote" color="text-muted">The link is hidden in this test.</Text>;
+}
+
 function Proof({ o, now }: { o: AskOption; now: number }) {
   const src = o.sources[0];
   if (o.origin === "live" || o.trust !== "verified") {
@@ -90,7 +98,7 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
   const canBook = !!h.onBook && hasBookingAction(o);
   return (
     <Surface>
-      <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}. Open`} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
+      <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}.${canOpen(o) ? " Open" : ""}`} disabled={!canOpen(o)} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
         <Photo height={PICK_PHOTO} radius={space[0]} alt={o.title}>
           <View style={{ position: "absolute", top: space[3], left: space[3] }}><Tag kind="glass" icon="sparkle">My pick</Tag></View>
         </Photo>
@@ -109,11 +117,12 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
         <Cautions o={o} />
         <CautionLines o={o} />
         <Proof o={o} now={now} />
+        <LinkHidden o={o} />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[2], alignItems: "center" }}>
           {canPlan ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="tinted" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
           {canBook ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="check-circle" full onPress={() => h.onBook!(o)} testID="book-this">Book</Button></View> : null}
           {tickets ? <View style={{ flexGrow: 1, minWidth: space[16] * 2 }}><Button size="sm" kind="plain" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
-          <Button size="sm" kind="plain" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
+          {canOpen(o) ? <Button size="sm" kind="plain" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button> : null}
           {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
         </View>
       </View>
@@ -129,7 +138,7 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
   return (
     <Surface flat>
       <View style={{ flexDirection: "row", gap: space[3], padding: pad, alignItems: "flex-start" }}>
-        <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}. Open`} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: space[3], flex: 1, alignItems: "flex-start", minHeight: size }} testID={`option-${o.refId}`}>
+        <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}.${canOpen(o) ? " Open" : ""}`} disabled={!canOpen(o)} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: space[3], flex: 1, alignItems: "flex-start", minHeight: size }} testID={`option-${o.refId}`}>
           <Photo quiet width={size} height={size} radius={radius.md} />
           <View style={{ flex: 1, gap: space[1] }}>
             <Text variant="headline" heading lines={1}>{o.title}</Text>
@@ -144,6 +153,7 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
       <View style={{ paddingHorizontal: pad, paddingBottom: pad, gap: space[1] }}>
         <CautionLines o={o} />
         {!compact || o.origin === "live" ? <Proof o={o} now={now} /> : null}
+        <LinkHidden o={o} />
         {/* Its own button beside the row's "open" press, never inside it. Spoken with the name: a list has several. */}
         {canBook ? <Button size="sm" kind="plain" icon="check-circle" onPress={() => h.onBook!(o)} label={`Book ${o.title}`} testID="book-this">Book</Button> : null}
       </View>

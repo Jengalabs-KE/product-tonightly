@@ -40,6 +40,8 @@ export const Activity = ActivityCard.extend({
   ageLimit: z.number().int().nonnegative().nullable(),
   goodWithKids: z.boolean().nullable(),
   sources: z.array(z.object({ name: z.string(), url: z.string().nullable(), checkedAt: IsoTime.nullable() })),
+  /** pt4: set only during the friends' test, on a real venue: show it and offer no booking. */
+  bookingNote: z.string().nullable().optional(),
 });
 export type Activity = z.infer<typeof Activity>;
 

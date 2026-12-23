@@ -3,7 +3,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Illustration, Text } from "@tonightly/ui-web";
+import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
+import { Illustration, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { artVariant, joinMeta, placeHref } from "@/src/consumer/lib/format";
@@ -66,6 +67,8 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
       <div className="c-two">
         <div className="c-stack-lg">
           {checked ? <Text variant="caption" color="muted" as="p">{checked}</Text> : null}
+          {isMadeUpVenueName(a.placeName) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
+          {a.bookingNote ? <Notice tone="dusk">{a.bookingNote}</Notice> : null}
           <div className="c-mini-actions">
             <ButtonLink href={plan} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink>
             <SuggestToPlan target={{ kind: "activity", activityId: a.id }} name={a.title} />

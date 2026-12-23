@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MADE_UP_VENUE, TEST_NO_BOOKING } from "@tonightly/contracts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Linking } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,6 +104,20 @@ describe("the sheet opens filled in", () => {
     expect(bookings.approvals).toHaveLength(0);
     // No plan: Tilly asks once a crew has decided, and the person can start one.
     expect(screen.getByText(/Tilly asks Test Grill for you once your crew has decided/)).toBeTruthy();
+    fireEvent.click(btn("Plan this with friends"));
+    expect(asked).toEqual(["plan"]);
+  });
+
+  it("pt4: a made-up venue carries its label; a real one in the friends' test says booking isn't available, with no way to book", async () => {
+    await open(localBookings(), item({ venue: "Test Grill (demo)", place: venue({ name: "Test Grill (demo)" }) }));
+    expect(screen.getByText(MADE_UP_VENUE)).toBeTruthy();
+    act(() => closeBookingSheet());
+    const asked: string[] = [];
+    act(() => openBookingSheet(item({ place: venue({ bookingNote: TEST_NO_BOOKING, phone: null, whatsapp: null }), onPlan: () => asked.push("plan") })));
+    expect(await screen.findByTestId("not-in-test")).toBeTruthy();
+    expect(screen.getByText(TEST_NO_BOOKING)).toBeTruthy();
+    expect(screen.queryByText(MADE_UP_VENUE)).toBeNull();
+    expect(tryBtn(/Call|WhatsApp|Message|Ask Tilly|Send/)).toBeNull();
     fireEvent.click(btn("Plan this with friends"));
     expect(asked).toEqual(["plan"]);
   });

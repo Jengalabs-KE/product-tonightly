@@ -101,7 +101,8 @@ function EventLoading({ eventId }: { eventId: string }) {
         <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
       </View>
       <View role="progressbar" aria-label="Loading the event" aria-busy style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
-        <Skeleton width={DATE_TILE} height={DATE_TILE + space[5]} radius={radius.lg} />
+        {/* The date tile as the card it will be: a grey box would read as part of the poster above it. */}
+        <View style={{ width: DATE_TILE, height: DATE_TILE + space[3], borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair }} />
         <Skeleton width="70%" height={28} radius={8} />
         <Skeleton width="55%" height={16} radius={4} />
         <Skeleton height={80} radius={radius.lg} />

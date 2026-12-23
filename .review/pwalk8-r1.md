@@ -55,7 +55,7 @@ How: the web build of the phone app, 393 x 852 with touch, light and dark, made-
 4. **`taste`: "Change it any time in Me" leads to the wrong page.** Me, "Taste and food needs" opens a page with food needs only. The taste picks are in Settings, Interests. `features/me/Profile.tsx:118`.
 5. **`_layout`: closing half-way repeats a step.** Close on "Three quick taps" or on "You're set" and the app opens again at the taste page. The picks are kept. `shell/Gate.tsx:22`.
 6. **`_layout`: big text does not fit the spend control.** At 1.5 times the text size, "Under 1,000" runs over the rounded edge and the next two amounts touch. Text was enlarged by script; check on a phone.
-7. **`moved`: a very long first name is cut at both edges.** Tried with one 32-letter word.
+7. **`moved`: a very long first name is cut at both edges.** Tried with one 33-letter word.
 8. **`moved`: a save that did not move is not mentioned.** With one of two saves refused by the server (made by hand), the page says "We moved what you had on this phone into your account" and lists one. The other stays on the phone, is not in Me, and was not tried again at the next open. A save whose place is no longer listed is dropped without a word. `Moved.tsx:39`, `phoneKept.ts:77-78`.
 9. **`phone`: "Too many tries" after one try.** Ask for a code, go back, ask again within 30 seconds: "Too many tries. Try again in 16 seconds." It should say a code was just sent. `shell/api.ts:51`.
 10. **`code`: after five wrong tries the right code is refused as "isn't right".** Nothing says this code no longer works and that a new one is needed. A new code does work.

@@ -48,6 +48,8 @@ export type CardSpec = {
   pill?: string;
   /** A photo of the place or event, only when one exists. Never an illustration. */
   photo?: string | null;
+  /** False leaves "Everyone's in." off the foot. */
+  footer?: boolean;
 };
 
 /**
@@ -75,7 +77,7 @@ async function draw(spec: CardSpec): Promise<ImageResponse> {
   const f = await loadFonts();
   const title = clampTitle(spec.title);
   const photo = spec.photo || null;
-  const footer = title === CARD_FOOTER ? null : CARD_FOOTER;
+  const footer = spec.footer === false || title === CARD_FOOTER ? null : CARD_FOOTER;
   const columnWidth = photo ? OG_SIZE.width - PHOTO_WIDTH : OG_SIZE.width;
   return new ImageResponse(
     (

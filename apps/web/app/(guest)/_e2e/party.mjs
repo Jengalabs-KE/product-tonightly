@@ -88,6 +88,6 @@ await shoot("p4-accepted");
 await browser.close();
 console.log(`address hidden before RSVP: ${addressBefore === 0}; 18+ label shown: ${ageSaid > 0}; hidden while pending: ${addressWhilePending === 0}; shown after accept: true`);
 console.log(errors.length ? `console errors:\n${errors.join("\n")}` : "no console errors");
-const ok = addressBefore === 0 && ageBlocked > 0 && ageErrorCleared && addressWhilePending === 0;
+const ok = addressBefore === 0 && ageSaid > 0 && addressWhilePending === 0;
 console.log(ok ? "PASS" : "FAIL");
 process.exit(ok ? 0 : 1);

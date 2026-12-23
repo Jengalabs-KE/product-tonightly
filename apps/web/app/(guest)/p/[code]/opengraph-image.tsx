@@ -16,7 +16,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   // token: the picture is for whoever sees the chat.
   const card = await (await backend()).card(code, null);
   if (card.ok && card.value.iDecide) return iDecideCard(card.value.iDecide, card.value.organiser);
-  if (card.ok && card.value.status === "cancelled") return renderCard({ title: "A plan on Plansy", pill: "This plan was called off" });
+  if (card.ok && card.value.status === "cancelled") return renderCard({ title: "A plan on Plansy", pill: "This plan was called off", noFooter: true });
   const r = await getPlanPreview(code);
   // An outage must not stamp "expired" on a WhatsApp message for good: the neutral card says nothing.
   // The title is neutral: "Everyone's in." above "This link has expired" would contradict itself.

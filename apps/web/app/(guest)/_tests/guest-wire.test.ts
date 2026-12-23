@@ -207,7 +207,10 @@ describe("a link turned off, a closed plan and an error each show their own stat
   });
   it("a called-off plan and an ended plan each show their own message", async () => {
     fakeApi(() => ({ status: 200, body: card({ status: "cancelled" }) }));
-    expect((await page("CALLEDOFF1")).props.kind).toBe("called_off");
+    const off = await page("CALLEDOFF1");
+    expect(off.props).toMatchObject({ kind: "called_off", by: card().organiser });
+    expect(off.props.initial).toBeUndefined();
+    expect(await generateMetadata({ params: Promise.resolve({ code: "CALLEDOFF1" }) })).toMatchObject({ title: { absolute: "Plansy" }, description: "This plan was called off." });
     fakeApi(() => ({ status: 200, body: card({ status: "expired" }) }));
     expect((await page("ENDED00001")).props.kind).toBe("ended");
   });

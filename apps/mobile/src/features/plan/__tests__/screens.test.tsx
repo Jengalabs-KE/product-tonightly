@@ -240,6 +240,19 @@ describe("F-4: group plan with three members", () => {
     fireEvent.click(id("join-code-go"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/plan\/.+\?joined=1$/)));
   });
+
+  it("a code for a plan that was called off says who called it off", async () => {
+    const h = await planHarness();
+    const p = h.api.plans.get(await seedPlan(h))!;
+    p.status = "cancelled";
+    p.members = p.members.filter((m) => m.userId === WANJIRU);
+    render(h.wrap(<PlansScreen />));
+    fireEvent.click(await find("join-code"));
+    fireEvent.change(id("join-code-input"), { target: { value: "kptrwz" } });
+    fireEvent.click(id("join-code-go"));
+    expect(await screen.findByText(`${p.members[0]!.firstName} called this plan off.`)).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+  });
 });
 
 describe("F-5: booking by the organiser", () => {

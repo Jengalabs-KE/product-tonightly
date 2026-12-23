@@ -46,5 +46,6 @@ export async function guestPlanMetadata(code: string, path: string): Promise<Met
       };
     }
   }
-  return { metadataBase: base, title: { absolute: "Plansy" }, description: "A plan on Plansy." };
+  const off = r.ok && r.value.status === "cancelled";
+  return { metadataBase: base, title: { absolute: "Plansy" }, description: off ? "This plan was called off." : "A plan on Plansy." };
 }

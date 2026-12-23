@@ -8,6 +8,10 @@ Check of the fix (`.review/pt4-chk1.md`): no blockers, no majors, three minors. 
 
 With the API on, 39 console actions answered "Unknown action." and Trending said the sign-in had expired (B1 and B2 of the staff walk). The API now runs all of them, with the same role check and audit record. Hand-over: `.handover/pwfix-staff.md`.
 
+## 24 Dec 2026: the failures that also happen on plain main, sorted (pxmainreds), ready to land
+
+One was only a date and is fixed: the resting-host test in nairobi_listings now runs on a fixed clock (69 passed). Still failing, each a real fault for its own task: the WhatsApp service build (`pnpm build` fails; the staging web and API build commands pass), the visible-name test, the ranking database and SQL tests, the warehouse rebuild and its pytest, and one meetup test. See `.handover/pxmainreds.md`.
+
 ## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
 
 Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no majors, three minors.

@@ -13,7 +13,7 @@ const button = (className: string) => {
 };
 
 describe("the .p2 button reset", () => {
-  it.each(["tn-btn", "tn-btn tn-btn-danger tn-btn-sm", "tn-toggle", "tn-seg-opt"])("leaves the older kit's %s alone", (name) => {
+  it.each(["tn-btn", "tn-btn tn-btn-danger tn-btn-sm", "tn-toggle", "tn-seg-opt", "tn-chip", "tn-chip tn-chip-soft"])("leaves the older kit's %s alone", (name) => {
     expect(reset).not.toBe("");
     expect(button(name).matches(reset)).toBe(false);
   });

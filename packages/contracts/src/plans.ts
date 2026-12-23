@@ -629,6 +629,13 @@ export const JoinPlanResponse = z.object({
   leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
   /** T36: the plan had its most people going, so you joined and wait in line (1 is first). */
   waitingPosition: z.number().int().min(1).nullable().optional(),
+  /**
+   * Set when the join took over the joiner's own guest place (they had said "I'm in" from the link before they
+   * signed in): their votes and answers are now theirs as a member and the guest is gone. `sentAt`: which token in
+   * `x-guest-tokens` it was (0 first), so the site can forget that cookie. `foodNeedsMoved` false: the guest had
+   * food needs or allergies, and the account has not said yes to keeping such things, so they must be added again.
+   */
+  guestPlace: z.object({ sentAt: z.number().int().min(0), foodNeedsMoved: z.boolean() }).optional(),
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });

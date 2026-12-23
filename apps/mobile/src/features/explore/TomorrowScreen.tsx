@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
 import { IconButton, List, Notice, Text, space, useTheme } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
-import { Empty, LoadError, Loading } from "./components/Parts";
+import { Empty, LoadError, RowsLoading } from "./components/Parts";
 import { fromContractEvent, itemKey } from "./hub/cards";
 import { tomorrowWindow } from "./hub/feeds";
 import { useLowData } from "./hub/lowData";
@@ -63,7 +63,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
         )}
         ListEmptyComponent={
           data.status === "error" && !data.data ? <LoadError error={data.error} onRetry={data.reload} />
-          : !data.data ? <Loading label="Loading Events tomorrow" />
+          : !data.data ? <RowsLoading label="Loading Events tomorrow" picture={!lowData} />
           : <Empty title="Nothing listed for tomorrow yet." body="Check back later, or try Explore." action="Back" onAction={onBack} />
         }
       />

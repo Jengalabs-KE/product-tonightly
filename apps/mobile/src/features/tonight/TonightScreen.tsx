@@ -17,7 +17,7 @@ import { TillyPicks } from "./TillyPicks";
 import { TodayRows } from "./today/TodayRows";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
-import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "../explore/components/Parts";
+import { Empty, FollowCrew, LoadError, ModeNote, RowsLoading } from "../explore/components/Parts";
 import { nav } from "@/src/features/me/nav";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
@@ -147,7 +147,7 @@ function ForYou() {
     analytics.track("feed_viewed", { feed: "for_you" });
   }, [analytics]);
   if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (!data.data) return <Loading label="Loading For you" height={240} />;
+  if (!data.data) return <View style={{ marginTop: space[4] }}><RowsLoading label="Loading For you" rows={3} picture={!lowData} /></View>;
   const items = data.data.items;
   if (!items.length) return <Empty title="Nothing for you yet." body="Save a few places or vote in a plan and this fills up." action="Explore" onAction={() => router.push("/explore")} />;
   return (
@@ -182,7 +182,7 @@ function Seen() {
     return <Empty kind="quiet-feed" title="See where friends went." body="Sign in and follow friends to see their Takes here." action="Sign in" onAction={() => router.push("/welcome")} />;
   }
   if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (!data.data) return <Loading label="Loading Seen" height={240} />;
+  if (!data.data) return <View style={{ marginTop: space[4] }}><RowsLoading label="Loading Seen" rows={3} picture={false} /></View>;
   if (data.data.mode === "none") return <Empty kind="quiet-feed" title="Seen is coming soon." body="Friends' Takes show here once our new feeds are switched on." />;
   const items = data.data.items;
   const noFollows = data.data.coldStart === "no_follows";

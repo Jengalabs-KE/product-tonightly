@@ -1,7 +1,7 @@
 import { useCallback, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
-import { Button, CardRow, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { Button, CardRow, EmptyCopy, ErrorState, ListRowSkeleton, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
 import { itemKey, type HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
 import { brandWords } from "../hub/words";
@@ -48,7 +48,15 @@ export function tileRenderer(p: Pick<CardProps, "lowData"> & { onOpen: (item: Hu
   );
 }
 
-/** A loading row that keeps its height, so the page doesn't jump. */
+/** The picture of an ItemRow, for its loading shape. */
+const ROW_PICTURE = 76;
+
+/** Rows shaped like the cards to come (M9-02): the picture's place (none when there will be none) and two lines. */
+export function RowsLoading({ label = "Loading", rows = 5, picture = true }: { label?: string; rows?: number; picture?: boolean }) {
+  return <ListRowSkeleton label={label} rows={rows} lead={picture ? ROW_PICTURE : 0} />;
+}
+
+/** A loading row that keeps its height, for the pages outside Today and Explore. */
 export function Loading({ label = "Loading", height = 120 }: { label?: string; height?: number }) {
   return (
     <View style={{ minHeight: height, justifyContent: "center" }}>

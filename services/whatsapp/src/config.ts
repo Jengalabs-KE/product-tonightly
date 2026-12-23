@@ -41,6 +41,8 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig {
+  // pt4: this server always talks to Meta, so it never runs beside the friends' test.
+  if ((env.TESTER_CODES ?? '').trim() === 'on') throw new Error('refusing to start: TESTER_CODES is on, and this gateway sends real WhatsApp messages');
   const port = Number(env.PORT ?? 5186);
   if (!(port >= 5180 && port <= 5189)) throw new Error('PORT must be between 5180 and 5189');
   const graphVersion = env.WA_GRAPH_VERSION ?? 'v21.0';

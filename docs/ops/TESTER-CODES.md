@@ -11,6 +11,7 @@ Today anyone who can open staging signs in with any phone number and no code (DE
 - A tester who already had notifications on may lose them at that moment. They come back only when the tester makes a plan, joins one with a code, or turns on "Ask if I got home"; until then they get none.
 - The store reviewer's number, Google, Apple and SMS codes do not sign anyone in while this is on.
 - The "View as" page and the demo plans script stop working. Demo plans already made stay.
+- **Bookings are on made-up venues only.** A real place can be opened, saved and planned, but its number, site, social pages and ticket links are hidden, and its page says "Booking isn't available in this test. You can still save this and plan it." Maps and rides still work. No setting turns this off while `TESTER_CODES` is on.
 - **Still open:** what can be seen with no account (places, reviews), and joining a plan from its link with a first name. A plan link is its own key. If WhatsApp is ever connected, it can also make a guest account for a number with no invite code. That gives no way to sign in to the app.
 
 ## Switch over (on the server, from the repository folder)
@@ -22,7 +23,7 @@ Today anyone who can open staging signs in with any phone number and no code (DE
    STAGING_SEED_SIGNIN=
    TESTER_CODES=on
    ```
-4. Restart: `bash infra/staging/deploy.sh deploy --apply`. With both on, the API refuses to start and its log says why. It also does not start if it cannot end the old sign-ins (for example, the database is down); Docker then keeps trying.
+4. Restart: `bash infra/staging/deploy.sh deploy --apply`. With both on, the API refuses to start and its log says why. It refuses too if a real sender is set up (WhatsApp, SMS or email keys): the log names the setting to empty. It also does not start if it cannot end the old sign-ins (for example, the database is down); Docker then keeps trying.
 5. Check the door is shut. Sign in with a made-up number such as `0700 000 001`: the screen must ask for an **invite code**, and `ABCDE-23456` must be refused. A phone that was signed in before the switch must be asked to sign in again.
 
 ## Make a code for one tester

@@ -97,6 +97,28 @@ export const TESTER_CODES_AND_SEED =
   "refusing to start: TESTER_CODES and STAGING_SEED_SIGNIN are both set. " +
   "One asks for a personal code, the other lets any phone number in with none. Empty STAGING_SEED_SIGNIN.";
 
+/** pt4: settings that set up a real sender by email, text or call. None is read by this code yet; any of them set stops a test start. */
+const SENDER_SETTINGS = /^(SMTP|RESEND|SENDGRID|POSTMARK|MAILGUN|BREVO|TWILIO|AFRICASTALKING|VONAGE|INFOBIP|MESSAGEBIRD)_|^AT_API_KEY$/;
+
+/**
+ * pt4: the names of the settings that would let a message reach a real phone or inbox. Push is not one: it reaches
+ * only the devices of people who signed in to the app. Names only, never a value.
+ */
+export function realSendersIn(e: NodeJS.ProcessEnv): string[] {
+  const set = (k: string) => (e[k] ?? "").trim();
+  const out = Object.keys(e).filter((k) => SENDER_SETTINGS.test(k) && set(k) !== "");
+  if (!["", "mock", "none"].includes(set("SMS_PROVIDER"))) out.push("SMS_PROVIDER");
+  if (set("WA_ACCESS_TOKEN") !== "") out.push("WA_ACCESS_TOKEN");
+  if (!["", "0"].includes(set("WA_LIVE_TRANSPORT"))) out.push("WA_LIVE_TRANSPORT");
+  // On staging the WhatsApp gateway always talks to Meta; local and test runs use the stand-in.
+  if (set("WA_ENABLED") === "1" && set("TONIGHTLY_ENV") === "staging") out.push("WA_ENABLED");
+  return out.sort();
+}
+
+export const TESTER_CODES_AND_SENDER =
+  "refusing to start: TESTER_CODES is on and a real sender is set up. " +
+  "During the test no message may reach a real venue or phone. Empty these settings, or switch TESTER_CODES off: ";
+
 export const TESTER_CODES_BAD = 'refusing to start: TESTER_CODES must be "on", "off" or empty.';
 
 export const STORE_REVIEW_BAD =
@@ -135,6 +157,8 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   // A typo must not leave the door in a state nobody meant.
   if (!["", "on", "off"].includes(testers)) throw new Error(TESTER_CODES_BAD);
   if (testers === "on" && !["", "off"].includes((e.STAGING_SEED_SIGNIN ?? "").trim())) throw new Error(TESTER_CODES_AND_SEED);
+  const senders = testers === "on" ? realSendersIn(e) : [];
+  if (senders.length) throw new Error(TESTER_CODES_AND_SENDER + senders.join(", "));
   const port = int(e.API_PORT, API_PORT);
   if (env === "local" && (port < 5180 || port > 5189)) throw new Error("local API port must be in 5180-5189");
   const cfg: Config = {
@@ -197,6 +221,7 @@ export function checkConfig(cfg: Config): void {
   if (cfg.env === "production" && cfg.stagingSeedSignIn) throw new Error(SEED_SIGNIN_IN_PRODUCTION);
   if (cfg.env === "production" && cfg.testerCodes) throw new Error(TESTER_CODES_IN_PRODUCTION);
   if (cfg.testerCodes && cfg.stagingSeedSignIn) throw new Error(TESTER_CODES_AND_SEED);
+  if (cfg.testerCodes && !["mock", "none"].includes(cfg.sms.provider)) throw new Error(`${TESTER_CODES_AND_SENDER}SMS_PROVIDER`);
   if (cfg.env === "staging" || cfg.env === "production") {
     const problems: string[] = [];
     if (cfg.jwtSecret === LOCAL_JWT_SECRET || cfg.jwtSecret.length < 32) problems.push("SUPABASE_JWT_SECRET");

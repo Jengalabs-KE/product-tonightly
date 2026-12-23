@@ -20,6 +20,7 @@ import type { Deps } from "../../deps";
 import { bad, forbidden, unauthorised } from "../../lib/errors";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
+import { guardAnswer } from "../../lib/venue-guard";
 import { latestConsent, readConsent } from "../consents/switch";
 import { MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
@@ -201,7 +202,9 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     c.header("x-accel-buffering", "no");
     return stream(c, async (s) => {
       const send = async (e: AskStreamEvent) => {
-        if (!s.aborted) await s.write(JSON.stringify(e) + "\n");
+        // pt4: a stream does not pass the outlet as one body, so each line is checked here.
+        const safe = await guardAnswer(deps, e);
+        if (!s.aborted) await s.write(JSON.stringify(safe) + "\n");
       };
       try {
         await send({ type: "run", runId, quota: await quotaOf(rt, asker) });

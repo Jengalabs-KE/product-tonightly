@@ -19,6 +19,7 @@ import { alertChange } from "../../plans/night";
 import type { Tx } from "../../../lib/db";
 import { iso, isoReq } from "../../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
+import { requireMadeUp } from "../../../lib/venue-guard";
 import { mayBook } from "@tonightly/huddle-engine";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
@@ -239,6 +240,7 @@ export const selfBookingHandlers: SelfHandlers = {
       const [place] = await tx<{ id: string; pricePerHeadMinor: number | null; currency: string | null }[]>`
         select id, price_per_head_minor, currency from public.places where id = ${body.placeId} and listing_status <> 'removed'`;
       if (!place) throw notFound("No such place.");
+      await requireMadeUp(deps, tx, place.id); // pt4
 
       // ps34 T45 (B1, B2): the cap on tables held at once, and the no-show count.
       await enforceMayBook(tx, user.userId, plan.id, body.route === "walk_in");
@@ -338,6 +340,7 @@ export const selfBookingHandlers: SelfHandlers = {
       const b = await loadBooking(tx, plan.id, params.bookingId);
       if (!b.awaitingApproval) throw new ApiError(409, "conflict", "Nothing on this booking is waiting for your OK.");
       if (CLOSED.includes(plan.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      await requireMadeUp(deps, tx, b.placeId); // pt4
       const target = b.awaitingApproval;
       const row = await changeBooking(tx, b, {
         state: target,

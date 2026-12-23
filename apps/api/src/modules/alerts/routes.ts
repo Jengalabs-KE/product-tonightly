@@ -11,6 +11,7 @@ import { FREED_ALERTS_MAX, type FreedAlert } from "@tonightly/contracts";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { requireMadeUp } from "../../lib/venue-guard";
 
 interface Row {
   id: string;
@@ -90,6 +91,7 @@ export const freedAlertHandlers: Handlers = {
                    (now() at time zone coalesce(c.time_zone, 'Africa/Nairobi'))::date::text as today
               from public.places pl left join public.cities c on c.id = pl.city_id where pl.id = ${body.placeId}`;
           if (!p || !p.live) throw notFound("That place isn't listed.");
+          await requireMadeUp(deps, tx, body.placeId); // pt4: "Ask them if the table is free" sends people to the venue
           if (!p.takes) throw new ApiError(409, "conflict", "This place doesn't take Plansy bookings, so we can't tell when a table frees up.");
           const ahead = (Date.parse(body.day) - Date.parse(p.today)) / 86_400_000;
           if (ahead < 0) throw bad("That day has passed. Pick a later one.");
@@ -115,6 +117,7 @@ export const freedAlertHandlers: Handlers = {
           select e.listing_status = 'live' and (e.place_id is null or private.place_is_live(e.place_id)) as live
             from public.events e where e.id = ${body.eventId}`;
         if (!ev || !ev.live) throw notFound("That event isn't listed.");
+        await requireMadeUp(deps, tx, body.eventId); // pt4
         [existing] = await tx<{ id: string; same: boolean }[]>`
           select id, true as same from public.freed_alerts
            where user_id = ${user.userId} and kind = 'ticket' and event_id = ${body.eventId} and off_at is null

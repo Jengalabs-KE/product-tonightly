@@ -8,6 +8,7 @@
  */
 import { isoReq } from "../../../lib/db";
 import { ApiError, bad, notFound } from "../../../lib/errors";
+import { mayContact, requireMadeUp } from "../../../lib/venue-guard";
 import { organiserPlan } from "./access";
 import { selfHandler, type SelfHandlers } from "./binder";
 import { FINAL_STATES } from "./routes";
@@ -58,6 +59,7 @@ export const deskHandlers: SelfHandlers = {
       }
       const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId} and listing_status <> 'removed'`;
       if (!place) throw notFound("No such place.");
+      await requireMadeUp(deps, tx, place.id); // pt4
       const [open] = await tx<{ id: string }[]>`select id from public.booking_desk_requests
         where plan_id = ${plan.id} and kind = ${body.kind} and status = 'open'`;
       if (open) throw new ApiError(409, "conflict", "The desk already has this request. They will be in touch.");
@@ -73,10 +75,16 @@ export const deskHandlers: SelfHandlers = {
   }),
 
   deskQueue: selfHandler("deskQueue", async ({ deps, user, query }) => {
-    const rows = await deps.db.service(user.userId, (tx) => tx<DeskRow[]>`
+    const rows = await deps.db.service(user.userId, async (tx) => {
+      const all = await tx<DeskRow[]>`
       select id, plan_id, booking_id, kind, place_id, requested_slot, party_size, note, asked_at, alarm_at, status
         from public.booking_desk_requests where status = ${query.status}
-       order by alarm_at, id limit 200`);
+       order by alarm_at, id limit 200`;
+      // pt4: a person at the desk is not handed a real venue to ring while testers are on.
+      const out: DeskRow[] = [];
+      for (const d of all) if (await mayContact(deps, tx, d.placeId)) out.push(d);
+      return out;
+    });
     return { requests: rows.map(deskOut) };
   }),
 };

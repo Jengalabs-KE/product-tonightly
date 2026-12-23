@@ -1,5 +1,5 @@
 import { type GatewayConfig, testConfig } from "./lib";
-import type { Config } from "../../config";
+import { TESTER_CODES_AND_SENDER, type Config } from "../../config";
 
 /**
  * WhatsApp settings for the API and the WhatsApp worker. Every variable has a line in
@@ -86,6 +86,8 @@ const TEST_DEFAULTS = testConfig();
 export function checkWhatsappConfig(cfg: WhatsappConfig, api: Config): void {
   if (!(cfg.leaseSeconds >= 10 && cfg.leaseSeconds <= 300)) throw new Error("WA_LEASE_SECONDS must be 10-300");
   if (!cfg.enabled) return;
+  // pt4: with testers on, WhatsApp may run only on the stand-in that reaches no phone.
+  if (api.testerCodes && cfg.liveTransport) throw new Error(`${TESTER_CODES_AND_SENDER}WA_ENABLED`);
   const g = cfg.gateway;
   if (Buffer.from(g.contactVaultKey, "hex").length !== 32) throw new Error("WA_CONTACT_VAULT_KEY must be 64 hex characters");
   if (g.phoneHashPepper.length < 32 && api.env !== "local" && api.env !== "test") throw new Error("WA_PHONE_HASH_PEPPER must be 32+ characters");

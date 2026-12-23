@@ -25,7 +25,8 @@ Nobody can meet them now, because every feed that reaches this code is off.
 ## What changed
 
 Two files on this branch: the report and this hand-over. No code. The merge with main was local and not pushed.
-Main merged: 90af6932a381c10a05430816ee662af75d59a76f.
+Main merged: 90af6932a381c10a05430816ee662af75d59a76f. Main later moved to 936f6ee3e: still no conflict, no shared file;
+tests not run again.
 
 ## Tests run, on the merge
 

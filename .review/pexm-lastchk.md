@@ -6,7 +6,7 @@ Majors: 2
 Minors: 5
 Tests: pass, except 3 old admin browser tests that fail the same way on plain main
 
-Checked: `claude/pexm-last-major-fixes-mq5uxe` at 3101856ec, merged locally with main
+Checked: the branch `pexm-last-major-fixes-mq5uxe` at 3101856ec, merged locally with main
 **90af6932a381c10a05430816ee662af75d59a76f** (clean, no conflict, not pushed). Made-up data, a real local database
 built from all 139 migrations, and the console's own `admin_queue_decide`.
 Code paths are under `services/discovery/src/discovery/`.
@@ -91,7 +91,8 @@ fixed before either of those goes on.
 
 ## Needed for landing
 
-- Main was still at 90af6932a at the end of this check. If it has moved, merge again.
+- Main moved to 936f6ee3e after the tests. The branch still merges with it without a conflict. Its three new commits touch
+  no file of this work and nothing in discovery, the admin app or the database. The tests were not run again on it.
 - No migration, config or setting to apply.
 - Land as one new commit. The branch name, and the message of its merge commit 88a4fe691, break the repository's naming
   rule (rule 8).

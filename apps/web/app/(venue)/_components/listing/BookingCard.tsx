@@ -10,6 +10,7 @@ import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
 import { ago, looksLikePhone, phoneForApi, phoneText } from "../../_lib/format";
 import { BOOKING_METHOD_LABEL, OPTIN_LABEL } from "../../_lib/labels";
+import { onRadioKeys, radioTab } from "../../_lib/radios";
 import { BOOKING_METHODS } from "../../_lib/rules";
 import { useVenueSession } from "../../_lib/session";
 import { OPTIN } from "../../_lib/terms";
@@ -28,12 +29,12 @@ export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canE
     <Section id="booking" title="How guests book" intro="Tilly uses this to plan nights out. Pick what you really do.">
       <fieldset className="v-fieldset" disabled={!canEdit}>
         <legend className="tn-sr">Booking method</legend>
-        <div className="v-options" role="radiogroup" aria-label="How guests book">
-          {BOOKING_METHODS.map((m) => {
+        <div className="v-options" role="radiogroup" aria-label="How guests book" onKeyDown={onRadioKeys}>
+          {BOOKING_METHODS.map((m, i) => {
             const l = BOOKING_METHOD_LABEL[m];
             const on = method === m;
             return (
-              <button key={m} type="button" role="radio" aria-checked={on} className={`v-option v-option-sm${on ? " v-option-on" : ""}`} onClick={() => setMethod(m)}>
+              <button key={m} type="button" role="radio" aria-checked={on} tabIndex={radioTab(on, !method, i === 0)} className={`v-option v-option-sm${on ? " v-option-on" : ""}`} onClick={() => setMethod(m)}>
                 <span className="v-option-icon" aria-hidden><Icon name={l.icon} weight={on ? "fill" : "regular"} /></span>
                 <span className="tn-grow"><Text variant="label" as="span" className="v-block">{l.label}</Text><Text variant="caption" color="muted" as="span">{l.hint}</Text></span>
                 <span className="v-radio" aria-hidden />

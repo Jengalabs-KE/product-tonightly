@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: venue pages: claim by keyboard, and a session that survives a reload (pvven), checked and ready to land
+
+Review `.review/pvven-r1.md`: no blockers, no majors, seven minors (finding 1 is worth doing soon).
+
 ## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
 
 Third check (`.review/pvcons-c3.md`): no blockers, no majors. After a withdrawal nothing more is saved, also when both arrive together.

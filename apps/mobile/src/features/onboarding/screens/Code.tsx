@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { ApiCallError, inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { nav } from "@/src/features/me/nav";
 import { messageFor } from "@/src/shell/api";
+import { goOn } from "@/src/shell/arrival";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
@@ -75,7 +76,7 @@ export function CodeScreen() {
       if (router.canDismiss()) router.dismissAll();
       if (s.isNewAccount || !s.user.firstName) router.replace("/name");
       else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
-      else router.replace("/tonight");
+      else await goOn({ kv, signedIn: true, toToday: () => router.replace("/tonight"), push: (p) => router.push(p as never) });
     } catch (e) {
       setError(messageFor(e));
       if (!invite) setCode(""); // an invite code is long: keep it, to fix one letter

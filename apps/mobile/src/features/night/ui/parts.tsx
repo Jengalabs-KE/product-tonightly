@@ -1,9 +1,10 @@
 import { EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
-import { useSession } from "@/src/shell/Shell";
+import { useSession, useShell } from "@/src/shell/Shell";
 import { Pressable } from "@/src/ui";
 import { PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
@@ -27,12 +28,18 @@ export function savedAgo(savedAt: number, now: number): string {
 export function NightFrame({ n, back, title, testID, skeleton, always, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** Shown under every state that has no card: nothing here may wait for one. */ always?: ReactNode; children: (card: NightCard) => ReactNode }) {
   const router = useRouter();
   const s = useSession();
+  const { kv } = useShell();
+  const path = usePathname();
   const goBack = useBack(back);
   if (s.status === "signedOut") {
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => router.push("/welcome")} />
+        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => {
+          // Signing in comes back here.
+          void keepReturn(kv, path);
+          router.push("/welcome");
+        }} />
         {always}
       </Screen>
     );

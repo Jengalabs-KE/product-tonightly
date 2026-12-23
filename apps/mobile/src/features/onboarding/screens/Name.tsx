@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { Pressable } from "@/src/ui";
 import { messageFor } from "@/src/shell/api";
+import { keepReturn, readReturn } from "@/src/shell/arrival";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { moveIn } from "../moveIn";
@@ -98,7 +99,10 @@ export function NameScreen() {
       setTermsTickedAt(null);
       setMoved([]);
       setMovedPlans([]);
+      // Signing out clears what is kept here; an invite that brought them still waits for the other number.
+      const waiting = await readReturn(kv);
       await session.signOut();
+      if (waiting) await keepReturn(kv, waiting);
     } finally {
       inFlight.current = false;
       setBusy(false);

@@ -1,5 +1,6 @@
 import { Redirect, usePathname, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
 import { useSession, useShell } from "./Shell";
 
 export type GateTarget = "/first-open" | "/name" | "/taste" | "/tonight" | "/settings?page=delete";
@@ -25,24 +26,48 @@ export async function decideStart(opts: {
 }
 
 export function Gate() {
-  const { prefs } = useShell();
+  const { prefs, kv } = useShell();
   const session = useSession();
-  const [to, setTo] = useState<GateTarget | null>(null);
+  const link = useNotedLink();
+  const [to, setTo] = useState<string | null>(null);
+  // A link has been answered: nothing decides over it.
+  const linked = useRef(false);
   const userId = session.status === "signedIn" ? session.user.id : null;
   const hasName = session.status === "signedIn" && !!session.user.firstName;
   const deletionPending = session.status === "signedIn" && !!session.user.deleteAt;
   useEffect(() => {
-    if (session.status === "loading") return;
+    if (session.status === "loading" || linked.current) return;
     let live = true;
-    void Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor()]).then(([seen, pending]) =>
-      decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, deletionPending }).then((t) => live && setTo(t)),
-    );
+    void (async () => {
+      const [seen, pending, who] = await Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor(), whoIs(session, prefs)]);
+      let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, deletionPending });
+      // Waiting to be deleted: "Keep my account" first, whatever was asked for.
+      const kept = !deletionPending && !link && who === "ready" && userId ? await readReturn(kv) : null;
+      if (!deletionPending && link) {
+        const { go, keep } = land(link, who);
+        if (who === "ready") await clearReturn(kv);
+        else if (keep) await keepReturn(kv, link);
+        target = go;
+      } else if (kept) {
+        target = kept;
+      }
+      if (!live) return;
+      // Cleared only once it is really on its way.
+      if (kept) void clearReturn(kv);
+      setTo(target);
+      if (link) {
+        linked.current = true;
+        dropLink();
+      }
+    })();
     return () => {
       live = false;
     };
-  }, [prefs, session.status, userId, hasName, deletionPending]);
+    // `session` changes with the values below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs, kv, link, session.status, userId, hasName, deletionPending]);
   if (!to) return null;
-  return <Redirect href={to} />;
+  return <Redirect href={to as never} />;
 }
 
 /** Where an account with no name may be: the start screen and the code screen (each sends it on), the name step, and

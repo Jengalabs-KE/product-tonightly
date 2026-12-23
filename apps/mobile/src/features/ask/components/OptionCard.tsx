@@ -1,9 +1,10 @@
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { openBookingSheet, type BookingItem } from "../../plan/booking";
-import { Button, Icon, IconButton, Photo, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
+import { Button, Icon, IconButton, Photo, Pressable, ProofLine, SourceLine, Surface, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
 import type { AskOption } from "../model/contract";
 import { isStale, metaLine, sentence } from "./format";
 import { safeUrl } from "./actions";
+import { PICK_PHOTO, THUMB, THUMB_COMPACT } from "./skeletons";
 
 export interface CardHandlers {
   onOpen: (o: AskOption) => void;
@@ -48,9 +49,7 @@ export function sourceWords(label: string): string {
   return /^their /i.test(label) ? label.replace(/^Their/, "their") : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 
-/** The thumbnail beside a row: no photo in the data yet, so a quiet plain square (never a stock picture). */
-const THUMB = space[16] + space[2];
-const THUMB_COMPACT = space[12] + space[2];
+// The thumbnail beside a row (THUMB, THUMB_COMPACT): no photo in the data yet, so a quiet plain square (never a stock picture).
 
 function Proof({ o, now }: { o: AskOption; now: number }) {
   const src = o.sources[0];
@@ -92,8 +91,8 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
   const canBook = !!h.onBook && hasBookingAction(o);
   return (
     <Surface>
-      <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}. Open`} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
-        <Photo height={space[16] * 2 + space[6]} radius={space[0]} alt={o.title}>
+      <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.why}. Open`} onPress={() => h.onOpen(o)} testID={`option-${o.refId}`}>
+        <Photo height={PICK_PHOTO} radius={space[0]} alt={o.title}>
           <View style={{ position: "absolute", top: space[3], left: space[3] }}><Tag kind="glass" icon="sparkle">My pick</Tag></View>
         </Photo>
       </Pressable>
@@ -130,7 +129,7 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
   return (
     <Surface flat>
       <View style={{ flexDirection: "row", gap: space[3], padding: pad, alignItems: "flex-start" }}>
-        <Pressable role="button" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}. Open`} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: space[3], flex: 1, alignItems: "flex-start", minHeight: size }} testID={`option-${o.refId}`}>
+        <Pressable role="button" feedback="dim" aria-label={`${o.title}. ${metaLine(o, now)}. ${o.trust}. Open`} onPress={() => h.onOpen(o)} style={{ flexDirection: "row", gap: space[3], flex: 1, alignItems: "flex-start", minHeight: size }} testID={`option-${o.refId}`}>
           <Photo quiet width={size} height={size} radius={radius.md} />
           <View style={{ flex: 1, gap: space[1] }}>
             <Text variant="headline" heading lines={1}>{o.title}</Text>

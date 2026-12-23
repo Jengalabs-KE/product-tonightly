@@ -89,6 +89,26 @@ describe("after the lock", () => {
     await expectApiError(a.client.call("reopenPlan", { params: { planId: plan.id }, body: {} }), 409);
   });
 
+  it("a Plan opened again nudges half-way and at 85% of its new time, as a new Plan does", async () => {
+    const [p1] = await seedPlaces(env, 1);
+    const { a, plan, others } = await planOf(2);
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    for (const m of [a, ...others]) await m.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "in" } });
+    await env.worker.tick();
+    // The Plan is three days old by the time the organiser opens it again.
+    await env.admin.sql`update public.plans set created_at = now() - interval '3 days' where id = ${plan.id}`;
+    const from = Date.now();
+    await a.client.call("reopenPlan", { params: { planId: plan.id }, body: { deadline: new Date(from + 100 * 60_000).toISOString() } });
+    const due = await env.admin.sql<{ id: string; dueAt: Date }[]>`
+      select id, due_at from public.job_timers where target_id = ${plan.id} and kind = 'plan_nudge' and fired_at is null order by due_at`;
+    expect(due.map((t) => Math.round((t.dueAt.getTime() - from) / 60_000))).toEqual([50, 85]);
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where id = ${due[0]!.id}`;
+    await env.worker.tick();
+    const notes = await env.admin.sql<{ userId: string }[]>`
+      select user_id from public.notifications where type = 'plan_nudge' and payload ->> 'planId' = ${plan.id}`;
+    expect(notes.map((n) => n.userId)).toContain(others[0]!.userId);
+  });
+
   it("the organiser confirms a decision made without quorum, once", async () => {
     const [p1] = await seedPlaces(env, 1);
     const { a, plan, others } = await planOf(3);

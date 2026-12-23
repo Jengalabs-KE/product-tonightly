@@ -53,9 +53,27 @@ export function movedAtOf(row: PlanRow): number {
   return Number.isFinite(at) ? at : 0;
 }
 
+/** When the organiser last opened the vote again (`settings.reopened_at`, close.ts and votes/routes.ts), or 0. */
+export function reopenedAtOf(row: PlanRow): number {
+  const at = typeof row.settings.reopened_at === "string" ? Date.parse(row.settings.reopened_at) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
 /** When the loop started: the later of "made" and "moved to another day". K1, K3 and K4 count from here. */
 export function loopStartOf(row: PlanRow): number {
   return Math.max(row.createdAt.getTime(), movedAtOf(row));
+}
+
+/**
+ * The Plan is not decided any more (opened again, called off, over): the asks for another place that
+ * nobody answered lapse, and their K17 timers stop. The askers get no message of their own, as after a
+ * move to another day: a re-open or a cancel already tells everyone. The caller holds the Plan row lock.
+ */
+export async function lapseOpenAsks(tx: Tx, planId: string): Promise<void> {
+  await tx`update public.plan_repick_asks set status = 'lapsed', closed_at = now(), updated_at = now()
+            where plan_id = ${planId} and status = 'open'`;
+  await tx`update public.job_timers set fired_at = now(), result = 'closed', updated_at = now()
+            where target_id = ${planId} and kind = 'repick_ask_lapse' and fired_at is null`;
 }
 
 /** The parts of the v2 Plan that the clock rules (K1, K3, K4) read. */
@@ -239,5 +257,6 @@ export async function expirePlan(tx: Tx, planId: string): Promise<Record<string,
   await tx`update public.plans set status = 'expired', state_version = state_version + 1, updated_at = now() where id = ${planId}`;
   await tx`update public.job_timers set fired_at = now(), result = 'expired', updated_at = now()
             where target_id = ${planId} and kind = any(${[...LOOP_TIMER_KINDS]}::text[]) and fired_at is null`;
+  await lapseOpenAsks(tx, planId);
   return { action: "expired", bookingsExpired: unanswered.length };
 }

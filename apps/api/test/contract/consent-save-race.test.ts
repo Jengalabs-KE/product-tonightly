@@ -115,3 +115,49 @@ describe("allergies, diet and faith (sensitive_profile)", () => {
     expect(kept).toBe(0);
   });
 });
+
+describe("the start point (location)", () => {
+  const pointLeft = (planId: string) =>
+    count(env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.plan_private_needs where plan_id = ${planId} and start_point is not null`);
+  const startPoint = { lat: -1.28, lng: 36.81 };
+
+  it("nothing is left when the save and the withdrawal arrive together", async () => {
+    const kept = await race("location", async (p) => {
+      const planId = await plan(p);
+      return {
+        before: () => env.admin.sql`delete from public.plan_private_needs where plan_id = ${planId}`,
+        saves: () => [p.client.call("putNeeds", { params: { planId }, body: { startPoint } })],
+        left: () => pointLeft(planId),
+      };
+    });
+    expect(kept).toBe(0);
+  });
+
+  it("another limit saved at the same moment does not write the old point back", async () => {
+    const kept = await race("location", async (p) => {
+      const planId = await plan(p);
+      return {
+        before: () => p.client.call("putNeeds", { params: { planId }, body: { startPoint } }),
+        saves: () => [p.client.call("putNeeds", { params: { planId }, body: { notTonight: ["sushi"] } })],
+        left: () => pointLeft(planId),
+      };
+    });
+    expect(kept).toBe(0);
+  });
+
+  it("a first save and a second one together with the withdrawal: nothing is left", async () => {
+    const kept = await race("location", async (p) => {
+      const planId = await plan(p);
+      return {
+        before: () => env.admin.sql`delete from public.plan_private_needs where plan_id = ${planId}`,
+        saves: () => [
+          p.client.call("putNeeds", { params: { planId }, body: { startPoint } }),
+          pause(randomInt(0, 6)).then(() => p.client.call("putNeeds", { params: { planId }, body: { notTonight: ["sushi"] } })),
+        ],
+        left: () => pointLeft(planId),
+      };
+    });
+    expect(kept).toBe(0);
+  });
+});

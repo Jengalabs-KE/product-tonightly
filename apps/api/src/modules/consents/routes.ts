@@ -18,8 +18,8 @@ export async function requireConsent(tx: Tx, userId: string, type: z.infer<typeo
   if (!c?.granted) throw new ApiError(403, "consent_needed", ask);
 }
 
-/** The consents whose values are also kept per Plan (plan_private_needs): diet and allergies. */
-const KEPT_IN_PLANS: readonly string[] = ["sensitive_profile"];
+/** The consents whose values are also kept per Plan (plan_private_needs): the start point, and diet and allergies. */
+const KEPT_IN_PLANS: readonly string[] = ["location", "sensitive_profile"];
 
 class PlanAppeared extends Error {}
 
@@ -33,7 +33,8 @@ async function withPlansHeld(tx: Tx, userId: string, type: string): Promise<void
   const holding = () => tx<{ planId: string }[]>`
     select plan_id from public.plan_private_needs
      where user_id = ${userId}
-       and ${type} = 'sensitive_profile' and (cardinality(diet) > 0 or cardinality(allergies) > 0)`;
+       and case when ${type} = 'location' then start_point is not null
+                else cardinality(diet) > 0 or cardinality(allergies) > 0 end`;
   const held = (await holding()).map((r) => r.planId);
   if (held.length) await tx`select id from public.plans where id = any(${held}::uuid[]) order by id for no key update`;
   await lockConsent(tx, userId, type as z.infer<typeof ConsentType>);

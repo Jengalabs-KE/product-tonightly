@@ -1113,36 +1113,35 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
         role=button
           bg=rgb(29,39,71)
             ink=rgb(147,178,255) "Tonight"
-    id=today-rows
-      id=today-row-picks
-        role=heading ink=rgb(243,244,246) "Picks for you"
-        id=xc
-          role=button name="Static Laugh Room. bar."
-            bg=rgb(42,44,50)
-              id=phosphor-react-native-image-regular
-              ink=rgb(158,162,170) "No photo yet"
-            ink=rgb(243,244,246) "Static Laugh Room"
-            ink=rgb(211,214,220) "bar"
-        ink=rgb(211,214,220) "Not checked yet"
-        id=xc
-          role=button name="Ndizi Grill. bar."
-            bg=rgb(42,44,50)
-              id=phosphor-react-native-image-regular
-              ink=rgb(158,162,170) "No photo yet"
-            ink=rgb(243,244,246) "Ndizi Grill"
-            ink=rgb(211,214,220) "bar"
-        ink=rgb(211,214,220) "Not checked yet"
-        id=xc
-          role=button name="Dusk Cocktail Club. bar."
-            bg=rgb(42,44,50)
-              id=phosphor-react-native-image-regular
-              ink=rgb(158,162,170) "No photo yet"
-            ink=rgb(243,244,246) "Dusk Cocktail Club"
-            ink=rgb(211,214,220) "bar"
-        ink=rgb(211,214,220) "Not checked yet"
-      id=today-row-whats_on
-        role=heading ink=rgb(243,244,246) "What's on"
-        ink=rgb(211,214,220) "Nothing listed for this row yet."
+    id=today-row-picks
+      role=heading ink=rgb(243,244,246) "Picks for you"
+      id=xc
+        role=button name="Static Laugh Room. bar."
+          bg=rgb(42,44,50)
+            id=phosphor-react-native-image-regular
+            ink=rgb(158,162,170) "No photo yet"
+          ink=rgb(243,244,246) "Static Laugh Room"
+          ink=rgb(211,214,220) "bar"
+      ink=rgb(211,214,220) "Not checked yet"
+      id=xc
+        role=button name="Ndizi Grill. bar."
+          bg=rgb(42,44,50)
+            id=phosphor-react-native-image-regular
+            ink=rgb(158,162,170) "No photo yet"
+          ink=rgb(243,244,246) "Ndizi Grill"
+          ink=rgb(211,214,220) "bar"
+      ink=rgb(211,214,220) "Not checked yet"
+      id=xc
+        role=button name="Dusk Cocktail Club. bar."
+          bg=rgb(42,44,50)
+            id=phosphor-react-native-image-regular
+            ink=rgb(158,162,170) "No photo yet"
+          ink=rgb(243,244,246) "Dusk Cocktail Club"
+          ink=rgb(211,214,220) "bar"
+      ink=rgb(211,214,220) "Not checked yet"
+    id=today-row-whats_on
+      role=heading ink=rgb(243,244,246) "What's on"
+      ink=rgb(211,214,220) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(243,244,246,0.09)
       bg=rgb(32,34,39)
       role=tab name="For you"
@@ -1289,36 +1288,35 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
         role=button
           bg=rgb(223,232,255)
             ink=rgb(27,70,209) "Tonight"
-    id=today-rows
-      id=today-row-picks
-        role=heading ink=rgb(23,24,28) "Picks for you"
-        id=xc
-          role=button name="Static Laugh Room. bar."
-            bg=rgb(236,237,241)
-              id=phosphor-react-native-image-regular
-              ink=rgb(103,106,114) "No photo yet"
-            ink=rgb(23,24,28) "Static Laugh Room"
-            ink=rgb(71,74,81) "bar"
-        ink=rgb(71,74,81) "Not checked yet"
-        id=xc
-          role=button name="Ndizi Grill. bar."
-            bg=rgb(236,237,241)
-              id=phosphor-react-native-image-regular
-              ink=rgb(103,106,114) "No photo yet"
-            ink=rgb(23,24,28) "Ndizi Grill"
-            ink=rgb(71,74,81) "bar"
-        ink=rgb(71,74,81) "Not checked yet"
-        id=xc
-          role=button name="Dusk Cocktail Club. bar."
-            bg=rgb(236,237,241)
-              id=phosphor-react-native-image-regular
-              ink=rgb(103,106,114) "No photo yet"
-            ink=rgb(23,24,28) "Dusk Cocktail Club"
-            ink=rgb(71,74,81) "bar"
-        ink=rgb(71,74,81) "Not checked yet"
-      id=today-row-whats_on
-        role=heading ink=rgb(23,24,28) "What's on"
-        ink=rgb(71,74,81) "Nothing listed for this row yet."
+    id=today-row-picks
+      role=heading ink=rgb(23,24,28) "Picks for you"
+      id=xc
+        role=button name="Static Laugh Room. bar."
+          bg=rgb(236,237,241)
+            id=phosphor-react-native-image-regular
+            ink=rgb(103,106,114) "No photo yet"
+          ink=rgb(23,24,28) "Static Laugh Room"
+          ink=rgb(71,74,81) "bar"
+      ink=rgb(71,74,81) "Not checked yet"
+      id=xc
+        role=button name="Ndizi Grill. bar."
+          bg=rgb(236,237,241)
+            id=phosphor-react-native-image-regular
+            ink=rgb(103,106,114) "No photo yet"
+          ink=rgb(23,24,28) "Ndizi Grill"
+          ink=rgb(71,74,81) "bar"
+      ink=rgb(71,74,81) "Not checked yet"
+      id=xc
+        role=button name="Dusk Cocktail Club. bar."
+          bg=rgb(236,237,241)
+            id=phosphor-react-native-image-regular
+            ink=rgb(103,106,114) "No photo yet"
+          ink=rgb(23,24,28) "Dusk Cocktail Club"
+          ink=rgb(71,74,81) "bar"
+      ink=rgb(71,74,81) "Not checked yet"
+    id=today-row-whats_on
+      role=heading ink=rgb(23,24,28) "What's on"
+      ink=rgb(71,74,81) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(23,24,28,0.07)
       bg=rgb(255,255,255)
       role=tab name="For you"

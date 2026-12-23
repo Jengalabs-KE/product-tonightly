@@ -5,7 +5,7 @@
  */
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import {
@@ -60,27 +60,33 @@ function Tonight() {
   const { collapsed, onScroll } = useCollapsingTitle();
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
   const pull = usePullRefresh();
+  const above = (
+    <>
+      <LargeTitleHeader title="Today" part="title" />
+      <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
+      <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
+        <AskBar />
+      </View>
+      <View style={{ marginTop: space[3] }}>
+        <ChipRow scroll label="Ask Plansy">
+          {ASK_CHIPS.map((t) => <Chip key={t} tilly icon="sparkle" onPress={() => router.push(`/ask?q=${encodeURIComponent(t)}` as never)}>{t}</Chip>)}
+        </ChipRow>
+      </View>
+      <LivePlan />
+      <TillyPicks />
+    </>
+  );
+  const below = (
+    <>
+      <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
+        <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
+      </View>
+      {tab === "for_you" ? <ForYou /> : <Seen />}
+    </>
+  );
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tonight">
-      <ScrollView refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
-        <LargeTitleHeader title="Today" part="title" />
-        <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
-        <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
-          <AskBar />
-        </View>
-        <View style={{ marginTop: space[3] }}>
-          <ChipRow scroll label="Ask Plansy">
-            {ASK_CHIPS.map((t) => <Chip key={t} tilly icon="sparkle" onPress={() => router.push(`/ask?q=${encodeURIComponent(t)}` as never)}>{t}</Chip>)}
-          </ChipRow>
-        </View>
-        <LivePlan />
-        <TillyPicks />
-        <TodayRows />
-        <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
-          <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
-        </View>
-        {tab === "for_you" ? <ForYou /> : <Seen />}
-      </ScrollView>
+      <TodayRows above={above} below={below} refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }} />
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>

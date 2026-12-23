@@ -5,6 +5,7 @@
  */
 import { cache } from "react";
 import { ApiCallError, createClient, type ResponseOf } from "@tonightly/contracts";
+import { siteHeaders } from "../../_lib/guest/backend";
 
 export type PartyPreview = ResponseOf<"partyPreview">;
 export type PartyPreviewResult = { ok: true; preview: PartyPreview } | { ok: false; reason: "expired" | "unavailable" };
@@ -13,7 +14,8 @@ const LINK_CODE = /^[A-Za-z0-9_-]{6,16}$/;
 export const isPartyCode = (code: string): boolean => LINK_CODE.test(code);
 
 const serverApiBase = () => process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5185";
-const noStore: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(5000) });
+const noStore: typeof fetch = async (input, init) =>
+  fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(await siteHeaders()) }, cache: "no-store", signal: AbortSignal.timeout(5000) });
 
 /**
  * Answers kept for 30 s per link, as for Plan links: every preview leaves this server signed out, so

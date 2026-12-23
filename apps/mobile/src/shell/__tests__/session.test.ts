@@ -262,6 +262,8 @@ describe("where the app opens", () => {
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1" })).toBe("/name");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", hasName: true })).toBe("/taste");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u2", pendingFor: "u1" })).toBe("/tonight");
+    // A pending deletion comes first: nothing else works for that account.
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", deletionPending: true })).toBe("/settings?page=delete");
   });
 
   it("keeps a stable device ID and the flags", async () => {

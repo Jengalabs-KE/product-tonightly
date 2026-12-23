@@ -42,7 +42,7 @@ export function TillyButton({ onPress }: TillyButtonProps) {
 /* ---------------- links: the kit only reports them ---------------- */
 
 const SCHEME = /\bhttps?:\/\//i;
-const WEB_LINK = /\bhttps?:\/\/\S+/i;
+const WEB_LINKS = /\bhttps?:\/\/\S+/gi;
 
 /** A closing bracket and what opens it. It belongs to the address only when it was opened inside it. */
 const OPENER: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<" };
@@ -59,18 +59,25 @@ function trimAddress(raw: string): string {
   }
 }
 
-function matchWebLink(text: string): { url: string; closed: boolean } | null {
-  const m = WEB_LINK.exec(text);
-  if (!m) return null;
-  const url = trimAddress(m[0]);
-  // A host starts with a letter, a digit or the bracket of an IPv6 address.
-  if (!/^https?:\/\/[\p{L}\p{N}[]/iu.test(url)) return null;
-  return { url, closed: m.index + m[0].length < text.length };
+/** A host does not start with a mark; "[" starts an IPv6 address. Letters of any alphabet pass. */
+const HOST = /^https?:\/\/(\[|[^\s\/?#.\-_@!$&'()*+,;=:%~<>"\]{}|\\^`])/i;
+
+/** An address in a text. `start` and `end` bound the run of non-spaces it was read from. */
+type Found = { url: string; start: number; end: number };
+
+/** Every web address in the text, in order. */
+function webLinks(text: string): Found[] {
+  const out: Found[] = [];
+  for (const m of text.matchAll(WEB_LINKS)) {
+    const url = trimAddress(m[0]);
+    if (HOST.test(url)) out.push({ url, start: m.index, end: m.index + m[0].length });
+  }
+  return out;
 }
 
 /** The first web address (http:// or https://) in the text, or null. It is read from the text only; nothing is fetched. */
 export function findWebLink(text: string): string | null {
-  return matchWebLink(text)?.url ?? null;
+  return webLinks(text)[0]?.url ?? null;
 }
 
 /* ---------------- the Tilly sheet ---------------- */
@@ -161,37 +168,38 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   const c = theme.colors;
   const [own, setOwn] = useState("");
   const [focused, setFocused] = useState(false);
-  /** The link already reported, so one address is reported once. */
-  const reported = useRef<string | null>(null);
+  /** The addresses already reported, so each is reported once. */
+  const reported = useRef<string[]>([]);
   const text = value ?? own;
   const canSend = text.trim().length > 0;
   const listening = voice === "listening";
 
   const report = (url: string) => {
-    reported.current = url;
+    if (reported.current.includes(url)) return;
+    reported.current.push(url);
     onPasteLink?.(url);
+  };
+
+  /** Forgets every address the text no longer holds. */
+  const keepOnly = (links: Found[]) => {
+    reported.current = reported.current.filter((url) => links.some((l) => l.url === url));
   };
 
   const change = (next: string) => {
     if (value === undefined) setOwn(next);
     onChangeText?.(next);
-    const link = matchWebLink(next);
-    if (!link) {
-      reported.current = null;
-      return;
-    }
-    if (link.url === reported.current) return;
+    const links = webLinks(next);
+    keepOnly(links);
     // A paste brings the whole address in one change; typing builds it a letter at a time.
     const arrivedWhole = !SCHEME.test(text) || next.length - text.length > 1;
-    if (arrivedWhole || link.closed) report(link.url);
+    for (const link of links) if (arrivedWhole || link.end < next.length) report(link.url);
   };
 
   const send = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const url = findWebLink(trimmed);
-    if (url && url !== reported.current) onPasteLink?.(url);
-    reported.current = null;
+    for (const link of webLinks(trimmed)) report(link.url);
+    reported.current = [];
     onSend?.(trimmed);
     if (value === undefined) setOwn("");
   };

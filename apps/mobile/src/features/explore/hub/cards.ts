@@ -3,7 +3,7 @@
  * a contracts place or event card. Every card carries its source and when it was checked
  * (B13 "done": every card shows source and "checked"), and every flag in words.
  */
-import type { ResponseOf } from "@tonightly/contracts";
+import { isPlaceStale, type ResponseOf } from "@tonightly/contracts";
 
 type ContractPlace = ResponseOf<"searchPlaces">["places"][number];
 type ContractEvent = ResponseOf<"listEvents">["events"][number];
@@ -34,7 +34,9 @@ export type PlaceItem = Base & {
   meta: string;
   area: string | null;
   travel: string | null;
+  /** Open by the hours we hold; `hoursStale` when no person or venue checked them in the last 7 days. */
   openNow: boolean | null;
+  hoursStale: boolean;
   rating: string | null;
   isNew: boolean;
   claimed: boolean;
@@ -152,6 +154,7 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
     travel: travelText(d),
     // Only a place that is open for business can be "open now" (not opening soon or closed for now).
     openNow: typeof d.open_now === "boolean" && (d.status === undefined || d.status === "open") ? d.open_now : null,
+    hoursStale: isPlaceStale(str(d.verified_at), now),
     rating: rating !== null ? ratingText(rating) : null,
     isNew: d.is_new === true,
     claimed: d.is_claimed === true,

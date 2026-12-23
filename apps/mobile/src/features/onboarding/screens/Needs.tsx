@@ -53,7 +53,7 @@ export function NeedsScreen() {
     <AuthPage
       testID="needs"
       title="Three quick taps"
-      lead="So we never suggest a place that won't work for you."
+      lead="So we can filter places for you. Always tell the venue about an allergy."
       onBack={router.canGoBack() ? () => router.back() : undefined}
       right={ticked ? undefined : <TextLink testID="needs-skip" onPress={() => router.push("/moved?skipped=1")}>Skip</TextLink>}
       bottom={<Button full loading={busy} disabled={busy} onPress={() => void done()} testID="done">Done</Button>}

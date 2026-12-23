@@ -11,7 +11,7 @@
  * is done and touches no other process.
  *
  *   pnpm --filter @tonightly/fixtures build                                                     # once
- *   (cd apps/mobile && EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_LINK_DELAY_MS=4000 npx expo export --platform web --output-dir dist)
+ *   (cd apps/mobile && EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_LINK_DELAY_MS=4000 npx expo export --platform web --output-dir dist)
  *   node --import ../api/node_modules/tsx/dist/esm/index.mjs src/features/ask/anywhere/dev/shots-pui11.mjs   # from apps/mobile
  *
  * Settings: PREVIEW_PORT (5180 to 5189), PREVIEW_DIST (the web build), SHOTS_OUT (the folder to write),
@@ -48,7 +48,7 @@ const VIEWPORT = { width: 390, height: 844 };
 
 if (PORT < 5180 || PORT > 5189) throw new Error("preview port must be in 5180-5189");
 if (!(await stat(join(DIST, "index.html")).catch(() => null))) {
-  throw new Error(`No web build at ${DIST}. Run: (cd apps/mobile && EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_LINK_DELAY_MS=4000 npx expo export --platform web --output-dir dist)`);
+  throw new Error(`No web build at ${DIST}. Run: (cd apps/mobile && EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_LINK_DELAY_MS=4000 npx expo export --platform web --output-dir dist)`);
 }
 
 /** The made-up world the screens run on, a fresh one per page. */

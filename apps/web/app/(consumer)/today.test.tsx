@@ -27,6 +27,14 @@ describe("Today rows", () => {
     expect(html).not.toContain("% match");
   });
 
+  it("says each card's warnings and its last check (U3)", () => {
+    const rows = (c: Record<string, unknown>) => renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "picks", title: "Picks", cards: [card(c)], empty: null, failed: false }])} />);
+    expect(rows({ flags: ["hours_unknown"], checkedAt: null })).toContain("Hours not checked yet · Not checked yet");
+    expect(rows({ checkedAt: "2026-12-01T09:00:00Z" })).toContain("Checked 1 Dec 2026");
+    for (const [flag, word] of [["sold_out", "Sold out"], ["moved", "Moved"], ["postponed", "Postponed"]])
+      expect(rows({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: [flag], checkedAt: "2026-12-10T13:00:00Z" })).toContain(`${word} · Checked 2h ago`);
+  });
+
   it("a row with no data shows its empty line", () => {
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "social", title: "Buzzing online", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
     expect(html).toContain("no social media numbers");

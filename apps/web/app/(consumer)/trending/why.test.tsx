@@ -61,6 +61,10 @@ describe("why it's trending (U1)", () => {
     vi.stubEnv("TONIGHTLY_U1", "");
     await expect(Page(props)).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
     vi.stubEnv("TONIGHTLY_U1", "fixtures");
-    await expect(Page(props)).resolves.toBeTruthy();
+    // pf20: made-up counts also need a server that says it is local, test or staging.
+    vi.stubEnv("TONIGHTLY_ENV", "");
+    await expect(Page(props)).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
+    vi.stubEnv("TONIGHTLY_ENV", "test");
+    expect(renderToStaticMarkup(await Page(props))).toContain("Example data.");
   });
 });

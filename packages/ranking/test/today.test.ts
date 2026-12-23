@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TODAY_ROWS, defaultChip, isReliable, todayPlan } from "../src/index.js";
+import { TODAY_ROWS, TODAY_ROW_TITLES, defaultChip, isReliable, todayPlan } from "../src/index.js";
 
 // Nairobi is UTC+3. Thursday 10 Dec 2026.
 const at = (iso: string) => new Date(iso);
@@ -9,6 +9,9 @@ const SAT_11AM = at("2026-12-12T08:00:00Z");
 const MON_10AM = at("2026-12-14T07:00:00Z");
 
 describe("Today plan", () => {
+  it("the open-now row says it may hold places whose hours nobody checked (U7)", () => {
+    expect(TODAY_ROW_TITLES.right_now).toBe("Open now, or hours not checked");
+  });
   it("at 6pm Thursday: Tonight, trending near you first", () => {
     const p = todayPlan(THU_6PM);
     expect(p.chip).toBe("tonight");

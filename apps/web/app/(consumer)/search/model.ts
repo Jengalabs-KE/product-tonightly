@@ -2,7 +2,7 @@
 // chips, tags, filters, list or map), so every search is a link. This file turns that address into one
 // call to the real search route (GET /search) and its rows into cards and map pins. Pure, for tests.
 // Things to do come from their own list route (GET /activities), which searches and filters them.
-import { THING_KINDS, type ActivityCard, type RequestOf, type ResponseOf } from "@tonightly/contracts";
+import { THING_KINDS, isPlaceStale, type ActivityCard, type RequestOf, type ResponseOf } from "@tonightly/contracts";
 import { areaByName } from "@/src/consumer/lib/areas";
 import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
@@ -281,6 +281,16 @@ export function travelText(minutes: number | null, from: unknown, area: string |
   return `${minutes} min away`;
 }
 
+/**
+ * The open word on a card. "Open now" only when a person or the venue checked the place in the last
+ * 7 days (`verified_at`); older or never checked, the hours are only what the place usually does.
+ */
+export function openWords(d: Record<string, unknown>, now: Date): string | null {
+  if (typeof d.open_now !== "boolean" || (d.status !== undefined && d.status !== "open")) return null;
+  if (isPlaceStale(str(d.verified_at), now)) return d.open_now ? "Usually open now" : "Hours may have changed";
+  return d.open_now ? "Open now" : "Closed now";
+}
+
 export function toCard(row: SearchResponse["results"][number], now: Date = new Date(), area: string | null = null): Card {
   const d = row.display as Record<string, unknown>;
   const checkedAt = str(d.checked_at);
@@ -294,7 +304,7 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
     return {
       id: row.id, kind: "place", title: name, href: placeHref({ id: row.id, name }),
       meta: joinMeta([str(d.subcategory) ? sentence(str(d.subcategory)!) : str(d.category) ? categoryName(str(d.category)!) : null, str(d.area), price, rating !== null ? `${rating} on Plansy` : null, travelText(travel, d.from, area)]),
-      status: d.open_now === true ? "Open now" : d.open_now === false ? "Closed now" : null,
+      status: openWords(d, now),
       proof: joinMeta([checked, brandWords(str(d.source) ?? "Source not recorded")]),
       flags, lat: num(d.lat), lng: num(d.lng),
     };

@@ -4,7 +4,7 @@
  * is never moved or cancelled silently. Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, caller, type TestEnv } from "../helpers";
+import { expectApiError, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, caller, type TestEnv } from "../helpers";
 import { ok, planStatus, sentCounts, testCode } from "./bookings-self-helpers";
 
 let env: TestEnv;
@@ -40,6 +40,11 @@ async function loopPlan(opts: { friends?: number; places?: number; shape?: "rsvp
   }
   return { org, friends, plan, places };
 }
+
+/** The "something changed" messages queued for a plan, of either type. */
+const changeNotes = (planId: string) => env.admin.sql<{ userId: string; type: string; change: string }[]>`
+  select user_id, type, payload ->> 'change' as change from public.notifications
+   where payload ->> 'planId' = ${planId} and type in ('plan_changed', 'plan_place_changed')`.then((r) => [...r]);
 
 /** Locks the plan on its first place (the organiser's own pick). Returns that place's pitch id. */
 async function lock(org: Who, planId: string): Promise<string> {
@@ -200,9 +205,27 @@ describe("move: open plan", () => {
     const view = await outFriend.client.call("getPlan", { params: { planId: plan.id } });
     expect(view.plan.myState).toBe("invited");
     // The group hears of it once each (organiser left out).
-    const notes = await env.admin.sql<{ userId: string; type: string }[]>`
-      select user_id, type from public.notifications where payload ->> 'planId' = ${plan.id} and type = 'plan_place_changed'`;
+    const notes = await changeNotes(plan.id);
     expect(notes.map((n) => n.userId).sort()).toEqual(friends.map((f) => f.userId).sort());
+    for (const n of notes) expect(n).toMatchObject({ type: "plan_changed", change: "time" });
+  });
+
+  it("the event was postponed: the group is told of the new day, by a message that is not held then (pf20-fix4)", async () => {
+    const { org, friends, plan, places } = await loopPlan({ friends: 1, places: 1 });
+    const eventId = await seedEvent(env, places[0]!);
+    const w = tomorrowEvening().proposedWindow;
+    await env.admin.sql`update public.events set starts_at = ${w.start}, ends_at = ${w.end} where id = ${eventId}`;
+    const { pitch } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { eventId } });
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: pitch.id }, body: { value: "in" } });
+    await friends[0]!.client.call("castVote", { params: { planId: plan.id, pitchId: pitch.id }, body: { value: "in" } });
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    const { result } = await org.client.call("getResult", { params: { planId: plan.id } });
+    expect(result.winningPitchId).toBe(pitch.id);
+    await env.admin.sql`update public.events set status = 'postponed' where id = ${eventId}`;
+
+    expect((await move(org, plan.id, shifted(7))).moved).toBe(true);
+    expect((await memberStates(plan.id))[friends[0]!.userId]!.state).toBe("invited");
+    expect(await changeNotes(plan.id)).toEqual([{ userId: friends[0]!.userId, type: "plan_changed", change: "time" }]);
   });
 });
 

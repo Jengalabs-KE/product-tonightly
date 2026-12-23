@@ -490,3 +490,23 @@ describe("Thursday ideas on WhatsApp (marketing template, switch in app_config)"
     }
   });
 });
+
+describe("a winning event that is off (pf20-fix3)", () => {
+  const HELD = ["plan_locked", "plan_place_changed", "plan_reminder", "party_reminder", "review_nudge"];
+  // WhatsApp is the only channel left, on the day.
+  const onWhatsApp = { devices: 0 };
+  it.each(HELD)("%s is held back", (type) => {
+    expect(reason(facts(type, { plan: { ...tonightPlan(), eventOff: true } }))).toBe("stale");
+    expect(reason(facts(type, { ...onWhatsApp, plan: { ...tonightPlan(), eventOff: true } }))).toBe("stale");
+  });
+  it("the same \"It's on\" goes by push, and by WhatsApp, when the event is on", () => {
+    expect(decide(facts("plan_locked", { plan: tonightPlan() }), cfg)).toMatchObject({ action: "send", channel: "push" });
+    expect(decide(facts("plan_locked", { ...onWhatsApp, plan: tonightPlan() }), cfg)).toMatchObject({ action: "send", channel: "whatsapp" });
+  });
+  it("\"New time\" still goes: it names no event, and a plan moved off a postponed one must reach the group (pf20-fix4)", () => {
+    expect(sent(facts("plan_changed", { plan: { ...tonightPlan(), eventOff: true } }))).toBe(true);
+  });
+  it("\"Plan called off\" still goes", () => {
+    expect(sent(facts("plan_cancelled", { plan: { ...tonightPlan("cancelled"), eventOff: true } }))).toBe(true);
+  });
+});

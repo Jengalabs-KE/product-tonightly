@@ -110,7 +110,7 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
       const pitch = plan.pitches.find((x) => x.pitchId === p.pitchId);
       if (!pitch) return voteMenu(ctx, plan, memberRef, say);
       if (plan.status !== 'open') {
-        await say(plan.winner ? copy.voteLocked(plan.winner.placeName) : copy.planClosed(occasion), 'vote_closed');
+        await say(closedText(plan, occasion), 'vote_closed');
         return;
       }
       const detail = [pitch.area, pitch.pricePerHead ? `${pitch.pricePerHead} a head` : undefined].filter(Boolean).join(' · ') || occasion;
@@ -122,7 +122,7 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
       const pitch = plan.pitches.find((x) => x.pitchId === p.pitchId);
       const r = await ctx.huddle.vote(plan.planId, memberRef, p.pitchId, p.vote);
       if (!r.ok) {
-        if (r.reason === 'locked') await say(plan.winner ? copy.voteLocked(plan.winner.placeName) : copy.planClosed(occasion), 'vote_closed');
+        if (r.reason === 'locked') await say(closedText(plan, occasion), 'vote_closed');
         else if (r.reason === 'out') await say(copy.cantMakeIt(occasion), 'vote_out');
         else await voteMenu(ctx, plan, memberRef, say);
         return;
@@ -199,10 +199,16 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   );
 }
 
+/** The reply to a vote after the vote closed. An event that was called off is never "on". */
+function closedText(plan: PlanSummary, occasion: string): string {
+  if (plan.calledOff) return copy.voteCalledOff(plan.calledOff.name, plan.calledOff.how);
+  return plan.winner ? copy.voteLocked(plan.winner.placeName) : copy.planClosed(occasion);
+}
+
 async function voteMenu(ctx: FlowContext, plan: PlanSummary, memberRef: string, say: Say): Promise<void> {
   const occasion = occasionLabel(plan.occasion);
   if (plan.status !== 'open') {
-    await say(plan.winner ? copy.voteLocked(plan.winner.placeName) : copy.planClosed(occasion), 'vote_closed');
+    await say(closedText(plan, occasion), 'vote_closed');
     return;
   }
   if (!plan.pitches.length) {

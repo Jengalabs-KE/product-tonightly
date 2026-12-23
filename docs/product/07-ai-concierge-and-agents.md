@@ -44,7 +44,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 - **Does alone:** answers, suggests, starts a draft plan, drafts invites.
 - **Needs yes:** booking, paying, sending to a venue.
 - **Failure handling:** if it cannot find a good answer, it says so, offers the closest options and "I'll keep looking and message you" (O13, V1).
-- **Cost guardrails:** see the finder depth levels in `17`. Monthly allowance of concierge turns by tier (`docs/business/06`): Free 40 (soft cap), Plus 200, Crew 400 (paid tiers from 2028). Within that, at most 30 large-model turns a day; then a smaller model.
+- **Cost guardrails:** see the finder depth levels in `17`. Monthly allowance of concierge turns by tier (`docs/business/06`): Free 40 (soft cap), Plus 200 [open], Crew 400 [open] (paid tiers from 2028; Plus and Plus Group limits are Open: Nilay decides). Within that, at most 30 large-model turns a day; then a smaller model.
 - **Tone:** short, warm, local. Understands English, Swahili and Sheng; answers in the user's language.
 
 ## 2. Group concierge (I2)
@@ -160,7 +160,7 @@ Flags spam, hate, threats, personal data and fake-review patterns for a human. M
 | AI spend per monthly active user | Target under US$0.15 a month on average (see `08` and the business plan for totals) |
 | Chat turns on the large model per user per day | 30, then a smaller model |
 | Finder live and deep searches per user | See `17` (10 live searches a month on Free; deep search none at MVP, up to 2 a day from V1 inside the monthly allowance) |
-| Concierge turns per user per month | Free 40 (soft cap), Plus 200, Crew 400 (`docs/business/06`) |
+| Concierge turns per user per month | Free 40 (soft cap), Plus 200 [open], Crew 400 [open] (`docs/business/06`) |
 | WhatsApp messages per booking | 6 |
 | Voice calls per booking | 2, max 4 minutes each |
 | Booking attempts per plan before a human | 3 |

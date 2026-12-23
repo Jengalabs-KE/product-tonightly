@@ -139,6 +139,8 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
     );
   }
 
+  // The line that decided it is stored as the summary and again in the reasons: say it once.
+  const reasons = result.reasons.filter((r) => r !== result.summary);
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
   const coming = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
@@ -165,9 +167,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           <Text variant="body" color="2" as="p">{when} · {coming.length} coming</Text>
         </div>
         {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
-        {result.reasons.length ? (
+        {reasons.length ? (
           <ul className="plw-reasons" aria-label="Why it won">
-            {result.reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
+            {reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
           </ul>
         ) : null}
         {result.tieMessage ? (

@@ -48,6 +48,8 @@ const MIXED: Partial<Record<FeedName, true>> = { for_you: true, friends: true, n
 // Ordered in the database: Opening soon (by date), Deals (soonest expiry), Right Now (known-open first).
 const ORDERED_IN_DB: Partial<Record<FeedName, true>> = { opening_soon: true, deals: true, right_now: true };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function iso(d: Date | string | undefined): string | undefined {
   if (d === undefined) return undefined;
   const t = typeof d === "string" ? new Date(d) : d;
@@ -229,6 +231,15 @@ export function createRanking(opts: RankingOptions) {
     return { results, understood, hasMore: more, tookMs: Date.now() - started };
   }
 
+  /** Each member's position in a published team collection; null when the id is not one. */
+  async function curatedOrder(collectionId: string): Promise<Map<string, number> | null> {
+    if (!UUID.test(collectionId)) return null;
+    const found = (await db.query<{ items: unknown }>("select items from public.curated_collections where id = $1::uuid and published", [collectionId])).rows[0];
+    if (!found || !Array.isArray(found.items)) return null;
+    const members = found.items as ({ place_id?: string; event_id?: string } | null)[];
+    return new Map(members.map((m, i) => [String(m?.event_id ?? m?.place_id).toLowerCase(), i]));
+  }
+
   async function feed(viewerId: string | null, name: FeedName, req: FeedRequest = {}): Promise<FeedResponse> {
     if (!FEEDS.includes(name)) throw new RangeError(`unknown feed ${name}`);
     const started = Date.now();
@@ -258,7 +269,10 @@ export function createRanking(opts: RankingOptions) {
       // A part with no value is left out. The database does this for places and events, but a list sends
       // "taste": null when personalisation is off.
       .map((r) => ({ ...r, parts: Object.fromEntries(Object.entries(r.parts ?? {}).filter(([, v]) => v !== null)) }));
+    const curated = name === "collections" && req.collectionId ? await curatedOrder(req.collectionId) : null;
     let items = ORDERED_IN_DB[name] ? rows : [...rows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+    // A team collection reads in the order the curator built it (the console's preview), not by score.
+    if (curated) items.sort((a, b) => (curated.get(a.id) ?? curated.size) - (curated.get(b.id) ?? curated.size));
     const mix = s.mix ?? {};
     const rules = mixRules(name, pageSize, mix);
     if (name === "events_tonight") items = soldOutLast(items);

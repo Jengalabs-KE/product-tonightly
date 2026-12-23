@@ -9,7 +9,7 @@ import { eventProblems, eventReadiness, manualRules, type EventFacts } from "./r
 /** The screen of a collection that holds events: the same steps as for venues, with events to pick. */
 const when = (e: EventFacts) => formatDay(e.starts_at);
 
-export async function EventsCollection({ staff, row, def, q }: { staff: Staff; row: CollectionRow; def: CollectionDef; q: string }) {
+export async function EventsCollection({ staff, row, def, q, offline }: { staff: Staff; row: CollectionRow; def: CollectionDef; q: string; offline: boolean }) {
   const now = new Date();
   const ids = eventMemberIds(row.items);
   const members = await eventsByIds(staff, ids);
@@ -17,6 +17,8 @@ export async function EventsCollection({ staff, row, def, q }: { staff: Staff; r
   const r = eventReadiness(def, members, row.city_id, now);
   const manual = manualRules(def);
   const full = ids.length >= def.max_items;
+  // One more removal would leave a live collection below its minimum, so the database takes it down.
+  const offlineWarning = row.published && ids.length <= def.min_items ? `Removing an event takes this collection offline: it needs ${def.min_items} events.` : null;
   const candidates = full ? [] : await searchEvents(staff, { cityId: row.city_id, q, exclude: ids });
 
   return (
@@ -37,6 +39,12 @@ export async function EventsCollection({ staff, row, def, q }: { staff: Staff; r
         </span>
         {def.publish_by ? <span className="muted">Live by {formatDay(def.publish_by)}</span> : null}
       </div>
+
+      {offline && !row.published && ids.length < def.min_items ? (
+        <div className="msg bad" role="alert" data-testid="went-offline">
+          This collection is now offline: it needs {def.min_items} events. Add events, then publish it again.
+        </div>
+      ) : null}
 
       <div className="panel" aria-label="Publish" data-testid="publish-panel">
         {row.published ? (
@@ -96,6 +104,11 @@ export async function EventsCollection({ staff, row, def, q }: { staff: Staff; r
       </div>
 
       <h2>Events ({ids.length})</h2>
+      {offlineWarning ? (
+        <div className="msg bad" data-testid="offline-warning">
+          {offlineWarning}
+        </div>
+      ) : null}
       <table data-testid="members">
         <thead>
           <tr>
@@ -125,7 +138,15 @@ export async function EventsCollection({ staff, row, def, q }: { staff: Staff; r
                   <td>{when(m)}</td>
                   <td>{problems.length === 0 ? <span className="badge ok">ok</span> : <span className="badge bad">{problems[0]}</span>}</td>
                   <td>
-                    <CollectionForm action="collection.removeEvent" fixed={{ collectionId: row.id, eventId: m.id }} submit="Remove" variant="danger" inline>
+                    <CollectionForm
+                      action="collection.removeEvent"
+                      fixed={{ collectionId: row.id, eventId: m.id }}
+                      submit="Remove"
+                      variant="danger"
+                      inline
+                      confirm={offlineWarning ? `${offlineWarning} Remove it anyway?` : undefined}
+                      offlineTo={`/collections/${row.id}?offline=1`}
+                    >
                       <div className="field">
                         <input name="reason" required minLength={3} maxLength={500} placeholder="Why it leaves" aria-label={`Reason to remove ${m.title}`} />
                       </div>

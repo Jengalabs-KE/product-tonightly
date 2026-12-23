@@ -79,12 +79,12 @@ Both sent together:
 6. [minor, a choice for Nilay] `apps/api/src/modules/takes/moderation.ts:180,203-208`. **A legal notice added to one's own threat report takes that report away from moderators.**
    - Seen: a threat report with a one-hour first look became "legal" when the same person added a legal notice. A moderator who then tried to hide the Take got "Legal notices are decided by the founder". Before the fix, the legal notice was dropped and the moderator could act.
    - The hand-over says so and asks for a choice. The words, the first-look time and the due time are kept.
-   - Why minor: the phone app does not offer "legal" as a reason, and nothing is lost.
+   - Why minor: neither the phone app nor the venue page offers "legal" as a reason, and nothing is lost.
    - Safest choice: let moderators hide such an item at once, and leave the final decision with the founder.
 
 ## Merge note, for whoever lands it
 
-- **Merge conflicts: none** with main at `8b122059c`.
+- **Merge conflicts:** none with main at `8b122059c`, where the tests ran. Main has since moved to `d826d8c9c` (venue claim pages). With that, only `STATUS.md` conflicts: keep both entries. The two share no other file, and that change has no migration. The tests were not run again on it.
 - **Give both migrations new numbers.** Rename the files; their contents stay as they are:
   - `20261223130000_pxrep_01_reports.sql` to **`20261223160000_pxrep_01_reports.sql`**. The old number is on main (`pxbill_01`).
   - `20261223150000_pxrep_02_report_note.sql` to **`20261223170000_pxrep_02_report_note.sql`**. The old number is also used by `pxdrill_01` on a branch not yet landed, although the hand-over says no other branch uses it.

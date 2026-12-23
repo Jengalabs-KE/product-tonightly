@@ -116,6 +116,7 @@ export function MeProfile() {
           <ListRow testID="me-appearance" title="Appearance" value={THEME_LABEL[theme]} lead={<IconTile icon="moon-stars" color="text-muted" />} accessory="chevron" onPress={go(nav.settings("appearance"))} />
           <ListRow testID="me-low-data" title="Low data" subtitle="No photos until you tap; art stays" lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: (v) => void setLowData(v) }} />
           <ListRow testID="me-food" title="Taste and food needs" lead={<IconTile icon="fork-knife" color="warning" />} accessory="chevron" onPress={go(nav.settings("food"))} />
+          <ListRow testID="me-limits" title="Spending and travel" lead={<IconTile icon="map-pin" color="accent" />} accessory="chevron" onPress={go(nav.settings("limits"))} />
           <ListRow testID="me-privacy" title="Privacy and consents" lead={<IconTile icon="lock-simple" />} accessory="chevron" onPress={go(nav.settings("consents"))} />
           <ListRow testID="me-notifications" title="Notifications" lead={<IconTile icon="bell" color="error" />} accessory="chevron" onPress={go(nav.settings("notifications"))} />
         </ListGroup>

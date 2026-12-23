@@ -295,9 +295,9 @@ export async function loadProfiles(
            s.intolerances,
            case when sc.granted then coalesce(n.diet, s.diet) end as diet,
            s.faith_rules, s.usual_spend_minor, u.declared_18_plus,
-           case when n.budget_cap_set then n.budget_cap_minor else coalesce(n.budget_cap_minor, case when coalesce(s.currency, 'KES') = 'KES' then s.max_spend_minor end) end as cap_minor,
+           case when n.budget_cap_set then n.budget_cap_minor else coalesce(n.budget_cap_minor, case when coalesce(l.currency, 'KES') = 'KES' then l.max_spend_minor end) end as cap_minor,
            n.not_tonight,
-           coalesce(n.cant_travel_areas, s.cant_travel_areas) as cant_travel_areas,
+           coalesce(n.cant_travel_areas, l.cant_travel_areas) as cant_travel_areas,
            coalesce(n.start_area_id, s.usual_start_areas[1]) as start_area_id,
            coalesce(extensions.st_y(n.start_point::extensions.geometry),
                     extensions.st_y(extensions.st_pointonsurface(a.polygon::extensions.geometry))) as lat,
@@ -310,6 +310,8 @@ export async function loadProfiles(
       left join lateral (select c.granted from public.consents c where c.user_id = m.user_id and c.type = 'sensitive_profile'
                           order by c.at desc, c.created_at desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = m.user_id and sc.granted
+      -- The spending limit and the areas are not health or belief facts: they count without that yes.
+      left join public.user_sensitive l on l.user_id = m.user_id
       left join public.plan_private_needs n on n.plan_id = m.plan_id and n.user_id = m.user_id
       left join public.areas a on a.id = coalesce(n.start_area_id, s.usual_start_areas[1])
      where m.plan_id = ${planId} and m.join_approved`;

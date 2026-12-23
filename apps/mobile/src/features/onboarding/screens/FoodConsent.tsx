@@ -4,10 +4,9 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
-import { needsToSensitive, sensitiveBody } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
-import { answerFoodNeeds } from "../save";
+import { answerFoodNeeds, saveFoodNeeds } from "../save";
 import { AuthPage } from "../v3";
 import { useSignedInGuard } from "./useStep";
 
@@ -43,10 +42,10 @@ export function FoodConsentScreen() {
       await answerFoodNeeds(saveDeps, yes);
       if (yes) {
         const needs = draft.pendingNeed && !draft.needs.includes(draft.pendingNeed) ? [...draft.needs, draft.pendingNeed] : draft.needs;
-        await saveDeps.api.call("putMySensitive", { body: sensitiveBody(needsToSensitive(needs)) });
-        update({ sensitiveConsent: true, needs, pendingNeed: null });
+        await saveFoodNeeds(saveDeps, needs);
+        update({ sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null });
       } else {
-        update({ sensitiveConsent: false, needs: [], pendingNeed: null });
+        update({ sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null });
       }
       leave();
     } catch (e) {

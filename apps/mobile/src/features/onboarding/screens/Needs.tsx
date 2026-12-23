@@ -1,11 +1,11 @@
 import { Button, Chip, ChipRow, Icon, Notice, SegmentedControl, space, Text, useTheme } from "../../me/kit";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
-import { AVOID_AREAS, FOOD_NEEDS, SPEND_CAPS, toggle, type SpendCapKey } from "../model";
+import { AVOID_AREAS, FOOD_NEEDS, sameKeys, SPEND_CAPS, toggle, type SpendCapKey } from "../model";
 import { useOnboarding } from "../Onboarding";
-import { saveNeeds } from "../save";
+import { readSaved, saveFoodNeeds, saveNeeds } from "../save";
 import { AuthPage, Label, TextLink } from "../v3";
 import { useSignedInGuard } from "./useStep";
 
@@ -13,7 +13,8 @@ import { useSignedInGuard } from "./useStep";
  * Prototype v3 `taste-needs`, `taste-needs-ticked` and `taste-needs-declined` (T38): food needs, the
  * most I'll spend, and where I can't travel to. Food needs are health and belief facts: nothing is
  * ticked at first, and the first one tapped opens the health-facts screen (`/food-consent`) before
- * anything is kept. "Skip" there keeps nothing and sign-up goes on.
+ * anything is kept. "Skip" there keeps nothing and sign-up goes on. After the yes, each tap on a food need
+ * is saved at once, so the account holds what the page shows. The other two answers are saved at Done.
  */
 export function NeedsScreen() {
   const router = useRouter();
@@ -24,9 +25,56 @@ export function NeedsScreen() {
   const inFlight = useRef(false);
   useSignedInGuard();
 
+  /** What the account already holds is read once per person; every save waits for it. */
+  const work = useRef<Promise<void>>(Promise.resolve());
+  const known = useRef<{ limitsSaved: boolean; other: { diet: string[]; allergies: string[] } }>({ limitsSaved: false, other: { diet: [], allergies: [] } });
+  const api = saveDeps?.api;
+  const userId = saveDeps?.userId;
+  useEffect(() => {
+    known.current = { limitsSaved: false, other: { diet: [], allergies: [] } };
+    if (!api || !userId) return;
+    let live = true;
+    work.current = readSaved({ api })
+      .then((s) => {
+        if (!live) return;
+        known.current = { limitsSaved: s.limits !== null, other: s.other };
+        update((cur) => ({
+          ...(s.needs && cur.sensitiveConsent === null && cur.pendingNeed === null ? { needs: s.needs, savedNeeds: s.needs, sensitiveConsent: true } : {}),
+          ...(s.limits && cur.spendCap === null && cur.avoid.length === 0 ? s.limits : {}),
+        }));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, userId, update]);
+
+  const [saving, setSaving] = useState(false);
+  const last = useRef(0);
+  /** One save at a time, in order; only the newest is sent. */
+  const saveFood = (needs: string[]) => {
+    if (!saveDeps) return;
+    const mine = ++last.current;
+    setSaving(true);
+    work.current = work.current.then(async () => {
+      if (mine !== last.current) return;
+      try {
+        await saveFoodNeeds(saveDeps, needs, known.current.other);
+        update({ savedNeeds: needs });
+      } catch {
+        // The page says it is not saved, and Done tries again.
+      } finally {
+        if (mine === last.current) setSaving(false);
+      }
+    });
+  };
+
   const tap = (key: string) => {
-    if (draft.needs.includes(key)) return update((cur) => ({ needs: cur.needs.filter((k) => k !== key) }));
-    if (draft.sensitiveConsent === true) return update((cur) => ({ needs: toggle(cur.needs, key) }));
+    if (draft.sensitiveConsent === true) {
+      const needs = toggle(draft.needs, key);
+      update({ needs });
+      return saveFood(needs);
+    }
     // No yes yet: ask first; the need is ticked only if the person allows.
     update({ pendingNeed: key });
     router.push("/food-consent");
@@ -38,7 +86,10 @@ export function NeedsScreen() {
     setBusy(true);
     setError(null);
     try {
-      await saveNeeds(saveDeps, draft);
+      await work.current;
+      await saveNeeds(saveDeps, draft, known.current);
+      if (draft.sensitiveConsent === true) update({ savedNeeds: draft.needs });
+      known.current.limitsSaved ||= limited;
       router.push("/moved");
     } catch (e) {
       setError(messageFor(e));
@@ -49,17 +100,26 @@ export function NeedsScreen() {
   };
 
   const ticked = draft.needs.length > 0;
+  const limited = draft.avoid.length > 0 || draft.spendCap !== null;
+  const agreed = draft.sensitiveConsent === true;
+  const saved = agreed && draft.savedNeeds !== null && sameKeys(draft.savedNeeds, draft.needs);
   return (
     <AuthPage
       testID="needs"
       title="Three quick taps"
       lead="So we can filter places for you. Always tell the venue about an allergy."
       onBack={router.canGoBack() ? () => router.back() : undefined}
-      right={ticked ? undefined : <TextLink testID="needs-skip" onPress={() => router.push("/moved?skipped=1")}>Skip</TextLink>}
+      right={ticked || limited || (agreed && !saved) ? undefined : <TextLink testID="needs-skip" onPress={() => router.push("/moved?skipped=1")}>Skip</TextLink>}
       bottom={<Button full loading={busy} disabled={busy} onPress={() => void done()} testID="done">Done</Button>}
     >
-      {draft.sensitiveConsent === true && ticked ? (
+      {saved && ticked ? (
         <Notice tone="success" icon="check-circle">Saved, with your yes. Only used to filter. Turn it off any time in Me, Privacy.</Notice>
+      ) : saved ? (
+        <Notice tone="plain" icon="lock-simple">No food needs saved.</Notice>
+      ) : agreed && saving ? (
+        <Notice tone="plain" icon="lock-simple">Saving your food needs…</Notice>
+      ) : agreed ? (
+        <Notice tone="error">Your last change isn't saved yet. Tap Done to try again.</Notice>
       ) : draft.sensitiveConsent === false ? (
         <Notice tone="plain" icon="lock-simple">Food needs not saved. You said not now, so nothing was kept. You can add them later in Me.</Notice>
       ) : null}
@@ -80,9 +140,10 @@ export function NeedsScreen() {
 
       <Label>Can't travel to</Label>
       <ChipRow label="Can't travel to">
-        {AVOID_AREAS.map((a) => <Chip key={a.key} selected={draft.avoid.includes(a.key)} onPress={() => update((cur) => ({ avoid: toggle(cur.avoid, a.key) }))}>{a.label}</Chip>)}
+        {AVOID_AREAS.map((a) => <Chip key={a.slug} selected={draft.avoid.includes(a.slug)} onPress={() => update((cur) => ({ avoid: toggle(cur.avoid, a.slug) }))}>{a.name}</Chip>)}
         <Chip selected={draft.avoid.length === 0} onPress={() => update({ avoid: [] })}>Anywhere is fine</Chip>
       </ChipRow>
+      <Text variant="footnote" color="muted" style={{ marginTop: space[2] }}>Your limit and areas count in every plan. Change them any time in Me, Spending and travel.</Text>
       {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </AuthPage>
   );

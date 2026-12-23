@@ -108,4 +108,30 @@ describe("a member's plan limits", () => {
     await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "test" } });
     expect((await limitsOf(env.deps, a.userId)).limits.cantTravelAreaIds).toEqual([]);
   });
+  it("a spending limit and areas saved with no yes to food needs count in every plan; food needs still need it", async () => {
+    const { a, p } = await plan();
+    const [area] = await env.admin.sql<{ id: string }[]>`select id from public.areas where slug = 'karen'`;
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "test" } });
+    const s = await a.client.call("putMySensitive", { body: { maxSpendMinor: 100000, currency: "KES", cantTravelAreaIds: [area!.id] } });
+    expect(s.sensitive).toMatchObject({ maxSpendMinor: 100000, cantTravelAreaIds: [area!.id], allergies: [], diet: [] });
+    for (const body of [{ allergies: ["peanut"] }, { maxSpendMinor: 200000, faithRules: ["halal"] }, { usualSpendMinor: 5 }, { cantTravelAreaIds: [], dateOfBirth: "1990-02-03" }])
+      await expectApiError(a.client.call("putMySensitive", { body }), 403, "consent_needed");
+
+    // Food written straight to the table is still not read without the yes; the two limits are.
+    await env.deps.db.asUser(a.userId, (tx) => tx`update public.user_sensitive set diet = '{vegan}', allergies = '{peanut}', faith_rules = '{halal}', intolerances = '{dairy}', usual_spend_minor = 9 where user_id = ${a.userId}`);
+    const members = [{ userId: a.userId, joinedAt: new Date() }] as never;
+    const [m] = (await env.deps.db.service(a.userId, (tx) => loadProfiles(tx, p.id, members))).profiles;
+    expect(m).toMatchObject({ diets: [], allergies: [], cantTravelTo: [area!.id], budget: { cap: 1000 } });
+    expect(m!.budget).not.toHaveProperty("usual");
+    expect((await limitsOf(env.deps, a.userId)).limits).toMatchObject({ diet: [], allergies: [], cantTravelAreaIds: [area!.id], budgetMaxKes: 1000 });
+
+    // The person's own view of the plan shows the same areas.
+    const params = { planId: p.id };
+    const own = await a.client.call("putNeeds", { params, body: { notTonight: ["sushi"] } });
+    expect(own.needs).toMatchObject({ cantTravelAreaIds: [area!.id], diet: [], allergies: [] });
+
+    // Taken back.
+    await a.client.call("putMySensitive", { body: { maxSpendMinor: null, cantTravelAreaIds: [] } });
+    expect((await limitsOf(env.deps, a.userId)).limits).toMatchObject({ cantTravelAreaIds: [], budgetMaxKes: undefined });
+  });
 });

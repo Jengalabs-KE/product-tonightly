@@ -198,7 +198,6 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
     try {
       if (!agreed) await answerConsent({ api, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
       await api.call("putMySensitive", { body: sensitiveBody(edit) });
-      analytics.track("allergy_set", { has_any: edit.allergies.length > 0 });
       setEdit(null);
       setTick(false);
       await Promise.all([sensitive.reload(), consents.reload()]);
@@ -261,7 +260,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
           </Section>
           <View style={{ flexDirection: "row", gap: space[3], marginTop: space[4] }}>
             <Button variant="secondary" size="sm" icon="pencil-simple-line" onPress={() => setEdit({ diet: current.diet, allergies: current.allergies })} testID="food-edit">Edit</Button>
-            {s ? <Button variant="ghost" size="sm" onPress={() => setConfirm(true)} testID="food-delete">Delete all</Button> : null}
+            {s && (agreed || current.diet.length + current.allergies.length > 0) ? <Button variant="ghost" size="sm" onPress={() => setConfirm(true)} testID="food-delete">Delete all</Button> : null}
           </View>
           <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.</Text>
         </View>
@@ -269,7 +268,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
       {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
       <Sheet open={confirm} title="Delete all food details?" onClose={() => setConfirm(false)}>
         <View style={{ gap: space[3] }}>
-          <Text variant="body" color="text-2">Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. You can add them again any time.</Text>
+          <Text variant="body" color="text-2">Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. Your spending limit and the areas you can't travel to are cleared too. You can add them again any time.</Text>
           <Button variant="danger" full loading={busy} onPress={() => void deleteAll()} testID="food-delete-confirm">Delete all</Button>
           <Button variant="ghost" full onPress={() => setConfirm(false)}>Keep them</Button>
         </View>

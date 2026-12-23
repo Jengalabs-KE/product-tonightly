@@ -12,6 +12,16 @@ export interface Call {
   deviceId: string | null;
 }
 
+const NOTHING_SAVED = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, maxSpendMinor: null, cantTravelAreaIds: [] };
+
+/** The launch areas with made-up IDs, and one area the app has no chip for. */
+export const FAKE_AREAS = ["Westlands", "Kilimani", "Lavington", "Karen", "CBD", "Kileleshwa", "Parklands", "Gigiri", "South B/C", "Kasarani"].map((name, i) => ({
+  id: `a0000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+  name,
+  slug: name.toLowerCase().replace(/[ /]/g, "-"),
+}));
+export const fakeAreaId = (slug: string) => FAKE_AREAS.find((a) => a.slug === slug)!.id;
+
 export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; declared18Plus?: boolean; deleteAt?: string } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
@@ -31,7 +41,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   /** Targets the fake answers 404 for (a place that is gone). */
   const gone = new Set<string>();
   let refreshGate: Promise<void> | null = null;
-  const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
+  let userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
+  const LIMITS = new Set(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
 
   const session = (isNew: boolean) => {
     const n = ++tokenN;
@@ -84,6 +95,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       used.add(body.refreshToken);
       return json(200, session(false));
     }
+    if (path === "/areas") return json(200, { areas: FAKE_AREAS });
     if (!auth || !live.has(auth)) return err(401, "unauthorised", "Sign in first.");
     if (path === "/auth/sign-out") {
       // Ends the whole session: the API checks the session on every call (apps/api README).
@@ -102,8 +114,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
     if (path === "/me/sensitive" && method === "GET") return json(200, { sensitive });
     if (path === "/me/sensitive") {
-      if (!(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
-      sensitive = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, maxSpendMinor: null, cantTravelAreaIds: [], ...(sensitive ?? {}), ...body };
+      if (Object.keys(body).some((k) => !LIMITS.has(k)) && !(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
+      sensitive = { ...NOTHING_SAVED, ...(sensitive ?? {}), ...body };
       return json(200, { sensitive });
     }
     if (path === "/me/taste") {
@@ -154,6 +166,14 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     },
     liveTokens: () => live.size,
     savedSensitive: () => sensitive,
+    /** The next sign-in is somebody else, with nothing in their account. */
+    nextPerson() {
+      userId = "8e5f8aeb-8ea3-417d-8507-ddcd8489f158";
+      consents.clear();
+      saves.clear();
+      sensitive = null;
+      firstName = null;
+    },
     savedTargets: () => [...saves.keys()],
     markGone: (id: string) => void gone.add(id),
     /** Ends every session on the server (signed out elsewhere). */

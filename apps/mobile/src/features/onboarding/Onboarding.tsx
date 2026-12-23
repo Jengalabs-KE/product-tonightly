@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
-import { EMPTY_DRAFT, type Draft } from "./model";
+import { AVOID_AREAS, EMPTY_DRAFT, type Draft } from "./model";
 import { devicePermissions, type Permissions } from "./permissions";
 import type { PhoneSave } from "./phoneKept";
 import type { SaveDeps } from "./save";
@@ -60,7 +60,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const { api, analytics, kv } = useShell();
   const session = useSession();
   const userId = session.status === "signedIn" ? session.user.id : null;
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  // The answers with whose they are: a change that arrives after someone else signed in is dropped.
+  const [held, setHeld] = useState<{ of: string | null; draft: Draft }>({ of: userId, draft: EMPTY_DRAFT });
+  const draft = held.of === userId ? held.draft : EMPTY_DRAFT;
   const [phone, setPhone] = useState<string | null>(null);
   const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
@@ -70,12 +72,19 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [moved, setMoved] = useState<PhoneSave[]>([]);
   const [movedPlans, setMovedPlans] = useState<MovedPlan[]>([]);
   const [startedAt] = useState(() => Date.now());
-  // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
-  const [draftFor, setDraftFor] = useState(userId);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  if (draftFor !== userId) {
-    setDraftFor(userId);
-    setDraft(EMPTY_DRAFT);
+  // A different account (or none): start empty (React's "adjust state on change" pattern).
+  if (held.of !== userId) {
+    if (held.of !== null) {
+      setMoved([]);
+      setMovedPlans([]);
+      // Signing in over another session is still on the code screen, which needs its number.
+      if (userId === null) {
+        setPhone(null);
+        setTermsTickedAt(null);
+      }
+    }
+    setHeld({ of: userId, draft: EMPTY_DRAFT });
   }
   // Answers changed before the saved draft arrived win over it.
   const touched = useRef(new Set<keyof Draft>());
@@ -90,7 +99,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
         if (!live || !raw) return;
         const saved = JSON.parse(raw) as Partial<Draft>;
         const kept = Object.fromEntries(KEPT.filter((k) => k in saved && !touched.current.has(k)).map((k) => [k, saved[k]]));
-        setDraft((cur) => ({ ...cur, ...kept }));
+        // An earlier build offered areas that plans cannot check.
+        if (kept.avoid) kept.avoid = (kept.avoid as string[]).filter((k) => AVOID_AREAS.some((a) => a.slug === k));
+        setHeld((h) => (h.of === userId ? { of: h.of, draft: { ...h.draft, ...kept } } : h));
       })
       .catch(() => undefined)
       .finally(() => {
@@ -103,7 +114,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
 
   const update = useCallback(
     (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => {
-      setDraft((cur) => {
+      setHeld((h) => {
+        if (h.of !== userId) return h;
+        const cur = h.draft;
         const p = typeof patch === "function" ? patch(cur) : patch;
         for (const k of Object.keys(p) as Array<keyof Draft>) touched.current.add(k);
         const next = { ...cur, ...p };
@@ -111,14 +124,14 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
           const kept = Object.fromEntries(KEPT.map((k) => [k, next[k]]));
           void kv.set(accountKeys.onboardingDraft(userId), JSON.stringify(kept)).catch(() => undefined);
         }
-        return next;
+        return { of: h.of, draft: next };
       });
     },
     [kv, userId],
   );
 
   const reset = useCallback(async () => {
-    setDraft(EMPTY_DRAFT);
+    setHeld((h) => (h.of === userId ? { of: h.of, draft: EMPTY_DRAFT } : h));
     if (userId) await kv.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined);
   }, [kv, userId]);
 

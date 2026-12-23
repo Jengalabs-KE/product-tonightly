@@ -242,19 +242,21 @@ const DIET_WORDS: Record<string, Diet> = {
 
 /**
  * A signed-in person's hard limits for the finder, from their sensitive profile, counted only while
- * its consent is a yes (as the Huddle engine reads it, plans/engine.ts). Never sent to a model.
+ * its consent is a yes (as the Huddle engine reads it, plans/engine.ts). The spending limit and the areas
+ * need no such yes. Never sent to a model.
  */
 export async function limitsOf(deps: Deps, userId: string): Promise<{ limits: HardLimits; member: boolean }> {
   const [row] = await deps.db.service(userId, (tx) => tx<{
     kind: string; diet: string[] | null; faithRules: string[] | null; allergies: string[] | null; intolerances: string[] | null; age: number | null;
     maxSpendMinor: number | null; currency: string | null; cantTravelAreas: string[] | null;
   }[]>`
-    select u.kind, s.cant_travel_areas, s.diet, s.faith_rules, s.allergies, s.intolerances, s.max_spend_minor, s.currency,
+    select u.kind, l.cant_travel_areas, s.diet, s.faith_rules, s.allergies, s.intolerances, l.max_spend_minor, l.currency,
            case when s.date_of_birth is not null then extract(year from age(s.date_of_birth))::int end as age
       from public.users u
       left join lateral (select c.granted from public.consents c where c.user_id = u.id and c.type = 'sensitive_profile'
                           order by c.at desc, c.created_at desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = u.id and sc.granted
+      left join public.user_sensitive l on l.user_id = u.id
      where u.id = ${userId}`);
   const words = [...(row?.diet ?? []), ...(row?.faithRules ?? [])].map((w) => w.toLowerCase());
   const diet = [...new Set(words.map((w) => DIET_WORDS[w]).filter((d): d is Diet => !!d))];

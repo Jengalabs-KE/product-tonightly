@@ -1,8 +1,12 @@
 // The venue page with a keyboard alone.
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, PLACE, world } from "./claim";
 import { button, click, mount, press, until } from "./dom";
 
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ usePathname: () => "/venues/p1", useRouter: () => ({ push }) }));
+
+const { VenueShell } = await import("../_components/Shell");
 const { ClaimFlow } = await import("../_components/claim/ClaimFlow");
 const radios = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
 const checked = () => radios().filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent);
@@ -37,5 +41,32 @@ describe("the choice cards", () => {
   it("Tab reaches the group once, at the picked card", async () => {
     await atMethod();
     expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+  });
+});
+
+describe("the sidebar", () => {
+  const tab = (name: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][aria-label="${name}"]`)!;
+  async function shell(wide: boolean) {
+    push.mockClear();
+    await mount(<VenueShell placeId="p1" name="Saffron Yard" role="owner">x</VenueShell>);
+    window.matchMedia = ((q: string) => ({ matches: wide && q === "(min-width: 1024px)" })) as typeof window.matchMedia;
+    tab("Listing").focus();
+  }
+
+  it("Down and Up move through the sections, round both ends", async () => {
+    await shell(true);
+    expect((await press(tab("Listing"), "ArrowDown")).defaultPrevented).toBe(true);
+    expect(push).toHaveBeenLastCalledWith("/venues/p1/menu");
+    expect(document.activeElement).toBe(tab("Menu"));
+    tab("Listing").focus();
+    await press(tab("Listing"), "ArrowUp");
+    expect(push).toHaveBeenLastCalledWith("/venues/p1/help");
+    expect(document.activeElement).toBe(tab("Help"));
+  });
+
+  it("on a phone, where the tabs lie flat, Up and Down still scroll the page", async () => {
+    await shell(false);
+    expect((await press(tab("Listing"), "ArrowDown")).defaultPrevented).toBe(false);
+    expect(push).not.toHaveBeenCalled();
   });
 });

@@ -53,6 +53,9 @@ export function PlansScreen() {
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [crews, setCrews] = useState<CrewSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The last read of the plans failed, so nothing may be said about having none.
+  const [plansFailed, setPlansFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joinErr, setJoinErr] = useState<string | null>(null);
@@ -67,7 +70,16 @@ export function PlansScreen() {
   const load = useCallback(() => {
     if (!signedIn) return;
     setError(null);
-    void Promise.all([api.call("listPlans", {}).then((r) => setPlans(r.plans)), api.call("listCrews").then((r) => setCrews(r.crews))]).catch((e) => setError(messageFor(e)));
+    setPlansFailed(false);
+    setLoadFailed(false);
+    const mine = api.call("listPlans", {}).then((r) => setPlans(r.plans), (e) => {
+      setPlansFailed(true);
+      throw e;
+    });
+    void Promise.all([mine, api.call("listCrews").then((r) => setCrews(r.crews))]).catch((e) => {
+      setError(messageFor(e));
+      setLoadFailed(true);
+    });
   }, [api, signedIn]);
   useFocusEffect(load);
 
@@ -145,14 +157,21 @@ export function PlansScreen() {
       <View style={{ marginTop: 14 }}>
         <SegmentedControl label="Show" value={tab} onChange={(v) => setTab(v as "plans" | "crews")} options={[{ value: "plans", label: "Plans" }, { value: "crews", label: "Crews" }]} />
       </View>
-      {error ? <View style={{ marginTop: 14 }}><Notice tone="error">{error}</Notice></View> : null}
+      {error ? (
+        <View style={{ marginTop: 14, gap: 12 }}>
+          <Notice tone="error">{error}</Notice>
+          {loadFailed ? <View style={{ alignSelf: "flex-start" }}><Button size="sm" variant="secondary" onPress={load} testID="plans-retry">Try again</Button></View> : null}
+        </View>
+      ) : null}
       {tab === "plans" ? (
-        plans === null && !error ? (
+        plans === null && plansFailed ? (
+          <KeptPlanList plans={kept.plans ?? []} header="Still on this phone" onChange={kept.reload} onAdd={(p) => void addKept(p.id)} adding={adding} />
+        ) : plans === null && !error ? (
           <View style={{ paddingTop: 40, alignItems: "center" }}><ActivityIndicator /></View>
         ) : (
           <>
             {happening.length === 0 ? (
-              <View style={{ marginTop: 18 }}>
+              plansFailed ? null : <View style={{ marginTop: 18 }}>
                 <EmptyState kind="no-plans" onAction={() => router.push(NEW_PLAN_PATH as never)} />
               </View>
             ) : (

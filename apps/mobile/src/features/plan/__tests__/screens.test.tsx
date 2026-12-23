@@ -9,6 +9,7 @@ import { NewPlanScreen } from "../screens/NewPlan";
 import { PlanPitchScreen } from "../screens/Pitch";
 import { PlanScreen } from "../screens/PlanHome";
 import { PlansScreen } from "../screens/Plans";
+import { ApiCallError } from "@tonightly/contracts";
 import { PlanResultScreen } from "../screens/Result";
 import { PlanVoteScreen } from "../screens/Vote";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
@@ -239,6 +240,25 @@ describe("F-4: group plan with three members", () => {
     fireEvent.change(id("join-code-input"), { target: { value: "kptrwz" } });
     fireEvent.click(id("join-code-go"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/plan\/.+\?joined=1$/)));
+  });
+});
+
+describe("the Plan tab when plans could not load", () => {
+  it("shows the error and Try again, never that there is nothing on", async () => {
+    const h = await planHarness();
+    await seedPlan(h);
+    const real = h.deps.api.call.bind(h.deps.api);
+    let down = true;
+    vi.spyOn(h.deps.api, "call").mockImplementation(((route: string, opts: unknown) =>
+      down && route === "listPlans" ? Promise.reject(new ApiCallError(0, "network", "failed")) : real(route as never, opts as never)) as never);
+    render(h.wrap(<PlansScreen />));
+    const again = await find("plans-retry");
+    expect(document.body.textContent).toContain("We can't reach Plansy right now.");
+    expect(document.body.textContent).not.toContain("Nothing on tonight");
+    down = false;
+    fireEvent.click(again);
+    await waitFor(() => expect(document.querySelector('[data-testid^="plan-row-"]')).toBeTruthy());
+    expect(screen.queryByTestId("plans-retry")).toBeNull();
   });
 });
 

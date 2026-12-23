@@ -394,6 +394,41 @@ function revive(raw: Record<string, unknown>): InboundEvent {
   return { ...raw, at: new Date(String(raw.at)) } as InboundEvent;
 }
 
+function unseal(rt: WhatsappRuntime, eventKey: string, sealed: Buffer): InboundEvent {
+  return revive(JSON.parse(open(rt.cfg.gateway.contactVaultKey, eventKey, sealed)) as Record<string, unknown>);
+}
+
+/** How long to wait for an earlier message whose job is marked running (its worker died; the queue frees it after 10 minutes). */
+const RUNNING_WAIT_MS = 30_000;
+
+/**
+ * Messages from the same number that came before this one and are still to be handled, with when their
+ * job is next due. A message whose job failed for good, or whose body the sweep cleared (2 days), does not count.
+ */
+async function earlierFromSender(deps: Deps, rt: WhatsappRuntime, gw: Gateway, id: number, ev: InboundEvent): Promise<{ id: number; ev: InboundEvent; dueAt: Date }[]> {
+  if (ev.kind !== "message") return []; // delivery statuses may come in any order (StatusTracker)
+  const rows = await deps.db.service(null, (tx) => tx<{ id: number; eventKey: string; sealed: Buffer; state: string; runAt: Date }[]>`
+    select i.id, i.event_key, i.sealed, j.state, j.run_at
+      from public.whatsapp_inbound i
+      join lateral (select state, run_at from public.jobs where kind = 'whatsapp.inbound' and state in ('queued', 'running')
+                       and payload ->> 'inboundId' = i.id::text order by id desc limit 1) j on true
+     where i.received_at > now() - interval '2 days' and i.id < ${id} and i.kind = 'message' and i.handled_at is null and i.sealed is not null
+     order by i.id`);
+  const sender = gw.ctx.hasher.hash(ev.from);
+  return rows.flatMap((r) => {
+    let x: InboundEvent;
+    try {
+      x = unseal(rt, r.eventKey, r.sealed);
+    } catch {
+      return []; // unreadable: its own job reports it, and it must not hold up anyone
+    }
+    if (x.kind !== "message" || gw.ctx.hasher.hash(x.from) !== sender) return [];
+    // One millisecond after the earlier job (its time has microseconds), so the queue takes that one first.
+    const dueAt = r.state === "running" ? new Date(Date.now() + RUNNING_WAIT_MS) : new Date(new Date(r.runAt).getTime() + 1);
+    return [{ id: r.id, ev: x, dueAt }];
+  });
+}
+
 /** The scope guard's intent, as the class B08's whatsapp_messages stores (plan/03 section 5). */
 function intentClass(ev: InboundEvent): string | null {
   if (ev.kind !== "message") return null;
@@ -497,22 +532,39 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
       const [row] = await deps.db.service(null, (tx) => tx<{ eventKey: string; sealed: Buffer | null; handledAt: Date | null }[]>`
         select event_key, sealed, handled_at from public.whatsapp_inbound where id = ${id}`);
       if (!row || row.handledAt || !row.sealed) return { skipped: true };
-      const ev = revive(JSON.parse(open(rt.cfg.gateway.contactVaultKey, row.eventKey, row.sealed)) as Record<string, unknown>);
-      const handled = await rt.run(
-          (gw: Gateway) => gw.handleEvent(ev),
-          async (tx, handled) => {
-            await tx`update public.whatsapp_inbound set handled_at = now(), outcome = ${handled ? "handled" : "ignored"}, sealed = null, updated_at = now()
-                      where id = ${id}`;
-            if (ev.kind === "message") {
-              const hash = rt.gateway!.ctx.hasher.hash(ev.from);
-              await tx`insert into public.whatsapp_messages (wa_message_id, direction, contact_id, intent_class, line)
-                       values (${ev.messageId}, 'inbound', (select id from public.whatsapp_contacts where phone_hash = ${hash}), ${intentClass(ev)},
-                               ${rt.gateway!.lineOf(ev.phoneNumberId)})
-                       on conflict (wa_message_id) do nothing`;
-            }
-          },
-        );
-      return { handled };
+      const ev = unseal(rt, row.eventKey, row.sealed);
+      const r = await rt.run<{ waitUntil: Date } | { handled: boolean; overtaken: number[] }>(
+        async (gw) => {
+          // One person's messages are handled in the order they came. An earlier one that waits for its
+          // retry holds up the later ones, except a STOP: that works at once, and an earlier START still
+          // waiting is dropped, so its retry cannot lift the STOP that came after it.
+          const earlier = await earlierFromSender(deps, rt, gw, id, ev);
+          const stop = gw.asksToStop(ev);
+          if (earlier.length && !stop) return { waitUntil: new Date(Math.max(...earlier.map((x) => x.dueAt.getTime()))) };
+          return { handled: await gw.handleEvent(ev), overtaken: stop ? earlier.filter((x) => gw.asksToStart(x.ev)).map((x) => x.id) : [] };
+        },
+        async (tx, r) => {
+          if ("waitUntil" in r) return;
+          await tx`update public.whatsapp_inbound set handled_at = now(), outcome = ${r.handled ? "handled" : "ignored"}, sealed = null, updated_at = now()
+                    where id = ${id}`;
+          if (r.overtaken.length) {
+            await tx`update public.whatsapp_inbound set handled_at = now(), outcome = 'ignored', sealed = null, updated_at = now()
+                      where id = any(${r.overtaken}::bigint[]) and handled_at is null`;
+          }
+          if (ev.kind === "message") {
+            const hash = rt.gateway!.ctx.hasher.hash(ev.from);
+            await tx`insert into public.whatsapp_messages (wa_message_id, direction, contact_id, intent_class, line)
+                     values (${ev.messageId}, 'inbound', (select id from public.whatsapp_contacts where phone_hash = ${hash}), ${intentClass(ev)},
+                             ${rt.gateway!.lineOf(ev.phoneNumberId)})
+                     on conflict (wa_message_id) do nothing`;
+          }
+        },
+      );
+      if ("waitUntil" in r) {
+        await putBack(deps, job, r.waitUntil);
+        return { waiting: "an earlier message from the same person" };
+      }
+      return { handled: r.handled };
     },
     "whatsapp.command": async (deps: Deps, job: Job) => runCommand(deps, rt, job.payload as unknown as WhatsappCommand),
     "whatsapp.tick": async () => {

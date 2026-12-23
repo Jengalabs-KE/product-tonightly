@@ -197,6 +197,22 @@ export class Gateway {
     return ev.kind === 'message' ? this.onMessage(ev) : this.onStatus(ev);
   }
 
+  /** Is this message a STOP, read as `handleEvent` reads it? The host never makes a STOP wait behind other messages. */
+  asksToStop(ev: InboundEvent): boolean {
+    if (ev.kind !== 'message') return false;
+    const line = this.lineOf(ev.phoneNumberId);
+    if (!line) return false;
+    const asVenue = (line === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from));
+    if (asVenue) return ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop';
+    const intent = classify(ev.content);
+    return intent.kind === 'stop' || (intent.kind === 'tap' && intent.payload.action === 'stop');
+  }
+
+  /** Would this message lift a STOP? Only START does. */
+  asksToStart(ev: InboundEvent): boolean {
+    return ev.kind === 'message' && classify(ev.content).kind === 'start';
+  }
+
   /** Which of our numbers an event came in on, or null if it is not ours. */
   lineOf(phoneNumberId: string): Line | null {
     if (phoneNumberId === this.cfg.phoneNumberId) return 'people';

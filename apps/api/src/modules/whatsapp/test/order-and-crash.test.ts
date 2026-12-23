@@ -24,6 +24,16 @@ function failNextSave() {
   };
 }
 
+/** The next unit of work fails before it does anything. */
+function failNextUnit() {
+  const rt = e.rt as unknown as { refreshTemplates: () => Promise<void> };
+  const refresh = rt.refreshTemplates;
+  rt.refreshTemplates = async () => {
+    rt.refreshTemplates = refresh;
+    throw new Error("the database went away");
+  };
+}
+
 /** Jobs waiting for a retry are due now. */
 const retryNow = () => e.admin.sql`update public.jobs set run_at = now() where state = 'queued' and kind like 'whatsapp.%'`;
 
@@ -165,5 +175,70 @@ describe("a booking number changed on the page while the gateway saves", () => {
     expect(await e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${oldHash}`).toHaveLength(1);
     await e.restart();
     expect(await e.rt.run(async (gw) => gw.ctx.venues.isOptedIn(v.placeId))).toBe(true);
+  });
+});
+
+describe("one person's messages while an earlier one waits for its retry", () => {
+  const texts = (who: string) => e.graph.to(who).map((m) => (m.body as { text?: { body: string } }).text?.body ?? "");
+  const live = (who: string) => e.admin.sql<{ attempts: number }[]>`
+    select attempts from public.jobs where kind = 'whatsapp.inbound' and state = 'queued' order by id`.then((r) => ({ who, jobs: r }));
+
+  it("are handled in the order they were sent; other people do not wait", async () => {
+    const who = waNumber();
+    failNextUnit();
+    await e.say(who, "help");
+    await e.say(who, "START");
+    await e.say(who, "what's the weather in Mombasa");
+    expect(texts(who)).toEqual([]);
+    const other = waNumber();
+    await e.say(other, "help");
+    expect(texts(other)).toHaveLength(1);
+    // Waiting costs no tries: only the one that failed spent one.
+    expect((await live(who)).jobs.map((j) => j.attempts).sort()).toEqual([0, 0, 1]);
+    await retryNow();
+    await e.drain();
+    const got = texts(who);
+    expect(got).toHaveLength(3);
+    expect(got[1]).toContain("Welcome back");
+    expect(got[2]).toContain("I can only help with your Plansy plans");
+  });
+
+  it("a STOP never waits, and an earlier START that is retried later does not lift it", async () => {
+    const who = waNumber();
+    await e.say(who, "help");
+    failNextUnit();
+    await e.say(who, "START");
+    await e.say(who, "STOP");
+    const h = e.rt.gateway!.ctx.hasher.hash(who);
+    const stops = () => e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${h}`;
+    expect(await stops()).toHaveLength(1);
+    const sent = texts(who).length;
+    await retryNow();
+    await e.drain();
+    expect(await stops()).toHaveLength(1);
+    expect(texts(who)).toHaveLength(sent);
+    // A START sent after the STOP still works.
+    await e.say(who, "START");
+    expect(await stops()).toHaveLength(0);
+  });
+
+  it("an earlier message that failed for good no longer holds up the rest", async () => {
+    const who = waNumber();
+    failNextUnit();
+    await e.say(who, "help");
+    await e.admin.sql`update public.jobs set state = 'failed', finished_at = now() where kind = 'whatsapp.inbound' and state = 'queued'`;
+    await e.say(who, "START");
+    expect(texts(who)).toHaveLength(1);
+  });
+});
+
+describe("an unreadable message in the inbox", () => {
+  it("holds up nobody else", async () => {
+    const [bad] = await e.admin.sql<{ id: number }[]>`
+      insert into public.whatsapp_inbound (event_key, kind, event_at, sealed) values (${`m:unreadable:${waNumber()}`}, 'message', now(), '\\x0102'::bytea) returning id`;
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.inbound", { inboundId: bad!.id }, { priority: 3, maxAttempts: 8, runAt: new Date(Date.now() + 60_000) }));
+    const who = waNumber();
+    await e.say(who, "help");
+    expect(e.graph.to(who)).toHaveLength(1);
   });
 });

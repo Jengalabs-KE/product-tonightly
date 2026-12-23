@@ -161,6 +161,8 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   const a = c.ask;
   const status = lc(item.status);
   if (status === "cancelled" || status === "canceled" || status === "ended" || status.startsWith("closed")) return "closed";
+  // Not open yet: the listing says so until someone confirms the opening, whatever date it gave.
+  if (status === "opening_soon") return "not_open_yet";
   if (a.exclude?.includes(item.id)) return "already_pitched";
   if (a.kinds && a.kinds.length > 0 && !a.kinds.includes(item.kind)) return "kind";
   const cat = lc(item.category);

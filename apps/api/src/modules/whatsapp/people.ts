@@ -1,5 +1,5 @@
 import type { Tx } from "../../lib/db";
-import type { Deps } from "../../deps";
+import type { AgentOutbox } from "./adapters";
 import { type BookingPort, type HandoffRequest, type HandoffResult } from "../../../../../services/whatsapp/src/people/index";
 
 /**
@@ -48,20 +48,18 @@ export async function writePeople(tx: Tx, changes: PeopleChange[]): Promise<void
 /**
  * Hands a plan to the booking agent: one row, with the place, the time and the head count, and the
  * organiser's WhatsApp reference (`wa:ph_...`, a hash). It sends nothing to a venue and takes no venue number.
+ * The row is saved with the unit of work (AgentOutbox), so a retried unit hands the plan over once.
  */
 export class DbBookingPort implements BookingPort {
-  constructor(private readonly deps: Deps) {}
+  constructor(private readonly outbox: AgentOutbox) {}
   async handOff(req: HandoffRequest): Promise<HandoffResult> {
-    try {
-      const [row] = await this.deps.db.service(null, (tx) => tx<{ id: string }[]>`
-        insert into public.whatsapp_agent_events (stream, type, plan_ref, payload)
-        values ('booking', 'book_requested', ${req.sessionId},
-                ${tx.json({ code: req.code, organiserRef: req.organiserRef, placeName: req.placeName, slot: req.slot.toISOString(), partySize: req.partySize, occasion: req.occasion, requestedAt: req.requestedAt.toISOString() } as never)})
-        returning id::text as id`);
-      return { ok: true, ref: `agent_event_${row!.id}` };
-    } catch (e) {
-      this.deps.log.warn("whatsapp people hand-off failed", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
-      return { ok: false, reason: "agent_outbox_unavailable" };
-    }
+    this.outbox.add({
+      stream: "booking",
+      type: "book_requested",
+      planRef: req.sessionId,
+      payload: { code: req.code, organiserRef: req.organiserRef, placeName: req.placeName, slot: req.slot, partySize: req.partySize, occasion: req.occasion, requestedAt: req.requestedAt },
+    });
+    // A plan is handed over once, so its id finds the row (type book_requested, plan_ref).
+    return { ok: true, ref: `book_requested:${req.sessionId}` };
   }
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
-import { DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
+import { AgentOutbox, DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
 import type { WhatsappConfig } from "./config";
 import { Lease, PgSendKeys } from "./lease";
 import {
@@ -56,6 +56,8 @@ export class WhatsappRuntime {
   private saved: Snapshot | null = null;
   /** The plans of the 1:1 flow as last loaded or saved (kind peopleSession), to write only what changed. */
   private savedPeople: Map<string, unknown> | null = null;
+  /** What this unit of work tells the agents: written with its save. */
+  private readonly outbox = new AgentOutbox();
   private approved = new Set<string>();
   private approvedAt = 0;
   private readonly clock: Clock;
@@ -109,6 +111,7 @@ export class WhatsappRuntime {
     this.gw = null;
     this.saved = null;
     this.savedPeople = null;
+    this.outbox.clear();
   }
 
   private build(): PeopleGateway {
@@ -119,7 +122,7 @@ export class WhatsappRuntime {
       logger: gatewayLogger(deps),
       transport: this.transport,
       huddle: new DbHuddleClient(deps, access),
-      tilly: new DbTillyClient(deps),
+      tilly: new DbTillyClient(this.outbox),
       discovery: new DbDiscoveryQueue(deps),
       claims: new DbClaimClient(deps),
       media: new DbMediaStore(deps, this.blobs, this.cfg.posterBucket),
@@ -128,7 +131,7 @@ export class WhatsappRuntime {
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
       // The 1:1 plan flow. Tilly's words are fixed copy and rules; the suggestions are the fixture ones (no model, no key).
       // "Book" hands over through one agent-event row and never reaches a venue.
-      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(deps), suggestions: new FixtureSuggestions() },
+      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(this.outbox), suggestions: new FixtureSuggestions() },
     });
   }
 
@@ -171,11 +174,13 @@ export class WhatsappRuntime {
       await tx`select set_config('tonightly.wa_writer', 'on', true)`;
       await writeChanges(tx, changes, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped });
       await writePeople(tx, peopleChanges);
+      await this.outbox.write(tx);
       await writeBudget(tx, report);
       if (after) await after(tx, result);
     });
     this.saved = next;
     this.savedPeople = nextPeople;
+    this.outbox.clear();
     if (skipped.length) this.deps.log.warn("whatsapp rows not saved", { count: skipped.length, first: skipped[0] });
   }
 

@@ -1,6 +1,6 @@
 /** Open minors of the WhatsApp gateway closed on 23 Dec 2026. Each test failed before its fix. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { api, signIn, venueWithNumber, waEnv, type WaEnv } from "./wa-helpers";
+import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
 beforeAll(async () => {
@@ -9,6 +9,19 @@ beforeAll(async () => {
 afterAll(async () => {
   await e.close();
 });
+
+/** The next unit of work does its work and its sends, then its save fails (the database went away). */
+function failNextSave() {
+  const rt = e.rt as unknown as { save: (...a: unknown[]) => Promise<void> };
+  const save = rt.save;
+  rt.save = async () => {
+    rt.save = save;
+    throw new Error("the database went away");
+  };
+}
+
+/** Jobs waiting for a retry are due now. */
+const retryNow = () => e.admin.sql`update public.jobs set run_at = now() where state = 'queued' and kind like 'whatsapp.%'`;
 
 async function claim(v: { placeId: string; digits: string }) {
   const owner = await signIn(e);
@@ -37,5 +50,21 @@ describe("a venue claim and the number's own STOP", () => {
     await e.say(v.digits, "START", { venueLine: true });
     expect(await stops()).toHaveLength(0);
     expect((await api(owner, "GET", `/venues/${v.placeId}/whatsapp`)).json.whatsapp.state).toBe("on");
+  });
+});
+
+describe("a unit of work whose save failed, then retried", () => {
+  it("tells the agents once: its events are saved with the unit or not at all", async () => {
+    const who = waNumber();
+    await e.say(who, "help");
+    const ref = `wa:${e.rt.gateway!.ctx.hasher.hash(who)}`;
+    const events = () => e.admin.sql<{ type: string }[]>`select type from public.whatsapp_agent_events where payload ->> 'memberRef' = ${ref}`;
+    failNextSave();
+    await e.say(who, "STOP");
+    expect(await events()).toHaveLength(0);
+    await retryNow();
+    await e.drain();
+    expect((await events()).map((x) => x.type)).toEqual(["opted_out"]);
+    expect(e.graph.to(who).filter((m) => (m.body as { text?: { body: string } }).text?.body.startsWith("Done. You won't"))).toHaveLength(1);
   });
 });

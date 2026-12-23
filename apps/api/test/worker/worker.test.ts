@@ -50,6 +50,34 @@ describe("job queue", () => {
     expect(new Set(ids).size).toBe(6);
   });
 
+  it("a worker takes the next job at once while another is still claiming the first (needs SKIP LOCKED)", async () => {
+    const [first, second] = await env.deps.db.service(null, async (tx) => [await enqueue(tx, "test.echo", { n: 1 }), await enqueue(tx, "test.echo", { n: 2 })]);
+    // Worker 1 has claimed the first job, and its claim is not committed until `release` is called.
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    let claimed = () => {};
+    const holding = new Promise<void>((r) => (claimed = r));
+    const slowDb: typeof env.deps.db = Object.assign(Object.create(env.deps.db), {
+      service: ((userId, fn) => env.deps.db.service(userId, async (tx) => {
+        const r = await fn(tx);
+        claimed();
+        await gate;
+        return r;
+      })) as typeof env.deps.db.service,
+    });
+    const h = { "test.echo": async () => ({}) };
+    const w1 = new Worker({ ...env.deps, db: slowDb, config: { ...env.config, workerId: "w1" } }, h);
+    const w2 = new Worker({ ...env.deps, config: { ...env.config, workerId: "w2" } }, h);
+    const one = w1.claim();
+    await holding;
+    const two = w2.claim();
+    const got = await Promise.race([two, new Promise<"waited">((r) => setTimeout(() => r("waited"), 2_000))]);
+    release();
+    const [a, b] = await Promise.all([one, two]);
+    expect(got).not.toBe("waited");
+    expect([a?.id, b?.id]).toEqual([first, second]);
+  });
+
   it("retries with backoff, then fails for good; errors never stop the worker", async () => {
     const w = new Worker(env.deps, { "test.boom": async () => { throw new Error("venue 123 refused"); } });
     const id = await env.deps.db.service(null, (tx) => enqueue(tx, "test.boom", {}, { maxAttempts: 2 }));

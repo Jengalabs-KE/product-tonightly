@@ -17,7 +17,7 @@ vi.mock("next/headers", () => ({
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { routes } from "@tonightly/contracts";
-import { DeletedNote, MyDataView, rows, sendDelete } from "../_components/guest/MyData";
+import { DeletedNote, MyDataView, rows, sendDelete, stays } from "../_components/guest/MyData";
 import { POST } from "../guest-api/[code]/my-data/route";
 import { isMyData, type GuestMyData } from "../_lib/guest/my-data";
 import GuestMyDataPage from "../p/[code]/my-data/page";
@@ -69,6 +69,33 @@ describe("what the page says", () => {
     expect(view(bare())).not.toContain("part of the bill");
     expect(renderToStaticMarkup(React.createElement(DeletedNote, { nameStays: true }))).toContain("still on their list");
     expect(renderToStaticMarkup(React.createElement(DeletedNote, { nameStays: false }))).not.toContain("still on their list");
+  });
+  it("the bill: a guest's own part goes, a name the organiser typed keeps it, and neither page says the other thing", () => {
+    const owed = full().bills;
+    const paid = [{ ...owed[0]!, state: "confirmed" as const }];
+    for (const bills of [owed, paid]) {
+      const light = view(bare({ bills }));
+      expect(light).toContain("Everything in the list above. ");
+      expect(light).toContain("Your name and amount come out of the bill message in the plan chat.");
+      expect(light).not.toContain("under the name the organiser typed");
+      expect(light.includes("Your part of the bill goes from Plansy too. If you still owe it")).toBe(bills === owed);
+
+      const named = view(bare({ bills, nameFromOrganiser: true }));
+      expect(named).toContain("Everything in the list above, but not the name the organiser typed or your part of the bill.");
+      expect(stays(bare({ bills, nameFromOrganiser: true })).join(" ")).toContain("Your part of the bill, and whether it is paid, under the name the organiser typed.");
+      expect(named).not.toContain("goes from Plansy");
+      expect(named).not.toContain("come out of the bill message");
+      expect(named.includes("Your part of the bill stays, under the name the organiser typed. If you still owe it")).toBe(bills === owed);
+    }
+    for (const nameFromOrganiser of [false, true]) {
+      const none = bare({ nameFromOrganiser });
+      expect(view(none)).not.toContain("bill");
+      expect(stays(none).join(" ")).not.toContain("bill");
+    }
+    expect(view(bare({ nameFromOrganiser: true }))).toContain("but not the name the organiser typed.");
+    const note = (billStays: boolean) => renderToStaticMarkup(React.createElement(DeletedNote, { nameStays: true, billStays }));
+    expect(note(true)).toContain("still on their list, with its part of the bill.");
+    expect(note(false)).toContain("still on their list.");
   });
   it("the page's shape check takes what the API's contract says it sends, and nothing broken", () => {
     expect(isMyData(routes.getGuestMyData.response.parse(full()))).toBe(true);

@@ -7,10 +7,12 @@
  *   whose guest is gone are all 401 `guest_token_invalid`, and change nothing.
  * - It works at every stage: open, decided, happened, called off, expired, and with the link switched off.
  *   A link that names no Plan is 404 `link_gone`.
- * - Deleting takes the name, answers, votes, times, needs, suggestions, photos and their part of a bill.
+ * - Deleting takes the name, answers, votes, times, needs, suggestions, photos and their part of a bill,
+ *   also from the bill message in the plan chat.
  *   The Plan goes on: a decided place stays, counts drop. Nobody is told who deleted.
  * - A name the organiser typed is the organiser's: what was said under it goes, the name stays on their
- *   list (`nameStays`). Anyone with the link can take a free name, so it is never removed from here.
+ *   list (`nameStays`), and so does its part of a bill, under the name the organiser typed. Anyone with the
+ *   link can take a free name, so neither is ever removed from here.
  * - A second delete is 401: there is nothing left under that token.
  */
 import { z } from "zod";
@@ -25,7 +27,7 @@ const PlaceName = z.string().nullable();
 export const GuestMyData = z.strictObject({
   plan: z.strictObject({ title: z.string().nullable(), status: GuestStatus }),
   firstName: z.string(),
-  /** The organiser added this name and the reader joined with it. It stays with the organiser. */
+  /** The organiser added this name and the reader joined with it. It stays with the organiser, and so does its part of a bill. */
   nameFromOrganiser: z.boolean(),
   joinedAt: IsoTime,
   answer: z.enum(["invited", "in", "out"]),
@@ -65,5 +67,5 @@ export const guestDataRoutes = {
     response: GuestMyData, status: 200, summary: "What Plansy keeps about this guest for this plan (header x-guest-token). Works at every stage of the plan." }),
   deleteGuestMyData: r({ method: "POST", path: "/guest/plans/:linkCode/my-data/delete", access: "public", limit: "write", params: GuestLinkParams,
     body: DeleteGuestDataBody, response: DeleteGuestDataResult, status: 200,
-    summary: "A guest deletes everything Plansy keeps about them for this plan (header x-guest-token). Cannot be undone." }),
+    summary: "A guest deletes what Plansy keeps about them for this plan (header x-guest-token). A name the organiser typed stays, with its part of a bill. Cannot be undone." }),
 } as const;

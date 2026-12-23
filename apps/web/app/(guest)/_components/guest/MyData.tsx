@@ -49,10 +49,12 @@ export function rows(d: GuestMyData): { label: string; lines: string[] }[] {
 /** What stays, said before the tap. */
 export function stays(d: GuestMyData): string[] {
   const chosen = d.suggestions.some((s) => s.chosen);
+  const bill = d.bills.length > 0;
   return [
-    "The plan, and what other people wrote or added.",
+    `The plan, and what other people wrote or added.${bill && !d.nameFromOrganiser ? " Your name and amount come out of the bill message in the plan chat." : ""}`,
     ...(chosen ? ["The place you suggested, because the group chose it. Your name comes off it."] : []),
     ...(d.nameFromOrganiser ? ["The name the organiser typed for you, on their list. Ask them to take it off."] : []),
+    ...(bill && d.nameFromOrganiser ? ["Your part of the bill, and whether it is paid, under the name the organiser typed. The person who paid still needs it."] : []),
     "A report you sent about a photo, if you sent one. It is not linked to you.",
     "Copies in our backups, until those expire.",
   ];
@@ -94,7 +96,7 @@ export async function sendDelete(code: string): Promise<Answer> {
   return { kind: "error", message: v?.error?.message || BROKE };
 }
 
-export function DeletedNote({ nameStays }: { nameStays: boolean }) {
+export function DeletedNote({ nameStays, billStays = false }: { nameStays: boolean; billStays?: boolean }) {
   return (
     <Frame>
       <section className="pg-done" role="status" data-testid="my-data-deleted">
@@ -102,7 +104,7 @@ export function DeletedNote({ nameStays }: { nameStays: boolean }) {
         <h1 className="pg-display" style={{ marginTop: 16 }}>Your data is deleted.</h1>
         <p className="pg-lead" style={{ marginTop: 8 }}>
           What you added to this plan is gone, and this browser is no longer on it. The plan goes on for the others.
-          {nameStays ? " The name the organiser typed is still on their list." : ""}
+          {nameStays ? ` The name the organiser typed is still on their list${billStays ? ", with its part of the bill" : ""}.` : ""}
         </p>
       </section>
       <div className="pg-dock"><a className="pg-btn pg-btn--tinted pg-btn--full" href="/">Done</a></div>
@@ -139,8 +141,8 @@ export function MyDataView({ data, sure, busy, error, onSure, onDelete }: {
         <h2 className="pg-h2" style={{ marginTop: 28 }}>Delete it</h2>
         <section className="pg-panel" style={{ marginTop: 14 }}>
           <h3 className="pg-label">What goes</h3>
-          <p className="pg-sub">Everything in the list above{data.nameFromOrganiser ? ", but not the name the organiser typed" : ""}.{live && !data.nameFromOrganiser ? " You leave the plan, so the count and the votes change as if you had dropped out." : ""}</p>
-          {owes ? <p className="pg-sub" data-testid="owes">Your part of the bill goes from Plansy too. If you still owe it, settle it with the person who paid.</p> : null}
+          <p className="pg-sub">Everything in the list above{data.nameFromOrganiser ? `, but not the name the organiser typed${data.bills.length ? " or your part of the bill" : ""}` : ""}.{live && !data.nameFromOrganiser ? " You leave the plan, so the count and the votes change as if you had dropped out." : ""}</p>
+          {owes ? <p className="pg-sub" data-testid="owes">Your part of the bill {data.nameFromOrganiser ? "stays, under the name the organiser typed" : "goes from Plansy too"}. If you still owe it, settle it with the person who paid.</p> : null}
           <h3 className="pg-label" style={{ marginTop: 14 }}>What stays</h3>
           <ul className="pg-list" style={{ listStyle: "disc", paddingLeft: 20 }}>
             {stays(data).map((s) => <li key={s} className="pg-sub">{s}</li>)}
@@ -186,6 +188,6 @@ export function MyData({ code, data }: { code: string; data: GuestMyData }) {
     window.scrollTo(0, 0);
   };
 
-  if (done) return done.kind === "deleted" ? <DeletedNote nameStays={done.nameStays} /> : <NotHere code={code} />;
+  if (done) return done.kind === "deleted" ? <DeletedNote nameStays={done.nameStays} billStays={data.bills.length > 0} /> : <NotHere code={code} />;
   return <MyDataView data={data} sure={sure} busy={busy} error={error} onSure={(v) => { setSure(v); setError(null); }} onDelete={() => void remove()} />;
 }

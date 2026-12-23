@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from .model import OwnEvent, OwnPlace
-from .shared import clean, match
+from .shared import link_hits, match
 
 
 class Stopped(Exception):
@@ -198,12 +198,13 @@ def venue_key(name: str | None) -> str:
 
 
 def opted_out(p: OwnPlace | None, place: PlaceInfo | None, optouts: list[tuple[str, str]]) -> bool:
-    """An opt-out names a domain, URL, handle or venue. Checked against the record and our place."""
-    texts = [(p.website or "").lower(), (p.page_url or "").lower()] if p else []
+    """An opt-out names a domain, URL, handle or venue. Checked against the record and our place.
+    Links are compared by the one shared rule (discovery/optout_link.py)."""
+    texts = [p.website, p.page_url] if p else []
     ids = {p.external_id.lower()} if p else set()
     names = {venue_key(p.name)} if p else set()
     if place:
-        texts += [(place.website or "").lower(), (place.instagram or "").lower()]
+        texts += [place.website, place.instagram]
         ids |= {place.id.lower(), *[x.lower() for x in place.external_ids]}
         names.add(venue_key(place.name))
     names.discard("")
@@ -211,15 +212,13 @@ def opted_out(p: OwnPlace | None, place: PlaceInfo | None, optouts: list[tuple[s
         if not pattern:
             continue
         pat = pattern.lower()
-        if scope in ("domain", "url", "handle") and any(pat in t for t in texts if t):
+        if any(link_hits(scope, pat, t) for t in texts):
             return True
         if scope == "venue" and (pat in ids or venue_key(pat) in names):
             return True
     return False
 
 
-def domain_opted_out(url: str | None, optouts: list[tuple[str, str]]) -> bool:
-    d = clean.domain(url)
-    if not d:
-        return False
-    return any(scope in ("domain", "url") and pattern.lower() in (url or "").lower() for pattern, scope in optouts)
+def link_opted_out(url: str | None, optouts: list[tuple[str, str]]) -> bool:
+    """A page or ticket link of an event, against the domain and URL opt-outs."""
+    return any(scope in ("domain", "url") and link_hits(scope, pattern, url) for pattern, scope in optouts)

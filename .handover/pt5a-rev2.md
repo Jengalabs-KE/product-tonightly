@@ -1,7 +1,6 @@
 # pt5a-rev2: hand-over
 
 Status: finished
-Model: Opus 5.6, effort high
 Part: independent check, round 2, of the weekly summary of how test groups got on
 Branch: oracle/pt5a-rev2-a1
 

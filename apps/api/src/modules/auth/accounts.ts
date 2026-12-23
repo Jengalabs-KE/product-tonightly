@@ -25,7 +25,16 @@ interface MeRow {
   staffRoles: StaffRole[] | null;
   createdAt: Date;
   deletedAt: Date | null;
+  tester: boolean;
 }
+
+/**
+ * A tester: signed in, now, with a live invite code (pt1). Cancelling the code ends those sessions,
+ * and a code that has ended counts no more. An API database query to select or test.
+ */
+export const isTester = (tx: Tx, userId: string) => tx`exists (
+  select 1 from public.api_sessions s join public.tester_codes c on c.id = s.tester_code_id
+   where s.user_id = ${userId} and s.revoked_at is null and s.expires_at > now() and c.cancelled_at is null and c.ends_at > now())`;
 
 /**
  * The signed-in person. An account waiting for deletion (`deleted_at` in the future) is found only
@@ -36,6 +45,7 @@ export async function loadMeTx(tx: Tx, userId: string, opts: { pendingDeletionOk
   const [r] = await tx<MeRow[]>`
     select u.id, u.kind, u.first_name, u.handle, u.photo_path, u.city_id, u.language,
            u.declared_18_plus, u.phone_hash is not null as has_phone, u.created_at, u.deleted_at,
+           ${isTester(tx, userId)} as tester,
            (select array_agg(s.role order by s.role) from public.staff_roles s where s.user_id = u.id) as staff_roles
       from public.users u
      where u.id = ${userId}
@@ -54,6 +64,7 @@ export async function loadMeTx(tx: Tx, userId: string, opts: { pendingDeletionOk
     staffRoles: r.staffRoles ?? [],
     createdAt: isoReq(r.createdAt),
     ...(r.deletedAt ? { deleteAt: isoReq(r.deletedAt) } : {}),
+    ...(r.tester ? { tester: true } : {}),
   };
 }
 

@@ -22,6 +22,8 @@ export const Me = z.object({
    * should open Me > Privacy, where they can keep the account.
    */
   deleteAt: IsoTime.nullable().optional(),
+  /** Set only for someone signed in with a tester's invite code (pt1): they see the feedback button (pt5). */
+  tester: z.boolean().optional(),
 });
 export type Me = z.infer<typeof Me>;
 

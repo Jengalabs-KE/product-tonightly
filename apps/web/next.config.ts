@@ -39,6 +39,8 @@ const CSP = [
 const config: NextConfig = {
   transpilePackages: ["@tonightly/core", "@tonightly/tokens", "@tonightly/contracts", "@tonightly/ui-web", "@tonightly/geo", "@tonightly/payments"],
   poweredByHeader: false,
+  // pt5: the app version a tester's feedback carries. The day of the build, unless the deploy names one.
+  env: { NEXT_PUBLIC_APP_VERSION: process.env.PLANSY_APP_VERSION || new Date().toISOString().slice(0, 10) },
   // The first-screen check builds into its own folder, so it never overwrites a build someone is serving.
   distDir: process.env.PLANSY_DIST_DIR || ".next",
   // Do not write agent instruction files into the repo on `next dev`.

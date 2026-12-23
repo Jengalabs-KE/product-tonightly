@@ -68,6 +68,8 @@ import type { RouteDef } from "./routes";
  *    nothing stored but the daily count. It searches the plan's own area and time; no member's
  *    needs, budget, place or history is read. A fair daily limit per guest and per plan (429
  *    rate_limited, nothing runs);
+ *  - someone signed in is not a guest: the page joins them with `joinPlan`, which also takes over the guest
+ *    place this browser holds (header `x-guest-tokens`; apps/api plans/guest-place.ts);
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
  *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any

@@ -1,29 +1,35 @@
 "use client";
 
 import { VOTE_TOTALS_NOTE } from "@tonightly/contracts";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
+import type { SelfChoice } from "../../_lib/guest/asSelf";
+import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { rememberLinkPlan } from "../../_lib/linkPlans";
 import { formatPlanDate } from "../../_lib/format";
 import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
+import { SignedInHere } from "./SignedInHere";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
 import { GuestAlbumSection, PlanYourOwn } from "./Album";
 import { GuestSquareUpSection } from "./SquareUp";
 
 const POLL_MS = 15_000;
+/** Loaded with a signed-in person's first tap: a guest never downloads the sign-in. */
+const AsSelf = dynamic(() => import("./AsSelf").then((m) => m.AsSelf));
 
 /**
  * The guest plan page. No sign-up: the first tap joins the guest (a token in an httpOnly cookie),
  * and every answer is marked and saved at once. The server sends the first card, so the page is ready on load.
  */
 export function GuestApp({ code, initial }: { code: string; initial: GuestCard }) {
-  const [card, setCard] = useState<GuestCard | null>(initial);
+  const [held, setCard] = useState<GuestCard | null>(initial);
   const [blocked, setBlocked] = useState<MessageKind | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +39,13 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   /** Votes and answers marked on screen and not yet saved. */
   const [saving, setSaving] = useState<Choice[]>([]);
   const [answerFailed, setAnswerFailed] = useState(false);
+  /** Signed in here: their taps are theirs, not a guest's. `self` is the tap being sent as them. */
+  const [me, setMe] = useState<ReturnType<typeof signedInAs>>(null);
+  const [self, setSelf] = useState<SelfChoice | null>(null);
+  /** They said this browser's guest is someone else: nothing of that guest's is shown or used. */
+  const [notMe, setNotMe] = useState(false);
+  const stranger = me !== null && notMe;
+  const card = held && stranger ? asStranger(held) : held;
   const [queue] = useState(() => writeQueue(setSaving));
   const busyRef = useRef<string | null>(null);
   const cardRef = useRef<GuestCard | null>(initial);
@@ -85,6 +98,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   /** A vote or an answer: marked at once, sent in turn, and put back if it does not save. */
   const choose = (choice: Choice) => {
     if (!card) return;
+    // Read at the tap: they may have signed in or out in another tab since the page opened.
+    if (signedInAs()) { setSelf(choice); return; }
     setError(null);
     setNotice(null);
     setAnswerFailed(false);
@@ -166,6 +181,9 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     if (!isEndedStatus(initial.status)) rememberLinkPlan({ code, title: heroTitle(initial), date: initial.date });
   }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the sign-in lives in browser storage, which the server cannot read
+  useEffect(() => setMe(signedInAs()), [self]);
+
   // Totals and names refresh every 15 s while the page is open and looked at.
   useEffect(() => {
     if (blocked) return;
@@ -179,6 +197,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   }, [code, blocked, stop, apply, queue]);
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
+  if (self) return <AsSelf code={code} choice={self} notMe={notMe} onBack={() => { setSelf(null); void reread(); }} />;
   if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
 
   const decided = isDecidedStatus(card.status);
@@ -194,6 +213,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   // A tap that is marked but not yet saved must not look saved.
   const savingLine = <p className="pg-saving" role="status">{saving.length > 0 ? <span>Saving your answer…</span> : null}</p>;
+  const asYou = me && takesAnswers(card) ? <SignedInHere firstName={me.firstName} guest={card.you?.firstName ?? null} busy={busy !== null || saving.length > 0} onMe={() => setSelf({ kind: "claim" })} onNotMe={() => setNotMe(true)} /> : null;
 
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
@@ -233,6 +253,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     return (
       <ItsOn code={code} card={card} busy={busy} saving={answering} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
         {savingLine}
+        {asYou}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} /> : null}
       </ItsOn>
@@ -244,6 +265,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       {savingLine}
       <Hero card={card} photo={leadingPhoto(card.options)} />
       <div className="pg-section pg-pad">
+        {asYou}
         {card.mode === "open" ? (
           <>
             <ComingPanel card={card} saving={answering} onAnswer={answer} />

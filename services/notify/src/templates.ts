@@ -120,6 +120,7 @@ const RENDER: Record<string, Renderer> = {
     const who = clean(c.personFirstName) || "Someone";
     return fit("Someone wants in", `${who} asked to join your ${occasion(c.plan)} plan. Let them in?`, planUrl(c.plan, "/members"));
   },
+  plan_added_name_joined: (c) => fit("Check who's coming", `Someone using a name you added to ${occasion(c.plan)} has answered as themself. The name still counts too.`, planUrl(c.plan, "/members")),
   plan_seat_offer: (c) => {
     const until = typeof c.payload.until === "string" ? ` Take it by ${clockLabel(new Date(c.payload.until), c.tz)}.` : "";
     return fit("A seat came free", `You're first in line for the ${occasion(c.plan)} plan.${until}`, planUrl(c.plan));

@@ -386,6 +386,8 @@ export const PlanList = z.object({ plans: z.array(PlanSummary) });
 export const PlanListQuery = z.strictObject({ status: PlanStatus.optional() });
 
 const CreatePlanFields = z.strictObject({
+  /** The sender's own id for this plan: sent again (a lost answer), it is the same plan, not a second. */
+  clientId: Uuid.optional(),
   title: z.string().trim().min(1).max(80).optional(),
   /** Needed unless the preset is `dinner` or `drinks`, or `repeatOfPlanId` brings it from the old Plan. */
   occasion: Occasion.optional(),
@@ -980,7 +982,11 @@ export const PlanMessage = z.object({
   createdAt: IsoTime,
 });
 export const PlanMessageList = z.object({ messages: z.array(PlanMessage) });
-export const PostMessageBody = z.strictObject({ body: z.string().trim().min(1).max(2000) });
+export const PostMessageBody = z.strictObject({
+  body: z.string().trim().min(1).max(2000),
+  /** The sender's own id for this message: sent again (a lost answer), it is the same message, not a second. */
+  clientId: Uuid.optional(),
+});
 export const PlanMessageResponse = z.object({ message: PlanMessage });
 
 // "Ask for another place" after the lock (G3, plg3s2b; plan/12 1.8) ---------------------------

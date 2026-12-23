@@ -19,6 +19,7 @@ import urllib.parse
 from collections import Counter
 from dataclasses import dataclass, field
 
+from ._optout_link import domain_covers, link_hits
 from .areas import BBox
 from .categories import CATEGORIES
 from .match import GENERIC, NAME_STRONG, Venue, distance_m, name_similarity, normalise
@@ -335,22 +336,17 @@ class Place:
 Optout = tuple[str, str]  # (pattern, scope), as in public.source_optouts
 
 
-def _host_matches(pattern: str) -> bool:
-    p = pattern.strip().lower().removeprefix("https://").removeprefix("http://").strip("/")
-    return any(h == p or h.endswith("." + p) for h in HOSTS)
-
-
 def source_opted_out(optouts: list[Optout]) -> bool:
     """A domain opt-out naming a Commons host stops the whole job."""
-    return any(scope == "domain" and _host_matches(p) for p, scope in optouts)
+    return any(scope == "domain" and domain_covers(p, h) for p, scope in optouts for h in HOSTS)
 
 
 def url_opted_out(title: str, optouts: list[Optout]) -> bool:
-    """A taken-down file (url opt-out) is never added again. Patterns are stored lower-case."""
+    """A taken-down file (url opt-out) is never added again. Patterns are stored lower-case; the link
+    may be typed in any form the shared rule knows (discovery/optout_link.py)."""
     forms = {file_page_url(title).lower(), thumb_url(title).lower(), original_url(title).lower()}
     forms |= {urllib.parse.unquote(u) for u in forms}
-    return any(scope == "url" and p.strip().lower() and any(p.strip().lower() in u for u in forms)
-               for p, scope in optouts)
+    return any(scope == "url" and any(link_hits("url", p, u) for u in forms) for p, scope in optouts)
 
 
 def commons_venue_pattern(place_id: str) -> str:

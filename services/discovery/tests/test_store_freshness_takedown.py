@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from discovery.dedupe import dedupe
 from discovery.fetch import PoliteFetcher, Response
 from discovery.freshness import detect_event_status, is_stale, next_check_at, run_rechecks, weekend_prewarm_due
-from discovery.models import Decision, Event, EventStatus, Place, SourceLink, SourceType
+from discovery.models import Decision, Event, EventStatus, ItemKind, Place, RawItem, SourceLink, SourceType
 from discovery.optout import OptOutList
 from discovery.pipeline import load_state, run
 from discovery.scoring import Verdict
@@ -75,6 +75,27 @@ def test_takedown_by_item_hides_item_and_sources_and_stays_down(make_store, now,
     assert any("amapiano" in u or "fx002" in u for u in saved["urls"])
     again = full_run(now + timedelta(hours=1), store, optout=optout)
     assert all(r.title != "Amapiano Rooftop Party" for r in again.rows)
+
+
+def test_takedown_by_item_holds_under_another_affiliate_link(make_store, now, tmp_path):
+    store = make_store()
+    page = "https://tickets.example/e/night-1"
+    link = SourceLink("luma:nairobi", SourceType.TICKETING, "https://t.test/feed.ics", "t", now)
+    store.seed_source_checks({"luma:nairobi": 0}, now)  # Postgres checks the source exists
+    ev = Event(id="evt_aff", title="Test Night", start=now + timedelta(days=2), end=None, timezone="Africa/Nairobi",
+               category="events", ticket_url=f"{page}?aff=oddtdtcreator", sources=[link], first_seen=now, last_checked=now)
+    store.save(dedupe([ev], now).clusters[0], Verdict(Decision.PUBLISH, 0.95, {}, {}, []), now, now)
+    optout = OptOutList(path=tmp_path / "optout.json")
+    store.takedown(optout, now, reason="promoter asked", requested_by="organiser", item_id="evt_aff")
+
+    def raw(ticket_url):
+        return RawItem(source="src", source_type=SourceType.TICKETING, url="https://guide.example/a", licence="test-made-up",
+                       fetched_at=now, kind=ItemKind.EVENT, fields={"name": "Test Night", "ticket_url": ticket_url})
+
+    for listed in (optout, OptOutList.load(optout.path)):
+        for same in (page, f"{page}?aff=oddtdtcreator", f"{page}?aff=other", f"{page}?aff=other&utm_source=x"):
+            assert listed.item_blocked(raw(same)) == "opted-out link in ticket_url", same
+        assert listed.item_blocked(raw("https://tickets.example/e/night-2?aff=oddtdtcreator")) is None
 
 
 def test_takedown_by_domain_and_venue(make_store, now, tmp_path):

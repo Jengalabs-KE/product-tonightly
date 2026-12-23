@@ -9,14 +9,14 @@ import type { Staff } from "../../src/server/session.ts";
 (globalThis as { React?: unknown }).React = React;
 
 type Row = Record<string, unknown>;
-const state = vi.hoisted(() => ({ reports: [] as Record<string, unknown>[] }));
+const state = vi.hoisted(() => ({ reports: [] as Record<string, unknown>[], copies: [] as Record<string, unknown>[], asked: [] as string[] }));
 
 const URGENT = ["harm", "legal", "safety"];
 class Query {
   private keep: ((r: Row) => boolean)[] = [];
   private by: string[] = [];
   private max = Infinity;
-  constructor(private table: string) {}
+  constructor(private table: string) { state.asked.push(table); }
   select() { return this; }
   eq(col: string, v: unknown) { this.keep.push((r) => r[col] === v); return this; }
   in(col: string, v: unknown[]) { this.keep.push((r) => v.includes(r[col])); return this; }
@@ -28,7 +28,7 @@ class Query {
   order(col: string) { this.by.push(col); return this; }
   limit(n: number) { this.max = n; return this; }
   then(ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) {
-    const all = (this.table === "reports" ? state.reports : []).filter((r) => this.keep.every((f) => f(r)));
+    const all = (this.table === "reports" ? state.reports : this.table === "plan_guest_word_reports" ? state.copies : []).filter((r) => this.keep.every((f) => f(r)));
     // Postgres ascending order puts nulls last.
     const key = (v: unknown) => (v === null || v === undefined ? "9999" : String(v));
     all.sort((a, b) => this.by.reduce((n, c) => n || key(a[c]).localeCompare(key(b[c])), 0));
@@ -55,7 +55,7 @@ const report = (id: string, category: string | null, createdAt: string, dueBy: s
 const backlog = (n: number) => Array.from({ length: n }, (_, i) => report(`old-${String(i).padStart(3, "0")}`, i % 2 ? "other" : null, "2026-12-01T08:00:00Z", "2026-12-03T08:00:00Z"));
 const staff = { accessToken: "t" } as Staff;
 
-beforeEach(() => { state.reports = []; forms.fixed = []; });
+beforeEach(() => { state.reports = []; state.copies = []; state.asked = []; forms.fixed = []; });
 
 describe("the moderation list", () => {
   it("shows a new safety report first, behind a backlog longer than the list", async () => {
@@ -78,6 +78,16 @@ describe("the moderation list", () => {
     state.reports = [{ ...report("r1", "safety", "2026-12-22T08:00:00Z", null), updated_at: "2026-12-22T08:00:00.123456+00:00" }];
     renderToStaticMarkup(await Moderation());
     expect(forms.fixed).toEqual([{ reportId: "r1", seen: "2026-12-22T08:00:00.123456+00:00" }]);
+  });
+
+  it("shows a guest's reported words from the report's own copy, as the letters typed", async () => {
+    state.reports = [{ ...report("w1", "harm", "2026-12-22T08:00:00Z", null), target_table: "plan_guest_words", target_id: "gone-1" }];
+    state.copies = [{ report_id: "w1", text: "<script>alert(1)</script> https://evil.example", written_at: "2026-12-22T07:00:00Z" }];
+    const html = renderToStaticMarkup(await Moderation());
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt; https://evil.example");
+    expect(html).not.toMatch(/<script|<a [^>]*evil/);
+    expect(html).toContain("already off the plan");
+    expect(state.asked).not.toContain("plan_guest_words");
   });
 
   it("says nothing about a limit when everything fits", async () => {

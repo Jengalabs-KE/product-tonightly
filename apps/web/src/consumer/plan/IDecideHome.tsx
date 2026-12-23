@@ -1,22 +1,24 @@
 "use client";
 // The plan page of an "I decide" plan (plan/25): who said yes, what they suggest, and "It's on".
 // The organiser decides; nobody votes. After every change the send sheet opens with the news written.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clockIn, dayIn, iDecideHeadline, inWords, whenIn, type IDecideView, type ResponseOf } from "@tonightly/contracts";
 import { Button, Tag, Text } from "@tonightly/ui-web/v2";
-import { eventHref, placeHref } from "../lib/format";
+import { eventHref, kindLabel, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import { LeaveBillNote } from "./LeaveBillNoteLazy";
-import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet } from "./kit";
+import { IDecideWordsCard, type WordsInitial } from "./IDecideWordsCard";
+import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet, TextField } from "./kit";
 import { SendToGroup, sendNow, type SendHow } from "./SendToGroup";
 import type { PlanData } from "./usePlan";
 import { canBringBack, isDecided, onTheNight, type Plan } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
-export type IDecideInitial = { send?: SendHow; confirm?: "cancel" | "leave"; editTime?: boolean; place?: Place; venue?: string[] };
+type Hit = ResponseOf<"searchPlaces">["places"][number];
+export type IDecideInitial = { send?: SendHow; confirm?: "cancel" | "leave"; editTime?: boolean; editPlace?: Hit[]; words?: WordsInitial; place?: Place; venue?: string[] };
 
 const PHASE: Record<IDecideView["phase"], string> = { asking: "Asking", on: "It's on", off: "Called off", over: "Over" };
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
@@ -32,7 +34,10 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const [confirm, setConfirm] = useState<"cancel" | "leave" | null>(initial?.confirm ?? null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [edit, setEdit] = useState(initial?.editTime ?? false);
+  const [edit, setEdit] = useState<"time" | "place" | null>(initial?.editTime ? "time" : initial?.editPlace ? "place" : null);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(initial?.editPlace ?? null);
+  const form = useRef<HTMLFormElement>(null);
   const [when, setWhen] = useState(() => whenIn(view.start, view.timeZone));
   const [booking, setBooking] = useState(false);
 
@@ -42,6 +47,8 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const params = { planId: plan.id };
   const what = view.changed === "place" ? "place" : "time";
   const comeBack = canBringBack(plan);
+  const canTime = organiser && going && !view.timeFixed;
+  const canPlace = organiser && view.phase === "asking";
 
   /** One change at a time; then the page is read again and the sheet opens with what happened. */
   const act = async (key: string, work: () => Promise<unknown>, then?: SendHow) => {
@@ -64,8 +71,35 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const take = (suggestionId: string) => void act(suggestionId, () => api.call("takeIDecideSuggestion", { params: { ...params, suggestionId }, body: { rev: view.rev } }), "changed");
   const moveTime = () => void act("time", async () => {
     await api.call("changeIDecideTime", { params, body: { rev: view.rev, when } });
-    setEdit(false);
+    setEdit(null);
   }, "changed");
+  const movePlace = (placeId: string) => void act(placeId, async () => {
+    await api.call("changeIDecidePlace", { params, body: { rev: view.rev, placeId } });
+    setEdit(null);
+  }, "changed");
+  const search = async () => {
+    if (busy || q.trim().length < 2) return;
+    setBusy("search");
+    setError(null);
+    try {
+      const r = await api.call("searchPlaces", { query: { q: q.trim(), limit: 12 } });
+      setHits(r.places.filter((p) => p.status === "open" || p.status === "unverified"));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  /** The ordinary change, always from how the plan stands: nothing is filled in from a suggestion. */
+  const change = (what: "time" | "place") => {
+    if (what === "time") setWhen(whenIn(view.start, view.timeZone));
+    else { setQ(""); setHits(null); }
+    setEdit(what);
+  };
+  useEffect(() => {
+    // From a suggestion further up the page the form can be out of sight.
+    if (edit) form.current?.scrollIntoView?.({ block: "center" });
+  }, [edit]);
   const callOff = () => void act("cancel", async () => {
     const r = await api.call("cancelPlan", { params });
     setVenue((r.toSend ?? []).map((t) => t.messageToSend));
@@ -110,7 +144,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
 
       {error ? <Notice tone="error">{error}</Notice> : null}
       {view.phase === "over" ? <Notice tone="plain">This one is over. No more answers can come in.</Notice> : null}
-      {going && view.place.name === null ? <Notice tone="warning">This place isn&apos;t listed any more. {host ? "Take a suggestion, or call it off and ask about another place." : "The organiser can pick another."}</Notice> : null}
+      {going && view.place.name === null ? <Notice tone="warning">This place isn&apos;t listed any more. {host ? (canPlace ? "Change the place, or call it off." : "The organiser can take a suggestion or change the place.") : "The organiser can pick another."}</Notice> : null}
       {booking && view.phase === "on" ? <Notice tone="warning">The venue booking stays cancelled. Book again if you still want the table.</Notice> : null}
 
       <section className="plw-card plw-stack" aria-labelledby="in-h">
@@ -154,6 +188,8 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
         </Card>
       ) : null}
 
+      {organiser ? <IDecideWordsCard planId={plan.id} tick={data.tick} initial={initial?.words} onTime={canTime ? () => change("time") : undefined} onPlace={canPlace ? () => change("place") : undefined} /> : null}
+
       {host && going ? (
         <section className="plw-card plw-stack" aria-labelledby="decide-h">
           {view.phase === "asking" ? (
@@ -165,10 +201,31 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
           {view.phase === "asking" ? <ActionButton full icon="check" loading={busy === "on"} disabled={!!busy || view.place.name === null} onClick={itsOn}>It&apos;s on</ActionButton> : null}
           <div className="plw-row">
             {plan.linkCode ? <ActionButton kind={view.phase === "asking" ? "tinted" : "filled"} icon="export" disabled={!!busy} onClick={() => setSend(sendNow(view))}>{view.phase === "asking" ? "Send the link again" : "Send the update"}</ActionButton> : null}
-            {organiser && !view.timeFixed ? <ActionButton kind="tinted" icon="clock" disabled={!!busy} onClick={() => { setWhen(whenIn(view.start, view.timeZone)); setEdit(!edit); }}>Change the time</ActionButton> : null}
+            {canTime ? <ActionButton kind="tinted" icon="clock" disabled={!!busy} onClick={() => (edit === "time" ? setEdit(null) : change("time"))}>Change the time</ActionButton> : null}
+            {canPlace ? <ActionButton kind="tinted" icon="map-pin" disabled={!!busy} onClick={() => (edit === "place" ? setEdit(null) : change("place"))}>Change the place</ActionButton> : null}
           </div>
-          {edit && organiser && !view.timeFixed ? (
-            <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); moveTime(); }}>
+          {edit === "place" && canPlace ? (
+            <form ref={form} className="plw-stack" role="search" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+              <div className="plw-formrow">
+                <TextField label="Which place?" icon="magnifying-glass" placeholder="Search places by name" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
+                <ActionButton type="submit" kind="tinted" loading={busy === "search"} disabled={!!busy || q.trim().length < 2}>Search</ActionButton>
+              </div>
+              {hits && !hits.length ? <Text variant="body" color="muted" as="p">Nothing by that name. Try another spelling.</Text> : null}
+              {hits?.length ? (
+                <ul className="plw-plain-list">
+                  {hits.map((p) => (
+                    <li key={p.id} className="plw-between">
+                      <span className="plw-grow"><span className="t-body-lg plw-block">{p.name}</span><span className="t-footnote c-muted">{kindLabel(p.category, p.subcategory)}</span></span>
+                      <ActionButton kind="tinted" size="sm" loading={busy === p.id} disabled={!!busy} aria-label={`Change to ${p.name}`} onClick={() => movePlace(p.id)}>Change to this</ActionButton>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <Text variant="footnote" color="muted" as="p">People who said yes are asked again on the page. Their old answer stays, marked as old.</Text>
+            </form>
+          ) : null}
+          {edit === "time" && canTime ? (
+            <form ref={form} className="plw-stack" onSubmit={(e) => { e.preventDefault(); moveTime(); }}>
               <div className="plw-formrow">
                 <div className="plw-grow"><label className="plw-label t-overline" htmlFor="ask-day">Day</label><input id="ask-day" className="plw-date t-body-lg" type="date" required value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} /></div>
                 <div className="plw-grow"><label className="plw-label t-overline" htmlFor="ask-time">Time</label><input id="ask-time" className="plw-date t-body-lg" type="time" required value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} /></div>

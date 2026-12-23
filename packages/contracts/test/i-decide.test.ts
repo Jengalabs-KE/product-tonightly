@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clockIn, CreateIDecideBody, dayIn, GuestJoinBody, GuestSuggestBody, IDECIDE_WALLPAPERS, iDecideHeadline, iDecideMessage, iDecideOn, iDecidePath,
-  IDecideTimeBody, wallpaperFor, whenIn, type IDecideFacts,
+  IDecideTimeBody, iDecideWordsOn, ReportWordsBody, tidyWords, wallpaperFor, whenIn, WORDS_REPORT_REASONS, wordCount, type IDecideFacts,
 } from "../src";
 
 const NBO = "Africa/Nairobi";
@@ -110,5 +110,43 @@ describe("I decide: bodies", () => {
     expect(IDecideTimeBody.safeParse({ when }).success).toBe(false);
     expect(IDecideTimeBody.safeParse({ rev: 0, when }).success).toBe(true);
     expect(GuestJoinBody.safeParse({ state: "maybe" }).success).toBe(false);
+  });
+});
+
+describe("I decide: in your own words", () => {
+  it("keeps one line, trimmed, with single spaces", () => {
+    expect(tidyWords("  Let's go\r\n somewhere\t\tquiet \u2028 please  ")).toBe("Let's go somewhere quiet please");
+  });
+  it("takes out control, direction and other unseen characters", () => {
+    expect(tidyWords("a\u202Eb\u2066c\u200Fd\u200Be\u0000f\u001Bg\uFEFFh\u{E0041}i\u00ADj")).toBe("abcdefghij");
+  });
+  it("is empty when nothing can be seen", () => {
+    for (const s of ["", "   ", "\n\n", "\u200B\u200B", "\u3164", "\u2800\u2800", "\u202E", "\uFE0F", "\u0301"]) expect(tidyWords(s)).toBe("");
+  });
+  it("leaves markup, links and other scripts as the letters typed", () => {
+    for (const s of ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "https://evil.example/?a=1", "+254 700 000 000", "[x](javascript:alert(1))", "Twende baadaye, sawa?", "\u0645\u0631\u062D\u0628\u0627", "🍕❤\uFE0F"])
+      expect(tidyWords(s)).toBe(s);
+  });
+  it("counts characters as the database does, so an emoji is one", () => {
+    expect(wordCount("🍕🍕")).toBe(2);
+    expect(wordCount(tidyWords("e\u0301"))).toBe(1);
+  });
+  it("cuts marks piled on a letter, and tidying twice changes nothing", () => {
+    const once = tidyWords("z" + "\u0335".repeat(60) + "!");
+    expect(wordCount(once)).toBeLessThanOrEqual(6);
+    for (const s of [once, tidyWords("a \u200B b"), tidyWords("\u1100\u200B\u1161")]) expect(tidyWords(s)).toBe(s);
+  });
+  it("has its own switch, which never works without the first", () => {
+    const live = { NODE_ENV: "production", APP_ENV: "production" };
+    expect(iDecideWordsOn({})).toBe(iDecideOn({}));
+    expect(iDecideWordsOn({ I_DECIDE_WORDS: "off" })).toBe(false);
+    expect(iDecideWordsOn({ I_DECIDE: "off", I_DECIDE_WORDS: "on" })).toBe(false);
+    expect(iDecideWordsOn(live)).toBe(false);
+    expect(iDecideWordsOn({ ...live, I_DECIDE: "on" })).toBe(false);
+    expect(iDecideWordsOn({ ...live, I_DECIDE: "on", I_DECIDE_WORDS: "on" })).toBe(true);
+  });
+  it("takes only a listed reason", () => {
+    for (const r of WORDS_REPORT_REASONS) expect(ReportWordsBody.safeParse({ reason: r.key }).success).toBe(true);
+    expect(ReportWordsBody.safeParse({ reason: "boring" }).success).toBe(false);
   });
 });

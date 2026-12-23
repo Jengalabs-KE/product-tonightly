@@ -37,6 +37,11 @@ const ACTIONS: Record<string, { value: string; label: string }[]> = {
     { value: "hide", label: "Hide for the curator to fix" },
     { value: "restore", label: "Restore" },
   ],
+  // It left the plan when it was reported, so there is nothing to hide or put back, and the guest has no account to warn.
+  plan_guest_words: [
+    { value: "dismiss", label: "Close: nothing wrong with it" },
+    { value: "warn", label: "Close: it broke the rules" },
+  ],
   party_details: [
     { value: "dismiss", label: "Dismiss" },
     { value: "warn", label: "Warn the host" },
@@ -68,6 +73,13 @@ function Target({ t, row }: { t: string; row: Record<string, unknown> | undefine
         {show(row.first_name)} <span className="small muted">account · {show(row.kind)} · {show(row.status)}</span>
       </div>
     );
+  if (t === "plan_guest_words")
+    return (
+      <div>
+        <div style={{ overflowWrap: "anywhere" }} dir="auto">{show(row.text)}</div>
+        <div className="small muted">Typed by a guest on a plan · {formatTime(row.written_at as string)} · already off the plan</div>
+      </div>
+    );
   if (t === "places") return <Link href={`/places/${String(row.id)}`}>{show(row.name)}</Link>;
   if (t === "events") return <Link href={`/events/${String(row.id)}`}>{show(row.title)}</Link>;
   return (
@@ -84,7 +96,7 @@ export default async function Moderation() {
     <>
       <h1>Moderation</h1>
       <p className="muted">
-        Reports on Takes, comments, accounts, parties and listings. A true negative Take is not removed because a venue dislikes it. Every decision needs a reason and is logged.
+        Reports on Takes, comments, accounts, parties, listings and guests&apos; suggestions. A true negative Take is not removed because a venue dislikes it. Every decision needs a reason and is logged.
       </p>
       <h2>Reports ({openTotal})</h2>
       <p className="muted small">Harm, legal and safety reports are first, then the rest by when they are due.</p>

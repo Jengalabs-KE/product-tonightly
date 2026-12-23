@@ -225,6 +225,27 @@ describe("deleting at every stage of a plan", () => {
     expect(left.inCount).toBe(2);
   });
 
+  it("\"I decide\": what they typed is shown and goes; a reported one is only in the safety desk's copy", async () => {
+    const org = await signIn(env);
+    const places = await seedPlaces(env, 1);
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date(Date.now() + 3 * 86_400_000));
+    const { plan } = await org.client.call("createIDecide", { body: { placeId: places[0]!, when: { day, time: "19:00" }, showName: false } });
+    const gp = { linkCode: plan.linkCode! };
+    const m = { planId: plan.id };
+    const { token } = await caller(env).client.call("joinGuestPlan", { params: gp, body: { firstName: word("Zuri") } });
+    const g = withToken(token).client;
+    const [first, second] = [word("reported"), word("typed")];
+    await g.call("sayGuestWords", { params: gp, body: { text: first } });
+    const { words } = await org.client.call("listIDecideWords", { params: m });
+    await org.client.call("reportIDecideWords", { params: { ...m, wordsId: words[0]!.id }, body: { reason: "hate" } });
+    expect(await g.call("getGuestMyData", { params: gp })).toMatchObject({ iDecide: true, typed: null });
+    await g.call("sayGuestWords", { params: gp, body: { text: second } });
+    expect(await g.call("getGuestMyData", { params: gp })).toMatchObject({ iDecide: true, typed: second });
+    await g.call("deleteGuestMyData", { params: gp, body: YES });
+    expect(await whereIs([second])).toEqual([]);
+    expect(await whereIs([first])).toEqual(["public.plan_guest_word_reports"]);
+  });
+
   it("a seat they held goes to the next in line", async () => {
     const p = await openPlan();
     const first = await caller(env).client.call("joinGuestPlan", { params: p.gp, body: { firstName: "Holds" } });

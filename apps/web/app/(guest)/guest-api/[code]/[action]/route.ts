@@ -1,5 +1,5 @@
 /**
- * The guest's changes: join, pitch and ask (POST); vote, answer and name (PUT); and the place search
+ * The guest's changes: join, suggest, pitch and ask (POST); vote, answer and name (PUT); and the place search
  * (GET spots). The token comes from the cookie. `join` sets the cookie; nothing here sends the token
  * to the page.
  */
@@ -45,13 +45,14 @@ export async function GET(req: Request, { params }: Ctx) {
 
 export async function POST(req: Request, { params }: Ctx) {
   const { code, action } = await params;
-  if (!["join", "pitch", "ask", "suggest", "seat", "leave-line"].includes(action)) return noSuchCall();
+  if (!["join", "pitch", "ask", "suggest", "words", "delete-words", "seat", "leave-line"].includes(action)) return noSuchCall();
   if (crossSite(req)) return notFromHere();
-  if (action === "seat" || action === "leave-line") {
-    // T36: take the seat offered from the line, or leave the line. No body.
+  if (action === "seat" || action === "leave-line" || action === "delete-words") {
+    // T36: take the seat offered from the line, or leave the line. plan/25: take back what they typed. No body.
     const t = await readToken(code);
     if (t.state !== "token") return cardResponse(fail("bad_token"));
     const be = await backend();
+    if (action === "delete-words") return cardResponse(await be.deleteWords(code, t.token));
     return cardResponse(action === "seat" ? await be.takeSeat(code, t.token) : await be.leaveLine(code, t.token));
   }
   const body = await readBody(req);
@@ -67,6 +68,10 @@ export async function POST(req: Request, { params }: Ctx) {
     if (action === "suggest") {
       const s = suggestion(body);
       return s ? cardResponse(await (await backend()).suggest(code, t.token, s)) : bad("Pick a day and a time, or a place.");
+    }
+    if (action === "words") {
+      // The API tidies and counts it; the page has shown the same count.
+      return typeof body.text === "string" ? cardResponse(await (await backend()).sayWords(code, t.token, body.text)) : bad("Type something first.");
     }
     const placeId = id(body.placeId);
     const eventId = id(body.eventId);

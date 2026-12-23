@@ -2,7 +2,8 @@
  * "I decide" (plan/25): what the plan is now, and what each reader sees of it. A group-loop Plan in
  * Simple mode with one place is one of these when its settings carry `i_decide`. No new table: the
  * marker keeps the organiser's yes to showing their name, the last change, and one suggestion per
- * guest (a time or a listed place, never their words).
+ * guest (a time or a listed place). What a guest types is not in the marker, because others on the plan
+ * can read its settings: it has its own table and its own file, i-decide-words.ts.
  *
  * Everything here runs with the service key and only reads. The changes are in i-decide.ts.
  */

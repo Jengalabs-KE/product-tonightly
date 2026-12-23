@@ -10,6 +10,8 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 
 **Priority key:** MVP (first Nairobi launch), V1 (about 3–6 months after), V2 (6–12 months), Later (no date), Dropped (decided against, reason given).
 
+**[open]:** Nilay decides (`docs/business/08-business-model.md`, section 7).
+
 **AI key:** None, Light (classification, extraction, ranking signals), Core (the feature is the AI).
 
 **Names in the app** (from `brand/BRAND.md`; these docs use the plain words on the left):

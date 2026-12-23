@@ -1,6 +1,6 @@
 # Plansy: tiers and pricing
 
-Version 1, 29 Nov 2026; venue income parked on 30 Nov 2026 (founder decision #37, section 7). Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. Every price here is [A]: a starting point to test with real users, not a decision.
+Version 1, 29 Nov 2026; venue income parked on 30 Nov 2026 (founder decision #37, section 7). Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated, **[open]** Nilay decides (`docs/business/08-business-model.md`, section 7). KES 129 = $1 [A]. Every price here is [A]: a starting point to test with real users, not a decision.
 
 Principles behind every tier:
 

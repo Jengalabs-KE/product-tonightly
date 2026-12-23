@@ -262,7 +262,7 @@ This is a yearly model on monthly users. It is simpler than file 03's monthly ca
 
 All [assumed]. In the 2028 and 2029 columns, the Users, Costs, Result and Cumulative figures are [open]. Rounded to the nearest thousand from the model, so a total can differ from the sum of its rows by 1. About KES 129 = $1 [assumed]: 2029 income is about $953,000.
 
-The cumulative figure is at year end. The deepest cash point falls mid-2029, before the late-2029 profits. File 03's monthly model put it at KES 39.6M. This file ends 2029 about KES 2.5M better than file 03 [open] (KES −29.8M). The gap rests on Plus's limits, which are Open: Nilay decides. That gap is not all 8 Dec savings: it also holds method changes (featured listings rising in a straight line, about +KES 0.38M in 2028; June 2027 link-outs, now included) and it is complete only in Dec 2029, five months after the deepest point. So the deepest point is **about KES 37–38M** [assumed] [open].
+The cumulative figure is at year end. The deepest cash point falls mid-2029, before the late-2029 profits. File 03's monthly model put it at KES 39.6M. This file ends 2029 about KES 2.5M better [open] than file 03 (KES −29.8M). The gap will move when Plus's limits are set, which is Open: Nilay decides. That gap is not all 8 Dec savings: it also holds method changes (featured listings rising in a straight line, about +KES 0.38M in 2028; June 2027 link-outs, now included) and it is complete only in Dec 2029, five months after the deepest point. So the deepest point is **about KES 37–38M** [assumed] [open].
 
 ### 6.3 Scenario: venue income un-parked from Jan 2028 (KES thousands)
 
@@ -324,7 +324,7 @@ Free AI hosts barely move the three-year result, but they carry the beta at no c
 | Main risk | Income rests on link-outs alone | Link-outs and Plus uptake are both untested | Collecting from venues, which Nilay ruled out on 30 Nov as hard to manage and not working in Kenya | Charging before the product has earned it; needs M-Pesa checkout live by launch (B3); Apple and Google take 15–30% in-app [secondary, file 06] |
 | Needs | Nothing new | Nothing new: matches DECISIONS #20, #33, #36, #37 | A new founder decision replacing #37 | B3 yes, and bringing Plus Group forward (audit B-13 said "not yet") |
 
-**Plus's Tilly limits: Open: Nilay decides.** Three numbers are needed: Tilly turns, live searches, and how many people in a plan Tilly nudges. One rule holds whatever he picks: Plus gives more Tilly than Free on each of the three, compared in the same unit and over the same period. That has to hold against the Free cell above and against the daily cap the app really runs. That cap is **20 Tilly asks a day on Free** (`packages/contracts/src/tiers.ts:51`; the comment at lines 43–44 says the server already keeps it). Plus's 60 asks a day (`tiers.ts:52`) is an Example until Nilay decides (`tiers.ts:49`, `decided: false`). Live searches have no daily cap in `tiers.ts`; file 06's "5 a day" is the beta figure for Free [open]. The limits this file showed before (from file 06) failed it: a Free user at 5 live searches a day could search more than a paying Plus user. The app's screens show "Example" figures until he decides.
+**Plus's Tilly limits: Open: Nilay decides.** Three numbers are needed: Tilly turns, live searches, and how many people in a plan Tilly nudges. One rule holds whatever he picks: Plus gives more Tilly than Free on each of the three, compared in the same unit and over the same period. That has to hold against the Free cell above and against the daily cap the app really runs. That cap is **20 Tilly asks a day on Free** (`packages/contracts/src/tiers.ts:51`; the comment at lines 43–44 says the server already keeps it). Plus's 60 asks a day (`tiers.ts:52`) is an Example until Nilay decides (`tiers.ts:49`, `decided: false`). Live searches on Free are capped at **5 a day** at beta [confirmed, DECISIONS #18] (`services/agents/src/finder/limits.ts:33`). The limits this file showed before (from file 06) failed it: a Free user at 5 live searches a day could search more than a paying Plus user. The app's screens show "Example" figures until he decides.
 
 **Under every option, no limit ever stops anyone joining a plan or the group deciding.** Limits apply to Tilly's extras (asks, live searches, personal nudges), never to who can join, vote or decide. The B2 screens (task pdub) draw a voting limit of 12 as an example; under this row the limit is on the people Tilly nudges, and the screens follow whichever Nilay picks.
 
@@ -347,7 +347,7 @@ For venue income: do not un-park it now. Ask the 50 busiest WhatsApp-booking ven
 
 ## 8. What changed from files 01, 02, 03 and 06
 
-Files 01 to 07 were not edited. Where this file differs, this file is the current one. Old figures keep the marks their own files gave them. Every new figure in the right-hand column is [assumed] unless it cites a DECISIONS number, which makes it [confirmed].
+Files 01 to 07 were not edited, apart from [open] marks in 03, 06 and 07. Where this file differs, this file is the current one. Old figures keep the marks their own files gave them. Every new figure in the right-hand column is [assumed] unless it cites a DECISIONS number, which makes it [confirmed].
 
 | File and place | What it said | Now |
 | --- | --- | --- |

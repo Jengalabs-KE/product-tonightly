@@ -150,6 +150,25 @@ describe("F-4: group plan with three members", () => {
     expect(id("cant-make-it")).toBeTruthy();
   });
 
+  it("says most of you are free only when more than half are", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const range = { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) };
+    const { plan } = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: range, memberIds: [WANJIRU, OTIENO] } });
+    h.api.as(WANJIRU).join(plan.id);
+    h.api.as(OTIENO).join(plan.id);
+    env.params = { planId: plan.id };
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("time-works"));
+    expect(await screen.findByText(/^Best time so far:/)).toBeTruthy();
+    expect(screen.queryByText(/Most of you are free/)).toBeNull();
+    cleanup();
+    await h.client.call("putAvailability", { params: { planId: plan.id }, body: { answer: "works" } });
+    h.api.plans.get(plan.id)!.availability.set(WANJIRU, { answer: "works", ranges: [range] });
+    render(h.wrap(<PlanScreen />));
+    expect(await screen.findByText(/^Most of you are free /)).toBeTruthy();
+  });
+
   it("works with a group-loop plan, the kind the phone makes: home, pitch, vote, result, booking", async () => {
     const h = await planHarness();
     const day = addDays(dayOf(new Date()), 7);

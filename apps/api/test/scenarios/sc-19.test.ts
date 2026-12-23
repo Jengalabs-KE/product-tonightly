@@ -85,8 +85,8 @@ describe("SC-19 findings", () => {
   });
 
   // Differs: row 19 "Says which shared setting to loosen". The prompt is the plain cutoff one with no
-  // place, and the only words are the refused lock's: 'Add a place or use "Just pick"' (both refused
-  // here: the Simple list is full and Just pick will not take a place that breaks a limit).
+  // place, and the only words are the refused lock's: why each
+  // place is out ("doesn't fit everyone's needs"), then take a pitch back and add another.
   it.fails("the organiser is told which shared setting to loosen", () => {
     expect(words).toMatch(/loosen|budget|area|the time/i);
   });

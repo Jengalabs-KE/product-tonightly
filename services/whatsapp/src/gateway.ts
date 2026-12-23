@@ -7,7 +7,7 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
 import { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
@@ -268,13 +268,19 @@ export class Gateway {
     const r = await c.claims.verifyByWhatsapp({ code, phoneHash: who, at: now });
     let body: string;
     if (r.ok) {
-      let optedIn = false;
+      const stopped = c.optOut.has(who);
       if (r.bookingOptIn) {
         // The venue wrote to us from its own number and agreed on the venue page: that is its own opt-in.
-        registerVenueOptIn(c, { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` });
-        optedIn = true;
+        // A code is not a START, though: a number that sent STOP gets nothing until it asks for it.
+        const input: VenueOptInInput = { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` };
+        if (stopped) registerStoppedVenue(c, input);
+        else registerVenueOptIn(c, input);
       }
-      body = r.purpose === 'optin' ? copy.optInConfirmed(r.venueName) : copy.claimVerified(r.venueName, optedIn);
+      const optedIn = r.bookingOptIn && !stopped;
+      const confirmed = r.purpose === 'optin' && optedIn ? copy.optInConfirmed(r.venueName) : r.purpose === 'optin' ? copy.optInCodeRight(r.venueName) : copy.claimVerified(r.venueName, optedIn);
+      // Booking requests start with a START on the venue number, when there is one.
+      const elsewhere = line === 'people' && this.cfg.venuePhoneNumberId ? this.cfg.venueDisplayNumber : undefined;
+      body = r.bookingOptIn && stopped ? `${confirmed} ${copy.claimStillStopped(elsewhere ? `https://wa.me/${elsewhere}?text=START` : undefined)}` : confirmed;
     } else {
       body =
         r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : r.reason === 'needs_review' ? copy.claimNeedsReview(r.venueName ?? 'that venue') : copy.claimUnknown;

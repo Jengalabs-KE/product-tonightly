@@ -123,7 +123,7 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 4. **Claims and booking numbers are proven by a message from the number**, never by a message to it
    (`CLAIM <code>` from the venue's WhatsApp): no template to a business that did not opt in, and a
    claimant who only knows the listed number cannot pass. Five wrong-number tries kill a code.
-5. **A venue's STOP is undone only by the venue** (START, or a code from that number); staff cannot,
+5. **A venue's STOP is undone only by the venue** (START from that number); a claim or booking-number code does not lift it, staff cannot,
    and replaying the opt-in row (a pause change) never does. An ops pause stays until ops lift it.
 6. **Routes live here in the contract's form** until B09 moves them into `packages/contracts`; the
    binder in `mount.ts` copies B09's rules.

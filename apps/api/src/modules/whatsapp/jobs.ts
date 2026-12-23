@@ -172,7 +172,7 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         const hash = o.phoneHash ?? gw.ctx.hasher.hash(o.number);
         if (gw.ctx.hasher.hash(o.number) !== hash) return { refused: "the row's number does not match its confirmed number" };
         // A number that sent STOP is never switched back on from a table row: only the venue's own
-        // START or a code from that number does that (both in the gateway).
+        // START does that (in the gateway). A claim or booking-number code does not.
         if (gw.ctx.optOut.has(hash)) {
           if (known) await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
           return { refused: "the venue sent STOP" };

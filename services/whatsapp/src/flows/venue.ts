@@ -86,9 +86,9 @@ export interface VenueOptInInput {
 export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
   const now = ctx.clock.now();
   const phoneHash = ctx.hasher.hash(input.phone);
-  // A venue's own STOP can only be undone by the venue (START, or its own claim flow), never by staff.
-  if (ctx.optOut.has(phoneHash) && input.method !== 'whatsapp_reply' && input.method !== 'venue_claim_flow') {
-    throw new RefusedError('this venue sent STOP; only the venue can turn booking requests back on (reply START or the claim flow)');
+  // A STOP is lifted only by that number asking for it (START), never by staff and never by a claim.
+  if (ctx.optOut.has(phoneHash) && input.method !== 'whatsapp_reply') {
+    throw new RefusedError('this number sent STOP; only the venue can turn booking requests back on (START from its WhatsApp)');
   }
   ctx.vault.put(phoneHash, normalisePhone(input.phone), now);
   // An ops pause stays: only ops lift it (the venue's START or claim does not).
@@ -116,6 +116,31 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     recordedBy: input.recordedBy,
     ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
   });
+  return rec;
+}
+
+/**
+ * A claim or booking-number code came from a number that sent STOP. The STOP stands, for booking
+ * requests and plan messages alike, and no consent is recorded. The venue is kept as one that said
+ * STOP, so its START turns booking requests on.
+ */
+export function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
+  const now = ctx.clock.now();
+  const paused = ctx.venues.get(input.venueId)?.paused;
+  const rec: VenueRecord = {
+    venueId: input.venueId,
+    name: input.name,
+    phoneHash: ctx.hasher.hash(input.phone),
+    optedIn: false,
+    revokedAt: now,
+    revokedBy: 'stop',
+    method: input.method,
+    recordedAt: now,
+    recordedBy: input.recordedBy,
+    ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
+    ...(paused ? { paused: true } : {}),
+  };
+  ctx.venues.upsert(rec);
   return rec;
 }
 

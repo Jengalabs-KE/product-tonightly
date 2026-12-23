@@ -29,6 +29,8 @@ x-api-env: &api-env
   TRUST_PROXY: "1"
   # Decision 44: "on" lets any phone number sign in with no code. Staging only.
   STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
+  # pt1: "on" lets in only testers with a live invite code. The API refuses to start with both on.
+  TESTER_CODES: ${TESTER_CODES:-}
   # The store reviewer's sign-in: all three or none; empty = off.
   STORE_REVIEW_PHONE: ${STORE_REVIEW_PHONE:-}
   STORE_REVIEW_CODE: ${STORE_REVIEW_CODE:-}

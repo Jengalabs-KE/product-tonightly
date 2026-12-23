@@ -206,6 +206,24 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function private.place_source_off(uuid) from public, anon, authenticated;
 
+-- A purge replaces a map point no running source gives with the middle of the city (or 0, 0), and hides the place.
+-- True while the place would still be shown there: the purge scrubbed it, or it stands on that point, and no
+-- running source that private.recompute_place_fields would use gives a location. Nothing below shows such a place.
+create or replace function private.pu2_spot_lost(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.places pl left join public.cities c on c.id = pl.city_id
+     where pl.id = p
+       and (exists (select 1 from public.vendor_scrubbed_places x where x.place_id = p)
+            or extensions.st_equals(pl.location::extensions.geometry,
+                 coalesce(extensions.st_centroid(c.bbox::extensions.geometry)::extensions.geography::extensions.geometry,
+                          extensions.st_setsrid(extensions.st_makepoint(0, 0), 4326))))
+       and not exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                        where v.place_id = p and v.field = 'location' and not s.paused and not s.opted_out
+                          and private.own_market_on(s.id, pl.city_id, pl.country)))
+$$;
+revoke execute on function private.pu2_spot_lost(uuid) from public, anon, authenticated;
+
 -- Shows again every place this switch hid that now has a live source, unless a takedown holds it or staff
 -- merged it away (B27's guard still keeps a vendor-only place hidden). Rows go once the place is not hidden.
 create or replace function private.pu2_show_again() returns integer
@@ -219,6 +237,7 @@ begin
        and private.admin_takedown_hold('places', p.id) is null
        and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
        and not private.place_source_off(p.id)
+       and not private.pu2_spot_lost(p.id)
     returning p.id)
   select count(*) into n from back;
   delete from private.source_switched_off_places h
@@ -246,6 +265,7 @@ begin
        and not private.b27_needs_hiding(p.id)
        and exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id   -- pu2
                     where v.place_id = p.id and v.field = 'name' and not s.paused and not s.opted_out)     -- pu2
+       and not private.pu2_spot_lost(p.id)                                                                  -- pu2
     returning p.id)
   select count(*) into n from back;
   delete from public.vendor_switched_off_places h
@@ -427,6 +447,7 @@ create trigger events_pu2_keep_off before update of listing_status on public.eve
 -- A name value lost can leave only switched-off names: hide. Losing the last name value: the switch forgets the
 -- place, so switching another source on does not show it (pu2 fix round 2). A name value gained can bring a running source to
 -- a place a switch hid: show it, under the same conditions as a switch coming back on.
+-- A map point gained does the same, for a place a purge left without one (pu2 last fix).
 create or replace function private.pu2_place_name_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare p uuid;
@@ -453,7 +474,10 @@ begin
    where id = p and listing_status = 'hidden'
      and private.admin_takedown_hold('places', p) is null
      and not exists (select 1 from public.merges m where m.merged_id = p and m.undone_at is null)
-     and not private.place_source_off(p) and not private.b27_needs_hiding(p);
+     and not private.place_source_off(p) and not private.b27_needs_hiding(p)
+     and not private.pu2_spot_lost(p)
+     and exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                  where v.place_id = p and v.field = 'name' and not s.paused and not s.opted_out);
   if exists (select 1 from public.places where id = p and listing_status <> 'hidden') then
     delete from private.source_switched_off_places where place_id = p;
     delete from public.vendor_switched_off_places where place_id = p;
@@ -466,7 +490,7 @@ create trigger place_field_values_pu2_lost after delete on public.place_field_va
   for each row when (old.field = 'name') execute function private.pu2_place_name_changed();
 drop trigger if exists place_field_values_pu2_named on public.place_field_values;
 create trigger place_field_values_pu2_named after insert on public.place_field_values
-  for each row when (new.field = 'name') execute function private.pu2_place_name_changed();
+  for each row when (new.field in ('name', 'location')) execute function private.pu2_place_name_changed();
 
 -- A decision to hide stands (pu2 fix round 1) ------------------------------------------------------------------
 -- When a person or a job other than the switch decides on a listing, the switches forget they hid it, so none

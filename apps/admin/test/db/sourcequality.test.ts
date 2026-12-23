@@ -478,6 +478,17 @@ const nameFrom = (place: string, source: string, name = "Fix Test Bar (fixture)"
         select $1, 'name', to_jsonb($3::text), id, licence_class, 0.5 from public.sources where id = $2`, [place, source, name]);
 const lose = (place: string, source: string) =>
   db.q(`delete from public.place_field_values where place_id = $1 and source_id = $2`, [place, source]);
+/** A map point from one source; not the vendor's, and not the middle of the city. */
+const spotFrom = (place: string, source: string) =>
+  db.q(`insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
+        select $1, 'location', to_jsonb(extensions.st_setsrid(extensions.st_makepoint(36.81, -1.29), 4326)::extensions.geography), id, licence_class, 0.5
+          from public.sources where id = $2`, [place, source]);
+const spot = async (place: string) => {
+  const p = await db.one<{ x: string; y: string }>(
+    `select round(extensions.st_x(location::extensions.geometry)::numeric, 5) as x, round(extensions.st_y(location::extensions.geometry)::numeric, 5) as y
+       from public.places where id = $1`, [place]);
+  return [Number(p.x), Number(p.y)];
+};
 /** A live place only the page source names. */
 const pagePlace = () => db.placeFrom(db.world.page, "Fix Test Bar (fixture)", "drinks", -1.28, 36.8);
 const report = async (table: "places" | "events", id: string) =>
@@ -697,14 +708,102 @@ describe("a place with no name left stays gone, for our own scrapers and vendors
     expect(await open(chose)).toBe(true);
   });
 
-  it("a vendor purge does not strand a place another paused source names", async () => {
+  it("a vendor purge does not strand a place another paused source names and places on the map", async () => {
     await nameFrom(db.world.place, db.world.page);
+    await spotFrom(db.world.place, db.world.page);
     await pause(db.world.page);
     await pause(db.world.vendor);
     expectOk(await db.act("founder", "source.purge", { sourceId: db.world.vendor, reason: "Fixture notice" }));
     expect(await status("places", db.world.place)).toBe("hidden");
     await resume(db.world.page);
     expect(await status("places", db.world.place)).toBe("live");
+    expect(await spot(db.world.place)).toEqual([36.81, -1.29]);
+  });
+
+  // A purge replaces the source's map point with the middle of the city (review pl2-pu2-c2, finding 1).
+  const purge = (source: string) => db.act("founder", "source.purge", { sourceId: source, reason: "Fixture notice" }).then(expectOk);
+  const pinned = async (place: string) =>
+    JSON.stringify(await db.asUser("member", `select public.places_pins(36.5, -1.6, 37.3, -1.0) as p`)).includes(place);
+  async function offTheMap(place: string): Promise<void> {
+    expect(await status("places", place)).toBe("hidden");
+    expect(await pinned(place)).toBe(false);
+  }
+
+  for (const [order, before] of [
+    ["the page source was paused first", ["page", "vendor"]],
+    ["the vendor was paused first", ["vendor", "page"]],
+    ["the vendor was still running", ["page"]],
+  ] as const) {
+    it(`a purged place stays off the map when a source with no map point is back: ${order}`, async () => {
+      await nameFrom(db.world.place, db.world.page);
+      for (const s of before) await pause(db.world[s]);
+      await purge(db.world.vendor);
+      await offTheMap(db.world.place);
+      await resume(db.world.page);
+      await offTheMap(db.world.place);
+    });
+  }
+
+  it("the same when the purged source is one of our own scrapers", async () => {
+    const own = await ownScraper();
+    const place = await db.placeFrom(own, "Gone Test Bar (fixture)", "drinks", -1.28, 36.8);
+    await db.q(`update public.places set city_id = $2 where id = $1`, [place, db.world.nairobi]);
+    await nameFrom(place, db.world.page);
+    await pause(db.world.page);
+    await pause(own);
+    await purge(own);
+    await resume(db.world.page);
+    await offTheMap(place);
+  });
+
+  it("the same when the purged source gave only the map point", async () => {
+    const place = await pagePlace();
+    await db.q(`update public.places set city_id = $2 where id = $1`, [place, db.world.nairobi]);
+    await db.q(`delete from public.place_field_values where place_id = $1 and field = 'location'`, [place]);
+    await spotFrom(place, db.world.vendor);
+    await pause(db.world.page);
+    await purge(db.world.vendor);
+    await resume(db.world.page);
+    await offTheMap(place);
+  });
+
+  it("the same when the vendor's market was switched off and on around the purge", async () => {
+    const market = (on: boolean) => db.q(
+      `insert into public.app_config (scope, key, value) values ('country:KE', 'vendor_sources', to_jsonb($1::boolean))
+       on conflict (scope, key) do update set value = excluded.value`, [on]);
+    await market(true);
+    await db.q(`update public.places set city_id = $2 where id = $1`, [db.world.place, db.world.nairobi]);
+    await nameFrom(db.world.place, db.world.page);
+    await pause(db.world.page);
+    await market(false);
+    expect(await status("places", db.world.place)).toBe("hidden");
+    await purge(db.world.vendor);
+    // Only B27's list has it: the market switch hid it, not a source's own switch.
+    expect((await db.q(`select 1 from private.source_switched_off_places where place_id = $1`, [db.world.place])).length).toBe(0);
+    await resume(db.world.page);
+    await offTheMap(db.world.place);
+    await market(true);
+    await offTheMap(db.world.place);
+  });
+
+  it("a running source that adds only a name does not put it on the map; its map point does", async () => {
+    await nameFrom(db.world.place, db.world.page);
+    await pause(db.world.page);
+    await purge(db.world.vendor);
+    await nameFrom(db.world.place, await osmId());
+    await offTheMap(db.world.place);
+    await spotFrom(db.world.place, await osmId());
+    await db.q(`select private.recompute_place_fields($1, '{}', false)`, [db.world.place]);
+    expect(await status("places", db.world.place)).toBe("live");
+    expect(await spot(db.world.place)).toEqual([36.81, -1.29]);
+    expect(await pinned(db.world.place)).toBe(true);
+  });
+
+  it("a map point alone does not show a place that no source names any more", async () => {
+    await pause(db.world.vendor);
+    await lose(db.world.place, db.world.vendor);
+    await spotFrom(db.world.place, await osmId());
+    await offTheMap(db.world.place);
   });
 });
 

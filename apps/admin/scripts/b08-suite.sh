@@ -60,7 +60,7 @@ $f$;
 drop function if exists private.plan_kept_place(uuid), private.event_source_live(uuid), private.pu2_source_switched(),
   private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
 drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(), private.pu2_purge_started(),
-  private.pu2_purge_remembers(), private.place_open_to_plan(uuid, uuid);
+  private.pu2_purge_remembers(), private.place_open_to_plan(uuid, uuid), private.pu2_spot_lost(uuid);
 drop trigger if exists sources_pu2_serialise on public.sources;
 drop trigger if exists places_pu2_keep_off on public.places;
 drop trigger if exists events_pu2_keep_off on public.events;

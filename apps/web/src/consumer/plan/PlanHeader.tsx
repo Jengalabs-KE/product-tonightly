@@ -6,7 +6,7 @@ import { comingGuests, comingOf, comingText } from "@tonightly/contracts";
 import { AvatarStack, Tag, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chip, Countdown, Heading, Icon } from "./kit";
-import { isOpen, occasionLabel, planTitle, STATUS_TEXT, windowText, type Plan } from "./words";
+import { isOpen, occasionLabel, planTitle, STATUS_TEXT, stillAhead, windowText, type Plan } from "./words";
 
 const STEPS = ["Time", "Suggest", "Vote", "Decided", "Booked"] as const;
 
@@ -71,14 +71,14 @@ export function PlanHeader({ plan, pitchCount, offTag, onChange }: { plan: Plan;
           </li>
         ))}
       </ol>
-      {open || plan.status === "locked" ? (
+      {stillAhead(plan.status) ? (
         <div className="plw-chips plw-pad" role="group" aria-label="Are you coming?">
           <Chip selected={plan.myState === "in"} onClick={() => void setState("in")} disabled={busy === "in"}>I&apos;m in</Chip>
           <Chip selected={plan.myState === "maybe"} onClick={() => void setState("maybe")} disabled={busy === "maybe"}>Maybe</Chip>
           <Chip selected={plan.myState === "out"} onClick={() => void setState("out")} disabled={busy === "out"}>Can&apos;t make it</Chip>
         </div>
       ) : null}
-      {plan.myState === "out" ? <Text variant="footnote" color="2" as="p" className="plw-pad">You said you can&apos;t make it. Your pitches and votes don&apos;t count. You can change your mind here.</Text> : null}
+      {plan.myState === "out" ? <Text variant="footnote" color="2" as="p" className="plw-pad">You said you can&apos;t make it.{open ? " Your pitches and votes don't count." : ""} You can change your mind here.</Text> : null}
       {error ? <p className="plw-err t-label plw-pad" role="alert">{error}</p> : null}
     </header>
   );

@@ -19,7 +19,7 @@ import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { GUEST_TOKENS_HEADER, moveGuestPlace, ownGuestPlace, tellAddedNameJoined, whosePlace } from "./guest-place";
 import { guestAdminHandlers } from "./guests-admin";
-import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
+import { alertChange, attendees, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
 import { iDecideOf, isIDecide, noVoteHere, requireTime } from "./i-decide-state";
@@ -579,6 +579,7 @@ export const planHandlers: Handlers = {
       if (!me) throw notFound("No such Plan.");
       const self = params.userId === user.userId;
       if (!self && row.organiserId !== user.userId) throw forbidden("Only the organiser can remove people.");
+      const before = await attendees(tx, row.id);
       const removed = await tx<{ role: string }[]>`
         delete from public.plan_members where plan_id = ${row.id} and user_id = ${params.userId} returning role`;
       if (removed.length === 0) throw notFound("They're not in this Plan.");
@@ -587,7 +588,7 @@ export const planHandlers: Handlers = {
                  on conflict (plan_id, user_id) do update set removed_by = excluded.removed_by, updated_at = now()`;
       }
       // Pitches, the organiser hand-over and the lock check: plans/fork.ts (also used by "Leave the first plan?").
-      await afterMemberLeaves(tx, row, params.userId);
+      await afterMemberLeaves(tx, row, params.userId, before);
       await settleSeats(tx, row.id);
     });
     return { ok: true as const };

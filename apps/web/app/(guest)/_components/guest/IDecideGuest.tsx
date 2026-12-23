@@ -19,6 +19,7 @@ import { ItsOn } from "./GuestApp";
 import { CheckIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { Message, type MessageKind } from "./Message";
+import { MyDataLink } from "./MyDataLink";
 import { OwnWords, TypedText, WordsField } from "./OwnWords";
 import { Avatar, NameField, Nudge } from "./Parts";
 import { SignedInHere } from "./SignedInHere";
@@ -63,7 +64,7 @@ export type ViewProps = {
 export function IDecideView({ code, onCard, card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onWords, onDeleteWords, onName, onSaveName, asYou, children }: ViewProps) {
   const d = card.iDecide;
   const you = card.you?.state ?? "invited";
-  const open = d.phase === "asking" || d.phase === "on";
+  const open = !d.calledOff && (d.phase === "asking" || d.phase === "on");
   // An answer to the old time is not an answer to this one.
   const said = d.askAgain ? "invited" : you;
   const who = card.organiser ?? "The organiser";
@@ -78,7 +79,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
     <Frame bar="wide">
       <section className="pg-hero pg-hero--ask" style={{ backgroundImage: `url("/i-decide/${d.wallpaper}.svg")` }} aria-labelledby="pg-title" data-night={hourIn(d.start, d.timeZone) >= 17 || undefined}>
         <div className="pg-hero-top"><Logo height={22} tone="white" /><span className="pg-bar-note">No app needed</span></div>
-        {card.organiser && d.phase === "asking" ? <p className="pg-hero-by"><Avatar name={card.organiser} onPhoto /><span>{card.organiser} is asking</span></p> : null}
+        {card.organiser && d.phase === "asking" && !d.calledOff ? <p className="pg-hero-by"><Avatar name={card.organiser} onPhoto /><span>{card.organiser} is asking</span></p> : null}
         <h1 className="pg-hero-title pg-ask-title" id="pg-title">{iDecideHeadline(d)}</h1>
         <p className="pg-hero-meta">{[isMadeUpVenueName(d.place.name) ? MADE_UP_VENUE : null, dayIn(d.start, d.timeZone), d.place.area].filter(Boolean).join(" · ")}</p>
       </section>
@@ -87,6 +88,8 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
           <p className="pg-note" role="status" data-testid="is-off">{card.organiser ? `${card.organiser} called it off.` : "The organiser called it off."} There&apos;s nothing left to answer.</p>
         ) : d.phase === "over" ? (
           <p className="pg-note" role="status" data-testid="is-over">{children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
+        ) : d.calledOff ? (
+          <p className="pg-note" role="status" data-testid="event-off">There&apos;s nothing to answer. {who} can tell you what happens next.</p>
         ) : (
           <>
             {closed ? <p className="pg-note" role="status" data-testid="closed">{closed} {who} decides.</p> : null}
@@ -134,7 +137,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
             ) : null}
           </>
         )}
-        {typed && d.phase !== "asking" ? <OwnWords code={code} text={typed} who={who} onCard={onCard} /> : null}
+        {typed && (d.phase !== "asking" || d.calledOff) ? <OwnWords code={code} text={typed} who={who} onCard={onCard} /> : null}
         {children}
         {open && names ? <div className="pg-panel" data-testid="who-in"><p className="pg-label">Who&apos;s in</p><p className="pg-sub">{names}</p></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
@@ -142,6 +145,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
         ) : null}
         {open ? <p className="pg-fn pg-ask-foot">{who} decides. Anyone who says yes can see the first names of the others who are in. Open this link again to change your answer.</p> : null}
         {open && you === "in" ? <Nudge planId={card.planId} /> : null}
+        {card.you ? <MyDataLink code={code} /> : null}
       </div>
     </Frame>
   );
@@ -295,7 +299,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
 
   if (blocked) return <Message kind={blocked} code={code} />;
   if (self) return <AsSelf code={code} {...self} notMe={notMe} onBack={() => { setSelf(null); void guestClient.card(code).then(apply, ended); }} />;
-  if (!card.iDecide || card.status === "expired") return <Message kind={isEndedStatus(card.status) ? "ended" : "unavailable"} code={code} />;
+  if (!card.iDecide || card.status === "expired") return <Message kind={isEndedStatus(card.status) ? "ended" : "unavailable"} code={code} joined={card.you != null} />;
   // After the night the page is every other plan's: the album and the way to plan your own.
   if (card.status === "happened") return <ItsOn code={code} card={card} busy={null} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={saveName} />;
   return (

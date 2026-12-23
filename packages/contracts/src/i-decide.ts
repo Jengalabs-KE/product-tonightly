@@ -44,6 +44,8 @@ export const IDecideFacts = z.strictObject({
   changed: IDecideChange.nullable(),
   /** The place is closed for all or part of the plan's time, by the hours we hold. Left out when it is open or not known. */
   closed: z.enum(["all", "part"]).optional(),
+  /** The event behind the plan was called off. Sent only while the plan is still ahead; left out otherwise. */
+  calledOff: z.boolean().optional(),
 });
 export type IDecideFacts = z.infer<typeof IDecideFacts>;
 
@@ -264,7 +266,7 @@ export function whenIn(iso: string, timeZone: string): IDecideWhen {
   return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
-type Said = Pick<IDecideFacts, "phase" | "place" | "start" | "timeZone" | "inCount" | "changed">;
+type Said = Pick<IDecideFacts, "phase" | "place" | "start" | "timeZone" | "inCount" | "changed" | "calledOff">;
 
 /** "1 is in", "5 are in". */
 export const inWords = (n: number): string => `${n} ${n === 1 ? "is" : "are"} in`;
@@ -275,6 +277,7 @@ const placeOr = (f: Said, other: string) => f.place.name?.replace(/\s+/g, " ").t
 export function iDecideHeadline(f: Said, place?: string): string {
   const at = clockIn(f.start, f.timeZone);
   const name = place ?? f.place.name?.replace(/\s+/g, " ").trim();
+  if (f.calledOff) return name ? `This event was called off: ${name} at ${at}` : `This event was called off: the ${at} plan`;
   switch (f.phase) {
     case "asking":
       return name ? `Who wants to go to ${name} at ${at}?` : `Who wants to go out at ${at}?`;
@@ -294,6 +297,8 @@ export function iDecideMessage(f: Said, url: string, how: "ask" | "on" | "change
   const at = clockIn(f.start, f.timeZone);
   // A count of one is only the organiser, and says nothing worth sending.
   const count = f.inCount > 1 ? ` ${inWords(f.inCount)}.` : "";
+  // Whatever just happened to the plan, an event that is not happening is the news.
+  if (f.calledOff && how !== "off") return `This event was called off: ${name}, ${day}, ${at}. ${url}`;
   switch (how) {
     case "ask":
       return `${f.place.name ? `Who wants to go to ${name}` : "Who wants to go out"}, ${day} at ${at}? Say yes, no, or suggest something: ${url}`;

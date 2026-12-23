@@ -10,7 +10,7 @@ import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, Toggle } from "./kit";
 
-export type AskTarget = { kind: "place" | "event"; id: string; name: string; startsAt: string | null; days: boolean };
+export type AskTarget = { kind: "place" | "event"; id: string; name: string; startsAt: string | null; days: boolean; calledOff?: boolean };
 type Hit = ResponseOf<"searchPlaces">["places"][number];
 type Day = "today" | "tomorrow" | "other";
 
@@ -47,9 +47,9 @@ export function AskGroup({ initial }: { initial?: { target?: AskTarget; hits?: H
     if (eventId)
       api.call("getEvent", { params: { eventId } }).then((r) => {
         if (gone) return;
-        const { id, title, startsAt, endsAt } = r.event;
+        const { id, title, startsAt, endsAt, status } = r.event;
         // An event that runs for days (over 18 hours) needs a day and a time, as the API asks.
-        setTarget({ kind: "event", id, name: title, startsAt, days: !!endsAt && Date.parse(endsAt) - Date.parse(startsAt) > 18 * 3600_000 });
+        setTarget({ kind: "event", id, name: title, startsAt, days: !!endsAt && Date.parse(endsAt) - Date.parse(startsAt) > 18 * 3600_000, calledOff: status === "cancelled" });
       }, failed);
     return () => { gone = true; };
   }, [api, placeId, eventId]);
@@ -94,7 +94,8 @@ export function AskGroup({ initial }: { initial?: { target?: AskTarget; hits?: H
         <Text variant="body" color="2" as="p" className="plw-intro">Your friends say yes, no, or suggest something. You decide.</Text>
       </div>
       {missing ? <Notice tone="warning">That one isn&apos;t listed. Look for another place below.</Notice> : null}
-      {!target && (!(placeId || eventId) || missing) ? (
+      {target?.calledOff ? <Notice tone="warning">This event was called off. Look for a place below.</Notice> : null}
+      {(!target && (!(placeId || eventId) || missing)) || target?.calledOff ? (
         <div className="plw-card plw-stack">
           <form className="plw-formrow" role="search" onSubmit={(e) => { e.preventDefault(); void search(); }}>
             <TextField label="Which place?" icon="magnifying-glass" placeholder="Search places by name" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
@@ -113,7 +114,7 @@ export function AskGroup({ initial }: { initial?: { target?: AskTarget; hits?: H
           ) : null}
         </div>
       ) : null}
-      {target ? (
+      {target && !target.calledOff ? (
         <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void make(); }}>
           <div className="plw-card plw-stack">
             <div className="plw-between">

@@ -429,3 +429,32 @@ it("reads a day and time on the wall clock of the plan's city, also across a clo
   expect(instantOf({ day: "2026-12-31", time: "23:00" }, "America/New_York").toISOString()).toBe("2027-01-01T04:00:00.000Z");
 });
 
+
+describe("an event that was called off", () => {
+  async function askEvent() {
+    const a = await signIn(env);
+    const [placeId] = await seedPlaces(env, 1);
+    const eventId = await seedEvent(env, placeId!);
+    const { plan } = await a.client.call("createIDecide", { body: { eventId, showName: false } });
+    const g = await guest({ link: { linkCode: plan.linkCode! } } as Asked, { state: "in" });
+    const callOff = () => env.admin.sql`update public.events set status = 'cancelled' where id = ${eventId}`;
+    const block = async () => (await a.client.call("getPlan", { params: { planId: plan.id } })).plan.loop!.iDecide!;
+    return { a, plan, eventId, g, callOff, block };
+  }
+
+  it("tells the guest and the organiser, and \"It's on\" is refused", async () => {
+    const s = await askEvent();
+    expect((await s.block()).calledOff).toBeUndefined();
+    await s.callOff();
+    expect((await s.block()).calledOff).toBe(true);
+    expect((await s.g.read()).iDecide?.calledOff).toBe(true);
+    await expectApiError(s.a.client.call("confirmIDecide", { params: { planId: s.plan.id }, body: { rev: s.plan.version } }), 409, "conflict");
+    expect((await s.block()).phase).toBe("asking");
+  });
+
+  it("cannot be asked about", async () => {
+    const s = await askEvent();
+    await s.callOff();
+    await expectApiError(s.a.client.call("createIDecide", { body: { eventId: s.eventId, showName: false } }), 409, "conflict");
+  });
+});

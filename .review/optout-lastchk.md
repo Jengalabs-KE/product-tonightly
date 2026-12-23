@@ -3,7 +3,7 @@ Findings: 9
 Blockers: 0
 Majors: 0
 Minors: 9 (6 left from the check before, 3 new; 4 are the same on main)
-Tests: pass (3 tests fail, and the same 3 fail on main: see "Tests")
+Tests: pass (3 tests fail, the same 3 as on main; time-outs and one failure that did not come back are under "Tests")
 Verdict: ready to land
 
 - Checked: `claude/optout-last-fixes-gfdzyn` at `0df969894`.
@@ -72,15 +72,18 @@ On the merge with main `90af6932a`:
 - **Agents:** 2570 passed, 3 timed out at 5 seconds in `cost-map.test.ts` on this busy machine. That file alone with more time: 54 passed. It times out on main here too.
 - **Console:** unit 125 passed, database 154 passed.
 - **Ask (API):** 117 passed, 1 failed: `level1.test.ts`, "with every free host at its limit". It fails on main too.
-- **Other API modules:** WhatsApp 71 passed, 2 failed (`order-and-crash.test.ts`, `webhook.test.ts`), the same 2 on main; takes 143, seen 20, advisory, consents, editorial and freshness pass.
+- **Other API modules:** WhatsApp 71 passed, 2 failed (`order-and-crash.test.ts`, `webhook.test.ts`), the same 2 on main; takes 143 passed, seen 20 passed; advisory, consents, editorial and freshness pass.
 - **Type checks and lint:** agents, console and API pass. `ruff` passes for own import, vendor import and Google Maps; ingest fails (finding 3).
 
 On the merge with main `936f6ee3e` (it changes only API, web, contracts and notify code, so the Python, SQL and console results above still hold):
 
 - **Type checks:** agents, console and API pass. Agents opt-out tests: 266 passed.
-- **API, whole suite:** still running
+- **API, whole suite:** 1,802 passed, 10 expected failures, 0 failed, without `cost-map.test.ts`. That file runs the agents' `cost-map` test with a 5 second limit and timed out, as on main here; run on its own with more time, the agents' test gives 54 passed.
+- **Ask:** 117 passed, 1 failed, the same `level1.test.ts` as on main.
 
-Not run: the API's `whatsapp` package build, which fails on main as well (two files outside its source folder); browser tests; a real discovery run.
+One failure I could not repeat: in the whole API suite on the first merge, `plans-late-close.test.ts` failed once ("locks before it starts"). It passed in the whole suite on the newer merge, and then 3 times out of 3 on each of the two merges and on main. It works with times a few minutes from now, and the machine was busy. I did not prove the cause. This work changes no plan code: in the API it adds one Ask test only.
+
+Not run: anything that needs `services/whatsapp` built: its build fails (two files outside its source folder), and this work does not touch that package; browser tests; a real discovery run.
 
 ## For landing
 

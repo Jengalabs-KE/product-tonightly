@@ -70,6 +70,8 @@ export interface NightCard {
   /** Minutes after midnight of the plan date (can pass 1440). Null until there is a time. */
   startMin: number | null;
   endMin: number | null;
+  /** True when the event or the plan's window says when it ends. Otherwise `endMin` is a stand-in, never printed. */
+  endKnown?: boolean;
   /** Where the start time came from, so the card can say "booked for" or "from". */
   timeFrom: "booking" | "event" | "window" | null;
   venue: CardVenue | null;
@@ -213,7 +215,8 @@ export function buildCard(input: {
     const wEnd = minutesOf(window.end, day, tz);
     endMin = wEnd > startMin ? wEnd : null;
   }
-  if (startMin !== null && (endMin === null || endMin <= startMin)) endMin = startMin + DEFAULT_LENGTH_MIN;
+  const endKnown = startMin !== null && endMin !== null && endMin > startMin;
+  if (startMin !== null && !endKnown) endMin = startMin + DEFAULT_LENGTH_MIN;
 
   const venue: CardVenue | null = win
     ? {
@@ -252,6 +255,7 @@ export function buildCard(input: {
     planDate: day,
     startMin,
     endMin,
+    endKnown,
     timeFrom,
     venue,
     booking,

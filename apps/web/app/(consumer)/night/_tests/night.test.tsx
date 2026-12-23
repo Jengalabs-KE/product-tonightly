@@ -417,6 +417,8 @@ describe("links are plain links to other apps, never a paid service", () => {
     expect(msg).toContain("Amani is at Saffron Yard, 12 Riverside Lane, Westlands on Sat 5 Dec from 7pm until about 10pm with 2 friends.");
     expect(msg).toContain("https://www.google.com/maps/search/?api=1&query=-1.2641%2C36.8029");
     expect(msg).toContain("Sent from Plansy so you know where I'll be.");
+    // No end known: none is printed (U51).
+    expect(sharePlanMessage({ ...c, endKnown: false }, "Amani")).toContain("from 7pm with 2 friends.");
     expect(msg).not.toMatch(/phone|\+254/i);
   });
   it("directions and ride links add no money step", async () => {

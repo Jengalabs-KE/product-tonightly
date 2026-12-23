@@ -138,3 +138,49 @@ describe("the claimant's contact stays sealed", () => {
     expect(rows[0]).toMatchObject({ contact_type: "phone" });
   });
 });
+
+describe("a code claim and its code (needs migration pwfix_claims_01)", () => {
+  const code = (claim: string, used: boolean, purpose = "claim") =>
+    db.q(
+      `insert into public.whatsapp_claim_codes (claim_id, place_id, purpose, code_hash, expected_hash, terms_version, expires_at, used_at)
+       values ($1, $2, $3, md5($4) || md5($4), 'ph_' || md5($4), 'v1', now() + interval '7 days', case when $5::boolean then now() end)`,
+      [claim, db.world.place, purpose, randomUUID(), used],
+    );
+  const status = async (id: string) => (await db.one<{ status: string }>(`select status from public.venue_claims where id = $1`, [id])).status;
+  const ANSWER = `select code_came_back from public.admin_claim_codes where claim_id = $1`;
+
+  it("asks for another check and a reason, then records both", async () => {
+    const id = await appClaim(db.world.users.member, "code");
+    await code(id, false);
+    await code(id, true, "optin"); // a booking-number code says nothing about the claim
+    expect(codeOf(await db.act("curator", "claim.decide", { claimId: id, decision: "verify", reason: "Looks right" }))).toBe("conflict");
+    expect(codeOf(await db.act("curator", "claim.decide", { claimId: id, decision: "verify", checkedAnotherWay: true }))).toBe("invalid");
+    expect(await status(id)).toBe("pending");
+    expect(await db.audit("admin.claim.verify", id)).toHaveLength(0);
+    expectOk(await db.act("curator", "claim.decide", { claimId: id, decision: "verify", checkedAnotherWay: true, reason: "Phoned the venue" }));
+    expect(await status(id)).toBe("verified");
+    expect((await db.audit("admin.claim.verify", id))[0]!.detail).toMatchObject({ reason: "Phoned the venue", checked_another_way: true });
+  });
+
+  it("the database asks for the reason itself", async () => {
+    const id = await appClaim(db.world.users.member, "code");
+    await expect(db.q(`select private.admin_claim_decide($1, $2, 'verify', null, '  ', true)`, [db.world.users.curator, id])).rejects.toThrow(/reason/);
+  });
+
+  it("a code that came back needs no tick, and a reject never does", async () => {
+    const a = await appClaim(db.world.users.member, "code");
+    expectOk(await db.act("curator", "claim.decide", { claimId: a, decision: "reject", reason: "Not the owner" }));
+    const b = await appClaim(db.world.users.member, "code");
+    await code(b, true);
+    expectOk(await db.act("curator", "claim.decide", { claimId: b, decision: "verify", reason: "The code came back" }));
+    expect((await db.audit("admin.claim.verify", b))[0]!.detail).not.toHaveProperty("checked_another_way");
+  });
+
+  it("the yes or no is for the roles that decide claims", async () => {
+    const id = await appClaim(db.world.users.member, "code");
+    for (const who of ["curator", "ops", "founder"] as const) expect(await db.asUser(who, ANSWER, [id]), who).toEqual([{ code_came_back: false }]);
+    for (const who of ["moderator", "member", "suspended"] as const) expect(await db.asUser(who, ANSWER, [id]), who).toHaveLength(0);
+    await code(id, true);
+    expect(await db.asUser("curator", ANSWER, [id])).toEqual([{ code_came_back: true }]);
+  });
+});

@@ -67,8 +67,8 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
 
       <h2>Proof</h2>
       <dl data-testid="claim-proof">
-        <dt>How they proved it</dt>
-        <dd>{c.methodLabel}</dd>
+        <dt>Kind of proof</dt>
+        <dd>{c.needsCheck ? <strong>{c.proofNote}</strong> : c.proofNote}</dd>
         <dt>Venue link</dt>
         <dd>
           {c.venueLink ? (
@@ -84,17 +84,23 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
           {c.documents.length === 0 ? (
             "None"
           ) : (
-            <ul>
-              {c.documents.map((d, i) => (
-                <li key={`${d}-${i}`}>{d}</li>
-              ))}
-            </ul>
+            <>
+              <ul>
+                {c.documents.map((d, i) => (
+                  <li key={`${d}-${i}`}>{d}</li>
+                ))}
+              </ul>
+              <p className="small">
+                These files cannot be opened here, and a file name proves nothing. Check the venue another way before you approve, for example by phoning the number on its own website. If you cannot, reject the claim and
+                give that as the reason.
+              </p>
+            </>
           )}
         </dd>
       </dl>
 
       <h2>Decision</h2>
-      <DecisionForm claimId={c.id} needsPlace={!c.place} status={c.status} />
+      <DecisionForm claimId={c.id} needsPlace={!c.place} needsCheck={c.needsCheck} status={c.status} />
 
       <h2>Audit trail</h2>
       {decisions.length === 0 ? (
@@ -107,7 +113,10 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
                 <td>{formatTime(d.created_at)}</td>
                 <td>{d.action}</td>
                 <td>{d.actor_role ?? "—"}</td>
-                <td>{d.reason ?? "—"}</td>
+                <td>
+                  {d.checkedAnotherWay ? "Checked another way: " : ""}
+                  {d.reason ?? "—"}
+                </td>
               </tr>
             ))}
           </tbody>

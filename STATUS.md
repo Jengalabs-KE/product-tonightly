@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
+
+Security fix, details held back. Reviewed on the Mac: no blockers, no majors.
+
 ## 23 Dec 2026: made-up venues for testers carry their label (pt4), checked and ready to land
 
 Check of the fix (`.review/pt4-chk1.md`): no blockers, no majors, three minors. No server setting changed.

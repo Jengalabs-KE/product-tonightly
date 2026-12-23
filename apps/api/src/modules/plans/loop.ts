@@ -18,7 +18,7 @@ import { planCard } from "./card";
 import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
-import { agreeSlot, worksBySlot } from "./slots";
+import { agreeSlot, decideSlotOf, hasSlots, worksBySlot } from "./slots";
 import { memberStillComing, nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
@@ -39,6 +39,8 @@ export interface Loop {
   pitchName: Map<string, string>;
   /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
   repickCloseAt: number | null;
+  /** Every vote and pick still stored, also on places since taken off the list. */
+  allVotes: v2.Vote[];
   /** Simply decide: "Not this one" taps by people who are in (ps34, F13). */
   rejects: v2.Reject[];
   /** Open vote: the organiser's "join and pitch until" time (ps34, F20), or null. */
@@ -152,11 +154,13 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     return o;
   });
 
-  const voteRows = await tx<{ personId: string; pitchId: string; value: v2.VoteValue; kind: v2.VoteKind; castAt: Date }[]>`
-    select coalesce(v.user_id, v.guest_id) as person_id, v.pitch_id, v.value, v.kind, v.cast_at
+  const voteRows = await tx<{ personId: string; pitchId: string; value: v2.VoteValue; kind: v2.VoteKind; castAt: Date; listed: boolean }[]>`
+    select coalesce(v.user_id, v.guest_id) as person_id, v.pitch_id, v.value, v.kind, v.cast_at, p.status = 'active' as listed
       from public.votes v join public.pitches p on p.id = v.pitch_id
-     where v.plan_id = ${planId} and p.status = 'active'`;
-  const votes: v2.Vote[] = voteRows.map((v) => ({ personId: v.personId, placeId: v.pitchId, value: v.value, kind: v.kind, at: v.castAt.getTime() }));
+     where v.plan_id = ${planId}`;
+  const allVotes: v2.Vote[] = voteRows.map((v) => ({ personId: v.personId, placeId: v.pitchId, value: v.value, kind: v.kind, at: v.castAt.getTime() }));
+  // Only votes on places still listed count; `allVotes` is for what the lock line may claim.
+  const votes = allVotes.filter((_, i) => voteRows[i]!.listed);
 
   const cantRows = await tx<{ personId: string; pitchId: string; source: "member" | "guest"; override: v2.CantOverride | null; createdAt: Date }[]>`
     select coalesce(user_id, guest_id) as person_id, pitch_id, source, override, created_at
@@ -215,7 +219,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, ageMissing, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil };
+  return { state, row, plan, input, ageMissing, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil, allVotes };
 }
 
 /** The organiser's "join and pitch until" time, from `plans.settings.pitch_until` (open vote only). */
@@ -226,14 +230,13 @@ export function pitchUntilOf(row: Pick<PlanRow, "mode" | "settings">): number | 
   return Number.isFinite(t) ? t : null;
 }
 
-/** K1 (or the organiser's cutoff), K2 and K4 for a Plan. */
+/** K1 (or the organiser's cutoff), the lock (K2, or the cutoff when K2 is too close to the start) and K4 for a Plan. */
 export function loopTimes(plan: v2.Plan): { cutoff?: number; lockAt?: number; rsvpBy?: number } {
   const cutoff = v2.cutoffOf(plan);
+  const lockAt = v2.lockAtOf(plan);
   const out: { cutoff?: number; lockAt?: number; rsvpBy?: number } = {};
-  if (cutoff !== undefined) {
-    out.cutoff = cutoff;
-    out.lockAt = v2.k2LockAt(cutoff);
-  }
+  if (cutoff !== undefined) out.cutoff = cutoff;
+  if (lockAt !== undefined) out.lockAt = lockAt;
   const rsvpBy = v2.rsvpByOf(plan);
   if (rsvpBy !== undefined) out.rsvpBy = rsvpBy;
   return out;
@@ -242,10 +245,19 @@ export function loopTimes(plan: v2.Plan): { cutoff?: number; lockAt?: number; rs
 /**
  * Stores the cutoff (K1, unless the organiser set one) and replaces the Plan's timers with ones
  * for its current version: K1 the lock prompt (`plan_deadline`), K2 the lock on the leader
- * (`plan_lock_confirm`), and K4 "RSVP by" on shape D (`plan_rsvp_by`).
+ * (`plan_lock_confirm`), and K4 "RSVP by" on shape D (`plan_rsvp_by`). A cutoff the organiser set
+ * at or after the start (or just before it) moves to shortly before it, so the Plan can still decide.
+ * A lock time that has already passed (an earlier time confirmed, a change after the vote closed) gets a
+ * fresh cutoff: the timers for the old one would never fire, and the Plan would stay open for good.
  */
 export async function settleLoop(tx: Tx, planId: string): Promise<void> {
   let loop = await loadLoop(tx, planId, { forUpdate: true });
+  const own = loop.plan.cutoffOverride;
+  const last = v2.lastCutoff(loop.state.now, loop.plan.tableTime);
+  if (own !== undefined && last !== undefined && own > last) {
+    await tx`update public.plans set deadline = ${new Date(last)}, updated_at = now() where id = ${planId}`;
+    loop = await loadLoop(tx, planId, { forUpdate: true });
+  }
   const t = loopTimes(loop.plan);
   if (loop.row.settings.custom_deadline !== true) {
     await tx`update public.plans set deadline = ${t.cutoff !== undefined ? new Date(t.cutoff) : null},
@@ -254,7 +266,30 @@ export async function settleLoop(tx: Tx, planId: string): Promise<void> {
   } else if (loop.row.shape === "rsvp") {
     await tx`update public.plans set rsvp_by = ${t.rsvpBy !== undefined ? new Date(t.rsvpBy) : null}, updated_at = now() where id = ${planId}`;
   }
+  const lockAt = loopTimes(loop.plan).lockAt;
+  const start = startOf(loop);
+  if (isOpen(loop.row.status) && lockAt !== undefined && lockAt <= loop.state.now && start > loop.state.now) {
+    await storeFreshCutoff(tx, planId, loop.state.now, start);
+    loop = await loadLoop(tx, planId, { forUpdate: true });
+  }
   await scheduleLoopTimers(tx, loop);
+}
+
+/** When the Plan starts: on a "when?" plan the slot that would win, not the proposed start. */
+function startOf(loop: Loop): number {
+  return (hasSlots(loop.row.shape) ? decideSlotOf(loop).start : undefined) ?? loop.plan.tableTime;
+}
+
+/**
+ * A new cutoff for an open Plan whose old one is no use: one hour from now, and at least 15 minutes (K2)
+ * before its time starts, or half-way there when it starts within 30 minutes. The one-off extension is
+ * given back.
+ */
+export async function storeFreshCutoff(tx: Tx, planId: string, now: number, start: number): Promise<void> {
+  const cutoff = Math.min(now + 3600_000, Math.max(start - v2.k2LockAt(0), (now + start) / 2));
+  await tx`update public.plans set deadline = ${new Date(cutoff)}, extended = false,
+             settings = settings || '{"custom_deadline": true}'::jsonb, updated_at = now()
+           where id = ${planId}`;
 }
 
 export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
@@ -269,7 +304,10 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   };
   if (isOpen(row.status)) {
     await add("plan_deadline", t.cutoff);
-    await add("plan_lock_confirm", t.lockAt);
+    // When the Plan locks at the cutoff itself, the one timer does both.
+    if (t.lockAt !== t.cutoff) await add("plan_lock_confirm", t.lockAt);
+    // Only a Plan whose time has started gets here with its lock time passed. The timer runs at once and says so.
+    if (t.lockAt !== undefined && t.lockAt <= state.now) await add("plan_lock_confirm", state.now + 1);
     // T34 (ps34): reminders to people who have not answered, half-time and 1 hour before the cutoff.
     for (const at of reminderDueTimes(loop)) await add("plan_nudge", at);
   }
@@ -356,6 +394,14 @@ function countsOf(decision: v2.Decision) {
   return decision.ranking.map((t) => ({ pitchId: t.placeId, in: t.in, maybe: t.maybe, pass: t.pass, picks: t.picks }));
 }
 
+/**
+ * "It's on" ends at the start: a message held back (quiet hours, a slow send) is not sent once the Plan
+ * is under way. An organiser who locks after the start still tells everyone.
+ */
+export function endsAtStart(start: number, now: number): { expiresAt?: string } {
+  return start > now ? { expiresAt: new Date(start).toISOString() } : {};
+}
+
 async function message(tx: Tx, planId: string, kind: string, body: string) {
   await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${planId}, 'system', ${kind}, ${body})`;
 }
@@ -402,6 +448,7 @@ export async function lockLoop(
   // K13 (walk-in offer) and K22 (expiry) start at the lock; a re-pick replaces them with fresh ones.
   await scheduleNightTimers(tx, row.id, "locked", tableTime(row), loop.state.now, row.stateVersion + 1);
   const name = loop.pitchName.get(pick.pitchId) ?? "the place";
+  const start = tableTime(row);
   // clock_timestamp(): a Plan made on shape D logs "mode" and then "lock" in one transaction, and the
   // card shows the latest, so the lock must sort after the line written a moment before it.
   await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary, created_at)
@@ -410,7 +457,8 @@ export async function lockLoop(
   await message(tx, row.id, changed ? "repicked" : "locked", slot ? `${pick.why.line} ${slot.line}` : pick.why.line);
   // "It's on" for members who are in (guests are reached by lines the organiser posts, plan/12 1.7).
   await tx`insert into public.notifications (user_id, type, payload)
-           select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
+           select user_id, ${changed ? "plan_place_changed" : "plan_locked"},
+                  ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason, ...(changed ? {} : endsAtStart(start, loop.state.now)) })}
              from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in'
               and user_id is distinct from ${pick.by}`;
   // T37 (ps34): a place change also reaches the people who said Maybe (the people in heard above).
@@ -448,9 +496,22 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
  * The vote's "why" line is written before the lock: on a full tie it says the organiser picks, and
  * with no picks that the organiser is asked to confirm. Stored at the lock it says what happened:
  * `locker` is who locked, or null for the timer. Only the words change, never the place.
+ * Votes on a place no longer in the running (ruled out, turned down or taken back) are not counted,
+ * so the vote's line can say nobody voted when people did. It says so without naming who, or what
+ * took the place out: limits are private.
  */
 function lockedWhy(loop: Loop, c: { placeId: string; why: v2.Why }, locker: string | null): v2.Why {
-  const { why } = c;
+  let { why } = c;
+  const here = new Set(loop.input.people.filter((p) => p.in).map((p) => p.id));
+  const cast = loop.allVotes.filter((v) => here.has(v.personId));
+  if (why.code === "no_votes" && cast.length > 0) {
+    why = { ...why, line: why.line.replace("Nobody voted,", "No votes for a place still in the running,") };
+  }
+  if (why.code === "no_picks_default" && cast.some((v) => v.kind === "pick" && v.value === "in")) {
+    const name = loop.pitchName.get(c.placeId) ?? "the first place";
+    // Not anchored: after a "Not this one" the line starts with what was turned down.
+    why = { ...why, line: why.line.replace(/Nobody has picked yet, .+?, stands\./, () => `No picks for a place still in the running, so ${name} stands.`) };
+  }
   const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
   if (why.code === "organiser_tiebreak" && locker !== null) {
     const name = loop.pitchName.get(c.placeId) ?? "one";
@@ -541,6 +602,28 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
   await settleLoop(tx, planId);
 }
 
+/** What the plan says when its time started before anything was decided. */
+export const STARTED_UNDECIDED = "The time came before this plan was decided. Organiser: pick a place, or call the plan off.";
+
+/** Says once, on the Plan, that its time started while it was still open. No push: the night is under way. */
+export async function sayStarted(tx: Tx, planId: string, start: number): Promise<void> {
+  await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+           select ${planId}, 'system', 'started_undecided', ${STARTED_UNDECIDED}
+            where not exists (select 1 from public.plan_messages
+                               where plan_id = ${planId} and kind = 'started_undecided' and created_at >= ${new Date(start)})`;
+}
+
+/**
+ * No place could win at the lock time and the organiser has been asked. One more look shortly before the
+ * start: a vote changed or a place added since then can still decide the Plan.
+ */
+async function lookAgain(tx: Tx, loop: Loop, start: number): Promise<void> {
+  const at = v2.lastCutoff(loop.state.now, start);
+  if (at === undefined || at - loop.state.now < 60_000) return;
+  await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
+           values ('plan_lock_confirm', ${loop.row.id}, ${new Date(at)}, ${loop.row.stateVersion})`;
+}
+
 /**
  * The timer (K1, K2) or a change: at K2 lock on the leader; at K1 ask the organiser
  * ("Lock on X? Yes / Pick another"). Nothing passes: ask the organiser, never lock.
@@ -548,15 +631,22 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
 export async function evaluateLoop(
   tx: Tx,
   planId: string,
-  opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm"; expectedVersion?: number | null },
-): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "stale" | "closed" | "prompt" }> {
+  opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm" },
+): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "closed" | "prompt" | "started" }> {
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
-  if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
+  const start = startOf(loop);
+  if (opts.trigger !== "organiser" && loop.state.now >= start) {
+    if (opts.trigger !== "vote" && !isIDecide(loop.row)) await sayStarted(tx, planId, start);
+    return { locked: false, action: "started" };
+  }
   // plan/25: only the organiser's own "It's on" decides an "I decide" plan.
   if (isIDecide(loop.row)) return { locked: false, action: "open" };
   // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
   if (opts.trigger === "vote") return { locked: false, action: "open" };
+  // The deadline moved later after this timer fired: its new timer decides.
+  const cutoff = v2.cutoffOf(loop.plan);
+  if (cutoff !== undefined && loop.state.now < cutoff) return { locked: false, action: "open" };
   const { place } = decideLoop(loop);
   const step = v2.lockStep(loop.input, place);
   if (step.action === "lock" && step.placeId !== undefined) {
@@ -567,6 +657,13 @@ export async function evaluateLoop(
       await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, { placeId: c.placeId, why: place.why }, null), by: null }, place);
       return { locked: true, how: c.lockReason };
     }
+  }
+  // A Plan that locks as its vote closes has no second timer 15 minutes later, so it gets one more look here.
+  if (place.status === "nothing_passes" && opts.trigger !== "organiser" && cutoff !== undefined && v2.lockAtOf(loop.plan) === cutoff) {
+    await lookAgain(tx, loop, start);
+    const [asked] = await tx`select 1 from public.notifications where type = 'plan_lock_prompt' and user_id = ${loop.row.organiserId}
+                                and payload ->> 'planId' = ${planId} and created_at >= ${new Date(cutoff)} limit 1`;
+    if (asked) return { locked: false, action: "open" };
   }
   if (step.action === "prompt" && loop.row.organiserId) {
     await tx`insert into public.notifications (user_id, type, payload)

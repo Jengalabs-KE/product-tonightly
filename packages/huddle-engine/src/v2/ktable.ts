@@ -30,7 +30,12 @@ export const K = {
     /** Plan before 15:00 made a day or more ahead: this local time the evening before. */
     aheadDaytimeLocalMin: 20 * 60,
   },
-  K2: { name: "lock confirm (plan_lock_confirm)", afterK1Ms: 15 * MINUTE },
+  K2: {
+    name: "lock confirm (plan_lock_confirm)",
+    afterK1Ms: 15 * MINUTE,
+    /** The vote closes, and the plan locks, at least this long before the table time. */
+    beforeTableMs: 5 * MINUTE,
+  },
   K3: { name: "suggestions close", beforeK1Ms: 30 * MINUTE, atK1WhenUnderMs: 45 * MINUTE },
   K4: {
     name: "RSVP by (shape D)",
@@ -181,6 +186,25 @@ export function k1Cutoff({ createdAt, tableTime, utcOffsetMin }: CutoffInput): E
 /** K2: the plan locks on the leader this long after the cutoff. */
 export function k2LockAt(cutoff: EpochMs): EpochMs {
   return cutoff + K.K2.afterK1Ms;
+}
+
+/**
+ * The latest a vote may close, for a plan made or changed at `from`: 5 minutes before the table time,
+ * or half-way there when the table is under 10 minutes away. A plan has to decide before it starts.
+ * Undefined when the table time is not ahead of `from`.
+ */
+export function lastCutoff(from: EpochMs, tableTime: EpochMs): EpochMs | undefined {
+  if (tableTime <= from) return undefined;
+  return tableTime - Math.min(K.K2.beforeTableMs, Math.ceil((tableTime - from) / 2));
+}
+
+/**
+ * When the plan locks: K2, or as soon as the vote closes when K2 would come under 5 minutes before the
+ * table time or after it. The group then hears in time, and the organiser's wait to confirm is skipped.
+ */
+export function lockAtFor(cutoff: EpochMs, tableTime: EpochMs): EpochMs {
+  const k2 = k2LockAt(cutoff);
+  return k2 <= tableTime - K.K2.beforeTableMs ? k2 : cutoff;
 }
 
 /** K3: suggestions close. */

@@ -2,11 +2,13 @@
  * Deadline, nudges and the lock (docs/product/04 step 7, plan/01 3.3 step 5).
  *
  * Timers are rows in job_timers carrying the Plan's state_version. When anything that moves the
- * deadline changes, the version goes up and old timers do nothing when they fire. The lock reads
+ * deadline changes, the old timers are replaced. A deadline timer that fires reads the deadline the
+ * Plan has now, whatever its version, so a change to anything else never stops the lock. The lock reads
  * everyone's private data inside the transaction, asks the engine, and stores the group-level
  * result only.
  */
 import {
+  activeWindow,
   autoConfirmWindow,
   canDecideNow,
   decide,
@@ -19,7 +21,7 @@ import {
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
-import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+import { endsAtStart, evaluateLoop, loadLoop, sayStarted, scheduleLoopTimers } from "./loop";
 import { remindLoop } from "./night";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
@@ -123,31 +125,46 @@ async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boole
   // Fairness credits (crew_members.fairness_credit) are V1 in plan/02: the engine reads them as 0
   // and the lock does not move them yet, so a re-opened or re-picked Plan can't count twice.
   await systemMessage(tx, planId, "locked", pub.summary ?? pub.help ?? "The Plan is locked.");
-  await notifyMembers(tx, state, "plan_locked", { winningPitchId: pub.winningPitchId, needsOrganiserConfirm: pub.needsOrganiserConfirm });
+  await notifyMembers(tx, state, "plan_locked", {
+    winningPitchId: pub.winningPitchId, needsOrganiserConfirm: pub.needsOrganiserConfirm, ...endsAtStart(activeWindow(state.plan).start, state.now),
+  });
   return { locked: true as const, how };
 }
 
 export type EvaluateOutcome =
   | { locked: true; how: LockHow }
-  | { locked: false; action: "open" | "extended" | "stale" | "closed" };
+  | { locked: false; action: "open" | "extended" | "closed" | "started" };
+
+/**
+ * An older Plan's time has started. With no agreed time yet, that is the time the lock would settle on
+ * (`maybeAutoConfirm`). `evaluateLoop` has the same check for the group loop.
+ */
+function hasStarted({ row, plan, now }: PlanState): boolean {
+  if (!(row.aStart ?? row.wStart)) return false;
+  return now >= activeWindow(autoConfirmWindow(plan, now)).start;
+}
 
 /**
  * Looks at the Plan now and does what the rules say: lock (everyone voted, or the deadline with
- * quorum), extend once without quorum, or lock asking the organiser to confirm.
+ * quorum), extend once without quorum, or lock asking the organiser to confirm. Once the Plan's time
+ * has started only the organiser's own tap locks it: a late job must not tell everyone "It's on".
  */
 export async function evaluatePlan(
   tx: Tx,
   planId: string,
-  opts: { trigger: "deadline" | "vote" | "organiser"; expectedVersion?: number | null; by?: string },
+  opts: { trigger: "deadline" | "vote" | "organiser"; by?: string },
 ): Promise<EvaluateOutcome> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
+  if (!isOpen(state.row.status)) return { locked: false, action: "closed" };
   if (isLoop(state.row)) {
     // The group loop (G3): K1 asks the organiser, K2 locks on the leader; a vote never locks.
     const r = await evaluateLoop(tx, planId, opts);
     return r.locked ? { locked: true, how: "deadline" } : { locked: false, action: r.action === "prompt" ? "open" : r.action };
   }
-  if (!isOpen(state.row.status)) return { locked: false, action: "closed" };
-  if (opts.expectedVersion != null && opts.expectedVersion !== state.row.stateVersion) return { locked: false, action: "stale" };
+  if (opts.trigger !== "organiser" && hasStarted(state)) {
+    if (opts.trigger === "deadline") await sayStarted(tx, planId, activeWindow(autoConfirmWindow(state.plan, state.now)).start);
+    return { locked: false, action: "started" };
+  }
 
   if (opts.trigger === "organiser") {
     if (opts.by !== state.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can lock the Plan early.");

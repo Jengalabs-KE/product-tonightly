@@ -32,7 +32,7 @@ async function phone() {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, string>) : {};
     const token = (init?.headers as Record<string, string>).authorization?.replace("Bearer ", "") ?? "";
     if (path === "/auth/otp/verify") return session();
-    if (path === "/auth/refresh") return live.delete(body.refreshToken!) ? session() : refuse(401);
+    if (path === "/auth/refresh") return live.delete(body.refreshToken!) ? session() : json(401, { error: { code: "session_ended", message: "No." } });
     if (path.startsWith("/auth/") || path.startsWith("/events")) return json(200, { ok: true });
     if (!live.has(token)) return refuse(401);
     if (path.includes("home-safe")) {

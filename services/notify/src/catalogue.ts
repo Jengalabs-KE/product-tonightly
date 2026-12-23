@@ -91,6 +91,8 @@ export const CATALOGUE: readonly TypeDef[] = [
   // Plans (queued by B09 in apps/api) ------------------------------------------------------------
   T({ type: "plan_invite", label: "Invites to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 24 * 60, canBeTonight: false, planCap: "outside" }),
   T({ type: "plan_join_request", label: "Someone asks to join your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
+  // Someone who joined with a name the organiser added is now on the plan as themself; the name still counts. In-app only.
+  T({ type: "plan_added_name_joined", label: "A name you added joins", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
   // T36: a seat came free and is held for you for a while (two hours at most).
   T({ type: "plan_seat_offer", label: "A seat comes free on a full plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 120, planCap: "outside", reachesOut: true }),
   T({ type: "plan_join_approved", label: "You're let in to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),

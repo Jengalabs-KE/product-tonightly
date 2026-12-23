@@ -78,9 +78,9 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       if (used.has(body.refreshToken)) {
         live.clear();
         refresh.clear();
-        return err(401, "unauthorised", "Session ended. Sign in again.");
+        return err(401, "session_ended", "You were signed out. Sign in again.");
       }
-      if (!refresh.delete(body.refreshToken)) return err(401, "unauthorised", "Session ended. Sign in again.");
+      if (!refresh.delete(body.refreshToken)) return err(401, "session_ended", "You were signed out. Sign in again.");
       used.add(body.refreshToken);
       return json(200, session(false));
     }

@@ -8,6 +8,9 @@ A site with no parser is refused by the config check (config.load_city) and by t
 no source may point at it, whatever adapter it uses. To add a site, add it here with its robots.txt and
 terms notes, write its rules in adapters/ticketing.py, add a saved fixture page and a test.
 
+Tilly's page reader keeps off every site here too. After any change to these lists run
+`python -m discovery.reader_list` (reader_list.py); tests/test_reader_list.py fails until you do.
+
 Checked: robots.txt on 30 Nov 2026 (plan/10 section 6); terms pages, logged out, on 2 Dec 2026.
 """
 

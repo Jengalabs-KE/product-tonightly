@@ -201,6 +201,8 @@ export function PlansScreen() {
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">Ask the organiser for the 6 letters on their plan.</Text>
           <TextField label="Code" value={code} onChangeText={(t: string) => setCode(t.replace(/[^a-zA-Z]/g, "").slice(0, 6).toUpperCase())} autoCapitalize="characters" autoCorrect={false} placeholder="KPTRWZ" testID="join-code-input" error={joinErr ?? undefined} />
+          {/* The app cannot see a browser's guest place, and never guesses one by name: the person moves it there. */}
+          <Text variant="caption" color="muted" testID="join-code-link-note">{"Already said you're in from the link in a browser? You'd be counted twice. After you join here, sign in to Plansy in that browser, open the link again and tap \"That's me\"."}</Text>
           <Button full disabled={code.length !== 6} loading={joining} onPress={() => void join()} testID="join-code-go">Join the plan</Button>
         </View>
       </Sheet>

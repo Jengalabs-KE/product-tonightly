@@ -8,6 +8,7 @@ import {
   decidePlan,
   decideSlot,
   justPick,
+  lockAtOf,
   lockStep,
   rsvpByOf,
   stateAtShare,
@@ -98,6 +99,22 @@ describe("Cutoff and lock: prompts, never an automatic everyone-voted lock", () 
     const votes = [vote("amani", "b")];
     expect(lockStep({ plan: p, people, options, votes, now: at(15) })).toEqual({ action: "prompt", prompt: "cutoff", placeId: "b" });
     expect(lockStep({ plan: p, people, options, votes, now: at(15, 15) })).toEqual({ action: "lock", reason: "deadline", placeId: "b" });
+  });
+
+  it("the vote closes, and the plan locks, before the table time", () => {
+    const votes = [vote("amani", "b")];
+    // Closing 15 minutes before leaves no room for K2 and 5 minutes' notice: it locks as the vote closes.
+    const late = { ...p, cutoffOverride: at(19, 45) };
+    expect(lockStep({ plan: late, people, options, votes, now: at(19, 44) }).action).not.toBe("lock");
+    expect(lockStep({ plan: late, people, options, votes, now: at(19, 45) })).toEqual({ action: "lock", reason: "deadline", placeId: "b" });
+    // Closing 20 minutes before still gives the organiser 15 minutes.
+    const fine = { ...p, cutoffOverride: at(19, 40) };
+    expect(lockStep({ plan: fine, people, options, votes, now: at(19, 40) }).action).toBe("prompt");
+    expect(lockAtOf(fine)).toBe(at(19, 55));
+    // No closing time chosen, made 15 and 4 minutes before the table.
+    expect(cutoffOf({ ...p, createdAt: at(19, 45) })).toBe(at(19, 55));
+    expect(cutoffOf({ ...p, createdAt: at(19, 56) })).toBe(at(19, 58));
+    expect(lockAtOf({ ...p, createdAt: at(19, 45) })).toBe(at(19, 55));
   });
 
   it("a hold keeps the cutoff at least 20 minutes before K7 (K8)", () => {

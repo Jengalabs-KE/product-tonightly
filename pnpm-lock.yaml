@@ -743,6 +743,9 @@ importers:
       '@tonightly/fixtures':
         specifier: workspace:*
         version: link:../packages/fixtures
+      '@tonightly/geo':
+        specifier: workspace:*
+        version: link:../packages/geo
       '@tonightly/huddle-engine':
         specifier: workspace:*
         version: link:../packages/huddle-engine

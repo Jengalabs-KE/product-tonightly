@@ -2,7 +2,6 @@
 
 Status: finished
 
-Model: the one named in the brief. Effort: medium.
 Started from the pf35e branch at 7ac029ab5, merged with `origin/main` at 11a3e8cd5 (clean). Main had not moved when I finished.
 The review is copied to `.review/pf35e-r1.md`.
 

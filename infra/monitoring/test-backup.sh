@@ -286,6 +286,11 @@ has "$out" "using " && has "$out" "${B1##*/}" && ! has "$out" ".dump" && pass "i
 rm -f "$BK/$SRC-20300101T000000Z.dump"
 
 echo "The deletion list itself"
+AGED=$(id 98); FRESH=$(id 97)
+q "$SRC" -c "insert into private.guest_deletion_list (guest_id, plan_id, join_id, changed_at) values ('$AGED', '$PLAN', '$AGED', now() - interval '46 days'), ('$FRESH', '$PLAN', '$FRESH', now() - interval '44 days')" >/dev/null
+before=$(bash "$HERE/deletion-list.sh" show 2>&1 | sed -n 's/^guests.*deleted //p')
+out=$(bash "$HERE/deletion-list.sh" sync --apply 2>&1; bash "$HERE/deletion-list.sh" show 2>&1)
+check "a guest's entry goes after 45 days, from the file and the table, and one of 44 days stays" test "$(sed -n 's/^guests.*deleted //p' <<<"$out")" = "$((before + 1))" -a "$(q "$SRC" -c "select string_agg(guest_id::text, ',') from private.guest_deletion_list where guest_id in ('$AGED', '$FRESH')")" = "$FRESH"
 cp "$BK/deletion-list.gpg" "$T/list.good"
 mv "$BK/deletion-list.gpg" "$T/list.away"
 out=$(STAGING_DB=${PREFIX}_nodb bash "$HERE/restore.sh" --into "${PREFIX}_nl" --photos skip --apply 2>&1); rc=$?

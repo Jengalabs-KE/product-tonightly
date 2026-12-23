@@ -57,6 +57,8 @@ export interface EngineItem {
    * false closed (never picked), null or absent unknown. Weekly hours, when present, win.
    */
   openAtAsk?: boolean | null;
+  /** The last check of the place by a person or the venue; absent: never. Older than 7 days, its hours are said as "usually". */
+  verifiedAt?: string | Date | null;
   /** Events. */
   startsAt?: string | Date | null;
   endsAt?: string | Date | null;

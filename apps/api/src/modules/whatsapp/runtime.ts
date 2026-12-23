@@ -20,7 +20,7 @@ import {
 } from "./lib";
 import { loadSnapshot, type WriteContext, writeChanges } from "./persist";
 import { DbBookingPort, diffPeople, loadPeople, writePeople } from "./people";
-import { FixtureSuggestions, PeopleGateway } from "../../../../../services/whatsapp/src/people/index";
+import { NoSuggestions, PeopleGateway } from "../../../../../services/whatsapp/src/people/index";
 
 export interface RuntimeOptions {
   /** Meta's Graph API, or a fake. Default: the real API when `liveTransport`, else a fake that records. */
@@ -129,9 +129,11 @@ export class WhatsappRuntime {
       sendKeys: new PgSendKeys(deps.db, this.lease, (tx, id) => this.saveSent(tx, id)),
       ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
-      // The 1:1 plan flow. Tilly's words are fixed copy and rules; the suggestions are the fixture ones (no model, no key).
+      // The 1:1 plan flow. Tilly's words are fixed copy and rules; in local and test runs over the
+      // in-memory fake the suggestions are the fixture ones. On a real site, and over any transport that can reach a phone,
+      // Tilly offers no place (the gateway drops made-up ones itself) until the real list is joined.
       // "Book" hands over through one agent-event row and never reaches a venue.
-      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(this.outbox), suggestions: new FixtureSuggestions() },
+      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(this.outbox), ...(deps.config.env === "local" || deps.config.env === "test" ? {} : { suggestions: new NoSuggestions() }) },
     });
   }
 

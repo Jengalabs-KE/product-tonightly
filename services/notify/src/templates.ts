@@ -324,9 +324,9 @@ const RENDER: Record<string, Renderer> = {
     // The table's time in the place's own city (payload.tz, set by the database), not the reader's.
     const tz = typeof c.payload.tz === "string" && validZone(c.payload.tz) ? c.payload.tz : c.tz;
     const slot = at && Number.isFinite(at.getTime()) ? `${dayLabel(at, c.now, tz)} at ${clockLabel(at, tz)}` : "";
-    const name = clean(p?.name) || "A place you asked about";
-    const what = [n ? `a table for ${n}` : "a table", slot].filter(Boolean).join(", ");
-    return fit("A table freed up", `${name} has ${what}. It isn't held for you.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
+    const name = clean(p?.name) || "a place you asked about";
+    // What we know is that a booking was cancelled, not that the venue has the table free.
+    return fit("A booking was cancelled", `A booking${n ? ` for ${n}` : ""} at ${name} was cancelled${slot ? `, ${slot}` : ""}. Ask them if the table is free.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
   },
   sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
@@ -345,8 +345,9 @@ function reminder(c: RenderCtx, kind: "plan" | "party"): Content {
   switch (c.payload.when) {
     case "day_before":
       return fit("Tomorrow", `${name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow."}${ask}`, planUrl(p));
+    // Sent 45 minutes before, whatever the trip: we do not know how long it takes, so it never says when to leave.
     case "leave_now":
-      return fit("Time to go", `${time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out."}${ask}`, planUrl(p, "/directions"));
+      return fit("Nearly time", `${time ? `${place ? `${cap(place)} at ${time}` : `Your plan is at ${time}`}. ` : ""}Time to get ready.${ask}`, planUrl(p, "/directions"));
     default:
       return fit(
         kind === "party" ? "Party soon" : "See you soon",

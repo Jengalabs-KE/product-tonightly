@@ -99,7 +99,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       id: string; kind: "plan" | "party"; title: string | null; occasion: string | null; status: string; planDate: string | null;
       deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
       memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
-      remindRank: number | null;
+      remindRank: number | null; eventOff: boolean | null;
     }[]>`
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
@@ -108,6 +108,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
                 left join public.places pl on pl.id = pi.place_id left join public.events ev on ev.id = pi.event_id
                 left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
                where pi.id = p.decided_pitch_id) as place_name,
+             (select ev.status in ('cancelled', 'postponed') from public.pitches pi join public.events ev on ev.id = pi.event_id
+               where pi.id = p.decided_pitch_id) as event_off,
              (select o.first_name from public.users o where o.id = p.organiser_id) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,
              (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
@@ -145,7 +147,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       const madeFor = dateIn(p, "start");
       const startMoved = madeFor !== null && (start === null || Math.abs(madeFor.getTime() - start.getTime()) > 60_000);
       // pb2b: nobody is on Plus yet (no payment exists), so every organiser's plan is Free.
-      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
+      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved, eventOff: r.eventOff === true, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
       renderPlan = {
         id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,
         organiserFirstName: r.organiserFirstName, inCount: r.inCount, votedCount: r.votedCount, partySize: r.partySize,

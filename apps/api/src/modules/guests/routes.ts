@@ -7,7 +7,7 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import { voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
+import { eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
@@ -159,11 +159,13 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
-  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null }[]>`
-    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, pl.locality
+  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
+    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
+           ev.status as event_status
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
       left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
+      left join public.places vp on vp.id = ev.place_id and private.place_is_live(vp.id)
       left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
      where pi.plan_id = ${p.id} and pi.status = 'active' order by pi.created_at, pi.id`;
   const tally = await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; n: number }[]>`
@@ -219,7 +221,8 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     return {
       pitchId: o.pitchId,
       name: o.name ?? "No longer listed",
-      meta: words(o.category),
+      // U2: "Cancelled", "Postponed" or "Sold out" comes first.
+      meta: [eventStatusWord(o.eventStatus), words(o.category)].filter(Boolean).join(" · ") || null,
       photoUrl: null,
       counts: showTotals ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,
@@ -245,14 +248,15 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     mode: p.mode,
     shape: p.shape,
     title: words(p.occasion) ?? p.title,
-    area: opts.find((o) => o.locality)?.locality ?? null,
+    // U10: once decided, the area is the winner's own (or not said), never another option's.
+    area: (win ? opts.find((o) => o.pitchId === win.pitchId) : opts.find((o) => o.locality))?.locality ?? null,
     date: p.planDate,
     window: windowOf(p.window),
     cutoff: p.deadline ? p.deadline.toISOString() : null,
     organiser: hideOrganiser ? null : p.organiser,
     inCount: n!.n,
     options: cardOpts,
-    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null } : null,
+    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null } : null,
     you: g ? { firstName: g.firstName, state: g.state } : null,
     names,
     plusGuests: plus,

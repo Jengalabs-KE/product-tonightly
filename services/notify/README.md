@@ -156,7 +156,7 @@ Friday 5 Feb
   18:00  push     plan_reminder: Tomorrow | Saffron Yard, tomorrow at 8pm.
 Saturday 6 Feb
   18:00  push     plan_reminder: See you soon | Saffron Yard at 8pm. Directions are in the app.
-  19:15  push     plan_reminder: Time to go | Leave now to make your 8pm at Saffron Yard.
+  19:15  push     plan_reminder: Nearly time | Saffron Yard at 8pm. Time to get ready.
 Sunday 7 Feb
   10:00  push     review_nudge: How was it? | How was Saffron Yard? Rate it in one tap.
 ```

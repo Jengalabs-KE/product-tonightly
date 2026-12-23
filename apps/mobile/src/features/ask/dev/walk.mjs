@@ -3,7 +3,7 @@
  * with the fixture Tilly, in light and dark, and saves a screenshot of each screen. Also the flow F-6
  * check on the web: ask → results (level 1, then the web) → follow-up → chat → voice → poster.
  *
- *   EXPO_PUBLIC_TILLY=fixture npx expo export --platform web --output-dir dist     (from apps/mobile)
+ *   EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_TILLY=fixture npx expo export --platform web --output-dir dist     (from apps/mobile)
  *   PREVIEW_PORT=5183 PREVIEW_DB=<own db> pnpm preview
  *   PREVIEW_URL=http://127.0.0.1:5183 node src/features/ask/dev/walk.mjs [outDir]
  */

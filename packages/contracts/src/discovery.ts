@@ -253,6 +253,8 @@ export const TodayCard = z.object({
   match: EngineMatch.nullable(),
   /** Counts we hold, each with its source ("12 saves on Plansy", "4 public mentions"). Never invented. */
   facts: z.array(z.string()),
+  /** The last real check: of a place by a person or the venue, of an event against its source. Null: never. */
+  checkedAt: IsoTime.nullable().optional(),
 });
 
 export const TodayRow = z.object({

@@ -113,13 +113,15 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 
 `build:android:apk` runs `expo prebuild --platform android --clean` (writes `apps/mobile/android/`, a
 generated folder: never commit it) and then `./gradlew assembleRelease`. The APK is signed with the
-debug key: fine for testers, not for the Play Store. `pnpm build:android:aab` makes an AAB
+debug key: fine for testers, not for the Play Store. Made-up content switches work in such a build only with
+`EXPO_PUBLIC_PREVIEW_BUILD=1` set for the command (never for a build that goes to a store). `pnpm build:android:aab` makes an AAB
 (`android/app/build/outputs/bundle/release/app-release.aab`) the same way; a Play upload needs a real
 upload key and is a later step on the Mac.
 
 ### Path B: EAS free plan (needs a free Expo account: Nilay's decision)
 
-`eas.json` has a `preview` profile (installable APK, internal sharing) and `preview-aab`. It holds no
+`eas.json` has a `preview` profile (installable APK, internal sharing) and `preview-aab`. Both carry
+`EXPO_PUBLIC_PREVIEW_BUILD=1`, so made-up content switches work in them. The file holds no
 addresses or keys: they live in the EAS `preview` environment.
 
 ```bash

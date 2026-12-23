@@ -20,7 +20,8 @@ export const TODAY_ROWS = ["right_now", "trending_near", "social", "whats_on", "
 export type TodayRowKey = (typeof TODAY_ROWS)[number];
 
 export const TODAY_ROW_TITLES: Readonly<Record<TodayRowKey, string>> = Object.freeze({
-  right_now: "Open right now",
+  // Unknown hours are shown here too (decision #8), so the title says so.
+  right_now: "Open now, or hours not checked",
   trending_near: "Trending near you",
   social: "Trending on social media",
   whats_on: "What's on nearby",

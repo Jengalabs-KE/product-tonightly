@@ -4,7 +4,8 @@
  * This step has no tools by construction: it takes text in and returns data out.
  * It cannot send messages, book or pay, whatever the page says.
  * Output must match the schema; unknown fields (such as "action" or "verified") are stripped.
- * Every item must name something that appears in the cleaned text.
+ * Every item must name something that appears in the cleaned text, and a price, day or time that is
+ * not in the text is dropped.
  */
 import { z } from 'zod';
 import { redactPII } from '../guardrails/pii.js';
@@ -83,9 +84,54 @@ export async function extractFromText(
       dropped.push({ name: it.name, reason: 'name not in source text' });
       continue;
     }
-    items.push(readableStart(it));
+    const kept: ExtractedItem = readableStart(it);
+    if (kept.avgSpendKes !== undefined && !priceInText(kept.avgSpendKes, clean.text)) delete kept.avgSpendKes;
+    if (kept.priceMinKes !== undefined && !priceInText(kept.priceMinKes, clean.text)) delete kept.priceMinKes;
+    if (kept.start !== undefined && !startInText(kept.start, clean.text, ctx.postedAt)) delete kept.start;
+    items.push(kept);
   }
   return { items, cleanedText: clean.text, injectionFlagged: clean.flagged, dropped, response };
+}
+
+/** A price counts only when the text has that number ("1,500", "1500", "1.5k"); 0 only when it says free. */
+export function priceInText(kes: number, text: string): boolean {
+  if (kes === 0) return /\b(free|no cover|no charge|bure)\b/i.test(text);
+  for (const m of text.matchAll(/(?<![\d.:/])(\d{1,3}(?:[, ]\d{3})+|\d+)(\.\d+)?\s?(k\b)?/gi)) {
+    const n = Number(m[1]!.replace(/[, ]/g, '') + (m[2] ?? '')) * (m[3] ? 1000 : 1);
+    if (Math.abs(n - kes) < 0.5) return true;
+  }
+  return false;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** A start counts only when the text has both its day (a date, that weekday, or "tonight") and its time. */
+export function startInText(start: string, text: string, postedAt?: string): boolean {
+  const m = start.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return false;
+  const [y, mo, d, h, min] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const t = text.toLowerCase();
+  const has = (re: string) => new RegExp(re, 'i').test(t);
+  const month = `${MONTHS[mo - 1]}[a-z]*\\.?`;
+  const nth = `0?${d}(?:st|nd|rd|th)?`;
+  const dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  const posted = postedAt ? Date.parse(postedAt) : NaN;
+  const soon = Number.isFinite(posted) ? Math.round((Date.UTC(y, mo - 1, d) - posted) / 86_400_000) : NaN;
+  const dayOk =
+    has(`(?<!\\d)${nth}(?:\\s+of)?[\\s,]+${month}`) || has(`${month}[\\s,]+${nth}(?!\\d)`) ||
+    has(`(?<!\\d)0?${d}[/.-]0?${mo}(?!\\d)`) || has(`${y}-${m[2]}-${m[3]}`) ||
+    has(`\\b${DAYS[dow]}(?:s|nes|rs|ur)?(?:day)?s?\\b`) || has('\\b(?:daily|every (?:day|night))\\b') ||
+    (has('\\b(?:tonight|today|this evening|tomorrow|leo|kesho)\\b') && (Number.isNaN(soon) || Math.abs(soon) <= 1));
+  const h12 = h % 12 || 12;
+  const mm = m[5];
+  const half = h < 12 ? 'a' : 'p';
+  const timeOk =
+    has(`(?<!\\d)0?${h12}${min ? `[:.]${mm}` : `(?:[:.]00)?`}\\s*${half}\\.?m`) ||
+    has(`(?<!\\d)0?${h}[:.]?${mm}(?!\\d)`) || has(`(?<!\\d)0?${h12}[:.]${mm}(?!\\d)`) ||
+    (min === 0 && (has(`(?:from|at|@|till|doors|start(?:s|ing)?(?: at)?)\\s*0?${h12}(?![\\d:.])`) || has(`(?<!\\d)0?${h12}\\s*(?:-|–|to)\\s*\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]m`))) ||
+    (h === 12 && min === 0 && has('\\bnoon\\b')) || (h === 0 && min === 0 && has('\\bmidnight\\b'));
+  return dayOk && timeOk;
 }
 
 /** A start is read only when it begins year-month-day: 05/03/2027 is 5 March here and 3 May to a computer. */

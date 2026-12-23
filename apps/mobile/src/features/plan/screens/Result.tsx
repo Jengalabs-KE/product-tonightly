@@ -2,7 +2,7 @@
  * The deciding moment (screen 29) and It's on (screen 30): the winner, the top reasons in words, the
  * time, runners-up (folded), booking status, and "Can't make it". No vote buttons here (2020 notes).
  */
-import { comingGuests, comingOf, tableSizeOf } from "@tonightly/contracts";
+import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -119,6 +119,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const window = plan.agreedWindow ?? plan.proposedWindow;
   const going = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
   const coming = comingOf(plan);
+  const eventNews = eventStatusWord(winner?.target?.eventStatus);
+  const offTitle = eventOffHeadline(winner?.target?.eventStatus);
 
   const act = async (what: "confirm" | "other" | "reopen") => {
     setBusy(what);
@@ -175,14 +177,15 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             <Mark size={150} dark label={null} />
           </Animated.View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
-          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{h.title}</Text>
+          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? h.title}</Text>
 
+          {eventNews ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="event-changed"><Notice tone="warning">{`${eventNews}. The event page says so now. Check before you go.`}</Notice></View> : null}
           {winner ? (
             <Card style={{ alignSelf: "stretch", marginTop: 20, overflow: "hidden" }}>
               <Illustration kind={artFor(winner.target?.category, winner.id).kind} variant={artFor(winner.target?.category, winner.id).variant} style={{ height: 110 }} />
               <View style={{ padding: 16 }}>
                 <Text variant="title-2" testID="winner">{winner.target?.name ?? "No longer listed"}</Text>
-                <Text variant="body" color="text-2">{[day ? dayText(day) : null, timeText, pitchMeta(winner)].filter(Boolean).join(" · ")}</Text>
+                <Text variant="body" color="text-2">{[day ? dayText(day) : null, timeText, pitchMeta(winner, true)].filter(Boolean).join(" · ")}</Text>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
                   <AvatarStack people={[...going.map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={28} />
                   {winVotes ? <Text variant="caption" color="muted" testID="win-tally">{tallyText(winVotes)}</Text> : null}

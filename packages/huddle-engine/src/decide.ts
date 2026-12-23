@@ -211,7 +211,7 @@ export function reasonsFor(winner: PlaceScore, candidates: PlaceScore[]): string
     reasons.push("Most liked");
   }
   if (anyVotes && winner.votes.no === 0) reasons.push("nobody said no");
-  if (winner.members.length > 1 && winner.parts.fairnessTravel >= 0.4) reasons.push("fair travel for all");
+  if (winner.travel.known && winner.members.length > 1 && winner.parts.fairnessTravel >= 0.4) reasons.push("fair travel for all, by our estimate");
   if (winner.members.every((m) => m.B >= 0.9) && !winner.guestOverBudget) reasons.push("fits everyone's budget");
   if (winner.parts.bookability >= 0.85) reasons.push("easy to book");
   if (!anyVotes) reasons.unshift("Best fit for the group's taste");
@@ -220,7 +220,7 @@ export function reasonsFor(winner: PlaceScore, candidates: PlaceScore[]): string
   return two.map((r, i) => (i === 0 ? r.charAt(0).toUpperCase() + r.slice(1) : r));
 }
 
-/** "Kilimani Rooftop won. 5 of 6 said yes, nobody said no, and everyone can get there in under 35 minutes." */
+/** "Kilimani Rooftop won. 5 of 6 said yes, nobody said no, and everyone can get there in about 35 minutes, our estimate." */
 export function summaryFor(winner: PlaceScore, inCount: number): string {
   const bits: string[] = [];
   const voted = winner.members.length - winner.votes.none;
@@ -229,7 +229,9 @@ export function summaryFor(winner: PlaceScore, inCount: number): string {
     bits.push(winner.votes.no === 0 ? "nobody said no" : `${winner.votes.no} said no`);
   }
   const under = Math.ceil((winner.travel.longest + 1) / 5) * 5;
-  bits.push(inCount === 1 ? `you can get there in under ${under} minutes` : `everyone can get there in under ${under} minutes`);
+  // Said only when every person's start is known; it is always an estimate.
+  if (winner.travel.known) bits.push(`${inCount === 1 ? "you" : "everyone"} can get there in about ${under} minutes, our estimate`);
+  if (bits.length === 0) return `${winner.name} won.`;
   const last = bits.pop()!;
   const body = bits.length > 0 ? `${bits.join(", ")}, and ${last}` : last.charAt(0).toUpperCase() + last.slice(1);
   return `${winner.name} won. ${body}.`;

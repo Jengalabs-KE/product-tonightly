@@ -43,6 +43,22 @@ beforeEach(() => {
   feeds({});
 });
 
+describe("Today cards keep their warnings (U3)", () => {
+  it("a trending event says sold out, moved or unconfirmed and when it was checked; a ranked card says its check", async () => {
+    const trend = (id: string, status: string, label = "verified") => ({ kind: "event", rank: 1, isNew: true, reasons: [{ signal: "buzz_mention", count: 3 }], place: null,
+      event: { id, title: `E ${id}`, category: "music", startsAt: "2026-12-10T20:00:00Z", priceFromMinor: null, status, label, lastChecked: "2026-12-10T09:00:00.000Z" } });
+    trendingFeed.mockImplementation(async (_d: unknown, _v: unknown, _c: unknown, kind: string) => (kind === "event" ? [trend("1", "sold_out"), trend("2", "moved", "unconfirmed"), trend("3", "scheduled")] : []));
+    feeds({ for_you: [place("p1", { verified_at: "2026-12-01T09:00:00Z" })] });
+    const r = await run({ at: "2026-12-10T15:00:00Z" });
+    const cards = r.rows.flatMap((x) => x.cards) as unknown as { id: string; flags: string[]; checkedAt: string | null }[];
+    const of = (id: string) => cards.find((c) => c.id === id);
+    expect(of("1")).toMatchObject({ flags: ["sold_out"], checkedAt: "2026-12-10T09:00:00.000Z" });
+    expect(of("2")!.flags).toEqual(["moved", "unconfirmed"]);
+    expect(of("3")!.flags).toEqual([]);
+    expect(of("p1")!.checkedAt).toBe("2026-12-01T09:00:00.000Z");
+  });
+});
+
 describe("GET /today", () => {
   it("at 6pm puts trending near you first, with the chips", async () => {
     const r = await run({ at: "2026-12-10T15:00:00Z" }); // 18:00 Nairobi, Thursday

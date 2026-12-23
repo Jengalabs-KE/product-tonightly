@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: staff can take a phone number out of a guest suggestion (idecide-phone), checked and ready to land
+
+Check (`.review/idecide-phone-r1.md`): no blockers, no majors. Database step 20261224020200.
+
 ## 23 Dec 2026: called-off and postponed events, and places checked recently (pf20), checked and ready to land
 
 Last check (`.review/pf20-lastchk.md`): no blockers, no majors; its minor 1 (a day with no time) is fixed in this commit. The two database steps are now 20261224020000 and 20261224020100.
@@ -51,6 +55,10 @@ Review (`.review/pxstale2-r1.md`): no blockers; the one major is already on main
 ## 23 Dec 2026: the decided card never says nobody voted when people did (pf35fm), checked and ready to land
 
 Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
+
+## 23 Dec 2026: a phone number in a reported guest suggestion no longer stays with the desk (idecide-phone), built, waiting for its check
+
+Closing such a report takes the words out of the desk's copy, and staff can do it on a closed report too. The feature stays off in production. Before it is switched on, the API must serve the console's report actions (`.handover/idecide-phone.md`).
 
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 

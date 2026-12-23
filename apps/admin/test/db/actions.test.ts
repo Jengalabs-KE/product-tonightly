@@ -161,6 +161,26 @@ describe("pxrep: reports about people's safety", () => {
   });
 });
 
+describe("idecide-phone: private details in a reported guest suggestion", () => {
+  const TEXT = "Call Testname on 0700 000 001";
+  async function reported(reason: string): Promise<string> {
+    const r = await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, 'plan_guest_words', gen_random_uuid(), $2) returning id`, [db.world.users.member, reason]);
+    await db.q(`insert into public.plan_guest_word_reports (report_id, plan_id, guest_id, text, written_at) values ($1, gen_random_uuid(), gen_random_uuid(), $2, now())`, [r.id, TEXT]);
+    return r.id;
+  }
+  const words = async (id: string) => (await db.one<{ text: string | null }>(`select text from public.plan_guest_word_reports where report_id = $1`, [id])).text;
+
+  it("closing the report takes the words out; a report for another reason keeps them until staff take them out", async () => {
+    const [phone, rude] = [await reported("personal_data"), await reported("hate")];
+    for (const id of [phone, rude]) expectOk(await db.act("moderator", "report.decide", { reportId: id, seen: await db.seen(id), action: "warn", reason: "Checked" }));
+    expect([await words(phone), await words(rude)]).toEqual([null, TEXT]);
+    expect(codeOf(await db.act("curator", "report.removeWords", { reportId: rude, reason: "Asked" }))).toBe("forbidden");
+    expectOk(await db.act("moderator", "report.removeWords", { reportId: rude, reason: "The person asked" }));
+    expect(await words(rude)).toBeNull();
+    expect(codeOf(await db.act("moderator", "report.removeWords", { reportId: rude, reason: "The person asked" }))).toBe("conflict");
+  });
+});
+
 describe("takedowns (X6)", () => {
   async function request(legal = false): Promise<string> {
     const r = await db.one<{ id: string }>(`insert into public.takedown_requests (channel, scope, legal_notice, due_at)

@@ -126,6 +126,12 @@ export const adminActions = {
     input: z.object({ reportId: uuid, action: z.enum(REPORT_ACTIONS), reason, seen: isoTime }),
     sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason", "seen"] },
   },
+  // Closed reports on a guest's typed suggestion only: the words leave the desk's copy, the rest stays.
+  "report.removeWords": {
+    roles: ["moderator", "founder"],
+    input: z.object({ reportId: uuid, reason }),
+    sql: { fn: "admin_report_words_remove", args: ["reportId", "reason"] },
+  },
   "report.appeal": {
     roles: ["moderator", "founder"],
     input: z.object({ reportId: uuid, outcome: z.enum(["upheld", "overturned"]), reason }),

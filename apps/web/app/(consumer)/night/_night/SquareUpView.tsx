@@ -7,7 +7,7 @@
 //
 // The views draw what they are given; SquareUpPage.tsx loads the data and sends the taps.
 import { useId, useMemo, useRef, useState } from "react";
-import type { SquareUpView as View } from "@tonightly/contracts";
+import { billChangedWords, type SeenShare, type SquareUpView as View } from "@tonightly/contracts";
 import { Button, Chip, ChipRow, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { guestsLeftOut, type NightCard } from "./card";
@@ -448,17 +448,28 @@ export interface PayerProps {
   error: string | null;
   /** Copy text where the browser allows it; false when it did not work (the number and amount stay on screen to select). */
   onCopy: (text: string) => Promise<boolean>;
-  onMarkPaid: () => void;
+  /** They were asked "are you sure" anew: an earlier error is over. */
+  onAsk?: () => void;
+  /** With the bill and the amount they were asked about. */
+  onMarkPaid: (seen: SeenShare) => void;
   /** "I paid in cash": the person who paid the bill still confirms it. */
-  onPaidCash: () => void;
+  onPaidCash: (seen: SeenShare) => void;
 }
 
 export function PayerView(p: PayerProps) {
   const { su, card } = p;
-  const [sure, setSure] = useState<"mpesa" | "cash" | null>(null);
+  const [asked, setAsked] = useState<{ how: "mpesa" | "cash"; seen: SeenShare } | null>(null);
   const [copied, setCopied] = useState<"number" | "amount" | "failed" | null>(null);
   const mine = su.lines.find((l) => l.userId === card.myId);
   const names = withGuestNames(p.names, su.lines);
+  // The bill changed between the two taps: close the question and say so. It stays until they answer again.
+  const changed = asked && (su.id !== asked.seen.squareUpId || mine?.due !== asked.seen.due) ? billChangedWords(asked.seen, mine?.due ?? null) : null;
+  const sure = changed ? null : asked?.how ?? null;
+  const error = changed ?? p.error;
+  const ask = (how: "mpesa" | "cash") => {
+    p.onAsk?.();
+    setAsked({ how, seen: { squareUpId: su.id, due: mine?.due ?? 0 } });
+  };
   const collector = collectorName(su, names);
   const name = (id: string) => (id === card.myId ? "You" : names[id] ?? "Friend");
   const amount = mine ? formatKsh(mine.due) : "";
@@ -504,22 +515,22 @@ export function PayerView(p: PayerProps) {
                           ? `Only tap this after you have handed ${collector} ${amount} in cash. They'll see it and confirm.`
                           : `Only tap this after M-Pesa confirms you sent ${amount} to ${collector}. They'll see it and confirm when it arrives.`}
                       </Text>
-                      {p.error ? <Notice tone="error">{p.error}</Notice> : null}
-                      <Button full loading={p.busy} onClick={sure === "cash" ? p.onPaidCash : p.onMarkPaid}>{p.error ? "Try again" : sure === "cash" ? "Yes, I paid in cash" : "Yes, I've sent it"}</Button>
-                      <Button full variant="ghost" onClick={() => setSure(null)}>Not yet</Button>
+                      {error ? <Notice tone="error">{error}</Notice> : null}
+                      <Button full loading={p.busy} onClick={() => asked && (sure === "cash" ? p.onPaidCash : p.onMarkPaid)(asked.seen)}>{error ? "Try again" : sure === "cash" ? "Yes, I paid in cash" : "Yes, I've sent it"}</Button>
+                      <Button full variant="ghost" onClick={() => setAsked(null)}>Not yet</Button>
                     </div>
                   ) : (
                     <>
-                      <Button full onClick={() => setSure("mpesa")}>I&apos;ve paid {amount}</Button>
-                      <Button full variant="ghost" onClick={() => setSure("cash")}>I paid in cash</Button>
+                      <Button full onClick={() => ask("mpesa")}>I&apos;ve paid {amount}</Button>
+                      <Button full variant="ghost" onClick={() => ask("cash")}>I paid in cash</Button>
                     </>
                   )}
                 </div>
               ) : null}
-              {p.error && !sure ? <Notice tone="error">{p.error}</Notice> : null}
+              {error && !sure ? <Notice tone="error">{error}</Notice> : null}
             </section>
           ) : (
-            <Notice tone="plain">You&apos;re not in this split. {collector} left you out, so there&apos;s nothing to pay.</Notice>
+            changed ? <Notice tone="error">{changed}</Notice> : <Notice tone="plain">You&apos;re not in this split. {collector} left you out, so there&apos;s nothing to pay.</Notice>
           )}
         </div>
         <div className="nt-col nt-sticky">

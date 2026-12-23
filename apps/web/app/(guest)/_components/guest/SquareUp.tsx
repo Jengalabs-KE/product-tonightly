@@ -3,10 +3,11 @@
  * pt40: the bill split on the plan link: what this guest's share is, the M-Pesa number to send it to,
  * "I've paid" or "paid in cash", and who has paid. Plansy never holds, moves or asks for money: the
  * guest sends it from their own M-Pesa (or hands over cash) and only the mark is saved.
+ * The tap says which bill and amount it was for: if that changed, nothing is saved and the page says so.
  * It shows nothing until the person who paid the bill has put this guest in a split.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatPhone } from "@tonightly/contracts";
+import { billChangedWords, formatPhone, type SeenShare } from "@tonightly/contracts";
 import { BROKE, OFFLINE } from "../../_lib/guest/client";
 import type { GuestSquareUp as View, GuestSquareUpLine, PaidIn } from "../../_lib/guest/squareup";
 
@@ -15,13 +16,15 @@ const ksh = (n: number) => `KSh ${new Intl.NumberFormat("en-GB").format(n)}`;
 
 type Answer = { ok: true; squareUp: View | null } | { ok: false; message: string };
 
-async function call(code: string, paidIn?: PaidIn): Promise<Answer> {
+type Sure = SeenShare & { paidIn: PaidIn };
+
+async function call(code: string, paid?: Sure): Promise<Answer> {
   let res: Response;
   try {
     res = await fetch(`/guest-api/${encodeURIComponent(code)}/square-up`, {
-      method: paidIn ? "POST" : "GET",
-      headers: { accept: "application/json", ...(paidIn ? { "content-type": "application/json" } : {}) },
-      body: paidIn ? JSON.stringify({ paidIn }) : undefined,
+      method: paid ? "POST" : "GET",
+      headers: { accept: "application/json", ...(paid ? { "content-type": "application/json" } : {}) },
+      body: paid ? JSON.stringify({ paidIn: paid.paidIn, seen: { squareUpId: paid.squareUpId, due: paid.due } }) : undefined,
       cache: "no-store",
       signal: AbortSignal.timeout(30_000),
     });
@@ -48,7 +51,7 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
   busy: boolean;
   error: string | null;
   onSure: (p: PaidIn | null) => void;
-  onPaid: (p: PaidIn) => void;
+  onPaid: () => void;
 }) {
   const mine = squareUp.lines.find((l) => l.you);
   if (!mine) return null;
@@ -77,7 +80,7 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
           {sure ? (
             <div role="group" aria-label={`Paid ${amount}?`} data-testid="confirm-paid">
               <p className="pg-sub">{sure === "cash" ? `Only tap this after you have handed over ${amount} in cash.` : `Only tap this after M-Pesa confirms you sent ${amount}.`}</p>
-              <button type="button" className="pg-btn pg-btn--full" disabled={busy} onClick={() => onPaid(sure)}>{sure === "cash" ? "Yes, I paid in cash" : "Yes, I've sent it"}</button>
+              <button type="button" className="pg-btn pg-btn--full" disabled={busy} onClick={onPaid}>{sure === "cash" ? "Yes, I paid in cash" : "Yes, I've sent it"}</button>
               <button type="button" className="pg-btn pg-btn--full pg-btn--tinted" disabled={busy} onClick={() => onSure(null)}>Not yet</button>
             </div>
           ) : (
@@ -108,7 +111,8 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
 
 export function GuestSquareUpSection({ code }: { code: string }) {
   const [squareUp, setSquareUp] = useState<View | null>(null);
-  const [sure, setSure] = useState<PaidIn | null>(null);
+  // What the guest is being asked to confirm, with the bill and amount on the page when they tapped.
+  const [sure, setSure] = useState<Sure | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -138,13 +142,13 @@ export function GuestSquareUpSection({ code }: { code: string }) {
     };
   }, [read]);
 
-  const paid = async (paidIn: PaidIn) => {
-    if (sending.current) return;
+  const paid = async () => {
+    if (sending.current || !sure) return;
     sending.current = true;
     writes.current++;
     setBusy(true);
     setError(null);
-    const r = await call(code, paidIn);
+    const r = await call(code, sure);
     sending.current = false;
     setBusy(false);
     if (r.ok) {
@@ -156,7 +160,11 @@ export function GuestSquareUpSection({ code }: { code: string }) {
     }
   };
 
-  if (!squareUp) {
+  const mine = squareUp?.lines.find((l) => l.you) ?? null;
+  // The bill changed between the two taps: close the question and say so. It stays until they answer again.
+  const changed = sure && (squareUp?.id !== sure.squareUpId || mine?.due !== sure.due) ? billChangedWords(sure, mine?.due ?? null) : null;
+  if (!squareUp || !mine) {
+    if (changed) return <section className="pg-panel" data-testid="guest-square-up-changed"><p className="pg-sub" role="alert">{changed}</p></section>;
     return loadError ? (
       <section className="pg-panel" data-testid="guest-square-up-error">
         <p className="pg-sub">We couldn&apos;t check for a bill split. {loadError}</p>
@@ -164,5 +172,9 @@ export function GuestSquareUpSection({ code }: { code: string }) {
       </section>
     ) : null;
   }
-  return <GuestSquareUpPanel squareUp={squareUp} sure={sure} busy={busy} error={error} onSure={(p) => { setSure(p); setError(null); }} onPaid={(p) => void paid(p)} />;
+  const ask = (paidIn: PaidIn | null) => {
+    setSure(paidIn && { paidIn, squareUpId: squareUp.id, due: mine.due });
+    setError(null);
+  };
+  return <GuestSquareUpPanel squareUp={squareUp} sure={changed ? null : sure?.paidIn ?? null} busy={busy} error={changed ?? error} onSure={ask} onPaid={() => void paid()} />;
 }

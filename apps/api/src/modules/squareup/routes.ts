@@ -9,6 +9,7 @@
  *   settled at once (they paid the bill);
  * - only the payer marks their own share paid; only the collector confirms, says "not received", lets
  *   someone off or sends a reminder (two at most per person);
+ * - "I've paid" is saved only for the bill and the amount the payer saw (`seen`, pwfix M1);
  * - the collector can start over only while nobody else has paid;
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
  *   once it is settled or dropped;
@@ -20,7 +21,7 @@
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
-import type { GuestSquareUpView, SquareUpSplit, SquareUpView } from "@tonightly/contracts";
+import { billChangedWords, type GuestSquareUpView, type SeenShare, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
 import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -108,12 +109,20 @@ async function settleIfDone(tx: Tx, squareUpId: string): Promise<void> {
 }
 
 /** The open one, else the newest that is settled or whose payer is gone. */
-async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row | null> {
+export async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row | null> {
   const [r] = await tx<Row[]>`
     select id, plan_id, created_by, payer_gone, mode, status, pay_to_number, venue_name, total_minor, tip_minor, draft, posted_at, created_at
       from public.square_ups where plan_id = ${planId} and (status <> 'cancelled' or payer_gone)
      order by (status = 'open') desc, created_at desc limit 1 ${forUpdate ? tx`for update` : tx``}`;
   return r ?? null;
+}
+
+/** Refuses a tap made for another bill or amount than the one that is there now. Same bill: the usual checks follow. */
+async function requireSeenBill(tx: Tx, seen: SeenShare | undefined, r: Row | null, personId: string): Promise<void> {
+  if (!seen) return;
+  const [s] = r ? await shares(tx, r.id, personId) : [];
+  if (r?.id === seen.squareUpId && (!s || s.amountMinor === seen.due * 100)) return;
+  throw new ApiError(409, "conflict", billChangedWords(seen, r?.status === "open" && s ? s.amountMinor / 100 : null));
 }
 
 async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | null }> {
@@ -251,6 +260,7 @@ export const squareUpHandlers: Handlers = {
       // A reminder writes to the person's account, so that comes before the bill: the order of an account deletion.
       if (body.action === "remind") await tx`select 1 from public.users where id = ${params.userId} for key share`;
       const r = await current(tx, params.planId, true);
+      await requireSeenBill(tx, body.seen, r, params.userId);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       const [s] = await shares(tx, r.id, params.userId, true);
       if (!s) throw notFound("They're not in this Square up.");
@@ -331,6 +341,7 @@ export const squareUpHandlers: Handlers = {
     deps.db.service(null, async (tx) => {
       const g = await guestByLink(tx, params.linkCode, c.req.header("x-guest-token"));
       const r = await current(tx, g.planId, true);
+      await requireSeenBill(tx, body.seen, r, g.guestId);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       const [s] = await shares(tx, r.id, g.guestId, true);
       if (!s || !s.guest) throw notFound("You're not in this Square up.");

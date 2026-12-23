@@ -4,6 +4,7 @@
  * The API only ever keeps amounts and "paid" marks; nothing here moves or asks for money.
  * With the local mock on there is no API, so there is no Square up to show.
  */
+import type { SeenShare } from "@tonightly/contracts";
 import { apiBase, planMockOn, siteHeaders } from "./backend";
 import { isLinkCode } from "./contract";
 import { fail, ok, REASON_OF, type Outcome } from "./outcome";
@@ -53,7 +54,7 @@ export function isGuestSquareUpAnswer(v: unknown): v is GuestSquareUpAnswer {
 
 type Fetch = typeof fetch;
 
-async function send(f: Fetch, code: string, token: string, path: "" | "/paid", body?: { paidIn: PaidIn }): Promise<Outcome<GuestSquareUpAnswer>> {
+async function send(f: Fetch, code: string, token: string, path: "" | "/paid", body?: { paidIn: PaidIn; seen: SeenShare }): Promise<Outcome<GuestSquareUpAnswer>> {
   if (!isLinkCode(code)) return fail("gone");
   const base = apiBase();
   if (base === null) return fail("unavailable");
@@ -83,6 +84,6 @@ async function send(f: Fetch, code: string, token: string, path: "" | "/paid", b
 export const guestSquareUpApi = {
   read: (code: string, token: string, f: Fetch = fetch): Promise<Outcome<GuestSquareUpAnswer>> =>
     planMockOn() ? Promise.resolve(ok({ squareUp: null })) : send(f, code, token, ""),
-  paid: (code: string, token: string, paidIn: PaidIn, f: Fetch = fetch): Promise<Outcome<GuestSquareUpAnswer>> =>
-    planMockOn() ? Promise.resolve(fail("unavailable")) : send(f, code, token, "/paid", { paidIn }),
+  paid: (code: string, token: string, paidIn: PaidIn, seen: SeenShare, f: Fetch = fetch): Promise<Outcome<GuestSquareUpAnswer>> =>
+    planMockOn() ? Promise.resolve(fail("unavailable")) : send(f, code, token, "/paid", { paidIn, seen }),
 };

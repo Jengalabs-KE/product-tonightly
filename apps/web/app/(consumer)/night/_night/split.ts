@@ -172,6 +172,26 @@ export function closedLine(l: { state: ShareState; due: number; paidIn?: "mpesa"
   return l.due > 0 ? "Not paid yet" : "Nothing to pay";
 }
 
+/** pxleftshare: a member who deleted their account. Their part stays in the bill; nothing says who it was. */
+export const LEFT_NAME = "Someone who left";
+const NO_ONE = "00000000-0000-0000-0000-000000000000";
+
+/** The line of the person who paid the bill. Once they are gone it holds an all-zero ID. */
+export const paidTheBill = (lineId: string, collectorId: string | null): boolean => lineId === (collectorId ?? NO_ONE);
+
+/** What the lines call someone who deleted their account. The person who paid has the name the page uses for them. */
+export const leftName = (lineId: string): string => (paidTheBill(lineId, null) ? "A former member" : LEFT_NAME);
+
+/** Tells the person who paid that somebody deleted their account with a part still open. Null when nobody did. */
+export function leftNote(parts: readonly { left: boolean; state: ShareState; due: number }[]): string | null {
+  const open = parts.filter((p) => p.left && p.due > 0 && (p.state === "owed" || p.state === "marked_paid"));
+  if (open.length === 0) return null;
+  const sum = formatKsh(open.reduce((n, p) => n + p.due, 0));
+  return open.length === 1
+    ? `Someone in this split deleted their account. Their ${sum} is still in the bill. Ask them for it yourself, or let them off.`
+    : `${open.length} people in this split deleted their accounts. Their parts, ${sum} in all, are still in the bill. Ask them yourself, or let them off.`;
+}
+
 // Phone numbers ---------------------------------------------------------------------------------------
 
 // The one reader shared with sign-in, contact matching and the phone app (`@tonightly/contracts`).
@@ -185,9 +205,12 @@ export function orderMembers(paidBy: string, chosen: readonly string[]): string[
 // Reading a Square up from the route -----------------------------------------------------------------
 
 /** The names to show: the plan's members, plus the guests by link, whose names come on their own lines. */
-export function withGuestNames(names: Record<string, string>, lines: readonly { userId: string; name?: string | null }[]): Record<string, string> {
+export function withGuestNames(names: Record<string, string>, lines: readonly { userId: string; name?: string | null; left?: boolean }[]): Record<string, string> {
   const out = { ...names };
-  for (const l of lines) if (l.name && !out[l.userId]) out[l.userId] = l.name;
+  for (const l of lines) {
+    if (l.left) out[l.userId] = leftName(l.userId);
+    else if (l.name && !out[l.userId]) out[l.userId] = l.name;
+  }
   return out;
 }
 

@@ -175,6 +175,7 @@ describe("the night", () => {
 describe("Square up", () => {
   let a: Signed, b: Signed, c: Signed, planId: string;
   const NUMBER = "+254700000001"; // made up
+  const NO_ONE = "00000000-0000-0000-0000-000000000000";
   beforeEach(async () => {
     a = await signIn(env);
     b = await signIn(env);
@@ -287,7 +288,7 @@ describe("Square up", () => {
     // The others still read the bill and what each had paid, but nobody can change it.
     const seen = (await b.client.call("getSquareUp", { params: { planId } })).squareUp!;
     expect(seen).toMatchObject({ id: squareUp!.id, status: "open", payerGone: true, collectorId: null, payTo: null, totalShillings: 3000 });
-    expect(seen.lines.map((l) => [l.userId, l.state])).toEqual([[b.userId, "marked_paid"], [c.userId, "owed"]]);
+    expect(seen.lines.map((l) => [l.userId, l.state])).toEqual([[NO_ONE, "confirmed"], [b.userId, "marked_paid"], [c.userId, "owed"]]);
     expect(JSON.stringify(seen)).not.toContain(a.userId);
     await expectApiError(c.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "mark_paid" } }), 404);
     await expectApiError(c.client.call("discardSquareUp", { params: { planId } }), 404);
@@ -301,7 +302,7 @@ describe("Square up", () => {
     await env.admin.sql`select private.delete_account(${a.userId})`;
     const seen = (await b.client.call("getSquareUp", { params: { planId } })).squareUp!;
     expect(seen).toMatchObject({ collectorId: null, status: "settled", payTo: null });
-    expect(seen.lines.map((l) => l.userId)).toEqual([b.userId]);
+    expect(seen.lines.map((l) => l.userId)).toEqual([NO_ONE, b.userId]); // pxleftshare: the payer's own part stays
     const again = await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, c.userId]) });
     expect(again.squareUp!.status).toBe("open");
   });

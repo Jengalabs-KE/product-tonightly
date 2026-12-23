@@ -174,6 +174,22 @@ describe("the live Square up port", () => {
     expect(su.payTo.number).toBe("");
   });
 
+  it("a member who deleted their account keeps a line, also the one who paid (pxleftshare)", async () => {
+    const part = "77777777-0000-4000-8000-000000000001";
+    const nobody = "00000000-0000-0000-0000-000000000000";
+    const l = { share: 300, due: 300, state: "confirmed", remindersSent: 0, guest: false, name: null, paidIn: null };
+    const { squareUp } = routes.getSquareUp.response.parse({ squareUp: {
+      id: "55555555-0000-4000-8000-000000000997", planId: PLAN, collectorId: null, mode: "even", status: "settled", currency: "KES", payTo: null, venueName: null,
+      billShillings: 900, tipShillings: 0, totalShillings: 900, postedAt: null, createdAt: "2026-12-01T18:00:00.000Z",
+      lines: [{ ...l, userId: nobody, left: true }, { ...l, userId: B }, { ...l, userId: part, left: true }],
+    } });
+    const port = liveSquareUps({ call: async () => ({ squareUp }) } as never);
+    const su = (await port.get(PLAN, B, input.names))!;
+    expect(su.leftIds).toEqual([nobody, part]);
+    expect(su.names).toMatchObject({ [nobody]: "A former member", [part]: "Someone who left" });
+    expect(su.result.lines).toHaveLength(3);
+  });
+
   it("opens one whose payer is gone as read only, with no number (pf37a)", async () => {
     const { squareUp } = routes.getSquareUp.response.parse({ squareUp: {
       id: "55555555-0000-4000-8000-000000000998", planId: PLAN, collectorId: null, mode: "even", status: "open", currency: "KES", payTo: null, venueName: null, payerGone: true,

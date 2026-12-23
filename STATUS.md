@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
+
+Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).
+
 ## 23 Dec 2026: staff can take a phone number out of a guest suggestion (idecide-phone), checked and ready to land
 
 Check (`.review/idecide-phone-r1.md`): no blockers, no majors. Database step 20261224020200.
@@ -11,6 +15,10 @@ Last check (`.review/pf20-lastchk.md`): no blockers, no majors; its minor 1 (a d
 ## 23 Dec 2026: notifications ask only for what the plan allows (pf35e2), checked and ready to land
 
 Review (`.review/pf35e2-r1.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: a guest who says That's me can open the plan (pxthatsme), built, waiting to land
+
+Their moved vote made the plan answer 500 on web and phone. It reads now, votes already moved too. See `.handover/pxthatsme.md`.
 
 ## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
 

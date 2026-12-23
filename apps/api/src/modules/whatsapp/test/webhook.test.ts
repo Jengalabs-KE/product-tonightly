@@ -52,10 +52,12 @@ describe("Meta webhook: signature and replay protection", () => {
     expect(await r1.json()).toEqual({ received: 1, duplicates: 0, ignored: 0 });
     const r2 = await e.deliver(m);
     expect(await r2.json()).toEqual({ received: 0, duplicates: 1, ignored: 0 });
-    const [row] = await e.admin.sql<{ sealed: Buffer; eventKey: string }[]>`select sealed, event_key from public.whatsapp_inbound where event_key = ${`m:${m.id}`}`;
+    const [row] = await e.admin.sql<{ id: number; sealed: Buffer; eventKey: string }[]>`select id, sealed, event_key from public.whatsapp_inbound where event_key = ${`m:${m.id}`}`;
     expect(row!.sealed.toString("latin1")).not.toContain(from);
     expect(row!.sealed.toString("latin1")).not.toContain("help");
-    const [jobs] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind = 'whatsapp.inbound' and state = 'queued'`;
+    // This event's own job: another file leaves one waiting for its retry in the same database.
+    const [jobs] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs
+      where kind = 'whatsapp.inbound' and state = 'queued' and (payload ->> 'inboundId')::bigint = ${row!.id}`;
     expect(jobs!.n).toBe(1);
 
     await e.drain();

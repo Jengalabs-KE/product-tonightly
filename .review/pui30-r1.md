@@ -4,7 +4,7 @@ Blockers: 1
 Majors: 1
 
 Reviewed: `origin/oracle/pui30` at `6b90fe4d024a2fb14b50eb2353ef847f51fde936`, diffed against `origin/main...` (merge base `e5260c04`).
-Reviewer: a fresh session that did not write this code. Model opus, effort high.
+Reviewer: a fresh session that did not write this code.
 
 ## Was round 1 earned?
 

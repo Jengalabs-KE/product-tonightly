@@ -1,3 +1,4 @@
+import type { MovedPlan } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
@@ -37,6 +38,9 @@ interface OnboardingCtx {
   /** What moved from this phone into the account at sign-in (for "Moved to your account"). */
   moved: PhoneSave[];
   setMoved(m: PhoneSave[]): void;
+  /** Plans kept on this phone that are now real plans in the account. */
+  movedPlans: MovedPlan[];
+  setMovedPlans(m: MovedPlan[]): void;
   /** Null while signed out (sign-in screens). */
   saveDeps: SaveDeps | null;
   permissions: Permissions;
@@ -60,6 +64,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [flow, setFlow] = useState<Flow>("signup");
   const [codeSeconds, setCodeSeconds] = useState(300);
   const [moved, setMoved] = useState<PhoneSave[]>([]);
+  const [movedPlans, setMovedPlans] = useState<MovedPlan[]>([]);
   const [startedAt] = useState(() => Date.now());
   // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
   const [draftFor, setDraftFor] = useState(userId);
@@ -123,6 +128,8 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       setCodeSeconds,
       moved,
       setMoved,
+      movedPlans,
+      setMovedPlans,
       phone,
       setPhone,
       termsTickedAt,
@@ -135,7 +142,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, flow, codeSeconds, moved, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, flow, codeSeconds, moved, movedPlans, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

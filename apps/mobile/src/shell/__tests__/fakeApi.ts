@@ -12,7 +12,7 @@ export interface Call {
   deviceId: string | null;
 }
 
-export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number } = {}) {
+export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
   const codes = new Map<string, string>();
@@ -24,7 +24,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
   let sensitive: Record<string, unknown> | null = null;
-  let firstName: string | null = null;
+  let firstName: string | null = opts.firstName ?? null;
   const saves = new Map<string, { id: string; placeId?: string; eventId?: string; activityId?: string }>();
   /** Targets the fake answers 404 for (a place that is gone). */
   const gone = new Set<string>();
@@ -44,7 +44,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       sessionEndsAt: new Date(now() + 60 * 86400_000).toISOString(),
       sessionId: "5b1f6a9e-2c3d-4e5f-8a7b-9c0d1e2f3a4b",
       isNewAccount: isNew,
-      user: { id: userId, kind: "member", firstName: null, handle: null, photoPath: null, cityId: null, language: "en", declared18Plus: false, hasPhone: true, staffRoles: [], createdAt: new Date(now()).toISOString() },
+      user: { id: userId, kind: "member", firstName, handle: null, photoPath: null, cityId: null, language: "en", declared18Plus: false, hasPhone: true, staffRoles: [], createdAt: new Date(now()).toISOString() },
     };
   };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

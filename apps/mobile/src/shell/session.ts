@@ -182,8 +182,9 @@ export class SessionStore {
           return this.doRefresh(true);
         }
       }
-      // Other 4xx (used, ended, expired): the session is over on this phone.
-      if (e instanceof ApiCallError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 409) {
+      // Only our API refusing the token (used, ended, expired: 401; malformed: bad_request) ends the session on this
+      // phone. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
+      if (e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request")) {
         await this.clear();
       }
       return false;

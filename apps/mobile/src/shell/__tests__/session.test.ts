@@ -112,6 +112,23 @@ describe("phone sign-in and the session", () => {
     expect(store.getState().status).toBe("signedIn");
   });
 
+  it.each([
+    [401, "unavailable", "signedIn"], // a proxy's page: the client could not read it
+    [403, "unavailable", "signedIn"],
+    [403, "internal", "signedIn"], // another service's JSON
+    [404, "internal", "signedIn"],
+    [401, "session_ended", "signedOut"],
+    [400, "bad_request", "signedOut"],
+  ])("a refresh answered %i %s leaves the phone %s", async (status, code, after) => {
+    const { api, store } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    api.failNext(status, code, "Made-up answer.");
+    expect(await store.refresh()).toBe(false);
+    expect(store.getState().status).toBe(after);
+  });
+
   it("signs out on the API and on the phone", async () => {
     const { api, kv, store } = setup();
     await store.restore();

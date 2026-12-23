@@ -38,7 +38,6 @@ import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldO
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
-import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
 import { loadAppearance, useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
@@ -110,7 +109,6 @@ function AppStack() {
   const { offline, retry } = useOfflineWithRetry();
   // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
   const strip = useLeaving(offline || null);
-  const savedAt = useSavedAt();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   useScreenTracking();
@@ -121,7 +119,7 @@ function AppStack() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
-      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} savedAt={savedAt} onRetry={retry} />
+      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
       {/* The banner covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={strip.shown ? { ...insets, top: 0 } : insets}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>

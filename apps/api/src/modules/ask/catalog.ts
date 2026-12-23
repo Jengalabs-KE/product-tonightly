@@ -364,7 +364,11 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       confidence: r.confidence ?? 0.6,
       checkedAt,
       verifiedAt: r.lastVerified ? new Date(r.lastVerified).toISOString() : null,
-      sources: [{ url: r.website && /^https?:\/\//.test(r.website) ? r.website : `/places/${r.id}`, label, seenAt: checkedAt }],
+      // U45: the data source is credited on our own listing; the venue's site is named as its site.
+      sources: [
+        { url: `/places/${r.id}`, label, seenAt: checkedAt },
+        ...(r.website && /^https?:\/\//.test(r.website) ? [{ url: r.website, label: "Their website", seenAt: "" }] : []),
+      ],
     };
   }
 
@@ -414,11 +418,11 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const rows = await this.deps.db.service(null, (tx) => tx<{
       id: string; title: string; category: string; subcategories: string[] | null; placeId: string | null; venue: string | null; area: string | null;
       startsAt: Date; endsAt: Date | null; priceFromMinor: number | null; ticketUrl: string | null; ageLimit: number | null; status: string | null;
-      label: string | null; confidence: number | null; checkedAt: Date;
+      label: string | null; confidence: number | null; checkedAt: Date; lastChecked: Date | null;
     }[]>`
       select e.id, e.title, e.category, e.subcategories, e.place_id, coalesce(p.name, e.venue_text) as venue, a.name as area,
              e.starts_at, e.ends_at, e.price_from_minor, e.ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
-             e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at
+             e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at, e.last_checked
         from public.events e left join public.places p on p.id = e.place_id left join public.areas a on a.id = p.area_id
        where e.id = any(${ids}::uuid[]) and e.listing_status = 'live'
          -- An event at a venue that was taken down is not shown with that venue's name.
@@ -428,7 +432,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
       .map((r) => {
         const checkedAt = new Date(r.checkedAt).toISOString();
-        const status = (["scheduled", "sold_out", "cancelled", "postponed", "moved"].includes(r.status ?? "") ? r.status : "scheduled") as TonightEvent["status"];
+        const status = (["scheduled", "sold_out", "cancelled", "postponed", "moved", "expected"].includes(r.status ?? "") ? r.status : "scheduled") as TonightEvent["status"];
         const trust = (r.label === "verified" || r.label === "found" ? r.label : "unconfirmed") as TonightEvent["trust"];
         return {
           id: r.id,
@@ -448,7 +452,12 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
           trust,
           confidence: r.confidence ?? (trust === "verified" ? 0.9 : trust === "found" ? 0.8 : 0.5),
           checkedAt,
-          sources: [{ url: r.ticketUrl && /^https:\/\//.test(r.ticketUrl) ? r.ticketUrl : `/events/${r.id}`, label: r.ticketUrl ? "Ticket page" : "Plansy listing", seenAt: checkedAt }],
+          verifiedAt: r.lastChecked ? new Date(r.lastChecked).toISOString() : null,
+          // U45: each name goes with its own link. The check date is our listing's, not the ticket page's.
+          sources: [
+            { url: `/events/${r.id}`, label: "Plansy listing", seenAt: checkedAt },
+            ...(r.ticketUrl && /^https:\/\//.test(r.ticketUrl) ? [{ url: r.ticketUrl, label: "Ticket page", seenAt: "" }] : []),
+          ],
         };
       });
     return suggest ? adviseTillyEvents(this.deps, "ask:events", events) : events;

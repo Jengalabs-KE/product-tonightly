@@ -127,7 +127,7 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
   }
   // A saved answer's "checked 2h ago" was true when it was saved: say it again from the check's own time.
   for (const [i, o] of keep.entries()) {
-    if (o.freshness) keep[i] = { ...o, freshness: { ...o.freshness, label: freshnessLabel(o.freshness.checkedAt, now) } };
+    if (o.freshness && !o.freshness.seenOnly) keep[i] = { ...o, freshness: { ...o.freshness, label: freshnessLabel(o.freshness.checkedAt, now) } };
   }
   if (keep.length === opts.length) return a.kind === "no_results" ? { ...a, closest: keep } : { ...a, options: keep };
   if (a.kind === "no_results") return { ...a, closest: keep };

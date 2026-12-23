@@ -1,4 +1,4 @@
-import { cardMatch, matchText, SHOW_MATCH_PERCENT } from "../hub/cards";
+import { cardMatch, fromRanking, matchText, SHOW_MATCH_PERCENT } from "../hub/cards";
 import { describe, expect, it } from "vitest";
 import { parseHours, openState, weekLines } from "../hub/hours";
 import { agoText, cityTime, dayWord, nightOf, whenText } from "../hub/time";
@@ -166,5 +166,13 @@ describe("cardMatch (T23)", () => {
   it("draws nothing for a missing or unreadable match, or a reason that is only the category", () => {
     for (const m of [undefined, null, "x", {}, { score: 7, reason: "", signals }, { score: 0.5, reason: "food", signals: {} }]) expect(cardMatch(m, "food")).toBeNull();
     expect(cardMatch({ reason: "other" }, null)).toBeNull();
+  });
+});
+
+describe("a place's check date on a card (screen claim U30)", () => {
+  const card = (display: Record<string, unknown>) => fromRanking({ kind: "place", id: "p", score: 1, parts: {}, flags: [], display: { name: "A", category: "food", ...display } } as never, NOW) as { checked: { text: string; stale: boolean } };
+  it("says checked only for a real check, and dates an import as an import", () => {
+    expect(card({ checked_at: "2026-11-30T10:00:00Z", verified_at: "2026-11-30T10:00:00Z" }).checked.text).not.toContain("Not checked");
+    expect(card({ checked_at: "2026-11-20T10:00:00Z" }).checked).toEqual({ text: "Not checked yet · seen in a source 20 Nov", stale: true });
   });
 });

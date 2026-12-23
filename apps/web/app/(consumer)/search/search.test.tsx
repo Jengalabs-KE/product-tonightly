@@ -302,3 +302,13 @@ describe("things to do in search", () => {
     expect(only.html).toContain('data-testid="search-error"');
   });
 });
+
+describe("a place's check date on a card (screen claim U30)", () => {
+  const at = new Date("2026-12-10T12:00:00Z");
+  const proof = (display: Record<string, unknown>) => toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", ...display } }, at).proof;
+  it("says Checked only for a real check, and dates an import as an import", () => {
+    expect(proof({ checked_at: "2026-12-10T10:00:00Z", verified_at: "2026-12-10T10:00:00Z" })).toMatch(/^Checked /);
+    expect(proof({ checked_at: "2026-12-03T10:00:00Z" })).toContain("Not checked yet, seen in a source 3 Dec");
+    expect(proof({})).toContain("Not checked yet");
+  });
+});

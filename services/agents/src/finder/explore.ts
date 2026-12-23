@@ -120,7 +120,7 @@ export function limitOf(r: Pick<ExploreRequest, 'limit' | 'source'>): number {
 
 // ---------- the reply ----------
 
-export const ExploreSourceSchema = z.object({ name: z.string().min(1).max(80), link: z.string().min(1).max(500), checkedAt: z.string().min(10).max(40) }).strict();
+export const ExploreSourceSchema = z.object({ name: z.string().min(1).max(80), link: z.string().min(1).max(500), checkedAt: z.string().min(10).max(40), seenOnly: z.boolean().optional() }).strict();
 export type ExploreSource = z.infer<typeof ExploreSourceSchema>;
 
 export const ExploreActionSchema = z.object({ kind: z.enum(['plan_this', 'book', 'request_table', 'message_venue', 'call_yourself', 'tickets', 'directions', 'save']), url: z.string().max(500).optional() }).strict();
@@ -446,8 +446,8 @@ export function openIn(hours: OpeningHours[], from: Date, to: Date, tz: CityTime
 const TRUST_WORD = { verified: 'Verified', found: 'Found', unconfirmed: 'Unconfirmed' } as const;
 
 /** A record's sources as the card carries them. A source with no link is not a source. */
-export function cardSources(sources: SourceLink[]): ExploreSource[] {
-  return sources.filter((s) => s.url && s.seenAt).map((s) => ({ name: s.label || 'Listing', link: s.url, checkedAt: s.seenAt }));
+export function cardSources(sources: SourceLink[], seenOnly = false): ExploreSource[] {
+  return sources.filter((s) => s.url && s.seenAt).map((s) => ({ name: s.label || 'Listing', link: s.url, checkedAt: s.seenAt, ...(seenOnly ? { seenOnly } : {}) }));
 }
 
 function priceOf(amount: number | undefined, currency: string): ExploreCard['price'] {
@@ -484,7 +484,7 @@ export function placeCard(p: Place, from: Date, to: Date, tz: CityTime, currency
     price: priceOf(p.avgSpendKes, currency),
     booking: BOOKING_WORD[p.booking.kind],
     trust: TRUST_WORD[p.trust],
-    sources: cardSources(p.sources),
+    sources: cardSources(p.sources, p.verifiedAt === null),
     flags: p.notices ?? [],
     reasons: [],
     actions: [{ kind: 'plan_this' }, { kind: 'save' }],
@@ -507,7 +507,7 @@ export function eventCard(e: TonightEvent, tz: CityTime, currency = 'KES'): Expl
     price: priceOf(e.priceMinKes, currency),
     booking: e.ticketUrl ? 'tickets' : 'none',
     trust: TRUST_WORD[e.trust],
-    sources: cardSources(e.sources),
+    sources: cardSources(e.sources, e.verifiedAt === null),
     flags: e.status === 'scheduled' ? [] : [e.status.replace('_', ' ')],
     reasons: [],
     actions: e.ticketUrl ? [{ kind: 'plan_this' }, { kind: 'tickets', url: e.ticketUrl }, { kind: 'save' }] : [{ kind: 'plan_this' }, { kind: 'save' }],
@@ -546,7 +546,8 @@ export function thingCard(t: ThingToDo, from: Date, to: Date, tz: CityTime, curr
     price: priceOf(t.pricePerHeadKes, currency),
     booking: t.bookable ? 'request' : 'walk_in',
     trust: TRUST_WORD[t.trust],
-    sources: cardSources(t.sources),
+    // A thing to do's date is when its source listed it: nobody checked it (U31).
+    sources: cardSources(t.sources, true),
     flags: [...(t.ageMin !== undefined ? [ageFlag(t.ageMin)] : []), ...(t.tags.includes('alcohol') ? [ALCOHOL_FLAG] : [])],
     reasons: [],
     actions: [{ kind: 'plan_this' }, { kind: 'save' }],

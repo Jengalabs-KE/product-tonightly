@@ -35,7 +35,7 @@ export type ReplyWindow = {
 export type ReplyReason = { code?: string; text: string };
 
 /** One source of a card: its name, link and when it was checked. */
-export type ReplySource = { name: string; link?: string | null; checkedAt?: string | null };
+export type ReplySource = { name: string; link?: string | null; checkedAt?: string | null; seenOnly?: boolean };
 
 export type ReplyBooking = { how: "walk_in" | "link" | "call" | "partner" | "tickets"; link?: string | null };
 

@@ -20,10 +20,10 @@ import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
 import type { HardLimits, Place, SourceLink, TonightEvent, TrustLabel, UserContext } from '../types.js';
-import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR } from '../util/clock.js';
+import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR, WEEKDAYS } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
-import { freshnessLabel, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
+import { freshnessLabel, seenFreshness, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { isEveryday } from './everyday.js';
@@ -124,6 +124,12 @@ interface ExploreRun {
 export const GOOD_CONFIDENCE = 0.8;
 const PLACE_FRESH_MS = 30 * DAY;
 const EVENT_FRESH_MS = 48 * HOUR;
+export const EVENT_NOT_CHECKED = 'Not checked today. Check before you go.';
+/** U35: age used to change only the order. An event not checked for two days, or ever, says so. */
+export function staleEventCaution(e: Pick<TonightEvent, 'checkedAt' | 'verifiedAt'>, now: Date): string | null {
+  const at = e.verifiedAt === undefined ? e.checkedAt : e.verifiedAt;
+  return at === null || now.getTime() - new Date(at).getTime() > EVENT_FRESH_MS ? EVENT_NOT_CHECKED : null;
+}
 const LIVE_CONFIDENCE_CAP = 0.79;
 /** A thing-to-do card carries a trust word, not a number: what each word counts as. */
 const CARD_CONFIDENCE: Record<TrustLabel, number> = { verified: 0.9, found: 0.8, unconfirmed: 0.5 };
@@ -730,7 +736,8 @@ export class Finder {
       trust,
       trustLabel: trustLabel(trust),
       confidence,
-      freshness: { checkedAt, label: freshnessLabel(checkedAt, now) },
+      // A thing's date is when its source file or import listed it: nobody checked it.
+      freshness: seenFreshness(checkedAt),
       sources: [],
       cautions,
       actions,
@@ -971,7 +978,7 @@ export class Finder {
       trust: p.trust,
       trustLabel: trustLabel(p.trust),
       confidence: p.confidence,
-      freshness: { checkedAt: p.checkedAt, label: freshnessLabel(p.checkedAt, now) },
+      freshness: p.verifiedAt === null ? seenFreshness(p.checkedAt) : { checkedAt: p.verifiedAt ?? p.checkedAt, label: freshnessLabel(p.verifiedAt ?? p.checkedAt, now) },
       sources: p.sources,
       cautions: check.cautions,
       actions: this.placeActions(p, q),
@@ -999,6 +1006,8 @@ export class Finder {
     for (const n of [...(e.notices ?? []), ...(venue?.notices ?? [])]) if (!check.cautions.includes(n)) check.cautions.push(n);
     const now = this.d.clock.now();
     const fresh = now.getTime() - new Date(e.checkedAt).getTime() <= EVENT_FRESH_MS;
+    const unchecked = staleEventCaution(e, now);
+    if (unchecked) check.cautions.push(unchecked);
     const tagFit = q.tags.length ? q.tags.filter((t) => e.tags.includes(t)).length / q.tags.length : 1;
     const score = 0.4 * tagFit + 0.25 * e.confidence + 0.2 * (fresh ? 1 : 0) + 0.15 * areaFit(e.area, q.area, areas);
     const actions: OptionAction[] = [{ kind: 'plan_this' }];
@@ -1019,7 +1028,7 @@ export class Finder {
       trust: e.trust,
       trustLabel: trustLabel(e.trust),
       confidence: e.confidence,
-      freshness: { checkedAt: e.checkedAt, label: freshnessLabel(e.checkedAt, now) },
+      freshness: e.verifiedAt === null ? seenFreshness(e.checkedAt) : { checkedAt: e.verifiedAt ?? e.checkedAt, label: freshnessLabel(e.verifiedAt ?? e.checkedAt, now) },
       sources: e.sources,
       cautions: check.cautions,
       actions,
@@ -1326,7 +1335,16 @@ function clockWord(t: Date, tz: CityTime): string {
   return fmtClock(`${p.hour}:${p.minute}`);
 }
 
-function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime, now: Date): string {
+/** "today", or "Fri". */
+function dayWord(t: Date, now: Date, tz: CityTime): string {
+  const a = localParts(t, tz);
+  const b = localParts(now, tz);
+  if (a.year === b.year && a.month === b.month && a.day === b.day) return 'today';
+  const name = WEEKDAYS[a.weekday]!;
+  return name.charAt(0).toUpperCase() + name.slice(1, 3);
+}
+
+export function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime, now: Date): string {
   const matched = q.tags.filter((t) => p.tags.includes(t)).map(tagLabel);
   const parts: string[] = [];
   if (matched.length) parts.push(matched.join(', '));
@@ -1338,8 +1356,14 @@ function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, t
   if (q.partySize && p.capacity) parts.push(`fits ${p.capacity}`);
   if (w.checkHours) {
     // The stretch the window falls in: split hours, a special day and last night's late hours all count.
-    const s = openStretches(p.hours, w.from, w.to, tz).sort((a, b) => a.open.getTime() - b.open.getTime())[0];
-    if (s) parts.push(`${hoursStale(p, now) ? 'usually open' : 'open'} ${clockWord(s.open, tz)} to ${clockWord(s.close, tz)}`);
+    const ahead = openStretches(p.hours, w.from, w.to, tz)
+      .filter((s) => s.close.getTime() > now.getTime())
+      .sort((a, b) => a.open.getTime() - b.open.getTime());
+    if (ahead[0]) {
+      const day = dayWord(ahead[0].open, now, tz);
+      const ranges = ahead.filter((s) => dayWord(s.open, now, tz) === day).map((s) => `${clockWord(s.open, tz)} to ${clockWord(s.close, tz)}`);
+      parts.push(`${hoursStale(p, now) ? 'usually open' : 'open'} ${day} ${ranges.join(' and ')}`);
+    }
   }
   return parts.join(' · ');
 }

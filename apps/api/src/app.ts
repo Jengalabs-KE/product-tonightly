@@ -32,6 +32,7 @@ import { todayHandlers } from "./modules/places/today";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { iDecideHandlers } from "./modules/plans/i-decide";
+import { iDecideWordsHandlers } from "./modules/plans/i-decide-words";
 import { saveHandlers } from "./modules/saves/routes";
 import { mountSeen, seenRoutes } from "./modules/seen";
 import { squareUpHandlers } from "./modules/squareup/routes";
@@ -61,6 +62,7 @@ export const allHandlers: Handlers = {
   ...crewHandlers,
   ...planHandlers,
   ...iDecideHandlers, // plan/25 "I decide": ask the group about one place
+  ...iDecideWordsHandlers, // plan/25: what guests typed, for the organiser
   ...pitchHandlers,
   ...voteHandlers,
   ...chatHandlers,

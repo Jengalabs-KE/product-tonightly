@@ -3,7 +3,7 @@
  * Local and test runs work with no variables set (the local stack's demo values); staging and
  * production refuse to start with a demo secret or the mock SMS provider.
  */
-import { iDecideOn } from "@tonightly/contracts";
+import { iDecideOn, iDecideWordsOn } from "@tonightly/contracts";
 
 export type Env = "local" | "test" | "staging" | "production";
 
@@ -61,6 +61,8 @@ export interface Config {
   storeReview: { phone: string; code: string; until: Date } | null;
   /** I_DECIDE (plan/25): "Ask the group" can be started. On outside production unless set; links already sent always work. */
   iDecide: boolean;
+  /** I_DECIDE_WORDS: guests may type a suggestion of their own. Off: the rest of "I decide" still works. */
+  iDecideWords: boolean;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -144,6 +146,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
     storeReview: storeReviewFrom(e),
     iDecide: iDecideOn(e),
+    iDecideWords: iDecideWordsOn(e),
   };
   checkConfig(cfg);
   return cfg;

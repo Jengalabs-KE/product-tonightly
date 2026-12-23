@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@tonightly/ui-web";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "../../../app/(consumer)/explore/motion.css";
 
 export type Pin = { id: string; name: string; href: string; meta: string; lat: number; lng: number; kind?: "place" | "event" };
 

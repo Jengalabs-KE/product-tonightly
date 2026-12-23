@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Notice, Text } from "@tonightly/ui-web";
 import { buildTrendWhy, roundDownCount } from "@tonightly/contracts";
 import { ButtonLink } from "@/src/consumer/components/links";
+import { LinkWait } from "@/src/consumer/lib/LinkWait";
+import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
 import { placeHref } from "../u1/PlaceDataView";
 import { trendingWhyHref } from "./TrendingView";
@@ -60,10 +62,13 @@ function Body({ data, placeId, now }: { data: U1Data; placeId: string; now: Date
     <section data-state={v.stale ? "why-stale" : "trending-why"} aria-label={v.name}>
       {v.staleLine ? <Notice tone="warning" icon="clock">{v.staleLine} <Link href={trendingWhyHref(placeId)}>Refresh</Link></Notice> : null}
       {v.pausedNote ? <Notice tone="dusk">{v.pausedNote}</Notice> : null}
-      <div className="tn-card" style={{ padding: "0.75rem 1rem", marginTop: "0.75rem" }}>
-        <Link href={placeHref(v.placeId)}><Text variant="label" as="span">{v.name}</Text></Link>
-        <Text variant="caption" color="muted" as="p">{v.kindLine}</Text>
-      </div>
+      <Link href={placeHref(v.placeId)} className="tn-card c-rowlink" style={{ marginTop: "0.75rem" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="label" as="span">{v.name}</Text>
+          <Text variant="caption" color="muted" as="p">{v.kindLine}</Text>
+        </div>
+        <LinkWait />
+      </Link>
       <Text variant="title-3" as="h2" style={{ marginTop: "1.25rem" }}>Posts this week</Text>
       <ul style={{ ...LIST, marginTop: "0.5rem" }} className="tn-card">
         {v.rows.map((r) => (

@@ -6,6 +6,7 @@ import { placeSearchFor, readShare, type ResponseOf } from "@tonightly/contracts
 import { Button, Notice, Text, TextField } from "@tonightly/ui-web";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { COPY } from "./model";
+import "../explore/motion.css";
 
 type Found = ResponseOf<"searchPlaces">["places"][number];
 
@@ -81,7 +82,7 @@ export function SaveLink({ initial }: { initial: string }) {
           {places && places.length === 0 ? <Text variant="body" color="text-2" as="p">{COPY.none}</Text> : null}
           <div role="radiogroup" aria-label={COPY.pick} className="c-stack">
             {(places ?? []).map((p) => (
-              <button key={p.id} type="button" role="radio" aria-checked={pick?.id === p.id} className="c-panel-flat" style={{ textAlign: "left", outline: pick?.id === p.id ? "2px solid currentColor" : undefined }} onClick={() => setPick(p)}>
+              <button key={p.id} type="button" role="radio" aria-checked={pick?.id === p.id} className="c-panel-flat c-pick" style={{ textAlign: "left", outline: pick?.id === p.id ? "2px solid currentColor" : undefined }} onClick={() => setPick(p)}>
                 <Text variant="body-lg" as="span">{p.name}</Text>
                 <br />
                 <Text variant="caption" color="text-2" as="span">{p.subcategory ?? p.category}</Text>

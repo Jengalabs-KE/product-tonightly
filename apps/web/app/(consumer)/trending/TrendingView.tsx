@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Badge, EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { buildTrendFeed } from "@tonightly/contracts";
 import { ButtonLink, ChipLink } from "@/src/consumer/components/links";
+import { LinkWait } from "@/src/consumer/lib/LinkWait";
+import "../explore/motion.css";
 import { U1_AREAS } from "../_lib/u1/fixture";
 import type { U1Data } from "../_lib/u1/load";
 
@@ -82,14 +84,17 @@ function Body({ data, area, now, here }: { data: U1Data; area: string | null; no
       {feed.rows.length ? (
         <ol style={LIST} className="tn-card">
           {feed.rows.map((r) => (
-            <li key={r.placeId} className="c-row" style={{ padding: "0.75rem 1rem", gap: "0.75rem", alignItems: "center" }}>
-              <Text variant="title-3" as="span" color="muted">{r.rank}</Text>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <Link href={trendingWhyHref(r.placeId)}><Text variant="label" as="span">{r.name}</Text></Link>
-                <Text variant="caption" color="muted" as="p">{r.kind} · {r.area}</Text>
-                <Text variant="caption" as="p">{r.countLine} · {r.sourcesLine}</Text>
-              </div>
-              {r.badge ? <Badge tone={r.badge === "Rising" ? "success" : "new"}>{r.badge}</Badge> : null}
+            <li key={r.placeId}>
+              <Link href={trendingWhyHref(r.placeId)} className="c-rowlink">
+                <Text variant="title-3" as="span" color="muted">{r.rank}</Text>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Text variant="label" as="span">{r.name}</Text>
+                  <Text variant="caption" color="muted" as="p">{r.kind} · {r.area}</Text>
+                  <Text variant="caption" as="p">{r.countLine} · {r.sourcesLine}</Text>
+                </div>
+                {r.badge ? <Badge tone={r.badge === "Rising" ? "success" : "new"}>{r.badge}</Badge> : null}
+                <LinkWait />
+              </Link>
             </li>
           ))}
         </ol>

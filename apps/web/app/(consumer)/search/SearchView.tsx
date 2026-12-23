@@ -6,6 +6,8 @@ import { THING_KINDS } from "@tonightly/contracts";
 import { Button, EmptyState, Notice, Text, TextField } from "@tonightly/ui-web";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { ChipLink } from "@/src/consumer/components/links";
+import { LinkWait } from "@/src/consumer/lib/LinkWait";
+import "../explore/motion.css";
 import { launchAreas } from "@/src/consumer/lib/areas";
 import {
   CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
@@ -213,9 +215,10 @@ export function ResultsMap({ s, cards }: { s: SearchState; cards: Card[] }) {
 
 function ResultCard({ c }: { c: Card }) {
   return (
-    <li data-result={c.id} className="tn-card" style={{ padding: "0.75rem 1rem" }}>
+    <li data-result={c.id} className="tn-card" style={{ padding: "0.75rem 1rem", position: "relative" }}>
       <Text variant="overline" color="muted" as="p">{c.kind === "event" ? "Event" : c.kind === "activity" ? "Thing to do" : "Place"}{c.status ? ` · ${c.status}` : ""}</Text>
-      <Link href={c.href}><Text variant="title-3" as="h3">{c.title}</Text></Link>
+      {/* The kit's stretched title: the whole card is the link, and it presses as one. */}
+      <Text variant="title-3" as="h3"><Link href={c.href} className="tn-stretch">{c.title}<LinkWait /></Link></Text>
       {c.meta ? <Text variant="caption" color="muted" as="p">{c.meta}</Text> : null}
       {c.flags.length ? <Text variant="caption" as="p">{c.flags.join(" · ")}</Text> : null}
       <Text variant="caption" color="muted" as="p">{c.proof}</Text>

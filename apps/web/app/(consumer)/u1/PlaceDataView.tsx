@@ -8,6 +8,8 @@ import { Badge, Illustration, Notice, Stars, Text } from "@tonightly/ui-web";
 import { buildEventView, buildPlaceView, type PlaceRecord } from "@tonightly/contracts";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { ClaimThisPage, ReportProblem } from "@/src/consumer/components/PlaceActions";
+import { LinkWait } from "@/src/consumer/lib/LinkWait";
+import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
 
 type Ready = Extract<U1Data, { status: "ready" }>;
@@ -137,9 +139,14 @@ export function PlacePageView({ data, placeId, now, alert }: { data: U1Data; pla
         <Group title="What's on here">
           <ul style={LIST}>
             {events.map((e) => (
-              <li key={e.id} style={ROW}>
-                <Link href={eventHref(e.id)}><Text variant="label" as="span">{e.view!.name}</Text></Link>
-                <Text variant="caption" color="muted" as="p">{e.view!.when} · {e.view!.price}</Text>
+              <li key={e.id}>
+                <Link href={eventHref(e.id)} className="c-rowlink" style={ROW}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Text variant="label" as="span">{e.view!.name}</Text>
+                    <Text variant="caption" color="muted" as="p">{e.view!.when} · {e.view!.price}</Text>
+                  </div>
+                  <LinkWait />
+                </Link>
               </li>
             ))}
           </ul>
@@ -148,8 +155,8 @@ export function PlacePageView({ data, placeId, now, alert }: { data: U1Data; pla
 
       <Group title="About this page">
         <ul style={LIST}>
-          <li style={ROW}><Link href={placeHref(place.id, "sources")}>Where this comes from</Link></li>
-          <li style={ROW}><Link href={placeHref(place.id, "sources")}>Something wrong?</Link></li>
+          <li><Link href={placeHref(place.id, "sources")} className="c-rowlink c-rowlink-words" style={ROW}>Where this comes from<LinkWait /></Link></li>
+          <li><Link href={placeHref(place.id, "sources")} className="c-rowlink c-rowlink-words" style={ROW}>Something wrong?<LinkWait /></Link></li>
         </ul>
       </Group>
     </div>

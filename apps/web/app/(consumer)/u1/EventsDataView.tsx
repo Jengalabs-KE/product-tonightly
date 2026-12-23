@@ -6,6 +6,8 @@ import { Badge, EmptyState, Illustration, Notice, Text } from "@tonightly/ui-web
 import { EVENT_CHIPS, buildEventView, buildEventsList, type EventChip } from "@tonightly/contracts";
 import { ButtonLink, ChipLink } from "@/src/consumer/components/links";
 import { ReportProblem } from "@/src/consumer/components/PlaceActions";
+import { LinkWait } from "@/src/consumer/lib/LinkWait";
+import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
 import { eventHref, placeHref } from "./PlaceDataView";
 
@@ -63,13 +65,16 @@ function Body({ data, chip, now }: { data: U1Data; chip: EventChip; now: Date })
           <Text variant="title-3" as="h2">{d.label}</Text>
           <ul style={LIST} className="tn-card">
             {d.rows.map((r) => (
-              <li key={r.id} className="c-row" style={{ padding: "0.75rem 1rem", gap: "0.75rem", alignItems: "center" }}>
-                <Text variant="label" as="span" style={{ minWidth: "4.5rem" }}>{r.time}</Text>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Link href={eventHref(r.id)}><Text variant="label" as="span">{r.name}</Text></Link>
-                  <Text variant="caption" color="muted" as="p">{r.venueName} · {r.price} · {r.source}</Text>
-                </div>
-                {r.tag ? <Badge tone="warning">{r.tag}</Badge> : null}
+              <li key={r.id}>
+                <Link href={eventHref(r.id)} className="c-rowlink">
+                  <Text variant="label" as="span" style={{ minWidth: "4.5rem" }}>{r.time}</Text>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Text variant="label" as="span">{r.name}</Text>
+                    <Text variant="caption" color="muted" as="p">{r.venueName} · {r.price} · {r.source}</Text>
+                  </div>
+                  {r.tag ? <Badge tone="warning">{r.tag}</Badge> : null}
+                  <LinkWait />
+                </Link>
               </li>
             ))}
           </ul>
@@ -111,10 +116,17 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
       </div>
       <ul style={{ ...LIST, marginTop: "1rem" }} className="tn-card">
         <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Price</Text><Text as="span">{v.price}</Text></li>
-        <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}>
-          <Text variant="label" as="span">Venue</Text>
-          {v.placeId ? <Link href={placeHref(v.placeId)}>{v.venueName}</Link> : <Text as="span">{v.venueName}</Text>}
-        </li>
+        {v.placeId ? (
+          <li>
+            <Link href={placeHref(v.placeId)} className="c-rowlink" style={{ padding: "0.6rem 1rem", justifyContent: "space-between" }}>
+              <Text variant="label" as="span">Venue</Text>
+              <span style={{ color: "var(--primary-text)", textDecoration: "underline" }}>{v.venueName}</span>
+              <LinkWait />
+            </Link>
+          </li>
+        ) : (
+          <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Venue</Text><Text as="span">{v.venueName}</Text></li>
+        )}
         <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Source</Text><Text variant="caption" color="muted" as="span">{v.source}</Text></li>
       </ul>
       {v.ticketUrl ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Tickets are sold on the seller&apos;s page, not by Plansy.</Text> : null}

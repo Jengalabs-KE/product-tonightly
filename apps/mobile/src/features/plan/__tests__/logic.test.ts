@@ -24,7 +24,7 @@ describe("time", () => {
     expect(rangeText(21 * 60, 25 * 60)).toBe("9pm – 1am");
   });
   it("offers Tonight, Tomorrow, then short days", () => {
-    expect(dayChoices(DAY).map((d) => d.label)).toEqual(["Tonight", "Tomorrow", "Sun 7", "Mon 8", "Tue 9", "Wed 10"]);
+    expect(dayChoices(new Date(`${DAY}T12:00:00+03:00`)).map((d) => d.label)).toEqual(["Tonight", "Tomorrow", "Sun 7", "Mon 8", "Tue 9", "Wed 10"]);
   });
   it("says a deadline in plain words", () => {
     const now = new Date("2027-02-05T09:00:00Z");

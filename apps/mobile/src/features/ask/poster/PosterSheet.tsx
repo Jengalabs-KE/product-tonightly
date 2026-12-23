@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Appear, Button, Chip, ChipRow, Field, Notice, Photo, Sheet, Surface, Switch, Text, TillyBubble, TrustMark, radius, space } from "@/src/ui";
-import { EAT_MS, localMidnight, whenLabel } from "../model/time";
+import { dayChips } from "../anywhere/shared/posters";
+import { whenLabel } from "../model/time";
 import { canPick, pickPoster } from "./pick";
 import { KeyboardSpace } from "../components/keyboard";
 import { PosterFormSkeleton, THUMB } from "../components/skeletons";
@@ -21,15 +22,6 @@ export const C_POS = {
 type Step = { s: "choose" } | { s: "paste" } | { s: "reading" } | { s: "review"; sub: Submission } | { s: "sent"; sub: Submission; organiser: boolean };
 
 const CATS: Array<[NonNullable<EventFields["category"]>, string]> = [["events", "Event"], ["nightlife", "Night out"], ["food", "Food"], ["drinks", "Drinks"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"]];
-
-function days(now: number): Array<{ date: string; label: string }> {
-  const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  return Array.from({ length: 21 }, (_, i) => {
-    const t = localMidnight(now) + i * 86_400_000 + 12 * 3_600_000;
-    const d = new Date(t + EAT_MS);
-    return { date: d.toISOString().slice(0, 10), label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${WD[d.getUTCDay()]} ${d.getUTCDate()}` };
-  });
-}
 
 type Props = { open: boolean; onClose: () => void; port: PosterPort; signedIn: boolean; onSignIn: () => void };
 
@@ -50,7 +42,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
   const [reuse, setReuse] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => Date.now());
-  const dayList = useMemo(() => days(now), [now]);
+  const dayList = useMemo(() => dayChips(now), [now]);
 
   function review(sub: Submission) {
     const fields = sub.fields as EventFields;

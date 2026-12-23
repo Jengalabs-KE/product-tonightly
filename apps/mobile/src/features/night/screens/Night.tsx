@@ -13,7 +13,8 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
 import { Appear, useHaptics } from "@/src/ui";
-import { dayOf, dayText } from "../../plan/logic/time";
+import { overlineDay } from "../logic/dayLine";
+import { dayText } from "../../plan/logic/time";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
 import { cardTimes, isOff, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
@@ -96,7 +97,7 @@ function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: numb
 function overline(card: NightCard, now: number): string {
   if (!card.planDate) return card.title;
   // The time is on the next line; this says which day, and whether it's booked.
-  const label = card.planDate === dayOf(new Date(now), card.tz) ? "Today" : dayText(card.planDate);
+  const label = overlineDay(card.planDate, new Date(now), card.tz);
   return card.booking?.confirmed ? `${label} · Booked` : label;
 }
 

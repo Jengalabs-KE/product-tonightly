@@ -34,7 +34,7 @@ const view = (mine: Partial<GuestSquareUpLine> = {}, over: Partial<GuestSquareUp
 
 const noop = () => undefined;
 const panel = (squareUp: GuestSquareUp, sure: "mpesa" | "cash" | null = null) =>
-  renderToStaticMarkup(React.createElement(GuestSquareUpPanel, { squareUp, sure, busy: false, error: null, onSure: noop, onPaid: noop })).replace(/&#x27;/g, "'");
+  renderToStaticMarkup(React.createElement(GuestSquareUpPanel, { squareUp, hasOrganiser: true, sure, busy: false, error: null, onSure: noop, onPaid: noop })).replace(/&#x27;/g, "'");
 
 describe("the panel", () => {
   it("shows this guest's part, the number to send it to, both ways of saying paid, and who has paid", () => {
@@ -82,6 +82,12 @@ describe("the person who paid is gone (pf37a)", () => {
     expect(html).not.toContain("<button");
     expect(html).not.toContain("+254");
     expect(panel(gone({ state: "marked_paid" }))).toContain("It was not confirmed.");
+    expect(html).not.toContain("no organiser");
+  });
+  it("with no organiser left either, says that nobody can be named to settle with (pxsplit2)", () => {
+    const html = renderToStaticMarkup(React.createElement(GuestSquareUpPanel, { squareUp: gone(), hasOrganiser: false, sure: null, busy: false, error: null, onSure: noop, onPaid: noop })).replace(/&#x27;/g, "'");
+    expect(html).toContain("This plan has no organiser any more, so we can't name who to settle with. Agree it with your group.");
+    expect(html).not.toContain("ask the organiser");
   });
   it("the contract and the page's shape check both take it", () => {
     const real = routes.getGuestSquareUp.response.parse({ squareUp: gone() });

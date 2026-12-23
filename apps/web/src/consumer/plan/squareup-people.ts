@@ -26,7 +26,7 @@ export function memberPayers(plan: Plan): Payer[] {
 /**
  * The guests in the plan's own count. No guest id is in it, so each gets one for this page only: the calculator
  * saves nothing. Someone who is counted but not named to this person still pays a share. A head count set by hand
- * says how big the table is, not who is in, so it adds nobody.
+ * says how big the table is, not who is in, so it adds nobody: the page says how many are missing (`handCountLeftOut`).
  */
 export function countedGuests(plan: Plan): Payer[] {
   const c = comingOf(plan);

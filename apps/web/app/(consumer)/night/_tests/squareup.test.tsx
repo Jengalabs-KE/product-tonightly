@@ -300,6 +300,24 @@ describe("an 'I paid' tick is saved and shown to the organiser", () => {
     const organiser = await draw(ME);
     expect(organiser.card.myRole).toBe("organiser");
     expect(organiser.t).not.toContain("Only the organiser");
+    expect(member.t + organiser.t).not.toContain("no organiser");
+  });
+
+  it.each([[false], [true]])("a closed bill on a plan whose organiser is gone too, guest on it %s: nobody can be named (pxsplit2)", async (withGuest) => {
+    const { world, card } = await setup({}, WANJIRU);
+    const a = computeSplit(draft({ total: "11,680" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+    if (!made.ok) throw new Error(made.message);
+    const su = SquareUpViewShape.parse({
+      ...made.squareUp, collectorId: null, payTo: null, payerGone: true,
+      lines: made.squareUp.lines.filter((l) => l.userId !== ME).map((l) => (withGuest && l.userId === ACHIENG ? { ...l, userId: "66666666-0000-4000-8000-000000000001", guest: true, name: "Testguest" } : l)),
+    });
+    const alone = { ...card, organiserId: null, organiserName: null, people: card.people.filter((p) => !p.organiser) };
+    const t = text(html(<PayerGoneView card={alone} su={su} names={NAMES} onStartNew={() => undefined} />));
+    expect(t).toContain("This plan has no organiser any more, so we can't name who to settle with. Agree it with your group.");
+    expect(t.includes("Guests who came by the link can't be added to a new bill: settle their part with them directly.")).toBe(withGuest);
+    expect(t).not.toContain("Only the organiser");
   });
 
   it("reminders: at most two per person, noted on the route, and start over only while nobody has paid", async () => {

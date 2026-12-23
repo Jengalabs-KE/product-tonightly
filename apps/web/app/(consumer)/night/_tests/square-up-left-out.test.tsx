@@ -37,7 +37,7 @@ describe("guests a member can't add to the split", () => {
   it("the organiser is asked to share the split only when the organiser paid", async () => {
     await open(WANJIRU, ["Akinyi", "Baraka"]);
     await paidBy("Amani");
-    expect(notice()).toBe("Guests Akinyi and Baraka aren't in this split. Only Amani can add them: ask Amani to share the split.");
+    expect(notice()).toBe("Guests Akinyi and Baraka aren't in this split. Only Amani can add them: ask Amani to share the split. The amount here may be too high until then.");
     await paidBy("I did");
     expect(notice()).toBe(I_PAID);
   });
@@ -46,12 +46,45 @@ describe("guests a member can't add to the split", () => {
     await paidBy("Otieno");
     expect(notice()).toBe("Guest Akinyi isn't in this split. Take their part off the bill to see your right share. Otieno needs to do the same, and ask them for it directly.");
   });
+  // pxsplit2: people the plan counts and this member may not see by name.
+  const counted = (count: number, over: Partial<PlanComing> = {}, more: (p: Plan) => Plan = (p) => p) => (p: Plan) => more({ ...p, coming: { ...p.coming!, count, ...over } } as Plan);
+  const DEDUCT = " Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.";
+  it("counts guests with a hidden name, next to the named ones and on their own", async () => {
+    for (const [names, count, who] of [
+      [["Akinyi", "Baraka"], 6, "Guests Akinyi, Baraka and 1 more person aren't in this split."],
+      [["Akinyi"], 6, "Guest Akinyi and 2 more people aren't in this split."],
+      [["Akinyi", "Baraka", "Chebet", "Dalila"], 8, "Akinyi, Baraka and 3 more people aren't in this split."],
+      [[], 4, "1 more person isn't in this split."],
+      [[], 5, "2 more people aren't in this split."],
+    ] as const) {
+      await open(WANJIRU, [...names], counted(count));
+      expect(notice()).toBe(who + DEDUCT);
+      await act(async () => root.unmount());
+    }
+    await open(WANJIRU, []);
+  });
+  it("a member who said maybe sees no names, and still reads how many are missing", async () => {
+    const maybe = (p: Plan) => ({ ...p, myState: "maybe", members: p.members.map((m) => (m.userId === WANJIRU ? { ...m, state: "maybe" } : m)) }) as Plan;
+    await open(WANJIRU, [], counted(4, {}, maybe)); // Amani, Otieno and two guests
+    expect(notice()).toBe(`2 more people aren't in this split.${DEDUCT}`);
+    await act(async () => root.unmount());
+    await open(WANJIRU, [], counted(2, {}, maybe)); // no guests
+    expect(notice()).toBeNull();
+  });
+  it("a head count set by hand is said to be one, and never less than the people in the split", async () => {
+    await open(WANJIRU, ["Akinyi"], counted(6, { setByHand: true }));
+    expect(notice()).toBe(`Guest Akinyi and 2 more people aren't in this split. The head count was set to 6 by hand.${DEDUCT}`);
+    await act(async () => root.unmount());
+    await open(WANJIRU, [], counted(2, { setByHand: true }));
+    expect(notice()).toBeNull();
+  });
   it("keeps a long list short", async () => {
     await open(WANJIRU, ["Akinyi", "Baraka", "Chebet", "Dalila"]);
     expect(notice()).toMatch(/^Akinyi, Baraka and 2 more guests aren't in this split\. /);
   });
   it("never sends the reader to an organiser who is gone", async () => {
-    await open(WANJIRU, ["Akinyi", "Baraka"], (p) => ({ ...p, organiserId: null, members: p.members.filter((m) => m.role !== "organiser") }) as Plan);
+    // Two members and two guests are left: the server's count goes down with the organiser.
+    await open(WANJIRU, ["Akinyi", "Baraka"], counted(4, {}, (p) => ({ ...p, organiserId: null, members: p.members.filter((m) => m.role !== "organiser") }) as Plan));
     expect(notice()).toBe(I_PAID);
   });
   it("says nothing to the organiser, who can add guests, or when there are no guests", async () => {

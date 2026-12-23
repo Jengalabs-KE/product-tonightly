@@ -826,12 +826,31 @@ describe("Square up with guests who came by the plan link", () => {
     const iPaid = "Guest Testguest isn't in this split. Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.";
     expect((await find("guests-left-out")).textContent).toBe(iPaid);
     pay("Wanjiru");
-    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Only Wanjiru can add them: ask Wanjiru to share the split.");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Only Wanjiru can add them: ask Wanjiru to share the split. The amount here may be too high until then.");
     pay("Otieno");
     expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Take their part off the bill to see your right share. Otieno needs to do the same, and ask them for it directly.");
     pay("I did");
     expect(id("guests-left-out").textContent).toBe(iPaid);
     expect(night.callsTo("listPlanGuests")).toHaveLength(0);
+  });
+
+  it.each([
+    // Amani (me), Wanjiru and Otieno are in; the names are the guests this member may see.
+    [{ count: 6, setByHand: false, guests: ["Akinyi", "Baraka"] }, "Guests Akinyi, Baraka and 1 more person aren't in this split."],
+    [{ count: 5, setByHand: false, guests: [] }, "2 more people aren't in this split."],
+    [{ count: 6, setByHand: true, guests: ["Akinyi"] }, "Guest Akinyi and 2 more people aren't in this split. The head count was set to 6 by hand."],
+  ])("a member reads how many people are missing, those with a hidden name too: %o (pxsplit2)", async ({ count, setByHand, guests }, who) => {
+    const { h, start, night } = await withGuests();
+    nights.set(h, { ...night, routed: (base, as) => {
+      const api = night.routed(base, as);
+      return { call: async (name: never, req: never) => {
+        const out = (await api.call(name, req)) as { plan?: { members: Array<{ userId: string; role: string }> } };
+        return name !== "getPlan" ? out : { plan: { ...out.plan, organiserId: WANJIRU, myRole: "member", coming: { count, maybe: 0, setByHand, names: guests.map((firstName) => ({ firstName, guest: true })) },
+          members: out.plan!.members.map((m) => ({ ...m, role: m.userId === WANJIRU ? "organiser" : "member" })) } };
+      } } as unknown as typeof api;
+    } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("guests-left-out")).textContent).toBe(`${who} Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.`);
   });
 
   it("a payer sees which line is a guest's", async () => {
@@ -961,6 +980,23 @@ describe("Square up on the routes", () => {
     expect(id(`share-${guest}`).textContent).toContain("Testguest (guest)");
     if (organiser) expect(screen.queryByTestId("guests-organiser-only")).toBeNull();
     else expect(id("guests-organiser-only").textContent).toBe("Only the organiser can include guests who came by the link. Ask them to start the new one.");
+  });
+
+  it.each([[false], [true]])("the payer and the organiser are gone, guest on the bill %s: nobody can be named to settle with (pxsplit2)", async (withGuest) => {
+    const { h, planId, start } = await decidedPlan();
+    const guest = "66666666-0000-4000-8000-000000000001";
+    const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], linkGuests: [{ guestId: guest, firstName: "Testguest", state: "in" }] });
+    nights.set(h, night);
+    env.params = { planId };
+    for (const m of h.api.plans.get(planId)!.members) m.role = "member";
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME, withGuest ? guest : OTIENO], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.payerGoes();
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("no-organiser")).textContent).toBe(
+      `This plan has no organiser any more, so we can't name who to settle with. Agree it with your group.${withGuest ? " Guests who came by the link can't be added to a new bill: settle their part with them directly." : ""}`);
+    expect(screen.queryByTestId("guests-organiser-only")).toBeNull();
   });
 
   it("a failed I've paid shows the error in the sheet and Try again sends it", async () => {

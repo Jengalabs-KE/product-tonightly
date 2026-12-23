@@ -17,6 +17,7 @@ export * from "./guests";
 export * from "./guest-data"; // pfgdel
 export * from "./i-decide"; // plan/25
 export * from "./coming"; // pf35a
+export * from "./split-words"; // pxsplit2: shared by web and phone Square up
 export * from "./parties";
 export * from "./submissions";
 export * from "./notify";

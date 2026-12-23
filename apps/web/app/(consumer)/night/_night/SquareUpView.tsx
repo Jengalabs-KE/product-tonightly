@@ -7,10 +7,10 @@
 //
 // The views draw what they are given; SquareUpPage.tsx loads the data and sends the taps.
 import { useId, useMemo, useRef, useState } from "react";
-import type { SquareUpView as View } from "@tonightly/contracts";
+import { guestsLeftOut, noOrganiserOnBill, type SquareUpView as View } from "@tonightly/contracts";
 import { Button, Chip, ChipRow, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
-import { guestsLeftOut, type NightCard } from "./card";
+import type { NightCard } from "./card";
 import { whatsappShareUrl } from "./links";
 import { Section } from "./parts";
 import {
@@ -422,7 +422,8 @@ export function PayerGoneView({ card, su, names: memberNames, onStartNew }: { ca
           <section className="c-panel-flat c-stack">
             {mine ? <Text variant="label" as="p">Your part: {formatKsh(mine.due)}. {closedLine(mine)}.</Text> : null}
             <Text variant="body" color="text-2" as="p">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
-            {card.myRole !== "organiser" && su.lines.some((l) => l.guest) ? <Text variant="body" color="text-2" as="p">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
+            {card.organiserName === null ? <Text variant="body" color="text-2" as="p">{noOrganiserOnBill(su.lines.some((l) => l.guest))}</Text>
+              : card.myRole !== "organiser" && su.lines.some((l) => l.guest) ? <Text variant="body" color="text-2" as="p">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
             <Button full onClick={onStartNew}>Start a new one</Button>
           </section>
         </div>

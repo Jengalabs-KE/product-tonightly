@@ -402,7 +402,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
           </div>
         ) : null}
         {/* pt40: this guest's part of the bill, once someone has put them in a split. */}
-        {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}
+        {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} hasOrganiser={card.organiser !== null} /> : null}
         {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
         {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
         {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}

@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: takedown pages (pwfix-takedowns), built, waiting for its check
+
+Remove needs a choice, a yes and a reason (M1). A wrong listing can be swapped while the request stays open (M2). B2: privacy fault, details held back. One database step, `20261224080000`. Hand-over: `.handover/pwfix-takedowns.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

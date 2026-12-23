@@ -226,8 +226,10 @@ reaches them) and the curator's edits as our own checks.
   it removed. Hiding an escalated request keeps it escalated.
 - Takedowns: hide first; remove is final (outside values, ratings, photos, sightings, the poster and
   the embedding go; our own checks stay; nobody but the founder can bring it back); reject or correct
-  shows again what the request hid. Legal notices, platform and whole-source requests: others may hide
-  and escalate, only the founder closes them. Opt-outs go on `source_optouts` and B02's
+  shows again what the request hid. Remove needs a choice, a yes and a reason. A wrong listing is swapped by
+  unticking it and ticking the right one: it is shown again as it was, the right one is hidden, and the
+  request stays open. Legal notices, platform and whole-source requests: others may hide
+  and escalate, only the founder closes them or takes a hidden listing off them. Opt-outs go on `source_optouts` and B02's
   `discovery_optouts`.
 - The desk confirms one table per Plan, only at the time the organiser asked for (another time, even
   inside the window, is the organiser's tap, plan/03 8.5), never while another attempt of the Plan is

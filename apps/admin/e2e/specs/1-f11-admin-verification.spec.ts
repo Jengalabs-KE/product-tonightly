@@ -144,6 +144,51 @@ test("5. takedowns show a visible 24-hour countdown", async ({ page }) => {
   await expect(page.getByTestId("takedown-act").getByLabel("Action")).toHaveValue("");
 });
 
+test("5b. a wrong listing is swapped while the request stays open; Remove asks for a reason and a yes", async ({ page }) => {
+  await signIn(page, "curator");
+  await page.goto("/takedowns");
+  await page.getByTestId("takedown-row").filter({ hasText: "Stop reading our page" }).getByRole("link").click();
+  await page.waitForURL(/\/takedowns\/[0-9a-f-]{36}/);
+  const url = page.url();
+  const picker = page.getByTestId("target-picker");
+  const act = page.getByTestId("takedown-act");
+  const find = async (name: string) => {
+    await page.goto(`${url}?q=${encodeURIComponent(name)}`);
+    await picker.locator("label", { hasText: name }).first().getByRole("checkbox").check();
+  };
+  await find("Baobab Bakery");
+  await page.getByTestId("save-targets").click();
+  await expect(picker).toContainText("Listings saved.");
+  await act.getByLabel("Action").selectOption("hide");
+  await act.getByRole("button", { name: "Do it" }).click();
+  await expect(act.getByRole("status")).toHaveText("Done.");
+
+  await find("Acacia Oven");
+  await picker.locator("label", { hasText: "Baobab Bakery" }).getByRole("checkbox").uncheck();
+  await page.getByTestId("save-targets").click();
+  await expect(picker).toContainText("The one you took off is shown again.");
+  await page.goto(url);
+  await expect(picker).toContainText("Acacia Oven (hidden)");
+  await expect(picker).not.toContainText("Baobab Bakery");
+
+  // Nothing chosen: nothing sent. Remove without a reason: nothing sent. A "no" to the question: nothing sent.
+  await act.getByRole("button", { name: "Do it" }).click();
+  await act.getByLabel("Action").selectOption("remove");
+  await act.getByRole("button", { name: "Remove for good" }).click();
+  await act.getByLabel(/^Reason/).fill("The venue asked us to");
+  page.once("dialog", (d) => void d.dismiss());
+  await act.getByRole("button", { name: "Remove for good" }).click();
+  await page.reload();
+  await expect(picker).toContainText("Acacia Oven (hidden)");
+
+  await act.getByLabel("Action").selectOption("remove");
+  await act.getByLabel(/^Reason/).fill("The venue asked us to");
+  await page.screenshot({ path: test.info().outputPath("remove.png"), fullPage: true });
+  page.once("dialog", (d) => void d.accept());
+  await act.getByRole("button", { name: "Remove for good" }).click();
+  await expect(page.getByText("removed: The venue asked us to")).toBeVisible();
+});
+
 const EXPECTED: Record<string, string[]> = {
   curator: ["home", "queue", "places", "events", "claims", "takedowns", "quality", "sources"],
   moderator: ["home", "moderation"],

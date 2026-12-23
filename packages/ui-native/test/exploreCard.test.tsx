@@ -611,8 +611,9 @@ describe("a11y", () => {
       }
       unmount();
     }
-    // 15 cards with a card button, three actions and More; 3 collapsed rows with Undo; the menu's four rows.
-    expect(seen).toBe(15 * 5 + 3 + 4 + 5);
+    // 15 cards with a card button, three actions and More (the sold out event has one action fewer);
+    // 3 collapsed rows with Undo; the menu's four rows.
+    expect(seen).toBe(15 * 5 - 1 + 3 + 4 + 5);
   });
 });
 

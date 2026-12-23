@@ -110,13 +110,17 @@ function cardLabel(p: { title: string; verified?: boolean; meta: string; reasons
 }
 
 type CardAction = { key: string; label: string; icon: IconName; run: () => void; on?: boolean };
-type ActionProps = { kind: ExploreCardKind; onBook?: () => void; onTickets?: () => void; onDirections?: () => void; onPlanThis?: () => void; onSave?: () => void; saved?: boolean };
+type ActionProps = { kind: ExploreCardKind; warning?: ExploreCardWarning; onBook?: () => void; onTickets?: () => void; onDirections?: () => void; onPlanThis?: () => void; onSave?: () => void; saved?: boolean };
 
-/** Each kind has its own first action, then Plan this and Save. An action with no callback is not drawn. */
+/**
+ * Each kind has its own first action, then Plan this and Save. An action with no callback is not drawn,
+ * and a sold out or cancelled card offers nothing to book or buy.
+ */
 function cardActions(p: ActionProps): CardAction[] {
   const list: CardAction[] = [];
-  if (p.kind === "place" && p.onBook) list.push({ key: "book", label: "Book", icon: "calendar-check", run: p.onBook });
-  if (p.kind === "event" && p.onTickets) list.push({ key: "tickets", label: "Get tickets", icon: "ticket", run: p.onTickets });
+  const closed = p.warning === "sold-out" || p.warning === "cancelled";
+  if (p.kind === "place" && p.onBook && !closed) list.push({ key: "book", label: "Book", icon: "calendar-check", run: p.onBook });
+  if (p.kind === "event" && p.onTickets && !closed) list.push({ key: "tickets", label: "Get tickets", icon: "ticket", run: p.onTickets });
   if (p.kind === "thing" && p.onDirections) list.push({ key: "directions", label: "Directions", icon: "navigation-arrow", run: p.onDirections });
   if (p.onPlanThis) list.push({ key: "plan", label: "Plan this", icon: "users-three", run: p.onPlanThis });
   if (p.onSave) list.push({ key: "save", label: "Save", icon: "bookmark-simple", run: p.onSave, on: !!p.saved });

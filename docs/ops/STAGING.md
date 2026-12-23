@@ -135,8 +135,8 @@ Check health with `bash infra/staging/deploy.sh status`, and the API at `http://
 This puts staging on the public internet behind a random link. It uses test data only, and nothing else on the server is exposed.
 
 ```bash
-COMPOSE_PROFILES=public docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
+COMPOSE_PROFILES=public docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
+docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
 ```
 
 Then rebuild the web app for that link, because the browser needs the API's public address:
@@ -210,7 +210,7 @@ It prints `places`, `filled`, `no_text` and `unparsed`. `filled` 0 is normal str
 
 ```bash
 BK=infra/staging/backups/tonightly_staging-before-osm.dump
-sc() { docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging "$@"; }
+sc() { docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging "$@"; }
 if [ -s "$BK" ]; then
   sc stop api worker
   docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging < "$BK" || echo "pg_restore reported errors: read them above"
@@ -331,7 +331,7 @@ The same checks apply to `rollback --apply`, and to `COMPOSE_PROFILES='*'`, whic
 If it does not open, read the log. If the log shows the certificate was refused (a rate limit), Caddy retries by itself. Meanwhile use the step 7 quick tunnel. The log also may show a note about HTTP/3 (UDP 443). That is harmless: only TCP is opened, and browsers fall back to it.
 
 ```bash
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
+docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
 ```
 
 A plain `deploy.sh deploy --apply` later should leave the link running. After `deploy.sh down`, switch it on again with the command above. Always use that command to switch it on. Do not start the link with a bare `docker compose ... up`: that skips the `deploy.sh` checks (staff secret, address, name). The link's own start script only refuses a bind other than `0.0.0.0`.
@@ -339,7 +339,7 @@ A plain `deploy.sh deploy --apply` later should leave the link running. After `d
 ### Switch it off
 
 ```bash
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link rm -sf fixed-link
+docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link rm -sf fixed-link
 ```
 
 Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.0.1:5188`, remove the two Oracle rules and run `bash infra/staging/deploy.sh deploy --apply`. The certificate stays saved for next time.

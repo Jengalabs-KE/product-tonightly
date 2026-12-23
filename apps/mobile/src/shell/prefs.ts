@@ -8,7 +8,7 @@ export const accountKeys = {
   onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
   localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
   /** When they said "Not now" to the 18 or older question. */
-  ageLater: (userId: string) => `tonightly.age-later.${userId}`,
+  ageLater: (userId: string) => `plansy.age-later.${userId}`,
 };
 
 /** Small flags kept on the phone. */

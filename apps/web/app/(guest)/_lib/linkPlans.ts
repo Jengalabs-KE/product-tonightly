@@ -5,7 +5,7 @@
  * link, so this list opens nothing the browser could not already open. No imports: the guest page's first screen
  * stays light.
  */
-export const LINK_PLANS_KEY = "tonightly.browser.linkPlans";
+export const LINK_PLANS_KEY = "plansy.browser.linkPlans";
 export const LINK_PLANS_MAX = 20;
 
 /** `gone`: the link stopped working (called off, over, or switched off). It is not asked about again. */

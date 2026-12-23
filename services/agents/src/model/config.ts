@@ -173,8 +173,9 @@ export const FREE_PRICE: TierPrice = { inputPerM: 0, outputPerM: 0 };
 /** Per host, a short wait: three slow hosts must still leave time for the rules inside one Ask. */
 const CHAIN_TIMEOUT_MS = 8_000;
 
-export function chainNames(env: NodeJS.ProcessEnv): string[] {
-  return (env.TILLY_MODEL_CHAIN ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+/** Takes any name/value set, so a caller can hand in one setting on its own. */
+export function chainNames(env: Record<string, string | undefined>): string[] {
+  return (env.TILLY_MODEL_CHAIN ?? '').split(',').map((h: string) => h.trim().toLowerCase()).filter(Boolean);
 }
 
 export interface ChainSetup {

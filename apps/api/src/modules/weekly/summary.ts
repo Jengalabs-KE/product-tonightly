@@ -2,11 +2,14 @@
  * pt5a: the weekly summary of how the test groups got on. The counting rules; no database here.
  *
  * What goes in is one row per plan with no id, name, number, message or place (read.ts). What comes
- * out is counts. A count of 1 to 4 reads "fewer than 5", and where such a number could be worked out
- * from a total, another number is held back too.
+ * out is counts. A count of 1 to 4 reads "fewer than 5", and whatever would let a reader work such a
+ * number out reads "held back". What is held back is decided from what the reader sees anyway, so
+ * that knowing these rules does not help.
  */
 
 export const SMALL = 5;
+/** Plans started (or bookings asked for) from which the two sides of a split may be shown. */
+export const SPLIT_FROM = 10;
 export const FEWER = "fewer than 5";
 export const HELD = "held back";
 
@@ -48,39 +51,31 @@ export function wayOf(p: PlanFacts): Way {
 export const fold = (n: number): Figure => (n > 0 && n < SMALL ? FEWER : n);
 
 /**
- * Could a reader work out a "fewer than 5" number in this list from its total? The reader knows the
- * rules: a "fewer than 5" is 1 to 4, a "held back" is 5 or more.
+ * Could a reader work out a "fewer than 5" number in this list from its total? The small rows together
+ * make up what the numbers leave of the total. Below 5 that is a small total of its own; and if every
+ * small row must be 1, or every one 4, there is nothing left to guess. Rows are numbers or "fewer than
+ * 5" here: a list with a row to hold back is held back whole.
  */
 export function canBeWorkedOut(shown: readonly Figure[], total: number): boolean {
   const small = shown.filter((f) => f === FEWER).length;
   if (small === 0) return false;
-  const held = shown.filter((f) => f === HELD).length;
-  const rest = total - shown.reduce<number>((sum, f) => (typeof f === "number" ? sum + f : sum), 0);
-  const possible = [1, 2, 3, 4].filter((value) => {
-    const others = rest - value;
-    if (held > 0) return others >= small - 1 + SMALL * held;
-    return others >= small - 1 && others <= (SMALL - 1) * (small - 1);
-  });
-  return possible.length < 2;
+  const together = total - shown.reduce<number>((sum, f) => (typeof f === "number" ? sum + f : sum), 0);
+  return together < SMALL || together === small || together === (SMALL - 1) * small;
 }
 
 /**
- * The parts of one total, safe to show. `totalShown` is how the total itself reads: parts of a total
- * that is held back are all held back, or adding them up would give it away.
+ * The parts of one total (up to four), safe to show: all of them, or none. Nothing is shown under a
+ * total below 5 or one that is not shown itself, zeros included. "held back" can be any number.
  */
 export function foldParts(parts: readonly number[], totalShown: Figure): Figure[] {
-  if (totalShown === HELD) return parts.map(() => HELD);
   const out = parts.map(fold);
-  if (totalShown === FEWER) return out;
-  while (canBeWorkedOut(out, totalShown)) {
-    let smallest = -1;
-    out.forEach((f, i) => {
-      if (typeof f === "number" && f > 0 && (smallest < 0 || f < (out[smallest] as number))) smallest = i;
-    });
-    if (smallest < 0) return parts.map(() => HELD);
-    out[smallest] = HELD;
-  }
+  if (typeof totalShown !== "number" || totalShown < SMALL || canBeWorkedOut(out, totalShown)) return parts.map(() => HELD);
   return out;
+}
+
+/** One side of a total split in two. The other side is as plain as this one, so both must be safe. */
+export function split(part: number, total: number): Figure {
+  return total < SPLIT_FROM || fold(part) === FEWER || fold(total - part) === FEWER ? HELD : part;
 }
 
 function named<K extends string>(keys: readonly K[], counts: Record<K, number>, total: Figure): Record<K, Figure> {
@@ -115,6 +110,39 @@ const stoppedHow = (status: string): (typeof STOPPED_HOW)[number] =>
 const sizeBucket = (people: number): (typeof SIZES)[number] =>
   people < 5 ? "under5" : people <= 8 ? "from5to8" : people <= 12 ? "from9to12" : "from13";
 
+/** The most guests a plan of each size has room for, beside its organiser. */
+const ROOM: Record<(typeof SIZES)[number], number> = { under5: 3, from5to8: 7, from9to12: 11, from13: Infinity };
+
+/**
+ * How many guests this many plans have room for at the least, going by the group sizes as shown. More
+ * guests than that would tell a reader something about how many plans they are on, or about the sizes.
+ */
+function roomIn(plans: number, started: number, sizes: Record<(typeof SIZES)[number], Figure>): number {
+  if (sizes.under5 === HELD) return Infinity;
+  const rooms: number[] = [];
+  for (const k of SIZES) for (let i = sizes[k] === FEWER ? 1 : (sizes[k] as number); i > 0; i--) rooms.push(ROOM[k]);
+  // The rest are somewhere in the small rows: at the least, all in the first of them.
+  const first = SIZES.find((k) => sizes[k] === FEWER);
+  while (first && rooms.length < started) rooms.push(ROOM[first]);
+  return rooms.sort((a, b) => b - a).slice(0, Math.max(plans, 0)).reduce((sum, room) => sum + room, 0);
+}
+
+/**
+ * Guests, and the plans they are on. A plan no friend answered has no guest, so that row and the group
+ * sizes both say something about these two; they are shown only where that is not enough to go by.
+ */
+function guestFigures(plans: readonly PlanFacts[], sizes: Counts["groupSizes"], noFriend: Figure): Counts["guests"] {
+  const people = plans.reduce((n, p) => n + p.guestsJoined, 0);
+  const withGuest = plans.filter((p) => p.guestsJoined > 0).length;
+  if (people < SMALL) return { people: fold(people), plans: people === 0 ? 0 : HELD };
+  // One plan to spare under 10, where the page says nothing else about them; from there, five or more.
+  const spare = plans.length < SPLIT_FROM ? 1 : Math.max(SMALL, typeof noFriend === "number" ? noFriend + 1 : 0);
+  if (people > roomIn(plans.length - spare, plans.length, sizes)) return { people: HELD, plans: HELD };
+  // Exactly 5 is held back too: where "no friend answered" leaves five plans, "held back" must not mean 4.
+  if (withGuest <= SMALL || people > roomIn(withGuest, plans.length, sizes)) return { people, plans: HELD };
+  return { people, plans: split(withGuest, plans.length) };
+}
+
 /** The middle value in whole minutes. Under five plans it is one organiser's own time, so it is not shown. */
 export function median(values: readonly number[]): number | typeof FEWER {
   if (values.length < SMALL) return FEWER;
@@ -123,12 +151,16 @@ export function median(values: readonly number[]): number | typeof FEWER {
   return Math.round(s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2);
 }
 
+/** A typical time as it may be shown: only next to a count that is shown as a number. */
+export type Typical = number | typeof FEWER | typeof HELD;
+const typical = (countShown: Figure, values: readonly number[]): Typical => (countShown === HELD ? HELD : median(values));
+
 export interface Counts {
   started: Figure;
   reached: Figure;
   stopped: Figure;
   reachedByWay: Record<Way, Figure>;
-  medianMinutes: Record<"all" | Way, number | typeof FEWER>;
+  medianMinutes: Record<"all" | Way, Typical>;
   timeToOn: Record<(typeof TIME)[number], Figure>;
   stoppedAt: Record<(typeof STOPPED_AT)[number], Figure>;
   stoppedHow: Record<(typeof STOPPED_HOW)[number], Figure>;
@@ -144,8 +176,15 @@ export function count(plans: readonly PlanFacts[]): Counts {
   const sum = (pick: (p: PlanFacts) => number) => plans.reduce((n, p) => n + pick(p), 0);
 
   const started = fold(plans.length);
-  const [reached, stopped] = foldParts([on.length, off.length], started) as [Figure, Figure];
-  const withGuest = plans.filter((p) => p.guestsJoined > 0).length;
+  const reached = split(on.length, plans.length);
+  const stopped = split(off.length, plans.length);
+  const reachedByWay = named(WAYS, tally(WAYS, on.map(wayOf)), reached);
+  // The typical times are exact, and the middle plan's row is then known: next to them a small row of
+  // this list could be worked out. So it is shown only when no row is small.
+  const inTime = tally(TIME, on.map((p) => timeBucket(minutes(p))));
+  const timesShown = TIME.some((k) => fold(inTime[k]) === FEWER) ? HELD : reached;
+  const stoppedAtShown = named(STOPPED_AT, tally(STOPPED_AT, off.map(stoppedAt)), stopped);
+  const groupSizes = named(SIZES, tally(SIZES, plans.map((p) => sizeBucket(p.people))), started);
   const asked = sum((p) => p.bookingsAsked);
   const confirmed = sum((p) => p.bookingsConfirmed);
 
@@ -153,17 +192,19 @@ export function count(plans: readonly PlanFacts[]): Counts {
     started,
     reached,
     stopped,
-    reachedByWay: named(WAYS, tally(WAYS, on.map(wayOf)), reached),
+    reachedByWay,
     medianMinutes: {
-      all: median(on.map(minutes)),
-      ...(Object.fromEntries(WAYS.map((w) => [w, median(on.filter((p) => wayOf(p) === w).map(minutes))])) as Record<Way, number | typeof FEWER>),
+      all: typical(reached, on.map(minutes)),
+      ...(Object.fromEntries(
+        WAYS.map((w) => [w, typical(reachedByWay[w], on.filter((p) => wayOf(p) === w).map(minutes))]),
+      ) as Record<Way, Typical>),
     },
-    timeToOn: named(TIME, tally(TIME, on.map((p) => timeBucket(minutes(p)))), reached),
-    stoppedAt: named(STOPPED_AT, tally(STOPPED_AT, off.map(stoppedAt)), stopped),
+    timeToOn: named(TIME, inTime, timesShown),
+    stoppedAt: stoppedAtShown,
     stoppedHow: named(STOPPED_HOW, tally(STOPPED_HOW, off.map((p) => stoppedHow(p.status))), stopped),
-    groupSizes: named(SIZES, tally(SIZES, plans.map((p) => sizeBucket(p.people))), started),
-    guests: { people: fold(sum((p) => p.guestsJoined)), plans: foldParts([withGuest, plans.length - withGuest], started)[0]! },
-    bookings: { asked: fold(asked), confirmed: foldParts([confirmed, asked - confirmed], fold(asked))[0]! },
+    groupSizes,
+    guests: guestFigures(plans, groupSizes, stoppedAtShown.noFriend),
+    bookings: { asked: fold(asked), confirmed: asked === 0 ? 0 : split(confirmed, asked) },
   };
 }
 

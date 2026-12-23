@@ -2,15 +2,16 @@
  * The weekly summary as a file, made from the same counts as the console's page. It holds no name,
  * number, message or place, and nothing sends it anywhere.
  */
-import { FEWER, type Figure, type WeeklySummary } from "./summary";
+import { FEWER, HELD, SPLIT_FROM, type Figure, type Typical, type WeeklySummary } from "./summary";
 
 /** Where pt5's feedback by screen goes. */
 export const FEEDBACK_MARK = "<!-- feedback-by-screen -->";
 
 const ONE_DAY = 24 * 60;
 
-/** "45 min", "2 h 30 min", "3 days 4 h". */
-export function duration(minutes: number | typeof FEWER): string {
+/** "45 min", "2 h 30 min", "3 days 4 h". A held-back time does not say how many plans there were. */
+export function duration(minutes: Typical): string {
+  if (minutes === HELD) return HELD;
   if (minutes === FEWER) return `not shown (${FEWER} plans)`;
   if (minutes < 60) return `${minutes} min`;
   if (minutes < ONE_DAY) return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
@@ -104,7 +105,9 @@ export function sections(s: WeeklySummary): Section[] {
 export const NOTES = [
   "Each plan counts as one group, so a group that starts two plans in a week is counted twice. Group size is everyone on the plan, invited people included.",
   "A plan belongs to the week it was started in. The counts are as things stand when the summary is made, so an open week can still change.",
-  '"fewer than 5" means 1 to 4. "held back" means a number left out so that a small one cannot be worked out from a total.',
+  '"fewer than 5" means 1 to 4. "held back" means a number left out so that nobody can work out a small one. It can be any number, 0 included.',
+  `Reached and stopped are shown only from ${SPLIT_FROM} plans started, and confirmed only from ${SPLIT_FROM} bookings asked for, and only if neither side is 1 to 4. A list under a total below 5 is held back whole, and so is any list whose small rows could be worked out.`,
+  "The list of times is shown only if none of its rows is small. A typical time is shown only next to a number of 5 or more plans, and plans with a guest only next to a number of 5 or more guests. Both guest numbers are held back when nearly everyone on the plans is a guest.",
   "Parties are not counted. Walk-ins and bookings never sent are not counted as asked for. Plans removed with a deleted account are gone from the counts.",
 ];
 

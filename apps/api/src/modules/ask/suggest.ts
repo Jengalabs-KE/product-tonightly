@@ -10,6 +10,7 @@ import { CONCIERGE, addPitch, checkPlace, inMemberIds, scoreAll, type Pitch as E
 import type { Deps } from "../../deps";
 import { conflict, forbidden, notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { queueLockCheck } from "../plans/routes";
 import { suggestionsCloseAt } from "../plans/timers";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
 import type { DbCatalog } from "./catalog";
@@ -167,6 +168,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         if (!saved.length) throw new NothingSaved();
         if (idle.length) await tx`update public.pitches set status = 'replaced', updated_at = now() where id = any(${idle}::uuid[])`;
         if (state.row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
+        await queueLockCheck(tx, planId);
         await tx`
           insert into public.agent_runs (agent, user_id, plan_id, trigger, model_tiers, tool_calls, cost_micro_usd, outcome, prompt_version)
           values ('suggest', ${byUserId}, ${planId}, ${trigger}, '{}', 1, 0, ${`picked:${saved.length}`}, 'suggest@b28.1')`;

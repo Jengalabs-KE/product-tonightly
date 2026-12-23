@@ -264,6 +264,12 @@ export class ApiWalk {
     }
   }
 
+  /** K2 passed and no place could win: the next look (K2 again) waits 5 minutes before the table time. */
+  async armNextLook(): Promise<void> {
+    await this.arm("K2");
+    expect(Math.abs(this.armed.get("K2")! - ((await this.tableTime()) - HOUR / 12)), "the next look is 5 minutes before the table").toBeLessThan(1000);
+  }
+
   /** The walk no longer needs these timers; `check` then requires the API to have stopped them too. */
   cancel(...names: string[]): void {
     for (const name of names) {

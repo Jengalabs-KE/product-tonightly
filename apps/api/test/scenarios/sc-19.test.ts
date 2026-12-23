@@ -38,6 +38,7 @@ describe("SC-19 end to end: nothing passes the limits", () => {
       { userId: c.org.userId, payload: expect.objectContaining({ prompt: "cutoff", pitchId: null }) },
     ]);
     await w.fire("K2");
+    await w.armNextLook();
     await w.check(); // past K2 and still open
     expect(await told(env, c.planId, "plan_locked")).toEqual([]);
     await expectApiError(lock(c), 409, "conflict");
@@ -48,6 +49,7 @@ describe("SC-19 end to end: nothing passes the limits", () => {
     await c.org.client.call("withdrawPitch", { params: { planId: c.planId, pitchId: c.pitch(c.places[2]!) } });
     const added = await c.org.client.call("createPitch", { params: { planId: c.planId }, body: { placeId: cheaper! } });
     await justPick(c, added.pitch.id);
+    w.cancel("K2");
     await w.step("T2");
     const { result } = await c.org.client.call("getResult", { params: { planId: c.planId } });
     expect(result).toMatchObject({ winningPitchId: added.pitch.id, lockReason: "organiser_pick" });
@@ -62,6 +64,7 @@ describe("SC-19 end to end: nothing passes the limits", () => {
     await c.say(c.brian, c.places[0]!);
     await w.fire("K1");
     await w.fire("K2");
+    await w.armNextLook();
     await w.check();
     await expectApiError(lock(c), 409, "conflict");
     await expectApiError(justPick(c, c.pitch(c.places[0]!)), 409, "conflict");
@@ -78,6 +81,7 @@ describe("SC-19 findings", () => {
     const w = await ApiWalk.share(env, c);
     await w.fire("K1");
     await w.fire("K2");
+    await w.armNextLook();
     await w.check();
     const refusal = await expectApiError(lock(c), 409);
     words = JSON.stringify([(await lockPrompts(env, c.planId)).map((p) => p.payload), await chat(c), refusal.message]);

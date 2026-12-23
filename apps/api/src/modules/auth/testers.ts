@@ -7,7 +7,8 @@
  * and a refusal is the same whether or not the number has one. Cancelling ends the tester's sessions.
  *
  * With TESTER_CODES on this is the only way to sign in: otp.ts comes here first, routes.ts refuses
- * Google and Apple, sessions.ts and tokens.ts refuse sessions that no live code opened.
+ * Google and Apple, sessions.ts and tokens.ts refuse sessions that no live code opened, and those are
+ * ended for good when the API starts (endOpenDoorSessions), so they don't work again if it is turned off.
  */
 import { INVITE_ALPHABET, INVITE_LENGTH, tidyInviteCode, type Session } from "@tonightly/contracts";
 import { randomInt } from "node:crypto";
@@ -85,6 +86,34 @@ export async function verifyTesterCode(
   return out;
 }
 
+/** For a query on `public.devices d`: the phone's owner is signed in with a code that still works. */
+const signedInByLiveCode = (tx: Tx) => tx`exists (
+  select 1 from public.api_sessions s join public.tester_codes c on c.id = s.tester_code_id
+   where s.user_id = d.user_id and s.revoked_at is null and s.expires_at > now() and c.cancelled_at is null and c.ends_at > now())`;
+
+/**
+ * With TESTER_CODES on: ends every session that no invite code opened, and stops push to those accounts
+ * and to anyone not signed in by a live code. Runs before the API answers its first call and again in
+ * the hourly clean-up; when there is nothing left to end it changes nothing. A phone row does not say
+ * which sign-in it came from, so a tester's own phone can lose its row too: the app adds it again.
+ */
+export async function endOpenDoorSessions(deps: Deps): Promise<{ sessions: number; devices: number }> {
+  if (!deps.config.testerCodes) return { sessions: 0, devices: 0 };
+  return deps.db.service(null, async (tx) => {
+    const ended = await tx<{ userId: string }[]>`
+      update public.api_sessions set revoked_at = now(), revoked_reason = 'staff', updated_at = now()
+       where tester_code_id is null and revoked_at is null returning user_id`;
+    const owners = [...new Set(ended.map((s) => s.userId))];
+    const phones = await tx`delete from public.devices d where d.user_id = any(${owners}::uuid[]) or not ${signedInByLiveCode(tx)} returning id`;
+    const n = { sessions: ended.length, devices: phones.length };
+    if (n.sessions || n.devices) {
+      await tx`select private.log('session.open_door_ended', 'api_sessions', null, ${tx.json(n)})`;
+      deps.log.info("sign-ins with no invite code ended", n);
+    }
+    return n;
+  });
+}
+
 // Staff ----------------------------------------------------------------------------------------------
 
 export type TesterCodeState = "not used yet" | "in use" | "ended" | "cancelled";
@@ -150,10 +179,8 @@ export async function cancelTesterCode(deps: Deps, a: { id: string; actor: strin
     await tx`update public.tester_codes set cancelled_at = now(), updated_at = now() where id = ${a.id}`;
     const gone = await tx`update public.api_sessions set revoked_at = now(), revoked_reason = 'staff', updated_at = now()
                            where tester_code_id = ${a.id} and revoked_at is null returning id`;
-    // No more push to their phone, unless a newer code still has them signed in.
-    if (t.userId)
-      await tx`delete from public.devices d where d.user_id = ${t.userId}
-                  and not exists (select 1 from public.api_sessions s where s.user_id = d.user_id and s.revoked_at is null and s.expires_at > now())`;
+    // No more push to their phone, unless a newer code still has them signed in. Other sign-ins don't count.
+    if (t.userId) await tx`delete from public.devices d where d.user_id = ${t.userId} and not ${signedInByLiveCode(tx)}`;
     await tx`select private.log('tester_code.cancelled', 'tester_codes', ${a.id}, ${tx.json({ ended: gone.length, by: a.actor ? "staff" : "server command" })})`;
     return { id: a.id, signedOut: gone.length };
   });

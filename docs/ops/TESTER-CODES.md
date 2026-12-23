@@ -7,10 +7,11 @@ Today anyone who can open staging signs in with any phone number and no code (DE
 ## What changes for people
 
 - A tester types their number, then their invite code (like `ABCDE-23456`). They stay signed in on that phone. If they sign out, the same code lets them back in.
-- Everyone signed in through the open door is signed out.
+- Everyone signed in without an invite code is signed out for good, on every phone, when the API starts with the switch on. Those sign-ins stay dead even if the switch is turned off later. Those phones also get no more notifications.
+- A tester who already had notifications on may lose them at that moment. They come back when the tester signs in and opens a plan.
 - The store reviewer's number, Google, Apple and SMS codes do not sign anyone in while this is on.
 - The "View as" page and the demo plans script stop working. Demo plans already made stay.
-- **Still open:** what can be seen with no account (places, reviews), and joining a plan from its link with a first name. A plan link is its own key.
+- **Still open:** what can be seen with no account (places, reviews), and joining a plan from its link with a first name. A plan link is its own key. If WhatsApp is ever connected, it can also make a guest account for a number with no invite code. That gives no way to sign in to the app.
 
 ## Switch over (on the server, from the repository folder)
 
@@ -21,8 +22,8 @@ Today anyone who can open staging signs in with any phone number and no code (DE
    STAGING_SEED_SIGNIN=
    TESTER_CODES=on
    ```
-4. Restart: `bash infra/staging/deploy.sh deploy --apply`. With both on, the API refuses to start and its log says why.
-5. Check the door is shut. Sign in with a made-up number such as `0700 000 001`: the screen must ask for an **invite code**, and `ABCDE-23456` must be refused.
+4. Restart: `bash infra/staging/deploy.sh deploy --apply`. With both on, the API refuses to start and its log says why. It also does not start if it cannot end the old sign-ins (for example, the database is down); Docker then keeps trying.
+5. Check the door is shut. Sign in with a made-up number such as `0700 000 001`: the screen must ask for an **invite code**, and `ABCDE-23456` must be refused. A phone that was signed in before the switch must be asked to sign in again.
 
 ## Make a code for one tester
 
@@ -37,6 +38,7 @@ It asks for the phone number, then prints the code **once**. Send it to that per
 
 - The code works for that number only, until the end of the last day in Nairobi (90 days ahead at most).
 - One live code per number. Lost it? Cancel it and make a new one. They keep their account.
+- If the number was already used on staging, the code opens that same account, with whatever name, plans and friends are in it. Through the open door anyone could have made it. The command does not tell you this, so ask the tester to check the name they see after signing in.
 
 A founder can do the same in the admin console, under **Tester codes**, once the console can reach staging (`STAGING.md`, "Staff actions").
 
@@ -47,7 +49,7 @@ dc exec api node apps/api/dist/tester-codes.js list
 dc exec api node apps/api/dist/tester-codes.js cancel <id from the list>
 ```
 
-Cancelling signs the person out on every phone at once. It does not delete their account.
+Cancelling signs the person out on every phone at once and stops their notifications. It does not delete their account. When a code reaches its last day the person is signed out too, and their notifications stop within about an hour.
 
 ## If something goes wrong
 
@@ -58,4 +60,4 @@ Cancelling signs the person out on every phone at once. It does not delete their
 | "That code has ended" | Past its last day, or cancelled | Make a new one |
 | "Too many tries" | 10 wrong tries in an hour, or 30 in a day, from one internet address (one Wi-Fi counts as one). Or 60 in ten minutes from everyone together | Wait. People already signed in are not affected |
 
-**To go back:** empty `TESTER_CODES` and deploy again. SMS codes are not connected on staging, so nobody new can sign in until one of the two switches is on. Do not turn the open sign-in back on while real people's accounts are there: anyone could then open them by typing their number.
+**To go back:** empty `TESTER_CODES` and deploy again. Sign-ins from before the switch do not come back (unless you also restore a backup made before it); testers signed in with a live code stay signed in until it ends. SMS codes are not connected on staging, so nobody new can sign in until one of the two switches is on. Do not turn the open sign-in back on while real people's accounts are there: anyone could then open them by typing their number.

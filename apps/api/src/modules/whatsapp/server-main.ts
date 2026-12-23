@@ -6,6 +6,7 @@ import { serve } from "@hono/node-server";
 import { buildApp } from "../../app";
 import { loadConfig } from "../../config";
 import { runtimeDeps } from "../../runtime";
+import { endOpenDoorSessions } from "../auth/testers";
 import { loadWhatsappConfig } from "./config";
 import { mountWhatsapp } from "./index";
 
@@ -13,6 +14,8 @@ const config = loadConfig();
 const deps = runtimeDeps(config, "api");
 const app = buildApp(deps);
 mountWhatsapp(app, deps, loadWhatsappConfig(config));
+// Tester codes on: older sign-ins end before the first call is answered. If this fails, the API does not start.
+await endOpenDoorSessions(deps);
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   deps.log.info("api listening (with whatsapp)", { host: info.address, port: info.port, env: config.env, pid: process.pid });
 });

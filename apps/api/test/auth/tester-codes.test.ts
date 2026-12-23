@@ -3,15 +3,17 @@
  * in is tried here and refused, and so is every wrong way to use a code.
  */
 import { INVITE_ALPHABET } from "@tonightly/contracts";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { checkConfig, loadConfig, TESTER_CODES_AND_SEED, TESTER_CODES_BAD, TESTER_CODES_IN_PRODUCTION } from "../../src/config";
 import { TESTER } from "../../src/lib/limits";
 import { signAccessToken } from "../../src/modules/auth/tokens";
-import { cancelTesterCode, createTesterCode, listTesterCodes, newInviteCode } from "../../src/modules/auth/testers";
+import { cancelTesterCode, createTesterCode, endOpenDoorSessions, listTesterCodes, newInviteCode } from "../../src/modules/auth/testers";
 import { authHandlers } from "../../src/modules/auth/routes";
 import { jobHandlers as jobs } from "../../src/worker/handlers";
-import { APPLE_CLIENT, caller, expectApiError, fakePhone, GOOGLE_CLIENT, idToken, signIn, testEnv, type Caller, type TestEnv } from "../helpers";
+import { APPLE_CLIENT, caller, expectApiError, fakePhone, GOOGLE_CLIENT, idToken, signIn, TEST_DB_URL, testEnv, type Caller, type TestEnv } from "../helpers";
 
 const REAL = {
   SUPABASE_JWT_SECRET: "x".repeat(40),
@@ -228,6 +230,110 @@ describe("tester codes (API)", () => {
         if (!s) continue;
         const c = caller(env, { token: s.accessToken });
         await expectApiError(c.client.call("getMe"), 401, "session_ended");
+      }
+    });
+  });
+
+  describe("the switch-over: sign-ins from the open door are ended, not only refused (review pt1-r1, finding 1)", () => {
+    /** Signed in through the open door before the switch, with push on. */
+    async function openDoor(phone = fakePhone()) {
+      const c = caller(open);
+      const s = await c.client.call("otpVerify", { body: { phone, code: "000000" } });
+      c.token = s.accessToken;
+      const pushToken = await push(c);
+      return { phone, c, s, pushToken };
+    }
+    async function push(c: Caller): Promise<string> {
+      const pushToken = `ExponentPushToken[${randomUUID().slice(0, 12)}]`;
+      await c.client.call("registerDevice", { body: { pushToken, platform: "ios" } });
+      return pushToken;
+    }
+    const pushRows = async (userId: string) =>
+      (await env.admin.sql<{ pushToken: string }[]>`select push_token from public.devices where user_id = ${userId}`).map((r) => r.pushToken);
+
+    it("an old sign-in does not come back when the switch is turned off again; a tester's own sign-in is kept", async () => {
+      const old = await openDoor();
+      const t = await tester(old.phone); // the number now belongs to a real tester
+      expect(t.s.user.id).toBe(old.s.user.id);
+      expect((await endOpenDoorSessions(env.deps)).sessions).toBeGreaterThanOrEqual(1);
+      expect((await t.c.client.call("getMe")).id).toBe(t.s.user.id);
+      for (const later of [open, sms]) {
+        await expectApiError(caller(later, { token: old.s.accessToken }).client.call("getMe"), 401, "session_ended");
+        await expectApiError(caller(later).client.call("refresh", { body: { refreshToken: old.s.refreshToken } }), 401, "session_ended");
+      }
+      expect((await endOpenDoorSessions(env.deps)).sessions).toBe(0); // the next start finds nothing to do
+      expect((await t.c.client.call("getMe")).id).toBe(t.s.user.id);
+    });
+
+    it("the older phone gets no more push, before and after the tester signs in; the tester's own phone does", async () => {
+      const old = await openDoor();
+      await endOpenDoorSessions(env.deps);
+      expect(await pushRows(old.s.user.id)).toEqual([]);
+      const t = await tester(old.phone);
+      const mine = await push(t.c);
+      await endOpenDoorSessions(env.deps);
+      expect(await pushRows(t.s.user.id)).toEqual([mine]);
+    });
+
+    it("the older phone's push goes too when the tester was already signed in at the switch-over", async () => {
+      const old = await openDoor();
+      const t = await tester(old.phone);
+      await endOpenDoorSessions(env.deps);
+      expect(await pushRows(t.s.user.id)).not.toContain(old.pushToken);
+    });
+
+    it("cancelling a code stops push even if an open-door sign-in of the same number was never ended", async () => {
+      const old = await openDoor();
+      const t = await tester(old.phone);
+      await push(t.c);
+      await cancelTesterCode(env.deps, { id: t.id, actor: null });
+      expect(await pushRows(t.s.user.id)).toEqual([]);
+    });
+
+    it("does nothing while the switch is off", async () => {
+      const old = await openDoor();
+      expect(await endOpenDoorSessions(open.deps)).toEqual({ sessions: 0, devices: 0 });
+      expect((await old.c.client.call("getMe")).id).toBe(old.s.user.id);
+      expect(await pushRows(old.s.user.id)).toEqual([old.pushToken]);
+    });
+
+    it("the hourly clean-up does the same, and stops push to a tester whose code has ended", async () => {
+      const old = await openDoor();
+      const [over, live] = [await tester(), await tester()];
+      await push(over.c);
+      const kept = await push(live.c);
+      await end(over.id);
+      await jobs["system.auth_cleanup"]!(env.deps, {} as never);
+      expect(await pushRows(old.s.user.id)).toEqual([]);
+      expect(await pushRows(over.s.user.id)).toEqual([]);
+      expect(await pushRows(live.s.user.id)).toEqual([kept]);
+      await expectApiError(old.c.client.call("getMe"), 401, "session_ended");
+    });
+
+    it.each(["src/server-main.ts", "src/server.ts", "src/modules/whatsapp/server-main.ts"])("starting the API with the switch on does it before the first call is answered (%s)", async (entry) => {
+      const old = await openDoor();
+      const root = resolve(__dirname, "../..");
+      const api = spawn(process.execPath, ["--import", "tsx", entry], {
+        cwd: root,
+        env: { PATH: process.env.PATH, TONIGHTLY_ENV: "test", TESTER_CODES: "on", DATABASE_URL: TEST_DB_URL, API_PORT: "5187", NOTIFY_WORKER: "0" },
+      });
+      try {
+        await new Promise<void>((ok, no) => {
+          let out = "";
+          const read = (b: Buffer) => {
+            out += String(b);
+            if (out.includes("api listening")) ok();
+          };
+          api.stdout.on("data", read);
+          api.stderr.on("data", read);
+          api.on("exit", (code) => no(new Error(`the API stopped (${code}): ${out.slice(-2000)}`)));
+        });
+        await expectApiError(old.c.client.call("getMe"), 401, "session_ended"); // asked with the switch off: ended for good
+        expect(await pushRows(old.s.user.id)).toEqual([]);
+      } finally {
+        const gone = new Promise((r) => api.once("exit", r));
+        api.kill("SIGTERM");
+        if (api.exitCode === null) await gone;
       }
     });
   });

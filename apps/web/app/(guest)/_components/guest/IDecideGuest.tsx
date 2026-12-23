@@ -115,7 +115,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
                 {mine ? <p className="pg-sub"><b className="pg-mine">{mine}</b>. {who} can see it and decides.</p> : null}
                 {typed ? <><TypedText text={typed} /><p className="pg-sub">{who} can see it and decides.</p></> : null}
                 {notice ? <p className="pg-sub" role="status">{notice}</p> : null}
-                {form.open === "no" && typed ? (
+                {(form.open === "no" || asYou) && typed ? (
                   <div className="pg-ask">
                     {!asYou && d.words!.open && d.words!.left > 0 ? <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy} onClick={() => onForm({ ...form, open: "words", text: typed })}>Edit</button> : null}
                     <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy} onClick={onDeleteWords}>Delete</button>
@@ -264,7 +264,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
     if (next.iDecide) setForm(closedForm(next.iDecide));
     setNotice("Your suggestion is in.");
   });
-  const say = (text: string) => void run(async () => {
+  const say = (text: string) => asGuest(async () => {
     await beHere();
     const next = await guestClient.sayWords(code, text);
     apply(next);

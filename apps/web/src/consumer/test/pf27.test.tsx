@@ -19,6 +19,7 @@ vi.mock("@/src/consumer/session/SessionProvider", () => ({
   errorText: () => "Something went wrong.",
   deviceId: () => "device-1",
 }));
+const { pruneBrowserPlans } = await import("../kept/pruneKept");
 const { Activity } = await import("../activity/Activity");
 const { NoAccountActivity } = await import("../activity/NoAccountActivity");
 const { KeptRows, LinkPlanRows, NoAccountPlans } = await import("../plan/KeptPlans");
@@ -263,5 +264,47 @@ describe("web Activity has the phone's content and states", () => {
     expect(notServed(new ApiCallError(404, "not_found", "No such endpoint."))).toBe(true);
     expect(notServed(new ApiCallError(404, "not_found", "No such plan."))).toBe(false);
     expect(notServed(new ApiCallError(500, "unavailable" as never, "x"))).toBe(false);
+  });
+});
+
+describe("a kept plan and a listing that was removed (pxdrill)", () => {
+  const PLACE = "00000000-0000-4000-8000-0000000000a1";
+  const EVENT = "00000000-0000-4000-8000-0000000000a2";
+  const THING = "00000000-0000-4000-8000-0000000000a3";
+  const api = (gone: string[], status = 404, code = "not_found") => ({
+    call: async (_: string, o: { params: Record<string, string> }) => {
+      if (Object.values(o.params).some((id) => gone.includes(id))) throw Object.assign(new Error("no"), { status, code });
+      return {};
+    },
+  }) as unknown as Parameters<typeof pruneBrowserPlans>[0];
+  const seeded = () => {
+    const s = memory();
+    keepPlan(s, kept({ id: "k-open", title: undefined, targetName: "Made-up Open Bar", cards: [{ placeId: PLACE }] }));
+    keepPlan(s, kept({ id: "k-gone", title: undefined, targetName: "Made-up Gone Night", cards: [{ eventId: EVENT }], sentAt: "2026-12-22T10:00:00.000Z" }));
+    keepPlan(s, kept({ id: "k-mine", title: "Our Friday", targetName: "Made-up Gone Walk", cards: [{ activityId: THING }] }));
+    return s;
+  };
+
+  it("its name leaves the browser; the plan, the person's own words and the open ones stay", async () => {
+    const s = seeded();
+    await pruneBrowserPlans(api([EVENT, THING]), s);
+    expect(s.data.get(BROWSER_PLANS_KEY)).not.toMatch(/Gone/);
+    expect(readKeptPlans(s).map((p) => [p.id, p.title, p.targetName, p.cards.length, !!p.sentAt])).toEqual([
+      ["k-mine", "Our Friday", undefined, 0, false], ["k-gone", undefined, undefined, 0, true], ["k-open", undefined, "Made-up Open Bar", 1, false],
+    ]);
+  });
+  it("offline, or a 404 that is not our own answer, changes nothing", async () => {
+    const s = seeded();
+    const before = s.data.get(BROWSER_PLANS_KEY);
+    await pruneBrowserPlans(api([EVENT, THING], 503), s);
+    await pruneBrowserPlans(api([EVENT, THING], 404, "unknown"), s);
+    await pruneBrowserPlans(api([EVENT]), null);
+    expect(s.data.get(BROWSER_PLANS_KEY)).toBe(before);
+  });
+  it("a plan removed while we ask stays removed", async () => {
+    const s = seeded();
+    const slow = { call: async () => { removeKeptPlan(s, "k-gone"); throw Object.assign(new Error("no"), { status: 404, code: "not_found" }); } } as unknown as Parameters<typeof pruneBrowserPlans>[0];
+    await pruneBrowserPlans(slow, s);
+    expect(readKeptPlans(s).map((p) => p.id)).toEqual(["k-mine", "k-open"]);
   });
 });

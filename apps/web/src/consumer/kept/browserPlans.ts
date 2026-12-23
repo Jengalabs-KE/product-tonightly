@@ -24,7 +24,7 @@ export function readKeptPlans(s: KeptStore | null): KeptPlan[] {
   }
 }
 
-function write(s: KeptStore, list: KeptPlan[]): boolean {
+export function writeKeptPlans(s: KeptStore, list: KeptPlan[]): boolean {
   let ok = true;
   try {
     if (list.length === 0) s.removeItem(BROWSER_PLANS_KEY);
@@ -41,15 +41,15 @@ export function keepPlan(s: KeptStore | null, plan: KeptPlan): "kept" | "full" |
   if (!s || !parseKeptPlan(plan)) return "failed";
   const list = readKeptPlans(s);
   if (list.length >= KEPT_PLANS_MAX) return "full";
-  return write(s, [plan, ...list]) ? "kept" : "failed";
+  return writeKeptPlans(s, [plan, ...list]) ? "kept" : "failed";
 }
 
 export function removeKeptPlan(s: KeptStore | null, id: string): void {
-  if (s) write(s, readKeptPlans(s).filter((p) => p.id !== id));
+  if (s) writeKeptPlans(s, readKeptPlans(s).filter((p) => p.id !== id));
 }
 
 function mark(s: KeptStore, id: string, sentAt: string | undefined): void {
-  write(s, readKeptPlans(s).map((p) => (p.id === id ? { ...p, sentAt } : p)));
+  writeKeptPlans(s, readKeptPlans(s).map((p) => (p.id === id ? { ...p, sentAt } : p)));
 }
 
 /** The longest one call of a move may take: it holds the lock every tab waits for. */

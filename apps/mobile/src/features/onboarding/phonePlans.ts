@@ -1,4 +1,4 @@
-import { KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan } from "@tonightly/contracts";
+import { ApiCallError, KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
 
 /**
@@ -41,6 +41,39 @@ export async function keepPhonePlan(kv: Kv, plan: KeptPlan): Promise<"kept" | "f
 export async function removePhonePlan(kv: Kv, id: string): Promise<void> {
   const found = (await entries(kv)).find((e) => e.plan?.id === id);
   if (found) await kv.remove(found.key).catch(() => undefined);
+}
+
+/**
+ * Takes the name and the pick off each kept plan whose place, event or thing to do is no longer listed (a takedown,
+ * say). The plan and the person's own title stay. Stops at the first other failure (offline, too many calls); what was
+ * not checked stays. Returns the list as it is now.
+ */
+export async function prunePhonePlans(api: Pick<Client, "call">, kv: Kv): Promise<KeptPlan[]> {
+  const gone = new Set<string>();
+  asking: for (const p of await readPhonePlans(kv)) {
+    for (const c of p.cards) {
+      const id = (c.placeId ?? c.eventId ?? c.activityId)!;
+      try {
+        if (c.placeId) await api.call("getPlace", { params: { placeId: id } });
+        else if (c.eventId) await api.call("getEvent", { params: { eventId: id } });
+        else await api.call("getActivity", { params: { activityId: id } });
+      } catch (e) {
+        // Only our API's own "not found": a wrong address or a proxy also answers 404.
+        if (e instanceof ApiCallError && e.status === 404 && e.code === "not_found") gone.add(id);
+        else break asking;
+      }
+    }
+  }
+  // Read again: a plan may have been kept, moved or removed while we were asking.
+  if (gone.size) {
+    for (const { key, plan } of await entries(kv)) {
+      const cards = plan?.cards.filter((c) => !gone.has((c.placeId ?? c.eventId ?? c.activityId)!));
+      if (plan && cards && cards.length < plan.cards.length) {
+        await kv.set(key, JSON.stringify({ ...plan, cards, targetName: undefined })).catch(() => undefined);
+      }
+    }
+  }
+  return readPhonePlans(kv);
 }
 
 /** At sign-out: the next account on this phone must not get them. */

@@ -24,8 +24,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <span className={`badge ${e.listing_status === "live" ? "ok" : "warn"}`}>{String(e.listing_status)}</span>
           <span className={`badge ${e.status === "scheduled" ? "" : "bad"}`}>{String(e.status)}</span>
           <span className="badge">{String(e.label)}</span>
+          {d.tag ? <span className="badge warn">venue taken down</span> : null}
         </div>
       </div>
+      {d.tag ? (
+        <p className="small" data-testid="venue-tag">
+          The venue of this event is removed, or hidden by an open takedown request. The event stays listed with the venue&apos;s name. If the name must go too, edit the event or take it down.
+        </p>
+      ) : null}
       <p className="muted small">
         {formatTime(e.starts_at as string)} · {d.place ? <Link href={`/places/${String(d.place.id)}`}>{String(d.place.name)}</Link> : String(e.venue_text ?? "no venue")} · from{" "}
         {money(e.price_from_minor as number, String(e.currency ?? "KES"))} · ID <code>{String(e.id)}</code>

@@ -70,6 +70,11 @@ describe("edits typed by a curator", () => {
     expect(() => coerceEdit("age_limit", "eighteen")).toThrow();
   });
 
+  it("a start typed day first with slashes is refused, not read as another month (pxdrill)", () => {
+    for (const v of ["05/03/2027", "05/03/2027 19:00", "5.3.2027 19:00"]) expect(() => coerceEdit("starts_at", v)).toThrow(/year first/);
+    expect(coerceEdit("starts_at", "2027-03-05T19:00:00+03:00")).toBe("2027-03-05T16:00:00.000Z");
+  });
+
   it("the form converts shillings, dollars, yes/no and Nairobi times", () => {
     expect(convert("1,500", "minor", "price")).toBe(150_000);
     expect(convert("15", "usd", "cap")).toBe(15_000_000);

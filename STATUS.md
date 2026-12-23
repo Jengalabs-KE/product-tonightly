@@ -1,5 +1,13 @@
 # Status
 
+## 23 Dec 2026: the line shown when a plan locks says what happened (pf35f), checked and ready to land
+
+Second check (`.review/pf35f-c2.md`): the branch's major is closed. Two other lock lines, older than the branch, are still untrue and have their own task (pf35fm).
+
+## 23 Dec 2026: takedowns and source purges (pxdrill), checked and ready to land
+
+Second check (`.review/pxdrill-c2.md`): no blockers, no majors, six minors. Database step renumbered to 20261224000100.
+
 ## 23 Dec 2026: invite codes for testers (pt1), checked and ready to land
 
 Second check (`.review/pt1-c2.md`): no blockers, no majors, six minors. Switched on only where `TESTER_CODES` is set; see docs/ops/TESTER-CODES.md before switching.

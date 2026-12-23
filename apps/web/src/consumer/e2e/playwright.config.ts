@@ -2,7 +2,8 @@
 // plus page weight. Runs against the web app on 5180 and an API on its own test database.
 //
 //   pnpm --filter @tonightly/web e2e:db     # build tonightly_web_test (once, about 15 s)
-//   pnpm --filter @tonightly/web e2e        # starts the API (5187), its worker and the web app (5180) unless running
+//   pnpm --filter @tonightly/web e2e        # starts the API (5187), its worker and a production build of the web app (5180) unless running
+//   E2E_PROD=1 pnpm --filter @tonightly/web e2e    # also measures page weight
 //
 // The API's mock SMS provider writes sign-in codes to its log (local only); the tests read them
 // from E2E_API_LOG. Every phone number is in the reserved fake range (+254 000 ...).
@@ -52,11 +53,13 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `node scripts/copy-maplibre-worker.mjs && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_TONIGHTLY_API_URL=${API} node_modules/.bin/next dev --port 5180 --hostname 127.0.0.1`,
+      // A production build, as phones get it: the slowed-down phone never goes quiet on the dev server's
+      // unbuilt scripts, and page weight is only true of a build.
+      command: `export NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_TONIGHTLY_API_URL=${API} && node scripts/copy-maplibre-worker.mjs && node_modules/.bin/next build && exec node_modules/.bin/next start --port ${new URL(WEB).port || 5180} --hostname 127.0.0.1`,
       cwd: webDir,
       url: WEB,
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 300_000,
     },
   ],
 });

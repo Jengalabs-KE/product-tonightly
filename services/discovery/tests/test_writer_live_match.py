@@ -287,6 +287,10 @@ def test_a_find_that_matches_only_a_place_staff_hid_goes_to_a_curator():
     assert asked(w, publish_place(w, place("Zebra Terrace Lounge")), HIDDEN_NOTE)
 
 
+def test_the_note_on_a_hidden_place_does_not_say_who_hid_it():  # pxdrill: its source may be off, or it was merged away
+    assert "hidden" in HIDDEN_NOTE and "staff" not in HIDDEN_NOTE and "removed" not in HIDDEN_NOTE
+
+
 def test_a_removed_venue_found_with_no_map_point_goes_to_a_curator():  # finding 2
     w = make_writer([], held_places=[KnownVenue(PLACE, "Zebra Terrace Lounge", LAT, LNG, False)])
     rep = publish_place(w, place("Zebra Terrace Lounge", None, None))

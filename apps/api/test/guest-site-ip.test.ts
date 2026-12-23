@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { callerIp, guestClientIp } from "../src/lib/http";
-import { ipKey } from "../src/lib/limits";
+import { GUEST_LINK_MISSES, GUEST_LINK_MISSES_SHARED, ipKey, isSharedAddress, linkMissLimit } from "../src/lib/limits";
 
 async function ipOf(path: string, headers: Record<string, string>, secret: string | null): Promise<string | null> {
   let out: string | null = "unset";
@@ -43,5 +43,41 @@ describe("guestClientIp", () => {
     app.get("/*", (c) => { ip = callerIp(c, false); return c.text("ok"); });
     await app.request("/guest/plans/ABC", { headers: { "x-guest-client-ip": "198.51.100.9" } });
     expect(ip).toBe("unknown");
+  });
+});
+
+describe("callerIp behind our front door", () => {
+  async function ip(headers: Record<string, string>, trustProxy: boolean, socket = "172.18.0.4"): Promise<string> {
+    let out = "unset";
+    const app = new Hono();
+    app.get("/*", (c) => { out = callerIp(c, trustProxy, "s".repeat(40)); return c.text("ok"); });
+    await app.request("/plans/link/ABCDEF12", { headers }, { incoming: { socket: { remoteAddress: socket } } });
+    return out;
+  }
+  it("takes the address the front door wrote, never one to its left", async () => {
+    expect(await ip({ "x-forwarded-for": "198.51.100.4" }, true)).toBe("198.51.100.4");
+    expect(await ip({ "x-forwarded-for": "203.0.113.9, 198.51.100.4" }, true)).toBe("198.51.100.4");
+  });
+  it("ignores a forwarded address when no front door is set up, and any that is not an address", async () => {
+    expect(await ip({ "x-forwarded-for": "203.0.113.9" }, false, "198.51.100.4")).toBe("198.51.100.4");
+    for (const junk of ["", "unknown", "203.0.113.9, made-up", "1.2.3"]) expect(await ip({ "x-forwarded-for": junk }, true)).toBe("172.18.0.4");
+  });
+  it("ignores other address headers", async () => {
+    const h = { "x-real-ip": "203.0.113.9", forwarded: "for=203.0.113.9", "cf-connecting-ip": "203.0.113.9", "x-guest-client-ip": "203.0.113.9" };
+    expect(await ip({ ...h, "x-forwarded-for": "198.51.100.4" }, true)).toBe("198.51.100.4");
+  });
+});
+
+describe("which wrong-code limit an address gets", () => {
+  it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.254", "192.168.1.1", "169.254.1.1", "::1", "fd00::5", "fe80::1", "::ffff:172.18.0.4", "unknown", ""])("%s is one of ours: the shared limit", (a) => {
+    expect(isSharedAddress(a)).toBe(true);
+    expect(linkMissLimit(a)).toBe(GUEST_LINK_MISSES_SHARED);
+  });
+  it.each(["198.51.100.4", "172.32.0.1", "172.15.0.1", "11.0.0.1", "192.169.0.1", "2001:db8::7", "::ffff:198.51.100.4"])("%s is a visitor's: the visitor limit", (a) => {
+    expect(isSharedAddress(a)).toBe(false);
+    expect(linkMissLimit(a)).toBe(GUEST_LINK_MISSES);
+  });
+  it("the shared limit has room for many visitors", () => {
+    expect(GUEST_LINK_MISSES_SHARED.max).toBeGreaterThanOrEqual(GUEST_LINK_MISSES.max * 50);
   });
 });

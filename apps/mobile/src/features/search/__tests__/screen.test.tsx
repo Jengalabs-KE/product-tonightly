@@ -198,6 +198,20 @@ describe("things to do in search, on GET /activities", () => {
     expect(screen.getAllByTestId("search-things")).toHaveLength(1);
   });
 
+  it("words that nothing matched are said, above the stand-in places", async () => {
+    const standIns: SearchLoader = async (q) => {
+      const r = await fakeLoader()({ ...q, q: undefined });
+      return { ...r, results: r.results.map((x) => ({ ...x, flags: ["words_not_matched"] })) };
+    };
+    render(wrap(<SearchView load={standIns} loadThings={fakeThings()} onOpen={() => {}} />));
+    await typeWords("zzqqx");
+    expect(thingIds()).toHaveLength(0);
+    const note = screen.getByTestId("words-not-matched");
+    expect(note.textContent).toContain("didn't match any place or event");
+    expect(note.compareDocumentPosition(screen.getByTestId("results-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByTestId("words-not-matched")).toHaveLength(1);
+  });
+
   it("if things cannot be read beside places, the places still show", async () => {
     render(wrap(<SearchView load={fakeLoader()} loadThings={fakeThings({ fail: () => true })} onOpen={() => {}} />));
     await typeWords("skyline");

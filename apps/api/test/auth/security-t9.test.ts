@@ -3,11 +3,12 @@
  * and guest routes, the guest site's shared secret, and coming back while deletion is pending.
  * Needs the database: `pnpm --filter @tonightly/api test:db`.
  */
+import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { configWarnings, loadConfig } from "../../src/config";
 import { jobHandlers } from "../../src/worker/handlers";
 import { hmac } from "../../src/lib/crypto";
-import { GUEST_LINK_MISSES, OTP } from "../../src/lib/limits";
+import { GUEST_LINK_MISSES, GUEST_LINK_MISSES_SHARED, OTP } from "../../src/lib/limits";
 import { requireConsent } from "../../src/modules/consents/routes";
 import { caller, expectApiError, fakeIp, fakePhone, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -256,6 +257,9 @@ describe("sign-in rate limits", () => {
   });
 });
 
+/** A visitor's own address on the internet. `fakeIp` is one of our own machines' (10.x), which has the shared limit. */
+const visitorIp = () => `198.${18 + randomInt(0, 2)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
+
 describe("guest link guessing", () => {
   async function liveLink(): Promise<string> {
     const a = await signIn(env);
@@ -267,7 +271,7 @@ describe("guest link guessing", () => {
 
   it("an address past the miss limit gets 429 on every guest link, real ones too; others are not affected", async () => {
     const code = await liveLink();
-    const prober = caller(env, { ip: fakeIp() });
+    const prober = caller(env, { ip: visitorIp() });
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
       await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 404, "link_gone");
     }
@@ -276,13 +280,13 @@ describe("guest link guessing", () => {
     await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
     await expectApiError(prober.client.call("joinGuestPlan", { params: { linkCode: code }, body: {} }), 429, "rate_limited");
     // Someone else still opens the link.
-    const card = await caller(env, { ip: fakeIp() }).client.call("getGuestPlan", { params: { linkCode: code } });
+    const card = await caller(env, { ip: visitorIp() }).client.call("getGuestPlan", { params: { linkCode: code } });
     expect(card.status).toBeDefined();
   });
 
   it("the guest album routes count misses and are shut by the same limit", async () => {
     const code = await liveLink();
-    const prober = caller(env, { ip: fakeIp() });
+    const prober = caller(env, { ip: visitorIp() });
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
       await expectApiError(prober.client.call("getGuestAlbum", { params: { linkCode: bogus() } }), 404, "link_gone");
     }
@@ -297,7 +301,7 @@ describe("guest link guessing", () => {
 
   it("a wrong code on the plan or party preview counts as a miss, and past the limit both previews are shut", async () => {
     const code = await liveLink();
-    const prober = caller(env, { ip: fakeIp() });
+    const prober = caller(env, { ip: visitorIp() });
     await miss(prober, GUEST_LINK_MISSES.max - 2);
     await expectApiError(prober.client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
     await expectApiError(prober.client.call("partyPreview", { params: { linkCode: bogus() } }), 404, "not_found");
@@ -308,7 +312,7 @@ describe("guest link guessing", () => {
 
   it("opening a real link on a preview uses up nothing", async () => {
     const code = await liveLink();
-    const c = caller(env, { ip: fakeIp() });
+    const c = caller(env, { ip: visitorIp() });
     await miss(c, GUEST_LINK_MISSES.max - 1);
     for (let i = 0; i < 5; i++) expect((await c.client.call("planPreview", { params: { linkCode: code } })).status).toBeDefined();
     await expectApiError(c.client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
@@ -316,13 +320,65 @@ describe("guest link guessing", () => {
   });
 
   it("wrong codes sent all at once get no more answers than are left", async () => {
-    const c = caller(env, { ip: fakeIp() });
+    const c = caller(env, { ip: visitorIp() });
     await miss(c, GUEST_LINK_MISSES.max - 5);
     const statuses = await Promise.all(
       Array.from({ length: 30 }, (_, i) => c.raw("GET", `/${i % 2 ? "plans" : "parties"}/link/${bogus()}`).then((r) => r.status)),
     );
     expect(statuses.filter((s) => s === 404)).toHaveLength(5);
     expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+  });
+
+  it("wrong codes sent all at once on the guest routes get no more answers than are left either", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 5);
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => c.raw("GET", `/guest/plans/${bogus()}${i % 2 ? "" : "/album"}`).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 404)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+    await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("opening a real link on a guest route, or failing for another reason, uses up nothing", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 1);
+    for (let i = 0; i < 5; i++) {
+      expect((await c.client.call("getGuestPlan", { params: { linkCode: code } })).status).toBeDefined();
+      await expectApiError(c.client.call("getGuestAlbum", { params: { linkCode: code } }), 401);
+    }
+    await miss(c, 1);
+    await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("a forged forwarded address, left of the one our front door wrote, buys no more tries", async () => {
+    const ip = visitorIp();
+    for (let i = 0; i < GUEST_LINK_MISSES.max; i++) await miss(caller(env, { ip: `203.0.113.${i + 1}, ${ip}` }), 1);
+    const forged = caller(env, { ip: `203.0.113.200, ${ip}` });
+    await expectApiError(forged.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    await expectApiError(forged.client.call("planPreview", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    // Claiming to be one of our own machines does not get the shared limit either.
+    await expectApiError(caller(env, { ip: `10.0.0.1, ${ip}` }).client.call("partyPreview", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    // The address they named is untouched.
+    await expectApiError(caller(env, { ip: "203.0.113.200" }).client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+  });
+
+  it("visitors who can only be seen as one of our own machines are not shut out by a visitor's limit, but still have one", async () => {
+    await env.admin.sql`delete from public.rate_limits`;
+    const code = await liveLink();
+    const shared = caller(env, { ip: fakeIp() });
+    await miss(shared, GUEST_LINK_MISSES.max + 5);
+    expect((await shared.client.call("getGuestPlan", { params: { linkCode: code } })).status).toBeDefined();
+    expect((await shared.client.call("planPreview", { params: { linkCode: code } })).status).toBeDefined();
+    await expectApiError(shared.client.call("partyPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    // Up to the shared limit itself: the same count, moved on to its end.
+    const bucket = hmac(env.config.hashKey, `${GUEST_LINK_MISSES_SHARED.name}:ip:${shared.ip}`).slice(0, 40);
+    const full = await env.admin.sql`update public.rate_limits set hits = ${GUEST_LINK_MISSES_SHARED.max} where bucket = ${bucket} and hits = ${GUEST_LINK_MISSES.max + 6} returning 1`;
+    expect(full).toHaveLength(1);
+    await expectApiError(shared.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+    await expectApiError(shared.client.call("planPreview", { params: { linkCode: code } }), 429, "rate_limited");
   });
 });
 
@@ -336,8 +392,9 @@ describe("guest site shared secret", () => {
   afterAll(async () => site.close());
 
   const SITE_IP = "10.250.0.1"; // the guest web server: every guest's request comes from here
-  const viaSite = (guestIp: string, secret: string | null) =>
-    caller(site, { ip: SITE_IP, headers: { ...(secret === null ? {} : { "x-guest-gateway": secret }), "x-guest-client-ip": guestIp } });
+  const OUTSIDE_IP = "203.0.113.50"; // someone calling the API directly from the internet
+  const viaSite = (guestIp: string, secret: string | null, ip = SITE_IP) =>
+    caller(site, { ip, headers: { ...(secret === null ? {} : { "x-guest-gateway": secret }), "x-guest-client-ip": guestIp } });
 
   it("two guests behind the site, with the secret, are counted apart", async () => {
     await site.admin.sql`delete from public.rate_limits`;
@@ -363,10 +420,12 @@ describe("guest site shared secret", () => {
     // however many addresses they claim.
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) {
       const secret = i % 2 === 0 ? "wrong-secret-wrong-secret-wrong-secret" : null;
-      await expectApiError(viaSite(`198.51.100.${(i % 200) + 20}`, secret).client.call("getGuestPlan", { params: { linkCode: `zzC${String(i).padStart(5, "0")}` } }), 404);
+      await expectApiError(viaSite(`198.51.100.${(i % 200) + 20}`, secret, OUTSIDE_IP).client.call("getGuestPlan", { params: { linkCode: `zzC${String(i).padStart(5, "0")}` } }), 404);
     }
-    await expectApiError(viaSite("203.0.113.99", "wrong").client.call("getGuestPlan", { params: { linkCode: "zzCfinal" } }), 429, "rate_limited");
-    await expectApiError(viaSite("203.0.113.98", null).client.call("getGuestPlan", { params: { linkCode: "zzCfinal2" } }), 429, "rate_limited");
+    await expectApiError(viaSite("203.0.113.99", "wrong", OUTSIDE_IP).client.call("getGuestPlan", { params: { linkCode: "zzCfinal" } }), 429, "rate_limited");
+    await expectApiError(viaSite("203.0.113.98", null, OUTSIDE_IP).client.call("getGuestPlan", { params: { linkCode: "zzCfinal2" } }), 429, "rate_limited");
+    // Naming one of our own machines does not get the shared limit.
+    await expectApiError(viaSite("10.0.0.1", null, OUTSIDE_IP).client.call("planPreview", { params: { linkCode: "zzCfinal3" } }), 429, "rate_limited");
   });
 });
 

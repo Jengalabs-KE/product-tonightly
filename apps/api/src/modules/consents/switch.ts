@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Consent, ConsentType } from "@tonightly/contracts";
 import { isoReq, type Db, type Tx } from "../../lib/db";
+import { ApiError } from "../../lib/errors";
 
 type ConsentT = z.infer<typeof Consent>;
 type ConsentTypeT = z.infer<typeof ConsentType>;
@@ -14,17 +15,45 @@ export interface Row {
 }
 export const toConsent = (r: Row): ConsentT => ({ ...r, at: isoReq(r.at) });
 
-/** The person's latest answer for one consent, or null if they never answered. */
+/**
+ * Orders one person's answers for one consent against the saves that need it, until the transaction
+ * ends. An answer takes the lock alone; saves share it, so they never wait for each other.
+ */
+export async function lockConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${`${type}:${userId}`}))`;
+}
+
+/**
+ * The person's latest answer for one consent, or null if they never answered, held until the
+ * transaction ends: a withdrawal waits for it, then clears what it saved; a withdrawal that came
+ * first is seen here. So check and save in the SAME transaction. The lock is its own statement: the
+ * read after it must see an answer that was committed while we waited.
+ */
 export async function latestConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
+  await tx`select pg_advisory_xact_lock_shared(hashtext(${`${type}:${userId}`}))`;
+  return readConsent(tx, userId, type);
+}
+
+/** The latest answer without the lock: for a request that saves nothing, or when the lock is already held. */
+export async function readConsent(tx: Tx, userId: string, type: ConsentTypeT): Promise<ConsentT | null> {
   const [r] = await tx<Row[]>`
     select type, granted, wording_version, surface, at from public.consents
      where user_id = ${userId} and type = ${type} order by at desc, created_at desc limit 1`;
   return r ? toConsent(r) : null;
 }
 
+/**
+ * Refuses (403 consent_needed) a save after the person said no, or withdrew. Call it in the save's own
+ * transaction. "Not answered yet" is let through, as before: the apps ask first, but an answer that did
+ * not reach us must not break the save. Use `requireConsent` where only a yes will do.
+ */
+export async function refuseAfterNo(tx: Tx, userId: string, type: ConsentTypeT, say: string): Promise<void> {
+  if ((await latestConsent(tx, userId, type))?.granted === false) throw new ApiError(403, "consent_needed", say);
+}
+
 /** Serialises one person's personalisation answers inside a transaction (released at commit). */
 export async function lockPersonalisation(tx: Tx, userId: string): Promise<void> {
-  await tx`select pg_advisory_xact_lock(hashtext(${"personalisation:" + userId}))`;
+  await lockConsent(tx, userId, "personalisation");
 }
 
 /**
@@ -32,7 +61,8 @@ export async function lockPersonalisation(tx: Tx, userId: string): Promise<void>
  *
  * - Personalisation: `public.taste_profiles.personalisation` is only a copy of the latest
  *   `personalisation` answer. Saying no, or withdrawing, writes the copy in the same transaction as
- *   the consent row, so the very next search or feed request already sees it.
+ *   the consent row, so the very next search or feed request already sees it. A no also deletes the
+ *   profile, so afterwards there is no copy at all (C-PER).
  * - Location: a position goes to ranking only with the location consent. It is used for the one
  *   request and dropped; nothing here stores or logs it.
  *
@@ -95,6 +125,6 @@ export async function syncPersonalisationCopy(tx: Tx, userId: string, granted: b
  */
 export async function viewerSwitches(db: Db, userId: string | null): Promise<ViewerSwitches> {
   if (!userId) return { location: null };
-  const latest = await db.asCaller(userId, (tx) => latestConsent(tx, userId, "location"));
+  const latest = await db.asCaller(userId, (tx) => readConsent(tx, userId, "location"));
   return { location: latest ? latest.granted : false };
 }

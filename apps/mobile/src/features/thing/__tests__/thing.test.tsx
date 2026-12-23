@@ -75,6 +75,29 @@ describe("a thing to do", () => {
     await waitFor(async () => expect((await h.client.call("listSaves")).saves).toEqual([]));
   });
 
+  it("gives a screen reader the Save button's name, saved and not", async () => {
+    const h = await planHarness();
+    env.params = { activityId: THING.id };
+    render(h.wrap(<ThingScreen />));
+    fireEvent.click(await screen.findByRole("button", { name: `Save ${THING.title}` }));
+    fireEvent.click(await screen.findByRole("button", { name: `Saved: ${THING.title}. Tap to unsave` }));
+    await screen.findByRole("button", { name: `Save ${THING.title}` });
+  });
+
+  it("fills the heart and reads as pressed once saved", async () => {
+    const h = await planHarness();
+    env.params = { activityId: THING.id };
+    render(h.wrap(<ThingScreen />));
+    const save = await screen.findByTestId("save-thing");
+    expect(save.getAttribute("aria-pressed")).toBe("false");
+    expect(save.querySelector('[data-testid$="heart-regular"]')).toBeTruthy();
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getByTestId("save-thing").getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByTestId("save-thing").querySelector('[data-testid$="heart-fill"]')).toBeTruthy();
+    fireEvent.click(screen.getByTestId("save-thing"));
+    await waitFor(() => expect(screen.getByTestId("save-thing").getAttribute("aria-pressed")).toBe("false"));
+  });
+
   it("says so when it is not listed", async () => {
     const h = await planHarness();
     env.params = { activityId: "00000000-0000-4000-8000-0000000000a2" };

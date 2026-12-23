@@ -58,9 +58,9 @@ export function callerIp(c: Context, trustProxy: boolean, guestGatewaySecret?: s
   const fromGuestSite = guestClientIp(c, guestGatewaySecret);
   if (fromGuestSite) return fromGuestSite;
   if (trustProxy) {
-    // Our proxy appends the address it saw; anything to its left was written by the caller.
-    const xff = c.req.header("x-forwarded-for");
-    if (xff) return xff.split(",").at(-1)!.trim();
+    // Our front door writes the visitor's address last; anything to its left was written by the caller.
+    const last = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
+    if (last && isIP(last)) return last;
   }
   const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
   return incoming?.socket?.remoteAddress ?? "unknown";

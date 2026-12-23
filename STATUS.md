@@ -12,6 +12,10 @@ Check of the merge onto main (`.review/pfrankm-main-chk.md`): no blockers, no ma
 
 Second check (`.review/pxleftshare-chk2.md`): no blockers, no majors, four minors.
 
+## 23 Dec 2026: honest booking for the organiser (pf35b), checked and ready to land
+
+Check of the fix (`.review/pf35b-c1.md`): no blockers, no majors, three minors.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.

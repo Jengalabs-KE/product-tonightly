@@ -551,8 +551,9 @@ describe("pf25 fix 4: a held booking that failed to send still ends", () => {
     const failed = await failedToSend(c);
     vi.useRealTimers();
     inSendingHours();
-    await takeOver(await staff(), failed);
+    // The newer request goes out first: none can start once the desk has the failed one (pxagent).
     const next = await sent(c);
+    await takeOver(await staff(), failed);
     // Park the new request's own timers, so this tick runs the old one's hard stop and nothing else.
     await env.admin.sql`update public.job_timers set due_at = now() + interval '1 day' where target_id = ${next} and fired_at is null`;
     await fireNext(failed, "hard_stop");

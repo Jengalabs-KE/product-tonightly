@@ -114,6 +114,23 @@ test("F3, fixed: a guest who joins while the booking page is open is counted bef
   expect(bookingRow(plan.id)).toBe("handed_off,4");
 });
 
+test("a booking that is refused says why on the part of the screen the organiser is looking at", async ({ crowd }) => {
+  const { organiser, plan } = await decidedPlan(crowd);
+  const { page } = organiser;
+  const why = "You already hold 2 tables on other plans. Free one first.";
+  await page.route("**/bookings/self", (route) => route.request().method() !== "POST" ? route.fallback() : route.fulfill({
+    status: 409, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: { code: "conflict", message: why } }),
+  }));
+  for (const [width, height] of [[390, 844], [430, 932], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/plans/${plan.id}/booking`);
+    await expect(page.getByLabel("How many")).toHaveValue("3", SOON);
+    await page.getByRole("button", { name: "I sent the message" }).click();
+    await expect(page.getByText(why)).toBeInViewport({ ratio: 1 });
+  }
+  expect(bookingRow(plan.id)).toBeUndefined();
+});
+
 test("F5, fixed: a booking for one says \"1 person\"", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   const id = await makePlan(organiser, "Table for one", "simple", ["acacia", "baobab"]);

@@ -61,11 +61,12 @@ describe("the link of a called-off plan", () => {
   it("takes no change: 409 with the same words, not an expired link", async () => {
     const p = await plan();
     await p.callOff();
+    // Each starts only when it is waited for: started together, an early refusal goes unhandled.
     for (const work of [
-      caller(env).client.call("joinGuestPlan", { params: p.link, body: {} }),
-      p.guest.call("answerGuestPlan", { params: p.link, body: { state: "out" } }),
-      p.guest.call("voteGuestPlan", { params: p.link, body: { pitchId: p.pitchId, value: "pass" } }),
-    ]) expect(await refusal(work)).toEqual(SAID);
+      () => caller(env).client.call("joinGuestPlan", { params: p.link, body: {} }),
+      () => p.guest.call("answerGuestPlan", { params: p.link, body: { state: "out" } }),
+      () => p.guest.call("voteGuestPlan", { params: p.link, body: { pitchId: p.pitchId, value: "pass" } }),
+    ]) expect(await refusal(work())).toEqual(SAID);
   });
 
   it("votes the organiser hid stay hidden: no places or counts are on it", async () => {

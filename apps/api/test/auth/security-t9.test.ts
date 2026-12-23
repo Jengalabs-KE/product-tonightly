@@ -289,6 +289,41 @@ describe("guest link guessing", () => {
     await expectApiError(prober.client.call("getGuestAlbum", { params: { linkCode: code } }), 429, "rate_limited");
     await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
   });
+
+  /** `n` wrong codes on the guest route from this address, which fills the shared bucket that far. */
+  async function miss(c: ReturnType<typeof caller>, n: number) {
+    for (let i = 0; i < n; i++) await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 404, "link_gone");
+  }
+
+  it("a wrong code on the plan or party preview counts as a miss, and past the limit both previews are shut", async () => {
+    const code = await liveLink();
+    const prober = caller(env, { ip: fakeIp() });
+    await miss(prober, GUEST_LINK_MISSES.max - 2);
+    await expectApiError(prober.client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    await expectApiError(prober.client.call("partyPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    await expectApiError(prober.client.call("getGuestPlan", { params: { linkCode: bogus() } }), 429, "rate_limited");
+    await expectApiError(prober.client.call("planPreview", { params: { linkCode: code } }), 429, "rate_limited");
+    await expectApiError(prober.client.call("partyPreview", { params: { linkCode: bogus() } }), 429, "rate_limited");
+  });
+
+  it("opening a real link on a preview uses up nothing", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: fakeIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 1);
+    for (let i = 0; i < 5; i++) expect((await c.client.call("planPreview", { params: { linkCode: code } })).status).toBeDefined();
+    await expectApiError(c.client.call("planPreview", { params: { linkCode: bogus() } }), 404, "not_found");
+    await expectApiError(c.client.call("planPreview", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("wrong codes sent all at once get no more answers than are left", async () => {
+    const c = caller(env, { ip: fakeIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 5);
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => c.raw("GET", `/${i % 2 ? "plans" : "parties"}/link/${bogus()}`).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 404)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+  });
 });
 
 describe("guest site shared secret", () => {
@@ -311,6 +346,15 @@ describe("guest site shared secret", () => {
     await expectApiError(one.client.call("getGuestPlan", { params: { linkCode: "zzAfinal" } }), 429, "rate_limited");
     // The second guest, through the same server, is still counted on their own.
     await expectApiError(viaSite("198.51.100.11", SECRET).client.call("getGuestPlan", { params: { linkCode: "zzBfirst" } }), 404, "link_gone");
+  });
+
+  it("previews read through the site are counted by the guest's address too", async () => {
+    await site.admin.sql`delete from public.rate_limits`;
+    const one = viaSite("198.51.100.30", SECRET);
+    for (let i = 0; i < GUEST_LINK_MISSES.max; i++) await expectApiError(one.client.call("getGuestPlan", { params: { linkCode: `zzD${String(i).padStart(5, "0")}` } }), 404);
+    await expectApiError(one.client.call("planPreview", { params: { linkCode: "zzDfinal" } }), 429, "rate_limited");
+    await expectApiError(one.client.call("partyPreview", { params: { linkCode: "zzDfinal" } }), 429, "rate_limited");
+    await expectApiError(viaSite("198.51.100.31", SECRET).client.call("planPreview", { params: { linkCode: "zzEfirst" } }), 404, "not_found");
   });
 
   it("a wrong or missing secret does not let a caller choose their address", async () => {

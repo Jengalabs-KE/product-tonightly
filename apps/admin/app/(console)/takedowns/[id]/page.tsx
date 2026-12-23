@@ -80,7 +80,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             </form>
             {d.atVenue.length ? (
               <p className="small muted">
-                This venue has {d.atVenue.length} upcoming event{d.atVenue.length === 1 ? "" : "s"}. They stay listed, without the venue&apos;s name, unless you tick them too.
+                This venue has {d.atVenue.length} upcoming event{d.atVenue.length === 1 ? "" : "s"}. They stay listed, with its name, unless you tick them too.
               </p>
             ) : null}
             <TargetPicker requestId={id} links={links} current={current} found={foundPicks} closed={closed} />

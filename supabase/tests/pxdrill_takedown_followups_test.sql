@@ -71,58 +71,101 @@ select is(pg_temp.notes(pg_temp.ask('event', '{"title": "Test Okapi Night", "sta
 -- 6. An event at a removed venue ------------------------------------------------------------------------
 insert into public.events (id, title, category, starts_at, place_id, venue_text, venue_location, listing_status, label, description, organiser_name)
 values
-  (pg_temp.eid(10), 'Karaoke at Test Caracal Cafe', 'nightlife', '2027-03-05 19:00+03', pg_temp.pid(4), null, null, 'live', 'verified',
+  (pg_temp.eid(10), 'Karaoke at Test Caracal Cafe', 'nightlife', '2027-03-05 19:00+03', pg_temp.pid(4), 'Upstairs, Test Caracal', null, 'live', 'verified',
    'Doors at 7. TEST CARACAL CAFÉ has parking.', 'Test Caracal Café'),
   (pg_temp.eid(11), 'Test Quiz', 'nightlife', '2027-03-06 19:00+03', null, 'test caracal cafe', pg_temp.at(36.8301), 'live', 'verified', null, 'Test Quiz Club'),
   (pg_temp.eid(12), 'Test Chess', 'nightlife', '2027-03-07 19:00+03', null, 'Test Caracal Cafe Annex', null, 'live', 'verified', null, null),
   (pg_temp.eid(13), 'Test Drums', 'nightlife', '2027-03-08 19:00+03', null, 'Test Bongo Lounge', pg_temp.at(36.90), 'live', 'verified', null, null),
   (pg_temp.eid(14), 'Test Strings', 'nightlife', '2027-03-08 19:00+03', null, 'Test Bongo Lounge', null, 'live', 'verified', null, null),
   (pg_temp.eid(15), 'Test Genet Hall Gala', 'nightlife', '2027-03-09 19:00+03', pg_temp.pid(7), 'Upstairs, Test Genet Hall', null, 'live', 'verified', null, null);
-create temporary table before15 as select to_jsonb(e) - 'updated_at' - 'last_seen' as j from public.events e where id = pg_temp.eid(15);
 create or replace function pg_temp.says(e uuid) returns text language sql as $$
   select concat_ws(' | ', title, description, organiser_name, venue_text, (select p.name from public.places p where p.id = place_id)) from public.events where id = e $$;
 
-update public.places set listing_status = 'removed' where id in (pg_temp.pid(4), pg_temp.pid(5));
-select is(pg_temp.says(pg_temp.eid(10)), 'Karaoke at the venue | Doors at 7. the venue has parking. | Venue not listed', 'linked to the venue: its name is nowhere on the event');
-select is(pg_temp.says(pg_temp.eid(11)), 'Test Quiz | Test Quiz Club | Venue not listed', 'named in words only, at the same spot: the same');
-select is((select listing_status || ' ' || label from public.events where id = pg_temp.eid(10)), 'live verified', 'the event itself stays listed');
-select is((select age_limit from public.events where id = pg_temp.eid(10)), 18::smallint, 'the 18+ rule of the venue stays on the event');
-select ok((select venue_location is not null from public.events where id = pg_temp.eid(10)), 'and the point, so its area and its match still work');
-select is(pg_temp.says(pg_temp.eid(12)), 'Test Chess | Test Caracal Cafe Annex', 'another venue name: untouched');
-select is(pg_temp.says(pg_temp.eid(13)), 'Test Drums | Test Bongo Lounge', 'the open branch of the same name: untouched');
-select is(pg_temp.says(pg_temp.eid(14)), 'Test Strings | Test Bongo Lounge', 'no point, and an open place has the name: untouched');
-select is((select array_agg(event_id order by event_id) from public.event_venue_tags), array[pg_temp.eid(10), pg_temp.eid(11)], 'both carry the tag, and only they');
+-- Nilay, 22 Dec 2026: "Keep it on events", with a tag. The event itself is never changed.
+create or replace function pg_temp.row(e uuid) returns jsonb language sql as $$ select to_jsonb(e2) from public.events e2 where id = e $$;
+create or replace function pg_temp.tag(e uuid) returns uuid language sql as $$ select place_id from public.event_venue_tags where event_id = e $$;
+create temporary table before as select id, to_jsonb(e) as j from public.events e where id in
+  (select pg_temp.eid(n) from generate_series(10, 15) n);
 
--- Written back by a source, or new.
-update public.events set place_id = pg_temp.pid(4), venue_text = 'Test Caracal Café', title = 'Karaoke at Test Caracal Café, part 2' where id = pg_temp.eid(10);
-select is(pg_temp.says(pg_temp.eid(10)), 'Karaoke at the venue, part 2 | Doors at 7. the venue has parking. | Venue not listed', 'a later run writes the name back: it is taken off again');
+update public.places set listing_status = 'removed' where id in (pg_temp.pid(4), pg_temp.pid(5));
+select is(pg_temp.says(pg_temp.eid(10)), 'Karaoke at Test Caracal Cafe | Doors at 7. TEST CARACAL CAFÉ has parking. | Test Caracal Café | Upstairs, Test Caracal | Test Caracal Café',
+          'the removed venue''s name stays on its event');
+select is((select count(*) from before b where pg_temp.row(b.id) is distinct from b.j), 0::bigint, 'no event is changed in any column');
+select is(pg_temp.tag(pg_temp.eid(10)), pg_temp.pid(4), 'linked to the venue: tagged');
+select is(pg_temp.tag(pg_temp.eid(11)), pg_temp.pid(4), 'named in words only, at the same spot: tagged');
+select is(pg_temp.tag(pg_temp.eid(12)), null, 'another venue name: no tag');
+select is(pg_temp.tag(pg_temp.eid(13)), null, 'the open branch of the same name: no tag');
+select is(pg_temp.tag(pg_temp.eid(14)), null, 'no point, and an open place has the name: no tag');
+
+-- Later writes, and new events.
+update public.events set place_id = null, title = 'Karaoke, part 2' where id = pg_temp.eid(10);
+select is(pg_temp.tag(pg_temp.eid(10)), pg_temp.pid(4), 'the nightly job drops the link to a closed venue: the tag stays');
+update public.events set venue_text = 'Test Aardwolf Bar' where id = pg_temp.eid(10);
+select is(pg_temp.tag(pg_temp.eid(10)), null, 'another venue line: the tag goes');
 insert into public.events (id, title, category, starts_at, venue_text, listing_status, label)
 values (pg_temp.eid(16), 'Test New Night', 'nightlife', '2027-03-10 19:00+03', 'TEST Caracal Café', 'live', 'verified'),
        (pg_temp.eid(17), 'Test Draft', 'nightlife', '2027-03-10 19:00+03', 'Test Caracal Café', 'candidate', 'unconfirmed');
-select is(pg_temp.says(pg_temp.eid(16)), 'Test New Night | Venue not listed', 'a new event there: no name');
-select ok(exists (select 1 from public.event_venue_tags where event_id = pg_temp.eid(16)), 'and the tag');
+select is(pg_temp.says(pg_temp.eid(16)), 'Test New Night | TEST Caracal Café', 'a new event there keeps the name');
+select is(pg_temp.tag(pg_temp.eid(16)), pg_temp.pid(4), 'and is tagged');
+select is(pg_temp.tag(pg_temp.eid(17)), null, 'a draft is not tagged');
 update public.events set listing_status = 'live' where id = pg_temp.eid(17);
-select is(pg_temp.says(pg_temp.eid(17)), 'Test Draft | Venue not listed', 'a draft loses the name when it is published');
+select is(pg_temp.tag(pg_temp.eid(17)), pg_temp.pid(4), 'until it is published');
+update public.events set listing_status = 'removed' where id = pg_temp.eid(17);
+select is(pg_temp.tag(pg_temp.eid(17)), null, 'the event is removed too: no tag');
+update public.events set listing_status = 'live' where id = pg_temp.eid(17);
+select is(pg_temp.says(pg_temp.eid(17)), 'Test Draft | Test Caracal Café', 'and it comes back whole');
 update public.events set place_id = pg_temp.pid(8), venue_text = null where id = pg_temp.eid(16);
-select is(pg_temp.says(pg_temp.eid(16)), 'Test New Night | Test Aardwolf Bar', 'staff move it to an open venue: shown');
-select ok(not exists (select 1 from public.event_venue_tags where event_id = pg_temp.eid(16)), 'and the tag goes');
+select is(pg_temp.tag(pg_temp.eid(16)), null, 'staff move it to an open venue: the tag goes');
 
--- Hidden by staff: not a takedown. Hidden by a request: as a removal, and put back when the request is rejected.
+-- Hidden by staff: not a takedown. Hidden by a request: tagged, until the request is rejected.
 update public.places set listing_status = 'hidden' where id = pg_temp.pid(7);
-select is((select to_jsonb(e) - 'updated_at' - 'last_seen' from public.events e where id = pg_temp.eid(15)), (select j from before15), 'staff hid the venue: the event is untouched');
+select is(pg_temp.tag(pg_temp.eid(15)), null, 'staff hid the venue: no tag');
 update public.places set listing_status = 'live' where id = pg_temp.pid(7);
 insert into public.takedown_requests (id, channel, scope, state, targets)
 values ('00000000-0000-4000-8000-000000002203', 'email', 'venue', 'received', jsonb_build_array(pg_temp.target('places', pg_temp.pid(7))));
-insert into public.answer_cache (key, result_ids, expires_at) values ('test pxdrill', array[pg_temp.eid(15)], now() + interval '1 hour');
 select lives_ok($$select private.admin_takedown_act(pg_temp.uid('fran'), '00000000-0000-4000-8000-000000002203', 'hide')$$, 'a request hides the venue');
-select is(pg_temp.says(pg_temp.eid(15)), 'The venue Gala | Venue not listed', 'the name goes at once');
-select ok(not exists (select 1 from public.answer_cache where key = 'test pxdrill'), 'a kept answer with the event goes too');
-update public.events set title = title || ' 2' where id = pg_temp.eid(15);
+select is(pg_temp.tag(pg_temp.eid(15)), pg_temp.pid(7), 'its event is tagged at once');
+select is(pg_temp.row(pg_temp.eid(15)), (select j from before where id = pg_temp.eid(15)), 'and not changed');
+
+-- The rules that read the place link still see that the venue is closed (pxdrill review 1, finding 3).
+insert into public.events (id, title, category, starts_at, place_id, listing_status, label, status) values
+  (pg_temp.eid(19), 'Test Zorilla Sold Out', 'nightlife', now() + interval '3 days', pg_temp.pid(7), 'live', 'verified', 'sold_out'),
+  (pg_temp.eid(20), 'Test Zorilla On Sale', 'nightlife', now() + interval '3 days', pg_temp.pid(7), 'live', 'verified', 'scheduled');
+select ok(ranking.youtube_item_blocked('event', pg_temp.eid(20)), 'video counts: blocked');
+select ok(not private.event_on_sale_for_alert(pg_temp.eid(20)), 'a ticket alert is not sent');
+select throws_ok($$insert into public.freed_alerts (user_id, kind, event_id) values (pg_temp.uid('carol'), 'ticket', pg_temp.eid(19))$$,
+                 '23514', null, 'and cannot be switched on');
+create or replace function pg_temp.found(e uuid) returns boolean language sql as $$
+  select exists (select 1 from ranking.search(null, '{"q": "Test Zorilla On Sale", "kinds": ["event"]}') s where s.id = e) $$;
+update public.events set city_id = (select id from public.cities where slug = 'nairobi') where id = pg_temp.eid(20);
+select ranking.refresh_events(array[pg_temp.eid(20)]);
+select ok(not pg_temp.found(pg_temp.eid(20)),
+          'and the event is not found in search');
+
 select lives_ok($$select private.admin_takedown_act(pg_temp.uid('fran'), '00000000-0000-4000-8000-000000002203', 'reject', 'made-up reason')$$, 'the request is rejected');
-select is((select to_jsonb(e) - 'updated_at' - 'last_seen' - 'title' - 'search_text' - 'venue_location' from public.events e where id = pg_temp.eid(15)),
-          (select j - 'title' - 'search_text' - 'venue_location' from before15), 'everything is as it was');
-select is((select title from public.events where id = pg_temp.eid(15)), 'The venue Gala 2', 'but what staff changed since stays');
-select ok(not exists (select 1 from public.event_venue_tags where event_id = pg_temp.eid(15)), 'and the tag is gone');
+select is(pg_temp.tag(pg_temp.eid(15)), null, 'the tag goes');
+select is(pg_temp.row(pg_temp.eid(15)), (select j from before where id = pg_temp.eid(15)), 'and the event is as it was, its map point too');
+select ok(private.event_on_sale_for_alert(pg_temp.eid(20)), 'the alert works again');
+select ranking.refresh_events(array[pg_temp.eid(20)]);
+select ok(pg_temp.found(pg_temp.eid(20)),
+          'and the event is found again');
+
+-- A purge of the event's source leaves none of its words behind (pxdrill review 1, finding 4).
+insert into public.sources (key, type, name, url_or_handle, licence_class) values ('pxdrill_feed', 'vendor', 'Test feed', 'pxdrill-feed', 'vendor');
+insert into public.events (id, title, category, starts_at, place_id, listing_status, label, description, organiser_name)
+values (pg_temp.eid(21), 'Test Purge Night', 'nightlife', now() + interval '4 days', pg_temp.pid(7), 'live', 'verified',
+        'Zorillaword at Test Genet Hall', 'Zorillaword of Test Genet Hall');
+insert into public.event_sources (event_id, source_id, url)
+select pg_temp.eid(21), id, 'https://vendor.example/pxdrill' from public.sources where key = 'pxdrill_feed';
+update public.places set listing_status = 'removed' where id = pg_temp.pid(7);
+select is(pg_temp.tag(pg_temp.eid(21)), pg_temp.pid(7), 'before the purge: tagged');
+select lives_ok($$select private.purge_source((select id from public.sources where key = 'pxdrill_feed'))$$, 'the source is purged');
+select is((select listing_status from public.events where id = pg_temp.eid(21)), 'hidden', 'its event is hidden');
+select is((select count(*) from public.event_venue_tags t where to_jsonb(t)::text ilike '%zorillaword%')
+        + (select count(*) from public.events e where to_jsonb(e)::text ilike '%zorillaword%')
+        + (select count(*) from public.events_history h where to_jsonb(h)::text ilike '%zorillaword%'), 0::bigint,
+          'and its words are nowhere: not on the event, its history or its tag');
+select is(pg_temp.tag(pg_temp.eid(21)), null, 'the tag is gone');
 
 -- Who reads the tag.
 set local role anon;
@@ -146,9 +189,10 @@ values (pg_temp.eid(18), 'Test Old Night', 'nightlife', '2027-03-10 19:00+03', p
 update public.places set listing_status = 'removed' where id = pg_temp.pid(8);
 alter table public.places enable trigger zz_pxdrill_listing;
 alter table public.events enable trigger zz_pxdrill_venue;
-select is(pg_temp.says(pg_temp.eid(18)), 'Test Old Night | Test Aardwolf Bar', 'from before the migration');
+select is(pg_temp.tag(pg_temp.eid(18)), null, 'from before the migration: no tag');
 select ok(private.pxdrill_tag_closed_venues() >= 1, 'the one-time pass runs');
-select is(pg_temp.says(pg_temp.eid(18)), 'Test Old Night | Venue not listed', 'and takes the name off');
+select is(pg_temp.tag(pg_temp.eid(18)), pg_temp.pid(8), 'and tags it');
+select is(pg_temp.says(pg_temp.eid(18)), 'Test Old Night | Test Aardwolf Bar', 'with the name still on it');
 
 -- 2. Hiding many places at once is quick. Before: 500 places with 2,000 questions waiting took 4 to 9 seconds.
 insert into public.places (name, category, location, listing_status, source_ids)

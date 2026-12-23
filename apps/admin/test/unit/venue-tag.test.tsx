@@ -1,5 +1,5 @@
-// pxdrill: an event whose venue was taken down is shown to people without the venue's name. Staff see why, and which
-// place it was. Made-up rows; the database client is a stand-in.
+// pxdrill: an event whose venue was taken down stays listed, with the venue's name ("Keep it on events"). Staff see
+// the tag, and which place it was. Made-up rows; the database client is a stand-in.
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,7 +51,7 @@ beforeEach(() => {
   state.tables = {
     places: [{ id: PLACE, name: "Zebra Terrace", listing_status: "removed" }],
     event_venue_tags: [{ event_id: TAGGED, place_id: PLACE, created_at: "2026-12-23T08:00:00Z" }],
-    events: [event(TAGGED, "Jazz evening", { venue_text: "Venue not listed", event_venue_tags: { place_id: PLACE } }), event(PLAIN, "Book club")],
+    events: [event(TAGGED, "Jazz evening", { venue_text: "Zebra Terrace", event_venue_tags: { place_id: PLACE } }), event(PLAIN, "Book club")],
     takedown_requests: [{ id: "t1", targets: [{ table: "places", id: PLACE }], state: "hidden" }],
   };
 });
@@ -83,5 +83,16 @@ describe("the tag on an event at a venue that was taken down", () => {
   it("keeps the event on the takedown request once the venue is hidden", async () => {
     const d = await takedownDetail({ accessToken: "t" } as Staff, "t1");
     expect(d?.atVenue.map((e) => e.id)).toEqual([TAGGED]);
+  });
+
+  it("lists an event once when it is linked to the venue and tagged", async () => {
+    state.tables.events![0]!.place_id = PLACE;
+    const d = await takedownDetail({ accessToken: "t" } as Staff, "t1");
+    expect(d?.atVenue.map((e) => e.id)).toEqual([TAGGED]);
+  });
+
+  it("says the name stays", async () => {
+    const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: TAGGED }) }));
+    expect(html).toContain("stays listed with the venue&#x27;s name");
   });
 });

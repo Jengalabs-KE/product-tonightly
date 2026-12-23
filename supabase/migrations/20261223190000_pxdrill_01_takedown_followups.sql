@@ -6,8 +6,8 @@
 --   2  Hiding many places at once is quick: a hidden listing with no open request stops at one look-up, the waiting
 --      questions are found by index, and a question that was decided no longer counts as waiting.
 --   3  A start is read only when it begins with the year. Any other (05/03/2027) is "cannot be read": the name is enough.
---   4  An event at a venue that is removed, or hidden by an open request, stays listed without the venue's name, and
---      carries a tag that only staff read (public.event_venue_tags).
+--   4  An event at a venue that is removed, or hidden by an open request, stays listed as it is, with the venue's name,
+--      and carries a tag that staff read (public.event_venue_tags).
 
 -- 1 and 2. The warning on questions that wait ---------------------------------------------------------
 -- Is this listing removed, or hidden with a takedown request on it? One look-up each time, on an index.
@@ -84,15 +84,14 @@ exception when data_exception then
 end $$;
 
 -- 4. Events at a venue that was taken down ----------------------------------------------------------
--- The tag, for staff only. The event's own columns are what every page, list, search, alert and message reads, so the
--- name is taken out there. `was` holds what stood there before, field by field, next to what stands there now: a
--- request that is rejected, or a changed decision, puts it back.
+-- Nilay, 22 Dec 2026: "Keep it on events", "but it can have atag or somrething to inform". So nothing here writes to
+-- public.events: the name, the words, the place link and the point stay as they are. The link is what the other rules
+-- (search, ticket alerts, video counts, feeds, collections) read to see that the venue is closed, and the nightly job
+-- compares the row with what it wrote. The tag holds two IDs and no text, so a purge leaves no source's words behind.
 create table public.event_venue_tags (
   event_id   uuid primary key references public.events (id) on delete cascade,
   place_id   uuid not null references public.places (id) on delete cascade,
-  was        jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  created_at timestamptz not null default now()
 );
 create index event_venue_tags_place_idx on public.event_venue_tags (place_id);
 alter table public.event_venue_tags enable row level security;
@@ -100,21 +99,12 @@ revoke all on public.event_venue_tags from anon, authenticated;
 grant select on public.event_venue_tags to authenticated;
 create policy event_venue_tags_staff_read on public.event_venue_tags for select to authenticated using (private.is_staff());
 comment on table public.event_venue_tags is
-  'Staff only: a listed event whose venue is removed or hidden by a takedown request. The event is shown without the venue''s name.';
+  'Staff only: a listed event whose venue is removed or hidden by a takedown request. The event itself is not changed.';
 
 create index pxdrill_events_venue_name_idx on public.events
   ((regexp_replace(lower(normalize(venue_text, NFKD)), '[^[:alnum:]]+', '', 'g'))) where place_id is null and venue_text is not null;
 create index pxdrill_places_live_name_idx on public.places
   ((regexp_replace(lower(normalize(name, NFKD)), '[^[:alnum:]]+', '', 'g'))) where listing_status = 'live';
-
--- A text without the venue's name. Case, accents, spaces and punctuation do not matter; only whole words count.
-create or replace function private.pxdrill_unname(p_text text, p_name text) returns text
-language sql immutable set search_path = '' as $$
-  select case when p_text is null or k is null or normalize(p_text, NFKD) !~* re then p_text
-              else regexp_replace(normalize(regexp_replace(normalize(p_text, NFKD), re, 'the venue', 'gi'), NFC), '^the venue', 'The venue') end
-    from (select k, '(?<![[:alnum:]])(?:the[^[:alnum:]]+)?' || regexp_replace(k, '(.)(?=.)', '\1[^[:alnum:]]*', 'g') || '[\u0300-\u036f]*(?![[:alnum:]])' as re
-            from (select private.pf18_name_key(p_name) as k) a) b
-$$;
 
 -- The closed venue of an event: the place it is linked to, or, with words only, a closed place of that name within
 -- 500 m. With no map point to compare, the name is enough unless an open place has it too (another branch).
@@ -147,95 +137,39 @@ begin
   return v;
 end $$;
 
--- Makes one event right: its closed venue's name off and the tag on; or, when the venue is open again, what stood
--- there before back and the tag off; or, when staff moved the event to another venue, only the tag off.
-create or replace function private.pxdrill_tag_event(p_event uuid) returns void
+-- Makes the tag of one event right: on when the event is listed and its venue is closed, off when not. p_keep: the
+-- event lost its place link but kept its venue line (the nightly job does that at a closed venue), so its tag stays.
+create or replace function private.pxdrill_tag_event(p_event uuid, p_keep boolean default false) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  shown constant text := 'Venue not listed';
-  keys constant text[] := array['place_id', 'venue_text', 'title', 'description', 'organiser_name', 'age_limit'];
   e public.events;
-  t public.event_venue_tags;
-  p public.places;
   v uuid;
-  k text;
-  cur jsonb;
-  nxt jsonb;
-  was jsonb := '{}';
 begin
-  select * into e from public.events where id = p_event for update;
-  if not found then
-    return;
-  end if;
-  select * into t from public.event_venue_tags where event_id = p_event;
-  if e.listing_status = 'removed' then
-    delete from public.event_venue_tags where event_id = p_event;
-    return;
-  end if;
-  v := private.pxdrill_closed_venue(e);
-  if v is null and t.event_id is not null and e.place_id is null and e.venue_text = shown then
-    v := t.place_id;   -- the name is off already
+  select * into e from public.events where id = p_event;
+  if e.listing_status = 'live' then
+    v := private.pxdrill_closed_venue(e);
+    if v is null and p_keep and e.place_id is null then
+      select t.place_id into v from public.event_venue_tags t join public.places p on p.id = t.place_id
+       where t.event_id = p_event and private.pxdrill_closed('places', p.id, p.listing_status);
+    end if;
   end if;
   if v is null then
     delete from public.event_venue_tags where event_id = p_event;
-    return;
-  end if;
-  select * into p from public.places where id = v;
-  cur := to_jsonb(e);
-
-  if not private.pxdrill_closed('places', p.id, p.listing_status) then
-    nxt := cur;
-    foreach k in array keys loop
-      if t.was ? k and cur -> k is not distinct from t.was -> k -> 'now' then   -- a value changed since then stays
-        nxt := jsonb_set(nxt, array[k], t.was -> k -> 'was');
-      end if;
-    end loop;
-    delete from public.event_venue_tags where event_id = p_event;
   else
-    if e.listing_status <> 'live' and t.event_id is null then
-      return;   -- not shown: this runs again when it is
-    end if;
-    nxt := cur || jsonb_build_object(
-      'place_id', null, 'venue_text', shown,
-      'title', private.pxdrill_unname(e.title, p.name), 'description', private.pxdrill_unname(e.description, p.name),
-      'organiser_name', case when private.pf18_name_key(e.organiser_name) = private.pf18_name_key(p.name) then null
-                             else private.pxdrill_unname(e.organiser_name, p.name) end,
-      'age_limit', greatest(e.age_limit, p.age_limit));   -- the venue's own limit still counts
-    foreach k in array keys loop
-      if cur -> k is distinct from nxt -> k then
-        was := was || jsonb_build_object(k, jsonb_build_object('was', cur -> k, 'now', nxt -> k));
-      elsif t.was ? k and t.was -> k -> 'now' = cur -> k then
-        was := was || jsonb_build_object(k, t.was -> k);
-      end if;
-    end loop;
-    if t.event_id is null or t.place_id <> v or t.was <> was then
-      insert into public.event_venue_tags (event_id, place_id, was) values (p_event, v, was)
-      on conflict (event_id) do update set place_id = excluded.place_id, was = excluded.was, updated_at = now();
-    end if;
+    insert into public.event_venue_tags as t (event_id, place_id) values (p_event, v)
+    on conflict (event_id) do update set place_id = excluded.place_id, created_at = now() where t.place_id <> excluded.place_id;
   end if;
-  if nxt = cur then
-    return;
-  end if;
-  update public.events set
-    place_id = (nxt ->> 'place_id')::uuid, venue_text = nxt ->> 'venue_text', title = nxt ->> 'title',
-    description = nxt ->> 'description', organiser_name = nxt ->> 'organiser_name', age_limit = (nxt ->> 'age_limit')::smallint,
-    -- The point has no name in it: the area, the distance and the match with a later sighting need it.
-    venue_location = coalesce(venue_location, p.location)
-   where id = p_event;
-  delete from public.answer_cache where p_event = any (result_ids);
 end $$;
 
 create or replace function private.pxdrill_on_event() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform private.pxdrill_tag_event(new.id);
+  perform private.pxdrill_tag_event(new.id, tg_op = 'UPDATE' and new.venue_text is not distinct from old.venue_text);
   return null;
 end $$;
--- After the write, so that a source, a curator and an importer are all covered. It is the same transaction: nobody
--- outside it sees the name.
-create trigger zz_pxdrill_venue after insert or update of place_id, venue_text, venue_location, title, description, organiser_name, listing_status
-  on public.events for each row when (new.listing_status in ('live', 'removed'))
-  execute function private.pxdrill_on_event();
+-- After the write, so that a source, a curator and an importer are all covered.
+create trigger zz_pxdrill_venue after insert or update of place_id, venue_text, venue_location, city_id, listing_status
+  on public.events for each row execute function private.pxdrill_on_event();
 
 -- Every event at one place.
 create or replace function private.pxdrill_tag_venue(p_place uuid) returns integer
@@ -254,7 +188,7 @@ begin
        and regexp_replace(lower(normalize(e.venue_text, NFKD)), '[^[:alnum:]]+', '', 'g') = private.pf18_name_key(p.name)
      where p.id = p_place) x;
   foreach i in array coalesce(ids, '{}') loop
-    perform private.pxdrill_tag_event(i);
+    perform private.pxdrill_tag_event(i, true);
   end loop;
   return coalesce(cardinality(ids), 0);
 end $$;
@@ -344,7 +278,7 @@ update public.candidates c set updated_at = now()
 
 revoke execute on function
   private.pxdrill_closed(text, uuid, text), private.pxdrill_decided(uuid), private.pxdrill_warn_waiting(text, text),
-  private.pxdrill_unname(text, text), private.pxdrill_closed_venue(public.events), private.pxdrill_tag_event(uuid),
+  private.pxdrill_closed_venue(public.events), private.pxdrill_tag_event(uuid, boolean),
   private.pxdrill_on_event(), private.pxdrill_tag_venue(uuid), private.pxdrill_listing_changed(text, uuid),
   private.pxdrill_on_listing(), private.pxdrill_on_request(), private.pxdrill_tag_closed_venues()
   from public, anon, authenticated, service_role;

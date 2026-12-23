@@ -29,7 +29,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
       </div>
       {d.tag ? (
         <p className="small" data-testid="venue-tag">
-          The venue of this event is removed, or hidden by an open takedown request. People see the event without the venue&apos;s name. To show a venue again, move the event to another one.
+          The venue of this event is removed, or hidden by an open takedown request. The event stays listed with the venue&apos;s name. If the name must go too, edit the event or take it down.
         </p>
       ) : null}
       <p className="muted small">

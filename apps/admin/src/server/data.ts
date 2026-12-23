@@ -242,7 +242,7 @@ export async function eventDetail(staff: Staff, id: string) {
   const c = db(staff);
   const event = one(await c.from("events").select(COLUMNS.events).eq("id", id).maybeSingle(), "the event");
   if (!event) return null;
-  // The tag: the venue was taken down, so the event is shown without its name (migration pxdrill_01).
+  // The tag: the venue was taken down; the event stays as it is (migration pxdrill_01).
   const tag = one(await c.from("event_venue_tags").select("place_id, created_at").eq("event_id", id).maybeSingle(), "the venue tag");
   const placeId = (event.place_id ?? tag?.place_id) as string | undefined;
   const [sightings, history, place, series] = await Promise.all([
@@ -354,14 +354,15 @@ export async function takedownDetail(staff: Staff, id: string) {
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  // Taking down a venue leaves the events there listed, without its name: show them, so staff can take them down too.
-  // Before it is hidden they are linked to the place; after that they carry the tag.
+  // Taking down a venue leaves the events there listed, with its name: show them, so staff can take them down too.
+  // They are linked to the place, or carry the tag (named in words only, or unlinked by the nightly job), or both.
   const placeIds = objs.filter((o) => o.table === "places").map((o) => o.id);
   const upcoming = (cols: string, key: string) => c.from("events").select(cols).in(key, placeIds).eq("listing_status", "live")
     .gte("starts_at", new Date().toISOString()).order("starts_at").limit(50).then((r) => rows(r, "events at the venue"));
-  const atVenue = placeIds.length
+  const linked = placeIds.length
     ? (await Promise.all([upcoming(COLUMNS.events_brief, "place_id"), upcoming(`${COLUMNS.events_brief}, event_venue_tags!inner(place_id)`, "event_venue_tags.place_id")])).flat()
     : [];
+  const atVenue = [...new Map(linked.map((e) => [e.id, e])).values()];
   return { t, targets, places, events, activities, atVenue, rule, optouts };
 }
 

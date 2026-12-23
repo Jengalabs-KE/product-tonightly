@@ -4,6 +4,8 @@ Status: finished
 Ran as: the model and effort the brief sets (kind build-plus, effort medium).
 Branch: `claude/pxdrill-build-3m19yd`. It merges with main as of 23 Dec 2026 (`c12aff4cd`) without a conflict. The merged result was not tested.
 
+**Part 6 below (events at a removed venue) was replaced by the first fix: see `pxdrill-fix1.md`. The venue's name now stays.**
+
 ## Read this first: one point for Nilay
 
 `.review/pf18-r1.md` records Nilay's words of 22 Dec 2026: "Keep it on events" and "but it can have atag or somrething to inform". That review reads them as: the venue's name STAYS on the event, with a tag that tells people. This brief asks for the opposite: a tag for staff, and the event does not go out with the name. I built what the brief says. It is not in DECISIONS.md, so please confirm it before this lands.

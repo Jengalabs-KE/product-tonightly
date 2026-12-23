@@ -1,0 +1,12 @@
+[Unit]
+Description=Plansy failure alert for the %i job
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+# The alert routes are named in monitoring.env (default: the log only).
+Environment=JOBS_ENV_FILE=@ROOT@/infra/jobs/jobs.env
+Environment=MONITORING_ENV_FILE=@ROOT@/infra/monitoring/monitoring.env
+ExecStart=/usr/bin/env bash @ROOT@/infra/jobs/systemd/job-alert.sh %i
+TimeoutStartSec=5min
+UMask=0077

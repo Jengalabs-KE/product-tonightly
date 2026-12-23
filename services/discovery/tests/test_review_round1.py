@@ -95,6 +95,54 @@ def test_F_M4_feeds_are_read_again_from_the_kept_body_with_todays_date():
     assert [c[0] for c in calls] == [NOW, NOW + timedelta(days=70)] and calls[1][1] == ics  # parsed again on the 304
 
 
+def test_a_page_never_remembers_what_is_taken_down(city):
+    """pf18 review, finding 5: the next read of a feed, and a feed that did not change, keep nothing of a removed event."""
+    from discovery.adapters.base import AdapterContext
+    from discovery.adapters.feeds import FeedAdapter
+    from discovery.dedupe import Cluster
+    from discovery.models import Decision
+    from discovery.normalise import normalise
+    from discovery.scoring import Verdict
+
+    def event(uid: str, title: str) -> str:
+        return (f"BEGIN:VEVENT\nUID:{uid}\nDTSTART:20270120T180000Z\nDTEND:20270120T210000Z\nSUMMARY:{title}\n"
+                "LOCATION:Made-up Hall\nEND:VEVENT\n")
+
+    ics = "BEGIN:VCALENDAR\n" + event("gone@x", "Quillfeather Night") + event("stays@x", "Marula Night") + "END:VCALENDAR\n"
+    asked_with = []
+
+    def transport(url, headers, timeout):
+        if url.endswith("robots.txt"):
+            return Response(url=url, status=404, text="")
+        asked_with.append(headers.get("If-None-Match"))
+        if headers.get("If-None-Match") == '"v"':
+            return Response(url=url, status=304, text="", headers={"etag": '"v"'})
+        return Response(url=url, status=200, text=ics, headers={"etag": '"v"'}, final_url=url)
+
+    store, url = Store(), "https://x.example/feed.ics"
+    src = city.source("ticketing:mookh")
+    adapter = FeedAdapter(src, AdapterContext(city, None, OptOutList(), NOW, TICKETING))
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+
+    def read():
+        return PageStates(store).read(f, src.id, url, lambda r: adapter.parse_feed(url, r.text), NOW, city=city)
+
+    def kept() -> str:
+        r = store.db.execute("select items, body from discovery_page_state where url = ?", (url,)).fetchone()
+        return f"{r[0]} {r[1]}"
+
+    items = {i.fields["title"]: normalise(i, city) for i in read()}
+    assert set(items) == {"Quillfeather Night", "Marula Night"} and "Quillfeather" in kept()
+    item = items["Quillfeather Night"]
+    store.save(Cluster(item, [item]), Verdict(Decision.PUBLISH, 0.95, {}, {}, []), NOW, None)
+    # As the database does it on a removal; the page is still remembered here, so the 304 is tested too.
+    store.db.execute("update discovery_items set visibility = 'taken_down' where id = ?", (item.id,))
+    for _ in range(3):  # not changed (304), then read in full each time
+        read()
+        assert "Quillfeather" not in kept() and "Marula Night" in kept()
+    assert asked_with == [None, '"v"', None, None]
+
+
 def test_F_M6_page_limit_rotates_through_the_site(city):
     store = Store()
     src = city.source("ticketing:mookh")

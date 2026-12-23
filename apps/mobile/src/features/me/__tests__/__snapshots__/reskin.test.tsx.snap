@@ -775,6 +775,11 @@ exports[`each screen renders in light and dark > Settings: account: a snapshot i
   bg=rgba(243,244,246,0.09)
     name="Favourite food" ink=rgb(243,244,246)
   ink=rgb(158,162,170) "Your name, username, about and favourite food are on your profile. Your phone number never is."
+  role=switch name="I'm 18 or older" checked=false
+    ink=rgb(243,244,246) "I'm 18 or older"
+    ink=rgb(158,162,170) "18+ bars and clubs can be picked for your plans only when everyone in them has said so."
+    bg=rgb(158,162,170)
+      bg=rgb(255,255,255)
   bg=rgb(23,24,28)
     role=button id=account-save name="Save" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Save""
@@ -799,6 +804,11 @@ exports[`each screen renders in light and dark > Settings: account: a snapshot i
   bg=rgba(23,24,28,0.07)
     name="Favourite food" ink=rgb(23,24,28)
   ink=rgb(103,106,114) "Your name, username, about and favourite food are on your profile. Your phone number never is."
+  role=switch name="I'm 18 or older" checked=false
+    ink=rgb(23,24,28) "I'm 18 or older"
+    ink=rgb(103,106,114) "18+ bars and clubs can be picked for your plans only when everyone in them has said so."
+    bg=rgb(103,106,114)
+      bg=rgb(255,255,255)
   bg=rgb(245,246,248)
     role=button id=account-save name="Save" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Save""

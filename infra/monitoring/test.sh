@@ -115,6 +115,91 @@ has "$o1" "SKIP  errors" && has "$o3" "WARN  errors" && has "$o3" "skipped 3 run
 rm -rf "${T:?}/state"
 PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false STAGING_BACKUPS="$T/nobk" ALERT_ROUTES=log,ntfy NTFY_TOPIC=zzz bash "$HERE/healthcheck.sh" --alert >/dev/null 2>&1 || true
 [ ! -f "$T/state/last-alert" ] && pass "healthcheck --alert: log-only delivery does not count when a paging route failed (no state written)" || fail "healthcheck --alert: state written although ntfy failed"
+# a job the runner has already alerted (<job>.failing) is not sent again from the health check, at once or as a repeat
+rm -rf "${T:?}/state" "$T/jobs-state"; mkdir -p "$T/jobs-state"
+date -d '20 days ago' +%s >"$T/jobs-state/places.last_ok"; touch "$T/jobs-state/places.failing"
+told_hc() { PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false STAGING_BACKUPS="$T/nobk" JOBS_STATE_DIR="$T/jobs-state" ALERT_ROUTES=log ALERT_REPEAT_MINUTES=0 bash "$HERE/healthcheck.sh" --alert 2>&1 || true; }
+o1=$(told_hc); o2=$(told_hc)
+has "$o1" "FAIL  places_job" && has "$o1" "already sent the alert for: places_job" && ! grep -q 'places_job' "$T/state/alerts.log" \
+  && grep -q 'Plansy staging: FAIL api(FAIL)' "$T/state/alerts.log" \
+  && pass "healthcheck --alert: a job already alerted by the runner stays red but is not sent again; other checks still are" \
+  || fail "healthcheck --alert: runner-alerted job" "$o1 --- $(cat "$T/state/alerts.log" 2>/dev/null)"
+rm -rf "${T:?}/state" "$T/jobs-state/places.failing"; o3=$(told_hc)
+grep -q 'places_job(FAIL)' "$T/state/alerts.log" && pass "healthcheck --alert: a stale job with no runner alert out is still sent" || fail "healthcheck --alert: stale job not sent" "$o3"
+rm -rf "${T:?}/state"
+# a healthy made-up server (fake curl, psql, docker, crontab) where the runner-alerted job is the only red line
+mkdir -p "$T/ok" "$T/okbk"; echo dump >"$T/okbk/tonightly_staging-20300101T000000Z.dump"
+printf '%s\tPASS\t1s\tfresh\t0B\tnote\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$T/okbk/drill-log.tsv"
+cat >"$T/ok/curl" <<'EOF'
+#!/bin/sh
+case "$*" in *_api/health*) [ -z "${API_DOWN:-}" ] || exit 22; echo '{"ok":true,"database":"ok"}' ;; *_api/version*) echo '{"version":"1","commit":"made-up"}' ;; *) printf 200 ;; esac
+EOF
+printf '#!/bin/sh\n[ "$1" != info ]\n' >"$T/ok/docker"; printf '#!/bin/sh\nexit 1\n' >"$T/ok/crontab"
+cat >"$T/ok-pg.sh" <<'EOF'
+case "$*" in
+  pg_restore*) cat >/dev/null ;;
+  *worker_heartbeats*) echo 5 ;;
+  *"from public.jobs"*) echo '0|0|0|0|' ;;
+  *takedown_requests*) echo '0|0' ;;
+  *budget_days*) : ;;
+  *discovery_nights*) echo 3 ;;
+  *trending_runs*) echo "${TRENDS_AGE:-10}" ;;
+  *"from public.sources"*) : ;;
+  *) echo 1 ;;
+esac
+EOF
+chmod +x "$T/ok/curl" "$T/ok/docker" "$T/ok/crontab"
+ok_hc() { PATH="$T/ok:$PATH" PG_PREFIX="bash $T/ok-pg.sh" STAGING_BACKUPS="$T/okbk" JOBS_STATE_DIR="$T/jobs-state" JOBS_ENV_FILE=/nonexistent DISK_WARN_PCT=101 DISK_FAIL_PCT=101 ALERT_ROUTES=log ALERT_REPEAT_MINUTES="${REP:-0}" bash "$HERE/healthcheck.sh" --alert 2>&1; }
+touch "$T/jobs-state/places.failing"; o4=$(ok_hc); rc=$?
+[ $rc = 1 ] && [ "$(grep -cE '^ +(FAIL|WARN)' <<<"$o4")" = 1 ] && [ ! -e "$T/state/alerts.log" ] \
+  && pass "healthcheck --alert: the only red line is a job the runner alerted: nothing is sent (exit still 1)" \
+  || fail "healthcheck --alert: sent although the runner had alerted (exit $rc)" "$o4"
+date +%s >"$T/jobs-state/places.last_ok"; rm -f "$T/jobs-state/places.failing"; o5=$(ok_hc); rc=$?
+[ $rc = 0 ] && [ ! -e "$T/state/alerts.log" ] && pass "healthcheck --alert: after the job recovers, all OK and still nothing from the health check" \
+  || fail "healthcheck --alert: after recovery (exit $rc)" "$o5"
+rm -rf "${T:?}/state"
+# with a runner-alerted job still red, another outage is sent, its end is sent, and a second one inside the repeat limit is sent again
+sent() { grep -c "Z $1 " "$T/state/alerts.log" 2>/dev/null || true; }
+date -d '20 days ago' +%s >"$T/jobs-state/places.last_ok"; touch "$T/jobs-state/places.failing"
+o1=$(API_DOWN=1 REP=60 ok_hc); o2=$(REP=60 ok_hc); first_up=$(grep 'Z RECOVERED ' "$T/state/alerts.log" 2>/dev/null)
+o3=$(API_DOWN=1 REP=60 ok_hc); o4=$(REP=60 ok_hc); o5=$(REP=60 ok_hc)
+[ "$(sent FAIL)" = 2 ] && [ "$(sent RECOVERED)" = 2 ] \
+  && pass "healthcheck --alert: with a runner-alerted job red, an outage, its end and a second outage are each sent once" \
+  || fail "healthcheck --alert: outages beside a runner-alerted job" "$(cat "$T/state/alerts.log" 2>/dev/null) --- $o3"
+[ -n "$first_up" ] && ! has "$first_up" "healthy again" && ! has "$first_up" "All checks are OK" && has "$first_up" "still failing: places_job" \
+  && pass "healthcheck --alert: that recovery does not claim all is OK and names the job still failing" \
+  || fail "healthcheck --alert: recovery text with a job still red" "$first_up"
+# then everything is green: one RECOVERED that says all is OK, and nothing more
+rm -rf "${T:?}/state" "$T/jobs-state/places.failing"; date +%s >"$T/jobs-state/places.last_ok"
+o1=$(API_DOWN=1 ok_hc); o2=$(ok_hc); o3=$(ok_hc)
+[ "$(sent RECOVERED)" = 1 ] && grep -q 'Z RECOVERED Plansy staging is healthy again | All checks are OK now' "$T/state/alerts.log" && [ "$(wc -l <"$T/state/alerts.log")" = 2 ] \
+  && pass "healthcheck --alert: with everything green, one RECOVERED says all is OK and nothing more follows" \
+  || fail "healthcheck --alert: all-green recovery" "$(cat "$T/state/alerts.log" 2>/dev/null)"
+# the runner's mark holds an alert back only while the runner keeps renewing it: within each job's own limit (hours)
+for c in places_job:places:192 events_job:events:7 trends:trends:3 src_tiktok:src-tiktok:50 src_igtrends:src-igtrends:3; do
+  IFS=: read -r line job hours <<<"$c"
+  for age in fresh:-10 stale:10; do
+    rm -rf "${T:?}/state" "${T:?}/jobs-state"; mkdir -p "$T/jobs-state"
+    tr_age=10; on=""
+    case "$job" in
+      trends) tr_age=5000 ;;
+      *) date -d '20 days ago' +%s >"$T/jobs-state/$job.last_ok" ;;
+    esac
+    case "$job" in src-*) on=${job#src-} ;; esac
+    touch -d "$(( hours * 60 + ${age#*:} )) minutes ago" "$T/jobs-state/$job.failing"
+    o=$(TRENDS_AGE=$tr_age JOBS_SOURCES_ON=$on ok_hc)
+    if [ "${age%:*}" = fresh ]; then
+      has "$o" "FAIL  $line" && [ ! -e "$T/state/alerts.log" ] \
+        && pass "healthcheck --alert: $line with a mark just under ${hours}h old is left to the runner" \
+        || fail "healthcheck --alert: $line, fresh mark" "$o"
+    else
+      grep -q "$line(FAIL)" "$T/state/alerts.log" 2>/dev/null \
+        && pass "healthcheck --alert: $line with a mark just over ${hours}h old is sent" \
+        || fail "healthcheck --alert: $line, stale mark" "$o"
+    fi
+  done
+done
+rm -rf "${T:?}/state" "${T:?}/jobs-state"; mkdir -p "$T/jobs-state"
 # the errors check reads docker logs of the app containers, not docker compose
 out=$(grep -n 'docker compose' "$HERE/healthcheck.sh" | grep -v '^[0-9]*: *#' || true)
 [ -z "$out" ] && pass "healthcheck: no 'docker compose' call (needs no staging variables)" || fail "healthcheck: still calls docker compose" "$out"

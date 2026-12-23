@@ -1,0 +1,8 @@
+[Unit]
+Description=Plansy trends watch, hourly at 20 past (Nairobi)
+
+[Timer]
+OnCalendar=*-*-* *:20:00 Africa/Nairobi
+
+[Install]
+WantedBy=timers.target

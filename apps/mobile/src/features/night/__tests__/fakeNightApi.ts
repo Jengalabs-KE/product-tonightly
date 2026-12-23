@@ -24,6 +24,7 @@ interface Mark { hereAt: string | null; homeSafeAt: string | null; went: boolean
 interface Su {
   id: string; collectorId: string; mode: "even" | "custom" | "by_item"; status: "open" | "settled"; payTo: string | null;
   venueName: string | null; total: number; tip: number; order: string[]; shares: Share[]; paidIn: Record<string, "mpesa" | "cash">; postedAt: string | null; createdAt: string;
+  payerGone?: boolean;
 }
 
 const err = (status: number, code: string, message: string) => new ApiCallError(status, code as never, message);
@@ -70,15 +71,15 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
     const total = su.total;
     return {
       squareUp: {
-        id: su.id, planId: PLAN_OF(), collectorId: su.collectorId, mode: su.mode, status: su.status, currency: "KES" as const,
-        payTo: su.status === "open" && su.payTo ? { kind: "mpesa" as const, number: su.payTo } : null,
+        id: su.id, planId: PLAN_OF(), collectorId: su.payerGone ? null : su.collectorId, mode: su.mode, status: su.status, currency: "KES" as const,
+        payTo: su.status === "open" && su.payTo && !su.payerGone ? { kind: "mpesa" as const, number: su.payTo } : null,
         venueName: su.venueName, billShillings: total - su.tip, tipShillings: su.tip, totalShillings: total,
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
           const g = o.linkGuests?.find((x) => x.guestId === id);
           return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null, guest: !!g, name: g?.firstName ?? null };
         }),
-        postedAt: su.postedAt, createdAt: su.createdAt,
+        postedAt: su.postedAt, createdAt: su.createdAt, ...(su.payerGone ? { payerGone: true } : {}),
       },
     };
   }
@@ -125,7 +126,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         return suView(as);
       case "createSquareUp": {
         const body = routes.createSquareUp.body!.parse(req.body) as { split: { members: string[]; mode: Su["mode"] } & Record<string, unknown>; payToNumber: string; venueName?: string | null };
-        if (su?.status === "open") throw err(409, "conflict", "This Plan already has a Square up. Start over first.");
+        if (su?.status === "open" && !su.payerGone) throw err(409, "conflict", "This Plan already has a Square up. Start over first.");
         const members = body.split.members;
         if (members[0] !== as) throw err(400, "bad_request", "The person who paid the bill comes first in the split.");
         if (members.some((m) => !o.members.includes(m) && !o.linkGuests?.some((g) => g.guestId === m && g.approved !== false))) throw err(400, "bad_request", "Someone in the split isn't in this Plan.");
@@ -142,7 +143,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         return suView(as);
       }
       case "squareUpShare": {
-        if (!su || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
+        if (!su || su.payerGone || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
         const target = req.params!.userId!;
         const idx = su.shares.findIndex((s) => s.memberId === target);
         if (idx < 0) throw err(404, "not_found", "They're not in this Square up.");
@@ -167,13 +168,13 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         return suView(as);
       }
       case "squareUpPosted": {
-        if (!su || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
+        if (!su || su.payerGone || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
         if (su.collectorId !== as) throw err(403, "forbidden", "Only the person who paid the bill can do that.");
         su.postedAt = su.postedAt ?? iso();
         return suView(as);
       }
       case "discardSquareUp": {
-        if (!su || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
+        if (!su || su.payerGone || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
         if (su.collectorId !== as) throw err(403, "forbidden", "Only the person who paid the bill can start over.");
         if (su.shares.some((s) => s.memberId !== su!.collectorId && (s.state === "marked_paid" || s.state === "confirmed"))) throw err(409, "conflict", "Someone has already paid, so this Square up can't start over.");
         su = null;
@@ -209,6 +210,10 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
     },
     /** The state, for tests to look at. */
     squareUpNow: () => su,
+    /** The person who paid leaves the plan with the Square up still open (pf37a). */
+    payerGoes() {
+      if (su) su = { ...su, payerGone: true };
+    },
     /** Who got a "Home safe?" notification, once per ask. */
     notified,
     routed(base: Client, as: string): Client {

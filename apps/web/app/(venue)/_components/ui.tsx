@@ -5,7 +5,7 @@
  */
 import Link from "next/link";
 import { useId, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { Icon, Notice, Text, type ButtonVariant, type IconName } from "@tonightly/ui-web";
+import { Icon, Notice, RowSkeleton, Skeleton, Text, type ButtonVariant, type IconName } from "@tonightly/ui-web";
 import { NOT_OPEN } from "../_lib/errors";
 
 export function Section({ id, title, aside, intro, children, tone }: { id?: string; title: string; aside?: ReactNode; intro?: ReactNode; children: ReactNode; tone?: "warn" }) {
@@ -22,13 +22,29 @@ export function Section({ id, title, aside, intro, children, tone }: { id?: stri
   );
 }
 
-export function Loading({ label = "Loading" }: { label?: string }) {
+/** Something on its way, in the shape of what is coming: a form, or a list. Still, and the words are for screen readers. */
+export function Loading({ label = "Loading", shape = "form" }: { label?: string; shape?: "form" | "rows" }) {
   return (
     <div className="v-loading" role="status" aria-live="polite">
-      <span className="tn-spinner tn-spinner-primary" aria-hidden />
-      <Text variant="caption" color="muted">{label}…</Text>
+      <span className="tn-sr">{label}…</span>
+      {shape === "rows" ? <SkeletonRows /> : (
+        <>
+          <Skeleton width="45%" height={24} />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="v-skel-field" aria-hidden>
+              <Skeleton width="30%" height={14} />
+              <Skeleton height={52} radius={16} />
+            </div>
+          ))}
+          <Skeleton width="40%" height={48} radius={999} />
+        </>
+      )}
     </div>
   );
+}
+
+export function SkeletonRows() {
+  return <>{[0, 1, 2].map((i) => <RowSkeleton key={i} />)}</>;
 }
 
 export function OpensSoon({ what }: { what: string }) {

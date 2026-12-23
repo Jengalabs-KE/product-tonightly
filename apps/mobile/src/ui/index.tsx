@@ -52,9 +52,11 @@ export type BtnProps = {
   /** Spoken name when it differs from the text. */
   label?: string;
   testID?: string;
+  /** An on/off button (a Save heart): read as pressed, with the icon filled when on. */
+  selected?: boolean;
 };
 
-export function Button({ children, onPress, kind = "filled", size = "md", icon, full, disabled, loading, label, testID }: BtnProps) {
+export function Button({ children, onPress, kind = "filled", size = "md", icon, full, disabled, loading, label, testID, selected }: BtnProps) {
   const c = useTheme().colors;
   const off = disabled || loading;
   const bg = kind === "plain" ? "transparent" : kind === "tinted" ? c.secondary : c.primary;
@@ -66,6 +68,7 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
       aria-label={label ?? children}
       aria-disabled={off || undefined}
       aria-busy={loading || undefined}
+      aria-pressed={selected}
       disabled={off}
       haptic={kind === "filled" ? "light" : undefined}
       onPress={onPress}
@@ -76,7 +79,7 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
         alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1,
       }}
     >
-      {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} color={fg} /> : null}
+      {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} color={fg} fill={selected} /> : null}
       <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
     </Pressable>
   );

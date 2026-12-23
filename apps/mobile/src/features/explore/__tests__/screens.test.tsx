@@ -582,7 +582,7 @@ describe("Place page", () => {
     params.value = { placeId: s.api.places[1]!.id };
     render(s.wrap(<PlaceScreen />));
     fireEvent.click(await screen.findByTestId("report-problem"));
-    fireEvent.click(screen.getByText("Closed for good"));
+    fireEvent.click(screen.getByText("It has closed"));
     await act(async () => {
       fireEvent.click(screen.getByTestId("report-send"));
     });

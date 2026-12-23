@@ -13,8 +13,8 @@ import { OnboardingProvider } from "../Onboarding";
 import type { Permissions } from "../permissions";
 
 /** A signed-in (or signed-out) app around one screen, on the fake API. */
-export async function harness(o: { signedIn?: boolean; newAccount?: boolean; theme?: "light" | "dark" } = {}) {
-  const api = fakeApi({ newAccount: o.newAccount });
+export async function harness(o: { signedIn?: boolean; newAccount?: boolean; firstName?: string; invite?: string; declared18Plus?: boolean; theme?: "light" | "dark"; deleteAt?: string } = {}) {
+  const api = fakeApi({ newAccount: o.newAccount, firstName: o.firstName, invite: o.invite, declared18Plus: o.declared18Plus, deleteAt: o.deleteAt });
   const kv = memoryKv();
   const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
   const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });

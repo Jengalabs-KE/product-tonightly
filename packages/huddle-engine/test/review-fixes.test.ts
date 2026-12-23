@@ -91,9 +91,9 @@ describe("review: short-notice plans", () => {
     expect(lockStatus(p, [pitch("x", "a")], [], T0 + 1 * M).action).toBe("open");
   });
 
-  it("a plan for right now locks by the start of the window", () => {
+  it("a plan for right now locks before the start of the window", () => {
     const p = plan(["a"], { createdAt: T0, suggestedWindow: { start: T0 + 10 * M, end: T0 + 2 * H } });
-    expect(defaultDeadline(p)).toBe(T0 + 10 * M);
+    expect(defaultDeadline(p)).toBe(T0 + 5 * M);
   });
 });
 

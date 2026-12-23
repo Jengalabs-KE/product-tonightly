@@ -21,13 +21,24 @@ case "$MODE" in
     ;;
   run)
     ENV_FILE="${DISCOVERY_ENV_FILE:-$HOME/.config/plansy/discovery-$CITY.env}"
-    if [[ -f "$ENV_FILE" ]]; then set -a; source "$ENV_FILE"; set +a; fi
+    if [[ -f "$ENV_FILE" ]]; then
+      # Tried first with all output thrown away: a badly quoted value would be printed in part.
+      bash -eu -c '. "$1"' _ "$ENV_FILE" >/dev/null 2>&1 \
+        || { echo "$ENV_FILE could not be read (put values in single quotes); not started." >&2; exit 2; }
+      set -a; source "$ENV_FILE"; set +a
+    fi
+    # Under run-job.sh with a route that reaches a person, the runner's one alert covers this job's failures.
+    [[ "${PLANSY_JOB_PAGES:-0}" != 1 ]] || export PLANSY_JOB_ALERT_COVERS="source_failed source_blocked"
     mkdir -p "$HERE/var/log"
     LOG="$HERE/var/log/search-trends-$CITY-$(date +%F).log"
     cd "$HERE"
+    status=0
     { echo "=== $(date -Iseconds)"; timeout 10m "$HERE/.venv/bin/discovery" search-trends --city "$CITY"; } >>"$LOG" 2>&1 \
-      || echo "$(date -Iseconds) search-trends failed (exit $?)" >>"$LOG"
+      || status=$?
+    [[ $status -eq 0 ]] || echo "$(date -Iseconds) search-trends failed (exit $status)" >>"$LOG"
     find "$HERE/var/log" -name "search-trends-$CITY-*.log" -mtime +14 -delete 2>/dev/null || true
+    # The exit code goes back to whoever started it, so infra/jobs/run-job.sh can alert.
+    exit "$status"
     ;;
   *)
     echo "usage: $0 --print [city] | run [city]" >&2

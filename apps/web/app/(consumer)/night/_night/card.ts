@@ -5,7 +5,7 @@
 //
 // The card holds only what the person already sees on the Plan page: no member phone numbers, no
 // private needs, no location.
-import type { ResponseOf } from "@tonightly/contracts";
+import { comingGuests, comingOf, type ResponseOf } from "@tonightly/contracts";
 import { CITY_TZ, clock, dayLabel } from "@/src/consumer/lib/format";
 import { cityDate, wallToIso } from "@/src/consumer/lib/time";
 
@@ -56,6 +56,11 @@ export interface NightCard {
   timeFrom: "event" | "window" | null;
   venue: CardVenue | null;
   people: CardPerson[];
+  /**
+   * The server's count of who is coming, and the first names of guests who joined from the link. They
+   * are kept out of `people`: they have no account, so no home-safe ask, and Square up adds them itself.
+   */
+  coming?: { count: number; maybe: number; guests: string[] };
   myId: string;
   myState: PersonState;
   myRole: Plan["myRole"];
@@ -77,6 +82,12 @@ const OCCASION_TITLE: Record<string, string> = {
   dinner: "Dinner", drinks: "Drinks", lunch: "Lunch", brunch: "Brunch", night_out: "Night out", event: "An event", coffee: "Coffee",
   date: "Date night", birthday: "Birthday", team_outing: "Team outing", breakfast: "Breakfast", munchies: "Late-night munchies",
 };
+
+/** The plan's one count, and its guests by first name. */
+function comingCard(plan: Plan): NonNullable<NightCard["coming"]> {
+  const c = comingOf(plan);
+  return { count: c.count, maybe: c.maybe, guests: comingGuests(c) };
+}
 
 export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; myId: string }): NightCard {
   const { plan, winner, place, myId } = input;
@@ -122,6 +133,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     timeFrom,
     venue,
     people: plan.members.filter((m) => m.joinApproved).map((m) => ({ id: m.userId, name: nameOf(m), state: m.state, organiser: m.role === "organiser", me: m.userId === myId, guest: m.kind === "guest" })),
+    coming: comingCard(plan),
     myId,
     myState: plan.myState,
     myRole: plan.myRole,
@@ -203,13 +215,38 @@ export function peopleCount(card: Pick<NightCard, "people">): { in: number; mayb
   return n;
 }
 
-/** "4 going · 1 maybe": never more than names the group already sees. */
-export function whoLine(card: Pick<NightCard, "people">): string {
+/** "4 going, with Akinyi and Baraka · 1 maybe": never more than names the group already sees. The names are guests with no app, who are not in `people`. */
+export function whoLine(card: Pick<NightCard, "people" | "coming">): string {
   const n = peopleCount(card);
-  const parts = [`${n.in} going`];
-  if (n.maybe) parts.push(`${n.maybe} maybe`);
+  const { count, maybe, guests } = card.coming ?? { count: n.in, maybe: n.maybe, guests: [] };
+  const parts = [`${count} going${withGuests(guests)}`];
+  if (maybe) parts.push(`${maybe} maybe`);
   if (n.out) parts.push(`${n.out} can't make it`);
   return parts.join(" · ");
+}
+
+const withGuests = (names: readonly string[]): string => (names.length ? `, with ${joinNames(names)}` : "");
+
+function joinNames(names: readonly string[]): string {
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more guests`] : [...names];
+  const last = shown.pop()!;
+  return `${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
+}
+
+/**
+ * Only the organiser can add guests to a split, and whoever shares a split is the one who gets paid back.
+ * So a member is told to ask the organiser only when the organiser paid. Otherwise the guests' part comes off the
+ * bill, and the person who paid collects it from them.
+ */
+export function guestsLeftOut(card: Pick<NightCard, "people" | "coming">, paidBy: string): string | null {
+  const names = card.coming?.guests ?? [];
+  if (names.length === 0 || card.people.some((p) => p.me && p.organiser)) return null;
+  const who = names.length === 1 ? `Guest ${names[0]} isn't` : `${names.length > 3 ? "" : "Guests "}${joinNames(names)} aren't`;
+  const missing = `${who} in this split.`;
+  const payer = card.people.find((p) => p.id === paidBy);
+  if (!payer || payer.me) return `${missing} Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.`;
+  if (payer.organiser) return `${missing} Only ${payer.name} can add them: ask ${payer.name} to share the split.`;
+  return `${missing} Take their part off the bill to see your right share. ${payer.name} needs to do the same, and ask them for it directly.`;
 }
 
 /** "Fri 5 Dec · 7:30pm". */

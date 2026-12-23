@@ -71,7 +71,7 @@ export function BookingsPage() {
     <div className="v-stack">
       <Section title="Bookings from Plansy" aside={<div className="v-seg"><SegmentedControl label="Which bookings" value={when} onChange={(v) => setWhen(v as BookingWhen)} options={[{ value: "upcoming", label: "Upcoming" }, { value: "past", label: "Past" }]} /></div>}
         intro="What Plansy's booking assistant sent you, so the team can see it in one place. Reply to requests on WhatsApp, as you do now.">
-        {load.kind === "loading" ? <Loading label="Loading bookings" /> : null}
+        {load.kind === "loading" ? <Loading shape="rows" label="Loading bookings" /> : null}
         {load.kind === "closed" ? <OpensSoon what="The bookings list" /> : null}
         {load.kind === "error" ? <Notice tone="error">{load.text}</Notice> : null}
         {load.kind === "ok" ? (

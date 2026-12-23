@@ -2,14 +2,15 @@
 /** V8: remove or correct. Each request starts the 24-hour clock (takedown_requests.due_at). */
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Notice, Text, TextField } from "@tonightly/ui-web";
-import { landingUrl } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { ago, dueIn } from "../../_lib/format";
 import { REQUEST_KINDS, requestLabel, requestStatus } from "../../_lib/labels";
 import { useVenueSession } from "../../_lib/session";
 import type { RequestKind, VenueRequest } from "../../_lib/types";
+import { RemovalContact } from "../RemovalContact";
 import { useVenueArea } from "../VenueArea";
 import { Loading, OpensSoon, Section, Status, TextArea } from "../ui";
+import { onRadioKeys, radioTab } from "../../_lib/radios";
 
 export function HelpPage() {
   const { venue } = useVenueSession();
@@ -64,7 +65,7 @@ export function HelpPage() {
     return (
       <div className="v-stack">
         <OpensSoon what="Remove-or-correct requests" />
-        <Text variant="body" as="p">Need something removed or corrected now? Use the <a href={landingUrl("/takedown/")} target="_blank" rel="noopener noreferrer">public form</a> on our site. A person on our team acts on it within 24 hours.</Text>
+        <Text variant="body" as="p">Need something removed or corrected now? <RemovalContact />. A person on our team acts on it within 24 hours.</Text>
       </div>
     );
   }
@@ -73,9 +74,9 @@ export function HelpPage() {
       <Section title="Remove or correct" intro="For things you can't change yourself. A person on our team acts on each request within 24 hours.">
         {canEdit ? (
           <>
-            <div className="v-options" role="radiogroup" aria-label="What do you need?">
-              {REQUEST_KINDS.map((k) => (
-                <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={`v-option v-option-sm${kind === k.kind ? " v-option-on" : ""}`} onClick={() => setKind(k.kind)}>
+            <div className="v-options" role="radiogroup" aria-label="What do you need?" onKeyDown={onRadioKeys}>
+              {REQUEST_KINDS.map((k, i) => (
+                <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} tabIndex={radioTab(kind === k.kind, !kind, i === 0)} className={`v-option v-option-sm${kind === k.kind ? " v-option-on" : ""}`} onClick={() => setKind(k.kind)}>
                   <span className="tn-grow"><Text variant="label" as="span" className="v-block">{k.label}</Text><Text variant="caption" color="muted" as="span">{k.hint}</Text></span>
                   <span className="v-radio" aria-hidden />
                 </button>
@@ -99,7 +100,7 @@ export function HelpPage() {
 
       <Section title="Your requests">
         {error ? <Notice tone="error">{error}</Notice> : null}
-        {list === null && !error ? <Loading label="Loading requests" /> : null}
+        {list === null && !error ? <Loading shape="rows" label="Loading requests" /> : null}
         {list && list.length === 0 ? <Text variant="body" color="text-2" as="p">None yet.</Text> : null}
         {list && list.length ? (
           <ul className="v-list">
@@ -127,7 +128,7 @@ export function HelpPage() {
           </ul>
         ) : null}
       </Section>
-      <Text variant="caption" color="muted" as="p">Not your venue at all, or a legal notice? Use the <a href={landingUrl("/takedown/")} target="_blank" rel="noopener noreferrer">public form</a> on our site; it reaches the same team.</Text>
+      <Text variant="caption" color="muted" as="p">Not your venue at all, or a legal notice? <RemovalContact />; it reaches the same team.</Text>
     </div>
   );
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Plansy places refresh, Monday 02:40 Nairobi
+
+[Timer]
+OnCalendar=Mon *-*-* 02:40:00 Africa/Nairobi
+# A week missed because the server was off is run once when it is back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,4 +1,5 @@
 import type { Deps } from "../deps";
+import { endOpenDoorSessions } from "../modules/auth/testers";
 import { agentJobHandlers } from "../modules/bookings/agent/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
@@ -36,14 +37,19 @@ const str = (v: unknown): string => {
 };
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
+/**
+ * A Plan's time is up. The timer's version is not compared: "Most people", the "then:" line and a seat
+ * taken all raise the Plan's version and leave its deadline alone, and nothing else would ever decide it.
+ * The rules read the deadline the Plan has now, so one that was moved ahead stays open.
+ */
+const deadline: JobHandler = (deps, job) => deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline" }));
+
 export const jobHandlers: Record<string, JobHandler> = {
   /** A Plan's deadline timer fired: lock, extend once, or lock asking the organiser to confirm. */
-  "plan.deadline": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+  "plan.deadline": (deps, job) => deadline(deps, job),
 
   /** K2 of a group-loop Plan: lock on the leader (default_pick when only the organiser replied). */
-  "plan.lock_confirm": (deps, job) =>
-    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+  "plan.lock_confirm": (deps, job) => deadline(deps, job),
 
   /** K4 of a shape D plan: prompt the organiser for the final number. No state change. */
   "plan.rsvp_by": (deps, job) => deps.db.service(null, (tx) => rsvpPrompt(tx, str(job.payload.planId))),
@@ -80,10 +86,12 @@ export const jobHandlers: Record<string, JobHandler> = {
   "system.retention_sweep": async (deps) => {
     const report = await deps.db.service(null, async (tx) => {
       const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;
+      // pf37a: Take photos uploaded but on no Take after two days (the composer uploads as you pick).
+      const [u] = await tx<{ n: number }[]>`select private.queue_unposted_uploads(null, interval '2 days')::int as n`;
       await enqueue(tx, "system.storage_deletions", {}, { dedupeKey: "system.storage_deletions" });
-      return r!.report;
+      return { report: r!.report, unpostedUploads: u!.n };
     });
-    return { report };
+    return report;
   },
 
   /** Daily: promises we must keep (deletions, data requests, takedowns). Should be empty. */
@@ -120,15 +128,20 @@ export const jobHandlers: Record<string, JobHandler> = {
     return { due: due.length, deleted, notFound: missing };
   },
 
-  /** Hourly: old sign-in codes (24 h), ended sessions (30 days), old rate-limit windows (2 days). */
-  "system.auth_cleanup": async (deps) =>
-    deps.db.service(null, async (tx) => {
+  /** Hourly: old sign-in codes (24 h), ended sessions (30 days), old rate-limit windows (2 days), tester codes (30 days after they stop).
+   * With tester codes on, also sign-ins no code opened, and push to testers whose code has ended. */
+  "system.auth_cleanup": async (deps) => {
+    await endOpenDoorSessions(deps);
+    return deps.db.service(null, async (tx) => {
       const codes = await tx`delete from public.auth_codes where created_at < now() - interval '24 hours' returning id`;
       const sessions = await tx`delete from public.api_sessions
         where (revoked_at is not null and revoked_at < now() - interval '30 days') or expires_at < now() - interval '30 days' returning id`;
       const windows = await tx`delete from public.rate_limits where window_start < now() - interval '2 days' returning bucket`;
-      return { codes: codes.length, sessions: sessions.length, rateWindows: windows.length };
-    }),
+      const testers = await tx`delete from public.tester_codes
+        where cancelled_at < now() - interval '30 days' or ends_at < now() - interval '30 days' returning id`;
+      return { codes: codes.length, sessions: sessions.length, rateWindows: windows.length, testerCodes: testers.length };
+    });
+  },
 
   /** Daily: finished jobs (7 days), failed jobs (30 days), old heartbeats. */
   "system.queue_cleanup": async (deps) =>

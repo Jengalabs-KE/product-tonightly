@@ -2,10 +2,11 @@
 import { Button, Card, Chip, ChipRow, Icon, Notice, Text, TextField, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
+import { Pressable } from "@/src/ui";
 import { dayOf } from "../../plan/logic/time";
 import { PlanHeader, SectionLabel, Stepper, useBack } from "../../plan/ui/parts";
 import { createBody, draftProblem, newDraft, PARTY_TYPES, partyDays, type PartyDraft } from "../logic/party";
@@ -61,7 +62,7 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
         {PARTY_TYPES.map((t) => {
           const on = t.key === d.type;
           return (
-            <Pressable key={t.key} role="radio" aria-checked={on} aria-label={t.label} onPress={() => set({ type: t.key })} testID={`party-type-${t.key}`}
+            <Pressable key={t.key} role="radio" aria-checked={on} aria-label={t.label} haptic={on ? undefined : "selection"} onPress={() => set({ type: t.key })} testID={`party-type-${t.key}`}
               style={{ width: "31%", flexGrow: 1, alignItems: "center", gap: 4, paddingTop: 12, paddingBottom: 10, borderRadius: 16, backgroundColor: on ? c.primary : c.surface, borderWidth: on ? 0 : 1, borderColor: c.line }}>
               <Icon name={t.icon} size={22} weight={on ? "fill" : "regular"} color={on ? c["on-primary"] : c.text} />
               <Text variant="caption" weight={700} color={on ? "on-primary" : "text"}>{t.label}</Text>
@@ -108,7 +109,7 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
       {d.questions.map((q, i) => (
         <View key={`${i}-${q}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
           <Text variant="body" style={{ flex: 1 }}>{q}</Text>
-          <Pressable role="button" aria-label={`Remove: ${q}`} onPress={() => set({ questions: d.questions.filter((_, j) => j !== i) })} style={{ padding: 10 }}>
+          <Pressable role="button" aria-label={`Remove: ${q}`} haptic="warning" onPress={() => set({ questions: d.questions.filter((_, j) => j !== i) })} style={{ padding: 14 }}>
             <Icon name="x" size={16} color={c["text-muted"]} />
           </Pressable>
         </View>

@@ -33,7 +33,7 @@ vi.mock("@/src/consumer/lib/server-api", async (original) => {
 // The action buttons need a signed-in session (a browser concern); they are not what this tests.
 vi.mock("@/src/consumer/components/PlaceActions", () => {
   const none = () => null;
-  return { DirectionsLink: none, ReportProblem: none, SaveButton: none, ShareButton: none, SuggestToPlan: none };
+  return { ClaimThisPage: none, DirectionsLink: none, ReportProblem: none, SaveButton: none, ShareButton: none, SuggestToPlan: none };
 });
 vi.mock("../../../_lib/takes", async (original) => {
   const real = await original<typeof import("../../../_lib/takes")>();

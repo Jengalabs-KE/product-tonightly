@@ -63,6 +63,12 @@ const noOldPage =async (page: Page) => {
   await expect(page.getByLabel(/phone/i)).toHaveCount(0);
 };
 
+/** A tap is marked before it is saved: leaving while the page still says "Saving" can lose it. */
+async function reloadOnceSaved(page: Page) {
+  await expect(page.getByText("Saving your answer…")).toHaveCount(0);
+  await page.reload();
+}
+
 test.describe("guest plan page on the real API", () => {
   test("the API under test is the real one and knows the seeded plans", async () => {
     const res = await fetch(`${API}/guest/plans/${seed.simple.code}`);
@@ -98,14 +104,14 @@ test.describe("guest plan page on the real API", () => {
     await expect(page.getByTestId("who-in")).toContainText(seed.organiser);
     expect(byName(await apiCard(context, seed.simple.code), "picked")).toEqual({ [first]: true, [second]: false });
 
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByRole("button", { name: `Your pick: ${first}` })).toBeVisible();
     await expect(page.getByTestId("you-are-in")).toHaveCount(0);
 
     // Change the pick; it is kept too.
     await page.getByRole("button", { name: `I'm in, ${second}` }).click();
     await expect(page.getByRole("button", { name: `Your pick: ${second}` })).toBeVisible();
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByRole("button", { name: `Your pick: ${second}` })).toBeVisible();
     await expect(page.getByRole("button", { name: `I'm in, ${first}` })).toBeVisible();
     const held = await apiCard(context, seed.simple.code);
@@ -122,7 +128,7 @@ test.describe("guest plan page on the real API", () => {
     await page.getByRole("button", { name: "Done" }).click();
     await page.getByRole("button", { name: "I can't make it" }).click();
     await expect(page.getByTestId("you-cant")).toBeVisible();
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByTestId("you-cant")).toBeVisible();
     expect((await apiCard(context, seed.simple.code)).you?.state).toBe("out");
     await page.getByRole("button", { name: `I'm in, ${first}` }).click();
@@ -147,7 +153,7 @@ test.describe("guest plan page on the real API", () => {
     await expect(page.getByRole("button", { name: `Maybe on ${second}` })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText(/\d+ in · \d+ maybe · \d+ pass/).first()).toBeVisible();
 
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByRole("button", { name: `In on ${first}` })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: `Maybe on ${second}` })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("coming")).toContainText("You're coming");
@@ -155,7 +161,7 @@ test.describe("guest plan page on the real API", () => {
     // A vote is changed in place, and the change is kept.
     await page.getByRole("button", { name: `Pass on ${second}` }).click();
     await expect(page.getByRole("button", { name: `Pass on ${second}` })).toHaveAttribute("aria-pressed", "true");
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByRole("button", { name: `Pass on ${second}` })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("button", { name: `Maybe on ${second}` })).toHaveAttribute("aria-pressed", "false");
     expect(byName(await apiCard(context, seed.open.code), "mine")).toEqual({ [first]: "in", [second]: "pass" });
@@ -166,7 +172,7 @@ test.describe("guest plan page on the real API", () => {
     await page.goto(`/p/${seed.open.code}`);
     await page.getByRole("button", { name: "I'm coming" }).click();
     await expect(page.getByTestId("coming")).toContainText("You're coming");
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByTestId("coming")).toContainText("You're coming");
     expect((await apiCard(context, seed.open.code)).you?.state).toBe("in");
   });
@@ -181,7 +187,7 @@ test.describe("guest plan page on the real API", () => {
     await expect(page.getByTestId("who-in")).toBeVisible();
     await expect(page.getByLabel(/Add your name/)).toHaveCount(0);
     expect((await apiCard(context, seed.simple.code)).you?.firstName).toBe("Zuri");
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByTestId("who-in")).toBeVisible();
     await expect(page.getByLabel(/Add your name/)).toHaveCount(0);
   });
@@ -195,7 +201,7 @@ test.describe("guest plan page on the real API", () => {
     await expect(page.getByTestId("coming")).toContainText("You're coming");
     await expect(page.locator(".pg-error")).toHaveCount(0);
     await expect(page.getByTestId("who-in")).toContainText(seed.organiser);
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByTestId("coming")).toContainText("You're coming");
     expect((await apiCard(context, seed.rsvp.code)).you?.state).toBe("in");
 
@@ -206,7 +212,7 @@ test.describe("guest plan page on the real API", () => {
 
     await page.getByTestId("coming").getByRole("button", { name: "I can't make it" }).click();
     await expect(page.getByTestId("coming")).toContainText("You can't make it");
-    await page.reload();
+    await reloadOnceSaved(page);
     await expect(page.getByTestId("coming")).toContainText("You can't make it");
     expect((await apiCard(context, seed.rsvp.code)).you?.state).toBe("out");
   });

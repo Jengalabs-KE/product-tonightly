@@ -1,7 +1,7 @@
 // F-3 Place page (docs/product/11), consumer web. Menus, takes and ratings need routes the API
 // doesn't have yet (STATUS.md): their tabs show honest empty states, tested here.
 import { expect, test } from "@playwright/test";
-import { fixtures, lowEnd } from "../support";
+import { API, fixtures, lowEnd } from "../support";
 
 test.describe("F-3 Place page", () => {
   test("a card opens the place page with name, kind, area, price, labels, freshness and actions", async ({ page }, info) => {
@@ -64,17 +64,29 @@ test.describe("F-3 Place page", () => {
     await expect(page.getByRole("heading", { name: "Usual hours" })).toBeVisible();
   });
 
-  test("an event page shows its label, checked time, tickets and Plan this, with Event structured data", async ({ page }) => {
+  test("an event page shows its label, checked time, tickets and Plan this, with Event structured data", async ({ page, request }) => {
     await page.goto("/events?when=week");
-    const card = page.locator("article.tn-card").first();
+    // The first listed event that has a ticket link: not every event has one, and the list's order moves with the hour.
+    let card = page.locator("article.tn-card").first();
+    let ticketUrl: string | null = null;
+    for (const c of await page.locator("article.tn-card").all()) {
+      const id = /\/events\/([0-9a-f-]{36})/.exec((await c.locator("h3 a").getAttribute("href")) ?? "")?.[1];
+      const res = await request.get(`${API}/events/${id}`);
+      const { event } = (await res.json()) as { event: { ticketUrl: string | null; status: string; startsAt: string } };
+      if (event.ticketUrl && event.status === "scheduled" && Date.parse(event.startsAt) > Date.now() + 3600_000) {
+        card = c;
+        ticketUrl = event.ticketUrl;
+        break;
+      }
+    }
+    expect(ticketUrl, "a listed upcoming event has a ticket link").not.toBeNull();
     const title = (await card.locator("h3").innerText()).trim();
     await card.locator("h3 a").click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
     await expect(page.getByText(/^(Checked .+|Not checked yet)$/).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Plan this/ }).first()).toBeVisible();
-    // Fixture events all have a ticket page unless cancelled or past.
-    await expect(page.getByRole("link", { name: /Get tickets/ }).or(page.getByText(/finished|Cancelled/))).toBeVisible();
+    await expect(page.getByRole("link", { name: /Get tickets/ })).toHaveAttribute("href", new URL(ticketUrl!).toString());
     const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!);
     expect(ld["@type"]).toBe("Event");
   });

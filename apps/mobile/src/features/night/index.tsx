@@ -2,6 +2,6 @@
 export { PlanDirectionsScreen } from "./screens/Night";
 export { SquareUpScreen } from "./screens/SquareUp";
 export { HomeSafeScreen } from "./screens/HomeSafe";
-/** Call at sign-out with the account's ID (B12's forgetAccount): the night's saved cards, contact and Square ups. */
+/** Call at sign-out with the account's ID (shell/Shell.tsx): the night's saved cards, contact and Square ups. */
 export { forgetNightData } from "./data/store";
 export { NightPortsProvider } from "./data/ports";

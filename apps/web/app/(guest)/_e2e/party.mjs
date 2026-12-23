@@ -1,7 +1,8 @@
-// The party invite on the local mock: details, sign-in, RSVP with answers and the 18+ check, the
-// address hidden until the host accepts, then shown. Needs the web app started with GUEST_PARTY_MOCK=1.
+// The party invite on the real API: details, sign-in, RSVP with answers and the 18+ check, the
+// address hidden until the host accepts, then shown. A made-up host creates the party through the API,
+// so use a throwaway database.
 //
-//   node "app/(guest)/_e2e/party.mjs" --web http://127.0.0.1:5189 --log <api log> --out <folder> [--code WRD7DAC6]
+//   node "app/(guest)/_e2e/party.mjs" --web http://127.0.0.1:5189 --api http://127.0.0.1:5188 --log <api log> --out <folder>
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { lastCode } from "./sms.mjs";
@@ -15,8 +16,35 @@ const args = Object.fromEntries(
 );
 const WEB = args.web ?? "http://127.0.0.1:5189";
 const OUT = args.out ?? "guest-shots";
-const CODE = args.code ?? "WRD7DAC6"; // the fixture party "Kevin's birthday"
+const API = args.api ?? "http://127.0.0.1:5188";
 mkdirSync(OUT, { recursive: true });
+
+async function api(method, path, body, token) {
+  const res = await fetch(API + path, {
+    method,
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${JSON.stringify(json)}`);
+  return json;
+}
+
+// The host: a made-up member on a number in the reserved fake range, and their 18+ party with approval on.
+const hostPhone = `+254000${String(100000 + Math.floor(Math.random() * 99999)).slice(-6)}`;
+const deviceId = `party-${hostPhone.slice(-6)}`;
+await api("POST", "/auth/otp/start", { phone: hostPhone, deviceId });
+await new Promise((r) => setTimeout(r, 300));
+const { accessToken: hostToken } = await api("POST", "/auth/otp/verify", { phone: hostPhone, code: lastCode(args.log), deviceId, platform: "ios" });
+await api("PATCH", "/me", { firstName: "Kevin" }, hostToken);
+const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+const party = await api("POST", "/parties", {
+  title: "Kevin's birthday", type: "birthday", planDate: day, window: { start: `${day}T16:30:00.000Z`, end: `${day}T22:30:00.000Z` },
+  address: "House 3, Fixture Court (made up)", questions: ["Any food we should know about?"],
+  plusOnesAllowed: 1, adultsOnly: true, approvalNeeded: true,
+}, hostToken);
+const CODE = party.host.linkCode;
+const planId = party.party.planId;
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 393, height: 851 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "en-KE", timezoneId: "Africa/Nairobi" });
@@ -53,6 +81,10 @@ await page.getByRole("button", { name: "Send RSVP" }).click();
 await page.getByText("Going + 1").waitFor();
 const addressWhilePending = await page.getByText("Fixture Court").count();
 await shoot("p3-pending");
+// The host lets them in; the page polls every 10 s.
+const { guests } = await api("GET", `/parties/${planId}/guests`, undefined, hostToken);
+if (guests.length !== 1) throw new Error(`expected one guest to let in, found ${guests.length}`);
+await api("POST", `/parties/${planId}/guests/${guests[0].userId}/decision`, { accept: true }, hostToken);
 await page.getByText("Fixture Court").first().waitFor({ timeout: 30000 });
 await shoot("p4-accepted");
 

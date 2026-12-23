@@ -49,6 +49,16 @@ export const BookingLabel = z.enum([
   "Ended",
 ]);
 
+/** pf25: who has the booking now, in words the screens show as they are. */
+export const BookingHandoff = z.object({
+  /** A person on the desk has it: the organiser can only withdraw. */
+  withDesk: z.boolean(),
+  line: z.string(),
+  /** The new organiser only, while the venue still has the old name: what to tell the venue themselves. */
+  nameChange: z.object({ name: z.string(), messageToSend: z.string() }).nullable(),
+});
+export type BookingHandoff = z.infer<typeof BookingHandoff>;
+
 export const Booking = z.object({
   id: Uuid,
   planId: Uuid,
@@ -69,6 +79,8 @@ export const Booking = z.object({
   insideStandingApproval: z.boolean(),
   arrivedAt: IsoTime.nullable(),
   createdAt: IsoTime,
+  /** Set after a hand-off (desk or new organiser). Null or absent otherwise. */
+  handoff: BookingHandoff.nullable().optional(),
 });
 export type Booking = z.infer<typeof Booking>;
 
@@ -249,6 +261,9 @@ export const selfBookingRoutes = {
   checkInBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/check-in", access: "member", limit: "write",
     params: BookingParams, response: BookingResponse, status: 200,
     summary: "We're here: marks the booking arrived, once." }),
+  tellNameChange: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/name-told", access: "member", limit: "write",
+    params: BookingParams, response: Ok, status: 200,
+    summary: "A new organiser says they told the venue the table is now under their name. Sends nothing." }),
   getStandingApproval: r({ method: "GET", path: "/plans/:planId/standing-approval", access: "member", limit: "read",
     params: PlanParams, response: StandingApprovalResponse, status: 200,
     summary: "The plan's live standing approval, if any." }),

@@ -1,5 +1,6 @@
 import { ApiCallError, createClient, routes, type Client, type RouteName } from "@tonightly/contracts";
 import { API_URL } from "./config";
+import { asOneAccount } from "./oneAccount";
 import { markSaved } from "./savedAt";
 import type { SessionStore } from "./session";
 
@@ -22,28 +23,13 @@ export function makeClient(getToken: () => string | null | Promise<string | null
   });
 }
 
-/**
- * The client the screens use: the session's access token, refreshed before it runs out, and one
- * retry after a 401 (the token expired between the check and the call).
- */
+/** The client the screens use: the session's access token, and the one retry in `asOneAccount`. */
 export function sessionClient(session: SessionStore, d: ClientDeps): Client {
   return {
     async call(name, req) {
-      const token = await session.getAccessToken();
-      try {
-        const res = await makeClient(() => token, d).call(name, req);
-        markSaved();
-        return res;
-      } catch (e) {
-        if (!(e instanceof ApiCallError) || e.status !== 401 || !token || session.getState().status !== "signedIn") throw e;
-        // Only the call whose token failed forgets it, so parallel 401s cause one refresh, not many.
-        session.invalidateAccess(token);
-        const fresh = await session.getAccessToken();
-        if (!fresh || fresh === token) throw e;
-        const res = await makeClient(() => fresh, d).call(name, req);
-        markSaved();
-        return res;
-      }
+      const res = await asOneAccount(session, (token) => makeClient(() => token, d).call(name, req));
+      markSaved();
+      return res;
     },
   };
 }

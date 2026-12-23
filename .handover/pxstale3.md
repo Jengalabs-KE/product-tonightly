@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: the model named in the brief, effort medium
-Branch: `pxstale3-timer-closure-gws8bg`, from `main` at `01bb0f4c5`, with `pxstale2-timer-closure-tqgycy` at `0b8694346` merged in, because that work is not on `main` yet. Landing this branch lands both.
+Branch: `pxstale3-timer-closure-gws8bg`, from `main` at `01bb0f4c5`, with `pxstale2-timer-closure-tqgycy` at `0b8694346` merged in, because that work is not on `main` yet. Landing this branch lands both. `main` at `936f6ee3e` was merged in at the end, with no conflicts.
 
 ## What was wrong
 
@@ -28,7 +28,7 @@ On a real database with all 139 migrations. The test was written first. Before t
 
 Two more cases were added with the fix: a new place nobody votes on, and a guest's vote.
 
-The whole API suite on the final code, in six parts, each on its own fresh database. The brief's task line names it.
+The whole API suite on the final code, before the last merge of `main`, in six parts, each on its own fresh database. The brief's task line names it.
 
 | Part | Result |
 | --- | --- |
@@ -38,6 +38,14 @@ The whole API suite on the final code, in six parts, each on its own fresh datab
 | 4 | `Test Files  23 passed (23)`, `Tests  325 passed \| 4 expected fail (329)` |
 | 5 | `Test Files  23 passed (23)`, `Tests  285 passed (285)` |
 | 6 | `Test Files  23 passed (23)`, `Tests  350 passed (350)` |
+
+After the last merge of `main`, on fresh databases (the whole suite was not run again):
+
+| Files | Result |
+| --- | --- |
+| Every `plans-*` contract test | `Test Files  24 passed (24)`, `Tests  429 passed (429)` |
+| Guests, plan rules, member gone, votes, pitches | `Test Files  14 passed (14)`, `Tests  210 passed (210)` |
+| Scenarios, worker, weekly | `Test Files  15 passed (15)`, `Tests  117 passed \| 10 expected fail (127)` |
 
 API type check: clean. Lint of `apps/api/src/modules` and the changed tests: clean. Not run: web, phone and engine tests, and other packages' type checks (nothing there changed).
 

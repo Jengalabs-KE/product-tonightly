@@ -104,7 +104,7 @@ describe("the demo people", () => {
     expect(demo.DEMO_PEOPLE.map((p) => p.role)).toEqual(["organiser", "friend", "friend"]);
     for (const p of demo.DEMO_PEOPLE) expect(p.phone).toMatch(/^\+25400015\d{4}$/);
     expect(new Set(demo.DEMO_PEOPLE.map((p) => p.phone)).size).toBe(3);
-    expect(demo.DEMO_PEOPLE.map((p) => p.firstName)).toEqual(["Plano", "Voti", "Swipo"]);
+    expect(demo.DEMO_PEOPLE.map((p) => p.firstName)).toEqual(["Plano (demo)", "Voti (demo)", "Swipo (demo)"]);
   });
 });
 
@@ -156,7 +156,7 @@ describe("a run against the API", () => {
       expect(asFriend.plan.status).toBe(r.stage);
       expect(asFriend.plan.myRole).not.toBe("organiser");
       // Only the invented demo names are in a demo plan.
-      for (const m of read.plan.members) expect(["Plano", "Voti", "Swipo"]).toContain(m.firstName);
+      for (const m of read.plan.members) expect(["Plano (demo)", "Voti (demo)", "Swipo (demo)"]).toContain(m.firstName);
     }
     // The guest link works for an open plan: the public preview a guest sees first.
     const voting = made.find((r) => r.stage === "voting")!;
@@ -178,6 +178,6 @@ describe("a run against the API", () => {
     const rows = await withBookings.admin.sql<{ firstName: string | null }[]>`
       select distinct u.first_name from public.plan_members m join public.users u on u.id = m.user_id
         join public.plans p on p.id = m.plan_id where p.title like 'Demo: %'`;
-    expect(rows.map((r) => r.firstName).sort()).toEqual(["Plano", "Swipo", "Voti"]);
+    expect(rows.map((r) => r.firstName).sort()).toEqual(["Plano (demo)", "Swipo (demo)", "Voti (demo)"]);
   });
 });

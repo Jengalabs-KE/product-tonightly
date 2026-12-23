@@ -37,6 +37,12 @@ async function phoneHashOf(tx: Tx, e164: string): Promise<string> {
   return r!.h;
 }
 
+/** The number belongs to a made-up demo person (pt3). An account is a tester's or a demo person's, never both. */
+async function isDemoPerson(tx: Tx, e164: string): Promise<boolean> {
+  const rows = await tx`select 1 from public.account_marks where user_id = private.user_by_phone(${e164}) and mark = 'demo'`;
+  return rows.length > 0;
+}
+
 /** Tries, and new codes, are taken one at a time, so tries sent together can't slip past the count. */
 const oneAtATime = (tx: Tx) => tx`select pg_advisory_xact_lock(hashtext('plansy.tester_codes'))`;
 
@@ -77,9 +83,12 @@ export async function verifyTesterCode(
     if (!t) return refuse(wrong());
     if (t.over) return refuse(ended());
     if (t.phoneHash !== phoneHash) return refuse(t.firstUsedAt ? used() : wrong());
+    if (await isDemoPerson(tx, a.e164)) return refuse(wrong()); // made demo after the code was
 
     const s = await enterByPhone(tx, deps, { ...a, testerCodeId: t.id });
     await tx`update public.tester_codes set user_id = ${s.user.id}, first_used_at = coalesce(first_used_at, now()), updated_at = now() where id = ${t.id}`;
+    // The lasting mark (pt3): it stays when the code has ended and gone, and keeps the demo reset away.
+    await tx`insert into public.account_marks (user_id, mark) values (${s.user.id}, 'tester') on conflict (user_id) do nothing`;
     return s;
   });
   if (out instanceof ApiError) throw out;
@@ -157,6 +166,7 @@ export async function createTesterCode(
     const phoneHash = await phoneHashOf(tx, e164);
     const [live] = await tx`select 1 from public.tester_codes where phone_hash = ${phoneHash} and cancelled_at is null and ends_at > now()`;
     if (live) throw conflict("conflict", "That number already has a live code. Cancel it first, then make a new one.");
+    if (await isDemoPerson(tx, e164)) throw conflict("conflict", "That number belongs to a made-up demo person. Use the tester's own number.");
     // Tied to an account the number already has, so deleting that account takes the code too.
     const [r] = await tx<{ id: string }[]>`
       insert into public.tester_codes (label, phone_hash, code_hash, ends_at, user_id, created_by)

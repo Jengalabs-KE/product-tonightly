@@ -13,7 +13,10 @@
 //   plans' own ids. --db must name the API's database; `postgres` and any name without "staging"
 //   or "test" in it are refused.
 // - It never inserts places: it needs at least three live places already in the database.
-// - Running it again reuses each demo plan that is still at its stage: no duplicates.
+// - Running it again reuses each demo plan that is still at its stage: no duplicates. A plan that
+//   anyone else has joined is left to them and not shown again; a fresh one is made.
+// - It marks its people as demo people. It stops, with nothing changed, if one of their numbers
+//   belongs to a tester or to staff. To clear it all: apps/api/scripts/demo-reset.mjs.
 // - It never prints tokens. No dependencies: Node 20 or later.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -26,11 +29,14 @@ export const UNREACHABLE = {
   draft: "The API never makes a draft plan: a new plan starts at gathering, so no person can see a draft.",
 };
 
-/** Made-up demo people. First names are invented; numbers are in the reserved fake range. */
+/**
+ * Made-up demo people. First names are invented; numbers are in the reserved fake range. The database
+ * keeps the "(demo)" on the name of anyone marked as a demo person (pt3), so it shows wherever they do.
+ */
 export const DEMO_PEOPLE = [
-  { key: "organiser", role: "organiser", phone: "+254000150001", firstName: "Plano" },
-  { key: "friend1", role: "friend", phone: "+254000150002", firstName: "Voti" },
-  { key: "friend2", role: "friend", phone: "+254000150003", firstName: "Swipo" },
+  { key: "organiser", role: "organiser", phone: "+254000150001", firstName: "Plano (demo)" },
+  { key: "friend1", role: "friend", phone: "+254000150002", firstName: "Voti (demo)" },
+  { key: "friend2", role: "friend", phone: "+254000150003", firstName: "Swipo (demo)" },
 ];
 
 /** Seeded sign-in on staging takes any 6 digits. */
@@ -132,13 +138,32 @@ export async function findPlaces(sql) {
   return rows.map((r) => r.id);
 }
 
-/** Step 2: signs the demo people in through the seeded sign-in and sets their first names. */
-export async function signInPeople(api) {
+/** Before anyone signs in: none of the demo numbers may belong to a tester or to staff. */
+export async function checkNumbersAreFree(sql) {
+  const taken = await queryJson(sql, `select 1 as x from unnest(array[${DEMO_PEOPLE.map((p) => `'${p.phone}'`).join(", ")}]) n(phone)
+      join public.users u on u.id = private.user_by_phone(n.phone)
+     where exists (select 1 from public.account_marks m where m.user_id = u.id and m.mark = 'tester')
+        or exists (select 1 from public.tester_codes t where t.user_id = u.id)
+        or exists (select 1 from public.staff_roles s where s.user_id = u.id)`);
+  if (taken.length) throw new DemoError("A demo number belongs to a tester or to staff. The demo plans never use their accounts. Nothing was changed.");
+}
+
+/** Marks the accounts as demo people in --db. The database refuses a tester or staff, and labels the names. */
+async function markAsDemo(sql, db, userIds) {
+  await sql(`insert into public.account_marks (user_id, mark) select id, 'demo' from public.users where id in (${ids(userIds)})
+             on conflict (user_id) do nothing;`);
+  const rows = await queryJson(sql, `select user_id from public.account_marks where mark = 'demo' and user_id in (${ids(userIds)})`);
+  if (rows.length !== userIds.length) throw new DemoError(`--db ${db} is not the API's database: the demo people are not in it. Stopped.`);
+}
+
+/** Step 2: signs the demo people in through the seeded sign-in, marks them and sets their first names. */
+export async function signInPeople(api, sql, db) {
   const people = {};
   for (const p of DEMO_PEOPLE) {
     const deviceId = `demo-${p.key}`;
     await api("POST", "/auth/otp/start", { phone: p.phone, deviceId });
     const s = await api("POST", "/auth/otp/verify", { phone: p.phone, code: DEMO_CODE, deviceId, platform: "web" });
+    await markAsDemo(sql, db, [s.user.id]);
     if (s.user?.firstName !== p.firstName) await api("PATCH", "/me", { firstName: p.firstName }, s.accessToken);
     people[p.key] = { ...p, userId: s.user.id, token: s.accessToken };
   }
@@ -151,12 +176,15 @@ export function tomorrowEvening(now = Date.now()) {
   return { planDate: day, proposedWindow: { start: `${day}T16:30:00.000Z`, end: `${day}T19:00:00.000Z` } };
 }
 
-/** Step 3: the organiser's demo plans that are still at the stage their title names. */
-export async function existingDemoPlans(api, org) {
+/** Step 3: the organiser's demo plans that are still at the stage their title names, with only demo people in them. */
+export async function existingDemoPlans(api, sql, org) {
   const { plans } = await api("GET", "/plans", undefined, org.token);
+  const shared = new Set((await queryJson(sql, `select distinct m.plan_id from public.plan_members m join public.plans p on p.id = m.plan_id
+     where p.organiser_id in (${ids([org.userId])})
+       and not exists (select 1 from public.account_marks a where a.user_id = m.user_id and a.mark = 'demo')`)).map((r) => r.plan_id));
   const found = {};
   for (const p of plans) {
-    if (p.myRole !== "organiser" || !p.title?.startsWith(TITLE_PREFIX)) continue;
+    if (p.myRole !== "organiser" || shared.has(p.id) || !p.title?.startsWith(TITLE_PREFIX)) continue;
     const stage = p.title.slice(TITLE_PREFIX.length);
     if (stage === p.status && !found[stage]) found[stage] = p.id;
   }
@@ -282,7 +310,8 @@ export async function makeDemoPlans({ api, sql, db, log = () => {} }) {
   checkDbName(db);
   const places = await findPlaces(sql);
   log(`Found ${places.length} live places to offer.`);
-  const people = await signInPeople(api);
+  await checkNumbersAreFree(sql);
+  const people = await signInPeople(api, sql, db);
   log(`Signed in ${DEMO_PEOPLE.length} demo people (${DEMO_PEOPLE.map((p) => p.firstName).join(", ")}).`);
   let missing;
   const ctx = {
@@ -297,7 +326,7 @@ export async function makeDemoPlans({ api, sql, db, log = () => {} }) {
       if (rows.length !== 1) throw new DemoError(`--db ${db} is not the API's database: plan ${planId} is not in it. Stopped.`);
     },
   };
-  const have = await existingDemoPlans(api, people.organiser);
+  const have = await existingDemoPlans(api, sql, people.organiser);
   const out = [];
   for (const stage of STAGES) {
     if (UNREACHABLE[stage]) {

@@ -27,6 +27,7 @@ export async function seedDemo(sql: Sql, userId: string): Promise<{ friends: num
   let n = 0;
 
   await sql.begin(async (tx) => {
+    await tx.unsafe("select private.refuse_if_testers()"); // pt3: never beside testers' data
     for (const p of people) {
       const key = String(p.fixture_key).replace("person:", "");
       // Every account hangs off an auth.users anchor (B09's createAccount).

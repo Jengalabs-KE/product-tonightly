@@ -15,7 +15,7 @@ select current_database() ~ '(staging|test|drill)' as safe_db \gset
 \endif
 begin;
 select user_id as founder from staff_roles where role = 'founder' limit 1 \gset
-select id as open_cafe from places where id = :'cafe' and name = 'Drill Cafe' and listing_status = 'live' \gset
+select id as open_cafe from places where id = :'cafe' and name = 'Drill Cafe (demo)' and listing_status = 'live' \gset
 insert into takedown_requests (channel, scope, targets) values ('email', 'venue', '[]') returning id as req \gset
 select private.admin_takedown_targets(:'founder', :'req', jsonb_build_array(jsonb_build_object('table', 'places', 'id', :'open_cafe')));
 select private.admin_takedown_act(:'founder', :'req', 'hide');

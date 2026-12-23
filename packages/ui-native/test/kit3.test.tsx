@@ -123,6 +123,7 @@ describe("parts", () => {
 
   it("avatars are up to two initials", () => {
     expect(initials("Amani K")).toBe("AK");
+    expect(initials("Plano (demo)")).toBe("P"); // the label is not a surname
     expect(initials("Otieno")).toBe("O");
     expect(initials("Amani K", 1)).toBe("A");
   });

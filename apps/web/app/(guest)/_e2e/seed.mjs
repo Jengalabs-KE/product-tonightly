@@ -24,6 +24,7 @@ if (!LOG) throw new Error("--log <path to the API log> is needed to read the moc
 
 const psql = (sql) =>
   execFileSync("docker", ["exec", "-i", "supabase_db_tonightly", "psql", "-X", "-q", "-tA", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", DB], { input: sql }).toString().trim();
+psql("select private.refuse_if_testers()"); // pt3: never beside testers' data
 const lit = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
 async function api(method, path, body, token) {

@@ -20,7 +20,7 @@ The automatic drill is the proof for every store and for the next import (stagin
 
 ## Do it
 
-1. **Seed.** `db -At < scripts/takedown-drill-staging/seed.sql`. It prints three IDs. Keep them for every later step: `V="-v terrace=<id> -v cafe=<id> -v night=<id>"`. The files refuse a database whose name does not say staging, test or drill.
+1. **Seed.** `db -At < scripts/takedown-drill-staging/seed.sql`. It prints three IDs. The names end "(demo)", so a tester who meets them sees they are made up. Keep them for every later step: `V="-v terrace=<id> -v cafe=<id> -v night=<id>"`. The files refuse a database whose name does not say staging, test or drill.
 2. **Look, and keep copies.** `SITE` is `STAGING_PUBLIC_URL`.
    - Web: open `$SITE/places/<Drill Terrace id>`, `$SITE/events/<Drill Night id>` and `$SITE/places/<Drill Cafe id>`.
    - Phone or browser, signed out: save Drill Terrace and Drill Night.
@@ -41,7 +41,7 @@ The automatic drill is the proof for every store and for the next import (stagin
 | `db -At $V < scripts/takedown-drill-staging/check.sql` | Terrace and Night `removed`; 0 cafe photos; 0 Take photos; each file `deleted` or `not_found` with a time (the job runs every 15 minutes); 0 overdue |
 
 5. **Next day.** `$SITE/sitemap.xml` names neither removed page, and the pages are still not found. Run check.sql again.
-6. **Clean up.** `db -At $V < scripts/takedown-drill-staging/cleanup.sql` removes Drill Cafe, so no made-up venue stays live. It must say `Drill Cafe|removed`.
+6. **Clean up.** `db -At $V < scripts/takedown-drill-staging/cleanup.sql` removes Drill Cafe, so no made-up venue stays live. It must say `Drill Cafe (demo)|removed`.
 
 ## Check it worked
 

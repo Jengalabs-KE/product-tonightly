@@ -10,7 +10,7 @@ Today anyone who can open staging signs in with any phone number and no code (DE
 - Everyone signed in without an invite code is signed out for good, on every phone, when the API starts with the switch on. Those sign-ins stay dead even if the switch is turned off later. Those phones also get no more notifications.
 - A tester who already had notifications on may lose them at that moment. They come back only when the tester makes a plan, joins one with a code, or turns on "Ask if I got home"; until then they get none.
 - The store reviewer's number, Google, Apple and SMS codes do not sign anyone in while this is on.
-- The "View as" page and the demo plans script stop working. Demo plans already made stay.
+- The "View as" page and the demo plans script stop working. Demo plans already made stay, and the demo people in them are named "(demo)". The demo reset still works (`docs/ops/DEMO-PLANS.md`).
 - **Bookings are on made-up venues only.** A real place can be opened, saved and planned, but its number, site, social pages and ticket links are hidden, and its page says "Booking isn't available in this test. You can still save this and plan it." Maps and rides still work. No setting turns this off while `TESTER_CODES` is on.
 - **Still open:** what can be seen with no account (places, reviews), and joining a plan from its link with a first name. A plan link is its own key. If WhatsApp is ever connected, it can also make a guest account for a number with no invite code. That gives no way to sign in to the app.
 

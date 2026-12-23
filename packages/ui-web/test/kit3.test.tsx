@@ -142,6 +142,7 @@ describe("avatars are initials (no portraits)", () => {
 
   it("takes up to two initials", () => {
     expect(initials("Amani K")).toBe("AK");
+    expect(initials("Plano (demo)")).toBe("P"); // the label is not a surname
     expect(initials("Zawadi")).toBe("Z");
     expect(initials("  wanjiku  mwangi  njeri ")).toBe("WM");
     expect(initials("")).toBe("?");

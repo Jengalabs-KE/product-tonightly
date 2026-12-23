@@ -8,8 +8,8 @@ export type ViewRole = "organiser" | "friend" | "guest";
 
 /** The same people the demo plans script signs in (apps/api/scripts/demo-plans.mjs, DEMO_PEOPLE). */
 export const DEMO_PEOPLE = {
-  organiser: { phone: "+254000150001", firstName: "Plano" },
-  friend: { phone: "+254000150002", firstName: "Voti" },
+  organiser: { phone: "+254000150001", firstName: "Plano (demo)" },
+  friend: { phone: "+254000150002", firstName: "Voti (demo)" },
 } as const;
 
 /** Staging's seeded sign-in takes any 6 digits. */

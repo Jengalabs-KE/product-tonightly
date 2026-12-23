@@ -68,6 +68,10 @@ export interface PlanRow {
 /** A Plan on the group loop of plan/12 (G3), rather than the B09 flow. */
 export const isLoop = (row: Pick<PlanRow, "settings">) => row.settings.loop === "v2";
 
+/** True when only the organiser and co-organiser may add places. For group-loop plans. */
+export const organiserOnly = (row: Pick<PlanRow, "shape" | "mode" | "settings">) =>
+  row.shape === "rsvp" || row.shape === "pick_time" || (row.mode === "simple" && row.settings.suggest_another !== true);
+
 export async function lockPlanRow(tx: Tx, planId: string, forUpdate: boolean): Promise<PlanRow> {
   const rows = await tx<PlanRow[]>`
     select p.id, p.title, p.occasion, p.kind, p.status, p.crew_id, p.city_id, p.area_id, p.organiser_id,

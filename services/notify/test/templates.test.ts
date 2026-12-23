@@ -19,6 +19,8 @@ const plan = (o: Partial<RenderPlan> = {}): RenderPlan => ({
   inCount: 5,
   votedCount: 3,
   partySize: 6,
+  ask: "vote",
+  canAddPlaces: true,
   ...o,
 });
 const ctx = (type: string, o: Partial<RenderCtx> = {}): RenderCtx => ({

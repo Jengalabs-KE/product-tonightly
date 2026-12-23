@@ -12,6 +12,10 @@ Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
 
+## 23 Dec 2026: checks that failed on main pass again (pxmainred), checked and ready to land
+
+Review (`.review/pxmainred-r1.md`): no blockers, no majors, four minors. One lint check in services/ingest still fails on main.
+
 ## 23 Dec 2026: guests who join by link and are also members (pxguestself), checked and ready to land
 
 Fourth check (`.review/pxguestself-c4.md`): no blockers, no majors, six minors.

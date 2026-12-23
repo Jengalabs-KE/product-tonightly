@@ -2,7 +2,7 @@
 // ever clears it, so it must not pull the schemas into the first screen (first-screen budget, apps/web/scripts).
 import type { KeptStore } from "../session/browserKept";
 
-export const BROWSER_PLANS_KEY = "tonightly.browser.plans";
+export const BROWSER_PLANS_KEY = "plansy.browser.plans";
 
 const listeners = new Set<() => void>();
 

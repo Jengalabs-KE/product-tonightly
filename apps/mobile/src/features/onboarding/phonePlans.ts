@@ -6,7 +6,7 @@ import type { Kv } from "@/src/shell/kv";
  * rules are in @tonightly/contracts (kept-plans.ts). One key per plan, because the phone's secure store takes
  * only small values.
  */
-const slot = (i: number) => `tonightly.phone.plan.${i}`;
+const slot = (i: number) => `plansy.phone.plan.${i}`;
 const SLOTS = Array.from({ length: KEPT_PLANS_MAX }, (_, i) => slot(i));
 
 async function entries(kv: Kv): Promise<Array<{ key: string; plan: KeptPlan | null }>> {

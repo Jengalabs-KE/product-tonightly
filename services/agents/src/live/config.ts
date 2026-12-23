@@ -63,7 +63,7 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
 
   let pages: PageExtract | undefined;
   if (pagesMode === 'live') {
-    const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').filter((d) => d.trim()).map((value) => ({ scope: 'domain' as const, value }));
+    const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').filter((d: string) => d.trim()).map((value: string) => ({ scope: 'domain' as const, value }));
     // The reader always says who it is: a different name would disguise it (hard rule 1).
     const ua = env.TILLY_READER_USER_AGENT;
     if (ua !== undefined && !/^PlansyReader\/\S+ \(/.test(ua)) throw new ModelError('TILLY_READER_USER_AGENT must start with "PlansyReader/<version> (" and give a contact', 'config');

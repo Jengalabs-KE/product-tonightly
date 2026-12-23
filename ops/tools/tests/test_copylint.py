@@ -804,6 +804,102 @@ class ReviewRoundOne(unittest.TestCase):
                 self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
 
 
+# pvwords check 2 (.review/pvwords-c2.md). All strings are made up.
+# Major 1: something other than the place closes, or a push stands before the place.
+CHECK2_CLOSURE_STOPPED = [
+    "Bookings kwa restaurant zinafungwa kwa saa 2 kwa sikukuu",
+    "Bookings kwenye rooftop zitafungwa kwa dakika 30 kwa private event",
+    "Reservations kwa mgahawa zinafungwa kwa saa 2 kwa sikukuu",
+    "Reservation kwenye hoteli inafungwa kwa dakika 20 kwa sababu ya likizo",
+    "Meza kwenye rooftop zinafungwa kwa dakika 10 kwa private event",
+    "Table kwa club inafungwa kwa dakika 10 kwa private event",
+    "Guestlist kwa club inafungwa kwa dakika 10 kwa sikukuu",
+    "Usajili kwa hoteli unafungwa kwa saa 2 kwa sababu ya sikukuu",
+    "Tikiti za sikukuu kwenye club zinafungwa kwa saa 1 kwa likizo",
+    "Maombi ya kuingia club yanafungwa kwa saa 2 kwa sikukuu",
+    "Offers kwa bar zinafungwa kwa saa 3 kwa sikukuu",
+    "Deals kwenye bar zinafungwa kwa saa 3 kwa sikukuu",
+    "Uchaguzi kwa mgahawa unafungwa kwa dakika 10 kwa sikukuu",
+    "Happy hour kwenye bar inafungwa kwa dakika 10 kwa usafi",
+    "Slots kwa club zinafungwa kwa saa 1 kwa private event",
+    "Haraka! Club inafungwa kwa saa 2 kwa usafi",
+    "Kimbia! Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Usichelewe! Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Fika leo. Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Twende leo! Mgahawa utafungwa kwa siku mbili kwa likizo",
+    "Tokea leo, club inafungwa kwa siku 3 kwa repairs",
+    "Kula leo kabla mgahawa haujafungwa: mgahawa utafungwa kwa siku mbili kwa usafi",
+    "Hii ni chance yako: baa itafungwa kwa siku mbili kwa ukarabati",
+    "Leo ni leo! Rooftop itafungwa kwa wiki mbili kwa repairs",
+    "Go tonight, club inafungwa kwa siku 2 kwa repairs",
+    "Grab a table, bar inafungwa kwa dakika 30 kwa private event",
+    "Join now: club inafungwa kwa dakika 30 kwa private event",
+    "Jibu haraka, bar inafungwa kwa dakika 30 kwa usafi",
+    "Sema ndio, bar inafungwa kwa dakika 30 kwa usafi",
+    "Muda ni mfupi: baa inafungwa kwa dakika 20 kwa usafi",
+    "Usiseme hukuambiwa. Baa inafungwa kwa siku 2 kwa ukarabati",
+    "Thibitisha leo. Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Jiunge na wenzako, bar inafungwa kwa saa 1 kwa private event",
+    "Weka meza leo, mgahawa utafungwa kwa siku mbili kwa sikukuu",
+    "Confirm leo, mgahawa utafungwa kwa siku mbili kwa sikukuu",
+    "Bonyeza hapa, club inafungwa kwa saa 1 kwa private event",
+    "Mlango kwa club unafungwa kwa dakika 10 kwa private event",
+    "VIP club inafungwa kwa dakika 10 kwa private event",
+    "Early bird club inafungwa kwa saa 2 kwa sikukuu",
+    "Watu wote wameenda. Club inafungwa kwa saa 1 kwa usafi",
+]
+CHECK2_CLOSURE_PLAIN = [
+    "Samahani, baa itafungwa kwa siku mbili kwa ukarabati",
+    "Kumbuka: mgahawa utafungwa kwa siku mbili kwa usafi",
+    "Kuanzia kesho club itafungwa kwa wiki moja kwa repairs",
+    "Hii joint itafungwa kwa wiki mbili, ni repairs",
+]
+# Major 2: "tonight" must not hide a "saa" countdown said to the reader.
+CHECK2_HOUR_STOPPED = [
+    "Order sasa, una saa mbili tu usiku huu",
+    "Piga kura sasa, mna saa moja tu usiku huu",
+    "Una saa 2 tu usiku huu kukubali mwaliko",
+    "Una saa 2 tu usiku huu kufanya booking",
+    "Una saa 2 tu usiku huu kulipia",
+    "Una saa 2 tu usiku huu, haraka",
+    "Una saa 2 tu usiku huu, ofa inaisha",
+    "Haraka, uko na saa moja tu jioni hii",
+    "Mko na saa 1 tu usiku wa leo, fanya booking",
+    "Unayo saa moja tu usiku huu, haraka",
+    "Mnayo saa 2 usiku huu kulipia",
+    "Fanya haraka, una saa 2 tu leo usiku",
+]
+CHECK2_HOUR_HONEST = [
+    "Mna saa tatu tu usiku huu",
+    "Una saa mbili tu jioni hii.",
+    "Uko na saa moja tu usiku wa leo!",
+    "Una meza saa mbili usiku huu",
+    "Tuna saa mbili tu usiku huu, karibu",
+]
+
+
+class ReviewCheckTwo(unittest.TestCase):
+    def test_closure_lines_are_stopped(self):
+        for s in CHECK2_CLOSURE_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), cl.lint_text(s, WORDS))
+
+    def test_plain_closure_notices_pass(self):
+        for s in CHECK2_CLOSURE_PLAIN:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+    def test_tonight_does_not_hide_an_hour_countdown(self):
+        for s in CHECK2_HOUR_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), cl.lint_text(s, WORDS))
+
+    def test_honest_tonight_lines_pass(self):
+        for s in CHECK2_HOUR_HONEST:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

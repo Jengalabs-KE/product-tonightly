@@ -21,9 +21,9 @@ export function TodayRows() {
   const data = useAsync(ready ? `${who}:today:${chip ?? "auto"}:${loc.where.lat},${loc.where.lng}` : null, () => loadToday(src, loc.where, chip));
   const open = (c: TodayCard) => router.push((c.kind === "event" ? `/event/${c.id}` : `/place/${c.id}`) as never);
   const chips = data.data?.chips ?? [];
-  // After a failed refresh the old rows are still on screen: try again as a pull does, which keeps them.
-  // `reload` drops what is held first.
-  const retry = data.refreshError !== undefined && pull ? pull.refresh : data.reload;
+  // With rows on screen (a failed refresh, or a row that failed alone), try again as a pull does, which
+  // keeps them. `reload` drops what is held first.
+  const retry = data.data && pull ? pull.refresh : data.reload;
   return (
     <>
       {chips.length ? (

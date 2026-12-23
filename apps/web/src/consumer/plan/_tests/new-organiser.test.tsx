@@ -12,7 +12,7 @@ const header = (members: Plan["members"]) =>
   text(renderToStaticMarkup(<PlanHeader plan={makePlan({ myRole: "member", members })} pitchCount={1} onChange={() => undefined} />));
 
 describe("who is organising", () => {
-  it("names the organiser", () => expect(header([member(ME), member(OTIENO, { role: "organiser", firstName: "Otieno" })])).toContain("Otieno is organising · "));
+  it("names the organiser", () => expect(header([member(ME, { role: "member" }), member(OTIENO, { role: "organiser", firstName: "Otieno" })])).toContain("Otieno is organising · "));
   it.each([
     ["the organiser has no name to show", [member(ME, { role: "member" }), member(OTIENO, { role: "organiser", firstName: null })]],
     ["there is no organiser", [member(ME, { role: "member" })]],

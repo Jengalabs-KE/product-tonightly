@@ -27,9 +27,10 @@ export const NEW_ORGANISER_LINE = "This plan has a new organiser.";
 
 const LIVE: readonly string[] = [...OPEN_STATUSES, "locked", "booking", "booked"];
 
-/** Call it in the transaction that marks the account. The job names nobody: it looks for who is gone. */
+/** Call it in the transaction that marks the account. The job names nobody: it looks for who is gone.
+ * One job each, never shared: a job already waiting could run before this request is saved, and miss it. */
 export async function queueOrganiserGone(tx: Tx): Promise<void> {
-  await enqueue(tx, ORGANISER_GONE_JOB, {}, { dedupeKey: ORGANISER_GONE_JOB, priority: 1 });
+  await enqueue(tx, ORGANISER_GONE_JOB, {}, { priority: 1 });
 }
 
 export interface GoneReport {

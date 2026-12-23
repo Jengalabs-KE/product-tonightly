@@ -63,6 +63,8 @@ update public.places set website = case id when pg_temp.n(1) then 'https://www.f
                                            else 'https://www.facebook.com/profile.php?id=2000002' end where id in (pg_temp.n(1), pg_temp.n(2));
 select is(pg_temp.stopped(s, 'https://m.facebook.com/profile.php?fbclid=x&id=1000001'), '1:CETN 2:----', 'a ?id= link stops that page only: ' || s)
   from unnest(array['url', 'handle']) s;
+select is(pg_temp.stopped(s, 'https://www.facebook.com/profile.php?id=1000001' || t), '1:CETN 2:----', 'pasted from the Facebook app: ' || s || ' ' || t)
+  from unnest(array['url', 'handle']) s, unnest(array['&mibextid=ZbWKwL', '&_rdc=1&_rdr']) t;
 select is(pg_temp.stopped('handle', 'https://www.facebook.com/profile.php?id=100'), '1:---- 2:----', 'a shorter id is another page');
 select is(pg_temp.stopped('url', 'https://facebook.com/profile.php'), '1:CETN 2:CETN', 'without a parameter: the page with any');
 update public.places set website = case id when pg_temp.n(1) then 'https://www.facebook.com/' || w || '/Test-Rooftop/1000001/'
@@ -111,6 +113,9 @@ begin
   return out_;
 end $$;
 select is(pg_temp.nightly('url', 'http://tickets-p1.example/e/7/'), 'event', 'the nightly check finds the event''s page');
+select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/7?aff=oddtdtcreator'), 'event', 'the event''s page under an affiliate link');
+select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/7?affiliate=x'), 'none', 'a parameter that only begins like one still counts');
+select is(pg_temp.nightly('url', 'https://tickets-p1.example/?gad_source=1&gbraid=0AAA'), 'event', 'the host''s page, pasted from an ad');
 select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/70'), 'none', 'not a longer name');
 select is(pg_temp.nightly('url', 'https://tickets-p1.example/e/8'), 'none', 'not another page');
 select is(pg_temp.nightly('url', 'http://walks-p1.example/w/7/?utm_source=x'), 'activity', 'and the thing to do''s page');

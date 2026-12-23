@@ -59,21 +59,22 @@ const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 /** For each id that is a place, event or thing to do: may its venue be contacted? Other ids are left out. */
 export type Verdicts = ReadonlyMap<string, boolean>;
 
+/** Which of these are made-up. Empty contacts are left out in the query: the driver reads a null in a list as the text "NULL". */
 export async function venueVerdicts(tx: Tx, ids: readonly string[]): Promise<Verdicts> {
   const out = new Map<string, boolean>();
   if (!ids.length) return out;
-  const rows = await tx<{ id: string; madeUp: boolean; contacts: (string | null)[] }[]>`
-    select p.id, (d.place_id is not null and p.name ~ '\\(demo\\)$') as made_up, array[p.phone, p.whatsapp, p.website]::text[] as contacts
+  const rows = await tx<{ id: string; madeUp: boolean; contacts: string[] }[]>`
+    select p.id, (d.place_id is not null and p.name ~ '\\(demo\\)$') as made_up, array_remove(array[p.phone, p.whatsapp, p.website]::text[], null) as contacts
       from public.places p left join public.demo_venues d on d.place_id = p.id where p.id = any(${ids as string[]}::uuid[])
     union all
-    select e.id, (d.place_id is not null and p.name ~ '\\(demo\\)$'), array[p.phone, p.whatsapp, p.website, e.ticket_url]::text[]
+    select e.id, (d.place_id is not null and p.name ~ '\\(demo\\)$'), array_remove(array[p.phone, p.whatsapp, p.website, e.ticket_url]::text[], null)
       from public.events e left join public.places p on p.id = e.place_id left join public.demo_venues d on d.place_id = p.id
      where e.id = any(${ids as string[]}::uuid[])
     union all
-    select a.id, (d.place_id is not null and p.name ~ '\\(demo\\)$'), array[p.phone, p.whatsapp, p.website, a.booking_url]::text[]
+    select a.id, (d.place_id is not null and p.name ~ '\\(demo\\)$'), array_remove(array[p.phone, p.whatsapp, p.website, a.booking_url]::text[], null)
       from public.activities a left join public.places p on p.id = a.place_id left join public.demo_venues d on d.place_id = p.id
      where a.id = any(${ids as string[]}::uuid[])`;
-  for (const r of rows) out.set(r.id, r.madeUp === true && r.contacts.every((c) => !c || isMadeUpContact(c)));
+  for (const r of rows) out.set(r.id, r.madeUp === true && r.contacts.every((c) => c.trim() === "" || isMadeUpContact(c)));
   return out;
 }
 

@@ -12,6 +12,7 @@ import { fakePhone as reserved } from "../../../../packages/fixtures/src/phones"
 import { mayRemind, venueVerdicts } from "../../src/lib/venue-guard";
 import { createTesterCode } from "../../src/modules/auth/testers";
 import { workerNotifier } from "../../src/modules/system/notify";
+import { Worker } from "../../src/worker/worker";
 import { MockPush } from "../../src/modules/whatsapp/notify-lib";
 import { call, ok, planStatus } from "../contract/bookings-self-helpers";
 
@@ -24,7 +25,7 @@ let realEvent: string;
 const PHONE = "+254712345678";
 const SITE = "https://realvenue.co.ke";
 
-async function place(name: string, phone: string, site: string): Promise<string> {
+async function place(name: string, phone: string | null, site: string | null): Promise<string> {
   const [p] = await env.admin.sql<{ id: string }[]>`
     insert into public.places (name, category, subcategory, location, city_id, listing_status, price_per_head_minor, currency, booking_method,
                                phone, whatsapp, website, instagram, description)
@@ -49,6 +50,25 @@ async function lockedOn(placeId: string) {
   const [pitch] = await env.admin.sql<{ id: string }[]>`select id from public.pitches where plan_id = ${plan.id}`;
   await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${pitch!.id} where id = ${plan.id}`;
   return { planId: plan.id, slot: t.proposedWindow.start };
+}
+
+/** Asks Tilly for a table at `placeId`, taps Send, and runs the booking's timers in order. What left, and what was refused? */
+async function tillySends(placeId: string) {
+  const { planId, slot } = await lockedOn(placeId);
+  const { booking } = await ok(me, "POST", `/plans/${planId}/tilly-booking`, { placeId, slot, partySize: 4, tableName: "Testname" }, 201);
+  const { approval } = await ok(me, "POST", "/approvals", { action: "booking_send", targetTable: "bookings", targetId: booking.id, details: booking.approvalDetails.booking_send }, 201);
+  await ok(me, "POST", `/plans/${planId}/tilly-booking/${booking.id}/send`, { approvalId: approval.id });
+  for (let i = 0; i < 3; i++) {
+    const due = await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second'
+      where id = (select id from public.job_timers where target_id = ${booking.id} and fired_at is null
+        and kind in ('booking_agent', 'demo_venue_delivery') order by due_at, created_at limit 1) returning id`;
+    if (!due.length) break;
+    await new Worker(env.deps).tick();
+  }
+  const [r] = await env.admin.sql<{ sent: number; refused: number }[]>`
+    select (select count(*)::int from public.booking_messages where booking_id = ${booking.id} and direction = 'outbound') as sent,
+           (select count(*)::int from public.agent_actions where target_id = ${booking.id} and refusal_reason = 'not a made-up venue') as refused`;
+  return r!;
 }
 
 const day = (n: number) => new Date(Date.now() + 3 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
@@ -166,19 +186,23 @@ describe("a made-up venue", () => {
     expect((await me.raw("GET", `/out/place/${made}/venue_site`)).headers.get("location")).toBe("https://made-up.example/");
   });
 
+  it("with no contact at all can be booked by hand and by Tilly", async () => {
+    const bare = await place(`Bare Rooftop ${randomUUID().slice(0, 6)} (demo)`, null, null);
+    await env.admin.sql`insert into public.demo_venues (place_id, script, added_by) values (${bare}, 'confirms', 'script')`;
+    const { planId, slot } = await lockedOn(bare);
+    await ok(me, "POST", `/plans/${planId}/bookings/self`, { route: "call", placeId: bare, slot, partySize: 4 }, 201);
+    expect(await tillySends(bare)).toEqual({ sent: 1, refused: 0 });
+  });
+
   it("with a contact that is not reserved is treated as real, by the agent too", async () => {
     const odd = await place(`Odd Rooftop ${randomUUID().slice(0, 6)} (demo)`, PHONE, "https://made-up.example");
     await env.admin.sql`insert into public.demo_venues (place_id, script, added_by) values (${odd}, 'confirms', 'script')`;
     expect((await me.client.call("getPlace", { params: { placeId: odd } })).place).toMatchObject({ phone: null, whatsapp: null, bookingNote: TEST_NO_BOOKING });
     const { planId, slot } = await lockedOn(odd);
     await refusedPlainly("POST", `/plans/${planId}/bookings/self`, { route: "call", placeId: odd, slot, partySize: 4 });
-    const { booking } = await ok(me, "POST", `/plans/${planId}/tilly-booking`, { placeId: odd, slot, partySize: 4, tableName: "Testname" }, 201);
-    const { approval } = await ok(me, "POST", "/approvals", { action: "booking_send", targetTable: "bookings", targetId: booking.id, details: booking.approvalDetails.booking_send }, 201);
-    await call(me, "POST", `/plans/${planId}/tilly-booking/${booking.id}/send`, { approvalId: approval.id });
-    const [r] = await env.admin.sql<{ sent: number; deliveries: number }[]>`
-      select (select count(*)::int from public.booking_messages where booking_id = ${booking.id}) as sent,
-             (select count(*)::int from public.job_timers where target_id = ${booking.id} and kind = 'demo_venue_delivery') as deliveries`;
-    expect(r).toEqual({ sent: 0, deliveries: 0 });
+    const r = await tillySends(odd);
+    expect(r.sent).toBe(0);
+    expect(r.refused).toBeGreaterThan(0);
   });
 
   it("must be on the list and carry the name", async () => {
@@ -188,6 +212,7 @@ describe("a made-up venue", () => {
     await env.admin.sql`update public.places set name = 'Renamed Grill' where id = ${renamed}`;
     const v = await env.deps.db.service(null, (tx) => venueVerdicts(tx, [named, renamed, made, real]));
     expect([named, renamed, made, real].map((id) => v.get(id))).toEqual([false, false, true, false]);
+    await env.admin.sql`delete from public.demo_venues where place_id = ${renamed}`;
   });
 });
 

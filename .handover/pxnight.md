@@ -60,3 +60,5 @@ Timing flakes seen in `screens.test.tsx` on `main`'s own code, under load (2 fai
 - Line for `STATUS.md`:
 
 > pxnight: the six small points from the pfp6 review are fixed (emergency numbers never wait; "We're here" says when it did not get through; screen reader lines on both phones; two touch targets; the album stays put). Real-phone checks still owed.
+
+`main` moved while this was being built. A trial merge with it is clean (`screens.test.tsx` is changed on both sides). The merged result was not tested here.

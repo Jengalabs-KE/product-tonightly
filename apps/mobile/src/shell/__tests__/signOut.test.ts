@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Platform } from "react-native";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { makeHubCaller } from "@/src/features/explore/hub/call";
 import { makeB17Client } from "@/src/features/me/data/caller";
 import { stopHomeSafeRetries, tellCrewOutcome } from "@/src/features/night/data/homeSafeTell";
@@ -157,6 +159,73 @@ describe("signing out clears the night from the phone", () => {
     await Promise.all([saving, out]);
     expect(Object.keys(data.data).filter((k) => k.includes(A.id))).toEqual([]);
   });
+});
+
+describe("an \"I'm home\" still waiting when the server ends the session", () => {
+  const sent = (api: Awaited<ReturnType<typeof phone>>["api"]) => api.got.filter((c) => c.path.includes("home-safe")).map((c) => c.as);
+  /** The tap never got through, and then the server ended the session. */
+  async function ended(home = { ...HOME, homeAt: Date.now() }) {
+    const p = await phone();
+    await aNight(p.kv, A.id);
+    await saveHomeSafe(p.kv, A.id, PLAN, home);
+    p.api.endAll(A.id);
+    await p.session.refresh();
+    expect(p.session.getState().status).toBe("signedOut");
+    return p;
+  }
+
+  it("is sent when the same person signs in again, once, with no night screen open", async () => {
+    const { api, session, kv, data } = await ended();
+    await session.verifyPhone(A.phone, "123456");
+    await vi.waitFor(() => expect(sent(api)).toEqual([A.id]));
+    await vi.waitFor(async () => expect((await loadHomeSafe(kv, A.id, PLAN)).told).toBe(true));
+    expect(data.data["tonightly.night.not-told"]).toBeUndefined();
+  });
+
+  it("keeps only the plan and the time of the tap, also after the app was closed", async () => {
+    const { api, data } = await ended();
+    const kept = JSON.parse(data.data["tonightly.night.not-told"]!) as Record<string, unknown>;
+    expect(kept).toEqual({ userId: A.id, homes: [{ planId: PLAN, at: expect.any(Number) }], checkOff: false });
+    stopHomeSafeRetries();
+    const again = await bootShell({ kv: data, fetch: api.fetch, baseUrl: "http://api.test" });
+    await again.session.verifyPhone(A.phone, "123456");
+    await vi.waitFor(() => expect(sent(api)).toEqual([A.id]));
+  });
+
+  it("is deleted, never sent, when someone else signs in", async () => {
+    const { api, session, data } = await ended();
+    await session.verifyPhone(B.phone, "123456");
+    expect(data.data["tonightly.night.not-told"]).toBeUndefined();
+    await session.signOut();
+    await session.verifyPhone(A.phone, "123456");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent(api)).toEqual([]);
+  });
+
+  it("is not sent once the night is long over, and stays on the phone so the person can be told", async () => {
+    const { api, session, data } = await ended({ ...HOME, homeAt: Date.now() - 13 * 3600_000 });
+    await session.verifyPhone(A.phone, "123456");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent(api)).toEqual([]);
+    expect(data.data["tonightly.night.not-told"]).toContain(PLAN);
+  });
+
+  it("nothing is kept when the person chose to sign out", async () => {
+    const { session, kv, data } = await phone();
+    await aNight(kv, A.id);
+    await session.signOut();
+    expect(data.data["tonightly.night.not-told"]).toBeUndefined();
+  });
+
+  it("a \"Home safe?\" check that was set is remembered as switched off", async () => {
+    const { data } = await ended({ ...HOME, at: Date.now() + 3600_000, homeAt: null as unknown as number });
+    expect(JSON.parse(data.data["tonightly.night.not-told"]!)).toEqual({ userId: A.id, homes: [], checkOff: true });
+  });
+});
+
+it("the small flags load nothing of the phone's own packages, so the API tests that use them still load and type check", () => {
+  const source = readFileSync(join(__dirname, "../prefs.ts"), "utf8");
+  expect(source.match(/^import (?!type).*/gm)).toBeNull();
 });
 
 describe("a message is only ever sent as the person who sent it", () => {

@@ -1,6 +1,6 @@
 // The root stack's page moves (M3-02): the phone's own push, and a fade as soon as Reduce Motion is on, whether from the
 // app's own switch or from the phone. The touch root and the haptics engine wrap it (M3-01).
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -74,6 +74,18 @@ describe("how pages arrive", () => {
     (seen.haptics as (k: string) => void)("light");
     expect(engine).toHaveBeenCalledWith("light");
   });
+});
+
+it("says above every screen that the crew hasn't been told, when a session ended with an \"I'm home\" waiting", async () => {
+  render(<RootLayout />);
+  await waitFor(() => expect(options()).toBeTruthy());
+  const { loadNotTold } = await import("@/src/features/night/data/notTold");
+  const { memoryKv } = await import("../kv.web");
+  const kept = JSON.stringify({ userId: "u-made-up", homes: [{ planId: "p-made-up", at: Date.now() }], checkOff: false });
+  await act(() => loadNotTold(memoryKv({ "tonightly.night.not-told": kept })));
+  expect(screen.getByTestId("not-told").textContent).toContain("hasn't been told you're home");
+  await act(() => loadNotTold(memoryKv()));
+  expect(screen.queryByTestId("not-told")).toBeNull();
 });
 
 describe("the pages a card's photo grows into (M6-02)", () => {

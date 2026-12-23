@@ -1,5 +1,3 @@
-import { forgetNightData } from "../features/night/data/store";
-import { forgetPlanData } from "../features/plan/data/outbox";
 import type { Kv } from "./kv";
 
 const FIRST_OPEN = "tonightly.first-open-seen";
@@ -40,15 +38,15 @@ export function makePrefs(store: Kv): Prefs {
   };
 }
 
-/** Everything the phone kept for an account, removed when its session ends here. */
+/**
+ * The answers and flags kept for an account, removed when its session ends here. The night and unsent votes are cleared
+ * beside it in `bootShell` (Shell.tsx): they need the phone's notifications, which must not load with these flags.
+ */
 export async function forgetAccount(store: Kv, userId: string): Promise<void> {
   await Promise.all([
     store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),
     store.remove(accountKeys.localAnswers(userId)).catch(() => undefined),
     store.remove(accountKeys.ageLater(userId)).catch(() => undefined),
-    // The night: saved cards, trusted contact, home-safe checks and their alerts. Then votes not sent yet.
-    forgetNightData(store, userId).catch(() => undefined),
-    forgetPlanData(store, userId).catch(() => undefined),
   ]);
   if ((await store.get(PENDING).catch(() => null)) === userId) await store.remove(PENDING).catch(() => undefined);
 }

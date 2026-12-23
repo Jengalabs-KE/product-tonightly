@@ -2,11 +2,12 @@
  * Signing out clears the night from this phone, and with it an "I'm home" that has not reached the crew. So every
  * button that signs out tries that message once more first, and if it still does not go, asks before losing it.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";
 import { signedInAs } from "@/src/shell/session";
-import { crewNotToldYet, homeSafeWaiting } from "../night/data/homeSafeTell";
+import { crewNotToldYet, homeSafeWaiting, onHomeSafeTold, waitingPlans } from "../night/data/homeSafeTell";
+import { dropNotTold } from "../night/data/notTold";
 import { Button, Notice, space } from "../me/kit";
 
 export function useLeaving(go: () => Promise<void>): { leave: () => Promise<void>; checking: boolean; asking: boolean; stay: () => void } {
@@ -25,7 +26,17 @@ export function useLeaving(go: () => Promise<void>): { leave: () => Promise<void
       }
     }
     await go();
+    // They chose to lose it: nothing stays, even if the server ended the session before the sign-out did.
+    if (asking && s.status === "signedIn" && session.getState().status === "signedOut") await dropNotTold(kv, s.user.id);
   };
+  // The crew was told while the question was up: there is nothing left to ask.
+  useEffect(() => {
+    if (!asking) return;
+    return onHomeSafeTold(() => {
+      const s = session.getState();
+      if (s.status === "signedIn") void waitingPlans(kv, s.user.id).then((left) => left.length || setAsking(false));
+    });
+  }, [asking, kv, session]);
   const stay = () => {
     setAsking(false);
     const s = session.getState();

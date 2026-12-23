@@ -12,7 +12,7 @@
 import type { Kv } from "@/src/shell/kv";
 import { phoneDevice, type NightDevice } from "./device";
 import { forgetNightSends } from "./nightSends";
-import { noteLostHomeSafe, stopHomeSafeRetries } from "./homeSafeTell";
+import { stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { cleanTravelMin } from "../logic/leave";
@@ -28,7 +28,7 @@ export const nightKeys = {
   travel: (userId: string, planId: string) => `${P}.travel.${userId}.${planId}`,
 };
 
-async function readIndex(kv: Kv, userId: string): Promise<string[]> {
+export async function readIndex(kv: Kv, userId: string): Promise<string[]> {
   try {
     const v = JSON.parse((await kv.get(nightKeys.index(userId))) ?? "[]") as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -165,11 +165,11 @@ export async function saveContact(kv: Kv, userId: string, c: TrustedContact | nu
 }
 
 /**
- * Everything the night kept for an account, and its home-safe alerts. `forgetAccount` (shell/prefs.ts) calls it
- * every time a session ends here, so the next person on the phone sees none of it.
+ * Everything the night kept for an account, and its home-safe alerts. `bootShell` (shell/Shell.tsx) calls it
+ * every time a session ends here, so the next person on the phone sees none of it. An "I'm home" that has not gone is
+ * kept first when the person did not choose to sign out (`notTold.ts`).
  */
 export async function forgetNightData(kv: Kv, userId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
-  await noteLostHomeSafe(kv, userId).catch(() => undefined);
   stopHomeSafeRetries();
   forgetNightSends();
   const ids = await readIndex(kv, userId);

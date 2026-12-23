@@ -167,7 +167,7 @@ async function flushNow(api: Client, kv: Kv, userId: string, planId: string, tim
 }
 
 /**
- * Removes every queued vote of an account from this phone. `forgetAccount` (shell/prefs.ts) calls it when a
+ * Removes every queued vote of an account from this phone. `bootShell` (shell/Shell.tsx) calls it when a
  * session ends here; the Plan screens also never send another account's queue.
  */
 export async function forgetPlanData(kv: Kv, userId: string): Promise<void> {

@@ -17,6 +17,9 @@ interface Stored {
 
 const KEY = "tonightly.session";
 
+/** Why a session ended here: the person signed out, the server ended it, or someone else signed in over it. */
+export type SignedOutHow = "chosen" | "ended" | "replaced";
+
 export interface SessionStoreOptions {
   kv: Kv;
   /** Builds a client for the given token source (the store uses one with no token for sign-in). */
@@ -29,7 +32,7 @@ export interface SessionStoreOptions {
   /** Runs before a sign-in is visible to the app (e.g. mark a new account's onboarding as pending). */
   onSignedIn?: (s: Session, isNewAccount: boolean) => Promise<void>;
   /** Runs when the session ends on this phone, for any reason, with the account that ended. */
-  onSignedOut?: (userId: string) => Promise<void>;
+  onSignedOut?: (userId: string, how: SignedOutHow) => Promise<void>;
   /** Runs first when the person signs out, while the session still works (e.g. send queued events). */
   beforeSignOut?: () => Promise<unknown>;
   /** Deletes downloaded data exports from the phone. Defaults to the settings feature's cleaner. */
@@ -124,7 +127,7 @@ export class SessionStore {
   private async signIn(s: Session) {
     const previous = this.stored?.user.id ?? null;
     this.generation++;
-    if (previous && previous !== s.user.id) await this.opts.onSignedOut?.(previous).catch(() => undefined);
+    if (previous && previous !== s.user.id) await this.opts.onSignedOut?.(previous, "replaced").catch(() => undefined);
     await this.opts.onSignedIn?.(s, s.isNewAccount).catch(() => undefined);
     await this.accept(s, s.isNewAccount);
   }
@@ -190,7 +193,7 @@ export class SessionStore {
       // Only our API refusing the token (used, ended, expired: 401; malformed: bad_request) ends the session on this
       // phone. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
       if (e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request")) {
-        await this.clear();
+        await this.clear("ended");
       }
       return false;
     }
@@ -223,10 +226,10 @@ export class SessionStore {
         .call("signOut")
         .catch(() => undefined);
     }
-    await this.clear();
+    await this.clear("chosen");
   }
 
-  private async clear() {
+  private async clear(how: SignedOutHow) {
     const userId = this.stored?.user.id ?? (this.state.status === "signedIn" ? this.state.user.id : null);
     this.generation++;
     this.access = null;
@@ -234,7 +237,7 @@ export class SessionStore {
     await this.opts.kv.remove(KEY).catch(() => undefined);
     // Every way the session ends comes here: no downloaded copy of the account stays on the phone.
     await (this.opts.removeExports ?? removeExportFiles)().catch(() => undefined);
-    if (userId) await this.opts.onSignedOut?.(userId).catch(() => undefined);
+    if (userId) await this.opts.onSignedOut?.(userId, how).catch(() => undefined);
     this.set({ status: "signedOut" });
   }
 }

@@ -109,7 +109,8 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 | Part | File | Notes |
 | --- | --- | --- |
 | Card | `data/useNight.ts`, `logic/card.ts` | B14's `usePlan` and `useBooking`, plus `getPlace` / `getEvent`. The card holds what shared screens show; no private needs, no members' numbers. |
-| On the phone | `data/store.ts` | Card, home-safe settings, trusted contact and Square ups per account. `forgetNightData(kv, userId)` removes them all; the shell's `forgetAccount` calls it at sign-out. |
+| On the phone | `data/store.ts` | Card, home-safe settings, trusted contact and Square ups per account. `forgetNightData(kv, userId)` removes them all; `bootShell` (`shell/Shell.tsx`) calls it when a session ends. |
+| An "I'm home" kept after the server ended the session | `data/notTold.ts` | Whose it is, the plan and the time of the tap. Shown on every screen by `shell/NotToldBanner.tsx`. |
 | Square up | `data/liveSquareUp.ts`, `data/squareUp.ts`, `data/ports.tsx` | The live port (the routes), the port's shape and rules, and `localSquareUps`, a stand-in that keeps a Square up on this phone for some tests only. The app uses the live port. |
 | Who is here | `data/useNightMarks.ts` | `getNight` and `nightHere`. |
 | Maths | `logic/split.ts`, `logic/b23/squareup.ts` | B23's `services/payments` (squareup, shares, money). `b23/squareup.ts` is a word-for-word copy: the app bundler can't follow B23's `./money.js` import. A test fails if the copy and B23's file ever differ. |
@@ -159,14 +160,16 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 
 ## Sign-out
 
-**Sign-out** calls `forgetNightData(kv, userId)` (the shell's `forgetAccount`), however the session ends. It clears
-everything above and cancels the home-safe alerts. An "I'm home" that has not gone is tried once more first, and the
+**Sign-out** calls `forgetNightData(kv, userId)` (from `bootShell`), however the session ends. It clears everything above and cancels the home-safe alerts. An "I'm home" that has not gone is tried once more first, and the
 person is asked before it is lost (`settings/leaving.tsx`).
+
+**When the server ends the session**, the person did not choose it, so an "I'm home" that has not gone is kept
+(`data/notTold.ts`): only whose it is, the plan and the time of the tap. Every screen then says the crew hasn't been told,
+and that a "Home safe?" check that was set is off. If the same person signs in again within 12 hours of the tap, it is
+sent. Later than that it is not sent, and the screen says the crew was never told. If anyone else signs in, it is deleted.
 
 ## Not done here
 
-- **App start**: B12 could call `retryHomeSafe(api, kv, userId)` at start, so a waiting "I'm home"
-  goes out before any night screen opens.
 - **Copying on a phone** opens the share sheet (which has Copy) until `expo-clipboard` is an app
   dependency. The web preview copies directly.
 - **"Did you go?"**: the `nightWent` route exists; this part does not use it yet.

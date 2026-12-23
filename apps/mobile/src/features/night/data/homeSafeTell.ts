@@ -4,10 +4,8 @@
  *
  * One place sends it, with one guard per plan, so the button and the retries never post twice.
  * Retries: on the tap, whenever the app comes back to the front, and every minute while something
- * is still waiting, until it gets through. They run from the moment a night screen has been open in
- * this run of the app (an "I'm home" tap always happens on one). A cold start with something still
- * waiting retries as soon as any night screen opens. Request to B12: call `retryHomeSafe` at app
- * start too.
+ * is still waiting, until it gets through. They run while someone is signed in. A cold start with something still
+ * waiting, or a sign-in, starts them too (`bootShell` in shell/Shell.tsx).
  */
 import type { Client } from "@tonightly/contracts";
 import { AppState } from "react-native";
@@ -75,14 +73,19 @@ const inFlight = new Map<string, Promise<TellOutcome>>();
 const refused = new Map<string, Refusal>();
 /** Counts the times a plan's crew was told, so a try that fails after an earlier one got through never says the opposite. */
 const tells = new Map<string, number>();
-/** Plans whose "I'm home" had not gone when the account ended on this phone. Forgotten at the next sign-in. */
-const lost = new Set<string>();
 const listeners = new Set<() => void>();
+const settled = new Set<(userId: string, planId: string) => void>();
 
 /** Screens listen so they show "told" the moment a retry gets through. */
 export function onHomeSafeTold(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+/** Runs when a try ends for good: the crew was told, or the route refused (`homeSafeRefusal` says which). */
+export function onHomeSafeSettled(fn: (userId: string, planId: string) => void): () => void {
+  settled.add(fn);
+  return () => settled.delete(fn);
 }
 
 /** Why the route refused this plan earlier in this run, or null. */
@@ -116,8 +119,10 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
       if (!newest()) return o;
       const r = refusalOf(o);
       // Couldn't reach Plansy: whatever the route said before, this plan is waiting for a connection again.
-      if (r) refused.set(key, r);
-      else refused.delete(key);
+      if (r) {
+        refused.set(key, r);
+        settled.forEach((fn) => fn(userId, planId));
+      } else refused.delete(key);
       return o;
     }
     // An answer that comes late still counts, but not for an account that has signed out.
@@ -128,6 +133,7 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
     const now = await loadHomeSafe(kv, userId, planId);
     if (now.homeAt === null) return "told";
     await saveHomeSafe(kv, userId, planId, { ...now, told: true });
+    settled.forEach((fn) => fn(userId, planId));
     listeners.forEach((fn) => fn());
     return "told";
   };
@@ -154,7 +160,8 @@ export async function tellCrew(api: Client, kv: Kv, userId: string, planId: stri
   return (await tellCrewOutcome(api, kv, userId, planId, isCurrent)) === "told";
 }
 
-async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
+/** The plans whose "I'm home" is still waiting to go. */
+export async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
   let ids: string[] = [];
   try {
     const v = JSON.parse((await kv.get(nightKeys.index(userId))) ?? "[]") as unknown;
@@ -192,13 +199,6 @@ export async function crewNotToldYet(api: Client, kv: Kv, userId: string, isCurr
   const done = await Promise.race([retryHomeSafe(api, kv, userId, isCurrent).catch(() => false), waited]).finally(() => clearTimeout(timer));
   return !done && (await waitingPlans(kv, userId)).length > 0;
 }
-
-/** The account is ending on this phone: remembers which plans' "I'm home" is deleted unsent, so the screen can say so. */
-export async function noteLostHomeSafe(kv: Kv, userId: string): Promise<void> {
-  for (const id of await waitingPlans(kv, userId)) lost.add(id);
-}
-export const homeSafeLost = (planId: string): boolean => lost.has(planId);
-export const forgetLostHomeSafe = (): void => lost.clear();
 
 let started: { userId: string; isCurrent: () => boolean; stop: () => void } | null = null;
 

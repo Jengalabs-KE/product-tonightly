@@ -64,6 +64,15 @@ export async function queueLockCheck(tx: Tx, planId: string): Promise<void> {
   await enqueue(tx, "plan.check_lock", { planId }, { dedupeKey: `plan.check_lock:${planId}`, priority: 1 });
 }
 
+/**
+ * After a vote or a new place on a group-loop Plan whose vote has closed: a place may be able to win now
+ * (`closeAgain`). Before that nothing is queued, because the Plan's own timers look at it.
+ */
+export async function queueLateCheck(tx: Tx, planId: string): Promise<void> {
+  const [closed] = await tx`select 1 from public.plans where id = ${planId} and settings ->> 'loop' = 'v2' and deadline <= now()`;
+  if (closed) await queueLockCheck(tx, planId);
+}
+
 /** Sets the deadline the engine's rule gives, unless the organiser chose one. Then the timers. */
 async function settleDeadline(tx: Tx, planId: string): Promise<void> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });

@@ -223,7 +223,7 @@ describe("row 19 on shapes B and C: nothing passes the limits", () => {
       { userId: c.org.userId, payload: expect.objectContaining({ prompt: "cutoff", pitchId: null }) },
     ]);
     await w.fire("K2");
-    await w.armNextLook();
+    await w.armNextLook(c.slots[0]!.startsAt);
     await w.check(); // past K2 and still open
     expect(await told(env, c.planId, "plan_locked")).toEqual([]);
     await expectApiError(lock(c), 409, "conflict");

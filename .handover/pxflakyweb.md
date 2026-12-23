@@ -1,7 +1,6 @@
 # PXFLAKYWEB: flaky web test "a refused refresh clears kept plans and opened links"
 
 Status: finished
-Model and effort: sonnet, medium (as briefed)
 
 ## What changed
 One test only, in `apps/web/src/consumer/test/pf27fix.test.tsx`. No product code.

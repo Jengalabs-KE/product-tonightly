@@ -80,7 +80,7 @@ export const OTP = {
 /**
  * Guest links (plan/17 T9): link codes are 10 random characters (about 58 bits), so guessing one is
  * hopeless, but every miss is still counted per address. Past the limit that address gets 429 on
- * every guest-link route, hits and misses alike, so it cannot keep probing. With GUEST_GATEWAY_SECRET
+ * every guest-link route and link preview (lib/link-misses.ts), hits and misses alike, so it cannot keep probing. With GUEST_GATEWAY_SECRET
  * set on both sides the address is the guest's own; without it, every guest on the guest site shares
  * the site's address, which is why production refuses to start without the secret (config.ts).
  */
@@ -160,6 +160,34 @@ export class RateLimiter {
       if (e !== over) throw e;
     }
     return over.refused;
+  }
+
+  /**
+   * Takes one place under the limit, or throws 429 and counts nothing. Returns a function that gives
+   * the place back, to the window it was taken from. For limits where only some outcomes count.
+   */
+  async reserve(l: Limit, subject: string): Promise<() => Promise<void>> {
+    const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+    const over = new Over();
+    let start: Date | undefined;
+    try {
+      await this.db.service(null, async (tx) => {
+        over.refused.push(...(await this.countIn(tx, [l], subject)));
+        if (over.refused.length) throw over; // rolls the count back
+        // now() is the transaction's, so this is the window rate_limit_hit just counted in.
+        const [w] = await tx<{ start: Date }[]>`
+          select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start`;
+        start = w!.start;
+      });
+    } catch (e) {
+      if (e !== over) throw e;
+      throw refusal(over.refused);
+    }
+    return async () => {
+      await this.db.service(null, (tx) => tx`
+        update public.rate_limits set hits = hits - 1, updated_at = now()
+         where bucket = ${bucket} and window_start = ${start!} and hits > 0`);
+    };
   }
 
   /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */

@@ -38,3 +38,24 @@ describe("a notice about an area, and an item with no area set (finding 7)", () 
     expect(r.picks).toEqual([]);
   });
 });
+
+describe("a budget, and an item with no price (finding 8)", () => {
+  const items = [place("priced", { pricePerHead: 800 }), place("unpriced"), place("free", { free: true })];
+
+  it("is kept and says the price is not known", () => {
+    const r = suggest({ ...ASK, budgetMax: 1000 }, items);
+    const flags = Object.fromEntries(r.picks.map((p) => [p.id, p.flags]));
+    expect(flags.unpriced).toContain("price_unknown");
+    expect(flags.priced).not.toContain("price_unknown");
+    expect(flags.free).not.toContain("price_unknown");
+  });
+
+  it("scores lower than it would with no budget asked, like other unconfirmed facts", () => {
+    const score = (budgetMax?: number) => suggest({ ...ASK, ...(budgetMax ? { budgetMax } : {}) }, [place("unpriced")]).picks[0]!.score;
+    expect(score(1000)).toBeCloseTo(score() - 0.04, 3);
+  });
+
+  it("says nothing when no budget is asked", () => {
+    expect(suggest(ASK, [place("unpriced")]).picks[0]!.flags).not.toContain("price_unknown");
+  });
+});

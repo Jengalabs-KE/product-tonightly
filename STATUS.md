@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
+
+Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.
+
 ## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
 
 `docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.

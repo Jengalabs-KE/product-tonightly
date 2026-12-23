@@ -16,7 +16,7 @@ import { useVenueSession } from "../../_lib/session";
 import type { Menu, MenuDraft } from "../../_lib/types";
 import { MENU_TYPES, fileProblem, putFile } from "../../_lib/upload";
 import { useVenueArea } from "../VenueArea";
-import { Check, Loading, OpensSoon, Section, Status } from "../ui";
+import { Check, Loading, OpensSoon, Section, SkeletonRows, Status } from "../ui";
 
 type Load = { kind: "loading" } | { kind: "closed" } | { kind: "error"; text: string } | { kind: "ok" };
 type Filter = "all" | "todo" | "done";
@@ -250,7 +250,8 @@ function Upload({ draft, setDraft, busy, onDiscard }: { draft: MenuDraft | null;
   if (draft?.status === "reading") {
     return (
       <Section title="Reading your menu">
-        <div className="v-waiting" role="status" aria-live="polite"><span className="tn-spinner tn-spinner-primary" aria-hidden /><Text variant="label">Reading the dishes and prices… usually under a minute.</Text></div>
+        <div className="v-waiting" role="status" aria-live="polite"><Icon name="clock" /><Text variant="label">Reading the dishes and prices… usually under a minute.</Text></div>
+        <SkeletonRows />
         <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>Cancel</Button>
       </Section>
     );

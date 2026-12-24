@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { caller, fakePhone, seedPlaces, signIn, testEnv, type TestEnv } from "../../../../test/helpers";
+import { WA_TEST_KEYS } from "../../../../test/wa-keys";
 import { Worker } from "../../../worker/worker";
 import { loadWhatsappConfig, type WhatsappConfig } from "../config";
 import { mountWhatsapp } from "../index";
@@ -35,7 +36,7 @@ export interface WaEnv extends TestEnv {
 
 export async function waEnv(env: Record<string, string> = {}): Promise<WaEnv> {
   const base = await testEnv();
-  const wa = loadWhatsappConfig(base.config, { WA_VENUE_PHONE_NUMBER_ID: VENUE_NUMBER_ID, WA_VENUE_DISPLAY_NUMBER: "15550100099", ...env });
+  const wa = loadWhatsappConfig(base.config, { ...WA_TEST_KEYS, WA_VENUE_PHONE_NUMBER_ID: VENUE_NUMBER_ID, WA_VENUE_DISPLAY_NUMBER: "15550100099", ...env });
   mountWhatsapp(base.app, base.deps, wa);
   const graph = new FakeGraph([wa.gateway.phoneNumberId, VENUE_NUMBER_ID]);
   const holder = `wa-${randomUUID().slice(0, 8)}`;

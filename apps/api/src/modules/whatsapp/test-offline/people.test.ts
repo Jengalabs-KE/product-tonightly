@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Deps } from "../../../deps";
 import { loadWhatsappConfig } from "../config";
+import { WA_TEST_KEYS } from "../../../../test/wa-keys";
 import { runCommand } from "../jobs";
 import { AgentOutbox } from "../adapters";
 import { DbBookingPort, diffPeople, loadPeople, PEOPLE_KIND, writePeople } from "../people";
@@ -188,8 +189,8 @@ describe("the organiser acts from the app: the people_command job", () => {
 
 describe("the switch", () => {
   it("is on in local and test runs, and can be turned off", () => {
-    expect(loadWhatsappConfig(API_CONFIG, {}).peopleFlow).toBe(true);
-    expect(loadWhatsappConfig(API_CONFIG, { WA_PEOPLE_FLOW: "0" }).peopleFlow).toBe(false);
+    expect(loadWhatsappConfig(API_CONFIG, WA_TEST_KEYS).peopleFlow).toBe(true);
+    expect(loadWhatsappConfig(API_CONFIG, { ...WA_TEST_KEYS, WA_PEOPLE_FLOW: "0" }).peopleFlow).toBe(false);
   });
 
   it("off: a message that would start a plan gets the gateway's answer as before, and no plan is made", async () => {

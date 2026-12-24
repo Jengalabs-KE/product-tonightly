@@ -54,6 +54,13 @@ check ps14 "demo collections are a dry run unless asked" "$HERE/seed-demo-collec
 check ps14 "staff actions are off unless the auth server is named" "$HERE/compose.yaml" 'ADMIN_AUTH_URL: ${ADMIN_AUTH_URL:-}'
 check ps14 "staff actions are off unless the anon key is given" "$HERE/compose.yaml" 'ADMIN_AUTH_ANON_KEY: ${ADMIN_AUTH_ANON_KEY:-}'
 check ps14 "runbook names the staff action settings" "$ROOT/docs/ops/STAGING.md" 'ADMIN_AUTH_ANON_KEY'
+# WhatsApp settings: required when WA_WITH_API=1, no defaults. WA_ENABLED alone has one, and it is off.
+check wa "compose passes WA_ENABLED, off by default" "$HERE/compose.yaml" '  WA_ENABLED: ${WA_ENABLED:-0}'
+for n in WA_WITH_API WA_PHONE_HASH_PEPPER WA_CONTACT_VAULT_KEY; do
+  check wa "compose passes $n with no value of its own" "$HERE/compose.yaml" "  $n: \${$n:-}"
+  if grep -qxE -- "$n=" "$HERE/staging.env.example"; then echo "ok   [wa] example lists $n with no value"; else echo "FAIL [wa] example lists $n with no value"; fail=1; fi
+done
+check wa "runbook names the WhatsApp settings" "$ROOT/docs/ops/STAGING.md" 'WA_CONTACT_VAULT_KEY'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 
 # The visitor's own address (test-front-door.sh checks what the front door really does, with Caddy).

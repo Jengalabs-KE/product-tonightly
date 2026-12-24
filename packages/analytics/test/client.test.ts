@@ -105,3 +105,25 @@ describe("httpTransport", () => {
     await expect(t500.send({ events: [e] })).rejects.toThrow(/503/);
   });
 });
+
+describe("discard", () => {
+  it("drops what is waiting, and a batch already on its way does not take newer events with it", async () => {
+    let answer!: () => void;
+    const sent: string[] = [];
+    const a = createAnalytics({ platform: "ios", flushIntervalMs: 0, transport: { send: async ({ events }) => {
+      sent.push(...events.map((e) => e.name));
+      if (sent.length === 1) await new Promise<void>((r) => (answer = r));
+      return { accepted: events.length, duplicates: 0, rejected: 0, reasons: {} };
+    } } });
+    a.track("consent_given", { type: "sensitive_profile" });
+    const flushing = a.flush();
+    await new Promise((r) => setTimeout(r, 0));
+    a.discard();
+    a.track("consent_declined", { type: "personalisation" });
+    answer();
+    await flushing;
+    await a.flush();
+    expect(sent).toEqual(["consent_given", "consent_declined"]);
+    expect(a.pending()).toBe(0);
+  });
+});

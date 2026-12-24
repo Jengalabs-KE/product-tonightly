@@ -15,7 +15,8 @@ import { PageHeader, Row, Section } from "../me/ui";
 import { CrewNotTold, useLeaving } from "./leaving";
 import { setLowData, useLowData } from "./lowData";
 
-export function SettingsHome() {
+/** `stillDeleting`: the session ended on the delete page and the account is still set to be deleted on this day. */
+export function SettingsHome({ stillDeleting }: { stillDeleting?: string } = {}) {
   const router = useRouter();
   const session = useSession();
   const { session: store } = useShell();
@@ -44,7 +45,8 @@ export function SettingsHome() {
         <>
           <Section title="You">
             <Row icon="user-circle" label="Name and profile" detail={me.firstName ?? undefined} onPress={go("account")} testID="settings-account" />
-            <Row icon="sparkle" label="Interests" detail="What you like, where you go out" onPress={go("interests")} last testID="settings-interests" />
+            <Row icon="sparkle" label="Interests" detail="What you like, where you go out" onPress={go("interests")} testID="settings-interests" />
+            <Row icon="map-pin" label="Spending and travel" detail="The most you'll spend, and where you can't go" onPress={go("limits")} last testID="settings-limits" />
           </Section>
           <Section title="App">
             <Row icon="bell" label="Notifications" detail="What we send, and when" onPress={go("notifications")} testID="settings-notifications" />
@@ -73,6 +75,11 @@ export function SettingsHome() {
         </>
       ) : (
         <>
+          {stillDeleting ? (
+            <View style={{ marginBottom: space[4] }} testID="still-deleting" role="alert">
+              <Notice tone="error">{`You were signed out. Your account is still set to be deleted on ${stillDeleting}. Sign in to keep it.`}</Notice>
+            </View>
+          ) : null}
           <Section title="App">
             <View style={{ paddingVertical: space[2] }}>
               <Toggle checked={lowData} onChange={(v) => void setLowData(v)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />

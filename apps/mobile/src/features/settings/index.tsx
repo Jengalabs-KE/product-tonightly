@@ -10,6 +10,7 @@ import { AppearancePage } from "./AppearancePage";
 import { ConsentsPage } from "./ConsentsPage";
 import { DataPage, DeletePage } from "./Data";
 import { SettingsHome } from "./Home";
+import { LimitsPage } from "./Limits";
 import { NotificationsPage } from "./Notifications";
 import { BlockedPage, FoodOnPage, FoodPage, PermissionsPage, PrivacyPage, SessionsPage } from "./Privacy";
 
@@ -23,6 +24,7 @@ const PAGES: Record<SettingsPage, () => React.JSX.Element | null> = {
   privacy: PrivacyPage,
   permissions: PermissionsPage,
   food: FoodPage,
+  limits: LimitsPage,
   data: DataPage,
   delete: DeletePage,
   blocked: BlockedPage,
@@ -39,7 +41,9 @@ export function SettingsPageView({ page }: { page?: string }) {
   const signedIn = session.status === "signedIn";
   // The delete page stays: right after a deletion the person is signed out and reads its last screen.
   const Page = (signedIn || page === "delete") && page && Object.prototype.hasOwnProperty.call(PAGES, page) ? PAGES[page as SettingsPage] : SettingsHome;
-  return <Page />;
+  // Each person starts afresh: nothing typed or chosen by one is shown to, or saved for, the next. The delete page does
+  // this itself, because it has something to say after the session has ended.
+  return <Page key={Page === DeletePage || session.status !== "signedIn" ? "page" : session.user.id} />;
 }
 
 export function SettingsScreen() {

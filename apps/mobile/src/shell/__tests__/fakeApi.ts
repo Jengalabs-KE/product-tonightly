@@ -12,6 +12,16 @@ export interface Call {
   deviceId: string | null;
 }
 
+const NOTHING_SAVED = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, maxSpendMinor: null, cantTravelAreaIds: [] };
+
+/** The launch areas with made-up IDs, and one area the app has no chip for. */
+export const FAKE_AREAS = ["Westlands", "Kilimani", "Lavington", "Karen", "CBD", "Kileleshwa", "Parklands", "Gigiri", "South B/C", "Kasarani"].map((name, i) => ({
+  id: `a0000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+  name,
+  slug: name.toLowerCase().replace(/[ /]/g, "-"),
+}));
+export const fakeAreaId = (slug: string) => FAKE_AREAS.find((a) => a.slug === slug)!.id;
+
 export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
@@ -24,13 +34,20 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
   let sensitive: Record<string, unknown> | null = null;
+  /** The taste picks on the account. Null: none kept. */
+  let tastes: string[] | null = null;
   let firstName: string | null = opts.firstName ?? null;
   let saidUnder18 = false;
   const saves = new Map<string, { id: string; placeId?: string; eventId?: string; activityId?: string }>();
   /** Targets the fake answers 404 for (a place that is gone). */
   const gone = new Set<string>();
+  /** Calls on a slow connection: the first match waits, before or after the API has done its part. */
+  const slow: Array<{ call: string; when: "before" | "after"; gate: Promise<void> }> = [];
+  /** Calls the API carries out although the phone never gets the answer. */
+  const lost: string[] = [];
   let refreshGate: Promise<void> | null = null;
-  const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
+  let userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
+  const LIMITS = new Set(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
 
   const session = (isNew: boolean) => {
     const n = ++tokenN;
@@ -51,7 +68,23 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
 
+  const waits = async (call: string, when: "before" | "after") => {
+    const i = slow.findIndex((x) => x.call === call && x.when === when);
+    if (i >= 0) await slow.splice(i, 1)[0]!.gate;
+  };
   const fetchImpl = (async (url: string, init?: RequestInit) => {
+    const call = `${init?.method ?? "GET"} ${new URL(url, "http://api.test").pathname.replace(/^\/api/, "")}`;
+    await waits(call, "before");
+    const res = await answer(url, init);
+    await waits(call, "after");
+    const i = lost.indexOf(call);
+    if (i >= 0) {
+      lost.splice(i, 1);
+      throw new TypeError("Network request failed");
+    }
+    return res;
+  }) as typeof fetch;
+  const answer = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
     const path = u.pathname.replace(/^\/api/, "");
     const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -83,6 +116,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       used.add(body.refreshToken);
       return json(200, session(false));
     }
+    if (path === "/areas") return json(200, { areas: FAKE_AREAS });
     if (!auth || !live.has(auth)) return err(401, "unauthorised", "Sign in first.");
     if (path === "/auth/sign-out") {
       // Ends the whole session: the API checks the session on every call (apps/api README).
@@ -96,18 +130,21 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       consents.set(body.type, c);
       // As the API: withdrawing sensitive_profile deletes the saved profile at once.
       if (body.type === "sensitive_profile" && !body.granted) sensitive = null;
+      if (body.type === "personalisation" && !body.granted) tastes = null;
       return json(201, { consent: c });
     }
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
     if (path === "/me/sensitive" && method === "GET") return json(200, { sensitive });
     if (path === "/me/sensitive") {
-      if (!(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
-      sensitive = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, maxSpendMinor: null, cantTravelAreaIds: [], ...(sensitive ?? {}), ...body };
+      if (Object.keys(body).some((k) => !LIMITS.has(k)) && !(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
+      sensitive = { ...NOTHING_SAVED, ...(sensitive ?? {}), ...body };
       return json(200, { sensitive });
     }
+    if (path === "/me/taste" && method === "GET") return json(200, { tiles: tastes });
     if (path === "/me/taste") {
       const tiles = (body.tiles as string[]).filter((t) => ["rooftops", "nyama-choma", "live-music", "brunch", "gardens", "late-nights"].includes(t));
       const per = (consents.get("personalisation") as { granted?: boolean } | undefined)?.granted === true;
+      tastes = tiles;
       return json(200, { saved: true, categoryWeights: tiles.length ? { food: 0.8 } : {}, topTags: tiles, personalised: per });
     }
     if (path === "/me/saves" && method === "PUT") {
@@ -138,6 +175,15 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     expire(token: string) {
       live.delete(token);
     },
+    /** The next `call` ("PUT /me/sensitive") hangs until the returned function is called. */
+    hold(call: string, when: "before" | "after" = "after"): () => void {
+      let open!: () => void;
+      slow.push({ call, when, gate: new Promise<void>((r) => (open = r)) });
+      return open;
+    },
+    /** The next `call` is carried out, and its answer never arrives. */
+    lose: (call: string) => void lost.push(call),
+    consent: (type: string) => (consents.get(type) as { granted: boolean } | undefined)?.granted ?? null,
     /** Holds every refresh until the returned function is called. */
     holdRefresh(): () => void {
       let open!: () => void;
@@ -149,6 +195,19 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     },
     liveTokens: () => live.size,
     savedSensitive: () => sensitive,
+    savedTastes: () => tastes,
+    /** What the account already holds (picked on another phone, or before signing out). */
+    keepTastes: (t: string[] | null) => void (tastes = t),
+    /** The next sign-in is somebody else, with nothing in their account. */
+    nextPerson() {
+      userId = "8e5f8aeb-8ea3-417d-8507-ddcd8489f158";
+      consents.clear();
+      saves.clear();
+      sensitive = null;
+      tastes = null;
+      firstName = null;
+      saidUnder18 = false;
+    },
     savedTargets: () => [...saves.keys()],
     markGone: (id: string) => void gone.add(id),
     /** Ends every session on the server (signed out elsewhere). */

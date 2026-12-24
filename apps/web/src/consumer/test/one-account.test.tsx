@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+// Sign-up on the web: every save belongs to the account that started it, a no is never overtaken by the yes before it,
+// and a save whose answer never arrived is not taken as one that did not happen. The API is a stub; all data is made up.
+import { act, useEffect, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => {
+  const router = { push: vi.fn(), replace: nav.replace };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => "/sign-in" };
+});
+
+const { SessionProvider, useSession } = await import("../session/SessionProvider");
+const { SignIn } = await import("../session/SignIn");
+const { readBrowserSaves, toggleBrowserSave } = await import("../session/browserKept");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const A = "u-made-up-a";
+const B = "u-made-up-b";
+const user = (id: string, firstName: string | null) => ({ id, kind: "member", firstName, declared18Plus: true, deleteAt: null });
+const session = (id: string, firstName: string | null) => ({
+  accessToken: `token-${id}`, refreshToken: `refresh-${id}`, sessionId: "s1", isNewAccount: false,
+  expiresAt: new Date(Date.now() + 900_000).toISOString(), sessionEndsAt: new Date(Date.now() + 86_400_000).toISOString(), user: user(id, firstName),
+});
+
+/** Every change the stub API carried out, and for whom. */
+let done: Array<{ key: string; who: string | null; body: Record<string, unknown> }>;
+/** The next call of this name waits before the API sees it, or loses its answer. */
+let held: Array<{ key: string; gate: Promise<void> }>;
+let lost: string[];
+let returning: string | null;
+const hold = (key: string) => {
+  let open!: () => void;
+  held.push({ key, gate: new Promise<void>((r) => (open = r)) });
+  return async () => { await act(async () => open()); await settle(); };
+};
+function stubFetch() {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${new URL(url, "http://web.test").pathname}`;
+    const who = (init?.headers as Record<string, string>)?.authorization?.replace("Bearer token-", "") ?? null;
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    const reply = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+    const i = held.findIndex((h) => h.key === key);
+    if (i >= 0) await held.splice(i, 1)[0]!.gate;
+    if (key !== "GET /me") done.push({ key, who, body });
+    if (lost.includes(key)) {
+      lost.splice(lost.indexOf(key), 1);
+      throw new TypeError("Failed to fetch");
+    }
+    if (key === "POST /auth/otp/start") return reply({ resendAfterSeconds: 30, expiresInSeconds: 300 });
+    if (key === "POST /auth/otp/verify") return reply(session(A, returning));
+    if (key === "PATCH /me") return reply(user(who!, String(body.firstName ?? "Made-up")));
+    return reply({ ok: true });
+  }));
+}
+const sent = (key: string) => done.filter((d) => d.key === key);
+
+let root: Root | null = null;
+let box: HTMLElement;
+let ctx!: ReturnType<typeof useSession>;
+function Probe() {
+  const s = useSession();
+  useEffect(() => { ctx = s; });
+  return null;
+}
+const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); });
+async function mount(node: ReactElement) {
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+  await act(async () => root!.render(<SessionProvider><Probe />{node}</SessionProvider>));
+  await settle();
+}
+const click = async (el: Element | null | undefined) => {
+  expect(el).toBeTruthy();
+  await act(async () => (el as HTMLElement).click());
+  await settle();
+};
+const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name);
+const step = () => box.querySelector("[data-step]")?.getAttribute("data-step");
+const submit = async () => {
+  await act(async () => box.querySelector("form")!.requestSubmit());
+  await settle();
+};
+async function type(selector: string, value: string) {
+  const el = box.querySelector(selector) as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+/** Signed in with no name yet: the form opens at the name step. */
+async function atName() {
+  localStorage.setItem("tn.session.v1", JSON.stringify(session(A, null)));
+  localStorage.setItem(`tonightly.terms.${A}`, "{}");
+  await mount(<SignIn />);
+  expect(step()).toBe("name");
+  await type("input[name=firstName]", "Amina");
+}
+async function atTaste() {
+  await atName();
+  await submit();
+  await act(() => vi.waitFor(() => expect(step()).toBe("taste")));
+}
+async function throughTaste() {
+  await atTaste();
+  await submit();
+  await act(() => vi.waitFor(() => expect(step()).toBe("needs")));
+}
+async function atFood() {
+  await throughTaste();
+  await click(button("Halal"));
+  expect(step()).toBe("food-consent");
+  await click(box.querySelector("input[type=checkbox]"));
+}
+async function withHalal() {
+  await atFood();
+  await submit();
+  await act(() => vi.waitFor(() => expect(step()).toBe("needs")));
+}
+/** The first person leaves this browser and the next one signs in. */
+async function nextPerson() {
+  await act(async () => { await ctx.signOut(); });
+  await act(async () => ctx.signedIn(session(B, "Baraka") as never));
+  await settle();
+}
+const FOOD = "PUT /me/sensitive";
+const CONSENT = "POST /me/consents";
+const place = (n: number) => ({ kind: "place", placeId: `00000000-0000-4000-8000-00000000000${n}` }) as const;
+
+beforeEach(() => {
+  vi.stubEnv("NODE_ENV", "production"); // these stubs are smaller than the contract
+  localStorage.clear();
+  done = [];
+  held = [];
+  lost = [];
+  returning = null;
+  nav.search = "";
+  nav.replace.mockClear();
+  stubFetch();
+});
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  root = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("two people in turn in one browser", () => {
+  it("saves that did not all move in are neither sent nor kept for the next person", async () => {
+    await atName();
+    for (const n of [1, 2]) toggleBrowserSave(localStorage, place(n), `Made-up place ${n}`);
+    const open = hold("PUT /me/saves");
+    await submit();
+    await act(() => vi.waitFor(() => expect(held).toHaveLength(0)));
+    await nextPerson();
+    await open();
+    expect(sent("PUT /me/saves").map((d) => d.who)).toEqual([A]);
+    expect(readBrowserSaves(localStorage)).toEqual([]);
+  });
+
+  it("taste picks still waiting are not saved for the next person", async () => {
+    await atTaste();
+    await click(button("Brunch"));
+    await click(button("Personalise for me"));
+    const open = hold(CONSENT);
+    await submit();
+    await nextPerson();
+    await open();
+    expect(sent("PUT /me/taste")).toEqual([]);
+  });
+
+  it("a late answer about one person does not become the next person's account", async () => {
+    await atName();
+    const open = hold("PATCH /me");
+    await submit();
+    await nextPerson();
+    await open();
+    expect(ctx.state.me).toMatchObject({ id: B, firstName: "Baraka" });
+    expect(JSON.parse(localStorage.getItem("tn.session.v1")!).user).toMatchObject({ id: B, firstName: "Baraka" });
+  });
+
+  it("a sign-in that finishes late does not move the next person off their page", async () => {
+    nav.search = "mode=create&next=/plans";
+    returning = "Amina";
+    await mount(<SignIn />);
+    await click(box.querySelector("[data-testid=terms] input"));
+    await type("input[name=phone]", "+254000123456");
+    await submit();
+    await act(() => vi.waitFor(() => expect(step()).toBe("code")));
+    toggleBrowserSave(localStorage, place(1), "Made-up place 1");
+    await type("input[name=code]", "123456");
+    const open = hold("PUT /me/saves");
+    await submit();
+    await act(() => vi.waitFor(() => expect(held).toHaveLength(0)));
+    lost.push("PUT /me/saves");
+    await nextPerson();
+    nav.replace.mockClear();
+    await open();
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("a no to food needs", () => {
+  it("is not overtaken by the yes before it", async () => {
+    await atFood();
+    const open = hold(CONSENT);
+    await submit();
+    expect(button("Skip")!.disabled).toBe(true);
+    await click(button("Skip"));
+    await open();
+    expect(sent(CONSENT).map((d) => d.body.granted)).toEqual([true]);
+    expect(step()).toBe("needs");
+    expect(box.querySelector("form")!.textContent).toContain("Saved only to filter places");
+  });
+
+  it("said after a yes with no answer is sent, and no food need follows", async () => {
+    await atFood();
+    lost.push(CONSENT);
+    await submit();
+    expect(step()).toBe("food-consent");
+    await click(button("Skip"));
+    expect(sent(CONSENT).map((d) => d.body.granted)).toEqual([true, false]);
+    await submit();
+    expect(step()).toBe("done");
+    expect(sent(FOOD)).toEqual([]);
+  });
+});
+
+describe("a save with no answer", () => {
+  it("food needs taken off after it leave the account at Done, and Skip is not offered", async () => {
+    await withHalal();
+    lost.push(FOOD);
+    await submit();
+    expect(step()).toBe("needs");
+    await click(button("Halal"));
+    expect(button("Skip")).toBeUndefined();
+    await submit();
+    expect(step()).toBe("done");
+    expect(sent(FOOD).map((d) => d.body)).toEqual([{ allergies: [], diet: [], faithRules: ["halal"] }, { allergies: [], diet: [], faithRules: [] }]);
+  });
+
+  it("a personalisation answer changed after it is sent at Next, and Skip is not offered", async () => {
+    await atTaste();
+    await click(button("Personalise for me"));
+    lost.push(CONSENT);
+    await submit();
+    expect(step()).toBe("taste");
+    await click(button("Show popular picks"));
+    expect(button("Skip")).toBeUndefined();
+    await submit();
+    expect(step()).toBe("needs");
+    expect(sent(CONSENT).map((d) => d.body.granted)).toEqual([true, false]);
+  });
+
+  it("nothing can be changed on the page while its answers are on their way", async () => {
+    await withHalal();
+    const open = hold(FOOD);
+    await submit();
+    await click(button("Halal"));
+    await click(button("Skip"));
+    expect(step()).toBe("needs");
+    await open();
+    expect(step()).toBe("done");
+    expect(sent(FOOD).map((d) => d.body.faithRules)).toEqual([["halal"]]);
+  });
+});

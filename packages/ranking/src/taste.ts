@@ -90,6 +90,12 @@ export function tasteFromOnboarding(a: OnboardingAnswers): TasteProfileInput {
   return { categoryWeights, topTags: tags.slice(0, 20) };
 }
 
+/** The tiles whose words are all in a stored profile: what the person picked, read back. */
+export function tilesFromTags(tags: readonly string[]): string[] {
+  const has = new Set(tags);
+  return TASTE_TILES.filter((t) => t.words.every((w) => has.has(w))).map((t) => t.id);
+}
+
 /**
  * Store the onboarding profile. Returns false when the person already has a learned profile (not
  * replaced unless `replaceLearned`). The taste vector follows on the next embeddings run.

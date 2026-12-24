@@ -66,7 +66,7 @@ export function CodeScreen() {
       }
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
-      const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(api, kv, s.user.id);
+      const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(session, api, kv, s.user.id);
       setMovedPlans(plans);
       setMoved(moved);
       // Sign-in screens leave the history, so Back on the next step never returns to them.

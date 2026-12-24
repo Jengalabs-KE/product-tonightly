@@ -1,9 +1,10 @@
 import type { MovedPlan } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { accountClient } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
-import { EMPTY_DRAFT, type Draft } from "./model";
+import { AVOID_AREAS, EMPTY_DRAFT, type Draft } from "./model";
 import { devicePermissions, type Permissions } from "./permissions";
 import type { PhoneSave } from "./phoneKept";
 import type { SaveDeps } from "./save";
@@ -46,6 +47,11 @@ interface OnboardingCtx {
   setMovedPlans(m: MovedPlan[]): void;
   /** Null while signed out (sign-in screens). */
   saveDeps: SaveDeps | null;
+  /**
+   * Runs this person's reads and saves of the food needs and limits one at a time, in the order asked, whichever
+   * screen asked: a slow yes can never land after the no that followed it.
+   */
+  inOrder<T>(work: () => Promise<T>): Promise<T>;
   permissions: Permissions;
   /** Time the person started, for the 60-second goal (dev log only). */
   startedAt: number;
@@ -57,10 +63,12 @@ interface OnboardingCtx {
 const Ctx = createContext<OnboardingCtx | null>(null);
 
 export function OnboardingProvider({ children, permissions = devicePermissions }: { children: ReactNode; permissions?: Permissions }) {
-  const { api, analytics, kv } = useShell();
+  const { api, analytics, kv, session: store } = useShell();
   const session = useSession();
   const userId = session.status === "signedIn" ? session.user.id : null;
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  // The answers with whose they are: a change that arrives after someone else signed in is dropped.
+  const [held, setHeld] = useState<{ of: string | null; draft: Draft }>({ of: userId, draft: EMPTY_DRAFT });
+  const draft = held.of === userId ? held.draft : EMPTY_DRAFT;
   const [phone, setPhone] = useState<string | null>(null);
   const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
@@ -70,12 +78,19 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [moved, setMoved] = useState<PhoneSave[]>([]);
   const [movedPlans, setMovedPlans] = useState<MovedPlan[]>([]);
   const [startedAt] = useState(() => Date.now());
-  // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
-  const [draftFor, setDraftFor] = useState(userId);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  if (draftFor !== userId) {
-    setDraftFor(userId);
-    setDraft(EMPTY_DRAFT);
+  // A different account (or none): start empty (React's "adjust state on change" pattern).
+  if (held.of !== userId) {
+    if (held.of !== null) {
+      setMoved([]);
+      setMovedPlans([]);
+      // Signing in over another session is still on the code screen, which needs its number.
+      if (userId === null) {
+        setPhone(null);
+        setTermsTickedAt(null);
+      }
+    }
+    setHeld({ of: userId, draft: EMPTY_DRAFT });
   }
   // Answers changed before the saved draft arrived win over it.
   const touched = useRef(new Set<keyof Draft>());
@@ -90,7 +105,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
         if (!live || !raw) return;
         const saved = JSON.parse(raw) as Partial<Draft>;
         const kept = Object.fromEntries(KEPT.filter((k) => k in saved && !touched.current.has(k)).map((k) => [k, saved[k]]));
-        setDraft((cur) => ({ ...cur, ...kept }));
+        // An earlier build offered areas that plans cannot check.
+        if (kept.avoid) kept.avoid = (kept.avoid as string[]).filter((k) => AVOID_AREAS.some((a) => a.slug === k));
+        setHeld((h) => (h.of === userId ? { of: h.of, draft: { ...h.draft, ...kept } } : h));
       })
       .catch(() => undefined)
       .finally(() => {
@@ -103,7 +120,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
 
   const update = useCallback(
     (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => {
-      setDraft((cur) => {
+      setHeld((h) => {
+        if (h.of !== userId) return h;
+        const cur = h.draft;
         const p = typeof patch === "function" ? patch(cur) : patch;
         for (const k of Object.keys(p) as Array<keyof Draft>) touched.current.add(k);
         const next = { ...cur, ...p };
@@ -111,16 +130,32 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
           const kept = Object.fromEntries(KEPT.map((k) => [k, next[k]]));
           void kv.set(accountKeys.onboardingDraft(userId), JSON.stringify(kept)).catch(() => undefined);
         }
-        return next;
+        return { of: h.of, draft: next };
       });
     },
     [kv, userId],
   );
 
   const reset = useCallback(async () => {
-    setDraft(EMPTY_DRAFT);
+    setHeld((h) => (h.of === userId ? { of: h.of, draft: EMPTY_DRAFT } : h));
     if (userId) await kv.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined);
   }, [kv, userId]);
+
+  // For this account only: a save still waiting when someone else signs in is never sent in their name.
+  const saveDeps = useMemo<SaveDeps | null>(
+    () => (userId ? { api: accountClient(store, api, userId), analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null),
+    [store, api, analytics, kv, userId],
+  );
+  const line = useRef<{ of: string | null; last: Promise<unknown> }>({ of: null, last: Promise.resolve() });
+  const inOrder = useCallback(
+    <T,>(work: () => Promise<T>): Promise<T> => {
+      const before = line.current.of === userId ? line.current.last : Promise.resolve();
+      const next = before.then(work, work);
+      line.current = { of: userId, last: next.catch(() => undefined) };
+      return next;
+    },
+    [userId],
+  );
 
   const value = useMemo<OnboardingCtx>(
     () => ({
@@ -142,13 +177,14 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       setTermsTickedAt,
       resendAt,
       setResendAt,
-      saveDeps: userId ? { api, analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null,
+      saveDeps,
+      inOrder,
       permissions,
       startedAt,
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, flow, codeSeconds, invite, moved, movedPlans, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, flow, codeSeconds, invite, moved, movedPlans, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

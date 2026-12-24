@@ -71,6 +71,8 @@ describe("Me (v3)", () => {
     expect(router.push).toHaveBeenCalledWith(nav.settings("appearance"));
     press(tid("me-food"));
     expect(router.push).toHaveBeenCalledWith(nav.settings("food"));
+    press(tid("me-limits"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings("limits"));
   });
 
   it("the Low data switch on Me is the one switch every screen reads", async () => {

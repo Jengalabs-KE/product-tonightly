@@ -4,7 +4,7 @@ import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { loadMe, loadMeTx } from "../auth/accounts";
-import { tasteFromOnboarding } from "../../../../../packages/ranking/src/taste";
+import { tasteFromOnboarding, tilesFromTags } from "../../../../../packages/ranking/src/taste";
 import { latestConsent } from "../consents/routes";
 import { lockPersonalisation, personalisationCopy, readConsent, refuseAfterNo, syncPersonalisationCopy } from "../consents/switch";
 
@@ -26,6 +26,9 @@ function privacyIn(cur: DbPrivacy, p: Partial<PrivacyT>): DbPrivacy {
     hide_from_search: p.hideFromSearch ?? cur.hide_from_search,
   };
 }
+
+/** Fields of the sensitive profile's row that are plain limits. The rest needs the sensitive_profile consent. */
+const NOT_SENSITIVE: ReadonlySet<string> = new Set<keyof SensitiveT>(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
 
 async function readDbProfile(tx: Tx, userId: string) {
   const [p] = await tx<{ bio: string | null; favouriteCuisine: string | null; homeAreaId: string | null; persona: ProfileT["persona"]; privacy: DbPrivacy }[]>`
@@ -122,7 +125,8 @@ export const userHandlers: Handlers = {
       sensitive: await deps.db.asUser(user.userId, async (tx) => {
         // Read in the save's own transaction, so a withdrawal cannot land in between.
         const consent = await latestConsent(tx, user.userId, "sensitive_profile");
-        if (!consent?.granted)
+        // The spending limit and the areas are not health or belief facts: they need no such yes (as in a Plan's needs).
+        if (!consent?.granted && Object.keys(body).some((k) => !NOT_SENSITIVE.has(k)))
           throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies, diet and faith rules first (sensitive_profile).");
         const cur = (await readSensitive(tx, user.userId)) ?? {
           allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null,
@@ -142,6 +146,16 @@ export const userHandlers: Handlers = {
       }),
     };
   }),
+
+  // Read back for Interests on a new sign-in: a save there replaces the whole pick, so the app must know it first.
+  getMyTaste: handler("getMyTaste", ({ deps, user }) =>
+    deps.db.service(user.userId, async (tx) => {
+      // After a no the profile is on its way out (consents/cleanup.ts): it is not read any more.
+      if ((await readConsent(tx, user.userId, "personalisation"))?.granted === false) return { tiles: null };
+      const [t] = await tx<{ tags: string[] }[]>`select top_tags as tags from public.taste_profiles where user_id = ${user.userId}`;
+      return { tiles: t ? tilesFromTags(t.tags) : null };
+    }),
+  ),
 
   // The sign-up taste pick (pb2). Stored through ranking.set_onboarding_taste, which never replaces a
   // learned profile. The profile's personalisation copy then follows the person's latest C-PER answer

@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$CMD" ] || usage_die "say sync, apply, show or forget (see --help)."
 check_settings
-[ -z "$TARGET" ] || [[ "$TARGET" =~ ^[a-z_][a-z0-9_]{2,40}$ ]] || usage_die "--db must be a plain database name."
+[ -z "$TARGET" ] || [[ "$TARGET" =~ ^[a-z_][a-z0-9_]{2,60}$ ]] || usage_die "--db must be a plain database name."
 
 trap drop_workdir EXIT
 

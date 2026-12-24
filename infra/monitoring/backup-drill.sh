@@ -171,14 +171,14 @@ if [ "$APPLY" = 1 ]; then
 else note_dry; fi
 
 step "Restore the dump into $SCRATCH in three parts (the timed step: this is how long a real restore takes)"
-show "$PG_PREFIX pg_restore -U postgres --no-owner --section=pre-data --section=data -d $SCRATCH < <dump>   # tables and rows"
+show "$PG_PREFIX pg_restore -U postgres --no-owner --section=pre-data --section=data -d \"$(restore_conn "$SCRATCH")\" < <dump>   # tables and rows"
 show "$PG_PREFIX psql -U $ADMIN_USER -d $SCRATCH -c \"set session_replication_role = replica\" -c \"insert into auth.users (id) select distinct id from public.users where id is not null on conflict do nothing\"   # the same for every foreign key into a schema that is not in the dump: key columns only"
-show "$PG_PREFIX pg_restore -U postgres --no-owner --section=post-data -d $SCRATCH < <dump>   # indexes, constraints, foreign keys"
+show "$PG_PREFIX pg_restore -U postgres --no-owner --section=post-data -d \"$(restore_conn "$SCRATCH")\" < <dump>   # indexes, constraints, foreign keys"
 if [ "$APPLY" = 1 ]; then
   # Staging stopped answering before any restore was tried: nothing was proved either way, so NOTRUN, not FAIL.
   FKS=$(pg_owner -d "$DB" -c "$FK_SQL") || die_norun "could not read the foreign keys of $DB (no restore was tried)"
   rs=$(date +%s); rlog=$(mktemp); rc=0; fill_err=""
-  restore_part() { $PG_PREFIX pg_restore -U postgres --no-owner "$@" -d "$SCRATCH" <"$DUMP" 2>>"$rlog" || rc=$?; }
+  restore_part() { $PG_PREFIX pg_restore -U postgres --no-owner "$@" -d "$(restore_conn "$SCRATCH")" <"$DUMP" 2>>"$rlog" || rc=$?; }
   # Harmless errors (see DRILL_ALLOWED_ERRORS) are counted; any other error, or a non-zero exit with no error line, fails the drill.
   bad_lines() { grep '^pg_restore: error:' "$rlog" | grep -Eiv "$ALLOWED_ERRORS" || true; }
   restore_part --section=pre-data --section=data

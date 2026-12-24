@@ -34,6 +34,7 @@ Decide:
 ## The rules
 
 - **A restore only goes into an empty database.** `restore.sh` creates it, or takes one that holds nothing at all. It refuses anything else. You never restore over the damaged one: you keep it, and swap the names at the end.
+- **A database is never half restored under the name you gave.** The script builds `<name>_restoring` and renames it to `<name>` only when every step has passed. An empty `<name>` you made yourself is dropped at that last step and replaced.
 - **The deletion list is applied after every restore.** `restore.sh` does it itself. If you ever restore any other way, run `bash infra/monitoring/deletion-list.sh apply --db <database> --apply` before anyone can reach that database.
 - **Never restore over the running database**, with `pg_restore --clean` or any other way: it knows nothing about the deletion list. `deploy.sh rollback --restore-db` used to do that; it now refuses and sends you here.
 - **`restore.sh` does not take a `deploy.sh` dump** (`infra/staging/backups/*.dump`). Those are plain files for a look at the data just before a deploy, and are gone after 7 days.
@@ -51,7 +52,15 @@ bash infra/monitoring/restore.sh --into tonightly_staging_new --from infra/stagi
 
 Add `--photos skip` when the photo store is fine (it usually is when only the database broke). Without it the store must be empty.
 
-It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count and the rights with the backup's own, puts the contact key back, deletes again every account and guest on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
+It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count and the rights with the backup's own, puts the contact key back, deletes again every account and guest on the list, and puts the photos back without theirs. Only then does it give the database the name you asked for. It ends with `Restored into ...` and exit code 0.
+
+### It stopped
+
+Anything else is a failed restore: `######## RESTORE FAILED ########`, a `STOP:` line with the reason, and an exit code that is not 0. Nothing is under the name you gave (an empty database you made yourself is still empty), `<name>_restoring` is dropped, and the damaged database is untouched. Fix the reason and run the same command again. If photos had already been put back, empty the photo store first or add `--photos skip` and restore them later ("Only the photos").
+
+- **`<name>_restoring already exists`:** a run was killed (or is still going). It may be half restored and hold deleted people. When no restore is running, drop it: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_new_restoring with (force)"`.
+- **`could not be given the name`:** every step passed and `<name>_restoring` is whole and kept. Close what is connected, then rename it with the line the script prints.
+- **`could not resize shared memory segment`:** the database container has 64 MB of shared memory and a parallel build of a search index needs more. `restore.sh` and the drill build indexes with one process (`max_parallel_maintenance_workers=0`, on their own connection only). If you run `pg_restore` by hand, set it too: `-d "dbname=<name> options='-c max_parallel_maintenance_workers=0'"`.
 
 ### The rights differ
 
@@ -167,7 +176,7 @@ The drill writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS`, 
 If the drill says FAIL, or the health check shows `backup` or `drill` red (for `deletions`, run `bash infra/monitoring/deletion-list.sh sync --apply` and read what it says):
 
 1. Read the reason on the `STOP:` or `FAIL` line.
-2. `tonightly_staging_drill` left behind? Look at it, then drop it: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.
+2. `tonightly_staging_drill` or `tonightly_staging_drill_restoring` left behind? Look at it, then drop it: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.
 3. Take a new backup and run the drill with `--from-latest`. Passing means the older file was the bad one.
 4. Until a drill passes, treat the backups as untrusted. Tell Nilay.
 

@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: last wording repairs, web and phone, put together and checked (pwfix-chk-o), not yet landed
+
+No blockers. One major, found and fixed here: with WhatsApp off, the venue pages now show nothing about claims or WhatsApp. "Find my friends" on the web asks and stores no yes. Eight minors are open. One database step: `20261224070600`. Database first, then API, then web and phone. Land this branch, not the two on their own. Report: `.review/pwfix-chk-o.md`.
+
 ## 24 Dec 2026: closing-walk faults on the web (pwfix-lastweb), on its branch, not yet landed
 
 pwfix1, 2, 3, 4, 5, 7, 9 and 36 are fixed. One new database step: `20261224070600`. Only the tests of changed files and their neighbours ran. The live server still needs a check that `WA_WITH_API` is on. Details: `.handover/pwfix-lastweb.md`.

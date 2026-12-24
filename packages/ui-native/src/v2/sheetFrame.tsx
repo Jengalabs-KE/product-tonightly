@@ -87,6 +87,8 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const keys = useKeyboardRoom();
   const [tall, setTall] = useState(size === "large");
   const [more, setMore] = useState(false);
+  /** A medium sheet at rest is at most this much of the room it has. Over a keyboard there is little, so it takes nearly all. */
+  const cap = keys.room ? 1 - TOP : 0.55;
   const H = useRef(win.height);
   const panel = useRef(0);
   const rooted = useRef(false);
@@ -116,6 +118,8 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
 
   const put = (first: boolean) => {
     if (!panel.current) return;
+    // Pulled up, it is not measured short, and the keyboard changes the room: its short rest follows, also under a finger.
+    if (live.current.tall && size === "medium") short.set(H.current * (1 - cap));
     if (held.value) { missed.current = true; return; }
     const to = live.current.tall && size !== "fit" ? H.current * TOP : H.current - panel.current;
     if (!live.current.tall || size === "fit") short.set(to);
@@ -241,13 +245,13 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const shade = useAnimatedStyle(() => ({
     opacity: shown.value * interpolate(y.value, [Math.min(rest.value < 0 ? 0 : rest.value, full.value - 1), full.value], [1, 0], "clamp"),
   }), [shown, y, rest, full]);
-  const height: ViewStyle = size === "fit" ? { maxHeight: "90%" } : tall ? { height: `${(1 - TOP) * 100}%` } : { minHeight: "50%", maxHeight: keys.room ? "94%" : "55%" };
+  const height: ViewStyle = size === "fit" ? { maxHeight: "90%" } : tall ? { height: `${(1 - TOP) * 100}%` } : { minHeight: "50%", maxHeight: `${Math.round(cap * 100)}%` };
 
   return (
     <Modal visible transparent animationType={MODAL_MOVE} onRequestClose={onClose} statusBarTranslucent>
       {/* A modal is its own window on Android, so gestures need their own root in it. */}
       <GestureHandlerRootView onLayout={keys.onLayout} style={keys.room ? { flex: 1, paddingBottom: keys.room } : { flex: 1 }}>
-        <View style={{ flex: 1, overflow: "hidden" }} onLayout={onRoot} pointerEvents={open ? "auto" : "none"} aria-hidden={open ? undefined : true}>
+        <View testID="sheet-room" style={{ flex: 1, overflow: "hidden" }} onLayout={onRoot} pointerEvents={open ? "auto" : "none"} aria-hidden={open ? undefined : true}>
           <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dim }, shade]} />
           <Pressable style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} aria-label="Close" role="button" />
           <Animated.View role="dialog" aria-modal aria-label={title} testID="sheet" onLayout={onPanel} style={[{ position: "absolute", left: 0, right: 0, top: 0 }, height, look, move]}>
@@ -258,7 +262,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
             <GestureDetector gesture={body}>
               <View collapsable={false} style={{ flexGrow: 1, flexShrink: 1 }}>
                 {still ?? (
-                  <ScrollView bounces={false} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); }}>
+                  <ScrollView testID="sheet-scroll" bounces={false} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); }}>
                     {children}
                   </ScrollView>
                 )}

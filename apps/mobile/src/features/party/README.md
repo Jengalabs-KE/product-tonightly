@@ -15,8 +15,8 @@ Each screen has loading, empty (list) or "can't find" (one party), and error sta
 ## Routes and entry points
 
 The route files are in `apps/mobile/app/`: `party/new.tsx`, `party/[planId].tsx` and `parties.tsx`
-(each one line, re-exporting the screen). The Plan tab (`app/(tabs)/plans.tsx`) has "Host a party" and
-"Your parties". `src/shell/links.ts` accepts `party/new`, `party/<id>` and `parties`.
+(each one line, re-exporting the screen). No screen leads to them. They open only in a build made with
+`EXPO_PUBLIC_PARTIES=on` (`on.ts`); otherwise each one is the "We can't find that page" screen. `src/shell/links.ts` accepts `party/new`, `party/<id>` and `parties`.
 `__tests__/routes.test.ts` checks all of it.
 
 ## Rules kept

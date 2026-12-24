@@ -4,6 +4,12 @@
 private party in the app and shares the link. Guests answer on the web without the app. The
 address and the venue stay hidden until the host accepts them.
 
+## The setting
+
+`PARTIES=on` switches parties on. Empty or anything else is off, everywhere. Off (`off.ts`): every address under
+`/parties` answers 404 "No such endpoint.", a party's ID given to a plan route answers 404 "No such Plan.", `listPlans`
+leaves parties out, and no party notice is written, sent or listed. Nothing is deleted. Tests: `test/parties/off.test.ts`.
+
 ## What a person sees
 
 | Who | Sees |

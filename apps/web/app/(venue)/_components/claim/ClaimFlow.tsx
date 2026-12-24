@@ -431,8 +431,8 @@ function Steps({ place }: { place: ClaimPlace }) {
           <CredentialMark pill>Claimed and verified</CredentialMark>
           <Text variant="title-1" as="h1" id="v-done"><span ref={doneRef} tabIndex={-1} className="v-focus-target">{place.name} is yours</span></Text>
           <Text variant="body" color="text-2" as="p">
-            {mockOn ? "Next: check your hours, how guests book, photos and your menu. About 10 minutes." : "Next: your Takes and booking requests are ready now; editing your hours, photos and menu opens soon."}
-            {claim.whatsappBookings ? " Booking requests on WhatsApp are on." : ""}
+            {mockOn ? "Next: check your hours, how guests book, photos and your menu. About 10 minutes." : `Next: your Takes ${VENUE_TERMS.final ? "and booking requests " : ""}are ready now; editing your hours, photos and menu opens soon.`}
+            {claim.whatsappBookings && VENUE_TERMS.final ? " Booking requests on WhatsApp are on." : ""}
           </Text>
           <ButtonLink href={`/venues/${place.id}`} full>Go to your venue page</ButtonLink>
         </section>

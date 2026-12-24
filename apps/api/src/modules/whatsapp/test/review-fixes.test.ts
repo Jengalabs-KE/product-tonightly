@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
 import { enqueueWhatsapp } from "../jobs";
 import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
-import { VENUE_TERMS } from "@tonightly/contracts";
+import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 
 // The claim flows as they run once the venue terms are final (venue-terms.test.ts holds them closed).
 VENUE_TERMS.final = true;
@@ -26,7 +26,7 @@ async function staff(role: "ops" | "curator") {
 async function claimed(bookings: boolean) {
   const v = await venueWithNumber(e);
   const owner = await signIn(e);
-  const c = await api(owner, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1", whatsappBookings: bookings });
+  const c = await api(owner, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: bookings });
   await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
   return { ...v, owner, claimId: c.json.claim.id as string };
 }
@@ -63,7 +63,7 @@ describe("venue claims change hands only with a person's check", () => {
   it("a code claim on a venue already claimed waits for staff; verifying it removes the old owner's rights", async () => {
     const v = await claimed(false);
     const newcomer = await signIn(e);
-    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1" });
+    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION });
     await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
     expect(e.lastTo(v.digits)?.text).toContain("already claimed");
     const [st] = await e.admin.sql<{ status: string }[]>`select status from public.venue_claims where id = ${c.json.claim.id}`;
@@ -80,7 +80,7 @@ describe("venue claims change hands only with a person's check", () => {
   it("the same code sent twice from the right number gets the same answer and changes nothing twice", async () => {
     const v = await venueWithNumber(e);
     const m = await signIn(e);
-    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1" });
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION });
     await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
     await e.say(v.digits, `claim ${c.json.whatsappCode.code}`, { venueLine: true });
     expect(e.lastTo(v.digits)?.text).toContain("is confirmed");
@@ -193,13 +193,13 @@ describe("review round 2", () => {
     const v = await claimed(true);
     expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(true);
     const newcomer = await signIn(e);
-    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/our-page" });
+    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, siteLink: "https://example.com/our-page" });
     const curator = await staff("curator");
     await api(curator, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" });
     await e.drain();
     expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
     // The former owner's number, though once proven, is pending for the new owner.
-    const p = await api(newcomer, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: "v1", agree: true });
+    const p = await api(newcomer, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true });
     expect(p.json.whatsapp.state).toBe("pending");
     // And START from it does not switch requests back on.
     await e.say(v.digits, "START", { venueLine: true });
@@ -209,7 +209,7 @@ describe("review round 2", () => {
   it("the same claim code twice changes the staff rows and the log once", async () => {
     const v = await venueWithNumber(e);
     const m = await signIn(e);
-    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1" });
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION });
     await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
     await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
     const [s] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.venue_staff where place_id = ${v.placeId}`;
@@ -278,7 +278,7 @@ describe("review round 2", () => {
     const v = await claimed(true);
     const ops = await staff("ops");
     const newNumber = waNumber();
-    const p = await api(v.owner, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${newNumber}`, termsVersion: "v1", agree: true });
+    const p = await api(v.owner, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${newNumber}`, termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true });
     await e.say(newNumber, `CLAIM ${p.json.whatsapp.confirm.code}`, { venueLine: true });
     const [row] = await e.admin.sql<{ whatsappNumber: string }[]>`select whatsapp_number from public.venue_messaging_optins where place_id = ${v.placeId}`;
     expect(row!.whatsappNumber).toBe(`+${newNumber}`);
@@ -306,7 +306,7 @@ describe("review round 2", () => {
     const v = await claimed(true);
     await e.say(v.digits, "STOP", { venueLine: true });
     const newcomer = await signIn(e);
-    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/ours" });
+    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, siteLink: "https://example.com/ours" });
     const curator = await staff("curator");
     await api(curator, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" });
     await e.drain();

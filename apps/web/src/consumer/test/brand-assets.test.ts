@@ -303,7 +303,7 @@ describe("card words", () => {
     const plan = read("app", "(guest)", "p", "[code]", "opengraph-image.tsx");
     expect(plan).toContain("inviteLine(formatWhen(p.planDate, p.proposedWindow), p.memberCount)");
     expect(plan).toContain('r.reason === "expired" ? "This link has expired" : "Open the plan"');
-    expect(plan).toContain('card.value.status === "cancelled") return renderCard({ title: "A plan on Plansy", pill: "This plan was called off" })');
+    expect(plan).toContain('card.value.status === "cancelled") return renderCard({ title: "A plan on Plansy", pill: "This plan was called off", footer: false })');
   });
   it("neither invite picture route reads the organiser's or host's first name", () => {
     const plan = read("app", "(guest)", "p", "[code]", "opengraph-image.tsx");

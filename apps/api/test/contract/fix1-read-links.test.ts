@@ -28,7 +28,7 @@ describe("signed read links for Take photos", () => {
     const seen = (await viewer.api.call("getTake", { params: { takeId: take.id } })).take;
     expect(seen.photos[0]!.url).toContain(`/object/sign/takes/${photo}`);
     expect(seen.author!.photoUrl).toContain("/object/sign/avatars/");
-    expect(seen.photos[0]!.path).toBe(photo);
+    expect(seen.photos[0]!.path).toBeUndefined();
     // Friends-only: only followers see the Take, so only they get links.
     await env.admin.sql`insert into public.user_profiles (user_id, privacy)
                         values (${author.userId}, '{"visits":"friends","takes":"friends","plans":"friends","hide_from_search":false}')

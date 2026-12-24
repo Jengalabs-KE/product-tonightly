@@ -154,3 +154,43 @@ describe("focus after deleting from your Take's menu", () => {
     expect(document.activeElement?.textContent).toBe("Yours");
   });
 });
+
+describe("Escape on your Take's menu", () => {
+  const escape = async () => {
+    await act(async () => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await settle();
+  };
+  const menu = () => button(card(7)!, /^More for/);
+
+  it("closes it, from the first choices and from the question, and focus goes back to the … button", async () => {
+    await open();
+    await click(button(document, /^Yours$/));
+    await click(menu());
+    await escape();
+    expect(menu().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(menu());
+
+    await click(menu());
+    await click(button(card(7)!, /^Delete$/));
+    // The button that was pressed has gone, so the key comes from the page.
+    await escape();
+    expect(menu().getAttribute("aria-expanded")).toBe("false");
+    expect(card(7)!.textContent).not.toContain("Delete this Take?");
+    expect(document.activeElement).toBe(menu());
+    expect(calls.filter((c) => c.startsWith("DELETE"))).toEqual([]);
+  });
+
+  it("leaves it open while the delete is on its way, so a failure can be read", async () => {
+    await open();
+    await click(button(document, /^Yours$/));
+    await click(menu());
+    await click(button(card(7)!, /^Delete$/));
+    failing.add(`DELETE /takes/${id(7)}`);
+    const letGo = hold(`DELETE /takes/${id(7)}`);
+    await click(button(card(7)!, /Delete Take/));
+    await escape();
+    expect(menu().getAttribute("aria-expanded")).toBe("true");
+    await letGo();
+    expect(card(7)!.textContent).toContain("We couldn't delete it.");
+  });
+});

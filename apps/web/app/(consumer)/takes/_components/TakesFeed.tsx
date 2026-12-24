@@ -47,9 +47,23 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
       setBusy(false);
     }
   };
+  // Escape closes the menu and gives its button the focus back. Heard on the page, as the pressed button may have gone
+  // (Delete gives way to the question). Not while deleting: a failure has to stay readable.
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open || busy) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      setConfirm(false);
+      toggle.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, busy]);
   return (
     <div style={{ position: "relative" }}>
-      <button type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); }}
+      <button ref={toggle} type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); }}
         style={{ ...TAP, minWidth: 44, justifyContent: "center", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>…</button>
       {open ? (
         <div role="group" aria-label={`Actions for ${name}`} className="c-panel-flat c-stack" style={{ gap: "0.25rem", marginTop: "0.25rem" }}>

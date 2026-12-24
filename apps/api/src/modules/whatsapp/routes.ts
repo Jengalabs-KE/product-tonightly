@@ -161,7 +161,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const listed = p?.listed ? digitsOf(p.listed) : null;
         if (!listed) throw conflict("conflict", "This venue has no WhatsApp number on its listing.");
         const [t] = await tx<{ termsVersion: string }[]>`select terms_version from public.venue_claims where id = ${c.id}`;
-        const whatsappCode = await issueCode(deps, tx, { claimId: c.id, placeId: c.placeId, purpose: "claim", expectedHash: hasher.hash(listed), numberDigits: listed, termsVersion: t!.termsVersion, bookingOptIn: c.whatsappBookings });
+        // A draft is never stored on a new code, nor a yes to it. The claim row still says what they asked for.
+        const stored = VENUE_TERMS.final ? { termsVersion: t!.termsVersion, bookingOptIn: c.whatsappBookings } : { termsVersion: "none", bookingOptIn: false };
+        const whatsappCode = await issueCode(deps, tx, { claimId: c.id, placeId: c.placeId, purpose: "claim", expectedHash: hasher.hash(listed), numberDigits: listed, ...stored });
         return { claim: claimView(c), whatsappCode };
       });
     },

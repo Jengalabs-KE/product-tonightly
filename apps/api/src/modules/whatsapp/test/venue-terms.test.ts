@@ -122,6 +122,25 @@ describe("turning booking requests on while the terms are a draft", () => {
     expect(await consents(v.digits)).toHaveLength(0);
   });
 
+  it("a new code for a claim from before names no terms and holds no yes, and still finishes the claim with the line said", async () => {
+    const v = await venueWithNumber(e);
+    const m = await signIn(e);
+    const c = await whenFinal(() => api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: true }));
+
+    const again = await api(m, "POST", `/venue-claims/${c.json.claim.id}/code`);
+    expect(again.status).toBe(200);
+    const codes = await e.admin.sql<{ termsVersion: string; bookingOptin: boolean }[]>`
+      select terms_version, booking_optin from public.whatsapp_claim_codes where claim_id = ${c.json.claim.id}`;
+    expect(codes).toEqual([{ termsVersion: "none", bookingOptin: false }]);
+
+    await e.say(v.digits, `CLAIM ${again.json.whatsappCode.code}`, { venueLine: true });
+    expect(e.lastTo(v.digits)?.text).toContain("is confirmed");
+    expect(e.lastTo(v.digits)?.text).toContain(LINE);
+    expect((await api(m, "GET", "/me/venue-claims")).json.claims[0]).toMatchObject({ id: c.json.claim.id, status: "verified" });
+    expect(await optins(v.placeId)).toHaveLength(0);
+    expect(await consents(v.digits)).toHaveLength(0);
+  });
+
   it("requests already on stay on, and can still be turned off", async () => {
     const v = await claimedBefore(true);
     expect((await api(v.owner, "GET", `/venues/${v.placeId}/whatsapp`)).json.whatsapp.state).toBe("on");

@@ -507,9 +507,9 @@ export class DbClaimClient implements ClaimClient {
   async verifyByWhatsapp(input: { code: string; phoneHash: PhoneHash; at: Date }): Promise<ClaimCheck> {
     return this.deps.db.service(null, async (tx) => {
       const [c] = await tx<{ id: string; claimId: string; placeId: string; purpose: "claim" | "optin"; expectedHash: string; termsVersion: string;
-        bookingOptin: boolean; venueName: string; userId: string | null; role: string | null; status: string; usedAt: Date | null }[]>`
+        bookingOptin: boolean; claimAsked: boolean; venueName: string; userId: string | null; role: string | null; status: string; usedAt: Date | null }[]>`
         select k.id, k.claim_id, k.place_id, k.purpose, k.expected_hash, k.terms_version, k.booking_optin, p.name as venue_name,
-               vc.user_id, vc.role, vc.status, k.used_at
+               vc.user_id, vc.role, vc.status, k.used_at, vc.whatsapp_bookings as claim_asked
           from public.whatsapp_claim_codes k
           join public.venue_claims vc on vc.id = k.claim_id
           join public.places p on p.id = k.place_id
@@ -560,9 +560,11 @@ const termsStand = (version: string) => VENUE_TERMS.final && version === VENUE_T
 const termsRefusal = (venueName: string): ClaimCheck => ({ ok: false, reason: VENUE_TERMS.final ? "unknown_code" : "terms_not_final", venueName });
 
 /** The answer to a right code. A claim from before still counts; its booking requests stay off unless its terms stand. */
-function rightCode(c: { purpose: "claim" | "optin"; claimId: string; placeId: string; venueName: string; bookingOptin: boolean; termsVersion: string }): ClaimCheck {
-  const asked = c.purpose === "optin" || c.bookingOptin;
-  const bookingOptIn = asked && termsStand(c.termsVersion);
+function rightCode(c: { purpose: "claim" | "optin"; claimId: string; placeId: string; venueName: string; bookingOptin: boolean; claimAsked: boolean; termsVersion: string }): ClaimCheck {
+  const yes = c.purpose === "optin" || c.bookingOptin;
+  const bookingOptIn = yes && termsStand(c.termsVersion);
+  // A code made while the terms were a draft holds no yes: the claim says whether requests were asked for.
+  const asked = yes || c.claimAsked;
   return {
     ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn, termsVersion: c.termsVersion,
     ...(asked && !VENUE_TERMS.final ? { termsNotFinal: true as const } : {}),

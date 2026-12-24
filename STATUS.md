@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: three checked pieces put together (stack-l), tested, not yet landed
+
+What the phone keeps belongs to the person signed in; the Takes feed's open minors are fixed on phone and web; and the web app works from whatever address opens it. No database step and no switch changed. Web and phone can go out in any order. Clashes, counts and limits: `.handover/stack-l.md`.
+
 ## 24 Dec 2026: the web app works from whatever address opens it (pxwebaddr, fix 1), checked, ready to land
 
 The staging web build no longer holds a site address. The browser calls `/_api` on the address the page came from, and share links and link cards use that address too. Checked by signing in through two addresses on one build. The phone app's address is still fixed at build time. **Settle before production:** nothing makes a production build name its own address; set `NEXT_PUBLIC_SITE_URL` there. Details: `.handover/pxwebaddr.md`, `.review/pxwebaddr-chk.md`.

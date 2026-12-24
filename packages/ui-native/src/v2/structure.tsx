@@ -39,7 +39,7 @@ export function TabBar({ active, onChange, dots = [], mePhoto, bottomInset = 0 }
   return (
     // v3: a flat glass bar across the bottom with a hairline on top (prototype v3 .tb), not a floating pill.
     <View role="tablist" aria-label="Main"
-      style={{ paddingBottom: Math.max(bottomInset, 25), paddingTop: 7, paddingHorizontal: 6, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-around", backgroundColor: c.glass, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+      style={{ paddingBottom: Math.max(bottomInset, 25), paddingTop: 7, paddingHorizontal: 6, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-around", backgroundColor: c["bar-glass"], borderTopWidth: 0.5, borderTopColor: c.hair }}>
       {TABS.map((t) => {
         const on = t.key === active;
         const dot = dots.includes(t.key) && !on;

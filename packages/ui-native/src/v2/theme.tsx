@@ -35,6 +35,8 @@ function derive(name: ThemeName) {
     /** Grouped rows inside a sheet: white in light, card-raised (grey 800) in dark. */
     "sheet-row": dark ? kit["card-raised"] : t.surface,
     "seg-track": a(t.text, dark ? 0.12 : 0.09),
+    /** The bottom bar: the glass colour, nearly solid. The phone draws no blur, so what scrolls under must not read through. */
+    "bar-glass": a(kit.glass, 0.97),
     /** The knob and segment-thumb shadow colour (`shadow.knob`). */
     "knob-shadow": tokens.shadow.knob.color,
   };

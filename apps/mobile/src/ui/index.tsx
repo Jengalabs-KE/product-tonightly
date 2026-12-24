@@ -104,9 +104,9 @@ export function Chip({ children, onPress, icon, selected, tilly }: { children: R
   const fg = selected ? c["primary-text"] : tilly ? c["accent-text"] : c.text;
   return (
     <Pressable role="button" aria-pressed={selected} haptic="selection" onPress={onPress} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
-      <View style={{ height: 36, borderRadius: radius.pill, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg }}>
+      <View style={{ minHeight: 36, paddingVertical: 6, borderRadius: radius.pill, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg }}>
         {icon ? <Icon name={icon} size={16} color={fg} fill={selected} /> : null}
-        <Text variant="label" color="inherit" style={{ color: fg }}>{children as string}</Text>
+        <Text variant="label" color="inherit" style={{ color: fg, flexShrink: 1 }}>{children as string}</Text>
       </View>
     </Pressable>
   );

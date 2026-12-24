@@ -380,45 +380,49 @@ exports[`each B2 screen renders in light and dark > me-plus: a snapshot in each 
 
 exports[`each B2 screen renders in light and dark > plan-people-limit: a snapshot in each theme, and the two differ > dark 1`] = `
 "role=presentation
-bg=rgba(0,0,0,0.55)
-role=button name="Close"
-role=dialog id=sheet name="Faith is the 16th person" bg=rgb(32,34,39)
-  id=sheet-bar
-    bg=rgba(243,244,246,0.15)
-    role=heading ink=rgb(243,244,246) "Faith is the 16th person"
-    role=button name="Close" bg=rgba(243,244,246,0.09)
-      id=phosphor-react-native-x-regular
-  id=plan-people-limit
-    bg=rgba(243,244,246,0.09)
-      ink=rgb(255,181,71) "Example"
-    ink=rgb(243,244,246) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
-    role=button id=people-limit-add name="Add Faith" bg=rgb(147,178,255)
-      ink=rgb(23,24,28) "Add Faith"
-    role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
-      ink=rgb(147,178,255) "Let Tilly remind up to 40 with Plus"
-  bg=rgb(32,34,39)
+id=sheet-room
+  bg=rgba(0,0,0,0.55)
+  role=button name="Close"
+  role=dialog id=sheet name="Faith is the 16th person" bg=rgb(32,34,39)
+    id=sheet-bar
+      bg=rgba(243,244,246,0.15)
+      role=heading ink=rgb(243,244,246) "Faith is the 16th person"
+      role=button name="Close" bg=rgba(243,244,246,0.09)
+        id=phosphor-react-native-x-regular
+    id=sheet-scroll
+      id=plan-people-limit
+        bg=rgba(243,244,246,0.09)
+          ink=rgb(255,181,71) "Example"
+        ink=rgb(243,244,246) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
+        role=button id=people-limit-add name="Add Faith" bg=rgb(147,178,255)
+          ink=rgb(23,24,28) "Add Faith"
+        role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
+          ink=rgb(147,178,255) "Let Tilly remind up to 40 with Plus"
+    bg=rgb(32,34,39)
 role=presentation"
 `;
 
 exports[`each B2 screen renders in light and dark > plan-people-limit: a snapshot in each theme, and the two differ > light 1`] = `
 "role=presentation
-bg=rgba(23,24,28,0.4)
-role=button name="Close"
-role=dialog id=sheet name="Faith is the 16th person" bg=rgb(245,246,248)
-  id=sheet-bar
-    bg=rgba(23,24,28,0.12)
-    role=heading ink=rgb(23,24,28) "Faith is the 16th person"
-    role=button name="Close" bg=rgba(23,24,28,0.07)
-      id=phosphor-react-native-x-regular
-  id=plan-people-limit
-    bg=rgba(23,24,28,0.07)
-      ink=rgb(168,87,0) "Example"
-    ink=rgb(23,24,28) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
-    role=button id=people-limit-add name="Add Faith" bg=rgb(36,87,245)
-      ink=rgb(255,255,255) "Add Faith"
-    role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
-      ink=rgb(27,70,209) "Let Tilly remind up to 40 with Plus"
-  bg=rgb(245,246,248)
+id=sheet-room
+  bg=rgba(23,24,28,0.4)
+  role=button name="Close"
+  role=dialog id=sheet name="Faith is the 16th person" bg=rgb(245,246,248)
+    id=sheet-bar
+      bg=rgba(23,24,28,0.12)
+      role=heading ink=rgb(23,24,28) "Faith is the 16th person"
+      role=button name="Close" bg=rgba(23,24,28,0.07)
+        id=phosphor-react-native-x-regular
+    id=sheet-scroll
+      id=plan-people-limit
+        bg=rgba(23,24,28,0.07)
+          ink=rgb(168,87,0) "Example"
+        ink=rgb(23,24,28) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
+        role=button id=people-limit-add name="Add Faith" bg=rgb(36,87,245)
+          ink=rgb(255,255,255) "Add Faith"
+        role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
+          ink=rgb(27,70,209) "Let Tilly remind up to 40 with Plus"
+    bg=rgb(245,246,248)
 role=presentation"
 `;
 
@@ -738,41 +742,45 @@ exports[`each B2 screen renders in light and dark > plus-upgrade (yearly): a sna
 
 exports[`each B2 screen renders in light and dark > tilly-limit: a snapshot in each theme, and the two differ > dark 1`] = `
 "role=presentation
-bg=rgba(0,0,0,0.55)
-role=button name="Close"
-role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(32,34,39)
-  id=sheet-bar
-    bg=rgba(243,244,246,0.15)
-    role=heading ink=rgb(243,244,246) "You've used today's 20 asks"
-    role=button name="Close" bg=rgba(243,244,246,0.09)
-      id=phosphor-react-native-x-regular
-  id=tilly-limit
-    bg=rgba(243,244,246,0.09)
-      ink=rgb(255,181,71) "Example"
-    ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
-    role=button name="Back to my plan" bg=rgba(0,0,0,0)
-      ink=rgb(147,178,255) "Back to my plan"
-  bg=rgb(32,34,39)
+id=sheet-room
+  bg=rgba(0,0,0,0.55)
+  role=button name="Close"
+  role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(32,34,39)
+    id=sheet-bar
+      bg=rgba(243,244,246,0.15)
+      role=heading ink=rgb(243,244,246) "You've used today's 20 asks"
+      role=button name="Close" bg=rgba(243,244,246,0.09)
+        id=phosphor-react-native-x-regular
+    id=sheet-scroll
+      id=tilly-limit
+        bg=rgba(243,244,246,0.09)
+          ink=rgb(255,181,71) "Example"
+        ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+        role=button name="Back to my plan" bg=rgba(0,0,0,0)
+          ink=rgb(147,178,255) "Back to my plan"
+    bg=rgb(32,34,39)
 role=presentation"
 `;
 
 exports[`each B2 screen renders in light and dark > tilly-limit: a snapshot in each theme, and the two differ > light 1`] = `
 "role=presentation
-bg=rgba(23,24,28,0.4)
-role=button name="Close"
-role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(245,246,248)
-  id=sheet-bar
-    bg=rgba(23,24,28,0.12)
-    role=heading ink=rgb(23,24,28) "You've used today's 20 asks"
-    role=button name="Close" bg=rgba(23,24,28,0.07)
-      id=phosphor-react-native-x-regular
-  id=tilly-limit
-    bg=rgba(23,24,28,0.07)
-      ink=rgb(168,87,0) "Example"
-    ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
-    role=button name="Back to my plan" bg=rgba(0,0,0,0)
-      ink=rgb(27,70,209) "Back to my plan"
-  bg=rgb(245,246,248)
+id=sheet-room
+  bg=rgba(23,24,28,0.4)
+  role=button name="Close"
+  role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(245,246,248)
+    id=sheet-bar
+      bg=rgba(23,24,28,0.12)
+      role=heading ink=rgb(23,24,28) "You've used today's 20 asks"
+      role=button name="Close" bg=rgba(23,24,28,0.07)
+        id=phosphor-react-native-x-regular
+    id=sheet-scroll
+      id=tilly-limit
+        bg=rgba(23,24,28,0.07)
+          ink=rgb(168,87,0) "Example"
+        ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+        role=button name="Back to my plan" bg=rgba(0,0,0,0)
+          ink=rgb(27,70,209) "Back to my plan"
+    bg=rgb(245,246,248)
 role=presentation"
 `;
 

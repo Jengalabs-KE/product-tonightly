@@ -2,7 +2,7 @@
 // and driven by hand, and boxes get a made-up size. How it feels and how smooth it is can only be judged on a phone.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { Text } from "react-native";
+import { Keyboard, Platform, Text } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Phase = "onBegin" | "onActivate" | "onUpdate" | "onDeactivate" | "onFinalize";
@@ -314,6 +314,61 @@ describe("M6-01 Sheet", () => {
     boxes.sheet = [390, 752];
     await relayout();
     await waitFor(() => expect(y()).toBeCloseTo(48, 0), { timeout: 3000 });
+  });
+  describe("a medium sheet with more to read, and Android's keyboard", () => {
+    const was = Platform.OS;
+    const heard: Record<string, (e?: unknown) => void> = {};
+    beforeEach(() => {
+      Object.defineProperty(Platform, "OS", { value: "android", configurable: true, writable: true });
+      vi.spyOn(Keyboard, "addListener").mockImplementation(((name: string, f: (e?: unknown) => void) => { heard[name] = f; return { remove: () => undefined }; }) as unknown as typeof Keyboard.addListener);
+    });
+    afterEach(() => {
+      Object.defineProperty(Platform, "OS", { value: was, configurable: true, writable: true });
+      vi.mocked(Keyboard.addListener).mockRestore();
+    });
+    // The window is 800 high and the keyboard begins at 456.
+    // Over it a short sheet and a tall one are the same: 94% of 456. Rounded, the two would be a hair apart.
+    const OVER = 428.64;
+    const keyboard = async (up: boolean, panel: number) => {
+      boxes["sheet-room"] = [390, up ? 456 : 800];
+      boxes.sheet = [390, panel];
+      await act(async () => (up ? heard.keyboardDidShow!({ endCoordinates: { screenY: 456 } }) : heard.keyboardDidHide!()));
+      await relayout();
+    };
+    const pullUp = async (panel: number) => {
+      await drag(bar(), { y: -40 }, -1500);
+      boxes.sheet = [390, panel];
+      await relayout();
+    };
+    const open = async () => {
+      size();
+      boxes["sheet-scroll"] = [390, 300];
+      boxes["sheet-room"] = [390, 800];
+      boxes.sheet = [390, 440];
+      render(<Kit><Sheet open title="Report" onClose={() => undefined}><Text>Body</Text></Sheet></Kit>);
+      await waitFor(() => expect(y()).toBeCloseTo(360, 0), { timeout: 3000 });
+    };
+    const rests = (at: number) => waitFor(() => expect(y()).toBeCloseTo(at, 0), { timeout: 3000 });
+
+    it("pulled up before the keyboard came, a drag down does not leave it behind the keyboard", async () => {
+      await open();
+      await pullUp(752);
+      await rests(48);
+      await keyboard(true, OVER);
+      await rests(27);
+      await drag(bar(), { y: 190 });
+      await rests(27);
+    });
+    it("pulled up over the keyboard, it has its half height again when the keyboard goes", async () => {
+      await open();
+      await keyboard(true, OVER);
+      await rests(27);
+      await pullUp(OVER);
+      await keyboard(false, 752);
+      await rests(48);
+      await drag(bar(), { y: 300 });
+      await rests(360);
+    });
   });
   it("Reduce Motion: it fades in where it belongs, and still follows the finger", async () => {
     size();

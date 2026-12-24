@@ -4,7 +4,7 @@ import { Keyboard, Platform, View } from "react-native";
 /**
  * Space under a sheet's last field while the iOS keyboard is up. The kit's Sheet is a Modal with no
  * keyboard handling (request to B10); without this the note field and Send sit under the keyboard.
- * Android resizes the window itself (checked on a device in the Mac check).
+ * On Android the sheet makes the room itself (useKeyboardRoom in the kit).
  */
 export function KeyboardSpace() {
   const [h, setH] = useState(0);

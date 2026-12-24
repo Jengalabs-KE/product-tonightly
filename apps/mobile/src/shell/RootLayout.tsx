@@ -10,7 +10,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { HapticsProvider, MOTION, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
+import { HapticsProvider, MOTION, useKeyboardRoom, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
@@ -115,8 +115,13 @@ function AppStack() {
   // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
   const strip = useLeaving(offline || null);
   const notTold = useNotTold() !== null;
-  const insets = useSafeAreaInsets();
+  const safe = useSafeAreaInsets();
+  // Every page gives way to Android's keyboard here, once. The keyboard covers the bottom safe area, so none is left to keep.
+  const keys = useKeyboardRoom();
+  const insets = keys.room ? { ...safe, bottom: 0 } : safe;
   const router = useRouter();
+  // The welcome page has a dark panel behind the clock in both themes. A banner above it covers that panel.
+  const darkTop = usePathname() === "/welcome" && !strip.shown && !notTold;
   useScreenTracking();
   useNotificationRouting();
   useNameGate();
@@ -124,8 +129,8 @@ function AppStack() {
     void setupNotificationChannels().catch(() => undefined);
   }, []);
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
+    <View onLayout={keys.onLayout} style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: keys.room }}>
+      <StatusBar style={theme.name === "dark" || darkTop ? "light" : "dark"} />
       <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
       <NotToldBanner top={strip.shown ? 0 : insets.top} />
       {/* A banner covers the top safe area, so the screens below it start at zero. */}

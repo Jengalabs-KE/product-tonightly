@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionState } from "../session";
 
 type Options = { animation?: string; animationDuration?: number };
-const seen = vi.hoisted(() => ({ options: undefined as unknown, screens: {} as Record<string, unknown>, haptics: null as unknown, switchOn: false, path: "/" }));
+const seen = vi.hoisted(() => ({ options: undefined as unknown, screens: {} as Record<string, unknown>, haptics: null as unknown, switchOn: false, path: "/", clock: "" }));
 
 vi.mock("expo-router", async () => {
   const React = await import("react");
@@ -24,7 +24,7 @@ vi.mock("expo-router", async () => {
   return { router, useRouter: () => router, useLocalSearchParams: () => ({}), usePathname: () => seen.path, useFocusEffect: () => undefined, Redirect: () => null, Stack: Object.assign(Stack, { Screen: () => null }) };
 });
 vi.mock("expo-font", () => ({ useFonts: () => [true, null] }));
-vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
+vi.mock("expo-status-bar", () => ({ StatusBar: ({ style }: { style: string }) => { seen.clock = style; return null; } }));
 vi.mock("@expo-google-fonts/bricolage-grotesque", () => ({ BricolageGrotesque_600SemiBold: 1, BricolageGrotesque_700Bold: 2, BricolageGrotesque_800ExtraBold: 3 }));
 vi.mock("@expo-google-fonts/plus-jakarta-sans", () => ({ PlusJakartaSans_400Regular: 1, PlusJakartaSans_500Medium: 2, PlusJakartaSans_600SemiBold: 3, PlusJakartaSans_700Bold: 4, PlusJakartaSans_800ExtraBold: 5 }));
 vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
@@ -86,6 +86,17 @@ it("says above every screen that the crew hasn't been told, when a session ended
   expect(screen.getByTestId("not-told").textContent).toContain("hasn't been told you're home");
   await act(() => loadNotTold(memoryKv()));
   expect(screen.queryByTestId("not-told")).toBeNull();
+});
+
+it("draws a light clock over the welcome page's dark panel, and a dark one on every other page in the light theme", async () => {
+  for (const [path, clock] of [["/welcome", "light"], ["/tonight", "dark"], ["/phone", "dark"]] as const) {
+    seen.path = path;
+    render(<RootLayout />);
+    await waitFor(() => expect(options()).toBeTruthy());
+    expect([path, seen.clock]).toEqual([path, clock]);
+    cleanup();
+    seen.options = undefined;
+  }
 });
 
 describe("the pages a card's photo grows into (M6-02)", () => {

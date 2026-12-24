@@ -33,6 +33,8 @@ export interface PlanBundle {
   at: number;
 }
 
+const PLAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The last copy of each Plan, per account, for this run of the app (screens share it). */
 const memory = new Map<string, PlanBundle>();
 const memKey = (userId: string, planId: string) => `${userId}:${planId}`;
@@ -118,6 +120,12 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
 
   const refresh = useCallback(async () => {
     if (!myId) return;
+    // A link with a broken address is no plan of anyone's: said so, without asking.
+    if (!PLAN_ID.test(planId)) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
     try {
       const b = await loadBundle(api, kv, myId, planId);
       store(b);
@@ -154,9 +162,10 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   // Back online: send what waited, then catch up.
   const wasOffline = useRef(offline);
   useEffect(() => {
-    if (wasOffline.current && !offline) void flush();
+    // With nothing on screen (the plan never loaded), read at once: not at the next poll.
+    if (wasOffline.current && !offline) void flush().then(() => (k && memory.has(k) ? undefined : refresh()));
     wasOffline.current = offline;
-  }, [offline, flush]);
+  }, [offline, flush, refresh, k]);
 
   /** The totals as the API gives them to this person. A failed read keeps the ones on screen. */
   const askTotals = useCallback(async () => {

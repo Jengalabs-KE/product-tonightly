@@ -13,6 +13,7 @@ import { inviteMessage, planLink, voteIsOpen, voteReminderMessage, whatsappShare
 import { isOpen } from "../logic/rules";
 import { markRemindSheetSeen, remindSheetSeen } from "../data/remindSheet";
 import { usePlan } from "../data/usePlan";
+import type { PlanMember } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { OPENS_SOON } from "../../settings/consents";
 import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
@@ -129,6 +130,24 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     }
   };
 
+  // Removing, or saying no to someone waiting: asked first, as it cannot be taken back with one tap.
+  const [dropping, setDropping] = useState<PlanMember | null>(null);
+  const [droppingBusy, setDroppingBusy] = useState(false);
+  const drop = async () => {
+    if (!dropping || droppingBusy) return;
+    setDroppingBusy(true);
+    setErr(null);
+    try {
+      await api.call("removeMember", { params: { planId: plan.id, userId: dropping.userId } });
+      await q.refresh();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setDroppingBusy(false);
+      setDropping(null);
+    }
+  };
+
   const approve = async (userId: string) => {
     try {
       await api.call("approveMember", { params: { planId: plan.id, userId } });
@@ -181,7 +200,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
           ) : null}
           {plan.keycode ? (
             <View style={{ marginTop: 12 }} testID="keycode">
-              <Notice tone="dusk" icon="hand-fist">{`Next to them? Say the code ${plan.keycode.split("").join(" ")}. They tap Plan, then Join with a code.`}</Notice>
+              <Notice tone="dusk" icon="hand-fist">{`Next to them? Say the code ${plan.keycode.split("").join(" ")}. They tap Plans, then Join with a code.`}</Notice>
             </View>
           ) : null}
         </>
@@ -191,7 +210,12 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}
       {plan.members.map((m) => (
         <MemberRow key={m.userId} m={m} me={m.userId === q.myId} availability={answers.get(m.userId)}
-          right={iOrganise && !m.joinApproved ? <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button> : null} />
+          right={!iOrganise || m.userId === q.myId ? null : !m.joinApproved ? (
+            <View style={{ gap: 4 }}>
+              <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button>
+              <Button size="xs" variant="ghost" onPress={() => setDropping(m)} testID={`say-no-${m.userId}`}>Say no</Button>
+            </View>
+          ) : <Button size="xs" variant="ghost" onPress={() => setDropping(m)} testID={`remove-${m.userId}`}>Remove</Button>} />
       ))}
       {comingGuests(coming).map((name, i) => (
         <Row key={`guest-${i}`} left={<Avatar name={name} size={38} />} title={name} detail="In · guest, no app" detailTone="success" testID={`guest-${i}`} />
@@ -236,6 +260,17 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
             <Notice tone="dusk">{`${OPENS_SOON.contacts} Share the link for now.`}</Notice>
           </View>
           <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void shareWhatsApp()}>Share on WhatsApp</Button>
+        </View>
+      </Sheet>
+      <Sheet open={dropping !== null} title={dropping ? (dropping.joinApproved ? `Remove ${nameOf(dropping)}?` : `Say no to ${nameOf(dropping)}?`) : ""} onClose={() => setDropping(null)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="body" color="text-2">
+            {dropping?.joinApproved
+              ? `They leave the plan${open ? ", and any places they suggested are taken off" : ""}. They can't join again with the link or code.`
+              : "They won't be let in, and can't ask again with the link or code."}
+          </Text>
+          <Button variant="danger" full loading={droppingBusy} onPress={() => void drop()} testID="remove-confirm">{dropping?.joinApproved ? "Remove" : "Say no"}</Button>
+          <Button variant="ghost" full onPress={() => setDropping(null)}>{dropping?.joinApproved ? "Keep them in" : "Not now"}</Button>
         </View>
       </Sheet>
       <PeopleLimitSheet open={limitFor !== null} name={limitFor ?? ""} onAdd={() => void addPastLimit()} onClose={() => setLimitFor(null)} />

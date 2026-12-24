@@ -171,7 +171,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <SectionLabel>Who's coming</SectionLabel>
       <Pressable role="button" aria-label={`Who's coming: ${comingLine}, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
         <Card flat style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <AvatarStack people={[...plan.members.map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={30} max={5} />
+          <AvatarStack people={[...plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe")).map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={30} max={5} />
           <View style={{ flex: 1 }}>
             <Text variant="label">{`${comingLine}${invited ? ` · ${invited} invited` : ""}`}</Text>
             <Text variant="caption" color="muted">{open ? "Invite more or see answers" : "See who's coming"}</Text>

@@ -296,6 +296,11 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       for (const u of body!.userIds as string[]) if (!p.members.some((m) => m.userId === u)) p.members.push({ userId: u, firstName: names[u] ?? null, role: "member", state: "invited", joinApproved: true, joinedVia: "app", joinedAt: iso() });
       return json(201, { plan: planOut(p, me) });
     }
+    if (seg[2] === "members" && seg.length === 4 && method === "DELETE") {
+      if (p.members[0]!.userId !== me && seg[3] !== me) return err(403, "forbidden", "Only the organiser can remove people.");
+      p.members = p.members.filter((m) => m.userId !== seg[3]);
+      return json(200, { ok: true });
+    }
     if (sub === "me/state") {
       member.state = body!.state as Member["state"];
       if (member.state === "out") p.availability.set(me, { answer: "cant", ranges: [] });

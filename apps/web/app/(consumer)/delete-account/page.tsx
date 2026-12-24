@@ -68,10 +68,11 @@ export default function DeleteAccount() {
         <li><strong>Reports of abuse and bans</strong>: 3 years.</li>
         <li><strong>Your part of a shared bill</strong> stays for the others, without your name: 24 months.</li>
         <li><strong>Events you sent us that were listed</strong> stay on Plansy, without your contact details.</li>
-        <li><strong>Records of what you approved and what Plansy did for you</strong>, with your account's random ID: 7 years.</li>
-        <li><strong>A claim you made on a venue</strong>, with the name you gave: 7 years after it ends.</li>
-        <li><strong>Things you typed for others</strong>, such as a plan's title, a note on a suggestion or a friend's name: as long as their plan is kept.</li>
-        <li><strong>Your account's random ID on a deletion list</strong>, so that a restored backup cannot bring your account back.</li>
+        <li><strong>Records of what you approved</strong>, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.</li>
+        <li><strong>Records of what Plansy did for you</strong>, with your account's random ID: 7 years.</li>
+        <li><strong>A claim you made on a venue in your account</strong>, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted. A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</li>
+        <li><strong>Things you typed for others</strong>, such as a plan's title, a crew's name, a note on a suggestion or a friend's name: as long as the plan or crew is kept.</li>
+        <li><strong>Your account's random ID on a deletion list</strong>, so that a restored backup cannot bring your account back: 45 days.</li>
         <li><strong>With Takes you keep</strong>, a scrambled code of the phone and network used, to stop fake reviews: 90 days.</li>
         <li><strong>Backups</strong> clear on their own within <span className="tbc">[to be confirmed]</span> days. If we ever restore one, we delete your account again before it is used.</li>
         <li><strong>Counts</strong> that cannot identify you stay in our statistics.</li>

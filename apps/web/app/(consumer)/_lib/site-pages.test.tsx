@@ -56,10 +56,12 @@ describe("/delete-account, what goes and what stays", () => {
     const w = words();
     for (const s of [
       "If nobody else in it can run it, it is called off when your account is deleted.",
-      "Records of what you approved and what Plansy did for you, with your account's random ID: 7 years.",
-      "A claim you made on a venue, with the name you gave: 7 years after it ends.",
-      "Things you typed for others, such as a plan's title, a note on a suggestion or a friend's name: as long as their plan is kept.",
-      "Your account's random ID on a deletion list, so that a restored backup cannot bring your account back.",
+      "Records of what you approved, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.",
+      "Records of what Plansy did for you, with your account's random ID: 7 years.",
+      "A claim you made on a venue in your account, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted.",
+      "A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email support@nucleus.business.",
+      "Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name: as long as the plan or crew is kept.",
+      "Your account's random ID on a deletion list, so that a restored backup cannot bring your account back: 45 days.",
       "If we ever restore one, we delete your account again before it is used.",
       "With Takes you keep, a scrambled code of the phone and network used, to stop fake reviews: 90 days.",
     ]) expect(w).toContain(s);

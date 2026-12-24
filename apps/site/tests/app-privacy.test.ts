@@ -186,8 +186,15 @@ test('delete-account words: what is called off, what stays, and the album goes w
   const app = text(read('privacy/app/index.html'));
   const page = text(read('delete-account/index.html')).replace(/ ([.,:])/g, '$1');
   assert.match(app, /If nobody else in it can run it, it is called off when your account is deleted\./);
-  assert.match(app, /records of what you approved and what Plansy did for you \(7 years\)/);
-  assert.match(app, /Things you typed for others, such as a plan's title, a note on a suggestion or a friend's name, can stay in their plans\./);
+  assert.match(app, /We also keep some records, such as proof of your consents/);
+  assert.match(app, /records of what you approved, as we showed it to you, and of what Plansy did for you \(7 years\)/);
+  assert.match(app, /What you approved for a table booking can include the name and notes you gave, even after the booking itself no longer has them\./);
+  assert.match(app, /Records of what you approved, as we showed it to you, such as a table booking with its name and notes 7 years/);
+  assert.match(read('privacy/app/index.html'), /<a href="\/delete-account\/#what-we-keep"/);
+  assert.match(app, /Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name, can stay in their plans and crews\./);
+  // One keep time for a venue claim, on the page for accounts and the notice for the website's form.
+  assert.match(page, /A claim you made on a venue in your account, with your role, any link you gave and your account's random ID: 7 years after it ends\./);
+  assert.match(text(read('privacy/index.html')), /Venue claims: until the claim ends, and 7 years after that\./);
   assert.match(app, /If we ever restore one, we delete your account again before it is used\./);
   assert.match(app, /Shared album photos Until they are removed, the plan is deleted, or the account of the person who added them is deleted/);
   assert.match(page, /If nobody else in it can run it, it is called off when your account is deleted\./);

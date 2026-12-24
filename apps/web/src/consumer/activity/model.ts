@@ -13,7 +13,10 @@ const PAGES: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   // The night's Square up is the one that reads the shared split: your own part and who paid.
   [new RegExp(`^plan/${ID}/square-up$`), (m) => `/night/${m[1]!.toLowerCase()}/square-up`],
   [new RegExp(`^plan/${ID}/booking$`), (m) => `/plans/${m[1]!.toLowerCase()}/booking`],
-  [new RegExp(`^plan/${ID}(?:/(?:vote|pitch|members|result|directions|home-safe|take))?$`), (m) => `/plans/${m[1]!.toLowerCase()}`],
+  // "We're here" is on the night page.
+  [new RegExp(`^plan/${ID}/here$`), (m) => `/night/${m[1]!.toLowerCase()}`],
+  // Walk-in places and "help book" have no page of their own yet: the plan.
+  [new RegExp(`^plan/${ID}(?:/(?:vote|pitch|members|result|directions|home-safe|take|walk-in|help-book))?$`), (m) => `/plans/${m[1]!.toLowerCase()}`],
   [new RegExp(`^crew/${ID}/new-plan$`), () => "/plans/new"],
   [new RegExp(`^place/${ID}$`), (m) => `/places/${m[1]!.toLowerCase()}`],
   [new RegExp(`^event/${ID}$`), (m) => `/events/${m[1]!.toLowerCase()}`],

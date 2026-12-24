@@ -245,6 +245,9 @@ describe("web Activity has the phone's content and states", () => {
     expect(webHref(`tonightly://plan/${id}/square-up`)).toBe(`/night/${id}/square-up`);
     expect(webHref(`tonightly://plan/${id}/booking`)).toBe(`/plans/${id}/booking`);
     expect(webHref(`plansy://take/${id}/comments`)).toBe(`/takes/${id}`);
+    expect(webHref(`tonightly://plan/${id}/here`)).toBe(`/night/${id}`);
+    expect(webHref(`tonightly://plan/${id}/walk-in`)).toBe(`/plans/${id}`);
+    expect(webHref(`tonightly://plan/${id}/help-book`)).toBe(`/plans/${id}`);
     expect(webHref(`tonightly://crew/${id}/new-plan`)).toBe("/plans/new");
     expect(webHref("tonightly://plan/abc")).toBeNull();
     expect(webHref("/explore")).toBe("/explore");

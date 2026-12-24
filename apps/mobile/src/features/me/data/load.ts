@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSession } from "@/src/shell/Shell";
+import { useSaidUnder18, useSession } from "@/src/shell/Shell";
 import { isNotServed } from "./caller";
 import { sayError } from "./say";
 
@@ -17,7 +17,7 @@ export interface Loaded<T> {
 }
 
 /**
- * Loads once on mount and whenever `key` or the signed-in account changes, with a reload. Old data
+ * Loads once on mount and whenever `key`, the signed-in account or its "I'm under 18" answer changes, with a reload. Old data
  * is cleared at once on such a change (never one Crew's or one person's data under another's name),
  * and an answer that arrives after a newer load, or after the screen moved on, is dropped.
  * With `onFocus`, it loads again each time the screen comes back into view (after an edit or a post
@@ -26,7 +26,8 @@ export interface Loaded<T> {
 export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, opts: { onFocus?: boolean } = {}): Loaded<T> {
   const session = useSession();
   const who = session.status === "signedIn" ? session.user.id : "-";
-  const full = `${who}:${key}:${enabled ? 1 : 0}`;
+  const young = useSaidUnder18();
+  const full = `${who}${young ? ":u18" : ""}:${key}:${enabled ? 1 : 0}`;
   const [data, setDataState] = useState<T | null>(null);
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);

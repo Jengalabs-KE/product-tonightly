@@ -76,7 +76,7 @@ The rule for each case:
 | Case | Rule |
 | --- | --- |
 | **Friends at the table** | Allowed only if every identifiable person agreed to be posted. The author confirms this (section 3). |
-| **Children** (under 18) | **Never** an identifiable child, even with the author's say-so. Plansy is 18+ and cannot check a parent's consent (`00` K11). Any report of an identifiable child: the photo is hidden at once and removed. |
+| **Children** (under 18) | **Never** an identifiable child, even with the author's say-so. Plansy cannot check a parent's consent (`00` K11). Any report of an identifiable child: the photo is hidden at once and removed. |
 | **Venue staff** | Staff are people. A photo where a staff member can be recognised needs their agreement. In a Take, the author confirms it; in a venue photo, the venue confirms it. Staff may still be named by first name from a name badge, for praise or plain facts only (`04`). |
 | **Crowd shots** (a dance floor, a concert) | Allowed when no one in it is identifiable, or the identifiable people agreed. A crowd where faces are clear counts as identifiable. When in doubt, the author picks a shot without clear faces. |
 | **The author themself** | Allowed. The author's own face is their choice. |

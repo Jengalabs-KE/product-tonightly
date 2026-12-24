@@ -1,5 +1,6 @@
 import { ALL_TYPES, CATALOGUE, settingsTypes, typeDef } from "./catalogue";
 import type { NotifyDb } from "./db";
+import { keptFrom, offeredIds } from "./facts";
 import type { Content } from "./templates";
 import { parseQuietRange } from "./time";
 
@@ -112,7 +113,8 @@ export interface ActivityItem {
 /**
  * The Activity tab: everything we have for the person, newest first, including messages that were
  * held back from the lock screen (limits, quiet hours, no device) or that no phone took, but not
- * ones that no longer apply or that the person turned off.
+ * ones that no longer apply or that the person turned off. An older idea or alert about an 18+ place is
+ * left out while the person says they are under 18, so a page can be shorter than its limit.
  */
 /**
  * The page cursor is "<created_at as Postgres prints it>_<id>": the exact microseconds (a JS Date
@@ -130,15 +132,17 @@ export function parseCursor(raw: string | undefined): { at: string; id: string }
 export async function listActivity(db: NotifyDb, userId: string, opts: { before?: string; limit?: number } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
   const cur = parseCursor(opts.before);
-  const rows = await db.service(userId, (tx) => tx<{ id: string; type: string; content: Content | null; createdAt: Date; createdKey: string; openedAt: Date | null }[]>`
-    select id, type, content, created_at, created_at::text as created_key, opened_at from public.notifications
+  const rows = await db.service(userId, (tx) => tx<{ id: string; type: string; payload: Record<string, unknown> | null; content: Content | null; createdAt: Date; createdKey: string; openedAt: Date | null }[]>`
+    select id, type, payload, content, created_at, created_at::text as created_key, opened_at from public.notifications
      where user_id = ${userId} and content is not null
        and (state in ('sent', 'delivered', 'opened', 'failed') or (state = 'suppressed' and channel = 'in_app'))
        -- Sent as text: a timestamptz parameter would go through a JS Date and lose the microseconds.
        and (${cur ? cur.at : null}::text is null
             or (created_at, id) < ((${cur ? cur.at : null}::text)::timestamptz, ${cur ? cur.id : null}::uuid))
      order by created_at desc, id desc limit ${limit + 1}`);
-  const items = rows.slice(0, limit).map((r) => ({
+  const offers = rows.flatMap((r) => offeredIds(r.type, r.payload));
+  const kept = offers.length ? await db.service(userId, (tx) => keptFrom(tx, userId, offers)) : new Set<string>();
+  const items = rows.slice(0, limit).filter((r) => !offeredIds(r.type, r.payload).some((id) => kept.has(id))).map((r) => ({
     id: r.id,
     type: r.type,
     title: r.content!.title,

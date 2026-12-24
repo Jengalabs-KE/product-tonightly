@@ -44,8 +44,9 @@ added to an open report moves it up, and earlier words stay in the note, harassm
   tells everyone coming (`what: ["age"]`). An unchanged date, time, address or RSVP deadline is not checked
   again and tells nobody. A changed deadline must be ahead and before the start; a new start must not
   come before the deadline. Guests whose plus-ones were trimmed are told (`what: ["plus_ones"]`).
-- **18+:** each guest who is coming ticks "I'm 18 or over" once per party
-  (`party_rsvps.confirmed_18_plus_at`). The host checks at the door (docs/product/09, J10).
+- **18+:** the invite says "18+, bring ID" and asks nothing. The host checks at the door (docs/product/09,
+  J10). Someone who told us they are under 18 cannot say they are coming. `party_rsvps.confirmed_18_plus_at`
+  holds ticks from older versions of the app; nothing needs it.
 - **Capacity:** `maxGuests` counts accepted going guests plus their plus-ones.
 - **Answers close** at the RSVP deadline, or at the start if there is none.
 - **Host messages** are `plan_messages` rows of kind `party_update`, not Plan chat. At most 10 a day

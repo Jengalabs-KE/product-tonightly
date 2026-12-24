@@ -2,7 +2,7 @@
  * Huddle helpers: the three votes the app shows (founder decision 17: In, Maybe, Pass; "love" is
  * stored for later and shown as In), the swipe queue and the card lines.
  */
-import { TABLE_STATUS_TEXT, eventStatusWord } from "@tonightly/contracts";
+import { TABLE_STATUS_TEXT, ageLabel, eventStatusWord } from "@tonightly/contracts";
 import { formatClock, type ArtKind, type IconName } from "@tonightly/ui-native";
 import { pitchedThingPrice } from "../../thing/words";
 import { money } from "./rules";
@@ -86,7 +86,7 @@ export function pitchMeta(p: Pitch, noTime = false): string {
   const words = t.priceMaxMinor !== undefined
     ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
     : price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null;
-  return [t.startsAt && !noTime ? eventWhen(t.startsAt) : null, categoryLabel(t.category), words].filter(Boolean).join(" · ");
+  return [t.startsAt && !noTime ? eventWhen(t.startsAt) : null, categoryLabel(t.category), words, ageLabel(t.ageLimit)].filter(Boolean).join(" · ");
 }
 
 /** An event's own start, in the city's time. */

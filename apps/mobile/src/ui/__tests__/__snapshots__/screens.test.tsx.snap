@@ -396,13 +396,13 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
         ink=rgb(158,162,170) "· Plansy checks"
     id=press-menu
       bg=rgb(32,34,39)
-        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
           bg=rgb(42,44,50)
           ink=rgb(243,244,246) "Ndizi Grill"
           ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
           ink=rgb(158,162,170) "Usually open now"
           bg=rgba(23,24,28,0.45)
-            ink=rgb(255,255,255) "18+"
+            ink=rgb(255,255,255) "18+, bring ID"
           id=phosphor-react-native-clock-fill
           ink=rgb(255,181,71) "Hours not checked yet"
         role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.8)
@@ -498,13 +498,13 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
         ink=rgb(103,106,114) "· Plansy checks"
     id=press-menu
       bg=rgb(255,255,255)
-        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
           bg=rgb(236,237,241)
           ink=rgb(23,24,28) "Ndizi Grill"
           ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
           ink=rgb(103,106,114) "Usually open now"
           bg=rgba(23,24,28,0.45)
-            ink=rgb(255,255,255) "18+"
+            ink=rgb(255,255,255) "18+, bring ID"
           id=phosphor-react-native-clock-fill
           ink=rgb(168,87,0) "Hours not checked yet"
         role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.78)
@@ -974,7 +974,7 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
     role=button name="Save Static Laugh Room" bg=rgba(23,24,28,0.45)
       id=phosphor-react-native-heart-regular
     role=heading ink=rgb(243,244,246) "Static Laugh Room"
-    ink=rgb(211,214,220) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
+    ink=rgb(211,214,220) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+, bring ID"
     ink=rgb(211,214,220) "Closed now · opens 9pm"
     ink=rgb(158,162,170) "Not claimed by the venue"
     ink=rgb(158,162,170) "Checked 1 Dec 2026"
@@ -1017,7 +1017,7 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       ink=rgb(243,244,246) "Late club with a proper sound system. Busiest after midnight."
       ink=rgb(211,214,220) "• Books by WhatsApp"
       ink=rgb(211,214,220) "• Groups up to 77"
-      ink=rgb(211,214,220) "• 18+ only"
+      ink=rgb(211,214,220) "• 18+, bring ID"
       role=heading ink=rgb(243,244,246) "Opening hours"
       ink=rgb(243,244,246) "Monday"
       ink=rgb(211,214,220) "Closed"
@@ -1068,7 +1068,7 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
     role=button name="Save Static Laugh Room" bg=rgba(23,24,28,0.45)
       id=phosphor-react-native-heart-regular
     role=heading ink=rgb(23,24,28) "Static Laugh Room"
-    ink=rgb(71,74,81) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
+    ink=rgb(71,74,81) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+, bring ID"
     ink=rgb(71,74,81) "Closed now · opens 9pm"
     ink=rgb(103,106,114) "Not claimed by the venue"
     ink=rgb(103,106,114) "Checked 1 Dec 2026"
@@ -1111,7 +1111,7 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       ink=rgb(23,24,28) "Late club with a proper sound system. Busiest after midnight."
       ink=rgb(71,74,81) "• Books by WhatsApp"
       ink=rgb(71,74,81) "• Groups up to 77"
-      ink=rgb(71,74,81) "• 18+ only"
+      ink=rgb(71,74,81) "• 18+, bring ID"
       role=heading ink=rgb(23,24,28) "Opening hours"
       ink=rgb(23,24,28) "Monday"
       ink=rgb(71,74,81) "Closed"
@@ -1268,13 +1268,13 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(158,162,170) "· Plansy checks"
       id=press-menu
         bg=rgb(32,34,39)
-          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
             bg=rgb(42,44,50)
             ink=rgb(243,244,246) "Ndizi Grill"
             ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
             ink=rgb(158,162,170) "Usually open now"
             bg=rgba(23,24,28,0.45)
-              ink=rgb(255,255,255) "18+"
+              ink=rgb(255,255,255) "18+, bring ID"
             id=phosphor-react-native-clock-fill
             ink=rgb(255,181,71) "Hours not checked yet"
           role=button name="Save Ndizi Grill" bg=rgba(32,34,39,0.8)
@@ -1451,13 +1451,13 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(103,106,114) "· Plansy checks"
       id=press-menu
         bg=rgb(255,255,255)
-          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
             bg=rgb(236,237,241)
             ink=rgb(23,24,28) "Ndizi Grill"
             ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · 10 min walk"
             ink=rgb(103,106,114) "Usually open now"
             bg=rgba(23,24,28,0.45)
-              ink=rgb(255,255,255) "18+"
+              ink=rgb(255,255,255) "18+, bring ID"
             id=phosphor-react-native-clock-fill
             ink=rgb(168,87,0) "Hours not checked yet"
           role=button name="Save Ndizi Grill" bg=rgba(255,255,255,0.78)

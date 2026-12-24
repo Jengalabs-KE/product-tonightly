@@ -158,14 +158,14 @@ describe("Create account (v3 `signup-phone`)", () => {
     expect(h.api.callsTo("/auth/otp/start")).toHaveLength(1);
   });
 
-  it("links the terms and the privacy notice, says 18 and over, and offers Sign in", async () => {
+  it("links the terms and the privacy notice, says no age, and offers Sign in", async () => {
     const h = await harness({ signedIn: false });
     const open = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     render(h.wrap(<PhoneScreen />));
     fireEvent.click(byTestId("terms-link"));
     expect(open).toHaveBeenCalledWith(TERMS_URL);
     expect(TERMS_URL).toBe(`${new URL(PRIVACY_URL).origin}/terms`);
-    expect(byTestId("privacy-line").textContent).toContain("18 and over");
+    expect(byTestId("privacy-line").textContent).not.toMatch(/\b1[38]\b/);
     fireEvent.click(byTestId("to-sign-in"));
     expect(router.replace).toHaveBeenCalledWith("/sign-in");
     open.mockRestore();
@@ -283,8 +283,8 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
 
 describe("your name (v3 `signup-name`)", () => {
   it("saves the first name and goes on to the taste pick", async () => {
-    const h = await harness({ newAccount: true, declared18Plus: true });
-    // Create account: the box was ticked before the code, and the code screen kept that and saved the 18 or older answer.
+    const h = await harness({ newAccount: true });
+    // Create account: the box was ticked before the code, and the code screen kept that.
     await recordTerms(h.kv, userIdOf(h), { version: TERMS_VERSION, acceptedAt: TICKED });
     render(h.wrap(<NameScreen />));
     expect(disabled(byTestId("next"))).toBe(true);

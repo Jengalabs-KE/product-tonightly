@@ -12,7 +12,7 @@ describe("you", () => {
   it("getMe and updateMe", async () => {
     const a = await signIn(env);
     const me = await a.client.call("getMe");
-    expect(me).toMatchObject({ id: a.userId, kind: "member", language: "en", declared18Plus: false });
+    expect(me).toMatchObject({ id: a.userId, kind: "member", language: "en", declared18Plus: false, saidUnder18: false });
     const handle = `t_${a.userId.slice(0, 8)}`;
     const up = await a.client.call("updateMe", { body: { firstName: "Wambui", handle, declared18Plus: true, language: "sw", photoPath: `${a.userId}/me.jpg` } });
     expect(up).toMatchObject({ firstName: "Wambui", handle, declared18Plus: true, language: "sw", photoPath: `${a.userId}/me.jpg` });

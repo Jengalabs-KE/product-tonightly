@@ -5,6 +5,7 @@
  * after acceptance"). Reads and writes run with the service key; who sees what is decided in
  * `read.ts`, and the address in the database (`private.party_address_for`).
  */
+import { isAdultTarget, refuseAdultTarget, saidUnder18 } from "../../lib/age";
 import { linkCode } from "../../lib/crypto";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, EndedLink, forbidden, notFound } from "../../lib/errors";
@@ -74,10 +75,11 @@ async function cityOf(tx: Tx, cityId: string | undefined, userId: string): Promi
   return c;
 }
 
-async function checkPlaceAndArea(tx: Tx, cityId: string, placeId: string | null | undefined, areaId: string | null | undefined) {
+async function checkPlaceAndArea(tx: Tx, userId: string, cityId: string, placeId: string | null | undefined, areaId: string | null | undefined) {
   if (placeId) {
     const [pl] = await tx`select 1 from public.places where id = ${placeId} and listing_status = 'live'`;
     if (!pl) throw bad("We couldn't find that venue.");
+    await refuseAdultTarget(tx, userId, { placeId });
   }
   if (areaId) {
     const [a] = await tx`select 1 from public.areas where id = ${areaId} and city_id = ${cityId}`;
@@ -123,7 +125,7 @@ export const partyHandlers: Handlers = {
       const now = await dbNow(tx);
       checkWindow(body.planDate, body.window, now, city.timeZone);
       if (body.rsvpDeadline) checkDeadline(body.rsvpDeadline, Date.parse(body.window.start), now);
-      await checkPlaceAndArea(tx, city.id, body.placeId, body.areaId);
+      await checkPlaceAndArea(tx, user.userId, city.id, body.placeId, body.areaId);
       const settings = { anonymous_pitches: true, open_voting: false, show_pitched_by: false, tilly_picks: false,
         anyone_with_link: true, approval_needed: body.approvalNeeded };
       const [p] = await tx<{ id: string }[]>`
@@ -206,7 +208,7 @@ export const partyHandlers: Handlers = {
       if (deadlineChanged) checkDeadline(body.rsvpDeadline!, startMs, now);
       else if (body.rsvpDeadline !== null && timeChanged && p.rsvpDeadline && p.rsvpDeadline.getTime() > startMs)
         throw bad("The RSVP deadline must be before the party starts. Move it too.");
-      if (p.cityId) await checkPlaceAndArea(tx, p.cityId, body.placeId, body.areaId);
+      if (p.cityId) await checkPlaceAndArea(tx, user.userId, p.cityId, body.placeId, body.areaId);
       const [old] = body.address !== undefined
         ? await tx<{ address: string | null }[]>`select private.party_address_for(${p.id}::uuid, ${user.userId}::uuid) as address`
         : [{ address: null }];
@@ -311,8 +313,9 @@ export const partyHandlers: Handlers = {
       if (plusOnes > p.plusOnesAllowed)
         throw bad(p.plusOnesAllowed ? `You can bring up to ${p.plusOnesAllowed}.` : "This party has no plus-ones.");
       for (const q of Object.keys(body.answers)) if (!p.questions.includes(q)) throw bad("That question isn't on this invite.");
-      if (p.adultsOnly && coming && !body.confirmed18Plus && !before?.confirmed18PlusAt)
-        throw bad("This party is 18+. Confirm you're 18 or over to say you're coming.");
+      // Nobody is asked their age. Someone who has said they are under 18 is not let in to an 18+ party.
+      if (coming && (p.adultsOnly || (await isAdultTarget(tx, { placeId: p.placeId }))) && (await saidUnder18(tx, user.userId)))
+        throw forbidden("This party is 18+, and you told us you're under 18.");
       const accepted = before?.accepted ?? !approvalNeeded(p);
       if (accepted && body.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, user.userId)) + 1 + plusOnes > p.maxGuests)
         throw new ApiError(409, "plan_full", "This party is full.");

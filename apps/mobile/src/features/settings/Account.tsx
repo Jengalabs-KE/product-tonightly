@@ -31,7 +31,8 @@ export function AccountPage() {
     setForm({ firstName: me.firstName ?? "", handle: me.handle ?? "", bio: profile.data.bio ?? "", food: profile.data.favouriteCuisine ?? "" });
   }
   if (!me) return null;
-  if (profile.loading || !form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+  // Once the form is up it stays up: the profile loads again after a save and when the switch below changes.
+  if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
 
   // A username can be changed but not removed (the API has no "none"); none yet is fine.
   const handleOk = form.handle ? HANDLE.test(form.handle) : !me.handle;
@@ -61,11 +62,11 @@ export function AccountPage() {
     }
   };
 
-  // Saved at once, like the same switch on the web: nobody's plan should wait for the Save button.
-  const set18 = async (v: boolean) => {
+  // Saved at once, like the same switch on the web: it should not wait for the Save button.
+  const setUnder18 = async (v: boolean) => {
     setNote(null);
     try {
-      await store.setUser(await api.call("updateMe", { body: { declared18Plus: v } }));
+      await store.setUser(await api.call("updateMe", { body: { saidUnder18: v } }));
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });
     }
@@ -82,7 +83,7 @@ export function AccountPage() {
         <TextField label="About me" value={form.bio} onChangeText={(v) => setForm({ ...form, bio: v })} maxLength={300} multiline placeholder="Weekend brunch hunter, Westlands" testID="bio" />
         <TextField label="Favourite food" value={form.food} onChangeText={(v) => setForm({ ...form, food: v })} maxLength={60} placeholder="Nyama choma" />
         <Text variant="caption" color="muted">Your name, username, about and favourite food are on your profile. Your phone number never is.</Text>
-        <Toggle checked={me.declared18Plus} onChange={(v) => void set18(v)} label="I'm 18 or older" description="18+ bars and clubs can be picked for your plans only when everyone in them has said so." />
+        <Toggle checked={me.saidUnder18 ?? false} onChange={(v) => void setUnder18(v)} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
         {!nameOk ? <Notice tone="warning">Your first name can be changed, not removed: friends see it in plans.</Notice> : null}
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
       </View>

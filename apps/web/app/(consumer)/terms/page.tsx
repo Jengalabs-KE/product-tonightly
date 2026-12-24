@@ -61,7 +61,7 @@ export default function TermsOfUse() {
 
         <Section title="1. Who can use Plansy">
           <List>
-            <li>You must be <strong>18 or over</strong>.</li>
+            <li>You must be <strong>13 or over</strong>. If you are under 18, you need a parent&apos;s or guardian&apos;s permission.</li>
             <li>One account per person. Keep your phone and sign-in codes to yourself. You are responsible for what happens on your account.</li>
             <li>You can browse and join a plan from a link as a guest; some features need an account.</li>
           </List>

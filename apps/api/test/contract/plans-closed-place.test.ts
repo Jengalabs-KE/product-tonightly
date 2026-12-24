@@ -127,6 +127,7 @@ describe("the lock says why no place can win, and what to do", () => {
   it("a person's need is never named", async () => {
     const s = await plan([OPEN_LATE]);
     await env.admin.sql`update public.places set age_limit = 18 where id = ${s.ids[0]!}`;
+    await env.admin.sql`update public.users set said_under_18 = true where id = ${s.org.userId}`;
     const said = await refused(s.org.client.call("lockPlan", { params: s.params }));
     expect(said).toBe("No place can win yet. Place 1: doesn't fit everyone's needs. Add another place with \"Pitch a spot\".");
   });

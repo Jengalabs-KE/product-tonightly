@@ -24,7 +24,7 @@ import { askLimitChecks } from "./list";
 import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
 import { iDecideOf, isIDecide, noVoteHere, requireToldTime } from "./i-decide-state";
 import { toldWindow } from "./booked-time";
-import { ageMissingFor, cantPick, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_AGE_MISSING, repickLoop, settleLoop } from "./loop";
+import { ageMissingFor, cantPick, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_UNDER_18, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
@@ -935,7 +935,7 @@ export async function createLoopPlan(
       const words = loop.limitWords.get(only.placeId) ?? [];
       // A closed place is said to be closed, as when it is picked.
       const why = words.some((w) => w.startsWith("closed")) ? cantPick(words) : "That place doesn't fit everyone's needs.";
-      throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_AGE_MISSING : why);
+      throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_UNDER_18 : why);
     }
     if (concierge) {
       // T1 with `concierge_pick`: "Plansy's pick, confirmed by <first name>."

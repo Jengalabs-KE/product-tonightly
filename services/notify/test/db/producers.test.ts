@@ -271,22 +271,31 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     expect((await rows(saver.id)).map((r) => r.payload.eventId)).toEqual([ok]);
   });
 
-  it("a new verified event at a saved place, but not 18+ for someone under 18", async () => {
-    const amani = await person("Amani");
-    const tumaini = await person("Tumaini", { declared18: false, dateOfBirth: "2010-05-01" });
-    const venue = await place("Hornbill Taproom");
-    await save(amani, venue);
-    await save(tumaini, venue);
+  it("a new verified event at a saved place; 18+ and 21+ only leave out someone who said they are under 18", async () => {
+    const quiet = await person("Amani");
+    const said = await person("Tumaini", { saidUnder18: true });
+    const born = await person("Zawadi", { dateOfBirth: "2010-05-01" });
+    const adult = await person("Baraka", { dateOfBirth: "1990-05-01" });
     const now = at("11:00");
-    const ok = await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-08") });
-    await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-09"), ageLimit: 18 });
-    await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-10"), label: "unconfirmed" });
-    await event(venue, { firstSeen: at("08:00", "2027-02-01"), startsAt: at("21:00", "2027-02-11") });
-    for (const p of [amani, tumaini]) await run((e) => (tx) => produceFavouritePlaceEvents(tx, e), { now, onlyUserId: p.id });
-    const a = await rows(amani.id);
-    expect(a.map((r) => r.payload.eventId)).toEqual([ok]);
-    const t = await rows(tumaini.id);
-    expect(t.map((r) => r.payload.eventId)).toEqual([ok]); // the 18+ one is never offered
+    for (const limit of [18, 21]) {
+      const venue = await place(`Hornbill Taproom ${limit}`);
+      for (const p of [quiet, said, born, adult]) await save(p, venue);
+      const late = await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-08"), ageLimit: limit });
+      const ok = await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-09") });
+      await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-10"), label: "unconfirmed" });
+      await event(venue, { firstSeen: at("08:00", "2027-02-01"), startsAt: at("21:00", "2027-02-11") });
+      const got = async (p: { id: string }) => {
+        await run((e) => (tx) => produceFavouritePlaceEvents(tx, e), { now, onlyUserId: p.id });
+        return (await rows(p.id)).map((r) => r.payload.eventId);
+      };
+      // Nobody is asked: no answer leaves nothing out. The soonest event is the one sent.
+      expect(await got(quiet)).toEqual([late]);
+      expect(await got(adult)).toEqual([late]);
+      expect(await got(said)).toEqual([ok]);
+      expect(await got(born)).toEqual([ok]);
+      await owner()`delete from public.notifications where user_id = any(${[quiet.id, said.id, born.id, adult.id]}::uuid[])`;
+      await owner()`delete from public.saves where place_id = ${venue}`;
+    }
   });
 
   it("an event already queued does not win the pick again: the next new one goes the next day", async () => {

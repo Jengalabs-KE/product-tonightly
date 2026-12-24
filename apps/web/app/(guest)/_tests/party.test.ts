@@ -9,16 +9,16 @@ const base: PartyPreview = {
 };
 
 describe("RSVP rules", () => {
-  it("needs the 18+ answer to come to an 18+ party, not to decline", () => {
-    expect(rsvpProblem(base, { answer: "going", answers: {}, plusOnes: 0, confirmed18Plus: false })).toMatch(/18/);
-    expect(rsvpProblem(base, { answer: "cant", answers: {}, plusOnes: 0, confirmed18Plus: false })).toBeNull();
-    expect(rsvpProblem(base, { answer: "maybe", answers: {}, plusOnes: 1, confirmed18Plus: true })).toBeNull();
+  it("asks nobody their age for an 18+ party", () => {
+    expect(rsvpProblem(base, { answer: "going", answers: {}, plusOnes: 0 })).toBeNull();
+    expect(rsvpProblem(base, { answer: "cant", answers: {}, plusOnes: 0 })).toBeNull();
+    expect(rsvpProblem(base, { answer: "maybe", answers: {}, plusOnes: 1 })).toBeNull();
   });
   it("holds plus-ones and answers to the invite", () => {
-    expect(rsvpProblem(base, { answer: "going", answers: {}, plusOnes: 2, confirmed18Plus: true })).toMatch(/up to 1/);
-    expect(rsvpProblem({ ...base, plusOnesAllowed: 0 }, { answer: "going", answers: {}, plusOnes: 1, confirmed18Plus: true })).toMatch(/no plus-ones/);
-    expect(rsvpProblem(base, { answer: "going", answers: { "Made up?": "x" }, plusOnes: 0, confirmed18Plus: true })).toMatch(/isn't on this invite/);
-    expect(rsvpProblem(base, { answer: "going", answers: { "Any food we should know about?": "x".repeat(301) }, plusOnes: 0, confirmed18Plus: true })).toMatch(/300/);
+    expect(rsvpProblem(base, { answer: "going", answers: {}, plusOnes: 2 })).toMatch(/up to 1/);
+    expect(rsvpProblem({ ...base, plusOnesAllowed: 0 }, { answer: "going", answers: {}, plusOnes: 1 })).toMatch(/no plus-ones/);
+    expect(rsvpProblem(base, { answer: "going", answers: { "Made up?": "x" }, plusOnes: 0 })).toMatch(/isn't on this invite/);
+    expect(rsvpProblem(base, { answer: "going", answers: { "Any food we should know about?": "x".repeat(301) }, plusOnes: 0 })).toMatch(/300/);
   });
   it("names party types in words", () => {
     expect(partyTypeLabel("house_party")).toBe("House party");
@@ -53,7 +53,7 @@ describe("the local party mock (fixture party)", () => {
   it("shows the address only after the host accepts", () => {
     const t0 = 1_000_000;
     expect(mockView(code, "guest-a", t0)!.address).toBeNull();
-    const v = mockRsvp(code, "guest-a", { answer: "going", answers: {}, plusOnes: 0, confirmed18Plus: true }, t0)!;
+    const v = mockRsvp(code, "guest-a", { answer: "going", answers: {}, plusOnes: 0 }, t0)!;
     expect(v.rsvp?.accepted).toBe(false);
     expect(v.address).toBeNull();
     const later = mockView(code, "guest-a", t0 + 5000)!;
@@ -63,7 +63,7 @@ describe("the local party mock (fixture party)", () => {
     expect(mockView(code, "guest-b", t0 + 5000)!.address).toBeNull();
   });
   it("hides the address again after a can't-go", () => {
-    const v = mockRsvp(code, "guest-a", { answer: "cant", answers: {}, plusOnes: 0, confirmed18Plus: false }, 2_000_000)!;
+    const v = mockRsvp(code, "guest-a", { answer: "cant", answers: {}, plusOnes: 0 }, 2_000_000)!;
     expect(v.address).toBeNull();
     expect(mockView(code, "guest-a", 3_000_000)!.address).toBeNull();
   });

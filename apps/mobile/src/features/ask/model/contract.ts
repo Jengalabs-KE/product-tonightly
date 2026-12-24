@@ -50,7 +50,7 @@ export interface AskOption {
   confidence: number;
   freshness: { checkedAt: string; label: string };
   sources: SourceLink[];
-  /** "Unconfirmed: check the link before you go", "18+". */
+  /** "Unconfirmed: check the link before you go", "18+, bring ID". */
   cautions: string[];
   actions: OptionAction[];
   level: 1 | 2 | 3;

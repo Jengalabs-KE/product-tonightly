@@ -17,8 +17,8 @@ import { useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
- * With no acceptance kept for this account (the number was new but came in through Sign in), or no 18 or older answer on it, the same
- * unticked box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
+ * With no acceptance kept for this account (the number was new but came in through Sign in), the same unticked
+ * box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
  */
 export function NameScreen() {
   const router = useRouter();
@@ -27,8 +27,7 @@ export function NameScreen() {
   const me = s.status === "signedIn" ? s.user : null;
   // Null until read: Next waits for it.
   const [accepted, setAccepted] = useState<boolean | null>(null);
-  // Asked too when the account has no 18 or older answer: the box says both.
-  const needsTerms = accepted === false || (accepted !== null && me?.declared18Plus === false);
+  const needsTerms = accepted === false;
   const userId = me?.id;
   useEffect(() => {
     if (!userId) return;
@@ -65,7 +64,7 @@ export function NameScreen() {
     setError(null);
     try {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
-      const updated = await api.call("updateMe", { body: { firstName: name.trim(), ...(needsTerms && agreedAt ? { declared18Plus: true } : {}) } });
+      const updated = await api.call("updateMe", { body: { firstName: name.trim() } });
       await session.setUser(updated);
       // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
       // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.

@@ -28,7 +28,7 @@ async function calls(planId: string, code: string) {
   return partyCalls(call as GuestCall, { planId, code });
 }
 
-/** Party invite (screen 39) on B31's routes: details, RSVP with answers, the address only after the host accepts, 18+ check. */
+/** Party invite (screen 39) on B31's routes: details, RSVP with answers, the address only after the host accepts, the 18+ label. */
 export function GuestParty({ code, preview }: { code: string; preview: PartyPreview }) {
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
   const [member, setMember] = useState(false);
@@ -104,7 +104,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
       >
         <div className="g-row g-hero-badges">
           <Badge tone="glass" icon="sparkle" iconWeight="fill">{partyTypeLabel(preview.type)}</Badge>
-          {preview.adultsOnly ? <Badge tone="glow">18+</Badge> : null}
+          {preview.adultsOnly ? <Badge tone="glow">18+, bring ID</Badge> : null}
           {preview.plusOnesAllowed ? <Badge tone="glass">Plus-one welcome</Badge> : null}
         </div>
       </Hero>
@@ -186,8 +186,6 @@ function RsvpForm({ planId, code, view, onSaved, onCancel }: { planId: string; c
   const [answer, setAnswer] = useState<RsvpAnswer | null>(view.rsvp?.answer ?? null);
   const [answers, setAnswers] = useState<Record<string, string>>(view.rsvp?.answers ?? {});
   const [plusOnes, setPlusOnes] = useState(view.rsvp?.plusOnes ?? 0);
-  // An earlier going or maybe answer to this 18+ party already confirmed the age.
-  const [adult, setAdult] = useState(!!view.rsvp && view.rsvp.answer !== "cant" && p.adultsOnly);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -197,18 +195,12 @@ function RsvpForm({ planId, code, view, onSaved, onCancel }: { planId: string; c
       answer,
       answers: keepAnswers(p.questions, answers),
       plusOnes: answer === "cant" ? 0 : plusOnes,
-      confirmed18Plus: adult,
     };
     const problem = rsvpProblem(p, body);
     if (problem) return setError(problem);
     setBusy(true);
     setError(null);
     try {
-      if (p.adultsOnly && answer !== "cant") {
-        // The 18+ answer is kept on the account (docs/product/09, J10); the host checks at the door.
-        const { call } = await import("../../_lib/api");
-        await call("updateMe", { body: { declared18Plus: true } });
-      }
       onSaved(await (await calls(planId, code)).rsvp(body));
     } catch (e) {
       setError(errorText(e));
@@ -241,15 +233,7 @@ function RsvpForm({ planId, code, view, onSaved, onCancel }: { planId: string; c
             <TextField key={q} label={q} outline maxLength={300} value={answers[q] ?? ""} hint="Only the host sees this."
               onChange={(e) => setAnswers((a) => ({ ...a, [q]: e.target.value }))} />
           ))}
-          {p.adultsOnly ? (
-            <label className="g-check">
-              <input type="checkbox" checked={adult} onChange={(e) => { setAdult(e.target.checked); setError(null); }} />
-              <span>
-                <span className="tn-t-label">I&apos;m 18 or over</span>
-                <span className="tn-t-caption tn-c-muted g-block">This party is 18+. The host may ask for ID at the door.</span>
-              </span>
-            </label>
-          ) : null}
+          {p.adultsOnly ? <Text variant="caption" color="muted" as="p">This party is 18+, bring ID. The host may check at the door.</Text> : null}
         </div>
       ) : null}
       {error ? <p className="g-error" role="alert">{error}</p> : null}

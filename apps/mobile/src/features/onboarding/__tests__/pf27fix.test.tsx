@@ -163,7 +163,7 @@ describe("fix 2: the name step after a restart, and Back from the taste pick", (
   });
 
   it("an account that accepted before a restart is not asked again, and what waited still moves", async () => {
-    const h = await harness({ newAccount: true, declared18Plus: true });
+    const h = await harness({ newAccount: true });
     const plans = planServer(h);
     await keepPhonePlan(h.kv, kept());
     const s = h.deps.session.getState() as { user: { id: string } };

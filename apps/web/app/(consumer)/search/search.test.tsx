@@ -111,6 +111,7 @@ describe("search address and query", () => {
     const c = toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: ["hours_unknown", "mystery_flag"], display: { name: "A", category: "food" } });
     expect(c.proof).toBe("Not checked yet · Source not recorded");
     expect(c.flags).toEqual(["Hours not checked yet", "Mystery flag"]);
+    expect([flagWords("adults_only"), flagWords("age_limit:21")]).toEqual(["18+, bring ID", "21+, bring ID"]);
     expect(flagWords("unconfirmed:diet:vegetarian")).toBe("Not confirmed vegetarian");
   });
 

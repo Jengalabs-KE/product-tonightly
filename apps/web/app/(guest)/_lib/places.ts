@@ -1,4 +1,5 @@
 import type { ArtKind } from "@tonightly/ui-web";
+import { ageLabel } from "@tonightly/contracts";
 import { pitchedThingPrice } from "@/src/consumer/lib/things";
 import { formatDay, formatMoney, formatTime, humanise } from "./format";
 
@@ -63,12 +64,14 @@ export function directionsUrl(lat: number, lng: number): string {
 }
 
 /** A pitch's meta line: the place line, or for an event its day and time first. */
-export function pitchMeta(t: { category: string; pricePerHeadMinor: number | null; priceMaxMinor?: number | null; currency: string | null; priceBand: number | null; startsAt: string | null }): string {
+export function pitchMeta(t: { category: string; pricePerHeadMinor: number | null; priceMaxMinor?: number | null; currency: string | null; priceBand: number | null; startsAt: string | null; ageLimit?: number | null }): string {
   // Only a thing to do sends the top of its price.
   const base = t.priceMaxMinor === undefined
     ? placeMeta(t)
     : [humanise(t.category), pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)].filter(Boolean).join(" · ");
-  return t.startsAt ? `${formatDay(t.startsAt)}, ${formatTime(t.startsAt)} · ${base}` : base;
+  const line = t.startsAt ? `${formatDay(t.startsAt)}, ${formatTime(t.startsAt)} · ${base}` : base;
+  const age = ageLabel(t.ageLimit);
+  return age ? `${line} · ${age}` : line;
 }
 
 /** Only plain web links leave the page (ticket links come from listings). */

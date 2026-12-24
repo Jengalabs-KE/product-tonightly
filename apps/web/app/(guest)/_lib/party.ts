@@ -48,13 +48,10 @@ export type RsvpBody = {
   answer: RsvpAnswer;
   answers: Record<string, string>;
   plusOnes: number;
-  /** Required for 18+ parties when the answer is going or maybe. */
-  confirmed18Plus: boolean;
 };
 
 /** Checks an RSVP before it is sent. Returns a message for the guest, or null when it is fine. */
 export function rsvpProblem(p: PartyPreview, b: RsvpBody): string | null {
-  if (b.answer !== "cant" && p.adultsOnly && !b.confirmed18Plus) return "This party is 18+. Confirm you're 18 or over to say you're coming.";
   if (b.plusOnes < 0 || b.plusOnes > p.plusOnesAllowed) return p.plusOnesAllowed ? `You can bring up to ${p.plusOnesAllowed}.` : "This party has no plus-ones.";
   for (const [q, a] of Object.entries(b.answers)) {
     if (!p.questions.includes(q)) return "That question isn't on this invite.";

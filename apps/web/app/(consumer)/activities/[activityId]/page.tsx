@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
+import { ageLabel, isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { Illustration, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
@@ -82,7 +82,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
             {a.bookingMethod ? <div><dt>Booking</dt><dd>{{ walk_in: "Just turn up", link: "Book online", call: "Book by phone", partner: "Book through their partner" }[a.bookingMethod]}</dd></div> : null}
             {a.setting ? <div><dt>Setting</dt><dd>{{ indoor: "Indoors", outdoor: "Outdoors", both: "Indoors and outdoors" }[a.setting]}</dd></div> : null}
             {group ? <div><dt>Group size</dt><dd>{group}</dd></div> : null}
-            {a.ageLimit ? <div><dt>Age</dt><dd>{a.ageLimit} and over</dd></div> : null}
+            {a.ageLimit ? <div><dt>Age</dt><dd>{ageLabel(a.ageLimit)}</dd></div> : null}
             {a.goodWithKids !== null ? <div><dt>Children</dt><dd>{a.goodWithKids ? "Good with kids" : "Not for kids"}</dd></div> : null}
           </dl>
           {a.sources.length ? (

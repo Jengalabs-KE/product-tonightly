@@ -2,7 +2,7 @@
  * The event page (screen 19): details, where it came from and when we checked, Get tickets (the
  * organiser's own link) and Plan this. Tickets are never sold here (docs/product/09).
  */
-import { ApiCallError, isMadeUpVenueName, MADE_UP_VENUE, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, ageLabel, isMadeUpVenueName, MADE_UP_VENUE, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -195,7 +195,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
             {/* One tag at most, and the status wins: a cancelled or sold-out event must say so first. */}
             <View style={{ flex: 1, gap: space[1], paddingBottom: space[1] }}>
               {status ? <Text variant="headline" color={status.tone === "error" ? "error" : "warning"}>{status.text}</Text> : null}
-              {ended ? <Tag>Ended</Tag> : event.ageLimit && event.ageLimit >= 18 ? <Tag>{`${event.ageLimit}+`}</Tag> : null}
+              {ended ? <Tag>Ended</Tag> : event.ageLimit && event.ageLimit >= 18 ? <Tag>{ageLabel(event.ageLimit)!}</Tag> : null}
             </View>
           </View>
           {/* Below the date tile, so it never sits over the hero (U1 low-data). */}

@@ -188,6 +188,8 @@ export function toCard(c: ReplyCard, now: Date): CardView | null {
   const sources = (c.sources ?? []).filter((s) => typeof s?.name === "string" && s.name.trim() !== "");
   if (!sources.length) return null;
   const flags = (c.flags ?? []).filter(Boolean);
+  // "18+, bring ID" is information, not a warning.
+  const warned = flags.some((f) => !/^\d+\+/.test(f));
   const bookingLink = safeHttpUrl(c.booking?.link);
   return {
     id: c.id,
@@ -201,8 +203,8 @@ export function toCard(c: ReplyCard, now: Date): CardView | null {
     trust: TRUST[c.trust] ?? "unconfirmed",
     flags,
     // Buzz never sits beside a warning.
-    buzz: flags.length ? null : c.buzz || null,
-    reasons: reasonsToDraw(c.reasons ?? [], flags.length > 0),
+    buzz: warned ? null : c.buzz || null,
+    reasons: reasonsToDraw(c.reasons ?? [], warned),
     sources: sources.map((s) => toSource(s, c.kind, now)),
     booking: bookingLink ? { label: c.booking?.how === "tickets" ? "Get tickets" : "Book", href: bookingLink } : null,
     lat: num(c.location?.lat),

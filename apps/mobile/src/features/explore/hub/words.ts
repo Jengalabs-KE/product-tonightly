@@ -3,7 +3,7 @@
  * illustration that stands in for a photo. Pure functions, so they are tested without a screen.
  */
 import type { ArtKind, BadgeTone, IconName } from "@tonightly/ui-native";
-import { STALE_LIMITS } from "@tonightly/contracts";
+import { STALE_LIMITS, ageLabel } from "@tonightly/contracts";
 import { agoText } from "./time";
 
 const NBSP = " ";
@@ -101,9 +101,13 @@ export function flagBadge(flag: string): BadgeSpec | null {
     if (kind === "intolerance") return { text: `${humanise(ALLERGEN[what] ?? what)}-free: not confirmed`, tone: "warning", icon: "warning" };
     return { text: `${humanise(what)}: not confirmed`, tone: "warning", icon: "warning" };
   }
+  // The age limit is information: the venue checks at the door.
+  if (head === "age_limit") {
+    const age = ageLabel(Number(kind));
+    return age ? { text: age, tone: "dusk" } : null;
+  }
   switch (flag) {
-    case "adults_only": return { text: "18+", tone: "dusk" };
-    case "age_unconfirmed": return { text: "18+ · confirm your age", tone: "warning" };
+    case "adults_only": return { text: ageLabel(18)!, tone: "dusk" };
     case "price_unknown": return { text: "Price not known", tone: "promo" };
     case "capacity_unknown": return { text: "Group size not confirmed", tone: "promo" };
     case "closed_temporarily": return { text: "Closed for now", tone: "error" };

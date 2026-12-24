@@ -59,6 +59,18 @@ describe("two people in turn", () => {
     expect(router.push).not.toHaveBeenCalledWith("/moved");
   });
 
+  it("a Done that waits with nothing to save does not move the next person on", async () => {
+    const h = await harness();
+    const open = h.api.hold("GET /me/sensitive");
+    render(h.wrap(<NeedsScreen />));
+    await asked(h, "GET /me/consents");
+    fireEvent.click(byTestId("done"));
+    await nextPerson(h);
+    open();
+    await quiet();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it("food needs still waiting to be saved are not saved for the next person, who said yes to their own", async () => {
     const h = await harness();
     await yes(h);

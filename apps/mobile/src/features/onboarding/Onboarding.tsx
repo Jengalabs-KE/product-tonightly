@@ -1,6 +1,6 @@
 import type { MovedPlan } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { accountClient } from "@/src/shell/api";
+import { accountClient, stillSignedIn } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
@@ -55,7 +55,8 @@ interface OnboardingCtx {
   saveDeps: SaveDeps | null;
   /**
    * Runs this person's reads and saves of the food needs and limits one at a time, in the order asked, whichever
-   * screen asked: a slow yes can never land after the no that followed it.
+   * screen asked: a slow yes can never land after the no that followed it. Fails once someone else is signed in, also
+   * when there was nothing to send, so what follows (going on to the next page) never happens to the next person.
    */
   inOrder<T>(work: () => Promise<T>): Promise<T>;
   permissions: Permissions;
@@ -171,11 +172,17 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const inOrder = useCallback(
     <T,>(work: () => Promise<T>): Promise<T> => {
       const before = line.current.of === userId ? line.current.last : Promise.resolve();
-      const next = before.then(work, work);
+      const mine = async () => {
+        stillSignedIn(store, userId);
+        const done = await work();
+        stillSignedIn(store, userId);
+        return done;
+      };
+      const next = before.then(mine, mine);
       line.current = { of: userId, last: next.catch(() => undefined) };
       return next;
     },
-    [userId],
+    [store, userId],
   );
 
   const value = useMemo<OnboardingCtx>(

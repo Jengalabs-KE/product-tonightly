@@ -31,15 +31,18 @@ export function sessionClient(session: SessionStore, d: ClientDeps): Client {
   };
 }
 
+/** Throws once someone else is signed in, or nobody: work started by this account stops there. */
+export function stillSignedIn(session: Pick<SessionStore, "accountId">, userId: string | null): void {
+  if (session.accountId() !== userId) throw new ApiCallError(401, "unauthorised", "You signed out before this was saved.");
+}
+
 /**
  * The same client, for one account only: work with several calls (a save that waits its turn, a yes and then the
  * answer) keeps it from start to end. Once someone else is signed in, or nobody, nothing more is sent, and an answer
  * that comes back late counts as a failure, so nothing after it runs for the next person.
  */
 export function accountClient(session: Pick<SessionStore, "accountId">, api: Client, userId: string): Client {
-  const check = () => {
-    if (session.accountId() !== userId) throw new ApiCallError(401, "unauthorised", "You signed out before this was saved.");
-  };
+  const check = () => stillSignedIn(session, userId);
   return {
     async call(name, req) {
       check();

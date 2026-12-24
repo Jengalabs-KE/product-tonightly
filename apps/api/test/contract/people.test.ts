@@ -67,6 +67,61 @@ describe("you", () => {
     await expectApiError(a.client.call("recordConsent", { body: { type: "contacts" as never, granted: true, wordingVersion: "has space", surface: "x" } }), 400);
   });
 
+  it("a save based on food facts the account no longer holds is refused, and nothing is lost", async () => {
+    const a = await signIn(env);
+    const none = { allergies: [], diet: [], faithRules: [] };
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "settings" } });
+    await a.client.call("putMySensitive", { body: { allergies: ["peanut", "shellfish"], was: none } });
+    await expectApiError(a.client.call("putMySensitive", { body: { allergies: [], faithRules: ["halal"], was: none } }), 409, "conflict");
+    expect((await a.client.call("getMySensitive")).sensitive).toMatchObject({ allergies: ["peanut", "shellfish"], faithRules: [] });
+    // In any order; and a build that does not send it still saves.
+    await a.client.call("putMySensitive", { body: { faithRules: ["halal"], was: { ...none, allergies: ["shellfish", "peanut"] } } });
+    await a.client.call("putMySensitive", { body: { diet: ["vegan"] } });
+    expect((await a.client.call("getMySensitive")).sensitive).toMatchObject({ allergies: ["peanut", "shellfish"], faithRules: ["halal"], diet: ["vegan"] });
+  });
+
+  it("an older build cannot take away an allergy that its sign-up page does not show", async () => {
+    const a = await signIn(env);
+    const allergies = async () => [...((await a.client.call("getMySensitive")).sensitive?.allergies ?? [])].sort();
+    const old = (list: string[]) => a.client.call("putMySensitive", { body: { allergies: list, diet: [], faithRules: [] } });
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "settings" } });
+    await old(["peanut", "tree_nut", "gluten", "shellfish"]);
+    // Shown there, so it can be taken off.
+    await old(["gluten"]);
+    expect(await allergies()).toEqual(["gluten", "shellfish"]);
+    // Peanut alone has no tick there.
+    await old(["gluten", "peanut"]);
+    await old([]);
+    expect(await allergies()).toEqual(["peanut", "shellfish"]);
+    // A build that says what it is based on takes off what the person chose.
+    await a.client.call("putMySensitive", { body: { allergies: ["peanut"], was: { allergies: ["peanut", "shellfish"], diet: [], faithRules: [] } } });
+    expect(await allergies()).toEqual(["peanut"]);
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "settings" } });
+    expect(await allergies()).toEqual([]);
+  });
+
+  it("two devices adding an allergy at the same moment: one is refused and reads again, and both stay", async () => {
+    const a = await signIn(env);
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "settings" } });
+    const add = async (allergy: string): Promise<void> => {
+      for (;;) {
+        const s = (await a.client.call("getMySensitive")).sensitive;
+        const was = { allergies: s?.allergies ?? [], diet: s?.diet ?? [], faithRules: s?.faithRules ?? [] };
+        try {
+          await a.client.call("putMySensitive", { body: { allergies: [...was.allergies, allergy], was } });
+          return;
+        } catch (e) {
+          if ((e as { status?: number }).status !== 409) throw e;
+        }
+      }
+    };
+    // The spending limit is in the same row: saving it at that moment puts no old list back.
+    const limit = (n: number) => a.client.call("putMySensitive", { body: { maxSpendMinor: n, currency: "KES" } });
+    const all = ["peanut", "shellfish", "sesame", "egg", "soy", "fish"];
+    for (let i = 0; i < all.length; i += 2) await Promise.all([add(all[i]!), add(all[i + 1]!), limit(100_000 + i)]);
+    expect([...(await a.client.call("getMySensitive")).sensitive!.allergies].sort()).toEqual([...all].sort());
+  });
+
   it("the sign-up taste pick sets the starting taste; personalisation follows the C-PER answer", async () => {
     const a = await signIn(env);
     const t0 = await a.client.call("putMyTaste", { body: { tiles: ["rooftops", "gardens", "not-a-tile"] } });

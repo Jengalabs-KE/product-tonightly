@@ -31,6 +31,8 @@ let done: Array<{ key: string; who: string | null; body: Record<string, unknown>
 let held: Array<{ key: string; gate: Promise<void> }>;
 let lost: string[];
 let returning: string | null;
+/** The food facts the stub API holds. */
+let food: Record<string, unknown> | null;
 const hold = (key: string) => {
   let open!: () => void;
   held.push({ key, gate: new Promise<void>((r) => (open = r)) });
@@ -45,6 +47,14 @@ function stubFetch() {
     const i = held.findIndex((h) => h.key === key);
     if (i >= 0) await held.splice(i, 1)[0]!.gate;
     if (key !== "GET /me") done.push({ key, who, body });
+    if (key === "PUT /me/sensitive") {
+      const { was, ...lists } = body;
+      // As the API: refused when it is based on food facts the account no longer holds.
+      if (was && JSON.stringify(was) !== JSON.stringify(food ?? { allergies: [], diet: [], faithRules: [] }))
+        return reply({ error: { code: "conflict", message: "Your food needs changed somewhere else. Look at them again, then save." } }, 409);
+      food = lists;
+    }
+    if (key === "POST /me/consents" && body.type === "sensitive_profile" && body.granted === false) food = null;
     if (lost.includes(key)) {
       lost.splice(lost.indexOf(key), 1);
       throw new TypeError("Failed to fetch");
@@ -52,9 +62,12 @@ function stubFetch() {
     if (key === "POST /auth/otp/start") return reply({ resendAfterSeconds: 30, expiresInSeconds: 300 });
     if (key === "POST /auth/otp/verify") return reply(session(A, returning));
     if (key === "PATCH /me") return reply(user(who!, String(body.firstName ?? "Made-up")));
+    if (key === "GET /me/sensitive") return foodDown ? reply({ error: { code: "unavailable", message: "Try again." } }, 503) : reply({ sensitive: food });
     return reply({ ok: true });
   }));
 }
+/** The stub API cannot give the food facts. */
+let foodDown = false;
 const sent = (key: string) => done.filter((d) => d.key === key);
 
 let root: Root | null = null;
@@ -107,6 +120,7 @@ async function throughTaste() {
   await atTaste();
   await submit();
   await act(() => vi.waitFor(() => expect(step()).toBe("needs")));
+  await settle();
 }
 async function atFood() {
   await throughTaste();
@@ -136,6 +150,8 @@ beforeEach(() => {
   held = [];
   lost = [];
   returning = null;
+  food = null;
+  foodDown = false;
   nav.search = "";
   nav.replace.mockClear();
   stubFetch();
@@ -239,7 +255,10 @@ describe("a save with no answer", () => {
     expect(button("Skip")).toBeUndefined();
     await submit();
     expect(step()).toBe("done");
-    expect(sent(FOOD).map((d) => d.body)).toEqual([{ allergies: [], diet: [], faithRules: ["halal"] }, { allergies: [], diet: [], faithRules: [] }]);
+    expect(sent(FOOD).map((d) => d.body)).toEqual([
+      { allergies: [], diet: [], faithRules: ["halal"], was: { allergies: [], diet: [], faithRules: [] } },
+      { allergies: [], diet: [], faithRules: [], was: { allergies: [], diet: [], faithRules: ["halal"] } },
+    ]);
   });
 
   it("a personalisation answer changed after it is sent at Next, and Skip is not offered", async () => {
@@ -265,5 +284,52 @@ describe("a save with no answer", () => {
     await open();
     expect(step()).toBe("done");
     expect(sent(FOOD).map((d) => d.body.faithRules)).toEqual([["halal"]]);
+  });
+});
+
+describe("what the account already holds", () => {
+  const HELD = { allergies: ["peanut", "tree_nut", "shellfish"], diet: [], faithRules: [] };
+
+  it("is shown ticked, and stays when a food need is added", async () => {
+    food = HELD;
+    await throughTaste();
+    for (const name of ["Nut allergy", "Shellfish allergy"]) expect(button(name)!.outerHTML).toMatch(/aria-(pressed|selected|checked)="true"/);
+    await click(button("Halal"));
+    await submit();
+    expect(step()).toBe("done");
+    expect(sent(FOOD).map((d) => d.body)).toEqual([{ ...HELD, faithRules: ["halal"], was: HELD }]);
+  });
+
+  it("that cannot be read is said, with nothing to tap; Try again shows it", async () => {
+    food = HELD;
+    foodDown = true;
+    await throughTaste();
+    expect(box.textContent).toContain("We couldn't check the food needs on your account");
+    expect(button("Halal")).toBeUndefined();
+    foodDown = false;
+    await click(button("Try again"));
+    expect(button("Shellfish allergy")).toBeTruthy();
+    expect(sent(FOOD)).toEqual([]);
+  });
+
+  it("an allergy added on another device in the moment of the save: the page says so and stays, and Done again keeps both", async () => {
+    await withHalal();
+    const open = hold(FOOD);
+    await submit();
+    food = HELD;
+    await open();
+    expect(step()).toBe("needs");
+    expect(box.textContent).toContain("changed somewhere else");
+    expect(food).toEqual(HELD);
+    await submit();
+    expect(step()).toBe("done");
+    expect(food).toEqual({ ...HELD, faithRules: ["halal"] });
+  });
+
+  it("an allergy added on another device while the page was open stays", async () => {
+    await withHalal();
+    food = HELD;
+    await submit();
+    expect(food).toEqual({ ...HELD, faithRules: ["halal"] });
   });
 });

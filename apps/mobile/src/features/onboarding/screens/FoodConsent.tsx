@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
-import { otherFood, sensitiveToNeeds } from "../model";
+import { foodFacts, NO_FOOD, sensitiveToNeeds, underOf } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
 import { answerFoodNeeds, saveFoodNeeds } from "../save";
@@ -56,10 +56,12 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
           // what this page has no chip for is kept.
           const { sensitive } = await saveDeps.api.call("getMySensitive");
           const needs = [...new Set([...(sensitive ? sensitiveToNeeds(sensitive) : []), ...draft.needs, ...(draft.pendingNeed ? [draft.pendingNeed] : [])])];
-          await saveFoodNeeds(saveDeps, needs, sensitive ? otherFood(sensitive) : undefined);
-          update({ sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null, foodUnsure: false });
+          const under = underOf({ needs, under: draft.under }, foodFacts(sensitive));
+          update({ under });
+          const held = await saveFoodNeeds(saveDeps, { needs, tapped: [], under }, foodFacts(sensitive));
+          update({ held, sensitiveConsent: true, needs, tapped: [], savedNeeds: needs, pendingNeed: null, foodUnsure: false });
         } else {
-          update({ sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null, foodUnsure: false });
+          update({ held: NO_FOOD, tapped: [], under: {}, sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null, foodUnsure: false });
         }
       });
       if (!left.current) leave();

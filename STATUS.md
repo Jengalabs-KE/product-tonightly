@@ -1,8 +1,24 @@
 # Status
 
+## 24 Dec 2026: two checked pieces put together (stack-n), tested, not yet landed
+
+The server keeps who agreed to which terms, and vote totals stay closed to someone who never voted on a plan that ended with no decision. Two new database steps, in this order: `20261224090000`, `20261224090100`. Database first, then API, web and phone. No switch changed. Clashes, counts and limits: `.handover/stack-n.md`.
+
+## 24 Dec 2026: small gaps in the vote rule closed (pfgapm), checked, ready to land
+
+A plan cancelled or expired with no decision gives no counts to someone who never voted (API, data view, live message). The phone says "Loading the totals…" after your vote, never a row of zeros. The "Hide votes" notes, the old "3 voters" words and one social picture give today's rule. One database step: `20261224090100`. Open: open voting (Nilay), the privacy notice draft, and the check's minors: `.review/pfgapm-chk.md`.
+
 ## 24 Dec 2026: the server keeps who agreed to which terms (pxterms), checked and fixed, ready to land
 
 The terms tick on web and phone now makes a record at the API, with the server's time. Accounts from before are asked once at their next sign-in. One database step: `20261224090000`. Database first, then API, web, phone. Four questions for Nilay (the privacy notice, the community rules, how long records stay, docs/legal/19): `.handover/pxagreed.md`. The check's major is fixed; its open minors are in `docs/OPEN-ITEMS.md`; the fix is in `.handover/pxagreed-fix1.md`.
+
+## 24 Dec 2026: one checked piece joined (stack-m), tested, not yet landed
+
+Saved food needs are kept on phone, web and API. No database step and no switch changed. The API goes first, then web and phone. One major stays open until every phone has the new build; it and nine smaller items are in `docs/OPEN-ITEMS.md`. Clashes, counts and limits: `.handover/stack-m.md`.
+
+## 24 Dec 2026: saved food needs stay in the account (food-needs-kept), repaired and checked, ready to land
+
+Phone and web sign-up read the account before they save a food need, say so when it cannot be read, and show what is saved. A save now carries what it was based on, and the API refuses it if the account holds something else by then. The API goes first, then the apps.
 
 ## 24 Dec 2026: three checked pieces put together (stack-l), tested, not yet landed
 

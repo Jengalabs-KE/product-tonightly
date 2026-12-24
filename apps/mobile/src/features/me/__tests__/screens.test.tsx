@@ -661,6 +661,25 @@ describe("Settings and privacy", () => {
     expect(await h.events()).toEqual([]);
   });
 
+  it("food details changed on another device are shown before anything is saved over them; a save that was kept without an answer is called saved", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "ios.onboarding" } });
+    // The page opens on the list of what is saved; Edit opens the form.
+    render(h.wrap(<SettingsScreen page="food" />));
+    press(await screen.findByTestId("food-edit"));
+    press(await screen.findByText("Peanuts"));
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["shellfish"] } });
+    press(tid("food-save"));
+    expect(await screen.findByText(/changed somewhere else/)).toBeTruthy();
+    expect(h.api.savedSensitive()).toMatchObject({ allergies: ["shellfish"] });
+    expect(screen.getByText("Shellfish")).toBeTruthy();
+    press(await screen.findByTestId("food-edit"));
+    press(await screen.findByText("Peanuts"));
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "shellfish"] } });
+    press(tid("food-save"));
+    expect(await screen.findByText("Saved. We'll filter places with this.")).toBeTruthy();
+  });
+
   it("off then on brings WhatsApp back too, for one type and for all", async () => {
     const h = await b17Harness();
     await h.deps.api.call("recordConsent", { body: { type: "notifications", granted: true, wordingVersion: "c-not-1", surface: "ios.plan" } });

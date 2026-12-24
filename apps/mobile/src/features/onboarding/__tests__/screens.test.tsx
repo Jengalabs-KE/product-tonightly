@@ -379,6 +379,7 @@ describe("three quick taps and the health-facts yes (v3 `taste-needs`, `health-c
   it("nothing is ticked at first; tapping a food need asks first and ticks nothing", async () => {
     const h = await harness();
     render(h.wrap(<NeedsScreen />));
+    await screen.findByText("Halal");
     // U1: places with unknown allergy facts are still suggested, so it never promises they are not.
     expect(screen.getByTestId("needs").textContent).toContain("Always tell the venue about an allergy.");
     expect(document.body.textContent).not.toMatch(/never suggest/);

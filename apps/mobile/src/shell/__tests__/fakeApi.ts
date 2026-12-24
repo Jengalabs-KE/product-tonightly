@@ -157,8 +157,12 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
     if (path === "/me/sensitive" && method === "GET") return json(200, { sensitive });
     if (path === "/me/sensitive") {
-      if (Object.keys(body).some((k) => !LIMITS.has(k)) && !(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
-      sensitive = { ...NOTHING_SAVED, ...(sensitive ?? {}), ...body };
+      if (Object.keys(body).some((k) => k !== "was" && !LIMITS.has(k)) && !(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
+      // As the API: a save based on food facts the account no longer holds is refused.
+      const { was, ...fields } = body as { was?: Record<string, string[]> };
+      const cur = { ...NOTHING_SAVED, ...(sensitive ?? {}) } as Record<string, unknown>;
+      if (was && Object.entries(was).some(([k, v]) => [...v].sort().join() !== [...(cur[k] as string[])].sort().join())) return err(409, "conflict", "Your food needs changed somewhere else. Look at them again, then save.");
+      sensitive = { ...cur, ...fields };
       return json(200, { sensitive });
     }
     if (path === "/me/taste" && method === "GET") return json(200, { tiles: tastes });
@@ -223,6 +227,11 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     /** The API refuses to keep terms for now. */
     termsDown: (down: boolean) => void (termsDown = down),
     savedSensitive: () => sensitive,
+    /** An allergy added on another phone, whatever this phone's connection does. */
+    addAllergy: (key: string) => {
+      const cur = { ...NOTHING_SAVED, ...(sensitive ?? {}) } as Record<string, unknown>;
+      sensitive = { ...cur, allergies: [...new Set([...(cur.allergies as string[]), key])] };
+    },
     savedTastes: () => tastes,
     /** What the account already holds (picked on another phone, or before signing out). */
     keepTastes: (t: string[] | null) => void (tastes = t),

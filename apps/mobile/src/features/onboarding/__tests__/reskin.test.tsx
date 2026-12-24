@@ -54,7 +54,7 @@ const SCREENS: Array<{ name: string; signedIn?: boolean; newAccount?: boolean; e
   { name: "Sign in", signedIn: false, element: () => <SignInScreen />, ready: () => screen.findByTestId("sign-in") },
   { name: "Name", element: () => <NameScreen />, ready: () => screen.findByTestId("name-input") },
   { name: "Taste pick", element: () => <TasteScreen />, ready: () => screen.findByTestId("taste-rooftops") },
-  { name: "Three quick taps", element: () => <NeedsScreen />, ready: () => screen.findByTestId("needs") },
+  { name: "Three quick taps", element: () => <NeedsScreen />, ready: () => screen.findByText("Halal") },
   { name: "Health facts consent", element: () => <FoodConsentScreen />, ready: () => screen.findByTestId("consent-tick") },
   { name: "Moved", element: () => <MovedScreen />, ready: () => screen.findByTestId("go-today") },
   { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />, ready: () => screen.findByTestId("me-phone-saves") },

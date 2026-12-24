@@ -13,6 +13,8 @@ export interface QueuedVote {
   value: AppVote | null;
   via: "list" | "swipe";
   at: number;
+  /** "I decide" plans: the plan's `rev` on screen at the tap. It waits with the vote. */
+  rev?: number;
 }
 export type PlanOutbox = Record<string, QueuedVote>;
 
@@ -69,6 +71,11 @@ function serial<T>(k: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+function deliver(api: Client, planId: string, pitchId: string, v: QueuedVote): Promise<unknown> {
+  if (!v.value) return api.call("clearVote", { params: { planId, pitchId } });
+  return api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via, ...(v.rev === undefined ? {} : { rev: v.rev }) } });
+}
+
 export function queueVote(kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote): Promise<PlanOutbox> {
   return serial(key(userId, planId), async () => {
     const box = await readOutbox(kv, userId, planId);
@@ -109,7 +116,7 @@ export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pi
     // Someone else signed in while this waited its turn: it must not go out as their vote.
     if (waiting || !isCurrent()) return { status: "queued" as const, left: left() };
     try {
-      await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
+      await withTimeout<unknown>(deliver(api, planId, pitchId, v), timeoutMs);
       delete box[pitchId];
       await writeOutbox(kv, userId, planId, box);
       return { status: "sent" as const, left: left() };
@@ -163,7 +170,7 @@ async function flushNow(api: Client, kv: Kv, userId: string, planId: string, tim
     // The API speaks for whoever is signed in now: the rest are not theirs to send.
     if (!isCurrent()) break;
     try {
-      await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
+      await withTimeout<unknown>(deliver(api, planId, pitchId, v), timeoutMs);
       out.sent++;
       delete box[pitchId];
     } catch (e) {

@@ -203,6 +203,21 @@ describe("offline vote queue", () => {
     const ok = { call: vi.fn(async () => ({})) } as unknown as Client;
     expect((await flushOutbox(ok, kv, "u1", PLAN)).sent).toBe(2);
   });
+  it("sends the version of the plan the person was looking at when they tapped, also after waiting", async () => {
+    const kv = memoryKv();
+    const bodies: unknown[] = [];
+    let online = false;
+    const api = { call: vi.fn(async (_r: string, req: { body?: unknown }) => {
+      if (!online) throw new ApiCallError(0, "network", "offline");
+      bodies.push(req.body);
+      return {};
+    }) } as unknown as Client;
+    await sendVote(api, kv, "u1", PLAN, "x", { value: "in", via: "list", at: 1, rev: 4 });
+    online = true;
+    await flushOutbox(api, kv, "u1", PLAN);
+    await sendVote(api, kv, "u1", PLAN, "y", { value: "maybe", via: "swipe", at: 2, rev: 7 });
+    expect(bodies).toEqual([{ value: "in", via: "list", rev: 4 }, { value: "maybe", via: "swipe", rev: 7 }]);
+  });
   it("is per account and forgotten at sign-out", async () => {
     const kv = memoryKv();
     await queueVote(kv, "u1", PLAN, "p1", { value: "in", via: "list", at: 1 });

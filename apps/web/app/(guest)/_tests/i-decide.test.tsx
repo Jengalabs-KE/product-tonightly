@@ -330,8 +330,14 @@ describe("the link's title and picture", () => {
     expect(unnamed.equals(alone)).toBe(false);
   }, 30_000);
   it("knows which names it has no letters for", () => {
-    for (const n of ["Mlima Rooftop", "Café Ñandú 24/7 & Co. 🎉", "\u05e9\u05dc\u05d5\u05dd", "\u5bff\u53f8", "\u041c\u043e\u0441\u043a\u0432\u0430"]) expect(drawable(n)).toBe(n);
+    for (const n of ["Mlima Rooftop", "Café Ñandú 24/7 & Co. 🎉", "\u5bff\u53f8", "\u041c\u043e\u0441\u043a\u0432\u0430"]) expect(drawable(n)).toBe(n);
     for (const n of ["\u12a0\u12f2\u1235", "Cafe \u12a0\u12f2\u1235", "\u10d7\u10d1\u10d8\u10da\u10d8\u10e1\u10d8"]) expect(drawable(n)).toBeNull();
+    // These have type, but the library draws them wrong: Hebrew back to front, Arabic unjoined, and in
+    // Devanagari, Bengali, Tamil, Telugu, Kannada, Malayalam and Thai the marks land in the wrong place.
+    for (const n of [
+      "\u05e9\u05dc\u05d5\u05dd", "Cafe \u05e9\u05dc\u05d5\u05dd", "\u0646\u064a\u0644", "\u0939\u093f\u0928\u094d\u0926\u0940", "\u09ac\u09be\u0982\u09b2\u09be", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd",
+      "\u0c24\u0c46\u0c32\u0c41\u0c17\u0c41", "\u0c95\u0ca8\u0ccd\u0ca8\u0ca1", "\u0d15\u0d47\u0d30\u0d33\u0d02", "\u0e17\u0e35\u0e48\u0e19\u0e35\u0e48",
+    ]) expect(drawable(n)).toBeNull();
     expect(drawable(null)).toBeNull();
   });
   it("the mock's card passes the page's own check", async () => {

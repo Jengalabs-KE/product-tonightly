@@ -49,6 +49,20 @@ async function seedPlan(h: Awaited<ReturnType<typeof planHarness>>) {
   return r.plan.id;
 }
 
+/** An open group-loop plan marked as an "I decide" one, at version 5. */
+async function seedIDecide(h: Awaited<ReturnType<typeof planHarness>>) {
+  const day = addDays(dayOf(new Date()), 7);
+  const window = { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) };
+  const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: window, memberIds: [WANJIRU] } });
+  h.api.as(WANJIRU).join(r.plan.id);
+  const pitch = h.api.as(WANJIRU).pitch(r.plan.id, PLACES[0]!.id);
+  h.api.plans.get(r.plan.id)!.iDecide = {
+    phase: "asking", rev: 5, place: { name: PLACES[0]!.name, area: null, kind: "place" }, ...window, timeZone: "Africa/Nairobi", timeFixed: false,
+    wallpaper: "night-dinner", inCount: 1, inBeforeChange: 0, changed: null, showName: true, people: null, suggestions: null,
+  };
+  return { planId: r.plan.id, pitch };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   env.params = {};
@@ -895,5 +909,45 @@ describe("pwfix29: the plan page and members", () => {
     render(h.wrap(<PlanMembersScreen />));
     await find("plan-members");
     expect(screen.queryByTestId(`remove-${WANJIRU}`)).toBeNull();
+  });
+});
+
+describe("an \"I decide\" plan on the phone", () => {
+  it("sends the version on screen with a time answer, a vote and Can't make it", async () => {
+    const h = await planHarness();
+    const { planId, pitch } = await seedIDecide(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("time-works"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/availability`)[0]!.body).toEqual({ answer: "works", rev: 5 }));
+    cleanup();
+
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${pitch}`);
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${pitch}/vote`)[0]!.body).toEqual({ value: "in", via: "list", rev: 5 }));
+    cleanup();
+
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("cant-make-it"));
+    fireEvent.click(await find("cant-make-it-confirm"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/me/state`)[0]!.body).toEqual({ state: "out", rev: 5 }));
+  });
+
+  it.each([
+    ["a time answer", ["time-works"]],
+    ["Can't make it", ["cant-make-it", "cant-make-it-confirm"]],
+  ])("reads the plan again when %s was made on an old version", async (_what, taps) => {
+    const h = await planHarness();
+    const { planId } = await seedIDecide(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    await find(taps[0]!);
+    const row = h.api.plans.get(planId)!;
+    row.iDecide = { ...row.iDecide!, rev: 6, changed: "time" };
+    const read = h.api.reads(`/plans/${planId}`).length;
+    for (const t of taps) fireEvent.click(await find(t));
+    await waitFor(() => expect(h.api.reads(`/plans/${planId}`).length).toBeGreaterThan(read));
+    expect((await screen.findAllByText("The time has just changed. Have a look, then answer.")).length).toBeGreaterThan(0);
   });
 });

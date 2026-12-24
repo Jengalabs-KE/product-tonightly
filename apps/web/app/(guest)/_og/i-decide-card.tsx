@@ -27,14 +27,18 @@ const WHITE = "#FFFFFF";
 const AMBER = "#FFB547";
 const MARGIN = 64;
 
-/** Letters outside the scripts the drawing library has type for: it draws them as empty boxes, with no error. */
-const NO_TYPE = /[^\P{L}\p{scx=Common}\p{scx=Latin}\p{scx=Greek}\p{scx=Cyrillic}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Bengali}\p{scx=Arabic}\p{scx=Tamil}\p{scx=Malayalam}\p{scx=Hebrew}\p{scx=Telugu}\p{scx=Devanagari}\p{scx=Kannada}]/u;
+/**
+ * Letters outside the scripts the drawing library sets correctly. It draws left to right and places no
+ * marks, so Hebrew comes out back to front, Arabic unjoined and Indic and Thai words misspelled; scripts
+ * it has no type for come out as empty boxes. None of this raises an error.
+ */
+const NO_TYPE = /[^\P{L}\p{scx=Common}\p{scx=Latin}\p{scx=Greek}\p{scx=Cyrillic}\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/u;
 export const drawable = (name: string | null): string | null => (name !== null && NO_TYPE.test(name) ? null : name);
 
 /**
- * A name with no type is left out before drawing. Other scripts (Arabic is one) make the library throw
- * part way: the picture is then drawn again without the organiser's name, then without the place's
- * instead, and last without both.
+ * A name that cannot be drawn right is left out before drawing. Should the library still throw part way,
+ * the picture is drawn again without the organiser's name, then without the place's instead, and last
+ * without both.
  */
 export async function iDecideCard(facts: GuestIDecide, organiser: string | null): Promise<Response> {
   const bg = await wallpaper(facts.wallpaper).catch(() => null);

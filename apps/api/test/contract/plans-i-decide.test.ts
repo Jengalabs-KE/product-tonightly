@@ -312,6 +312,20 @@ describe("a new time", () => {
     await vote();
   });
 
+  it("a member's time answer from an old page does not count for the new time", async () => {
+    const s = await ask();
+    const m = await member(s);
+    const answer = (rev?: number) => m.client.call("putAvailability", { params: s.params, body: { answer: "works", ...(rev === undefined ? {} : { rev }) } });
+    await answer(s.plan.version);
+    const after = (await s.a.client.call("changeIDecideTime", { params: s.params, body: { rev: s.plan.version, when: EIGHT } })).plan;
+    await expectApiError(answer(s.plan.version), 409, "conflict");
+    expect(await s.block()).toMatchObject({ inCount: 1, inBeforeChange: 1 });
+    await answer(after.loop!.iDecide!.rev);
+    expect(await s.block()).toMatchObject({ inCount: 2, inBeforeChange: 0 });
+    // An app without the change sends no rev, and its answer still counts.
+    await answer();
+  });
+
   it("through the app's older time routes too, on its own", async () => {
     const s = await ask();
     const g = await guest(s, { state: "in" });
@@ -388,6 +402,17 @@ describe("off, back on, over", () => {
     await expectApiError(m.client.call("putAvailability", { params: s.params, body: { answer: "cant" } }), 409, "plan_closed");
     await expectApiError(m.client.call("takePlanSeat", { params: s.params }), 409, "plan_closed");
     expect((await s.block()).inCount).toBe(before);
+  });
+
+  it("after its time \"Still coming?\" from a member changes nothing", async () => {
+    const s = await ask();
+    const m = await member(s);
+    await m.client.call("setMyState", { params: s.params, body: { state: "in" } });
+    await s.a.client.call("confirmIDecide", { params: s.params, body: { rev: (await s.now()).version } });
+    await env.admin.sql`update public.plans set agreed_window = null,
+      proposed_window = tstzrange(now() - interval '3 hours', now() - interval '1 minute', '[)') where id = ${s.plan.id}`;
+    await expectApiError(m.client.call("answerStillComing", { params: s.params, body: { answer: "no" } }), 409, "plan_closed");
+    expect((await s.block()).inCount).toBe(2);
   });
 
   it("the link ends two days after the start; a called-off plan keeps its page until two days after its end", async () => {

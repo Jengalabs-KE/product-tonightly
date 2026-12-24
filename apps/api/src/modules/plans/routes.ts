@@ -695,6 +695,7 @@ export const planHandlers: Handlers = {
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
       await requireToldTime(tx, row);
+      if (isIDecide(row)) requireSeen(row, body.rev);
       // Shapes B and C: the slots that work. Any other shape has none to answer.
       const slotPlan = isLoop(row) && hasSlots(row.shape);
       if (body.slotIds !== undefined && !slotPlan) throw noSlots();

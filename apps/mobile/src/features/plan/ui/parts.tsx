@@ -131,7 +131,7 @@ export function SmallPlanNotice({ status, hidden }: { status: PlanStatus; hidden
 }
 
 /** "Can't make it" on every Plan screen (DESIGN-NOTES principle 5). Asks once, then one tap to rejoin. */
-export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" | "myState" | "status">; onChanged: () => void; light?: boolean }) {
+export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" | "myState" | "status" | "loop">; onChanged: () => void; light?: boolean }) {
   const api = useApi();
   const analytics = useAnalytics();
   const [open, setOpen] = useState(false);
@@ -143,12 +143,15 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
     setBusy(true);
     setErr(null);
     try {
-      await api.call("setMyState", { params: { planId: plan.id }, body: { state } });
+      const rev = plan.loop?.iDecide?.rev;
+      await api.call("setMyState", { params: { planId: plan.id }, body: { state, ...(rev === undefined ? {} : { rev }) } });
       if (state === "out") analytics.track("cant_make_it", {}, { planId: plan.id });
       setOpen(false);
       onChanged();
     } catch (e) {
       setErr(messageFor(e));
+      // Changed since it was read: show it as it is now.
+      if ((e as { code?: string }).code === "conflict") onChanged();
     } finally {
       setBusy(false);
     }

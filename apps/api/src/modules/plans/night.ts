@@ -21,7 +21,7 @@ import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { queueNotification } from "../whatsapp/notify-lib";
 import { isLoop, lockPlanRow, organiserOnly, type PlanRow } from "./engine";
-import { isIDecide, noVoteHere } from "./i-decide-state";
+import { isIDecide, noVoteHere, requireToldTime } from "./i-decide-state";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
 import { joinLine, leaveLine, settleSeats, takeSeatOr } from "./seats";
@@ -304,6 +304,7 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
   await requireMember(tx, planId, userId);
   const row = await lockPlanRow(tx, planId, true);
   if (!LIVE.includes(row.status)) throw new ApiError(409, "plan_closed", "\"Still coming?\" is for a decided plan.");
+  await requireToldTime(tx, row);
   const before = await attendees(tx, planId);
   const me = before.find((p) => p.id === userId);
   if (!me || me.attendance === "cant") throw new ApiError(409, "conflict", "You said you can't make it. Say you're in first.");

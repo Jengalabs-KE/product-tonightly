@@ -1,16 +1,17 @@
 -- pxneworg (DECISIONS #59): when the organiser deletes their account the next organiser takes over at once.
 -- The API and its worker do that (apps/api/src/modules/plans/organiser-gone.ts). This has the change they log,
 -- and takes the deleted person's name out of what Plansy itself wrote in the plans they were in.
+-- Safe to run again.
 
 -- 1. The change on the card, which a guest's page also reads --------------------------------------------------
-alter table public.plan_changes drop constraint plan_changes_what_check;
+alter table public.plan_changes drop constraint if exists plan_changes_what_check;
 alter table public.plan_changes add constraint plan_changes_what_check check (what in ('place', 'time', 'date',
   'head_count', 'lock', 'booking', 'co_organiser', 'mode', 'cancel', 'organiser'));
 
 -- 2. The name in Plansy's own lines ------------------------------------------------------------------------------
 -- The engine's lines say who decided: "Zuri picked Kito Grill.", "Plansy's pick, confirmed by Zuri."
 -- (packages/huddle-engine/src/v2). Only the name in one of those sentences goes, never the same letters elsewhere.
-create function private.line_without_name(p_line text, p_name text) returns text
+create or replace function private.line_without_name(p_line text, p_name text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
   nm constant text := regexp_replace(p_name, '([\\^$.|?*+()\[\]{}])', '\\\1', 'g');
@@ -22,7 +23,7 @@ begin
     '(no pick from |confirmed by )' || nm || '(?=[,.])', '\1a former member', 'g');
 end $$;
 
-create function private.user_leaves_plans() returns trigger
+create or replace function private.user_leaves_plans() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   nm constant text := btrim(old.first_name);
@@ -70,6 +71,7 @@ begin
           or (b.agent_memory is not null and b.state in ('draft', 'approved', 'send_failed')));
   return old;
 end $$;
+drop trigger if exists users_leave_plans on public.users;
 create trigger users_leave_plans before delete on public.users
   for each row execute function private.user_leaves_plans();
 

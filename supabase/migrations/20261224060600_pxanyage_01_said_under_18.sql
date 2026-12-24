@@ -6,8 +6,10 @@
 --   date of birth they gave. No answer leaves nothing out.
 -- * Every 18+ or 21+ place and event carries its age limit as a flag, whoever is looking. The venue checks
 --   at the door.
+--
+-- Safe to run again.
 
-alter table public.users add column said_under_18 boolean not null default false;
+alter table public.users add column if not exists said_under_18 boolean not null default false;
 comment on column public.users.said_under_18 is
   'The person said themselves that they are under 18: 18+ and 21+ places are kept away from them. False is no answer, never "18 or older".';
 -- No grant to the apps: staff can read the granted columns of this table. The person reads theirs through the API.
@@ -21,7 +23,7 @@ language sql stable security definer set search_path = '' as $$
            or coalesce(s.date_of_birth > (now() at time zone 'Africa/Nairobi')::date - interval '18 years', false)
       from public.users u
       left join lateral (select c.granted from public.consents c where c.user_id = u.id and c.type = 'sensitive_profile'
-                          order by c.at desc, c.created_at desc limit 1) sc on true
+                          order by c.seq desc limit 1) sc on true
       left join public.user_sensitive s on s.user_id = u.id and sc.granted
      where u.id = p_user), false)
 $$;
@@ -43,7 +45,7 @@ begin
 end $$;
 
 -- Four functions change by a line or two each. The rest of each is kept as it is in the database, and the
--- migration stops if a line is not there exactly once.
+-- migration stops if a line is not there exactly once. A function that already has its new line is left alone.
 -- The search function sets trigram and vector settings for its own run, so load both libraries first (as in b25_02).
 select extensions.similarity('a', 'b'),
        '[1,2]'::extensions.vector operator(extensions.<=>) '[1,2]'::extensions.vector;
@@ -71,6 +73,7 @@ begin
   ) v(n, fn, was, now_is) order by n
   loop
     def := pg_get_functiondef(ch.fn::regprocedure);
+    continue when strpos(def, ch.was) = 0 and strpos(def, ch.now_is) > 0;
     if (length(def) - length(replace(def, ch.was, ''))) <> length(ch.was) then
       raise exception 'pxanyage: % does not hold the age line exactly once', ch.fn;
     end if;

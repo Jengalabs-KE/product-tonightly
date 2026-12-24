@@ -327,6 +327,8 @@ describe("M6-01 Sheet", () => {
       vi.mocked(Keyboard.addListener).mockRestore();
     });
     // The window is 800 high and the keyboard begins at 456.
+    // Over it a short sheet and a tall one are the same: 94% of 456. Rounded, the two would be a hair apart.
+    const OVER = 428.64;
     const keyboard = async (up: boolean, panel: number) => {
       boxes["sheet-room"] = [390, up ? 456 : 800];
       boxes.sheet = [390, panel];
@@ -352,16 +354,16 @@ describe("M6-01 Sheet", () => {
       await open();
       await pullUp(752);
       await rests(48);
-      await keyboard(true, 429);
+      await keyboard(true, OVER);
       await rests(27);
       await drag(bar(), { y: 190 });
       await rests(27);
     });
     it("pulled up over the keyboard, it has its half height again when the keyboard goes", async () => {
       await open();
-      await keyboard(true, 429);
+      await keyboard(true, OVER);
       await rests(27);
-      await pullUp(429);
+      await pullUp(OVER);
       await keyboard(false, 752);
       await rests(48);
       await drag(bar(), { y: 300 });

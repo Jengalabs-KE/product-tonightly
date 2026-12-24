@@ -26,8 +26,8 @@ Ran as: opus, effort medium. Part 1 of 2. Main merged in up to f58ce8595.
 
 - **Run database step `20261224060600_pxanyage_01_said_under_18.sql` before the API goes out.** The API reads the new column.
 - That step edits four ranking functions in place. It stops with an error if their text has changed, so if another branch changes them, land this after it and re-run the ranking tests.
-- pxrules (`origin/claude/scorecard-guest-count-b466gg`): only `STATUS.md` clashes. In `loop.ts` I kept the old field name `ageMissing` to avoid a clash; it now holds people who said they are under 18.
-- `origin/claude/venue-age-limit-enforcement-2wu6qb`: only `STATUS.md` clashed, apart from what was already on main.
+- pxrules (`scorecard-guest-count-b466gg`): only `STATUS.md` clashes. In `loop.ts` I kept the old field name `ageMissing` to avoid a clash; it now holds people who said they are under 18.
+- `venue-age-limit-enforcement-2wu6qb`: only `STATUS.md` clashed, apart from what was already on main.
 - The WhatsApp age branch was not used.
 
 ## Each rule failing first

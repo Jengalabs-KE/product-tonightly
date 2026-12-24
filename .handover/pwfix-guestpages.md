@@ -2,7 +2,7 @@
 
 Status: finished
 
-Ran as: model sonnet (claude-sonnet-5-6), effort medium.
+Ran as: the model the brief set, effort medium.
 Base: `origin/oracle/stack-1224d` (7debf0ce3f). Source: `.review/pwalk5-r1.md`.
 
 ## Founder said

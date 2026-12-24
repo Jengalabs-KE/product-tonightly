@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: sonnet, medium
-Branch: claude/pwfix-phoneoffline-n84jbx, from origin/oracle/stack-1224d
+Branch: pwfix-phoneoffline-n84jbx, from origin/oracle/stack-1224d
 
 ## What changed (apps/mobile)
 

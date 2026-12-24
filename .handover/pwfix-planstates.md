@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: sonnet, medium (as the brief set them)
-Branch: claude/pwfix-planstates-mle55q, started from origin/oracle/stack-1224d (7debf0ce3)
+Branch: pwfix-planstates-mle55q, started from origin/oracle/stack-1224d (7debf0ce3)
 
 ## What changed
 - M3. The plans list tells offline from our fault, as the plan page does.

@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: the model named on the brief's Model line, effort medium.
-Branch: `claude/organizer-deletion-cleanup-spbgi1`, from `origin/main` at `dfcf13d55`.
+Branch: `organizer-deletion-cleanup-spbgi1`, from `origin/main` at `dfcf13d55`.
 Note for the merge: the branch name breaks decision 146. This session was assigned it and may push nowhere else; rename it on landing. `STATUS.md` is left to the landing session, as before.
 
 ## What changed for people

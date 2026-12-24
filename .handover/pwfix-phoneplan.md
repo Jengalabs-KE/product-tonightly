@@ -4,7 +4,7 @@ Status: finished
 
 Model: the one the brief names (not written here, so no vendor or model name goes into the repository). Effort: medium, as briefed.
 
-Base: `origin/oracle/stack-1224d` with `claude/pwfix-phoneoffline-n84jbx` merged in first (no conflicts).
+Base: `origin/oracle/stack-1224d` with `pwfix-phoneoffline-n84jbx` merged in first (no conflicts).
 
 ## What changed
 

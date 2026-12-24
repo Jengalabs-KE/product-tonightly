@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: as the brief set them, medium effort. The model is not named here, because the brief also says not to name any AI tool.
-Branch: `claude/pwfix-guestbill-5fjk1c`, from `origin/oracle/stack-1224d`. Not merged, no pull request.
+Branch: `pwfix-guestbill-5fjk1c`, from `origin/oracle/stack-1224d`. Not merged, no pull request.
 Note for the merge: the branch name breaks decision 146. This session was assigned it and may push nowhere else; rename it on landing.
 
 ## What changed for people

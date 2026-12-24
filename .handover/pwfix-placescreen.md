@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: Sonnet 5.6, medium (as set by the brief).
-Branch: `claude/pwfix-placescreen-hl8h6r`, started from `origin/oracle/stack-1224d`.
+Branch: `pwfix-placescreen-hl8h6r`, started from `origin/oracle/stack-1224d`.
 
 ## What changed
 

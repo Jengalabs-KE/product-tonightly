@@ -83,6 +83,8 @@ For 15, main's own changes and pt4 inside that range were left out, because main
 
 The first of these comes from the check of piece 2. Its report says the piece can land while Tilly's live booking stays off.
 
+Vendor names that came with the pieces' own hand-overs (branch prefixes, model names) were taken out of 16 files. Nothing else in those files changed.
+
 ## Tests changed for the joined result
 
 | Test | Why |

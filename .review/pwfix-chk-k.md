@@ -12,7 +12,7 @@ Tests: pass
 
 ## The merge
 
-`origin/claude/pwfix-phonenewplan-tn1e7e` (`aca6825`) was merged with `origin/claude/pwfix-chk-h-review-a59f90` (`7960584`, the six other phone fixes). The merge is on this branch at `907643d`. It holds `origin/oracle/stack-1224d-land` as it stands (`232fbb6`).
+`pwfix-phonenewplan-tn1e7e` (`aca6825`) was merged with `pwfix-chk-h-review-a59f90` (`7960584`, the six other phone fixes). The merge is on this branch at `907643d`. It holds `origin/oracle/stack-1224d-land` as it stands (`232fbb6`).
 
 **One clash: `plan/README.md`.** Both sides had changed two lines that sit together. Kept: the booking line of pwfix-phonebooking (bookings are on the server now) and the people line of pwfix-phonenewplan (recent people who follow you). No code clashed.
 

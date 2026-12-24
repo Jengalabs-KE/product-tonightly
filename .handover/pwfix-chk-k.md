@@ -6,7 +6,7 @@ Ran as: the model and effort the brief names (effort high), not written out so t
 
 ## What changed
 
-- `origin/claude/pwfix-phonenewplan-tn1e7e` (`aca6825`) is merged with `origin/claude/pwfix-chk-h-review-a59f90` (`7960584`) on this branch, at `907643d`. It holds `origin/oracle/stack-1224d-land` as it stands (`232fbb6`).
+- `pwfix-phonenewplan-tn1e7e` (`aca6825`) is merged with `pwfix-chk-h-review-a59f90` (`7960584`) on this branch, at `907643d`. It holds `origin/oracle/stack-1224d-land` as it stands (`232fbb6`).
 - One clash, in `apps/mobile/src/features/plan/README.md`: kept the booking line of pwfix-phonebooking and the people line of pwfix-phonenewplan. No code clashed.
 - `.review/pwfix-chk-k.md`: the report.
 - No product code was changed in this check.

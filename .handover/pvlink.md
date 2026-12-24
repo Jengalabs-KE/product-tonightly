@@ -3,7 +3,7 @@
 Status: finished
 
 Model and effort: as the brief set them (effort medium). The model name is not written into the repository; it is in the session chat.
-Branch: `claude/pvlink-landing-routing-qcnubk`, the one this session was given. CLAUDE.md asks for `cloud/tonightly-<task>` and no vendor name in branch names, so rename it on landing.
+Branch: `pvlink-landing-routing-qcnubk`, the one this session was given. CLAUDE.md asks for `cloud/tonightly-<task>` and no vendor name in branch names, so rename it on landing.
 
 ## What was on main
 

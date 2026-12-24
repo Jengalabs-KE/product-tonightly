@@ -10,5 +10,5 @@ export function Swap({ k, children, entering = false, rise, style }: { k: string
   const [seen, setSeen] = useState({ first: k, changed: false });
   if (!seen.changed && k !== seen.first) setSeen({ first: seen.first, changed: true });
   if (!entering && !seen.changed && k === seen.first) return <View key={k} style={style}>{children}</View>;
-  return <Appear key={k} rise={rise} style={style}>{children}</Appear>;
+  return <Appear key={k} testID="swapped" rise={rise} style={style}>{children}</Appear>;
 }

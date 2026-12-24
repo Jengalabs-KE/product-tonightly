@@ -67,8 +67,8 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
 
   // Did the table become confirmed in front of this person (M8-04)? Then it settles in, with one success tap.
   const state = booking === undefined ? undefined : booking?.state ?? null;
-  const [seen, setSeen] = useState<{ state: string | null | undefined; arrived: boolean }>({ state: undefined, arrived: false });
-  if (state !== undefined && state !== seen.state) setSeen({ state, arrived: state === "confirmed" && (seen.state !== undefined || isJustBooked(plan.id)) });
+  const [seen, setSeen] = useState<{ state: string | null | undefined; moved: boolean; arrived: boolean }>({ state: undefined, moved: false, arrived: false });
+  if (state !== undefined && state !== seen.state) setSeen({ state, moved: seen.state !== undefined, arrived: state === "confirmed" && (seen.state !== undefined || isJustBooked(plan.id)) });
   const play = useHaptics();
   useEffect(() => {
     if (!seen.arrived) return;
@@ -109,14 +109,14 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
     return <BeforeIBook q={q} d={d} pitch={pitch} place={place} self={selfMode} onSent={() => { setFresh(false); setTarget(null); void q.refresh(); }} sub={sub} />;
   }
   return (
-    <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} arrived={seen.arrived} preview={!port.live && (port as LocalBookings).testMode ? (port as LocalBookings).preview : null}
+    <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} arrived={seen.arrived} moved={seen.moved} preview={!port.live && (port as LocalBookings).testMode ? (port as LocalBookings).preview : null}
       onRebook={(pid, own) => { setTarget(pid); setSelfMode(own); setFresh(true); }} />
   );
 }
 
 /** Tracker, confirmation, other time, and re-plan. */
-function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook }: {
-  q: UsePlan; d: PlanBundle; booking: Booking; pitch: Pitch; place: Place | null; sub: string; arrived: boolean;
+function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, onRebook }: {
+  q: UsePlan; d: PlanBundle; booking: Booking; pitch: Pitch; place: Place | null; sub: string; arrived: boolean; moved: boolean;
   preview: ((planId: string, o: PreviewOutcome) => void) | null;
   onRebook: (pitchId: string, self: boolean) => void;
 }) {
@@ -192,7 +192,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
     return (
       <Screen testID="plan-booking" tilly={tilly} bottom={<Button full icon="share-fat" onPress={() => void Share.share({ message: `Booked: ${venue}, ${dayText(det.planDate)} at ${formatClock(det.time)}. Table for ${det.partySize}${booking.code ? `. Code ${booking.code}` : ""}.` })}>Share with the crew</Button>}>
         <PlanHeader title="Booking" sub={sub} onBack={back} close />
-        <Swap k="booked" entering={arrived} rise={24}>
+        <Swap k={booking.state} entering={moved || arrived} rise={arrived ? 24 : undefined}>
         <View style={{ alignItems: "center", marginTop: 6 }}><Mark size={96} label={null} /></View>
         <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">You're booked.</Text>
         <Card style={{ padding: 18, marginTop: 18 }}>
@@ -241,6 +241,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
     return (
       <Screen testID="plan-booking" tilly={tilly}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Swap k={booking.state} entering={moved}>
         {summary}
         <HandOff booking={booking} />
         {resize}
@@ -261,6 +262,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
             <Button variant="ghost" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="cancel-request">Cancel this request</Button>
           </View>
         ) : null}
+        </Swap>
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
@@ -285,6 +287,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
         </View>
       ) : undefined}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Swap k={booking.state} entering={moved}>
         {summary}
         <HandOff booking={booking} />
         {resize}
@@ -294,6 +297,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
         {sending}
         <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">You haven't been charged. Your crew sees "Booking in progress".</Notice></View>
         {preview ? <PreviewLinks onPick={(o) => preview(plan.id, o)} /> : null}
+        </Swap>
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
@@ -304,6 +308,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
     return (
       <Screen testID="plan-booking" tilly={tilly}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Swap k={booking.state} entering={moved}>
         <Notice tone="warning" icon="calendar-x">{`${venue} can't do ${formatClock(det.time)}. You haven't been charged.`}</Notice>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{`They can do ${formatClock(booking.counterTime)}. Take it?`}</TillyBubble></View>
         <HandOff booking={booking} />
@@ -314,6 +319,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
             <Button variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")}>No, find another way</Button>
           </View>
         ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser decides.</Text>}
+        </Swap>
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
@@ -327,6 +333,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
   return (
     <Screen testID="plan-booking" tilly={tilly}>
       <PlanHeader title="Re-plan" sub={sub} onBack={back} />
+      <Swap k={booking.state} entering={moved}>
       <View testID="replan"><Notice tone="warning" icon="calendar-x">{`${why} You haven't been charged.`}</Notice></View>
       <HandOff booking={booking} />
       {iOrganise && booking.venueWords ? (
@@ -357,6 +364,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook 
           </View>
         </>
       ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser picks what's next. You'll see it here.</Text>}
+      </Swap>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>

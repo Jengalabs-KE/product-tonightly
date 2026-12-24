@@ -21,6 +21,7 @@ import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLab
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
+import { Swap } from "../ui/swap";
 
 export function PlanMembersScreen() {
   const { planId, new: isNew } = useLocalSearchParams<{ planId: string; new?: string }>();
@@ -179,6 +180,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
       <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
+      <Swap k={open ? "open" : "closed"}>
       {open && plan.linkCode ? (
         <>
           <Text variant="body" color="text-2" style={{ marginTop: 8 }}>Friends without the app can still vote from the link.</Text>
@@ -216,6 +218,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
           ) : null}
         </>
       ) : null}
+      </Swap>
 
       <SectionLabel>{`In the plan · ${comingText(coming)}`}</SectionLabel>
       {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}

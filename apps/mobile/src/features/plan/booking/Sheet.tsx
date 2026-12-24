@@ -26,6 +26,7 @@ import type { Place } from "../logic/types";
 import { closeBookingSheet, registerBookingHost, useBookingSnap, visibleReasons, type BookingItem } from "./item";
 import { BOOKING_RULES, QUEUED_TEXT, blockWords, hasAnyChannel, type BookingRules } from "./logic";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
+import { Swap } from "../ui/swap";
 
 /** Every half hour from 5:00pm to 10:30pm, for a booking made outside a plan (no window to stay inside). */
 const SOLO_TIMES = Array.from({ length: 12 }, (_, i) => 17 * 60 + i * 30);
@@ -61,6 +62,7 @@ export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: B
   return (
     <Sheet open title="Booking" detent="large" grouped onClose={onClose}>
       <View testID="plan-booking" style={{ paddingBottom: 12 }}>
+        <Swap k={place === undefined ? "checking" : "known"}>
         {place === undefined ? (
           <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View>
         ) : item.plan && !item.plan.organiser ? (
@@ -70,6 +72,7 @@ export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: B
         ) : (
           <Body item={item} place={place} rules={rules} onClose={onClose} />
         )}
+        </Swap>
       </View>
     </Sheet>
   );
@@ -94,13 +97,18 @@ function Body({ item, place, rules, onClose }: { item: BookingItem; place: Place
     onOwn: setDone,
   });
 
-  // pt4: a real place in the friends' test can be saved and planned, never booked.
-  if (place?.bookingNote) return <NotInTest item={item} note={place.bookingNote} onClose={onClose} />;
-  if (!f.routeKnown) return <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View>;
-  if (done) return <Done outcome={done} venue={item.venue} item={item} onClose={onClose} />;
-  // The venue's way of taking bookings could not be read, or there is none: say so and give the ways that work.
-  if (!place || f.optInFailed || f.route === "none") return <CantBook item={item} place={place} f={f} onClose={onClose} />;
-  return <Form item={item} place={place} f={f} onClose={onClose} />;
+  // One block at a time, faded in when it changes (M6-06).
+  const view = () => {
+    // pt4: a real place in the friends' test can be saved and planned, never booked.
+    if (place?.bookingNote) return { k: "not-in-test", body: <NotInTest item={item} note={place.bookingNote} onClose={onClose} /> };
+    if (!f.routeKnown) return { k: "checking", body: <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View> };
+    if (done) return { k: "done", body: <Done outcome={done} venue={item.venue} item={item} onClose={onClose} /> };
+    // The venue's way of taking bookings could not be read, or there is none: say so and give the ways that work.
+    if (!place || f.optInFailed || f.route === "none") return { k: "cant", body: <CantBook item={item} place={place} f={f} onClose={onClose} /> };
+    return { k: "form", body: <Form item={item} place={place} f={f} onClose={onClose} /> };
+  };
+  const { k, body } = view();
+  return <Swap k={k}>{body}</Swap>;
 }
 
 /* ---------------- the venue card with its reasons ---------------- */

@@ -389,3 +389,34 @@ describe("M8-04: the tap shows at once, and is put back, with why, when the serv
     expect(buzzed("success")).toBe(0);
   });
 });
+
+describe("M6-06: a changed block fades in, and the plan's title goes with you to its page", () => {
+  it("calling a plan off fades the new blocks in; opening the page moves nothing", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    show(h, <PlanScreen />);
+    await find("who");
+    expect(screen.queryByTestId("swapped")).toBeNull();
+    fireEvent.click(id("call-off"));
+    fireEvent.click(await find("call-off-confirm"));
+    const notice = await find("undo-call-off");
+    expect(screen.getAllByTestId("swapped").some((el) => el.contains(notice))).toBe(true);
+  });
+
+  it("the page shows the row's title and date while the plan is still on its way", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    show(h, <PlansScreen />);
+    const row = await find(`plan-row-${planId}`);
+    const title = row.getAttribute("aria-label")!.split(". ")[0]!;
+    fireEvent.click(row);
+    cleanup();
+    const release = h.api.hold(new RegExp(`^GET /plans/${planId}$`));
+    env.params = { planId };
+    show(h, <PlanScreen />);
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.queryByTestId("who")).toBeNull();
+    release();
+    await find("who");
+  });
+});

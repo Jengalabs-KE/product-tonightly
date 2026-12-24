@@ -13,6 +13,7 @@ import type { CrewSummary, PlanSummary } from "../logic/types";
 import { KeptPlanList, usePhonePlans } from "../ui/kept";
 import { IconTile, Row, SectionLabel, StatusBadge } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
+import { rememberPlanRow, SharedTitle } from "../ui/sharedTitle";
 
 export const NEW_PLAN_PATH = "/crew/pick/new-plan";
 
@@ -32,7 +33,9 @@ function PlanRow({ p, onPress }: { p: PlanSummary; onPress: () => void }) {
           <StatusBadge text={b.text} tone={b.tone} />
           {open && p.deadline ? <Countdown to={new Date(p.deadline)} /> : null}
         </View>
-        <Text variant="title-3" style={{ marginTop: 10 }}>{planTitle(p)}</Text>
+        <View style={{ marginTop: 10 }}>
+          <SharedTitle planId={p.id}><Text variant="title-3">{planTitle(p)}</Text></SharedTitle>
+        </View>
         <Text variant="caption" color="muted">
           {[p.planDate ? dayText(p.planDate) : null, `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`, p.myRole === "organiser" ? "You organise" : null].filter(Boolean).join(" · ")}
         </Text>
@@ -84,7 +87,11 @@ export function PlansScreen() {
   }, [api, signedIn]);
   useFocusEffect(load);
 
-  const open = (p: PlanSummary) => router.push(`/plan/${p.id}${p.status === "locked" || p.status === "booking" || p.status === "booked" ? "/result" : ""}` as never);
+  const open = (p: PlanSummary) => {
+    // The page draws the title at once, so it can move there from the row (M6-06).
+    rememberPlanRow(s.status === "signedIn" ? s.user.id : null, { planId: p.id, title: planTitle(p), sub: p.planDate ? dayText(p.planDate) : null });
+    router.push(`/plan/${p.id}${p.status === "locked" || p.status === "booking" || p.status === "booked" ? "/result" : ""}` as never);
+  };
 
   const join = async () => {
     setJoining(true);

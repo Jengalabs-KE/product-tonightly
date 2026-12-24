@@ -21,6 +21,7 @@ import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { EveryoneIn, NextCard, PEEK } from "../ui/deck";
 import { FlowPanel } from "../ui/Flow";
 import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
+import { Swap } from "../ui/swap";
 import { planTitle } from "./Plans";
 
 export function PlanVoteScreen() {
@@ -179,7 +180,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
           </View>
         )}
       </Card>
-      <View style={{ marginTop: 10, gap: 8 }}>
+      <Swap k={open ? "open" : "closed"} style={{ marginTop: 10, gap: 8 }}>
         {d.totals ? <SmallPlanNotice status={plan.status} hidden={d.totals.hidden} /> : null}
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
@@ -194,8 +195,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
             ) : null}
           </View>
         ) : null}
-      </View>
+      </Swap>
 
+      <Swap k={pool.length === 0 ? "blank" : swipe ? "swipe" : "list"}>
       {pool.length === 0 ? (
         <View style={{ marginTop: 18, gap: 12 }}>
           <Text variant="title-3">Blank slate.</Text>
@@ -229,6 +231,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
           )}
         </View>
       ) : <View style={{ height: 12 }} />}
+      </Swap>
     </>
   );
 

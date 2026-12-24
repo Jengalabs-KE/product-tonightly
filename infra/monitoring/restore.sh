@@ -214,7 +214,7 @@ if [ "$PHOTOS" = restore ] && [ "$has_photos" = on ]; then
   if [ "$(pg_owner -d "$BUILD" -c "select to_regclass('public.storage_deletions') is not null")" = t ]; then
     pg_owner -d "$BUILD" -c "select path || '|' || case when is_folder then 't' else 'f' end from public.storage_deletions where done_at is null" >"$WORKDIR/pending" || die "could not read the file deletion queue."
   else : >"$WORKDIR/pending"; fi
-  REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','place_copy_path'),('take_drafts','audio_path'),('place_photos','storage_path'),('event_submissions','poster_path'),('plan_album_photos','path')"
+  REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','move_from'),('take_media','place_copy_path'),('take_drafts','audio_path'),('place_photos','storage_path'),('event_submissions','poster_path'),('plan_album_photos','path')"
   refsql=$(pg_owner -d "$BUILD" -c "select string_agg(format('select %I as p from public.%I where %I is not null', c, t, c), ' union ') from (values $REF_COLS) v(t, c) where exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c)")
   if [ -n "$refsql" ]; then pg_owner -d "$BUILD" -c "$refsql" >"$WORKDIR/referenced" || die "could not read the file paths."; else : >"$WORKDIR/referenced"; fi
   python3 -I "$HERE/photos.py" import "$B/photos" "$WORKDIR/pending" "$WORKDIR/referenced" "$WORKDIR/deleted" || die "the photos could not be put back."

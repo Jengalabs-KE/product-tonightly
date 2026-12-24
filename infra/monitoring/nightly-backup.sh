@@ -67,7 +67,7 @@ if [ -n "$(snap_query "select to_regclass('vault.decrypted_secrets')")" ]; then
   echo >>"$B/secrets.tsv"
 else : >"$B/secrets.tsv"; fi
 # Every file a row points at (to say when one is missing from the photo store).
-REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','place_copy_path'),('take_drafts','audio_path'),('place_photos','storage_path'),('event_submissions','poster_path'),('plan_album_photos','path')"
+REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','move_from'),('take_media','place_copy_path'),('take_drafts','audio_path'),('place_photos','storage_path'),('event_submissions','poster_path'),('plan_album_photos','path')"
 refsql=$(snap_query "select string_agg(format('select %I as p from public.%I where %I is not null', c, t, c), ' union ') from (values $REF_COLS) v(t, c) where exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c)") || die "could not read the file columns."
 if [ -n "$refsql" ]; then snap_query "$refsql" >"$WORKDIR/referenced" || die "could not read the file paths."; echo >>"$WORKDIR/referenced"; else : >"$WORKDIR/referenced"; fi
 snap_close

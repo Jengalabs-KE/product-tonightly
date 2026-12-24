@@ -281,6 +281,16 @@ export const adminActions = {
     input: z.object({ sourceId: uuid, kind: z.enum(OWN_ITEM_KINDS), itemId: uuid, requestId: uuid.optional(), reason }),
     sql: { fn: "admin_own_takedown", args: ["sourceId", "kind", "itemId", "requestId", "reason"] },
   },
+  // By work email: makes the account if there is none (pwfix-staffadd). The address rule is also in the database.
+  "staff.add": {
+    roles: ["founder"],
+    input: z.object({
+      email: z.string().trim().toLowerCase().max(200).regex(/^(?!\.)(?!.*\.\.)[a-z0-9_'+.-]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/, "Enter a work email."),
+      firstName: z.string().trim().min(1, "Enter a first name.").max(40, "40 characters at most for the name."),
+      role: z.enum(STAFF_ROLES),
+    }),
+    sql: { fn: "admin_staff_add", args: ["email", "firstName", "role"] },
+  },
   "staff.set": {
     roles: ["founder"],
     input: z.object({ userId: uuid, role: z.enum(STAFF_ROLES), grant: z.boolean() }),

@@ -43,6 +43,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "source.purge": { sourceId: id, reason: R },
     "optout.add": { pattern: `never-${id}.example.test`, scope: "domain", reason: R },
     "switch.set": { scope: "city:nowhere-test", key: "vendor_sources", on: false, reason: R },
+    "staff.add": { email: `${id}@staff.example.test`, firstName: "Zuri", role: "curator" },
     "staff.set": { userId: id, role: "curator", grant: true },
     "trending.list": { status: "waiting", cityId: id },
     "trending.decide": { entryId: id, decision: "publish" },
@@ -134,7 +135,7 @@ describe("rights", () => {
   });
 
   it("the console views are readable by signed-in staff only, never by signed-out visitors", async () => {
-    const views = ["admin_queue", "admin_quality_by_area", "admin_spend_daily", "admin_source_stats"];
+    const views = ["admin_queue", "admin_quality_by_area", "admin_spend_daily", "admin_source_stats", "admin_staff_names"];
     for (const v of views) {
       const r = await db.one<{ anon: boolean; auth: boolean }>(
         `select has_table_privilege('anon', $1, 'SELECT') as anon, has_table_privilege('authenticated', $1, 'SELECT') as auth`, [`public.${v}`]);

@@ -67,7 +67,7 @@ describe("the admin contract", () => {
   });
 
   it("only founders can run the founder's switches", () => {
-    for (const name of ["budget.cap", "source.purge", "switch.set", "staff.set"] as AdminActionName[]) {
+    for (const name of ["budget.cap", "source.purge", "switch.set", "staff.set", "staff.add"] as AdminActionName[]) {
       expect(canRun(name, ["ops", "curator", "moderator"])).toBe(false);
       expect(canRun(name, ["founder"])).toBe(true);
     }

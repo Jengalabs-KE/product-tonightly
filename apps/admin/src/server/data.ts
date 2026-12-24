@@ -631,15 +631,15 @@ export async function staffList(staff: Staff): Promise<Row[]> {
     .order("created_at"), "staff");
 }
 
-/** First names for staff IDs shown in lists (decided by, set by). Staff names only. */
+/**
+ * First names for staff IDs shown in lists (decided by, set by). Staff names only. The view gives ops and
+ * the founder everyone who is or was staff; other roles get no rows, so they see their own name.
+ */
 export async function staffNames(staff: Staff): Promise<Record<string, string>> {
-  const c = db(staff);
-  const r = await c.from("staff_roles").select("user_id, users!staff_roles_user_id_fkey(first_name)");
-  if (r.error) return { [staff.userId]: staff.firstName };
   const out: Record<string, string> = { [staff.userId]: staff.firstName };
-  for (const row of (r.data ?? []) as { user_id: string; users: { first_name: string } | { first_name: string }[] | null }[]) {
-    const u = Array.isArray(row.users) ? row.users[0] : row.users;
-    if (u?.first_name) out[row.user_id] = u.first_name;
+  const r = await db(staff).from("admin_staff_names").select("user_id, first_name");
+  for (const row of (r.data ?? []) as { user_id: string; first_name: string | null }[]) {
+    if (row.first_name) out[row.user_id] = row.first_name;
   }
   return out;
 }

@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: an event keeps its venue's age limit (pxvenueage, fix 1), waiting for landing
+
+An event at an 18+ venue is 18+ too, even when the event names no age (decision 7). Its page and its plan option say "18+, bring ID". Nobody is asked their age and a missing answer blocks nothing (decision 60). Only someone who told us they are under 18 is not offered it. The rule itself came to `main` with pxanyage; this adds its tests, and the event page and list now keep the limit of a venue that is hidden. No database step. Hand-over: `.handover/pxvenueage-fix1.md`.
+
 ## 24 Dec 2026: five more checked pieces put together (stack-g), tested, not yet landed
 
 Me pages, follows and Takes, activity links, parties off by default, two phone repairs, staff pages (takedowns, pause, console facts), a place page that reads Takes fresh, and called-off plans. Two new database steps: `20261224070300`, `20261224070400`. Database first, then API and console, then web and phone. Clashes, counts and limits: `.handover/stack-g.md`.

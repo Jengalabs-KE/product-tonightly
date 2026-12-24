@@ -10,6 +10,7 @@ import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite, crewPlanInvitees } from "../crews/routes";
+import { partiesAreOn } from "../parties/off";
 import { addLoopPitch } from "../pitches/routes";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
@@ -240,6 +241,7 @@ export const planHandlers: Handlers = {
              p.settings -> 'i_decide' is not null as i_decide
         from public.plans p join public.plan_members m on m.plan_id = p.id and m.user_id = ${user.userId}
        where m.join_approved ${query.status ? tx`and p.status = ${query.status}` : tx``}
+         ${partiesAreOn(deps) ? tx`` : tx`and p.kind = 'plan'`}
        order by p.plan_date desc nulls last, p.created_at desc limit 100`);
     return { plans: rows.map(({ iDecide, ...r }) => ({ ...r, deadline: iso(r.deadline), ...(iDecide ? { iDecide } : {}) })) as never };
   }),

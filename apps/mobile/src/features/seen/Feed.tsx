@@ -1,5 +1,5 @@
 /**
- * Seen (prototype "Seen feed"; docs/product/05 Friends feed; plan/13 V13): Takes and shared visits
+ * Seen (prototype "Seen feed"; docs/product/05 Friends feed; plan/13 V13): Takes, and any visit the API sends,
  * from people you follow or share a crew with, newest first. Nobody else: follow nobody and share no
  * crew yet, and it offers Find friends (crews and an invite link), never strangers. No contacts read.
  */
@@ -103,7 +103,7 @@ export function SeenFeedScreen() {
   const items = feed.data?.items ?? [];
   return (
     <Screen testID="seen">
-      <PageHeader title="Seen" sub="Where your people have been" right={
+      <PageHeader title="Seen" sub="Takes from your people" right={
         <View style={{ flexDirection: "row", gap: space[2] }}>
           <IconButton icon="plus" label="Find friends" onPress={() => router.push(seenLinks.findFriends() as never)} />
           <IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />

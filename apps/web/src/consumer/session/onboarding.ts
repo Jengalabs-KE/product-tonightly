@@ -49,6 +49,50 @@ export function sensitiveFromNeeds(needs: readonly string[]): { allergies: strin
   return { allergies, diet: diet.filter((d) => !FAITH.has(d)), faithRules: diet.filter((d) => FAITH.has(d)) };
 }
 
+/** The saved lists the food form reads and writes (GET and PUT /me/sensitive). */
+export type SavedFood = { allergies: string[]; diet: string[]; faithRules: string[] };
+export type FoodChip = { key: string; label: string; diet?: string[]; allergies?: string[] };
+
+const slugsOf = (c: { diet?: string[]; allergies?: string[] }) => [...(c.diet ?? []), ...(c.allergies ?? [])];
+const words = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1).replace(/_/g, " ");
+
+/**
+ * The food form for what is saved: the usual chips, plus one for each saved fact they don't cover (set in the
+ * app, say), so everything saved is on show. `on` is what to tick. A need is ticked only when all of it is saved.
+ */
+export function foodForm(saved: SavedFood | null): { chips: FoodChip[]; on: string[] } {
+  const have = new Set(saved ? [...saved.allergies, ...saved.diet, ...saved.faithRules] : []);
+  const full = FOOD_NEEDS.filter((n) => slugsOf(n).every((s) => have.has(s)));
+  const covered = new Set(full.flatMap(slugsOf));
+  const extra: FoodChip[] = [];
+  for (const d of new Set([...(saved?.diet ?? []), ...(saved?.faithRules ?? [])])) if (!covered.has(d)) extra.push({ key: `diet:${d}`, label: words(d), diet: [d] });
+  for (const a of new Set(saved?.allergies ?? [])) if (!covered.has(a)) extra.push({ key: `allergy:${a}`, label: `${words(a)} allergy`, allergies: [a] });
+  return { chips: [...FOOD_NEEDS, ...extra], on: [...full, ...extra].map((c) => c.key) };
+}
+
+/**
+ * The body for PUT /me/sensitive, which replaces each list it is sent: what is saved now, with only the person's own
+ * ticks and unticks applied. Null when they changed nothing.
+ */
+export function foodChanges(saved: SavedFood | null, chips: readonly FoodChip[], before: readonly string[], after: readonly string[]): SavedFood | null {
+  const added = chips.filter((c) => after.includes(c.key) && !before.includes(c.key));
+  const removed = chips.filter((c) => before.includes(c.key) && !after.includes(c.key));
+  if (added.length === 0 && removed.length === 0) return null;
+  const kept = new Set(chips.filter((c) => after.includes(c.key)).flatMap(slugsOf));
+  const gone = new Set(removed.flatMap(slugsOf).filter((s) => !kept.has(s)));
+  const next: SavedFood = {
+    allergies: (saved?.allergies ?? []).filter((s) => !gone.has(s)),
+    diet: (saved?.diet ?? []).filter((s) => !gone.has(s)),
+    faithRules: (saved?.faithRules ?? []).filter((s) => !gone.has(s)),
+  };
+  const add = (list: string[], s: string) => { if (!list.includes(s)) list.push(s); };
+  for (const c of added) {
+    for (const d of c.diet ?? []) add(FAITH.has(d) ? next.faithRules : next.diet, d);
+    for (const a of c.allergies ?? []) add(next.allergies, a);
+  }
+  return next;
+}
+
 export function toggle(list: readonly string[], key: string, max = Infinity): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);
   return list.length >= max ? [...list] : [...list, key];

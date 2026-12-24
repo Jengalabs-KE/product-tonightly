@@ -11,8 +11,8 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import {
   blocker, cleanCustomTag, cleanDish, composeCalls, createBody, markCleared, EMPTY, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, overallLabel,
-  photoProblem, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, toggleDish, withAddedPhoto,
-  type Criteria, type CriterionKey, type Draft, type Photo, type PopularDishes, type TagGroups, type Target,
+  photoProblem, postedLine, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, toggleDish, whoSeesLine, withAddedPhoto,
+  type Audience, type Criteria, type CriterionKey, type Draft, type Photo, type PopularDishes, type TagGroups, type Target,
 } from "../_lib/compose";
 import { CallError, MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
 import { UNDO_MS } from "../_lib/feed";
@@ -84,7 +84,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
   const [discardAsk, setDiscardAsk] = useState(false);
   const postingRef = useRef(false);
   // "Your Take is up": Undo stays open for UNDO_MS, then the page moves on to the Take.
-  const [posted, setPosted] = useState<{ id: string; at: number } | null>(null);
+  const [posted, setPosted] = useState<{ id: string; at: number; held: boolean } | null>(null);
+  const [audience, setAudience] = useState<Audience | null>(null);
   const [undoing, setUndoing] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const previews = useRef(new Set<string>());
@@ -96,6 +97,13 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     // The picker works without them: a person can always type their own.
     void calls.dishes(target).then((r) => setPopular(r.dishes), () => setPopular([]));
   }, [calls, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Who sees Takes, read again on coming back to this tab: the setting opens in another one, so nothing typed is lost.
+  const readAudience = useCallback(() => void api.call("getMyProfile").then((p) => setAudience(p.privacy.takes), () => setAudience(null)), [api]);
+  useEffect(() => {
+    readAudience();
+    window.addEventListener("focus", readAudience);
+    return () => window.removeEventListener("focus", readAudience);
+  }, [readAudience]);
   // Photo previews are dropped when the page closes.
   useEffect(() => {
     const set = previews.current;
@@ -147,7 +155,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     const body = createBody(d, target, planId);
     try {
       const { take } = await calls.createTake(body);
-      setPosted({ id: take.id, at: nowMs() });
+      setPosted({ id: take.id, at: nowMs(), held: take.status === "hidden_pending" });
+      readAudience();
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work on our side. Try again in a moment.");
       if (e instanceof CallError) setD((x) => markCleared(x, body.photos, e.issues));
@@ -183,7 +192,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
   const crit = criteria && criteria !== "error" ? criteria : null;
   return (
     <ComposerView
-      view={{ tagsLoading: tags === null, name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, dish, popular, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS, posted: !!posted, undoing }}
+      view={{ tagsLoading: tags === null, name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, dish, popular, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS, posted: !!posted, undoing, audience, held: !!posted?.held, targetKind: target.kind }}
       on={{
         stars: (v) => setD((x) => ({ ...x, overall: v })),
         tag: (slug) => setD((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) })),
@@ -236,6 +245,8 @@ export type ComposerViewState = {
   error: string | null; why: string | null; discardAsk: boolean; photosFull: boolean;
   /** Just posted: the toast with Undo replaces the Post button. */
   posted?: boolean; undoing?: boolean;
+  /** Who sees this person's Takes, and whether the posted one waits for a check. */
+  audience?: Audience | null; held?: boolean; targetKind?: Target["kind"];
 };
 export type ComposerActions = {
   stars: (v: number) => void; tag: (slug: string) => void; removeCustom: (t: string) => void; addCustom: () => void; customTag: (s: string) => void;
@@ -245,11 +256,11 @@ export type ComposerActions = {
   close: () => void; keep: () => void; drop: () => void; undo?: () => void; see?: () => void;
 };
 
-/** v3 `take-posted`: the Take is up; Undo for ten seconds, or go and see it. Announced politely. */
-export function PostedToast({ undoing, onUndo, onSee }: { undoing: boolean; onUndo: () => void; onSee: () => void }) {
+/** v3 `take-posted`: the Take is up and who sees it; Undo for ten seconds, or go and see it. Announced politely. */
+export function PostedToast({ line, undoing, onUndo, onSee }: { line: string; undoing: boolean; onUndo: () => void; onSee: () => void }) {
   return (
     <div role="status" className="c-panel-flat" data-testid="take-posted" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-      <Text variant="body" as="p" id="take-posted-line" style={{ flex: "1 1 14rem" }}>Your Take is up. Friends see it in Takes.</Text>
+      <Text variant="body" as="p" id="take-posted-line" style={{ flex: "1 1 14rem" }}>{line}</Text>
       {/* The form has gone, so focus lands on Undo rather than falling back to the page. */}
       <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo" aria-describedby="take-posted-line" autoFocus>Undo</Button>
       <Button size="sm" variant="secondary" disabled={undoing} onClick={onSee}>See your Take</Button>
@@ -270,7 +281,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
           <Button variant="ghost" size="sm" onClick={on.close}>Close</Button>
         </div>
         <Text variant="body" color="muted" as="p">{v.name}</Text>
-        <PostedToast undoing={!!v.undoing} onUndo={() => on.undo?.()} onSee={() => on.see?.()} />
+        <PostedToast line={postedLine(v.audience ?? null, !!v.held)} undoing={!!v.undoing} onUndo={() => on.undo?.()} onSee={() => on.see?.()} />
         {v.error ? <Notice tone="error">{v.error}</Notice> : null}
       </div>
     );
@@ -365,11 +376,17 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         <Text variant="caption" color="muted" as="p">We remove location and camera details from photos before they leave your device.</Text>
         {d.photos.length || d.photoConsent ? (
           <Toggle checked={d.photoConsent} onChange={on.consent} label="Show my photos on the place page"
-            description="I may share these photos, and anyone who can be recognised in them agreed. Shown as “From a Take”, never with your name. Untick any time to take them down." />
+            description="I may share these photos, and anyone who can be recognised in them agreed. There they show as “From a Take”, never with your name. Ticked or not, whoever can see your Take sees them on it. To take them off the place page later, delete the Take, or untick this in the app." />
         ) : null}
       </div>
 
-      <Toggle checked={d.isSafetyReport} onChange={on.safety} label="This is a safety report" description="Food safety or harassment. Our team checks these first." />
+      <Toggle checked={d.isSafetyReport} onChange={on.safety} label="This is a safety report" description="Food safety or harassment. Our team checks these first. It still goes up as a Take, marked as a safety report, and whoever can see your Takes can read it." />
+
+      <div className="c-stack" style={{ gap: "0.25rem" }} data-testid="take-who-sees">
+        <Text variant="label" as="p">Who sees this</Text>
+        <Text variant="body" color="text-2" as="p">{whoSeesLine(v.audience ?? null, v.targetKind ?? "place")}</Text>
+        <div><a href="/me/privacy#who" target="_blank" rel="noopener" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Change who sees your Takes (opens a new tab)</a></div>
+      </div>
 
       {v.error ? <Notice tone="error">{v.error}</Notice> : null}
       {v.why && d.overall !== null ? <Text variant="caption" color="muted" as="p">{v.why}</Text> : null}

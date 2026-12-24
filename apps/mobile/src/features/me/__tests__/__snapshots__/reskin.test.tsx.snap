@@ -525,7 +525,7 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
   role=button name="People you follow" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-users-regular
   role=heading ink=rgb(243,244,246) "Seen"
-  ink=rgb(158,162,170) "Where your people have been"
+  ink=rgb(158,162,170) "Takes from your people"
   id=seen-<id>
     bg=rgb(32,34,39)
       role=link name="Open Wanjiru's profile"
@@ -574,7 +574,7 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
   role=button name="People you follow" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-users-regular
   role=heading ink=rgb(23,24,28) "Seen"
-  ink=rgb(103,106,114) "Where your people have been"
+  ink=rgb(103,106,114) "Takes from your people"
   id=seen-<id>
     bg=rgb(255,255,255)
       role=link name="Open Wanjiru's profile"
@@ -1955,6 +1955,9 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
     ink=rgb(158,162,170) "Food safety or harassment. Our team checks these first."
     bg=rgb(158,162,170)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(243,244,246) "Who sees this"
+    ink=rgb(211,214,220) "Anyone can see this Take, with your name and photos."
   bg=rgb(23,24,28)
     role=button id=post-take name="Post Take" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Post Take""
@@ -2041,6 +2044,9 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
     ink=rgb(103,106,114) "Food safety or harassment. Our team checks these first."
     bg=rgb(103,106,114)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(23,24,28) "Who sees this"
+    ink=rgb(71,74,81) "Anyone can see this Take, with your name and photos."
   bg=rgb(245,246,248)
     role=button id=post-take name="Post Take" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Post Take""
@@ -2243,6 +2249,9 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
     ink=rgb(158,162,170) "Food safety or harassment. Our team checks these first."
     bg=rgb(158,162,170)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(243,244,246) "Who sees this"
+    ink=rgb(211,214,220) "Anyone can see this Take, with your name and photos."
   bg=rgb(23,24,28)
     role=button id=post-take name="Post Take" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Post Take""
@@ -2329,6 +2338,9 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
     ink=rgb(103,106,114) "Food safety or harassment. Our team checks these first."
     bg=rgb(103,106,114)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(23,24,28) "Who sees this"
+    ink=rgb(71,74,81) "Anyone can see this Take, with your name and photos."
   bg=rgb(245,246,248)
     role=button id=post-take name="Post Take" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Post Take""

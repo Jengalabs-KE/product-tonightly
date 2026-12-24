@@ -1,6 +1,6 @@
 // The party invite on the real API: details, sign-in, RSVP with answers and the 18+ check, the
 // address hidden until the host accepts, then shown. A made-up host creates the party through the API,
-// so use a throwaway database.
+// so use a throwaway database. Start the API and the web app with PARTIES=on.
 //
 //   node "app/(guest)/_e2e/party.mjs" --web http://127.0.0.1:5189 --api http://127.0.0.1:5188 --log <api log> --out <folder>
 import { mkdirSync } from "node:fs";

@@ -3,7 +3,7 @@
  * Local and test runs work with no variables set (the local stack's demo values); staging and
  * production refuse to start with a demo secret or the mock SMS provider.
  */
-import { iDecideOn, iDecideWordsOn } from "@tonightly/contracts";
+import { iDecideOn, iDecideWordsOn, partiesOn } from "@tonightly/contracts";
 
 export type Env = "local" | "test" | "staging" | "production";
 
@@ -69,6 +69,8 @@ export interface Config {
   iDecide: boolean;
   /** I_DECIDE_WORDS: guests may type a suggestion of their own. Off: the rest of "I decide" still works. */
   iDecideWords: boolean;
+  /** PARTIES: private parties. Off unless exactly "on": every party route answers 404 and no party shows anywhere. Nothing is deleted. */
+  parties: boolean;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -193,6 +195,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     storeReview: storeReviewFrom(e),
     iDecide: iDecideOn(e),
     iDecideWords: iDecideWordsOn(e),
+    parties: partiesOn(e),
   };
   checkConfig(cfg);
   return cfg;

@@ -8,6 +8,14 @@ Venue page and draft venue terms, sign-up privacy, testers kept apart from demo 
 
 Testers and made-up people carry a lasting mark. Made-up people are named "(demo)" everywhere. A new demo reset clears demo people and plans and undoes any step that would change someone else's row. One database step: 20261224070000. See `.handover/pt3.md`.
 
+## 24 Dec 2026: the check's two majors and one phone minor fixed (pwfix-chkm-fix1), with main merged in
+
+The API party tests are ready for parties being off. The phone's Take page now says who really sees a Take, before and after posting, and its Seen and invite pages promise no friends' nights out. Hand-over: `.handover/pwfix-chkm-fix1.md`.
+
+## 24 Dec 2026: follows can be undone and Takes for friends open on the web (pwfix-seentakes), built, waiting for its check
+
+Unfollow on Find friends and the invite page; a Take for friends opens for its writer and friends, with its photo; Seen no longer promises friends' nights out; one privacy fix, details held back. Hand-over: `.handover/pwfix-seentakes.md`.
+
 ## 24 Dec 2026: sixteen checked pieces put together (stack-e), tested, not yet landed
 
 Web, phone, server, console and site fixes from the walks, with the new-organiser, under-18, WhatsApp-off and screen-claims work. Three new database steps. Clashes, counts and what was left out: `.handover/stack-e.md`.

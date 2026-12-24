@@ -15,7 +15,8 @@ import { caller, expectApiError, fakeIp, fakePhone, seedPlaces, signIn, testEnv,
 
 let env: TestEnv;
 beforeAll(async () => {
-  env = await testEnv();
+  // The guest-link checks use party links too, and parties are off unless switched on.
+  env = await testEnv({ parties: true });
 });
 afterAll(async () => env.close());
 
@@ -388,7 +389,7 @@ describe("guest site shared secret", () => {
   let site: TestEnv;
   beforeAll(async () => {
     // The API as staging runs it with GUEST_GATEWAY_SECRET set; requests come from the guest site's server.
-    site = await testEnv({ guestGatewaySecret: SECRET });
+    site = await testEnv({ guestGatewaySecret: SECRET, parties: true });
   });
   afterAll(async () => site.close());
 

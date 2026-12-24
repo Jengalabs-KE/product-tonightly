@@ -26,14 +26,20 @@ export interface SettingsView {
   mutedCrews: string[];
 }
 
-export async function getSettings(db: NotifyDb, userId: string): Promise<SettingsView> {
+/** `parties: false` leaves everything about parties out (the API's PARTIES setting). Not given: nothing is left out. */
+export interface PartiesOption {
+  parties?: boolean;
+}
+const isParty = (type: string) => type.startsWith("party_");
+
+export async function getSettings(db: NotifyDb, userId: string, o: PartiesOption = {}): Promise<SettingsView> {
   const rows = await db.service(userId, (tx) => tx<{ type: string; push: boolean; whatsapp: boolean; quietHours: string | null; mutedCrews: string[] }[]>`
     select type, push, whatsapp, quiet_hours::text as quiet_hours, muted_crews from public.notification_prefs where user_id = ${userId}`);
   const all = rows.find((r) => r.type === ALL_TYPES);
   const q = parseQuietRange(all?.quietHours);
   return {
     all: { push: all?.push ?? true, whatsapp: all?.whatsapp ?? true, quietHours: q },
-    types: settingsTypes().map((d) => {
+    types: settingsTypes().filter((d) => o.parties !== false || !isParty(d.type)).map((d) => {
       const r = rows.find((x) => x.type === d.type);
       return { type: d.type, label: d.label, group: d.group, push: r?.push ?? true, whatsapp: r?.whatsapp ?? true };
     }),
@@ -63,10 +69,10 @@ export class SettingError extends Error {
  * One switch. Types that cannot be turned off on their own (bookings, home-safe, sign-in) are
  * refused; the master switch on "all" still covers them. Quiet hours go on "all" only.
  */
-export async function updateSetting(db: NotifyDb, userId: string, type: string, u: SettingUpdate): Promise<SettingsView> {
+export async function updateSetting(db: NotifyDb, userId: string, type: string, u: SettingUpdate, o: PartiesOption = {}): Promise<SettingsView> {
   if (type !== ALL_TYPES) {
     const d = typeDef(type);
-    if (!d || !d.switchable) throw new SettingError("That notification can't be switched off on its own.");
+    if (!d || !d.switchable || (o.parties === false && isParty(type))) throw new SettingError("That notification can't be switched off on its own.");
     if (u.quietHours !== undefined) throw new SettingError("Quiet hours apply to all notifications.");
   }
   if (u.muteCrew && type !== "thursday_plan") throw new SettingError("Crews can be muted only for Thursday ideas.");
@@ -97,7 +103,7 @@ export async function updateSetting(db: NotifyDb, userId: string, type: string, 
                            else array_remove(notification_prefs.muted_crews, ${u.muteCrew?.crewId ?? null}::uuid) end,
         updated_at = now()`;
   });
-  return getSettings(db, userId);
+  return getSettings(db, userId, o);
 }
 
 export interface ActivityItem {
@@ -134,7 +140,7 @@ export function parseCursor(raw: string | undefined): { at: string; id: string }
 /** Alerts (ideas, deals, freed tables) with no expiry of their own age out by their type. */
 const ALERTS = CATALOGUE.filter((d) => d.base === "alert");
 
-export async function listActivity(db: NotifyDb, userId: string, opts: { before?: string; limit?: number; now?: Date } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
+export async function listActivity(db: NotifyDb, userId: string, opts: { before?: string; limit?: number; now?: Date } & PartiesOption = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
   const now = opts.now ?? new Date();
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
   const cur = parseCursor(opts.before);
@@ -142,6 +148,7 @@ export async function listActivity(db: NotifyDb, userId: string, opts: { before?
     select id, type, payload, content, created_at, created_at::text as created_key, opened_at from public.notifications
      where user_id = ${userId} and content is not null
        and (state in ('sent', 'delivered', 'opened', 'failed') or (state = 'suppressed' and channel = 'in_app'))
+       and (${opts.parties !== false} or not starts_with(type, 'party_'))
        and (type = 'review_nudge' or not coalesce(coalesce(
              case when payload ->> 'expiresAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (payload ->> 'expiresAt')::timestamptz end,
              created_at + make_interval(mins => (select s.mins from unnest(${ALERTS.map((d) => d.type)}::text[], ${ALERTS.map((d) => d.staleAfterMin)}::int[]) as s(t, mins)

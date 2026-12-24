@@ -28,7 +28,7 @@ export function ListingPage() {
       </div>
       {!canEdit ? <Notice tone="plain">You&apos;re a host here: you can see everything, but only the owner or a manager can change it.</Notice> : null}
       {listing ? <Checklist listing={listing} /> : null}
-      {!listingOpen ? <OpensSoon what="Editing your hours, contact, photos and menu" /> : null}
+      {!listingOpen ? <OpensSoon what="Editing your photos and menu" /> : null}
       {listing ? (
         <div className="v-cols">
           <div className="v-col">

@@ -52,7 +52,7 @@ export const ROUTE_LABEL: Record<VenueBooking["route"], string> = {
 };
 
 export const BOOKING_METHOD_LABEL: Record<BookingMethod, { label: string; hint: string; icon: IconName }> = {
-  whatsapp: { label: "WhatsApp request", hint: "Tilly sends requests to your WhatsApp; you reply yes, no or another time.", icon: "whatsapp-logo" },
+  whatsapp: { label: "WhatsApp request", hint: "Comes later: requests from Tilly on your WhatsApp.", icon: "whatsapp-logo" },
   call: { label: "Call us", hint: "Guests see your number and call.", icon: "device-mobile" },
   walk_in: { label: "Walk-in only", hint: "No bookings. Guests just come.", icon: "users" },
   partner: { label: "Booking partner", hint: "You take bookings through another system.", icon: "link" },

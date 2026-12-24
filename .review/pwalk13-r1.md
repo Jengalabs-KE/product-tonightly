@@ -1,7 +1,7 @@
 # pwalk13, round 1: venue staff
 
 Sha walked: `9f6e3dfc7f785c47a50a99e0ec2a627a6d82a830`
-Blockers: 0, Majors: 3, Minors: 17
+Blockers: 0, Majors: 4, Minors: 17
 Rows walked: 10 of 10
 To walk again: 6
 
@@ -25,19 +25,20 @@ The result is the worst fault that touches the row. Pictures are in `.review/pwa
 | B2 | `/venues/claim/[placeId]` | owner | AGAIN after pxvenue2 (today: major) | M2, N1, N6, N7 | `m2-code-works-until.png` |
 | B3 | `/venues/terms` | owner | AGAIN after pxvenue2 (today: major) | M3 | `m3-terms-blanks.png` |
 | B4 | `/venues/[placeId]` | owner, manager, host | AGAIN after pxvenue2 (today: major) | M1, N8 to N13 | `m1-public-page-stale.png` |
-| B5 | `/venues/[placeId]/takes` | owner | AGAIN after pxrep2 (today: major) | M1, N14 to N16 | none |
+| B5 | `/venues/[placeId]/takes` | owner | AGAIN after pxrep2 (today: major) | M1, M4, N14 to N16 | `m4-reply-not-shown.png` |
 | B6 | `/venues/*` as a stranger | member not of the venue, signed out, refused claim | AGAIN after pxvenue2 (today: minor) | N17 | none |
 
 ## Majors
 
-### M1. "It's live on your page now", but the public page stays old for minutes
+### M1. "It's live on your page now", but the public page stays old for 10 minutes
 - **Does:** the owner changes the hours, or sets "Closed for now", and saves. Then they press "View your public page".
 - **Sees:** "Saved. It's live on your page now." The closed card also says "Guests see it at once". The public page still shows the old
   hours, no "Closed for now", and the old "Checked" date. A venue that has just closed is still shown as "Usually opens 7am".
 - **Should see:** the change on the public page straight after the save, or words that say how long it takes.
 - **Repeat:** open the public page once, save a change, press "View your public page". Tried on two venues: hours on one, "Closed for
-  now" on the other. The API had the new values at once; the public page did not. POLLTEXT
-- **Takes too:** a new Take and the venue's reply also reach the public page late, by up to about 5 minutes.
+  now" on the other. The API had the new values at once; the public page did not. The new hours showed after
+  10 minutes, and "Closed for now" after 10 minutes too.
+- **Takes too:** a new Take reached the public page about 3 minutes late. The code allows 5 minutes or more.
 - **Where:** `apps/web/app/(consumer)/places/[placeId]/[[...slug]]/page.tsx:25` and `:33` keep the place for 600 seconds, and
   `apps/web/app/(consumer)/_lib/takes.ts:201` keeps Takes for 300. Nothing in `apps/web` clears them after a save. The words are in
   `_components/listing/useSave.ts:9` and `HoursCard.tsx:116`.
@@ -65,6 +66,18 @@ The result is the worst fault that touches the row. Pictures are in `.review/pwa
 - **Known:** the venue README, request 14, says it waits for the advocate. It needs an owner before real venues accept it.
 - **Where:** `_lib/terms-full.ts:7`, `:8`, `:52`, `:78`
 - **Picture:** `m3-terms-blanks.png`
+
+### M4. The venue's public reply never shows on the venue's page on the web
+- **Does:** the owner answers a Take under "Reply in public". A person then opens the place on the web and reads its Takes.
+- **Sees:** the owner sees "Reply posted" and "Your reply". The person sees the Take with no reply and no sign that there is one.
+- **Should see:** the venue's reply under the Take. It is the reason the owner wrote it.
+- **Repeat:** post a reply from `/venues/[placeId]/takes`, then open the place and its Takes. Tried on two venues. One page was opened for
+  the first time ever after the reply, so this is not the delay in M1. Phone and laptop width are the same.
+- **Where it does show:** on the Take's own web page, `/takes/[takeId]`. The place page has no link to it. The phone app's code shows the
+  reply on the place too; I read that and did not walk it.
+- **Where:** `apps/web/app/(consumer)/_lib/takes.ts:6` drops the reply when it reads the Takes, and `_lib/TakesPanel.tsx:15` has no place for
+  it. pxrep2's branch does not change this.
+- **Picture:** `m4-reply-not-shown.png` (the owner's page on the left, the public page on the right)
 
 ## Minors
 

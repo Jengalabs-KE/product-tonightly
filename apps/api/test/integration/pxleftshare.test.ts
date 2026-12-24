@@ -219,3 +219,32 @@ describe("someone who owes part of a bill deletes their account", () => {
     expect(sum((await read(t, t.org)).lines)).toBe(6000);
   });
 });
+
+describe("someone who owes part of a bill leaves the plan", () => {
+  const reminders = (userId: string) =>
+    env.admin.sql`select 1 from public.notifications where user_id = ${userId} and type = 'squareup_reminder'`;
+
+  it("keeps their first name, and is not sent a reminder they cannot open", async () => {
+    const t = await table();
+    await start(t, t.org, [t.org.userId, t.b.userId, t.c.userId, t.guestId]);
+    await env.admin.sql`update public.plans set status = 'locked' where id = ${t.planId}`;
+    await t.b.client.call("removeMember", { params: { planId: t.planId, userId: t.b.userId } });
+    await expectApiError(read(t, t.b), 404);
+
+    for (const who of [t.org, t.c]) {
+      const line = (await read(t, who)).lines.find((l) => l.userId === t.b.userId)!;
+      expect(line).toMatchObject({ name: "Brian", due: 2250, state: "owed", guest: false });
+    }
+    // The guest by the link never saw members' names, and still doesn't.
+    const guest = (await t.guest.call("getGuestSquareUp", { params: { linkCode: t.linkCode } })).squareUp!;
+    expect(guest.lines.filter((l) => !l.guest).map((l) => l.name)).toEqual([null, null, null]);
+
+    // The payer's own WhatsApp reminder still counts; nothing is queued for a page that is shut to them.
+    const after = (await act(t, t.org, t.b.userId, "remind")).squareUp!;
+    expect(after.lines.find((l) => l.userId === t.b.userId)).toMatchObject({ remindersSent: 1, name: "Brian" });
+    expect(await reminders(t.b.userId)).toHaveLength(0);
+    // Someone still in the plan is reminded in the app as before.
+    await act(t, t.org, t.c.userId, "remind");
+    expect(await reminders(t.c.userId)).toHaveLength(1);
+  });
+});

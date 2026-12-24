@@ -17,6 +17,8 @@
  *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown;
  * - when anyone in it deletes their account, their part stays, with no name or ID (`left`, migration
  *   pxleftshare_01). The collector can still confirm it or let it off; there is nobody to remind.
+ * - when a member leaves the Plan owing, the others still see their first name, and no reminder is queued for
+ *   them in the app: they can no longer open the bill.
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
@@ -25,7 +27,7 @@ import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { guardLinkMisses, guestByLink } from "../guests/routes";
-import { requireMember } from "../plans/read";
+import { membership, requireMember } from "../plans/read";
 import { queueNotification } from "../whatsapp/notify-lib";
 import { squareUp, SquareUpError, type SquareUpInput } from "../../../../../services/payments/src/squareup";
 import { MoneyError } from "../../../../../services/payments/src/money";
@@ -101,6 +103,15 @@ async function saveShare(tx: Tx, squareUpId: string, s: ShareRow, next: Share, p
               updated_at = now() where square_up_id = ${squareUpId} and user_id = ${s.id}`;
 }
 
+/** Members in the split who have since left the Plan: the app no longer has their names from its member list. */
+async function goneNames(tx: Tx, planId: string, ids: string[]): Promise<Map<string, string>> {
+  const rows = await tx<{ id: string; firstName: string }[]>`
+    select u.id, u.first_name from public.users u
+     where u.id = any (${ids}::uuid[]) and u.first_name is not null
+       and not exists (select 1 from public.plan_members m where m.plan_id = ${planId} and m.user_id = u.id and m.join_approved)`;
+  return new Map(rows.map((r) => [r.id, r.firstName]));
+}
+
 /** Settled once nobody owes: every share confirmed or let off, members and guests alike. */
 async function settleIfDone(tx: Tx, squareUpId: string): Promise<void> {
   const left = (await shares(tx, squareUpId)).filter((x) => x.state !== "confirmed" && x.state !== "waived").length;
@@ -120,7 +131,9 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
   if (!r) return { squareUp: null };
   const closed = r.status === "cancelled"; // `current` reads a cancelled one only when its payer is gone
   // Gone from the Plan: the others cannot look them up, so their own line goes out without their ID.
-  const all = (await shares(tx, r.id)).map((s) => (closed && s.id === r.createdBy ? { ...s, id: NO_ONE } : s));
+  const kept = await shares(tx, r.id);
+  const gone = await goneNames(tx, r.planId, kept.filter((s) => !s.guest).map((s) => s.id));
+  const all = kept.map((s) => (closed && s.id === r.createdBy ? { ...s, id: NO_ONE } : { ...s, name: s.name ?? gone.get(s.id) ?? null }));
   const order = r.draft?.members ?? [];
   all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
   const total = r.totalMinor / 100;
@@ -161,6 +174,8 @@ async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squa
       ...rest,
       lines: lines.map((l) => ({
         you: l.guest === true && l.userId === guestId, guest: l.guest, name: l.name, share: l.share, due: l.due, state: l.state, paidIn: l.paidIn,
+        // Guests by link are never told members' names.
+        ...(l.guest ? {} : { name: null }),
         ...(l.left ? { left: true } : {}),
       })),
     },
@@ -289,7 +304,8 @@ export const squareUpHandlers: Handlers = {
         throw e;
       }
       await saveShare(tx, r.id, s, next, paidIn);
-      if (body.action === "remind")
+      // Someone who has left the Plan cannot open the bill, so nothing is queued for them in the app.
+      if (body.action === "remind" && (await membership(tx, params.planId, params.userId))?.joinApproved)
         await queueNotification(tx, { userId: params.userId, type: "squareup_reminder", payload: { planId: params.planId }, dedupeKey: `squareup_reminder:${r.id}:${next.remindersSent}` });
       await settleIfDone(tx, r.id);
       return view(tx, await current(tx, params.planId));

@@ -21,7 +21,7 @@ export const GOOD_FOR: readonly GoodForOption[] = [
   { id: "groups", label: "Groups" },
   { id: "kids", label: "Kids" },
   { id: "after-work", label: "After work" },
-  { id: "sundowners", label: "Sundowners" },
+  { id: "sundowners", label: "Sunsets" },
   { id: "birthdays", label: "Birthdays" },
   { id: "outdoors", label: "Outdoors" },
   { id: "budget", label: "On a budget" },

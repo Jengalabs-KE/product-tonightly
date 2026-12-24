@@ -80,6 +80,26 @@ describe("each built-in occasion finds what its title names", () => {
   });
 });
 
+describe("lists that do not name a night out", () => {
+  it.each([["date-nights", "good-for-dates"], ["big-groups", "big-groups"], ["sunday-brunch", "brunch"]] as const)("%s holds no bar and no club", async (key, tag) => {
+    const bar = await place(tag, "bar");
+    const club = await place(tag);
+    await env.admin.sql`update public.places set category = 'drinks' where id = ${bar}`;
+    await env.admin.sql`update public.places set category = 'nightlife' where id = ${club}`;
+    const got = await holds(key);
+    expect(got).not.toContain(bar);
+    expect(got).not.toContain(club);
+    // The same filter with the word typed, or the Drinks filter on, still finds the bar.
+    const drinks = await api().call("search", { query: { kinds: "place", tags: tag, categories: "drinks", limit: 24 } });
+    expect(drinks.results.map((r) => r.id)).toContain(bar);
+  });
+
+  it("rooftops and live music may hold a bar: the list names what it puts on", async () => {
+    const bar = await place("rooftop", "bar");
+    expect(await holds("rooftops")).toContain(bar);
+  });
+});
+
 describe("a published collection", () => {
   it("gets a tile that opens it with its places and events", async () => {
     const id = randomUUID();

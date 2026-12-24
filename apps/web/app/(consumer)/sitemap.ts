@@ -12,7 +12,7 @@ import { weekRange } from "@/src/consumer/lib/time";
 
 export const dynamic = "force-dynamic";
 
-const KINDS = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "events"];
+const KINDS = ["food", "family", "culture", "hospitality", "wellness", "business", "events", "drinks", "nightlife"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const api = sharedServerApi({ forViewer: false });

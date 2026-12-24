@@ -37,8 +37,6 @@ export const PERSONAS: Option[] = [
 
 export const CATEGORIES: Option[] = [
   { value: 'food', label: 'Food' },
-  { value: 'drinks', label: 'Drinks' },
-  { value: 'nightlife', label: 'Nightlife' },
   { value: 'events', label: 'Events' },
   { value: 'hospitality', label: 'Hospitality' },
   { value: 'business', label: 'Business' },
@@ -46,6 +44,8 @@ export const CATEGORIES: Option[] = [
   { value: 'culture', label: 'Culture' },
   { value: 'wellness', label: 'Wellness' },
   { value: 'getaways', label: 'Getaways' },
+  { value: 'drinks', label: 'Drinks' },
+  { value: 'nightlife', label: 'Nightlife' },
 ];
 
 export const VENUE_ROLES: Option[] = [

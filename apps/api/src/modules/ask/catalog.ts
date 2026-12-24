@@ -18,9 +18,10 @@ import { advisoryVersion, adviseTilly, adviseTillyEvents, hiddenAreas, optionAdv
 import type { When } from "../advisory/rules";
 import { isEventCurrent, suggestFrom } from "../freshness/rules";
 import { orderThings, thingEventItem, thingPlaceItem } from "./engine";
+import { isRefused, wantsNightlife } from "../../../../../services/agents/src/finder/rules";
 import { NON_PUBLIC_SOURCE } from "../places/public-sources";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
-import { createRanking, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
+import { createRanking, FIRST_CATEGORIES, isNightlife, planAsksNightlife, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
   NAIROBI,
@@ -272,7 +273,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       kinds: ["place"],
       q: q.nameContains ?? tags.map(words).join(" "),
       parse: false,
-      filters: { categories: q.categories, tagsAny: tags.map(toSlug), areaIds: await this.areaIds(q.areas, city) },
+      filters: { categories: q.categories ?? (q.nightlife === false ? [...FIRST_CATEGORIES] : undefined), tagsAny: tags.map(toSlug), areaIds: await this.areaIds(q.areas, city) },
       limits: this.extra(q.limits),
       limit: Math.min(q.limit ?? 30, 40),
     });
@@ -280,6 +281,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     // Our search ranks by meaning and words; the finder needs the asked-for kind, so keep only real matches.
     const want = tags.map((t) => words(t).toLowerCase());
     const kept = places.filter((p) => {
+      // Also a wine bar that is filed under stays.
+      if (q.nightlife === false && isNightlife({ kind: "place", category: p.category, subcategory: p.subcategory })) return false;
       if (q.nameContains) return p.name.toLowerCase().includes(q.nameContains.toLowerCase());
       if (!want.length) return true;
       const hay = [p.name, p.subcategory ?? "", ...p.tags.map(words)].join(" ").toLowerCase();
@@ -409,7 +412,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       limit: Math.min(q.limit ?? 30, 40),
     });
     // An explicit `from` keeps events still on at it; a suggestion must not have started.
-    const events = (await this.eventsByIds(res.results.map((r) => r.id), true)).filter((e) => isEventCurrent({ startsAt: e.start }, now));
+    const events = (await this.eventsByIds(res.results.map((r) => r.id), true)).filter(
+      (e) => isEventCurrent({ startsAt: e.start }, now) && !(q.nightlife === false && isNightlife({ kind: "event", category: e.category, tags: e.tags })),
+    );
     const want = tags.map((t) => words(t).toLowerCase());
     const kept = want.length ? events.filter((e) => want.some((w) => [e.title, ...e.tags.map(words)].join(" ").toLowerCase().includes(w))) : events;
     return { data: kept, costUsd: 0 };
@@ -544,6 +549,23 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     return reply;
   }
 
+  /**
+   * Bars and clubs come only when asked for (packages/ranking engine/nightlife.ts): by the request's
+   * own words, or by what the Plan it is for is about.
+   */
+  private async wantsNightlife(req: ExploreRequest, avoid?: readonly string[]): Promise<boolean> {
+    if (wantsNightlife(req.categories, avoid)) return true;
+    const plan = typeof req.for === "object" && "plan" in req.for ? req.for.plan : null;
+    return plan ? wantsNightlife(req.categories, avoid, await this.planAsksNightlife(plan)) : false;
+  }
+
+  /** Is this plan for drinks or a night out? */
+  async planAsksNightlife(plan: string): Promise<boolean> {
+    if (!/^[0-9a-f-]{36}$/i.test(plan)) return false;
+    const [row] = await this.deps.db.service(null, (tx) => tx<{ occasion: string | null }[]>`select occasion from public.plans where id = ${plan}`);
+    return planAsksNightlife(row?.occasion);
+  }
+
   /** Places and events for one pass, as cards. A card with no source is counted and left out. */
   private async things(req: ExploreRequest, city: string, tz: CityTime, w: ThingsPass, opts: FindThingsOptions, leftOut: Record<string, number>): Promise<ExploreCard[]> {
     const f = req.filters;
@@ -586,13 +608,14 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const wanted = tags.map((t) => words(t).toLowerCase());
     const hasWords = (hay: string[]) => !wanted.length || wanted.some((x) => hay.join(" ").toLowerCase().includes(x));
 
+    const nightlife = await this.wantsNightlife(req, opts.avoid);
     const engineItems: EngineItem[] = [];
     const places: ExploreCard[] = [];
     if (req.kinds.includes("place")) {
       const seen = new Set<string>();
       const found: Place[] = [];
       for (const pass of passes()) {
-        for (const p of (await this.search({ city, ...pass, areas: w.areas, limits, limit: 40 }, w.at ?? { from: w.from, to: w.to })).data) {
+        for (const p of (await this.search({ city, ...pass, nightlife, areas: w.areas, limits, limit: 40 }, w.at ?? { from: w.from, to: w.to })).data) {
           if (!seen.has(p.id) && hasWords([p.name, p.subcategory ?? "", ...p.tags.map(words)])) {
             seen.add(p.id);
             found.push(p);
@@ -600,6 +623,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         }
       }
       for (const p of found) {
+        // "No bars": a kind the person refused was never an option, so it is not counted.
+        if (isRefused({ ...p, kind: "place", title: p.name }, opts.avoid)) continue;
         // The finder drops these too, so they go before the cut to 8 cards, and are counted.
         if (!checkPlace(p, limits).ok) {
           count("hard_limit");
@@ -624,7 +649,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       const seen = new Set<string>();
       const found: TonightEvent[] = [];
       for (const pass of passes()) {
-        const res = await this.searchEvents({ city, from: w.from.toISOString(), to: w.to.toISOString(), ...pass, areas: w.areas, limit: 40 });
+        const res = await this.searchEvents({ city, from: w.from.toISOString(), to: w.to.toISOString(), ...pass, nightlife, areas: w.areas, limit: 40 });
         for (const e of res.data) {
           if (!seen.has(e.id) && hasWords([e.title, ...e.tags.map(words)])) {
             seen.add(e.id);
@@ -636,7 +661,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       const venueIds = [...new Set(found.map((e) => e.venueId).filter((v): v is string => !!v))];
       const venues = new Map((await this.placesByIds(venueIds)).map((p) => [p.id, p]));
       for (const e of found) {
-        if (!checkEvent(e, limits, e.venueId ? venues.get(e.venueId) : undefined).ok) {
+        const at = e.venueId ? venues.get(e.venueId) : undefined;
+        if (isRefused({ ...e, kind: "event" }, opts.avoid) || (at && isRefused({ ...at, kind: "place", title: at.name }, opts.avoid))) continue;
+        if (!checkEvent(e, limits, at).ok) {
           // Cancelled, postponed and sold-out events are not "left out for your needs".
           if (e.status === "scheduled") count("hard_limit");
           continue;
@@ -662,6 +689,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         surface: "explore",
         at: this.now(),
         window: { start: w.from, end: w.to },
+        nightlife,
         ...(w.areas?.length ? { areas: w.areas } : {}),
       },
       engineItems,

@@ -71,7 +71,6 @@ CLASSES: dict[str, tuple[str, str]] = {
     "Q11315": ("family", "shopping_center"),  # shopping mall
     "Q27686": ("hospitality", "hotel"),  # hotel
     "Q622425": ("nightlife", "dance_club"),  # nightclub
-    "Q133215": ("nightlife", "casino"),  # casino
     "Q187456": ("drinks", "bar"),  # bar
     "Q30022": ("food", "cafe"),  # coffeehouse
     "Q11707": ("food", "restaurant"),  # restaurant

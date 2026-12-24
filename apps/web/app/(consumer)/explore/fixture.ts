@@ -97,7 +97,7 @@ export const FIXTURE_CARDS: FixtureCard[] = [
     ],
   },
   {
-    kind: "activity", id: "fx-a6", title: "Test Sundowner Ridge", subtitle: "A made-up viewpoint, short walk up", category: "views-sundowners", area: "Karen",
+    kind: "activity", id: "fx-a6", title: "Test Sunset Ridge", subtitle: "A made-up viewpoint, short walk up", category: "views-sundowners", area: "Karen",
     in: ["now", "tonight", "day", "weekend"], timeLine: "Open till 19:00", price: "Free", trust: "Found", buzz: "Busy this week",
     location: { lat: -1.3398, lng: 36.6954 },
     sources: [{ name: "Made-up Trails (fixture)", link: src("sundowner-ridge"), hoursAgo: 20 }],

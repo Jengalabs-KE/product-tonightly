@@ -112,9 +112,10 @@ The founder's written and dated risk acceptance goes in the company files. A law
 - Plansy is for anyone from age 13. Under 18, with a parent's or guardian's permission. The terms and the privacy notice say so; no pop-up does (decision 60).
 - Nobody is asked their age: not at sign-up, when joining, as a guest, on WhatsApp or inside a plan. A missing answer never blocks a vote, a pick or a booking.
 - 18+ and 21+ places and events carry a plain label: "18+, bring ID" or "21+, bring ID". It is information. The stricter limit of the event and its venue counts.
-- Someone who told us they are under 18 ("I'm under 18" in their settings, or a date of birth they gave) is not offered or given 18+ and 21+ places, or alcohol deals. A group plan leaves such a place out while they are in it.
+- Someone who told us they are under 18 ("I'm under 18" in their settings, or a date of birth they gave) is not offered or given 18+ and 21+ places. A group plan leaves such a place out while they are in it.
 - Alcohol advertising follows the Alcoholic Drinks Control Act 2010 and county rules (no targeting minors, required warnings); check with the lawyer before any alcohol deals or promotions.
 - ID checks at the door remain the venue's legal duty; we say so.
+- Food, activities, outdoors and family places come first. Bars and clubs are one kind of place among many: not on the first screen, and not suggested unless the person or the group asks for them. We show and send no offers on alcohol, and our own words and pictures carry no drinking (founder, 23 Dec 2026). The rule is in `packages/ranking/src/engine/nightlife.ts`; the store answers and the screens behind them are in `27-store-age-rating.md`.
 - App store age rating: aim for 12+ or 13+, earned by the content. Every store question is answered truthfully; if the stores calculate higher, that rating stands.
 - **Open, before launch:** the lawyer checks under-18 use (Kenya Data Protection Act s.33, a parent's consent for a child's data, and the data commissioner's children guidance note of Nov 2025), and showing places that serve alcohol.
 

@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 
 import psycopg
 
+from .categories import is_kept_out
 from .match import Venue, match
 from .overture import PlaceRow
 from .switch import require_running
@@ -218,7 +219,7 @@ def load_overture(conn: psycopg.Connection, rows: Iterable[PlaceRow], release: s
     """Upsert rows inside the caller's transaction, under the rules in the module text."""
     report = OvertureReport()
     src_id, _ = require_running(conn, "overture")  # SourceStopped: nothing written
-    rows_by_id = {r.overture_id: r for r in rows}
+    rows_by_id = {r.overture_id: r for r in rows if not is_kept_out(r.subcategory)}
     with conn.cursor() as cur:
         cur.execute("SELECT set_config('tonightly.source', 'overture', true)")
         cur.execute("DROP TABLE IF EXISTS stage_overture")

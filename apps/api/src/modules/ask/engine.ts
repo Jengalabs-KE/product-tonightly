@@ -12,7 +12,7 @@
 import { ruleParse, type StructuredQuery } from "./agents";
 // Tilly's window rules and the ranking engine, read from source as discovery.ts and agents.ts do.
 import { exploreWhen, resolveWindow } from "../../../../../services/agents/src/finder/query";
-import { DEFAULT_TAGS } from "../../../../../services/agents/src/finder/rules";
+import { DEFAULT_TAGS, wantsNightlife } from "../../../../../services/agents/src/finder/rules";
 import { NAIROBI, type CityTime } from "../../../../../services/agents/src/util/clock";
 import {
   cityClock,
@@ -99,6 +99,7 @@ export function toEngineAsk(q: StructuredQuery, ctx: AskContext): EngineAsk {
   else if (q.area && ctx.centres?.[q.area]) ask.origin = { ...ctx.centres[q.area]!, kind: "area" };
   if (q.budgetMaxKes !== undefined) ask.budgetMax = q.budgetMaxKes;
   if (q.partySize !== undefined) ask.groupSize = q.partySize;
+  if (wantsNightlife([...q.categories, ...q.tags, ...(q.thingKinds ?? [])], q.avoid)) ask.nightlife = true;
   const fromTags = new Set(q.tags.map((t) => TAG_CATEGORY.get(t)).filter((c): c is string => !!c));
   const hard = q.categories.filter((c) => !fromTags.has(c));
   if (hard.length) ask.categories = hard;

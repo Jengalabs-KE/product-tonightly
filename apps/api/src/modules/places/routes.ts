@@ -10,6 +10,7 @@ import { eventWindow } from "../freshness/rules";
 import { placePhotoHandlers, placePhotos } from "./photos";
 import { NON_PUBLIC_SOURCE } from "./public-sources";
 import { trendingHandlers } from "./trending";
+import { NIGHTLIFE_CATEGORIES, NIGHTLIFE_KINDS } from "../../../../../packages/ranking/src/index";
 
 /**
  * Places and events are read as the caller (signed out: anon), so only live listings come back
@@ -97,7 +98,10 @@ export const placeHandlers: Handlers = {
                ? query.category ? tx`and p.category = ${query.category}` : tx``
                : query.category === "other"
                  ? tx`and not private.is_going_out(p.category, p.subcategory)`
-                 : tx`and private.is_going_out(p.category, p.subcategory) ${query.category ? tx`and p.category = ${query.category}` : tx``}`
+                 : tx`and private.is_going_out(p.category, p.subcategory) ${
+                     // Nothing asked for: bars and clubs are not a default suggestion (packages/ranking engine/nightlife.ts).
+                     query.category ? tx`and p.category = ${query.category}` : query.q ? tx`` : tx`and p.category <> all(${[...NIGHTLIFE_CATEGORIES]}::text[])
+                       and regexp_replace(lower(coalesce(p.subcategory, '')), '[^a-z0-9]+', '-', 'g') <> all(${[...NIGHTLIFE_KINDS]}::text[])`}`
            }
            ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
            ${query.areaId ? tx`and p.area_id = ${query.areaId}` : tx``}

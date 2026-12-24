@@ -246,6 +246,8 @@ describe("Thursday weekend ideas", () => {
                   values (${venue}, 'Salsa night', 'events', ${zoned(saturday, "20:00", TZ)}, 'live', 'verified', 'scheduled', ${await nairobi()}, 0.95, ${TZ})`;
     const got = await service().service(null, (tx) => rankingIdeas.forUser(tx, amani.id, zoned(saturday, "12:00", TZ)));
     expect(got.map((i) => i.title)).toContain("Salsa night");
+    // The bar itself is live and in the feed, but is never one of our own ideas.
+    expect(got.map((i) => i.id)).not.toContain(venue);
     expect(got.length).toBeLessThanOrEqual(3);
   });
 });
@@ -354,22 +356,24 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     const noArea = await person("Baraka");
     const optedOut = await person("Imani");
     for (const p of [nyokabi, noArea, optedOut]) {
-      await owner()`insert into public.taste_profiles (user_id, category_weights, personalisation) values (${p.id}, '{"drinks": 0.9}', true)`;
+      await owner()`insert into public.taste_profiles (user_id, category_weights, personalisation) values (${p.id}, '{"drinks": 0.9, "food": 0.9}', true)`;
     }
     for (const p of [nyokabi, noArea]) {
       await owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.id}, 'personalisation', true, 'C-1', 'settings')`;
     }
     await owner()`insert into public.user_profiles (user_id, home_area_id) values (${nyokabi.id}, ${await area("westlands")}), (${optedOut.id}, ${await area("westlands")})`;
     await owner()`insert into public.consents (user_id, type, granted, wording_version, surface) values (${optedOut.id}, 'personalisation', false, 'C-1', 'settings')`;
-    const rooftop = await place("Skyline Rooftop", { areaSlug: "westlands", category: "drinks", firstSeen: new Date(now.getTime() - 86_400_000) });
+    // The bar fits their taste too, but a bar is never our own suggestion.
+    await place("Skyline Bar", { areaSlug: "westlands", category: "drinks", firstSeen: new Date(now.getTime() - 86_400_000) });
+    const grill = await place("Skyline Grill", { areaSlug: "westlands", category: "food", firstSeen: new Date(now.getTime() - 86_400_000) });
     for (const p of [nyokabi, noArea, optedOut]) await run((e) => (tx) => produceNewNearYou(tx, e), { now, onlyUserId: p.id });
-    // Earlier runs on a reused database leave other new Westlands rooftops; any of them fits.
+    // Earlier runs on a reused database leave other new Westlands grills; any of them fits.
     const got = await rows(nyokabi.id);
     expect(got).toHaveLength(1);
     const [picked] = await owner()<{ areaId: string; category: string; firstSeen: Date }[]>`select area_id, category, first_seen from public.places where id = ${got[0]!.payload.placeId as string}`;
-    expect(picked).toMatchObject({ areaId: await area("westlands"), category: "drinks" });
+    expect(picked).toMatchObject({ areaId: await area("westlands"), category: "food" });
     expect(now.getTime() - picked!.firstSeen.getTime()).toBeLessThan(7 * 86_400_000);
-    void rooftop;
+    void grill;
     expect(await rows(noArea.id)).toEqual([]);
     expect(await rows(optedOut.id)).toEqual([]);
   });

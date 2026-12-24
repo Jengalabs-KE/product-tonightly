@@ -200,7 +200,7 @@ changeset IDs are never read.
 ## Wikidata: landmarks and venues with IDs (switched off today)
 
 `tonightly_ingest/wikidata.py`. Museums, galleries, theatres, cinemas, concert halls, stadiums,
-parks, gardens, malls, hotels, restaurants, bars, clubs, casinos, monuments and attractions in the
+parks, gardens, malls, hotels, restaurants, bars, clubs, monuments and attractions in the
 area box, from an allow list of Wikidata classes in the module.
 
 **Status: off.** The `wikidata` source is added **paused** (migration

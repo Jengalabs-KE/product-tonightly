@@ -31,7 +31,7 @@ from pathlib import Path
 import duckdb
 
 from .areas import BBox
-from .categories import CATEGORIES, OTHER
+from .categories import CATEGORIES, OTHER, is_kept_out
 from .match import MatchResult, Pair, Venue, group_duplicates, match
 from .osm import (
     ADD_FIELD_VALUES,
@@ -90,12 +90,10 @@ LABELS: dict[str, tuple[str, str]] = {
     "nightclub": ("nightlife", "dance_club"),
     "nightlife spot": ("nightlife", "lounge"),
     "karaoke bar": ("nightlife", "karaoke_venue"),
-    "strip club": ("nightlife", "adult_entertainment_venue"),
     "comedy club": ("nightlife", "comedy_club"),
     "music venue": ("nightlife", "music_venue"),
     "jazz and blues venue": ("nightlife", "jazz_and_blues_venue"),
     "jazz club": ("nightlife", "jazz_and_blues_venue"),
-    "casino": ("nightlife", "casino"),
     # events
     "event space": ("events", "event_venue"),
     "stadium": ("events", "stadium_arena"),
@@ -167,6 +165,12 @@ TOP_LEVELS: dict[str, tuple[str, str]] = {
 
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or OTHER
+
+
+def kept_out(labels: Iterable[str], category: str) -> bool:
+    """Is this a casino, a betting shop or a strip club, by any of its labels? The app holds none.
+    A hotel with a casino inside is still a hotel."""
+    return category not in ("hospitality", "getaways") and is_kept_out(*(p for lab in labels for p in lab.split(">")))
 
 
 def classify_labels(labels: Iterable[str] | None) -> tuple[str, str, str | None]:
@@ -327,6 +331,8 @@ def shape(rows: Iterable[dict], bbox: BBox, version: str) -> Iterator[FsqPlace]:
             continue
         labels = _labels(row.get("fsq_category_labels"))
         category, subcategory, matched = classify_labels(labels)
+        if kept_out(labels, category):
+            continue
         country = (_text(row.get("country")) or "").upper()[:2] or None
         closed_on = _date(row.get("date_closed"))
         seen.add(fsq_id)

@@ -7,12 +7,10 @@ import type { Plan, PlanStatus } from "./types";
 
 export type Occasion = Plan["occasion"];
 
-/** The occasion grid on New plan, prototype order first. */
+/** The occasion grid on New plan, food and days out first, drinks and a night out last. */
 export const OCCASIONS: Array<{ key: Occasion; label: string; icon: IconName }> = [
   { key: "dinner", label: "Dinner", icon: "fork-knife" },
-  { key: "drinks", label: "Drinks", icon: "moon-stars" },
   { key: "brunch", label: "Brunch", icon: "sun-horizon" },
-  { key: "night_out", label: "Night out", icon: "music-notes" },
   { key: "event", label: "Event", icon: "ticket" },
   { key: "birthday", label: "Birthday", icon: "star" },
   { key: "date", label: "Date", icon: "heart" },
@@ -21,6 +19,8 @@ export const OCCASIONS: Array<{ key: Occasion; label: string; icon: IconName }> 
   { key: "breakfast", label: "Breakfast", icon: "sun-horizon" },
   { key: "coffee", label: "Coffee", icon: "storefront" },
   { key: "munchies", label: "Munchies", icon: "fork-knife" },
+  { key: "drinks", label: "Drinks", icon: "moon-stars" },
+  { key: "night_out", label: "Night out", icon: "music-notes" },
 ];
 
 export function occasionLabel(o: Occasion): string {

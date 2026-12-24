@@ -56,7 +56,7 @@ export const THING_KINDS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "wellness", label: "Wellness" },
   { key: "family_and_kids", label: "Family and kids" },
   { key: "shows_and_screens", label: "Shows and screens" },
-  { key: "views_and_sundowners", label: "Views and sundowners" },
+  { key: "views_and_sundowners", label: "Views and sunsets" },
 ];
 
 const QBool = z.enum(["true", "false", "1", "0"]).transform((v) => v === "true" || v === "1");

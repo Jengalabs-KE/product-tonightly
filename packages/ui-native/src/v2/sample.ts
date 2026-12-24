@@ -33,22 +33,22 @@ export const SAMPLE_PLAN: PlanSummary = {
 export const SAMPLE_FEED: TodayFeedData = {
   tonight: {
     items: [
-      { id: "t1", title: "Afro House Sundowner", meta: "Lantern House · till 11pm", photo: P.lantern2, tag: "Live", tagKind: "live" },
+      { id: "t1", title: "Afro House Sunset", meta: "Lantern House · till 11pm", photo: P.lantern2, tag: "Live", tagKind: "live" },
       { id: "t2", title: "Jazz on the Terrace", meta: "Mercato Verde · 7:30pm · Free", photo: P.mercato },
-      { id: "t3", title: "Kanzi Rooftop", meta: "Cocktails · 12 min", photo: P.kanzi },
+      { id: "t3", title: "Kanzi Rooftop", meta: "Small plates · 12 min", photo: P.kanzi },
       { id: "t4", title: "Kiko's Kitchen", meta: "Walk in now · 8 min", photo: null },
     ],
   },
   trending: {
     items: [
-      { id: "b1", title: "Kanzi Rooftop", meta: "Cocktails · Westlands · 12 min", photo: P.kanzi, buzz: "150+ mentions", why: "Instagram 41 posts · 38 saves on Plansy" },
+      { id: "b1", title: "Kanzi Rooftop", meta: "Small plates · Westlands · 12 min", photo: P.kanzi, buzz: "150+ mentions", why: "Instagram 41 posts · 38 saves on Plansy" },
       { id: "b2", title: "Salsa Social", meta: "Thu 8pm · Kilimani · KSh 500", photo: P.saffronRoom, buzz: "Selling fast", why: "Ticket site: 80% sold · 22 shares" },
       { id: "b3", title: "Ember & Ash", meta: "Grill · Kilimani · 15 min", photo: P.ember, buzz: "90+ mentions", why: "Press: 1 article · 19 Takes" },
     ],
   },
   weekend: {
     items: [
-      { id: "w1", title: "Afro House Sundowner", meta: "Sat 4pm · Lantern House · KSh 1,500", photo: P.lantern, date: "Sat 6 Dec" },
+      { id: "w1", title: "Afro House Sunset", meta: "Sat 4pm · Lantern House · KSh 1,500", photo: P.lantern, date: "Sat 6 Dec" },
       { id: "w2", title: "Laugh Lab Open Mic", meta: "Fri 8pm · The Copper Pot · Free", photo: null, date: "Fri 5 Dec" },
       { id: "w3", title: "Garden brunch", meta: "Sun 11am · Thornhill Gardens", photo: P.thornhill, date: "Sun 7 Dec" },
     ],
@@ -57,7 +57,7 @@ export const SAMPLE_FEED: TodayFeedData = {
     takes: [
       {
         id: "k1", author: { name: "Wanjiru" }, place: "Lantern House", when: "2h · with 3 friends", kind: "Visit", photo: P.lantern,
-        rating: 4.5, criteria: "Drinks 5 · Vibe 5 · Value 4", text: "Best sunset in Westlands. Go before 6 for a rail seat.", reactions: { yummy: 12, helpful: 4 },
+        rating: 4.5, criteria: "Food 5 · Vibe 5 · Value 4", text: "Best sunset in Westlands. Go before 6 for a rail seat.", reactions: { yummy: 12, helpful: 4 },
       },
     ],
     rows: [
@@ -68,9 +68,9 @@ export const SAMPLE_FEED: TodayFeedData = {
   },
   fresh: {
     items: [
-      { id: "n1", title: "The Copper Pot", meta: "Bar · Opened Mon · Westlands", photo: P.ember, tag: "New", tagKind: "glass" },
+      { id: "n1", title: "The Copper Pot", meta: "Grill · Opened Mon · Westlands", photo: P.ember, tag: "New", tagKind: "glass" },
       { id: "n2", title: "Bean & Bloom", meta: "Brunch · New menu · Lavington", photo: P.bean, tag: "New menu", tagKind: "glass" },
-      { id: "n3", title: "Nightjar Lounge", meta: "Cocktails · Opened Fri · CBD", photo: null, tag: "New", tagKind: "new" },
+      { id: "n3", title: "Nightjar Lounge", meta: "Small plates · Opened Fri · CBD", photo: null, tag: "New", tagKind: "new" },
     ],
   },
   collections: {

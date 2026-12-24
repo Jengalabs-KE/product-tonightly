@@ -137,7 +137,7 @@ function ExploreHome() {
             {n ? <View pointerEvents="none" style={{ position: "absolute", right: -space[1], top: -space[1] }}><Tag kind="new">{String(n)}</Tag></View> : null}
           </View>
         </View>
-        <ChipRow scroll label="Kind of night">
+        <ChipRow scroll label="Kind of place">
           <Chip icon="compass" selected={nothing} onPress={() => setFilters((f) => ({ ...f, categories: undefined, kinds: undefined }))}>All</Chip>
           {CATEGORIES.map((k) => <Chip key={k.key} icon={CHIP_ICONS[k.key]} selected={category === k.key} onPress={() => setCategory(category === k.key ? null : k.key)}>{k.label}</Chip>)}
         </ChipRow>
@@ -336,7 +336,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   if (data.data.filtersNotApplied) {
     return (
       <View>
-        <Empty title="These filters need our new search." body="It's switching on soon. Until then we only search by name and one kind of night, and we won't show places that might not fit what you picked." action="Clear filters" onAction={onClear} />
+        <Empty title="These filters need our new search." body="It's switching on soon. Until then we only search by name and one kind of place, and we won't show places that might not fit what you picked." action="Clear filters" onAction={onClear} />
       </View>
     );
   }

@@ -33,7 +33,7 @@ export function thingArt(kind: string): ArtKind {
 }
 
 export const DAY_PART_WORDS: Record<Activity["dayParts"][number], string> = {
-  morning: "Morning", afternoon: "Afternoon", sundowner: "Sundowner", evening: "Evening", late: "Late",
+  morning: "Morning", afternoon: "Afternoon", sundowner: "Sunset", evening: "Evening", late: "Late",
 };
 
 const minutes = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`);

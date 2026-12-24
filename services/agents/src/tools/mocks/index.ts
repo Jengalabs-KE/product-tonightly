@@ -24,7 +24,7 @@ import {
   type ExploreReply,
   type ExploreRequest,
 } from '../../finder/explore.js';
-import { SOFT_TAGS } from '../../finder/rules.js';
+import { SOFT_TAGS, isRefused } from '../../finder/rules.js';
 import { checkEvent, checkPlace } from '../../guardrails/hard-limits.js';
 import { CATEGORIES, THING_KINDS, type Place, type ThingKind, type ThingToDo, type TonightEvent } from '../../types.js';
 import { DAY, NAIROBI, startOfLocalDay, type CityTime, type Clock } from '../../util/clock.js';
@@ -307,6 +307,7 @@ export class MockThings implements ThingsSearch {
     if (req.kinds.includes('place')) {
       for (const p of allPlaces) {
         if (!here(p.city, p.area) || (top.length && !top.includes(p.category)) || !tagged(p.tags)) continue;
+        if (isRefused({ ...p, kind: 'place', title: p.name }, opts.avoid)) continue;
         if (limits && !checkPlace(p, limits).ok) {
           count('hard_limit');
           continue;
@@ -329,6 +330,7 @@ export class MockThings implements ThingsSearch {
         const end = e.end ? new Date(e.end).getTime() : start;
         if (!here(e.city, e.area) || start > w.to.getTime() || end < w.from.getTime()) continue;
         if ((top.length && !top.includes(e.category)) || !tagged(e.tags)) continue;
+        if (isRefused({ ...e, kind: 'event' }, opts.avoid)) continue;
         if (limits && !checkEvent(e, limits, e.venueId ? allPlaces.find((p) => p.id === e.venueId) : undefined).ok) {
           // Cancelled and sold-out events are not "left out for your needs".
           if (e.status === 'scheduled') count('hard_limit');
@@ -346,7 +348,7 @@ export class MockThings implements ThingsSearch {
     const things: Found[] = [];
     if (req.kinds.includes('activity')) {
       for (const t of this.things) {
-        if (!here(t.city, t.area) || !tagged(t.tags)) continue;
+        if (!here(t.city, t.area) || !tagged(t.tags) || isRefused({ kind: 'activity', title: t.name, category: t.kind, tags: t.tags }, opts.avoid)) continue;
         // A category that is not a thing-to-do kind ("food") is not asking for a thing to do.
         if (kinds.length ? !kinds.includes(t.kind) : top.length > 0) continue;
         const over = limits?.budgetMaxKes !== undefined && t.pricePerHeadKes !== undefined && t.pricePerHeadKes > limits.budgetMaxKes;

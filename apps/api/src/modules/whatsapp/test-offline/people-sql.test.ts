@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Deps } from "../../../deps";
 import type { Tx } from "../../../lib/db";
 import { loadWhatsappConfig } from "../config";
+import { WA_TEST_KEYS } from "../../../../test/wa-keys";
 import { AgentOutbox } from "../adapters";
 import { DbBookingPort, diffPeople, loadPeople, PEOPLE_KIND, writePeople } from "../people";
 import { whatsappHandlers } from "../routes";
@@ -125,7 +126,7 @@ describe.skipIf(!PG_URL)("the people SQL on a real Postgres", () => {
   });
 
   describe("the routes", () => {
-    const wa = loadWhatsappConfig(API_CONFIG, {});
+    const wa = loadWhatsappConfig(API_CONFIG, WA_TEST_KEYS);
     const h = whatsappHandlers(wa);
     const user = (userId: string) => ({ userId, sessionId: "s", kind: "member" as const });
     let planId = "";

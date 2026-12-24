@@ -93,6 +93,8 @@ Git ignores this file. It never leaves the server.
 | `GUEST_GATEWAY_SECRET` | A new random key, 32+ characters (`openssl rand -hex 32`). Compose gives the same value to the API and the web service, so the two can never differ. With it, the API counts each web guest by their own address; without it, every guest on the guest pages shares one set of limits (wrong link codes then get a much higher one) and the API logs a warning at start. **Required for a public link (step 7 or 8):** `deploy.sh` refuses a real run with a link on if it is empty or too short. A value under 32 characters stops the API starting. Production refuses to start without it |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Empty (see known limits) |
 | `ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY` | Empty until someone sets up staff actions (see "Staff actions" below) |
+| `WA_WITH_API`, `WA_ENABLED` | Empty and `0`. `WA_WITH_API=1` adds the venue claim and WhatsApp routes to the API |
+| `WA_PHONE_HASH_PEPPER`, `WA_CONTACT_VAULT_KEY` | Required with `WA_WITH_API=1`, no defaults: the API does not start without them. `openssl rand -hex 32` for each, made on the server |
 
 **Step 4. Build the staging database, once.**
 

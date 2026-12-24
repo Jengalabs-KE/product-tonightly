@@ -1,6 +1,7 @@
 // pf20-fix1 M1: an invented place never goes to a real phone, whatever the settings or the caller say.
 import { describe, expect, it } from 'vitest';
 import { testConfig } from '../../src/config.js';
+import { simConfig } from '../../src/sim/config.js';
 import { PeopleGateway, type PeopleGatewayDeps } from '../../src/people/gateway.js';
 import { FixtureSuggestions } from '../../src/people/suggest.js';
 import { FakeGraph, type GraphRequest, type GraphResponse, type GraphTransport } from '../../src/send/transport.js';
@@ -19,7 +20,7 @@ class PhoneLine implements GraphTransport {
 }
 
 function live(people: PeopleGatewayDeps['people']) {
-  const cfg = testConfig();
+  const cfg = simConfig();
   const clock = new FakeClock(START);
   const line = new PhoneLine();
   const gw = new PeopleGateway(cfg, { clock, transport: line, random: () => 0, people });

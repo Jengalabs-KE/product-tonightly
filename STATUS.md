@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: WhatsApp settings are required, no defaults (pxwasettings), not yet checked or landed
+
+Staging's compose file hands the API `WA_WITH_API`, `WA_ENABLED` (0), `WA_PHONE_HASH_PEPPER` and `WA_CONTACT_VAULT_KEY`. With `WA_WITH_API=1` the API does not start without the last two and names what is missing. Not set, all works as before. No database step. The WhatsApp database tests are still to run. `.handover/pxwasettings.md`.
+
 ## 24 Dec 2026: four more checked pieces put together (stack-h), tested, not yet landed
 
 A command for 12 made-up venues for the friends' test, the founder adding staff by work email, booking requests that wait for the final venue terms, and a booking agent that always tells the venue it asked. One new database step: `20261224070500`. Database first, then API, worker, WhatsApp, notices and console, then web and phone. Nothing is loaded anywhere, and no switch changed. Counts and limits: `.handover/stack-h.md`.

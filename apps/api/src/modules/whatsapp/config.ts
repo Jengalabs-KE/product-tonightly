@@ -5,8 +5,9 @@ import { TESTER_CODES_AND_SENDER, type Config } from "../../config";
  * WhatsApp settings for the API and the WhatsApp worker. Every variable has a line in
  * apps/api/src/modules/whatsapp/.env.example.
  *
- * Local and test runs work with no variables: made-up ids and keys that can never reach Meta (the
- * fake transport is used). Staging (the Meta test number) and production (the live numbers) refuse
+ * WA_PHONE_HASH_PEPPER and WA_CONTACT_VAULT_KEY are required everywhere, with WhatsApp on or off: there
+ * are no defaults. For the rest, local and test runs work with no variables: made-up ids that can never
+ * reach Meta (the fake transport is used). Staging (the Meta test number) and production (the live numbers) refuse
  * to start without the real values, and production also needs the venue number and approved templates.
  */
 export interface WhatsappConfig {
@@ -32,9 +33,25 @@ export interface WhatsappConfig {
 
 const env = (e: NodeJS.ProcessEnv, k: string) => (e[k] && e[k]!.trim() !== "" ? e[k]!.trim() : undefined);
 
+/** WhatsApp is on when WA_ENABLED=1. Not set: on in local and test runs, off in staging and production. */
+export function whatsappEnabled(api: Config, e: NodeJS.ProcessEnv = process.env): boolean {
+  const v = env(e, "WA_ENABLED");
+  return v ? v === "1" : api.env !== "staging" && api.env !== "production";
+}
+
+/** The two keys, or an error that names every missing one (never a value). */
+function ownKeys(e: NodeJS.ProcessEnv): Pick<GatewayConfig, "phoneHashPepper" | "contactVaultKey"> {
+  const phoneHashPepper = env(e, "WA_PHONE_HASH_PEPPER");
+  const contactVaultKey = env(e, "WA_CONTACT_VAULT_KEY");
+  if (phoneHashPepper && contactVaultKey) return { phoneHashPepper, contactVaultKey };
+  const missing = [...(phoneHashPepper ? [] : ["WA_PHONE_HASH_PEPPER"]), ...(contactVaultKey ? [] : ["WA_CONTACT_VAULT_KEY"])];
+  throw new Error(`refusing to start WhatsApp: set ${missing.join(", ")} (see apps/api/src/modules/whatsapp/.env.example)`);
+}
+
 export function loadWhatsappConfig(api: Config, e: NodeJS.ProcessEnv = process.env): WhatsappConfig {
   const real = api.env === "staging" || api.env === "production";
-  const enabled = env(e, "WA_ENABLED") ? env(e, "WA_ENABLED") === "1" : !real;
+  const enabled = whatsappEnabled(api, e);
+  const keys = ownKeys(e);
   const base = testConfig({ planLinkBase: env(e, "PLAN_LINK_BASE") ?? "https://plansy.example/p", appLinkBase: env(e, "APP_LINK_BASE") ?? "https://plansy.example/app" });
   const pick = (k: string, fallback: string) => {
     const v = env(e, k);
@@ -59,8 +76,7 @@ export function loadWhatsappConfig(api: Config, e: NodeJS.ProcessEnv = process.e
     graphBaseUrl: `https://graph.facebook.com/${graphVersion}`,
     displayNumber: pick("WA_DISPLAY_NUMBER", base.displayNumber).replace(/\D/g, ""),
     ...(venueDisplay ? { venueDisplayNumber: venueDisplay.replace(/\D/g, "") } : {}),
-    phoneHashPepper: pick("WA_PHONE_HASH_PEPPER", base.phoneHashPepper),
-    contactVaultKey: pick("WA_CONTACT_VAULT_KEY", base.contactVaultKey),
+    ...keys,
     internalApiToken: "not-used-in-the-api",
     dailyBudgetUsd: budget,
     port: api.port,
@@ -85,15 +101,16 @@ const TEST_DEFAULTS = testConfig();
 /** Refuses the made-up values anywhere they could meet Meta. */
 export function checkWhatsappConfig(cfg: WhatsappConfig, api: Config): void {
   if (!(cfg.leaseSeconds >= 10 && cfg.leaseSeconds <= 300)) throw new Error("WA_LEASE_SECONDS must be 10-300");
+  const g = cfg.gateway;
+  const oneCharacter = (s: string) => /^(.)\1*$/.test(s);
+  if (g.phoneHashPepper.length < 32 || oneCharacter(g.phoneHashPepper)) throw new Error("WA_PHONE_HASH_PEPPER must be 32+ random characters");
+  if (!/^[0-9a-f]{64}$/i.test(g.contactVaultKey) || oneCharacter(g.contactVaultKey)) throw new Error("WA_CONTACT_VAULT_KEY must be 64 random hex characters");
   if (!cfg.enabled) return;
   // pt4: with testers on, WhatsApp may run only on the stand-in that reaches no phone.
   if (api.testerCodes && cfg.liveTransport) throw new Error(`${TESTER_CODES_AND_SENDER}WA_ENABLED`);
-  const g = cfg.gateway;
-  if (Buffer.from(g.contactVaultKey, "hex").length !== 32) throw new Error("WA_CONTACT_VAULT_KEY must be 64 hex characters");
-  if (g.phoneHashPepper.length < 32 && api.env !== "local" && api.env !== "test") throw new Error("WA_PHONE_HASH_PEPPER must be 32+ characters");
   if (g.venuePhoneNumberId && g.venuePhoneNumberId === g.phoneNumberId) throw new Error("WA_VENUE_PHONE_NUMBER_ID must differ from WA_PHONE_NUMBER_ID");
   if (cfg.liveTransport) {
-    const demo = (["appSecret", "verifyToken", "accessToken", "phoneHashPepper", "contactVaultKey", "phoneNumberId"] as const).filter((k) => g[k] === TEST_DEFAULTS[k]);
+    const demo = (["appSecret", "verifyToken", "accessToken", "phoneNumberId"] as const).filter((k) => g[k] === TEST_DEFAULTS[k]);
     if (demo.length) throw new Error(`refusing to start WhatsApp: demo value for ${demo.join(", ")}`);
     // Links in every join reply, reminder and template must open: never the example domain.
     for (const [k, v] of [["PLAN_LINK_BASE", g.planLinkBase], ["APP_LINK_BASE", g.appLinkBase]] as const) {

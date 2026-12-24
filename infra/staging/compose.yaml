@@ -59,7 +59,14 @@ services:
       context: ../..
       dockerfile: infra/staging/api.Dockerfile
     command: ["node", "apps/api/dist/server.js"]
-    environment: *api-env
+    environment:
+      <<: *api-env
+      # WhatsApp. WA_WITH_API=1 adds its routes to the API, which then does not start without the last two:
+      # settings are required, no defaults. WA_ENABLED (messages in and out) stays 0 until Nilay's yes.
+      WA_WITH_API: ${WA_WITH_API:-}
+      WA_ENABLED: ${WA_ENABLED:-0}
+      WA_PHONE_HASH_PEPPER: ${WA_PHONE_HASH_PEPPER:-}
+      WA_CONTACT_VAULT_KEY: ${WA_CONTACT_VAULT_KEY:-}
     restart: unless-stopped
     networks: [staging, supabase]
     mem_limit: 512m

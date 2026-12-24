@@ -2,13 +2,14 @@
 import { MockDiscoveryQueue } from '../clients/discovery.js';
 import { MockHuddleClient } from '../clients/huddle.js';
 import { MockTillyClient } from '../clients/tilly.js';
-import { type GatewayConfig, testConfig } from '../config.js';
+import type { GatewayConfig } from '../config.js';
 import { Gateway } from '../gateway.js';
 import { memberRefFor } from '../privacy/hash.js';
 import { FakeGraph } from '../send/transport.js';
 import { renderTemplate, TEMPLATES, type TemplateName } from '../templates/catalogue.js';
 import { FakeClock } from '../util/clock.js';
 import { MemoryLogger } from '../util/logger.js';
+import { simConfig } from './config.js';
 import { InboundBuilder } from './inbound.js';
 
 /**
@@ -38,7 +39,7 @@ export const PLAN = {
 } as const;
 
 export function createDemo(overrides: Partial<GatewayConfig> = {}, start = '2026-12-04T09:00:00Z') {
-  const cfg = testConfig(overrides);
+  const cfg = simConfig(overrides);
   const clock = new FakeClock(start);
   const graph = new FakeGraph(cfg.venuePhoneNumberId ? [cfg.phoneNumberId, cfg.venuePhoneNumberId] : cfg.phoneNumberId);
   const huddle = new MockHuddleClient();

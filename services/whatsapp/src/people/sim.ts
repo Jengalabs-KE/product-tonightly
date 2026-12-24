@@ -1,10 +1,11 @@
 import { MockDiscoveryQueue } from '../clients/discovery.js';
 import { MockHuddleClient } from '../clients/huddle.js';
 import { MockTillyClient } from '../clients/tilly.js';
-import { type GatewayConfig, testConfig } from '../config.js';
+import type { GatewayConfig } from '../config.js';
 import { memberRefFor } from '../privacy/hash.js';
 import { FakeGraph } from '../send/transport.js';
 import { classify } from '../flows/scope-guard.js';
+import { simConfig } from '../sim/config.js';
 import { describe } from '../sim/demo.js';
 import { InboundBuilder } from '../sim/inbound.js';
 import { FakeClock, HOUR, MINUTE } from '../util/clock.js';
@@ -33,7 +34,7 @@ export const CREW = {
 export const START = '2026-12-03T06:00:00Z';
 
 export function createPeopleDemo(opts: { cfg?: Partial<GatewayConfig>; start?: string; people?: Partial<PeopleConfig>; plansPerMonth?: number; paused?: () => boolean } = {}) {
-  const cfg = testConfig(opts.cfg ?? {});
+  const cfg = simConfig(opts.cfg);
   const clock = new FakeClock(opts.start ?? START);
   const graph = new FakeGraph(cfg.venuePhoneNumberId ? [cfg.phoneNumberId, cfg.venuePhoneNumberId] : cfg.phoneNumberId);
   const tilly = new MockTillyClient();

@@ -37,6 +37,9 @@ if (!process.env.TONIGHTLY_ENV) throw new Error("Set TONIGHTLY_ENV=local (or tes
 process.env.API_PORT = String(PORT);
 process.env.WA_VENUE_PHONE_NUMBER_ID ??= VENUE_NUMBER_ID;
 process.env.WA_VENUE_DISPLAY_NUMBER ??= "15550100099";
+// Required settings, no defaults: made-up values for this local test harness only.
+process.env.WA_PHONE_HASH_PEPPER ??= "test-only-pepper-0123456789abcdef-0123456789";
+process.env.WA_CONTACT_VAULT_KEY ??= "0123456789abcdef".repeat(4);
 const db = process.env.DATABASE_URL ?? "";
 if (!db || /\/postgres(\?|$)/.test(db)) throw new Error("Set DATABASE_URL to your own test database, never the shared postgres one.");
 if (process.env.TONIGHTLY_ENV !== "local" && process.env.TONIGHTLY_ENV !== "test") throw new Error("The harness is for local and test runs only.");

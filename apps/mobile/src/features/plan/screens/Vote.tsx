@@ -4,6 +4,7 @@
  */
 import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
+import { List } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -111,8 +112,38 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     <Button full onPress={back} testID="done-voting">{voted === votable.length && votable.length ? "Done. Votes saved" : "Done for now"}</Button>
   );
 
-  return (
-    <Screen testID="plan-vote" bottom={bottom}>
+  // The list is the page's scroller, so a long one recycles its cards (M5-07). Swiping has no rows.
+  const rows = swipe ? [] : pool;
+  const card = (p: Pitch) => {
+    const art = artFor(p.target?.category, p.id);
+    const who = by(p);
+    const reasons = pitchReasons(p);
+    return (
+      <Card key={p.id} style={{ padding: 12 }}>
+        <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }} testID={`vote-card-${p.id}`}>
+          <Illustration kind={art.kind} variant={art.variant} style={{ width: 64, height: 64, borderRadius: 14 }} />
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text variant="label" style={{ fontSize: 15, flex: 1 }}>{p.target?.name ?? "No longer listed"}</Text>
+              {p.byTilly ? <TillyAvatar size={18} /> : who ? <Avatar name={who} size={18} /> : null}
+            </View>
+            <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
+            <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
+            {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
+            <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
+          </View>
+        </View>
+        {open && p.target && !joining ? (
+          <View style={{ marginTop: 12 }}>
+            <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
+  const above = (
+    <>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
         right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
       <Card flat style={{ padding: 14 }}>
@@ -175,38 +206,18 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
             </View>
           )}
         </View>
-      ) : (
-        <View style={{ marginTop: 12, gap: 12 }}>
-          {pool.map((p) => {
-            const art = artFor(p.target?.category, p.id);
-            const who = by(p);
-            const reasons = pitchReasons(p);
-            return (
-              <Card key={p.id} style={{ padding: 12 }}>
-                <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }} testID={`vote-card-${p.id}`}>
-                  <Illustration kind={art.kind} variant={art.variant} style={{ width: 64, height: 64, borderRadius: 14 }} />
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <Text variant="label" style={{ fontSize: 15, flex: 1 }}>{p.target?.name ?? "No longer listed"}</Text>
-                      {p.byTilly ? <TillyAvatar size={18} /> : who ? <Avatar name={who} size={18} /> : null}
-                    </View>
-                    <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
-                    <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
-                    {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-                    <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
-                  </View>
-                </View>
-                {open && p.target && !joining ? (
-                  <View style={{ marginTop: 12 }}>
-                    <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
-                  </View>
-                ) : null}
-              </Card>
-            );
-          })}
-        </View>
-      )}
-      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      ) : <View style={{ height: 12 }} />}
+    </>
+  );
+
+  return (
+    <>
+      <Screen testID="plan-vote" bottom={bottom} list={(s) => (
+        <List {...s} testID="vote-list" data={rows} keyOf={(p: Pitch) => p.id} gap={12} renderItem={card}
+          ListFooterComponent={<CantMakeIt plan={plan} onChanged={() => void q.refresh()} />} />
+      )}>
+        {above}
+      </Screen>
       <Sheet open={lockOpen} title="Lock it now?" onClose={() => setLockOpen(false)}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">{`${!d.totals ? "Couldn't load how many have voted. " : countsKnown ? `${plan.loop ? `${voters} ${voters === 1 ? "has" : "have"}` : `${voters} of ${inMembers} have`} voted. ` : ""}The votes so far decide, and nobody can vote after this.`}</Text>
@@ -214,6 +225,6 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
           <Button variant="ghost" full onPress={() => setLockOpen(false)}>Keep voting</Button>
         </View>
       </Sheet>
-    </Screen>
+    </>
   );
 }

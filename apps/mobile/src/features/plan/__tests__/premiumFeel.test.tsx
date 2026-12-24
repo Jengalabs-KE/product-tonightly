@@ -8,7 +8,9 @@ import { PlanMembersScreen } from "../screens/Members";
 import { NewPlanScreen } from "../screens/NewPlan";
 import { PlanScreen } from "../screens/PlanHome";
 import { PlansScreen } from "../screens/Plans";
-import { CREW_ID, OTIENO, WANJIRU } from "./fakePlanApi";
+import { PlanVoteScreen } from "../screens/Vote";
+import { drawn } from "../../explore/__tests__/stubs/flash-list";
+import { CREW_ID, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
 import { planHarness } from "./harness";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
@@ -128,5 +130,35 @@ describe("M3-14: every tappable box on the plan screens answers the finger", () 
     fireEvent.click(row);
     expect(felt).toHaveBeenCalledWith("selection");
     expect(row.getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("M5-07: the vote list is the kit list", () => {
+  it("gives the list one row per pitch, and no rows while swiping", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const ids = [0, 1, 2].map((i) => h.api.as(WANJIRU).pitch(planId, PLACES[i]!.id));
+    env.params = { planId };
+    drawn.length = 0;
+    show(h, <PlanVoteScreen />);
+    for (const p of ids) await find(`vote-card-${p}`);
+    expect(drawn.at(-1)).toEqual({ testID: "vote-list", horizontal: false, count: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Swipe through" }));
+    await find("swipe");
+    expect(drawn.at(-1)).toEqual({ testID: "vote-list", horizontal: false, count: 0 });
+    // The header, the swipe card and "Can't make it" are all still on the one page.
+    expect(id("cant-make-it")).toBeTruthy();
+  });
+
+  it("a vote on a row still lands on that row's pitch", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    const second = h.api.as(WANJIRU).pitch(planId, PLACES[1]!.id);
+    env.params = { planId };
+    show(h, <PlanVoteScreen />);
+    await find(`vote-card-${second}`);
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[1]!);
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${second}/vote`)).toHaveLength(1));
   });
 });

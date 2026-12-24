@@ -5,6 +5,7 @@ export { WelcomeScreen } from "./screens/Welcome";
 export { PhoneScreen, SignInScreen } from "./screens/Phone";
 export { CodeScreen } from "./screens/Code";
 export { NameScreen } from "./screens/Name";
+export { AgreeScreen } from "./screens/Agree";
 export { TasteScreen } from "./screens/Taste";
 export { NeedsScreen } from "./screens/Needs";
 export { FoodConsentScreen } from "./screens/FoodConsent";

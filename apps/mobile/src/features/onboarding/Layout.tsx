@@ -14,6 +14,7 @@ export function OnboardingLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, ...move }}>
         {/* The first sign-up step and the end follow sign-in: no swipe back to the code screen. */}
         <Stack.Screen name="name" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="agree" options={{ gestureEnabled: false }} />
         <Stack.Screen name="moved" options={{ gestureEnabled: false }} />
         <Stack.Screen name="food-consent" options={{ presentation: "modal" }} />
         <Stack.Screen name="first-open" options={{ animation: "fade" }} />

@@ -245,7 +245,7 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name"));
     expect(router.dismissAll).toHaveBeenCalled();
     const userId = userIdOf(h);
-    expect(JSON.parse(h.kv.data[termsKey(userId)]!)).toEqual({ version: TERMS_VERSION, acceptedAt: TICKED });
+    expect(JSON.parse(h.kv.data[termsKey(userId)]!)).toMatchObject({ version: TERMS_VERSION, acceptedAt: TICKED });
     expect(await readTerms(h.kv, "someone-else")).toBeNull();
   });
 

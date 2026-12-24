@@ -1,6 +1,6 @@
 /* Row 3.7: the kit, the Nairobi art set, light and dark, the switch in Me (F5, F6, T50). */
 const ART = [
-  ['rooftop', 'Rooftop bar at dusk', 'Rooftop bars, sundowners'],
+  ['rooftop', 'Rooftop bar at dusk', 'Rooftops at dusk'],
   ['nyama-choma', 'Nyama choma', 'Grills, choma spots'],
   ['live-music', 'Live music', 'Bands, open mics, benga nights'],
   ['matatu-art', 'Matatu art', 'Lettering and stripes as pattern; bars, markets'],

@@ -6,8 +6,11 @@ describe("tasteFromOnboarding", () => {
     const t = tasteFromOnboarding({ persona: "student", tiles: ["rooftops", "nyama-choma"] });
     expect(t.categoryWeights.drinks).toBe(0.8);
     expect(t.categoryWeights.food).toBe(0.8);
-    expect(t.categoryWeights.nightlife).toBe(PERSONA_WEIGHTS.student.nightlife);
+    expect(t.categoryWeights.events).toBe(PERSONA_WEIGHTS.student.events);
     expect(t.topTags.slice(0, 3)).toEqual(["rooftop", "nyama-choma", "grill"]);
+  });
+  it("assumes nobody likes bars or clubs from their persona alone", () => {
+    for (const w of Object.values(PERSONA_WEIGHTS)) expect(Object.keys(w).filter((c) => c === "drinks" || c === "nightlife")).toEqual([]);
   });
   it("ignores unknown tiles and categories, and keeps weights in range", () => {
     const t = tasteFromOnboarding({ tiles: ["nope"], follows: ["business", "casinos"] });

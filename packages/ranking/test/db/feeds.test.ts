@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isNightlifeRow } from "../../src/engine/nightlife.js";
 import { applyMixPages, pageBreaksMaximums } from "../../src/mix.js";
 import { saveOnboardingTaste } from "../../src/taste.js";
 import { AT, inTx, newPerson, openDb, personId, ranking, world } from "./setup.js";
@@ -133,7 +134,7 @@ describe("feed rules", () => {
   it("Events tonight lists every live event tonight that the person may go to, sold out last", async () => {
     const r = ranking(db);
     const amani = personId("amani");
-    const res = await r.feed(amani, "events_tonight", { at: AT, pageSize: 50 });
+    const res = await r.feed(amani, "events_tonight", { at: AT, pageSize: 50, nightlife: true });
     const expected = (await db.query<{ id: string }>(
       `select e.id from public.events e
         where e.listing_status = 'live' and e.status <> 'cancelled'
@@ -189,7 +190,7 @@ describe("feed rules", () => {
                             'live', 'open', 'walk_in', 0.9)`, [westlands.lng, westlands.lat]);
     const items = [];
     for (let page = 0; page < 20; page++) {
-      const res = await r.feed(personId("amani"), "right_now", { at: AT, ...westlands, pageSize: 50, page });
+      const res = await r.feed(personId("amani"), "right_now", { at: AT, ...westlands, pageSize: 50, page, nightlife: true });
       items.push(...res.items);
       if (!res.hasMore) break;
     }
@@ -202,6 +203,26 @@ describe("feed rules", () => {
       else expect(seenUnknown, "known-open places come before unknown hours").toBe(false);
     }
     expect(seenUnknown).toBe(true);
+    });
+  });
+
+  it("Our own feeds hold no bar or club unless the caller asks, and Deals holds no offer on alcohol", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      let withNightlife = 0;
+      for (const name of ["for_you", "nearby", "trending", "right_now", "events_tonight", "new_this_week", "opening_soon", "this_weekend"] as const) {
+        const plain = await r.feed(personId("amani"), name, { at: AT, ...westlands, pageSize: 50 });
+        expect(plain.items.filter((i) => isNightlifeRow(i)).map((i) => i.id), name).toEqual([]);
+        withNightlife += (await r.feed(personId("amani"), name, { at: AT, ...westlands, pageSize: 50, nightlife: true })).items.filter((i) => isNightlifeRow(i)).length;
+      }
+      expect(withNightlife).toBeGreaterThan(0); // the data does hold bars: the rule is what removed them
+      const add = (title: string) => db.query(`insert into public.deals (place_id, title, terms, listing_status, valid_to)
+        select id, $1, 'Ask the venue.', 'live', $2::date + 3 from public.places where category = 'food' and listing_status = 'live' order by id limit 1`, [title, AT]);
+      await add("2-for-1 cocktails until seven");
+      await add("Kids eat free on Sunday");
+      const titles = (await r.feed(null, "deals", { at: AT, pageSize: 50 })).items.map((i) => String(i.display.deal_title));
+      expect(titles).toContain("Kids eat free on Sunday");
+      expect(titles).not.toContain("2-for-1 cocktails until seven");
     });
   });
 

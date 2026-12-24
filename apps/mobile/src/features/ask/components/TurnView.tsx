@@ -7,9 +7,9 @@ import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
 import { OptionSkeleton } from "./skeletons";
 
-export const EXAMPLES = ["Rooftop for 6 on Friday, halal, under 2k", "Live music tonight under 1,500", "Sunday brunch with kids in Karen", "Comedy tomorrow"];
+export const EXAMPLES = ["Dinner for 6 on Friday, halal, under 2k", "Something outdoors this Saturday", "Sunday brunch with kids in Karen", "Comedy tomorrow"];
 /** Tilly chat opens with these (docs/product/11, F-6). */
-export const CHAT_STARTERS = ["Plan Friday with my crew", "Something new this weekend", "Live music tonight under 1,500"];
+export const CHAT_STARTERS = ["Plan Friday with my crew", "Something new this weekend", "A day out with the kids"];
 
 /** Chat content sits to the right of Tilly's avatar: avatar width plus the gap beside it. */
 export const INDENT = space[8] + space[2];

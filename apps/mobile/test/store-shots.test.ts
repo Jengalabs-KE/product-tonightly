@@ -14,7 +14,7 @@ import {
 import { isAllowedUrl } from "../scripts/store-shots/net.mjs";
 import { checkPng, decodePng, encodePng, readPngInfo, toOpaquePng } from "../scripts/store-shots/png.mjs";
 
-const ids = { plan: "plan-1", place: (n: string) => (n === "Ndizi Grill" ? "place-1" : null), event: (t: string) => (t === "Rooftop house sessions" ? "event-1" : null) };
+const ids = { plan: "plan-1", place: (n: string) => (n === "Ndizi Grill" ? "place-1" : null), event: (t: string) => (t === "Chef's table pop-up" ? "event-1" : null) };
 
 /** A small picture: left half opaque red, right half see-through blue. */
 function picture(width: number, height: number) {
@@ -120,7 +120,7 @@ describe("the check for empty, loading and unfinished screens", () => {
   });
 
   it("lets real content through", () => {
-    for (const t of ["Saturday brunch Tomorrow Huddle open Vote", "Closed now · opens 9pm", "Searched our places and events, and the web · 1s", "Rooftop house sessions"]) {
+    for (const t of ["Saturday brunch Tomorrow Huddle open Vote", "Closed now · opens 9pm", "Searched our places and events, and the web · 1s", "Chef's table pop-up"]) {
       expect(findForbidden(t), t).toBeNull();
     }
   });

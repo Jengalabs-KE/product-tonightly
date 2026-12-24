@@ -2,13 +2,12 @@
 import Icon from '../Icon.astro';
 const cats = [
   { name: 'Food', icon: 'fork-knife', text: 'Restaurants, cafés, street food, pop-ups' },
-  { name: 'Drinks', icon: 'martini', text: 'Rooftops, cocktails, happy hours' },
-  { name: 'Nightlife', icon: 'music-notes', text: 'Clubs, parties, live music, comedy' },
+  { name: 'Family', icon: 'baby', text: 'Kids, markets, parks' },
   { name: 'Events', icon: 'ticket', text: 'Concerts, shows, sports, festivals' },
+  { name: 'Culture', icon: 'palette', text: 'Art, theatre, cinema' },
   { name: 'Hospitality', icon: 'coffee', text: 'Brunches, day passes, staycations' },
   { name: 'Business', icon: 'briefcase', text: 'Expos, meetups, networking nights' },
-  { name: 'Family', icon: 'baby', text: 'Kids, markets, parks', later: true },
-  { name: 'Culture', icon: 'palette', text: 'Art, theatre, cinema', later: true },
+  { name: 'Nights out', icon: 'music-notes', text: 'Live music, comedy, bars and clubs' },
   { name: 'Wellness', icon: 'flower-lotus', text: 'Spas, yoga, retreats', later: true },
   { name: 'Getaways', icon: 'mountains', text: 'Naivasha, Nanyuki, Diani', later: true },
 ];
@@ -18,7 +17,7 @@ const cats = [
     <div class="section-head">
       <p class="overline">What's in it</p>
       <h2 id="cat-title" class="display">The whole of going out, not just dinner.</h2>
-      <p class="lead">Six kinds of going out from day one in Nairobi, day or night. Four more follow after launch.</p>
+      <p class="lead">Seven kinds of going out from day one in Nairobi, day or night. Two more follow after launch.</p>
     </div>
     <ul class="cats">
       {cats.map((c) => (
@@ -37,7 +36,7 @@ const cats = [
 <style>
   .cats { list-style: none; display: grid; gap: 12px; grid-template-columns: 1fr; }
   @media (min-width: 560px) { .cats { grid-template-columns: 1fr 1fr; } }
-  @media (min-width: 1000px) { .cats { grid-template-columns: repeat(5, 1fr); } }
+  @media (min-width: 1000px) { .cats { grid-template-columns: repeat(3, 1fr); } }
   .cat {
     display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: var(--radius-lg);
     background: var(--bg); border: 1px solid var(--line);

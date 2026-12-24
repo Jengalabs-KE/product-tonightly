@@ -9,7 +9,7 @@ export const ART_NAMES = Object.keys(ART_SVG) as ArtName[];
 
 /** What each art file is for (prototype v3, "The art set"). */
 export const ART_USE: Record<ArtName, string> = {
-  rooftop: "Rooftop bars, sundowners",
+  rooftop: "Rooftops at dusk",
   "nyama-choma": "Grills, choma spots",
   "live-music": "Bands, open mics, benga nights",
   "matatu-art": "Bars and markets (lettering and stripes as pattern)",

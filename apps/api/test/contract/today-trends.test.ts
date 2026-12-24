@@ -26,7 +26,7 @@ beforeAll(async () => {
   cityId = c!.id;
   const [p] = await env.admin.sql<{ id: string }[]>`
     insert into public.places (name, category, location, city_id, listing_status, currency)
-    values (${`Test Trend Bar ${randomUUID().slice(0, 6)}`}, 'drinks',
+    values (${`Test Trend Grill ${randomUUID().slice(0, 6)}`}, 'food',
             extensions.st_setsrid(extensions.st_makepoint(34.5, 0.6), 4326)::extensions.geography, ${cityId}, 'live', 'KES') returning id`;
   placeId = p!.id;
 });

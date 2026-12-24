@@ -74,7 +74,7 @@ export function parseAsk(raw: string, isArea: (word: string) => boolean): AskQue
 }
 
 /** Example Asks for the chips under the Ask bar. */
-export const ASK_EXAMPLES = ["Rooftop for 6 tonight", "Live music tonight", "Sunday brunch in Karen", "Dinner in Kilimani under 3k", "Coffee in Westlands"];
+export const ASK_EXAMPLES = ["Dinner for 6 tonight", "Something outdoors on Saturday", "Sunday brunch in Karen", "A day out with the kids", "Live music tonight"];
 
 // ---------------------------------------------------------------------------------------------
 // Tilly on the web (pex43). The Ask page no longer searches. It sends the words to Tilly's own

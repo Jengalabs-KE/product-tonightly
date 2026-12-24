@@ -234,6 +234,8 @@ describe("Thursday weekend ideas", () => {
                   values (${venue}, 'Salsa night', 'events', ${zoned(saturday, "20:00", TZ)}, 'live', 'verified', 'scheduled', ${await nairobi()}, 0.95, ${TZ})`;
     const got = await service().service(null, (tx) => rankingIdeas.forUser(tx, amani.id, zoned(saturday, "12:00", TZ)));
     expect(got.map((i) => i.title)).toContain("Salsa night");
+    // The bar itself is live and in the feed, but is never one of our own ideas.
+    expect(got.map((i) => i.id)).not.toContain(venue);
     expect(got.length).toBeLessThanOrEqual(3);
   });
 });

@@ -1,5 +1,13 @@
 # Status
 
+## 24 Dec 2026: four checked pieces put together (stack-j), tested, not yet landed
+
+Takes lists belong to one account on the phone; food, activities and family first, with bars only when asked for and casinos, betting and strip clubs kept out; a night card test that waits for the right text; and the "I decide" fixes. One new database step: `20261224080000`. Database first, then API and notices, then web, website and phone. No switch changed. Clashes, counts and limits: `.handover/stack-j.md`.
+
+## 24 Dec 2026: "I decide" answers after the end or from an old page no longer count (pxidec), checked, ready to land
+
+"Still coming?" closes at the end. A time answer, vote or "Can't make it" from an old screen is refused, on the phone too (needs the next build), but not yet on the phone's night screen. The link picture leaves out a name it cannot draw right. A cancelled event was already right; a postponed one can still be put "on", to fix before "I decide" is switched on in production. No database step. API first, then web and phone. Report: `.review/pxidec-chk.md`.
+
 ## 24 Dec 2026: "no bars" now means no bars (pxanyage2-fix2), ready to land with pxanyage2
 
 Tilly leaves out any kind of place the person refuses: "no bars", "not a club", "without karaoke", "anything but a cafe". It works for members, for guests on a plan link and for web finds. Supper clubs, sailing clubs, tapas bars and "Bar & Grill" are no longer taken for nightclubs or bars. The five tests this branch broke pass again. No new database step. Hand-over: `.handover/pxanyage2-fix2.md`.

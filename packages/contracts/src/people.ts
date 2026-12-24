@@ -60,6 +60,8 @@ export const TasteResponse = z.object({
   /** Whether suggestions use it now (the personalisation consent). */
   personalised: z.boolean(),
 });
+/** The picks the account holds, as tile ids. Null: it holds none (never picked, or cleared by a no to personalisation). */
+export const MyTasteResponse = z.object({ tiles: z.array(z.string()).nullable() });
 /** Sensitive: owner only. Needs the sensitive_profile consent, except maxSpendMinor, currency and cantTravelAreaIds. */
 export const Sensitive = z.object({
   allergies: z.array(Tag).max(30),

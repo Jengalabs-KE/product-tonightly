@@ -3,7 +3,7 @@
  * on the API's privacy routes (B37r). Deleting signs you out on your other phones at once and deletes
  * everything after 7 days; until then you can sign in again and keep the account (reg. 12, Data
  * Protection (General) Regulations 2021: within 14 days). You choose whether your Takes go too or
- * stay public as "Former user" with no name or photo.
+ * stay public as "Former user" with no name or profile photo (their own photos stay: private.delete_account).
  */
 import { Button, Notice, Sheet, space, Text, TextField, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
@@ -62,12 +62,32 @@ export function DataPage({ device }: { device?: RightsDevice } = {}) {
   );
 }
 
+/**
+ * The page stays when the session ends on it, to say that the account is still set to be deleted. Everything chosen on
+ * it belongs to one person and goes with them.
+ */
 export function DeletePage() {
+  const session = useSession();
+  const [last, setLast] = useState<{ id: string; deleteAt: string | null } | null>(null);
+  const [chose, setChose] = useState(false);
+  const [openedAt] = useState(() => Date.now());
+  if (session.status === "signedIn") {
+    const { id, deleteAt = null } = session.user;
+    if (last?.id !== id || last.deleteAt !== deleteAt) {
+      setLast({ id, deleteAt });
+      if (last?.id !== id) setChose(false);
+    }
+    return <DeleteAccount key={id} userId={id} onLeaving={() => setChose(true)} />;
+  }
+  const still = !chose && last?.deleteAt && Date.parse(last.deleteAt) > openedAt ? dayLabel(last.deleteAt) : undefined;
+  return <SettingsHome stillDeleting={still} />;
+}
+
+function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () => void }) {
   const router = useRouter();
   const b17 = useB17();
   const api = useApi();
   const { session } = useShell();
-  const signedIn = useSession().status === "signedIn";
   const status = useLoad<DeletionStatus>(() => b17.call("getAccountDeletion"), "account-deletion");
   const [keepTakes, setKeepTakes] = useState(false);
   // Takes kept as "Former user" are shown to everyone (B08 treats a missing owner as public), so a
@@ -81,6 +101,12 @@ export function DeletePage() {
   const [error, setError] = useState<string | null>(null);
   const once = useOnce();
 
+  /** The account on the phone says when it will be deleted. Only this person's: an answer may come after they left. */
+  const setDeleteAt = async (deleteAt: string | null) => {
+    const state = session.getState();
+    if (state.status === "signedIn" && state.user.id === userId && (state.user.deleteAt ?? null) !== deleteAt) await session.setUser({ ...state.user, deleteAt });
+  };
+
   const remove = () => once(async () => {
     if (word.trim().toUpperCase() !== "DELETE") return;
     setBusy(true);
@@ -89,8 +115,7 @@ export function DeletePage() {
       const r = await b17.call("requestAccountDeletion", { body: { confirm: "DELETE", keepTakes } });
       setConfirm(false);
       // Saved on the phone too: the next start reads it to open on "Keep my account", not Today.
-      const state = session.getState();
-      if (state.status === "signedIn") await session.setUser({ ...state.user, deleteAt: r.deleteAt });
+      await setDeleteAt(r.deleteAt);
       status.setData(() => r);
     } catch (e) {
       setConfirm(false);
@@ -104,10 +129,12 @@ export function DeletePage() {
     setBusy(true);
     setError(null);
     try {
+      // Known before the try: a refusal ends the session, and the page then says the account is still to be deleted.
+      if (status.data?.deleteAt) await setDeleteAt(status.data.deleteAt);
       const r = await b17.call("cancelAccountDeletion");
       // The saved account still says "waiting to be deleted": the next start would come back here.
-      const state = session.getState();
-      if (state.status === "signedIn" && state.user.deleteAt) await session.setUser({ ...state.user, deleteAt: null });
+      await setDeleteAt(null);
+      setKeepTakes(false); // asked again another day, the choice is made again
       status.setData(() => r);
     } catch (e) {
       setError(messageFor(e));
@@ -117,20 +144,20 @@ export function DeletePage() {
   });
 
   const leave = async () => {
+    onLeaving();
     // The API has already ended every other session; this clears the phone (keychain and saved answers).
     await session.signOut();
     router.replace("/tonight");
   };
   const out = useLeaving(leave);
 
-  if (!signedIn) return <SettingsHome />;
   const st = status.data;
   if (st?.scheduled && st.deleteAt) {
     return (
       <Screen testID="account-deletion-pending">
         <View style={{ marginTop: space[16], gap: space[3] }}>
           <Text variant="title-1" heading>{`Your account will be deleted on ${dayLabel(st.deleteAt)}.`}</Text>
-          <Text variant="body" color="text-2">{`You're signed out on your other phones. Changed your mind? Tap Keep my account. Until ${dayLabel(st.deleteAt)} you can also sign in again with your number and keep it.${st.keepTakes ? " Your Takes stay public as “Former user”, with no name or photo." : " Your Takes will be deleted too."}`}</Text>
+          <Text variant="body" color="text-2">{`You're signed out on your other phones. Changed your mind? Tap Keep my account. Until ${dayLabel(st.deleteAt)} you can also sign in again with your number and keep it.${st.keepTakes ? " Your Takes stay public as “Former user”, with no name or profile photo. Photos you put in them stay too." : " Your Takes will be deleted too."}`}</Text>
           <Text variant="body" color="text-2">Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.</Text>
           <Button full loading={busy} onPress={() => void keep()} style={{ marginTop: space[3] }} testID="deletion-keep">Keep my account</Button>
           {out.asking ? <CrewNotTold onStay={out.stay} onLeave={() => void out.leave()} busy={busy} /> : (
@@ -154,10 +181,10 @@ export function DeletePage() {
           <Notice tone="plain" icon="info">Want a copy first? Download your data before you delete.</Notice>
           <Button variant="ghost" size="sm" onPress={() => router.push(nav.settings("data") as never)} style={{ alignSelf: "flex-start" }}>Download my data</Button>
           {audience === "everyone" ? (
-            <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={"They stay as “Former user”, with no name or photo. Off: they are deleted too."} />
+            <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={"They stay as “Former user”, with no name or profile photo. Photos you put in them stay too. Off: they are deleted too."} />
           ) : (
             <Toggle checked={keepTakes} onChange={setKeepTakes} label="Make my Takes public as “Former user”"
-              description={`${audience === "friends" ? "Your Takes are now for friends only. " : audience === "only_me" ? "Your Takes are now only for you. " : ""}Kept as “Former user”, everyone could read them, with no name or photo. Off: they are deleted too.`} />
+              description={`${audience === "friends" ? "Your Takes are now for friends only. " : audience === "only_me" ? "Your Takes are now only for you. " : ""}Kept as “Former user”, everyone could read them, with no name or profile photo. Photos you put in them stay too. Off: they are deleted too.`} />
           )}
           <Button variant="danger" full onPress={() => { setWord(""); setConfirm(true); }} testID="delete-start">Delete my account</Button>
           {error ? <Notice tone="error">{error}</Notice> : null}

@@ -10,7 +10,7 @@ import { sayError as messageFor } from "@/src/features/me/data/say";
 import { accountKeys } from "@/src/shell/prefs";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
-import { AREAS, BUDGET_BANDS, MAX_AREAS, PERSONAS, TASTES, toggle, type BudgetKey } from "../onboarding/model";
+import { AREAS, BUDGET_BANDS, MAX_AREAS, PERSONAS, sameKeys, TASTES, toggle, type BudgetKey } from "../onboarding/model";
 import { readLocalAnswers, type LocalAnswers } from "../onboarding/save";
 import { useLoad } from "../me/data/load";
 import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
@@ -91,8 +91,9 @@ export function AccountPage() {
 }
 
 /**
- * Persona on the profile (API); taste picks, start areas and budget stay on this phone under your
- * account until the API has a place for them (B12's LocalAnswers, same storage).
+ * Persona and taste picks are on the account (API); start areas and budget stay on this phone under your
+ * account until the API has a place for them (B12's LocalAnswers, same storage). A save of the picks replaces all of
+ * them, so they are read from the account first and sent only when they differ from what it holds.
  */
 export function InterestsPage() {
   const api = useApi();
@@ -101,14 +102,23 @@ export function InterestsPage() {
   const userId = session.status === "signedIn" ? session.user.id : "";
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
   const local = useLoad(async () => (await readLocalAnswers(kv, userId)) ?? { areas: [], tastes: [], budget: null }, `local:${userId}`, !!userId);
+  const taste = useLoad(() => api.call("getMyTaste"), "my-taste");
   const [persona, setPersona] = useState<string | null | undefined>(undefined);
   const [answers, setAnswers] = useState<LocalAnswers | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   if (persona === undefined && profile.data) setPersona(profile.data.persona);
-  if (!answers && local.data) setAnswers(local.data);
+  // The account's picks. When it holds none (cleared by a no), the ones kept on this phone, for the person to save again.
+  if (!answers && local.data && taste.data) setAnswers({ ...local.data, tastes: taste.data.tiles ?? local.data.tastes });
 
-  if (profile.loading || local.loading || !answers) return <Screen><PageHeader title="Interests" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+  if (profile.loading || local.loading || taste.loading || !answers) {
+    const failed = profile.error ?? taste.error ?? (taste.notServed ? "We can't show your interests right now. Try again in a while." : null);
+    const again = () => {
+      if (!profile.data) void profile.reload();
+      if (!taste.data) void taste.reload();
+    };
+    return <Screen><PageHeader title="Interests" />{failed ? <LoadError message={failed} onRetry={again} /> : <Loading />}</Screen>;
+  }
 
   const save = async () => {
     setBusy(true);
@@ -117,7 +127,13 @@ export function InterestsPage() {
       if (persona !== profile.data?.persona) await api.call("updateMyProfile", { body: { persona: (persona ?? null) as never } });
       await kv.set(accountKeys.localAnswers(userId), JSON.stringify(answers));
       // The picks are also the starting taste the suggestion engine reads (pb2: PUT /me/taste).
-      await api.call("putMyTaste", { body: { tiles: answers.tastes.filter((t) => TASTES.some((x) => x.key === t)) } });
+      // Picks this page does not offer go along unchanged.
+      const held = taste.data?.tiles ?? [];
+      const tiles = answers.tastes.filter((t) => TASTES.some((x) => x.key === t) || held.includes(t));
+      if (!sameKeys(tiles, held)) {
+        const r = await api.call("putMyTaste", { body: { tiles } });
+        if (r.saved) taste.setData(() => ({ tiles }));
+      }
       setNote({ tone: "success", text: "Saved." });
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });

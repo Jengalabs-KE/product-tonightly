@@ -294,6 +294,20 @@ describe("delete my account", () => {
     expect(req).toEqual({ status: "rejected", cancelled: true });
   });
 
+  it("Sign out ends the session while deletion is pending too", async () => {
+    const a = await signIn(env);
+    expect((await a.raw("POST", "/me/account-deletion", { confirm: "DELETE" })).status).toBe(202);
+    const back = await signInAgain(a.phone!); // signed in again within the 7 days
+    expect((await back.raw("GET", "/me/account-deletion")).status).toBe(200);
+    expect(await back.client.call("signOut")).toEqual({ ok: true });
+    expect((await back.raw("GET", "/me/account-deletion")).status).toBe(401);
+    await expectApiError(caller(env).client.call("refresh", { body: { refreshToken: back.session.refreshToken } }), 401, "session_ended");
+    // Nothing else opened for it, and the deletion stands.
+    await expectApiError((await signInAgain(a.phone!)).client.call("getMe"), 401);
+    const [u] = await env.admin.sql<{ pending: boolean }[]>`select deleted_at is not null as pending from public.users where id = ${a.userId}`;
+    expect(u!.pending).toBe(true);
+  });
+
   it("can be undone on the spot from the session that asked", async () => {
     const a = await signIn(env);
     expect((await a.raw("POST", "/me/account-deletion", { confirm: "DELETE" })).status).toBe(202);

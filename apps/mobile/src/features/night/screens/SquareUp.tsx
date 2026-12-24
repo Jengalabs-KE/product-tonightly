@@ -519,7 +519,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
             {postErr ? <Notice tone="error">{postErr}</Notice> : null}
             <Button variant="secondary" size="sm" loading={posting} onPress={() => void postAgain()} testID="post-again">Post in the plan chat</Button>
           </View>
-        ) : !squareUps.live ? (
+        ) : su.settled ? null : !squareUps.live ? (
           <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="this-phone">Kept on this phone. Your crew sees the split in the plan chat; mark each payment here as it arrives.</Text>
         ) : (
           <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="ticks-note">{"When someone taps \"I've paid\", it shows here. Tap their name once the money is in your M-Pesa."}</Text>
@@ -696,6 +696,11 @@ function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: A
       {mine.state === "owed" && mine.amount > 0 && su.payTo.number ? (
         <Card style={{ padding: 16 }}>
           <View style={{ gap: 8 }} testID="pay-organiser">
+            {su.notArrived?.[card.myId] ? (
+              <View testID="not-arrived">
+                <Notice tone="warning">{su.notArrived[card.myId] === "cash" ? `${su.collectorName} says the cash hasn't arrived. Check with them before you pay again.` : `${su.collectorName} says it hasn't arrived. Check your M-Pesa message before you send it again.`}</Notice>
+              </View>
+            ) : null}
             <Text variant="label">{`Send ${amount} to ${su.collectorName}`}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Text variant="title-3" testID="pay-to-number" style={{ flex: 1 }}>{formatPhone(su.payTo.number)}</Text>

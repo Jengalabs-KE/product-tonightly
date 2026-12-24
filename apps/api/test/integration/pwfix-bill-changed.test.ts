@@ -113,3 +113,29 @@ describe("M2: cancelled bills in what we keep about a guest", () => {
     expect(await bills(t)).toEqual([{ amountMinor: 100_000, currency: "KES", state: "owed", cancelled: true }, { amountMinor: 120_000, currency: "KES", state: "owed" }]);
   });
 });
+
+describe("pwfix7: \"It hasn't arrived\" is kept, so the payer is told why", () => {
+  it("says how they had paid, for a member and a guest, until the share changes again", async () => {
+    const t = await table();
+    await t.share(t.org, 1000, t.everyone);
+    const params = { planId: t.planId };
+    const refuse = (userId: string) => t.org.client.call("squareUpShare", { params: { ...params, userId }, body: { action: "not_received" } });
+    const mine = async () => (await t.b.client.call("getSquareUp", { params })).squareUp!.lines.find((l) => l.userId === t.b.userId)!;
+    const theirs = async () => (await t.guest.call("getGuestSquareUp", { params: t.gp })).squareUp!.lines.find((l) => l.you)!;
+
+    await t.memberPaid();
+    await t.guestPaid(undefined, "cash");
+    await refuse(t.b.userId);
+    await refuse(t.guestId);
+    expect(await mine()).toMatchObject({ state: "owed", notArrived: "mpesa" });
+    expect(await theirs()).toMatchObject({ state: "owed", notArrived: "cash" });
+    // A reminder changes nothing about what was said.
+    await t.org.client.call("squareUpShare", { params: { ...params, userId: t.b.userId }, body: { action: "remind" } });
+    expect((await mine()).notArrived).toBe("mpesa");
+
+    await t.memberPaid();
+    await t.guestPaid();
+    expect((await mine()).notArrived).toBeUndefined();
+    expect((await theirs()).notArrived).toBeUndefined();
+  });
+});

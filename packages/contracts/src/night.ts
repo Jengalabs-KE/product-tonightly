@@ -155,6 +155,11 @@ export const SquareUpLine = z.object({
   name: z.string().nullable().optional(),
   /** How it was paid, once it was. */
   paidIn: PaidIn.nullable().optional(),
+  /**
+   * pwfix7: they said they had paid this way and the collector answered "It hasn't arrived", so the share is "owed"
+   * again. Left out otherwise, and gone on the share's next change.
+   */
+  notArrived: PaidIn.optional(),
 });
 
 export const SquareUpView = z.object({
@@ -186,7 +191,7 @@ export type SquareUpView = z.infer<typeof SquareUpView>;
 export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
 
 /** ps34 T40: what a guest by link sees. No member ids and no collector id: `you` marks their own line. */
-export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, left: true, name: true, share: true, due: true, state: true, paidIn: true })
+export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, left: true, name: true, share: true, due: true, state: true, paidIn: true, notArrived: true })
   .extend({ you: z.boolean() });
 export const GuestSquareUpView = SquareUpView.omit({ collectorId: true, lines: true }).extend({ lines: z.array(GuestSquareUpLine) });
 export type GuestSquareUpView = z.infer<typeof GuestSquareUpView>;

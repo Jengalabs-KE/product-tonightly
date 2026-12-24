@@ -30,6 +30,9 @@ describe("record a self booking", () => {
     // Members read the booking and its log.
     const read = await ok(c.member, "GET", base(c.planId));
     expect(read.booking.id).toBe(r.booking.id);
+    // pwfix9: the member confirmed nothing, so is told who did. The organiser still reads "by you".
+    expect(read.booking.label).toMatch(/^Confirmed by (?!you$).+/);
+    expect((await ok(c.org, "GET", base(c.planId))).booking.label).toBe("Confirmed by you");
     expect(read.log).toHaveLength(1);
     expect(read.log[0]).toMatchObject({ fromState: null, toState: "confirmed", cause: "user", what: "recorded" });
   });

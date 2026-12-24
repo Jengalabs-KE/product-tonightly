@@ -163,6 +163,11 @@ export function shareLine(state: ShareState, who: { collector: boolean; me: bool
   }
 }
 
+/** pwfix7: what the payer is told after "It hasn't arrived", before they send anything again. */
+export const notArrivedWords = (collector: string, how: "mpesa" | "cash"): string =>
+  how === "cash" ? `${collector} says the cash hasn't arrived. Check with them before you pay again.`
+    : `${collector} says it hasn't arrived. Check your M-Pesa message before you send it again.`;
+
 /** One share of a Square up whose payer is gone (pf37a): what was said and confirmed, with nobody left to confirm the rest. */
 export function closedLine(l: { state: ShareState; due: number; paidIn?: "mpesa" | "cash" | null }): string {
   const cash = l.paidIn === "cash" ? " in cash" : "";

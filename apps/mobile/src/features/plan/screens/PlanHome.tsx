@@ -225,16 +225,20 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const answer = async (a: "works" | "other_time" | "cant") => {
     setBusy(a);
     setErr(null);
+    // plan/25: on an "I decide" plan, the version on screen goes with the answer.
+    const rev = plan.loop?.iDecide?.rev;
     try {
       await api.call("putAvailability", {
         params: { planId: plan.id },
-        body: a === "other_time" ? { answer: a, ranges: [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }] } : { answer: a },
+        body: { ...(a === "other_time" ? { answer: a, ranges: [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }] } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
       });
       analytics.track("availability_answered", { answer: a }, { planId: plan.id });
       setOtherOpen(false);
       await q.refresh();
     } catch (e) {
       setErr(messageFor(e));
+      // Changed since it was read: show it as it is now.
+      if ((e as { code?: string }).code === "conflict") await q.refresh();
     } finally {
       setBusy(null);
     }

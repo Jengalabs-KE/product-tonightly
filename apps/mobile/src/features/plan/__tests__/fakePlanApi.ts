@@ -4,7 +4,7 @@
  * account from B12's fakeApi) plus two made-up friends from packages/fixtures, who can pitch and
  * vote from the test ("as" helpers), so flows F-4 and F-5 run with three simulated members.
  */
-import { decidesAtClose } from "@tonightly/contracts";
+import { decidesAtClose, type IDecideView } from "@tonightly/contracts";
 import { buildWorld, personId, PEOPLE } from "@tonightly/fixtures";
 import type { PlanComing } from "@tonightly/contracts";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
@@ -75,6 +75,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     line?: Array<{ userId: string; offerUntil: string | null }>;
     /** A group-loop plan (the API's `loop` block), when it was made with a mode. */
     mode?: "simple" | "open";
+    /** plan/25: makes a group-loop plan an "I decide" one (the API's `loop.iDecide`). */
+    iDecide?: IDecideView;
     /** Join and pitch until (ms), and the places turned down by "Not this one". */
     pitchUntil?: number | null;
     rejects?: Set<string>;
@@ -148,6 +150,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
             slots: [], limitHiding: null, pinnedNote: p.note ?? null,
             pitchUntil: p.pitchUntil ? new Date(p.pitchUntil).toISOString() : null,
             result: loopResult(p, me),
+            ...(p.iDecide ? { iDecide: p.iDecide } : {}),
           }
         : null,
       seats: seatsOut(p, me),
@@ -490,6 +493,11 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     calls.push({ method, path, body, as: ME });
     // Saves are the shell fake's: one list for the signed-in person.
     if (path === "/me" || path.startsWith("/me/saves")) return auth.fetch(url, init);
+    // As the API: an "I decide" answer made on an older version of the plan is refused.
+    const seen = (body as { rev?: number } | undefined)?.rev;
+    const asked = plans.get(path.split("/")[2] ?? "")?.iDecide;
+    if (seen !== undefined && asked && seen < asked.rev)
+      return new Response(JSON.stringify({ error: { code: "conflict", message: "The time has just changed. Have a look, then answer." } }), { status: 409, headers: { "content-type": "application/json" } });
     return handle(method, path, body, ME, u.searchParams);
   }) as typeof fetch;
 

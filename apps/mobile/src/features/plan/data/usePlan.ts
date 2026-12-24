@@ -227,8 +227,9 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         store({ ...before, votes });
       }
       const at = Date.now();
+      const rev = before?.plan.loop?.iDecide?.rev;
       try {
-        const r = await sendVote(api, kv, myId, planId, pitchId, { value, via, at }, undefined, signedInAs(session, myId));
+        const r = await sendVote(api, kv, myId, planId, pitchId, { value, via, at, ...(rev === undefined ? {} : { rev }) }, undefined, signedInAs(session, myId));
         setQueued(r.left);
         if (r.status === "queued") {
           if (!offline) void flush();

@@ -689,6 +689,8 @@ export const AvailabilityAnswer = z.enum(["works", "other_time", "cant"]);
 export const PutAvailabilityBody = z
   .strictObject({
     answer: AvailabilityAnswer,
+    /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+    rev: z.number().int().min(0).optional(),
     ranges: z.array(TimeRange).max(8).optional(),
     /**
      * Group loop, shapes B and C only: the time slots that work for you. These replace your earlier

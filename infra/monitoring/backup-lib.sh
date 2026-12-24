@@ -179,6 +179,13 @@ prepare_database() { # prepare_database <db>: safe to run on an empty database t
   fi
 }
 
+# ---- The connection pg_restore builds tables and indexes on ----
+# A parallel build of a vector (HNSW) index reserves maintenance_work_mem (64 MB) in shared memory, and the database
+# container has 64 MB of it in all: "could not resize shared memory segment". So every restore builds its indexes with
+# one process. Only the restore's own connection is set; the server's settings are not changed.
+RESTORE_OPTIONS='-c max_parallel_maintenance_workers=0'
+restore_conn() { printf "dbname=%s options='%s'" "$1" "$RESTORE_OPTIONS"; }   # restore_conn <db>: for pg_restore -d
+
 # ---- One backup file: decrypt it into a folder and check every part. ----
 # A backup is <name>.backup.gpg (a tar, encrypted) with <name>.backup.gpg.sha256 beside it.
 # check_backup <file> <empty folder>: returns 1 with the reason on stderr. Needs the key and pg_restore.

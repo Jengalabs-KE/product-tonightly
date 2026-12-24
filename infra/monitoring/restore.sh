@@ -12,9 +12,11 @@
 #              give the number the script prints, after you have checked it is right.
 #
 # What it does: checks the backup in full -> refreshes the deletion list from the running database if it can ->
-# restores -> compares every table's row count, and the rights, with the backup's own -> puts the contact key back -> deletes again
-# everyone on the deletion list -> puts the photos back, without theirs. If a step fails, a database this script
-# created is dropped. It never touches any other database, and never renames one: the last step is yours.
+# restores into <database>_restoring -> compares every table's row count, and the rights, with the backup's own -> puts the
+# contact key back -> deletes again everyone on the deletion list -> puts the photos back, without theirs -> only then
+# names it <database>. So <database> is either whole or not there (or, if you made it yourself, still empty; an empty one
+# is dropped at the last step). If a step fails it says RESTORE FAILED, exits non-zero and drops <database>_restoring. It
+# never touches a database that holds anything: keeping the damaged one under another name is your step.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -29,7 +31,7 @@ while [ $# -gt 0 ]; do
     --photos) PHOTOS=${2:-}; shift ;;
     --confirm-deletions) CONFIRM=${2:-}; shift ;;
     --apply) APPLY=1 ;;
-    -h|--help) sed -n 2,19p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,20p "$0"; exit 0 ;;
     *) usage_die "unknown argument: $1 (see --help)" ;;
   esac
   shift
@@ -37,6 +39,7 @@ done
 check_settings
 [[ "$INTO" =~ ^[a-z_][a-z0-9_]{2,40}$ ]] || usage_die "--into needs a plain database name."
 case "$INTO" in postgres|template*|_supabase) usage_die "--into may never be $INTO." ;; esac
+BUILD="${INTO}_restoring"   # the restore is built here and takes the name --into only when whole
 case "$PHOTOS" in restore|skip) ;; *) usage_die "--photos must be restore or skip." ;; esac
 [ -n "$FROM" ] || FROM=$(newest_backup)
 
@@ -47,28 +50,45 @@ if [ "$APPLY" = 0 ]; then
 [1] Check the backup in full (checksum, decrypts, every part, the dump reads to the end)
 [2] Refuse a backup $LIST_DAYS days old or more; refresh the deletion list from $DB; refuse without a good list
 [3] Refuse if $INTO holds anything at all$([ "$PHOTOS" = restore ] && echo "; refuse if the photo store holds any file")
-[4] Create and prepare $INTO if needed, restore tables and rows, account ids, then indexes and constraints, then the rights a dump of our schemas leaves out
+[4] Create and prepare $BUILD, restore tables and rows, account ids, then indexes and constraints, then the rights a dump of our schemas leaves out
 [5] Compare every table's row count, and the rights, with the backup's own
 [6] Put the database's secrets back (the contact key)
 [7] Delete again everyone on the deletion list
 [8] $([ "$PHOTOS" = restore ] && echo "Put the photos back, without those of deleted people" || echo "Leave the photo store alone")
-Dry run finished: 8 steps listed, nothing touched. Add --apply to run them.
+[9] All whole: rename $BUILD to $INTO
+Dry run finished: 9 steps listed, nothing touched. Add --apply to run them.
 TXT
   exit 0
 fi
 
 [ -n "$FROM" ] && [ -f "$FROM" ] || die "no backup found (${NIGHTLY#"$ROOT"/}); give one with --from."
 need_key
-CREATED=0; DONE=0
+CREATED=0; WHOLE=0; DONE=0
 cleanup() {
-  if [ "$CREATED" = 1 ] && [ "$DONE" = 0 ]; then
-    pg_admin -d postgres -c "drop database if exists $INTO with (force)" >/dev/null 2>&1 \
-      && echo "    $INTO, which this run created, was dropped: nothing half-restored is left." >&2 \
-      || echo "    WARNING: drop $INTO by hand: it is half restored and may hold deleted people." >&2
+  local rc=$?
+  if [ "$DONE" = 0 ]; then
+    echo >&2
+    echo "######## RESTORE FAILED ########" >&2
+    if [ "$WHOLE" = 1 ]; then
+      echo "    Every step passed, but $BUILD could not be given the name $INTO. $BUILD is whole and is kept." >&2
+      echo "    If a database $INTO is there, look at it first: drop it only if it is empty. Close what is connected to $BUILD," >&2
+      echo "    then, as $ADMIN_USER: alter database $BUILD rename to $INTO" >&2
+    else
+      echo "    Nothing was put under the name $INTO." >&2
+      if [ "$CREATED" = 1 ]; then
+        pg_admin -d postgres -c "drop database if exists $BUILD with (force)" >/dev/null 2>&1 \
+          && echo "    $BUILD, which this run created, was dropped: nothing half-restored is left." >&2 \
+          || echo "    WARNING: drop $BUILD by hand: it is half restored and may hold deleted people." >&2
+      fi
+    fi
+    [ "$rc" != 0 ] || rc=1
   fi
   drop_workdir
+  exit "$rc"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 make_workdir
 B="$WORKDIR/backup"; mkdir "$B"
 
@@ -109,6 +129,7 @@ if db_exists "$INTO"; then
   echo "    $INTO exists and is empty."
   exists=1
 else echo "    $INTO does not exist yet."; exists=0; fi
+! db_exists "$BUILD" || die "$BUILD already exists: another restore is running, or one was killed. It may be half restored and hold deleted people. When no restore is running, drop it (as $ADMIN_USER: drop database $BUILD with (force)) and run again."
 if [ "$PHOTOS" = restore ] && [ "$has_photos" = on ]; then
   [ -n "$STORAGE_API" ] && [ -n "$STORAGE_KEY" ] || die "the backup holds photos: set BACKUP_STORAGE_URL and BACKUP_STORAGE_KEY, or pass --photos skip."
   export STORAGE_API STORAGE_KEY
@@ -118,16 +139,18 @@ if [ "$PHOTOS" = restore ] && [ "$has_photos" = on ]; then
 fi
 
 echo "[4] Restore"
-if [ "$exists" = 0 ]; then pg_admin -d postgres -c "create database $INTO owner postgres" >/dev/null || die "could not create $INTO."; CREATED=1; fi
-prepare_database "$INTO" || die "could not prepare $INTO."
+# Noted before it is made, so a run that is stopped while it is being made still drops it.
+CREATED=1
+pg_admin -d postgres -c "create database $BUILD owner postgres" >/dev/null || { CREATED=0; die "could not create $BUILD."; }
+prepare_database "$BUILD" || die "could not prepare $BUILD."
 rlog="$WORKDIR/restore.log"; : >"$rlog"; rc=0
-part() { $PG_PREFIX pg_restore -U postgres --no-owner "$@" -d "$INTO" <"$B/db.dump" 2>>"$rlog" || rc=$?; }
+part() { $PG_PREFIX pg_restore -U postgres --no-owner "$@" -d "$(restore_conn "$BUILD")" <"$B/db.dump" 2>>"$rlog" || rc=$?; }
 bad_lines() { grep '^pg_restore: error:' "$rlog" | grep -Eiv "$ALLOWED_ERRORS" || true; }
 check_part() { local b; b=$(bad_lines); [ -z "$b" ] || die "pg_restore failed: $(head -1 <<<"$b" | cut -c1-200)"; [ "$rc" = 0 ] || grep -q '^pg_restore: error:' "$rlog" || die "pg_restore exited with code $rc and printed no error line."; }
 part --section=pre-data --section=data; check_part
 while IFS='|' read -r fk_name fk_to fk_from fk_sql; do
   [ -n "$fk_name" ] || continue
-  filled=$(pg_admin -d "$INTO" -c "set session_replication_role = replica" -c "$fk_sql" 2>&1) || die "could not fill $fk_to for the foreign key $fk_name: $(head -1 <<<"$filled" | cut -c1-160)"
+  filled=$(pg_admin -d "$BUILD" -c "set session_replication_role = replica" -c "$fk_sql" 2>&1) || die "could not fill $fk_to for the foreign key $fk_name: $(head -1 <<<"$filled" | cut -c1-160)"
   echo "    filled $fk_to from $fk_from: $filled row(s), key column(s) only"
 done <"$B/fk.tsv"
 part --section=post-data; check_part
@@ -136,7 +159,7 @@ part --section=post-data; check_part
 # its line: add it below.
 put_back() { # put_back <how the backup's line for it starts> <statement>
   awk -v want="$1" 'index($0, want) == 1 {found = 1} END {exit !found}' "$B/rights.tsv" || return 0
-  pg_owner -d "$INTO" -c "$2" >/dev/null || die "could not put back a right: $1"
+  pg_owner -d "$BUILD" -c "$2" >/dev/null || die "could not put back a right: $1"
 }
 put_back 'default privileges|postgres|(every schema)|f|postgres=EXECUTE' \
   "alter default privileges for role postgres revoke execute on functions from public"                                   # b08_01
@@ -146,12 +169,12 @@ put_back 'policy|realtime|messages|plan_topic_members_listen|' \
 echo "    restored."
 
 echo "[5] Compare row counts and rights"
-pg_owner -d "$INTO" -c "$COUNT_SQL" >"$WORKDIR/after" || die "could not count rows in $INTO."
+pg_owner -d "$BUILD" -c "$COUNT_SQL" >"$WORKDIR/after" || die "could not count rows in $BUILD."
 if ! diff <(sort "$B/counts.tsv") <(sort "$WORKDIR/after") >"$WORKDIR/diff"; then
   head -10 "$WORKDIR/diff" | sed 's/^/      /'; die "row counts differ from the backup's own."
 fi
 echo "    every table ($(wc -l <"$WORKDIR/after")) has the same row count as in the backup."
-pg_owner -d "$INTO" -c "set search_path = ''" -c "$RIGHTS_SQL" >"$WORKDIR/rights" || die "could not read the rights in $INTO."
+pg_owner -d "$BUILD" -c "set search_path = ''" -c "$RIGHTS_SQL" >"$WORKDIR/rights" || die "could not read the rights in $BUILD."
 if ! diff <(sort "$B/rights.tsv") <(sort "$WORKDIR/rights") >"$WORKDIR/diff"; then
   grep '^[<>]' "$WORKDIR/diff" | head -10 | sed 's/^</      only in the backup:  /; s/^>/      only in the restore: /' | cut -c1-300
   die "the rights differ from the backup's own (docs/runbooks/restore.md, 'The rights differ')."
@@ -165,7 +188,7 @@ while IFS='|' read -r s_name s_value s_desc; do
   # Base64 only inside the quotes, and on standard input: no secret is on a command line.
   [[ "$s_name$s_value$s_desc" =~ ^[A-Za-z0-9+/=]*$ ]] || die "a secret in the backup is malformed."
   printf "select vault.create_secret(convert_from(decode('%s','base64'),'utf8'), convert_from(decode('%s','base64'),'utf8'), convert_from(decode('%s','base64'),'utf8'));\n" "$s_value" "$s_name" "$s_desc" \
-    | pg_owner -d "$INTO" >/dev/null || die "could not put a secret back."
+    | pg_owner -d "$BUILD" >/dev/null || die "could not put a secret back."
   n=$((n + 1))
 done <"$B/secrets.tsv"
 echo "    $n put back."
@@ -176,28 +199,45 @@ if [ -s "$WORKDIR/entries" ]; then
   ids=$(awk -F'\t' -v now="$(date -u +%Y-%m-%dT%H:%M:%S)" '$2 == "deleted" || ($2 == "requested" && $4 <= now) {print $1}' "$WORKDIR/entries")
   if [ -n "$ids" ]; then
     in_list=$(printf "'%s'," $ids); in_list=${in_list%,}
-    going=$(pg_owner -d "$INTO" -c "select count(*) from public.users where id in ($in_list)") || die "could not count accounts."
-    total=$(pg_owner -d "$INTO" -c "select count(*) from public.users") || die "could not count accounts."
+    going=$(pg_owner -d "$BUILD" -c "select count(*) from public.users where id in ($in_list)") || die "could not count accounts."
+    total=$(pg_owner -d "$BUILD" -c "select count(*) from public.users") || die "could not count accounts."
     if [ "$going" -gt 5 ] && [ $((going * 4)) -gt "$total" ] && [ "$CONFIRM" != "$going" ]; then
       die "the list would delete $going of $total accounts. Check why. If people really asked, run again with --confirm-deletions $going. If a bug removed the accounts, see 'deletion-list.sh forget' in docs/runbooks/restore.md."
     fi
   fi
 fi
-bash "$HERE/deletion-list.sh" apply --db "$INTO" --apply || die "the deletion list could not be applied."
+bash "$HERE/deletion-list.sh" apply --db "$BUILD" --apply || die "the deletion list could not be applied."
 
 echo "[8] Photos"
 if [ "$PHOTOS" = restore ] && [ "$has_photos" = on ]; then
   awk -F'\t' '$2 == "deleted" {print $1}' "$WORKDIR/entries" >"$WORKDIR/deleted"
-  if [ "$(pg_owner -d "$INTO" -c "select to_regclass('public.storage_deletions') is not null")" = t ]; then
-    pg_owner -d "$INTO" -c "select path || '|' || case when is_folder then 't' else 'f' end from public.storage_deletions where done_at is null" >"$WORKDIR/pending" || die "could not read the file deletion queue."
+  if [ "$(pg_owner -d "$BUILD" -c "select to_regclass('public.storage_deletions') is not null")" = t ]; then
+    pg_owner -d "$BUILD" -c "select path || '|' || case when is_folder then 't' else 'f' end from public.storage_deletions where done_at is null" >"$WORKDIR/pending" || die "could not read the file deletion queue."
   else : >"$WORKDIR/pending"; fi
   REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','place_copy_path'),('take_drafts','audio_path'),('place_photos','storage_path'),('event_submissions','poster_path'),('plan_album_photos','path')"
-  refsql=$(pg_owner -d "$INTO" -c "select string_agg(format('select %I as p from public.%I where %I is not null', c, t, c), ' union ') from (values $REF_COLS) v(t, c) where exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c)")
-  if [ -n "$refsql" ]; then pg_owner -d "$INTO" -c "$refsql" >"$WORKDIR/referenced" || die "could not read the file paths."; else : >"$WORKDIR/referenced"; fi
+  refsql=$(pg_owner -d "$BUILD" -c "select string_agg(format('select %I as p from public.%I where %I is not null', c, t, c), ' union ') from (values $REF_COLS) v(t, c) where exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c)")
+  if [ -n "$refsql" ]; then pg_owner -d "$BUILD" -c "$refsql" >"$WORKDIR/referenced" || die "could not read the file paths."; else : >"$WORKDIR/referenced"; fi
   python3 -I "$HERE/photos.py" import "$B/photos" "$WORKDIR/pending" "$WORKDIR/referenced" "$WORKDIR/deleted" || die "the photos could not be put back."
 elif [ "$has_photos" = on ]; then echo "    skipped: the store is left as it is. The API's worker removes deleted people's files from it."
 else echo "    the backup holds none: photos were not switched on when it was taken."; fi
 
+WHOLE=1
+
+echo "[9] Name it $INTO"
+if [ "$exists" = 1 ]; then
+  found=$(pg_admin -d "$INTO" -c "$EMPTY_SQL") || die "could not look inside $INTO."
+  [ -z "$found" ] || die "$INTO is no longer empty: something wrote to it during the restore."
+  # Without force: a database somebody is connected to is not taken from under them.
+  pg_admin -d postgres -c "drop database $INTO" >/dev/null || die "could not drop the empty $INTO."
+fi
+named=0
+for _ in 1 2 3 4 5; do
+  pg_admin -d postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$BUILD' and pid <> pg_backend_pid()" >/dev/null || true
+  if pg_admin -d postgres -c "alter database $BUILD rename to $INTO" >/dev/null; then named=1; break; fi
+  sleep 1
+done
+[ "$named" = 1 ] || die "could not rename $BUILD to $INTO."
 DONE=1
+echo "    done."
 echo
 echo "Restored into $INTO. It is not in use yet: docs/runbooks/restore.md, 'Put the restored database in use'."

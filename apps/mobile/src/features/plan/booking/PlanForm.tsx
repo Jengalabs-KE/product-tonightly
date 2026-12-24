@@ -175,6 +175,8 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       <View style={{ marginTop: 12 }}>
         <Notice tone="plain" icon="arrow-counter-clockwise">You can cancel any time before they confirm. Nothing is charged.</Notice>
       </View>
+      {/* The tap shows at once; "booked" waits for the server (M8-04). */}
+      {busy && opened && route !== "whatsapp" ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending">Saving what they said…</Text> : null}
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>When they answer, tap how it went so your crew knows.</Text> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />

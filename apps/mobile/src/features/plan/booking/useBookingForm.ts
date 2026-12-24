@@ -13,6 +13,7 @@ import { Linking } from "react-native";
 import { bookingError } from "../data/bookingError";
 import type { LocalBookings } from "../data/booking";
 import { useBookings } from "../data/bookingPort";
+import { clearJustBooked, markJustBooked } from "../data/justBooked";
 import { callScript, selfRequest, tillyRequest, timesInWindow, whatsappToUrl, type BookingDetails } from "../logic/invite";
 import { isoAt, type Window } from "../logic/time";
 import type { Place } from "../logic/types";
@@ -122,10 +123,12 @@ export function useBookingForm(i: FormInput) {
     }
     setBusy(true);
     setErr(null);
+    if (outcome === "yes") markJustBooked(i.planId!);
     try {
       await port.recordOwn(i.planId!, i.pitchId!, details, route, outcome, i.decision);
       i.onSent();
     } catch (e) {
+      clearJustBooked(i.planId!);
       setErr(bookingError(e));
     } finally {
       setBusy(false);
@@ -136,10 +139,12 @@ export function useBookingForm(i: FormInput) {
     if (!hasPlan) return;
     setBusy(true);
     setErr(null);
+    markJustBooked(i.planId!);
     try {
       await port.recordOwn(i.planId!, i.pitchId!, details, route === "self_whatsapp" ? "self_whatsapp" : "call_self", "yes", i.decision);
       i.onSent();
     } catch (e) {
+      clearJustBooked(i.planId!);
       setErr(bookingError(e));
     } finally {
       setBusy(false);

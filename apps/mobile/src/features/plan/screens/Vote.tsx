@@ -4,7 +4,7 @@
  */
 import { allGoneText, comingGuests, comingOf, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
-import { List } from "@tonightly/ui-native/v2";
+import { List, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -44,6 +44,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const [err, setErr] = useState<string | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [locking, setLocking] = useState(false);
+  const play = useHaptics();
   const pool = activePitches(d.pitches);
   // Every option removed or hidden: nothing to swipe or lock, so show the list and say why.
   const allGone = allGoneText(plan, d.pitches);
@@ -74,7 +75,11 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const cast = async (p: Pitch, v: AppVote | null, via: "list" | "swipe") => {
     setErr(null);
     const r = await q.vote(p.id, v, via);
-    if (!r.ok) setErr(r.message);
+    // Shown at once and put back by the plan's store: say why, and let the hand know too.
+    if (!r.ok) {
+      setErr(r.message);
+      play("error");
+    }
     if (via === "swipe" && v) analytics.track("swipe", { value: v }, { planId: plan.id });
   };
 

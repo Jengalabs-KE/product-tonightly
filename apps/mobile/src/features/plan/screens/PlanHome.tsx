@@ -4,9 +4,9 @@
  */
 import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
-import { Pressable } from "@tonightly/ui-native/v2";
+import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Share, View } from "react-native";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
@@ -217,55 +217,71 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const mine = d.availability?.answers.find((a) => a.userId === q.myId) ?? null;
   const [otherOpen, setOtherOpen] = useState(false);
   const [range, setRange] = useState<[number, number]>(() => (mine?.ranges[0] ? windowMinutes(mine.ranges[0], day) : windowMinutes(proposed, day)));
-  const [busy, setBusy] = useState<string | null>(null);
+  // My answer as tapped, shown until the server has spoken (M8-04).
+  const [tapped, setTapped] = useState<"works" | "other_time" | "cant" | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const play = useHaptics();
+  // Answers go in the order they were tapped; only the last one clears what is shown.
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const taps = useRef(0);
   const hist = useMemo(() => histogram(d.availability, proposed, day, min, max), [d.availability, proposed, day, min, max]);
   const best = bestOption(d.availability);
   const iOrganise = plan.myRole === "organiser";
 
-  const answer = async (a: "works" | "other_time" | "cant") => {
-    setBusy(a);
+  const answer = (a: "works" | "other_time" | "cant") => {
+    const n = ++taps.current;
+    setTapped(a);
+    setOtherOpen(false);
     setErr(null);
     // plan/25: on an "I decide" plan, the version on screen goes with the answer.
     const rev = plan.loop?.iDecide?.rev;
-    try {
-      await api.call("putAvailability", {
-        params: { planId: plan.id },
-        body: { ...(a === "other_time" ? { answer: a, ranges: [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }] } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
-      });
-      analytics.track("availability_answered", { answer: a }, { planId: plan.id });
-      setOtherOpen(false);
-      await q.refresh();
-    } catch (e) {
-      setErr(messageFor(e));
-      // Changed since it was read: show it as it is now.
-      if ((e as { code?: string }).code === "conflict") await q.refresh();
-    } finally {
-      setBusy(null);
-    }
+    const ranges = [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }];
+    sending.current = sending.current.then(async () => {
+      try {
+        await api.call("putAvailability", {
+          params: { planId: plan.id },
+          body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
+        });
+        analytics.track("availability_answered", { answer: a }, { planId: plan.id });
+        await q.refresh();
+      } catch (e) {
+        setErr(messageFor(e));
+        play("error");
+        // Changed since it was read: show it as it is now.
+        if ((e as { code?: string }).code === "conflict") await q.refresh();
+      } finally {
+        if (n === taps.current) setTapped(null);
+      }
+    });
   };
   const confirm = async () => {
-    if (!best) return;
-    setBusy("confirm");
+    if (!best || confirming) return;
+    const before = plan.agreedWindow;
+    setConfirming(true);
+    setErr(null);
+    q.patch((b) => ({ ...b, plan: { ...b.plan, agreedWindow: best.range } }));
     try {
       const r = await api.call("confirmWindow", { params: { planId: plan.id }, body: best.range });
       q.patch((b) => ({ ...b, plan: r.plan }));
     } catch (e) {
+      q.patch((b) => ({ ...b, plan: { ...b.plan, agreedWindow: before } }));
       setErr(messageFor(e));
+      play("error");
     } finally {
-      setBusy(null);
+      setConfirming(false);
     }
   };
 
-  const chosen = mine?.answer ?? null;
+  const chosen = tapped ?? mine?.answer ?? null;
   return (
     <View style={{ marginTop: 12, gap: 10 }} testID="time-answer">
       {!plan.agreedWindow ? (
         <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
-          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} loading={busy === "works"} onPress={() => void answer("works")} testID="time-works">Works for me</Button>
+          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
-            <Button variant="secondary" size="sm" style={{ flex: 1 }} icon="calendar-x" loading={busy === "cant"} onPress={() => void answer("cant")} testID="time-cant">Can't make it</Button>
+            <Button variant={chosen === "cant" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
       ) : (
@@ -275,7 +291,7 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
         <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
           <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
           <Text variant="caption" color="muted">{[`${best.available} free`, best.notFree ? `${best.notFree} not free then` : "", best.unanswered ? `${best.unanswered} ${best.unanswered === 1 ? "hasn't" : "haven't"} answered` : ""].filter(Boolean).join(" · ")}</Text>
-          {iOrganise ? <Button size="sm" variant="glow" loading={busy === "confirm"} onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
+          {iOrganise ? <Button size="sm" variant="glow" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
         </Card></View>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
@@ -284,7 +300,7 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
           <Text variant="title-3" color="primary">{rangeText(range[0], range[1])}</Text>
           <TimeRangeSlider min={min} max={max} value={range} onChange={setRange} histogram={hist} label="Times that work for me" />
           <Text variant="caption" color="muted">The bars show when the crew is free so far.</Text>
-          <Button full loading={busy === "other_time"} onPress={() => void answer("other_time")} testID="time-other-save">Suggest this time</Button>
+          <Button full onPress={() => answer("other_time")} testID="time-other-save">Suggest this time</Button>
         </View>
       </Sheet>
     </View>

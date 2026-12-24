@@ -3,6 +3,8 @@ import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
+import { useHaptics } from "@tonightly/ui-native/v2";
+import { Appear } from "@/src/ui/motion";
 import { ScrollView, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
@@ -37,14 +39,21 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   // Going-out places only: an everyday place (a shop, a clinic) is never offered to pitch (F12).
   const results = term.length >= 2 && found?.term === term ? found.places.filter(isGoingOutPlace) : null;
   const searching = term.length >= 2 && found?.term !== term;
-  const [busy, setBusy] = useState<string | null>(null);
+  // The tap shows at once (M8-04): places being pitched, pitches being taken back, and the one that just landed.
+  const [adding, setAdding] = useState<PlaceCard[]>([]);
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  const [landed, setLanded] = useState<string | null>(null);
+  const play = useHaptics();
   const [warning, setWarning] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [linked, setLinked] = useState<PlaceCard | null>(null);
-  const pool = activePitches(d.pitches);
+  const active = activePitches(d.pitches);
+  const pool = active.filter((p) => !removing.has(p.id));
   const tillyPicks = pool.filter((p) => p.byTilly);
-  const pitched = new Set(pool.map((p) => p.placeId).filter(Boolean));
+  const inList = new Set(pool.map((p) => p.placeId).filter(Boolean));
+  const pending = adding.filter((p) => !inList.has(p.id));
+  const pitched = new Set([...inList, ...pending.map((p) => p.id)]);
   const names = useMemo(() => new Map(plan.members.map((m) => [m.userId, nameOf(m)])), [plan.members]);
   const allowance = plan.pitchAllowance;
   const allGone = allGoneText(plan, d.pitches);
@@ -70,7 +79,8 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   }, [api, term, plan.cityId]);
 
   const pitch = async (p: PlaceCard, source: "search" | "feed" = "search") => {
-    setBusy(p.id);
+    if (pitched.has(p.id)) return;
+    setAdding((a) => [...a, p]);
     setErr(null);
     setWarning(null);
     setInfo(null);
@@ -78,31 +88,41 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } });
       setWarning(r.warning);
       if (r.replacedPitchId) setInfo(plan.loop ? "The list was full, so this took another spot's place." : "The pool was full, so this replaced your oldest pitch.");
+      q.patch((b) => ({ ...b, pitches: [...b.pitches.filter((x) => x.id !== r.pitch.id && x.id !== r.replacedPitchId), r.pitch] }));
+      setLanded(r.pitch.id);
+      // "Pitch it" is the filled button, which already tapped at the press.
+      if (source === "search") play("light");
       setQuery("");
       setLinked(null);
       await q.refresh();
     } catch (e) {
       const m = messageFor(e);
       setErr(/used all your pitches|pitch_limit/i.test(m) ? pitchLimitLine(allowance.limit) : m);
+      play("error");
     } finally {
-      setBusy(null);
+      setAdding((a) => a.filter((x) => x.id !== p.id));
     }
   };
   const undo = async (p: Pitch) => {
-    setBusy(p.id);
+    setRemoving((s) => new Set(s).add(p.id));
+    setErr(null);
     try {
       await api.call("withdrawPitch", { params: { planId: plan.id, pitchId: p.id } });
+      q.patch((b) => ({ ...b, pitches: b.pitches.filter((x) => x.id !== p.id) }));
       setWarning(null);
       await q.refresh();
     } catch (e) {
       setErr(messageFor(e));
+      play("error");
     } finally {
-      setBusy(null);
+      setRemoving((s) => new Set([...s].filter((x) => x !== p.id)));
     }
   };
 
   const by = (p: Pitch) => (p.byTilly ? "Tilly" : p.mine ? "you" : p.pitchedBy ? names.get(p.pitchedBy) ?? "someone" : "the crew");
-  const left = allowance.left;
+  // The count moves with the tap too; the server's number replaces it when it lands.
+  const left = Math.max(0, allowance.left - pending.length + active.filter((p) => removing.has(p.id) && p.mine).length);
+  const used = Math.max(0, allowance.limit - left);
 
   return (
     <Screen testID="plan-pitch" bottom={<Button full icon="hand-fist" disabled={pool.length === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="pitch-to-huddle">Go to the Huddle</Button>}>
@@ -120,7 +140,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
                 </Text>
               </View>
             ) : (
-              <PitchCounter used={allowance.used} total={allowance.limit} />
+              <PitchCounter used={pending.length || removing.size ? used : allowance.used} total={allowance.limit} />
             )}
           </Card>
           {inJoinAndPitch(plan) ? <View style={{ marginTop: 12 }} testID="pitch-join"><Notice tone="dusk" icon="clock">{joinAndPitchLine(plan)}</Notice></View> : null}
@@ -129,11 +149,11 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
           {warning ? <View style={{ marginTop: 12 }} testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
           {info ? <View style={{ marginTop: 12 }}><Notice tone="plain">{info}</Notice></View> : null}
           {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
-          {linked && !pitched.has(linked.id) ? (
+          {linked && !inList.has(linked.id) ? (
             <Card style={{ padding: 14, marginTop: 12 }}>
               <Text variant="label">{`Pitch ${linked.name}?`}</Text>
               <Text variant="caption" color="muted">{categoryLabel(linked.category)}</Text>
-              <Button size="sm" style={{ marginTop: 10 }} disabled={left === 0} loading={busy === linked.id} onPress={() => void pitch(linked, "feed")}>Pitch it</Button>
+              <Button size="sm" style={{ marginTop: 10 }} disabled={left === 0 || pitched.has(linked.id)} onPress={() => void pitch(linked, "feed")}>{pitched.has(linked.id) ? "Adding…" : "Pitch it"}</Button>
             </Card>
           ) : null}
           <View style={{ marginTop: 14 }}>
@@ -148,7 +168,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
               <Row key={p.id} testID={`result-${p.id}`}
                 left={<Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />}
                 title={p.name} detail={[categoryLabel(p.category), price ? `${price} a head` : null].filter(Boolean).join(" · ")}
-                right={pitched.has(p.id) ? <Text variant="caption" color="muted">Pitched</Text> : <Button size="xs" variant="secondary" icon="plus" iconWeight="bold" disabled={left === 0} loading={busy === p.id} onPress={() => void pitch(p)} label={`Pitch ${p.name}`}>Pitch</Button>} />
+                right={pitched.has(p.id) ? <Text variant="caption" color="muted">{inList.has(p.id) ? "Pitched" : "Adding…"}</Text> : <Button size="xs" variant="secondary" icon="plus" iconWeight="bold" disabled={left === 0} onPress={() => void pitch(p)} label={`Pitch ${p.name}`}>Pitch</Button>} />
             );
           })}
         </>
@@ -178,18 +198,24 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
         </View>
       ) : null}
 
-      <SectionLabel>{`Pitched so far · ${pool.length}`}</SectionLabel>
-      {pool.length === 0 ? <Text variant="body" color="text-2">Blank slate. Pitch the first spot.</Text> : null}
+      <SectionLabel>{`Pitched so far · ${pool.length + pending.length}`}</SectionLabel>
+      {pool.length + pending.length === 0 ? <Text variant="body" color="text-2">Blank slate. Pitch the first spot.</Text> : null}
       {pool.map((p) => {
         const art = artFor(p.target?.category, p.id);
-        return (
+        const row = (
           <Row key={p.id} testID={`pitch-${p.id}`}
             left={<Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />}
             title={p.target?.name ?? "No longer listed"}
             detail={[p.flags.length ? p.flags[0] : `Pitched by ${by(p)}`, p.tableStatus && TABLE_STATUS_TEXT[p.tableStatus]].filter(Boolean).join(" · ")}
             detailTone={p.flags.length ? "warning" : "muted"}
-            right={p.mine && open ? <Button size="xs" variant="ghost" loading={busy === p.id} onPress={() => void undo(p)} label={`Take back ${p.target?.name ?? "this pitch"}`}>Undo</Button> : null} />
+            right={p.mine && open ? <Button size="xs" variant="ghost" onPress={() => void undo(p)} label={`Take back ${p.target?.name ?? "this pitch"}`}>Undo</Button> : null} />
         );
+        // The one just pitched settles into the list.
+        return p.id === landed ? <Appear key={p.id} testID="pitch-landed">{row}</Appear> : row;
+      })}
+      {pending.map((p) => {
+        const art = artFor(p.category, p.id);
+        return <Row key={p.id} testID={`adding-${p.id}`} left={<Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />} title={p.name} detail="Adding…" />;
       })}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>

@@ -13,6 +13,7 @@
  */
 import { tableSizeOf } from "@tonightly/contracts";
 import { Button, Card, Chip, ChipRow, Illustration, Mark, Notice, Sheet, Text, TillyBubble, TrackerSteps, formatClock, type TrackerStep } from "@tonightly/ui-native";
+import { useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, Share, View } from "react-native";
@@ -25,9 +26,11 @@ import { dayOf, dayText, minutesOf } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
 import { REPLAN, WAITING, currentBooking, type Booking, type PreviewOutcome, type LocalBookings } from "../data/booking";
 import { bookingError } from "../data/bookingError";
+import { clearJustBooked, isJustBooked } from "../data/justBooked";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
+import { Swap } from "../ui/swap";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
 
@@ -62,6 +65,17 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   }, [api, pitch?.placeId]);
   const place: Place | null | undefined = !pitch?.placeId ? null : loaded?.id === pitch.placeId ? loaded.place : undefined;
 
+  // Did the table become confirmed in front of this person (M8-04)? Then it settles in, with one success tap.
+  const state = booking === undefined ? undefined : booking?.state ?? null;
+  const [seen, setSeen] = useState<{ state: string | null | undefined; arrived: boolean }>({ state: undefined, arrived: false });
+  if (state !== undefined && state !== seen.state) setSeen({ state, arrived: state === "confirmed" && (seen.state !== undefined || isJustBooked(plan.id)) });
+  const play = useHaptics();
+  useEffect(() => {
+    if (!seen.arrived) return;
+    clearJustBooked(plan.id);
+    play("success");
+  }, [seen.arrived, plan.id, play]);
+
   const sub = `${planTitle(plan)} · ${pitch?.target?.name ?? "Booking"}`;
   if (booking === undefined || place === undefined) {
     return (
@@ -95,14 +109,14 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
     return <BeforeIBook q={q} d={d} pitch={pitch} place={place} self={selfMode} onSent={() => { setFresh(false); setTarget(null); void q.refresh(); }} sub={sub} />;
   }
   return (
-    <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} preview={!port.live && (port as LocalBookings).testMode ? (port as LocalBookings).preview : null}
+    <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} arrived={seen.arrived} preview={!port.live && (port as LocalBookings).testMode ? (port as LocalBookings).preview : null}
       onRebook={(pid, own) => { setTarget(pid); setSelfMode(own); setFresh(true); }} />
   );
 }
 
 /** Tracker, confirmation, other time, and re-plan. */
-function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
-  q: UsePlan; d: PlanBundle; booking: Booking; pitch: Pitch; place: Place | null; sub: string;
+function Tracker({ q, d, booking, pitch, place, sub, arrived, preview, onRebook }: {
+  q: UsePlan; d: PlanBundle; booking: Booking; pitch: Pitch; place: Place | null; sub: string; arrived: boolean;
   preview: ((planId: string, o: PreviewOutcome) => void) | null;
   onRebook: (pitchId: string, self: boolean) => void;
 }) {
@@ -157,6 +171,13 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
     }
   };
 
+  // What the tap is doing, said at once. Never "booked" before the server says so (M8-04).
+  const sending = !busy ? null : (
+    <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending">
+      {busy === "cancel" ? "Cancelling…" : busy === "revote" ? "Opening the re-vote…" : busy === "approve" ? "Sending your OK…" : busy === "counter" && booking.counterTime !== null ? `Taking ${formatClock(booking.counterTime)}…` : "Saving what they said…"}
+    </Text>
+  );
+
   const summary = (
     <Card flat style={{ padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
       <Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />
@@ -171,6 +192,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
     return (
       <Screen testID="plan-booking" tilly={tilly} bottom={<Button full icon="share-fat" onPress={() => void Share.share({ message: `Booked: ${venue}, ${dayText(det.planDate)} at ${formatClock(det.time)}. Table for ${det.partySize}${booking.code ? `. Code ${booking.code}` : ""}.` })}>Share with the crew</Button>}>
         <PlanHeader title="Booking" sub={sub} onBack={back} close />
+        <Swap k="booked" entering={arrived} rise={24}>
         <View style={{ alignItems: "center", marginTop: 6 }}><Mark size={96} label={null} /></View>
         <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">You're booked.</Text>
         <Card style={{ padding: 18, marginTop: 18 }}>
@@ -186,6 +208,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
             ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
           </View>
         </Card>
+        </Swap>
         <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{iOrganise ? "Done. Your crew sees it in the plan." : "The table is booked. See you there."}</TillyBubble></View>
         <HandOff booking={booking} />
         {resize}
@@ -203,6 +226,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
             {booking.route !== "whatsapp" && place?.phone ? (
               <Button variant="secondary" full icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button>
             ) : null}
+            {sending}
             <Button variant="danger" full loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-confirm">Cancel booking</Button>
             <Button variant="ghost" full onPress={() => setCancelOpen(false)}>Keep it</Button>
           </View>
@@ -227,13 +251,14 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         </View>
         {iOrganise ? (
           <View style={{ gap: 8, marginTop: 14 }}>
+            {sending}
             {ok ? <Button full loading={busy === "approve"} onPress={() => void doit("approve")} testID="approve-booking">OK, go ahead</Button> : (
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <Button variant="secondary" style={{ flex: 1 }} loading={busy === "no"} onPress={() => void doit("no")} testID="answer-no">They said no</Button>
-                <Button style={{ flex: 1 }} loading={busy === "yes"} onPress={() => void doit("yes")} testID="answer-yes">They said yes</Button>
+                <Button variant="secondary" style={{ flex: 1 }} loading={busy === "no"} disabled={!!busy} onPress={() => void doit("no")} testID="answer-no">They said no</Button>
+                <Button style={{ flex: 1 }} loading={busy === "yes"} disabled={!!busy} onPress={() => void doit("yes")} testID="answer-yes">They said yes</Button>
               </View>
             )}
-            <Button variant="ghost" full loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-request">Cancel this request</Button>
+            <Button variant="ghost" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="cancel-request">Cancel this request</Button>
           </View>
         ) : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
@@ -266,6 +291,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <Card flat style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, marginTop: 12 }}>
           <TrackerSteps steps={steps} />
         </Card>
+        {sending}
         <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">You haven't been charged. Your crew sees "Booking in progress".</Notice></View>
         {preview ? <PreviewLinks onPick={(o) => preview(plan.id, o)} /> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
@@ -283,8 +309,9 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <HandOff booking={booking} />
         {iOrganise ? (
           <View style={{ gap: 8, marginTop: 14 }}>
-            <Button full loading={busy === "counter"} onPress={() => void doit("counter")} testID="take-counter">{`Take ${formatClock(booking.counterTime)}`}</Button>
-            <Button variant="secondary" full loading={busy === "cancel"} onPress={() => void doit("cancel")}>No, find another way</Button>
+            {sending}
+            <Button full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${formatClock(booking.counterTime)}`}</Button>
+            <Button variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")}>No, find another way</Button>
           </View>
         ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser decides.</Text>}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
@@ -324,6 +351,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
             </Card>
           ) : null}
           <View style={{ gap: 8, marginTop: 14 }}>
+            {sending}
             <Button variant="secondary" full icon="arrow-clockwise" loading={busy === "revote"} onPress={() => void doit("revote")} testID="quick-revote">Quick re-vote (10 minutes)</Button>
             <Button variant="ghost" full onPress={() => onRebook(pitch.id, true)} testID="try-again">{`Contact ${venue} myself`}</Button>
           </View>

@@ -484,6 +484,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   }
 
   let totalsHeld: Promise<void> | null = null;
+  // One route made to wait, or to say no, so a test can look between the tap and the answer.
+  let held: { route: RegExp; gate: Promise<void> } | null = null;
+  let saysNo: { route: RegExp; message: string } | null = null;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
     const path = u.pathname.replace(/^\/api/, "");
@@ -495,6 +498,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     // Saves are the shell fake's: one list for the signed-in person.
     if (path === "/me" || path.startsWith("/me/saves")) return auth.fetch(url, init);
     if (path.endsWith("/totals")) await totalsHeld;
+    if (held?.route.test(`${method} ${path}`)) await held.gate;
+    if (saysNo?.route.test(`${method} ${path}`)) return err(409, "conflict", saysNo.message);
     // As the API: an "I decide" answer made on an older version of the plan is refused.
     const seen = (body as { rev?: number } | undefined)?.rev;
     const asked = plans.get(path.split("/")[2] ?? "")?.iDecide;
@@ -540,6 +545,16 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       let release = () => {};
       totalsHeld = new Promise<void>((r) => (release = r));
       return release;
+    },
+    /** Calls matching `route` ("POST /plans/…") wait until the returned function is called. */
+    hold(route: RegExp) {
+      let release = () => {};
+      held = { route, gate: new Promise<void>((r) => (release = r)) };
+      return release;
+    },
+    /** Calls matching `route` are refused with these words. */
+    refuse(route: RegExp, message: string) {
+      saysNo = { route, message };
     },
     calls,
     plans,

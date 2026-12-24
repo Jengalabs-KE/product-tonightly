@@ -3,7 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { HapticsProvider, ReduceMotionProvider } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { localBookings } from "../data/booking";
 import { isoAt, dayOf, addDays } from "../logic/time";
+import { PlanBookingScreen } from "../screens/Booking";
+import { PlanPitchScreen } from "../screens/Pitch";
 import { PlanMembersScreen } from "../screens/Members";
 import { NewPlanScreen } from "../screens/NewPlan";
 import { PlanScreen } from "../screens/PlanHome";
@@ -258,5 +261,131 @@ describe("M8-03: the result shows as soon as it is known", () => {
     await find("winner");
     expect(screen.queryByTestId("reveal")).toBeNull();
     expect(felt).not.toHaveBeenCalled();
+  });
+});
+
+describe("M8-04: the tap shows at once, and is put back, with why, when the server says no", () => {
+  const buzzed = (kind: string) => felt.mock.calls.filter((c) => c[0] === kind).length;
+  const NO = "That didn't work just now.";
+
+  async function pitching(h: H) {
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    show(h, <PlanPitchScreen />);
+    fireEvent.change(await find("pitch-search"), { target: { value: PLACES[1]!.name.slice(0, 5) } });
+    return { planId, button: await screen.findByRole("button", { name: `Pitch ${PLACES[1]!.name}` }) };
+  }
+
+  it("a pitch is in the list before the server answers, then settles with a light tap", async () => {
+    const h = await planHarness();
+    const { button } = await pitching(h);
+    const release = h.api.hold(/^POST \/plans\/[^/]+\/pitches$/);
+    fireEvent.click(button);
+    expect(id(`adding-${PLACES[1]!.id}`).textContent).toContain("Adding…");
+    expect(buzzed("light")).toBe(0);
+    release();
+    await find("pitch-landed");
+    await waitFor(() => expect(screen.queryByTestId(`adding-${PLACES[1]!.id}`)).toBeNull());
+    expect(screen.getAllByTestId(/^pitch-[0-9a-f-]{36}$/)).toHaveLength(1);
+    expect(buzzed("light")).toBe(1);
+  });
+
+  it("a refused pitch leaves the list again and says why", async () => {
+    const h = await planHarness();
+    const { button } = await pitching(h);
+    h.api.refuse(/^POST \/plans\/[^/]+\/pitches$/, NO);
+    fireEvent.click(button);
+    expect(id(`adding-${PLACES[1]!.id}`)).toBeTruthy();
+    expect(await screen.findByText(NO)).toBeTruthy();
+    expect(screen.queryByTestId(`adding-${PLACES[1]!.id}`)).toBeNull();
+    expect(screen.getByRole("button", { name: `Pitch ${PLACES[1]!.name}` })).toBeTruthy();
+    expect(buzzed("error")).toBe(1);
+  });
+
+  it("Undo takes the pitch away at once, and puts it back when refused", async () => {
+    const h = await planHarness();
+    const { button } = await pitching(h);
+    fireEvent.click(button);
+    const undo = await screen.findByRole("button", { name: `Take back ${PLACES[1]!.name}` });
+    h.api.refuse(/^DELETE \//, NO);
+    const release = h.api.hold(/^DELETE \//);
+    fireEvent.click(undo);
+    expect(screen.queryByTestId(/^pitch-[0-9a-f-]{36}$/)).toBeNull();
+    release();
+    expect(await screen.findByText(NO)).toBeTruthy();
+    expect(screen.getByTestId(/^pitch-[0-9a-f-]{36}$/)).toBeTruthy();
+  });
+
+  it("a time answer is marked at once, and unmarked when refused", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    show(h, <PlanScreen />);
+    const works = await find("time-works");
+    h.api.refuse(/^PUT \/plans\/[^/]+\/availability$/, NO);
+    const release = h.api.hold(/^PUT \/plans\/[^/]+\/availability$/);
+    fireEvent.click(works);
+    expect(id("time-works").getAttribute("aria-label")).toBe("Works for me, your answer");
+    release();
+    expect(await screen.findByText(NO)).toBeTruthy();
+    await waitFor(() => expect(id("time-works").getAttribute("aria-label")).not.toBe("Works for me, your answer"));
+    expect(buzzed("error")).toBe(1);
+  });
+
+  it("letting someone in shows at once, and is put back when refused", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.plans.get(planId)!.members.find((m) => m.userId === WANJIRU)!.joinApproved = false;
+    env.params = { planId };
+    show(h, <PlanMembersScreen />);
+    const letIn = await screen.findByRole("button", { name: /^Let .+ in$/ });
+    h.api.refuse(/\/approve$/, NO);
+    const release = h.api.hold(/\/approve$/);
+    fireEvent.click(letIn);
+    expect(screen.queryByRole("button", { name: /^Let .+ in$/ })).toBeNull();
+    release();
+    expect(await screen.findByText(NO)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Let .+ in$/ })).toBeTruthy();
+    expect(buzzed("error")).toBe(1);
+  });
+
+  it("a saved table is never shown as booked before the server says so, then settles with one success tap", async () => {
+    const port = localBookings({ optedIn: () => false });
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const record = port.recordOwn.bind(port);
+    port.recordOwn = async (...args) => {
+      await gate;
+      return record(...args);
+    };
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    env.params = { planId };
+    show(h, <PlanBookingScreen />);
+    fireEvent.click(await find("message-venue"));
+    fireEvent.click(await find("they-said-yes"));
+    expect((await find("booking-sending")).textContent).toBe("Saving what they said…");
+    expect(screen.queryByTestId("booked")).toBeNull();
+    expect(buzzed("success")).toBe(0);
+    release();
+    await find("booked");
+    await waitFor(() => expect(buzzed("success")).toBe(1));
+  });
+
+  it("a table booked earlier is just there, with no tap", async () => {
+    const port = localBookings({ optedIn: () => false });
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    await port.recordOwn(planId, a, { venue: PLACES[0]!.name, planDate: dayOf(new Date()), time: 20 * 60, window: null, partySize: 3, name: "Amani", notes: "" }, "call_self", "yes");
+    env.params = { planId };
+    show(h, <PlanBookingScreen />);
+    await find("booked");
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(buzzed("success")).toBe(0);
   });
 });

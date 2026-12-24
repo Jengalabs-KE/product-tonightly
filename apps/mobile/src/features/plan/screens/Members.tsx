@@ -1,6 +1,6 @@
 /** Invite and who's coming (screen 22): WhatsApp share, link, keycode, crews and recents, contacts. */
 import { Avatar, Button, Card, Icon, IconButton, Notice, Sheet, Text, useTheme, AppIcon } from "@tonightly/ui-native";
-import { Pressable } from "@tonightly/ui-native/v2";
+import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Share, View } from "react-native";
@@ -149,12 +149,22 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     }
   };
 
+  // Shown as let in at the tap; put back, with why, if the server says no (M8-04).
+  const play = useHaptics();
+  const [approving, setApproving] = useState<ReadonlySet<string>>(new Set());
   const approve = async (userId: string) => {
+    if (approving.has(userId)) return;
+    setErr(null);
+    setApproving((s) => new Set(s).add(userId));
     try {
       await api.call("approveMember", { params: { planId: plan.id, userId } });
+      q.patch((b) => ({ ...b, plan: { ...b.plan, members: b.plan.members.map((m) => (m.userId === userId ? { ...m, joinApproved: true } : m)) } }));
       await q.refresh();
     } catch (e) {
       setErr(messageFor(e));
+      play("error");
+    } finally {
+      setApproving((s) => new Set([...s].filter((x) => x !== userId)));
     }
   };
 
@@ -210,8 +220,8 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       <SectionLabel>{`In the plan · ${comingText(coming)}`}</SectionLabel>
       {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}
       {plan.members.map((m) => (
-        <MemberRow key={m.userId} m={m} me={m.userId === q.myId} availability={answers.get(m.userId)}
-          right={!iOrganise || m.userId === q.myId ? null : !m.joinApproved ? (
+        <MemberRow key={m.userId} m={approving.has(m.userId) ? { ...m, joinApproved: true } : m} me={m.userId === q.myId} availability={answers.get(m.userId)}
+          right={!iOrganise || m.userId === q.myId || approving.has(m.userId) ? null : !m.joinApproved ? (
             <View style={{ gap: 4 }}>
               <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button>
               <Button size="xs" variant="ghost" onPress={() => setDropping(m)} testID={`say-no-${m.userId}`}>Say no</Button>

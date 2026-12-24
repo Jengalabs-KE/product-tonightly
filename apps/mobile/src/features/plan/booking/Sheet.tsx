@@ -219,6 +219,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
 
       <View style={{ marginHorizontal: 16, marginTop: 16, gap: 8 }}>
         <Notice tone="plain" icon="info">Nothing is charged. You can cancel any time before they confirm.</Notice>
+        {f.busy && f.opened && route !== "whatsapp" ? <View testID="booking-sending"><Text variant="footnote" color="text-muted">Saving what they said…</Text></View> : null}
         {f.offline ? <View testID="offline"><Notice tone="warning" icon="wifi-slash">You're offline. Nothing was sent.</Notice></View> : null}
         {f.err ? <Notice tone="error">{f.err}</Notice> : null}
         {f.opened ? <Text variant="footnote" color="text-muted">When they answer, tap how it went so your crew knows.</Text> : null}

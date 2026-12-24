@@ -41,7 +41,7 @@ export function listedLine(at: string | null, now: Date = new Date()): string | 
 }
 
 export const DAY_PART_WORDS: Record<Activity["dayParts"][number], string> = {
-  morning: "Morning", afternoon: "Afternoon", sundowner: "Sundowner", evening: "Evening", late: "Late",
+  morning: "Morning", afternoon: "Afternoon", sundowner: "Sunset", evening: "Evening", late: "Late",
 };
 
 /** Minutes after midnight on the plan's day, as the time slider counts them. */

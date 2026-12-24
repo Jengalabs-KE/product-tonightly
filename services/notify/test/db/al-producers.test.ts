@@ -144,10 +144,10 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
       returning id`;
     return e!.id;
   }
-  async function offer(placeId: string, createdAt: Date, validTo: string | null = "2027-02-28") {
+  async function offer(placeId: string, createdAt: Date, validTo: string | null = "2027-02-28", title = "Two for one") {
     const [d] = await owner()<{ id: string }[]>`
       insert into public.deals (place_id, title, terms, listing_status, valid_to, created_at)
-      values (${placeId}, 'Two for one', 'Mon to Thu, 17:00 to 19:00', 'live', ${validTo}::date, ${createdAt}) returning id`;
+      values (${placeId}, ${title}, 'Mon to Thu, 17:00 to 19:00', 'live', ${validTo}::date, ${createdAt}) returning id`;
     return d!.id;
   }
   const save = (p: Person, placeId: string) => owner()`insert into public.saves (user_id, place_id) values (${p.id}, ${placeId})`;
@@ -272,6 +272,21 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
       expect((await saved(ALERTS, p)).queued).toBe(0);
       expect(await rows(p.id)).toEqual([]);
     }
+  });
+
+  it("an offer on alcohol, or any offer from a bar, is never sent", async () => {
+    const amani = await person("Amani", { marketing: true });
+    const grill = await place("Saffron Yard");
+    const bar = await place("Hornbill Taproom", { category: "drinks" });
+    await save(amani, grill);
+    await save(amani, bar);
+    await offer(bar, at("08:00"));
+    await offer(grill, at("08:00"), "2027-02-28", "Happy hour cocktails");
+    await saved(ALERTS, amani);
+    expect(await rows(amani.id)).toEqual([]);
+    const lunch = await offer(grill, at("08:30"), "2027-02-28", "Two pizzas for one");
+    await saved(ALERTS, amani);
+    expect((await rows(amani.id)).map((x) => x.payload.dealId)).toEqual([lunch]);
   });
 
   it("event alerts switched off means no offer alert either", async () => {

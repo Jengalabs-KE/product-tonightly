@@ -52,9 +52,28 @@ describe("hard rules: never picked, one case each", () => {
 
   it("counts all 10 categories as going out, stays and business included", () => {
     expect(GOING_OUT).toHaveLength(10);
-    const r = suggest(ask(), GOING_OUT.map((c) => place(c, { category: c })));
+    const r = suggest(ask({ nightlife: true }), GOING_OUT.map((c) => place(c, { category: c })));
     expect(r.picks.map((p) => p.id).sort()).toEqual([...GOING_OUT].sort());
     expect(r.leftOut).toEqual({});
+  });
+
+  it("leaves bars and clubs out until the ask names them", () => {
+    const items = [
+      ...GOING_OUT.map((c) => place(c, { category: c })),
+      place("hotel-bar", { category: "hospitality", tags: ["Wine bar"] }),
+      { id: "gig", kind: "event", name: "gig", category: "nightlife", tags: ["live-music"], area: "Westlands", startsAt: "2026-12-11T18:00:00Z" } as EngineItem,
+      { id: "club-night", kind: "event", name: "club night", category: "nightlife", tags: ["nightlife-parties"], area: "Westlands", startsAt: "2026-12-11T18:00:00Z" } as EngineItem,
+    ];
+    const window = { start: AT, end: new Date("2026-12-11T20:00:00Z") };
+    const plain = suggest(ask({ window, limit: 40 }), items);
+    const ids = plain.picks.map((p) => p.id);
+    for (const id of ["drinks", "nightlife", "hotel-bar", "club-night"]) expect(ids).not.toContain(id);
+    expect(ids).toEqual(expect.arrayContaining(["food", "family", "culture", "gig"]));
+    expect(plain.leftOut).toEqual({ nightlife: 4 });
+    // Asked for by kind, the bar is the answer.
+    expect(suggest(ask({ categories: ["drinks"], limit: 40 }), items).picks.map((p) => p.id)).toContain("drinks");
+    // Asked for by the group's plan, nothing is left out.
+    expect(suggest(ask({ window, nightlife: true, limit: 40 }), items).leftOut).toEqual({});
   });
 
   it("drops an event that has already started (T25), and one outside the window", () => {

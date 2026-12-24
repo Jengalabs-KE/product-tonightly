@@ -176,7 +176,7 @@ describe.each(["light", "dark"] as const)("full-data screens (phone, %s)", (them
     expect(screen.getByTestId("place-rating").textContent).toMatch(/4\.4.*1,200\+ ratings.*Google Maps.*7 Dec/);
     expect(screen.getByText("Hours")).toBeTruthy();
     expect(screen.getByText("Menu and prices")).toBeTruthy();
-    fireEvent.click(screen.getByText("Sundowner set"));
+    fireEvent.click(screen.getByText("Sunset set"));
     expect(onEvent).toHaveBeenCalledWith("u1-sundowner");
   });
 

@@ -1,6 +1,7 @@
 import type { Tx } from "../db";
 // "../producers" is the sibling file src/producers.ts (the B24 schedule), not this folder.
 import type { ProducerEnv } from "../producers";
+import { isDrinksOffer } from "../nightlife";
 import { queueNotification } from "../service";
 import { addDays, DEFAULT_TZ, localParts, zoned } from "../time";
 import { loadSwitches, type PersonSwitches } from "./people";
@@ -68,8 +69,8 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
     [today, now, only],
   );
 
-  const offers = await tx.unsafe<{ userId: string; placeId: string; itemId: string; validTo: string | null }[]>(
-    `select s.user_id, d.place_id, d.id as item_id, d.valid_to::text as valid_to
+  const found = await tx.unsafe<{ userId: string; placeId: string; itemId: string; validTo: string | null; category: string; title: string; terms: string | null }[]>(
+    `select s.user_id, d.place_id, d.id as item_id, d.valid_to::text as valid_to, pl.category, d.title, d.terms
        from public.saves s
        join public.deals d on d.place_id = s.place_id
        join public.places pl on pl.id = d.place_id and pl.listing_status = 'live'
@@ -87,6 +88,8 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
                          and n.type = 'deal_alert' and n.payload ->> 'dealId' = d.id::text)`,
     [today, now, only],
   );
+  // We never promote alcohol: an offer from a bar or on drinks is not sent, even for a saved place.
+  const offers = found.filter((o) => !isDrinksOffer(o));
 
   const day = 24 * H;
   const candidates: SavedPlaceCandidate[] = [

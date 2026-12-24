@@ -19,10 +19,10 @@ async function city(): Promise<string> {
   return c!.id;
 }
 
-async function place(cityId: string): Promise<string> {
+async function place(cityId: string, category = "food"): Promise<string> {
   const [p] = await env.admin.sql<{ id: string }[]>`
     insert into public.places (name, category, location, city_id, listing_status, currency)
-    values (${`Test Trend Bar ${randomUUID().slice(0, 6)}`}, 'drinks',
+    values (${`Test Trend Spot ${randomUUID().slice(0, 6)}`}, ${category},
             extensions.st_setsrid(extensions.st_makepoint(36.8, -1.27), 4326)::extensions.geography, ${cityId}, 'live', 'KES')
     returning id`;
   return p!.id;
@@ -73,8 +73,8 @@ describe("Trending now", () => {
 
   it("a trending place waits in the queue with its reasons, and shows only once a curator publishes it", async () => {
     const c = await city();
-    const bar = await place(c);
-    await activity({ placeId: bar }, 5);
+    const spot = await place(c);
+    await activity({ placeId: spot }, 5);
     const ops = await staff("ops");
     const run = await ops.client.call("staffTrendingRefresh", {});
     expect(run.queued).toBeGreaterThanOrEqual(1);
@@ -82,9 +82,9 @@ describe("Trending now", () => {
     const curator = await staff("curator");
     const { entries } = await curator.client.call("staffTrendingQueue", { query: { cityId: c } });
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ kind: "place", itemId: bar, rank: 1, why: "entered", status: "waiting", onList: true, decidedHow: null });
+    expect(entries[0]).toMatchObject({ kind: "place", itemId: spot, rank: 1, why: "entered", status: "waiting", onList: true, decidedHow: null });
     expect(entries[0]!.reasonText).toBe("New on the list at #1 · 5 ticket or menu taps, 5 saves");
-    expect(entries[0]!.title).toMatch(/^Test Trend Bar/);
+    expect(entries[0]!.title).toMatch(/^Test Trend Spot/);
 
     // Not before a person publishes it.
     expect((await caller(env).client.call("getTrending", { query: { cityId: c, kind: "place" } })).items).toEqual([]);
@@ -101,7 +101,7 @@ describe("Trending now", () => {
     expect(feed.items).toHaveLength(1);
     // The list comes with the hour it was counted, so a screen can say how old it is.
     expect(Date.now() - Date.parse(feed.countedAt!)).toBeLessThan(2 * 3_600_000);
-    expect(feed.items[0]).toMatchObject({ kind: "place", rank: 1, isNew: false, event: null, place: { id: bar, category: "drinks" } });
+    expect(feed.items[0]).toMatchObject({ kind: "place", rank: 1, isNew: false, event: null, place: { id: spot, category: "food" } });
     expect(feed.items[0]!.reasons).toEqual([{ signal: "link_out", count: 5 }, { signal: "save", count: 5 }]);
 
     // Deciding twice is refused; a take-down needs a reason; then the item leaves the feed.
@@ -109,6 +109,21 @@ describe("Trending now", () => {
     await expectApiError(curator.client.call("staffTrendingDecide", { params: { entryId: entries[0]!.id }, body: { decision: "withdraw" } }), 400);
     await curator.client.call("staffTrendingDecide", { params: { entryId: entries[0]!.id }, body: { decision: "withdraw", reason: "Venue asked" } });
     expect((await caller(env).client.call("getTrending", { query: { cityId: c, kind: "place" } })).items).toEqual([]);
+  });
+
+  it("a published bar stays off the list: bars are not a default suggestion", async () => {
+    const c = await city();
+    await activity({ placeId: await place(c, "drinks") }, 5);
+    const grill = await place(c);
+    await activity({ placeId: grill }, 5);
+    const ops = await staff("ops");
+    const curator = await staff("curator");
+    await ops.client.call("staffTrendingRefresh", {});
+    const { entries } = await curator.client.call("staffTrendingQueue", { query: { cityId: c } });
+    expect(entries).toHaveLength(2);
+    for (const e of entries) await curator.client.call("staffTrendingDecide", { params: { entryId: e.id }, body: { decision: "publish" } });
+    const feed = await caller(env).client.call("getTrending", { query: { cityId: c, kind: "place" } });
+    expect(feed.items.map((i) => i.place?.id)).toEqual([grill]);
   });
 
   it("a published event shows in the event list, and leaves it when the listing is cancelled", async () => {

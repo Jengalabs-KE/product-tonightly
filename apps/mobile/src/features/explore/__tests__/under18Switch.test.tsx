@@ -173,7 +173,7 @@ describe("what was on screen goes at once", () => {
     expect(screen.queryByTestId("turn-done")).toBeNull();
     expect(screen.queryAllByTestId(/^option-/)).toHaveLength(0);
     expect(await screen.findByTestId("ask-empty")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Rooftop for 6 on Friday, halal, under 2k" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dinner for 6 on Friday, halal, under 2k" }));
     expect(await screen.findByTestId("turn-done")).toBeTruthy();
   });
 });

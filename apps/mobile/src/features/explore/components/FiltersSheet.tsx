@@ -7,13 +7,13 @@ import { AREA_CHOICES } from "../hub/location";
 
 export const CATEGORIES: Array<{ key: string; label: string }> = [
   { key: "food", label: "Food" },
-  { key: "drinks", label: "Drinks" },
-  { key: "nightlife", label: "Nightlife" },
   { key: "events", label: "Events" },
   { key: "hospitality", label: "Brunch and stays" },
   { key: "business", label: "Business" },
   { key: "family", label: "Family" },
   { key: "culture", label: "Culture" },
+  { key: "drinks", label: "Drinks" },
+  { key: "nightlife", label: "Nightlife" },
 ];
 
 /** Shops, offices, clinics: left out of every list unless picked here. */
@@ -73,8 +73,8 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
             ))}
           </ChipRow>
         </Group>
-        <Group title="Kind of night">
-          <ChipRow label="Kind of night">
+        <Group title="Kind of place">
+          <ChipRow label="Kind of place">
             {[...CATEGORIES.filter((c) => c.key !== "events"), EVERYDAY].map((c) => <Chip key={c.key} selected={!!f.categories?.includes(c.key)} onPress={() => setF({ ...f, categories: toggle(f.categories, c.key) })}>{c.label}</Chip>)}
           </ChipRow>
         </Group>

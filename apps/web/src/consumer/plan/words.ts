@@ -9,16 +9,16 @@ export type Occasion = Plan["occasion"];
 
 export const OCCASIONS: Array<{ value: Occasion; label: string }> = [
   { value: "dinner", label: "Dinner" },
-  { value: "drinks", label: "Drinks" },
   { value: "lunch", label: "Lunch" },
   { value: "brunch", label: "Brunch" },
-  { value: "night_out", label: "Night out" },
   { value: "event", label: "An event" },
   { value: "coffee", label: "Coffee" },
   { value: "date", label: "Date night" },
   { value: "birthday", label: "Birthday" },
   { value: "team_outing", label: "Team outing" },
   { value: "breakfast", label: "Breakfast" },
+  { value: "drinks", label: "Drinks" },
+  { value: "night_out", label: "Night out" },
   { value: "munchies", label: "Late-night munchies" },
 ];
 

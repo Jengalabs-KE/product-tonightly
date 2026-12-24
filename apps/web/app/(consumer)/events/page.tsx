@@ -15,14 +15,16 @@ export const dynamic = "force-dynamic";
 
 const WHEN = { tonight: "Tonight", tomorrow: "Tomorrow", weekend: "This weekend", week: "Next 7 days" } as const;
 type When = keyof typeof WHEN;
-const CATS = ["nightlife", "events", "drinks", "food", "culture", "family", "business", "wellness"];
+const CATS = ["events", "food", "family", "culture", "wellness", "business", "drinks", "nightlife"];
+/** Shown when asked for, not by default (founder, 23 Dec 2026). */
+const BAR_NIGHTS = ["drinks", "nightlife"];
 type SP = Record<string, string | string[] | undefined>;
 const whenOf = (v: unknown): When => (typeof v === "string" && Object.hasOwn(WHEN, v) ? (v as When) : "tonight");
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
   const sp = await searchParams;
   const when = whenOf(sp.when);
-  return { title: `Events in Nairobi ${WHEN[when].toLowerCase()}`, description: "Gigs, parties, markets, talks and more in Nairobi, each with its source and when we last checked it.", alternates: { canonical: when === "tonight" ? "/events" : `/events?when=${when}` } };
+  return { title: `Events in Nairobi ${WHEN[when].toLowerCase()}`, description: "Shows, markets, family days, gigs, talks and more in Nairobi, each with its source and when we last checked it.", alternates: { canonical: when === "tonight" ? "/events" : `/events?when=${when}` } };
 }
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -34,7 +36,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   // A browse list sends no `from` at or before now: an event leaves it when it starts (ps25).
   const range = when === "week" ? weekRange(now) : when === "tomorrow" ? browseRange("day", now, { date: cityDay(now, 1) }) : browseRange(when, now);
   const { value, failed } = await orUnavailable(serverApi().call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
-  const events = value.events.filter((e) => !category || e.category === category);
+  const events = value.events.filter((e) => (category ? e.category === category : !BAR_NIGHTS.includes(e.category)));
   const wheres = await eventWheres(sharedServerApi(), events.slice(0, 24));
   const link = (w: When | undefined, c: string | undefined) => {
     const qs = new URLSearchParams();

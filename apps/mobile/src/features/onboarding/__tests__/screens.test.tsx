@@ -4,10 +4,12 @@
  * account, and no-account mode through Welcome.
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Linking, Platform } from "react-native";
+import { useRef } from "react";
+import { Linking, Platform, Text } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRIVACY_URL, TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { C_PER, C_SEN } from "@/src/shell/consents";
+import { fakeAreaId } from "@/src/shell/__tests__/fakeApi";
 import { router, searchParams } from "@/src/shell/__tests__/setup";
 import { useOnboarding, type Flow } from "../Onboarding";
 import { readPhoneSaves, togglePhoneSave } from "../phoneKept";
@@ -433,16 +435,127 @@ describe("three quick taps and the health-facts yes (v3 `taste-needs`, `health-c
     expect(h.api.callsTo("/me/sensitive")).toHaveLength(0);
   });
 
-  it("the most I'll spend and the areas I can't travel to stay on the phone, and food needs never do", async () => {
+  it("the most I'll spend and the areas I can't travel to are saved to the account; food needs are never kept on the phone", async () => {
     const h = await harness();
     render(h.wrap(<NeedsScreen />));
     fireEvent.click(screen.getByText("2,000"));
     fireEvent.click(screen.getByText("Karen"));
     fireEvent.click(byTestId("done"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/moved"));
-    const local = JSON.parse(Object.entries(h.kv.data).find(([k]) => k.includes("onboarding.local"))![1]);
-    expect(local).toMatchObject({ spendCap: "2000", avoid: ["karen"] });
-    expect(JSON.stringify(h.kv.data)).not.toMatch(/halal|needs|sensitiveConsent/);
+    expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: 200_000, currency: "KES", cantTravelAreaIds: [fakeAreaId("karen")] });
+    expect(Object.keys(h.kv.data).filter((k) => k.includes("onboarding.local"))).toEqual([]);
+    expect(JSON.stringify(h.kv.data)).not.toMatch(/halal|needs|sensitiveConsent/i);
+    // Back, and both taken off again: the account follows.
+    fireEvent.click(screen.getByText("No limit"));
+    fireEvent.click(screen.getByText("Anywhere is fine"));
+    fireEvent.click(byTestId("done"));
+    await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: null, cantTravelAreaIds: [] }));
+  });
+
+  it("limits that did not save say so and stay on the page", async () => {
+    const h = await harness();
+    render(h.wrap(<NeedsScreen />));
+    await settled(h);
+    fireEvent.click(screen.getByText("2,000"));
+    h.api.failNext(503, "unavailable", "Busy.");
+    fireEvent.click(byTestId("done"));
+    expect(await screen.findByText("That didn't work on our side. Try again in a moment.")).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalledWith("/moved");
+  });
+
+  /** The consent page until it is answered, then the needs page: as the two are used. */
+  function Both({ first = "halal" }: { first?: string }) {
+    const { draft, update } = useOnboarding();
+    if (draft.pendingNeed === null && draft.sensitiveConsent === null) update({ pendingNeed: first });
+    return draft.sensitiveConsent === null ? <FoodConsentScreen /> : <NeedsScreen />;
+  }
+  const SAVED = /^Saved, with your yes/;
+  const settled = (h: H) => waitFor(() => expect(h.api.calls.some((c) => c.path === "/me/sensitive" && c.method === "GET")).toBe(true));
+  async function sayYes() {
+    fireEvent.click(await screen.findByTestId("consent-tick"));
+    fireEvent.click(byTestId("consent-save"));
+    await screen.findByText(SAVED);
+  }
+
+  it("a second food need is saved as it is tapped, and 'Saved' waits for it", async () => {
+    const h = await harness();
+    render(h.wrap(<Both />));
+    await sayYes();
+    fireEvent.click(screen.getByText("Nut allergy"));
+    expect(screen.queryByText(SAVED)).toBeNull();
+    expect(await screen.findByText(SAVED)).toBeTruthy();
+    expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: ["peanut", "tree_nut"] });
+    expect(router.push).not.toHaveBeenCalledWith("/moved");
+  });
+
+  it("a food need that did not save never says saved; Done tries again", async () => {
+    const h = await harness();
+    render(h.wrap(<Both />));
+    await sayYes();
+    h.api.failNext(503, "unavailable", "Busy.");
+    fireEvent.click(screen.getByText("Nut allergy"));
+    expect(await screen.findByText("Your last change isn't saved yet. Tap Done to try again.")).toBeTruthy();
+    expect(screen.queryByText(SAVED)).toBeNull();
+    fireEvent.click(byTestId("done"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/moved"));
+    expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
+  });
+
+  it("quick taps end with the account holding what the page shows", async () => {
+    const h = await harness();
+    render(h.wrap(<Both />));
+    await sayYes();
+    for (const t of ["Nut allergy", "Vegetarian", "Halal", "Nut allergy"]) fireEvent.click(screen.getByText(t));
+    expect(await screen.findByText(SAVED)).toBeTruthy();
+    expect(h.api.savedSensitive()).toMatchObject({ faithRules: [], diet: ["vegetarian"], allergies: [] });
+  });
+
+  it("the account follows the page when the last food need is taken off, before any way on is offered", async () => {
+    const h = await harness();
+    render(h.wrap(<Both />));
+    await sayYes();
+    fireEvent.click(screen.getByText("Halal"));
+    expect(screen.queryByTestId("needs-skip")).toBeNull();
+    fireEvent.click(await screen.findByTestId("needs-skip"));
+    expect(h.api.savedSensitive()).toMatchObject({ faithRules: [], diet: [], allergies: [] });
+  });
+
+  it("opened again after a restart, the page shows what the account holds", async () => {
+    const h = await harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: C_SEN.version, surface: "ios.onboarding" } });
+    await h.deps.api.call("putMySensitive", { body: { faithRules: ["halal"] } });
+    render(h.wrap(<NeedsScreen />));
+    expect(await screen.findByText(SAVED)).toBeTruthy();
+    expect(screen.getByText("Halal").closest('[role="button"]')!.getAttribute("aria-pressed") ?? screen.getByText("Halal").closest('[role="button"]')!.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("the next person on this phone starts with an empty page", async () => {
+    const h = await harness();
+    let late: ReturnType<typeof useOnboarding>["update"] | undefined;
+    function Page() {
+      const o = useOnboarding();
+      const first = useRef(o);
+      late = first.current.update;
+      if (first.current === o && o.moved.length === 0) o.setMoved([{ target: { placeId: PLACE }, name: "Leaf Garden", savedAt: TICKED }]);
+      return <><Text testID="moved-count">{String(o.moved.length)}</Text><NeedsScreen /></>;
+    }
+    render(h.wrap(<Page />));
+    await settled(h);
+    act(() => late!({ needs: ["halal"], savedNeeds: ["halal"], sensitiveConsent: true, spendCap: "1000", avoid: ["karen"] }));
+    expect(await screen.findByText(SAVED)).toBeTruthy();
+    await act(async () => { await h.deps.session.signOut(); });
+    h.api.nextPerson();
+    await act(async () => {
+      await h.deps.session.startPhone(h.api.phone);
+      await h.deps.session.verifyPhone(h.api.phone, "123456");
+    });
+    // An answer of the first person's that arrives late changes nothing here.
+    act(() => late!({ needs: ["nut_allergy"], savedNeeds: ["nut_allergy"], sensitiveConsent: true }));
+    expect(screen.queryByText(SAVED)).toBeNull();
+    expect(byTestId("moved-count").textContent).toBe("0");
+    fireEvent.click(byTestId("done"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/moved"));
+    expect(h.api.savedSensitive()).toBeNull();
   });
 });
 

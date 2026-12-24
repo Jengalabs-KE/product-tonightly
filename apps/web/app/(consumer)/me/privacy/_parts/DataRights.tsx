@@ -8,6 +8,11 @@ import { deletionDay, rights, storedToken, type DeletionStatus } from "./rights-
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: DeletionStatus };
 
+/** Kept Takes keep their photos (private.photos_of_left_takes), so the words say so, as the phone's do. */
+export const KEEP_TAKES = `They stay as "former user", with no name, profile photo or link to you. Photos you put in them stay too. Off: they are deleted.`;
+export const keptTakes = (keep: boolean) =>
+  keep ? ` Your Takes stay public as "former user", with no name or profile photo. Photos you put in them stay too.` : " Your Takes will be deleted too.";
+
 /** What deletion does today (private.delete_account, plus the sign-outs the request itself makes). */
 export function DeleteScope() {
   return (
@@ -139,7 +144,7 @@ export function DataRights() {
               {justScheduled
                 ? `You've been signed out on your other devices. Changed your mind? Tap Keep my account. Until ${deletionDay(load.status.deleteAt)} you can also sign in again with your number and keep it.`
                 : "Changed your mind? Tap Keep my account before then."}
-              {load.status.keepTakes ? " Your Takes stay public as \"former user\", with no name." : " Your Takes will be deleted too."}
+              {keptTakes(load.status.keepTakes)}
             </Notice>
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
               <Button variant="primary" size="sm" loading={busy} onClick={() => void cancelDeletion()}>Keep my account</Button>
@@ -149,7 +154,7 @@ export function DataRights() {
         ) : confirming ? (
           <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.75rem" }}>
             <DeleteScope />
-            <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description="They stay as &quot;former user&quot;, with no name, photo or link to you. Off: they are deleted." />
+            <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={KEEP_TAKES} />
             <TextField label="Type DELETE to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" maxLength={6} />
             {actionError ? <Notice tone="error">{actionError}</Notice> : null}
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>

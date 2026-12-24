@@ -36,6 +36,12 @@ describe("Me > Privacy on the web", () => {
     expect(t).not.toMatch(/few minutes|write to support/i);
   });
 
+  it("says what your crew sees, and what vote totals show", () => {
+    const t = text(renderToStaticMarkup(<PrivacyScreen />));
+    expect(t).toContain("Your budget, no-gos and allergies are never shown to your crew.");
+    expect(t).toContain("They see vote totals without names, but in a small plan the totals can show how each person voted.");
+  });
+
   it("while deletion is pending, the rights stay and the devices card goes (those routes refuse the account)", () => {
     session.state.me.deleteAt = "2026-12-15T10:00:00.000Z";
     const t = text(renderToStaticMarkup(<PrivacyScreen />));

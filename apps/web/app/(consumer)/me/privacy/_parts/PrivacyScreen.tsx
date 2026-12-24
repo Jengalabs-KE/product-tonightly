@@ -121,7 +121,7 @@ export function PrivacyScreen() {
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }}>
       <div>
         <Text variant="title-1" as="h1">Privacy and your data</Text>
-        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>You choose who sees what. Your budget, no-gos, allergies and votes are never shown to your crew.</Text>
+        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>You choose who sees what. Your budget, no-gos and allergies are never shown to your crew. They see vote totals without names, but in a small plan the totals can show how each person voted.</Text>
       </div>
       {member && profile ? (
         <Card id="who" title="Who sees what">

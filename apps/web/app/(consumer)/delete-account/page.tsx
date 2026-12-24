@@ -46,13 +46,13 @@ export default function DeleteAccount() {
         <li>your allergies, diet and faith, and your private plan answers;</li>
         <li>your votes, plan chat messages, saves, follows and contact matches;</li>
         <li>plans and crews you were the only one left in;</li>
-        <li>your photos and files;</li>
+        <li>your photos and files, except the photos in Takes you keep;</li>
         <li>your questions to Tilly;</li>
         <li>your Takes (reviews), unless you chose to keep them as &quot;Former user&quot;.</li>
       </List>
       <P>
-        <strong>Keeping your Takes as &quot;Former user&quot;.</strong> If you choose this, your Takes stay public with no name, no photo and no
-        link to you. Otherwise they are deleted with the account.
+        <strong>Keeping your Takes as &quot;Former user&quot;.</strong> If you choose this, your Takes stay public with no name, no profile photo and no
+        link to you. Photos you put in them stay too. Otherwise they are deleted with the account.
       </P>
 
       <Text variant="title-3" as="h2" id="what-we-keep">What we keep, and for how long</Text>

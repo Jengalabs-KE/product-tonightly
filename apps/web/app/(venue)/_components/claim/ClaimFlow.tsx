@@ -365,7 +365,7 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
           </fieldset>
           {needName ? (
             <TextField label="Your first name" autoComplete="given-name" maxLength={40} value={firstName} outline onChange={(e) => setFirstName(e.target.value)} onKeyDown={onEnter}
-              hint="So our team knows who to talk to. Guests never see it." />
+              hint="So our team knows who to talk to. It becomes the name on your Plansy account, so people see it on your plans, Takes and comments." />
           ) : null}
           <div className="v-actions">
             <Button variant="ghost" onClick={() => setPhase("start")}>Back</Button>

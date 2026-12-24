@@ -89,6 +89,12 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
       {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill left the plan or deleted their account, so nobody can pay or confirm on it any more. If money is still owed, ask the organiser to start a new one.</p> : null}
       {owes ? (
         <>
+          {mine.notArrived ? (
+            <p className="pg-error" data-testid="not-arrived">
+              {mine.notArrived === "cash" ? "The person who paid the bill says the cash hasn't arrived. Check with them before you pay again."
+                : "The person who paid the bill says it hasn't arrived. Check your M-Pesa message before you send it again."}
+            </p>
+          ) : null}
           {number ? <p className="pg-sub" data-testid="pay-to">Send {amount} on M-Pesa to {number}, the number of the person who paid the bill. Or hand them cash.</p> : null}
           {number ? (
             <div className="pg-ask">

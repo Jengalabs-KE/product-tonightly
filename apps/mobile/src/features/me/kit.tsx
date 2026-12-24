@@ -79,15 +79,17 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
   }[variant];
   const small = size !== "lg";
   const plain = variant === "ghost";
+  // A lowest height, not a fixed one: with large text the words wrap and the button grows.
+  const lowest = plain || small ? TAP : 50;
   return (
     <Pressable role="button" testID={testID} aria-label={label ?? children} aria-disabled={off || undefined} aria-busy={loading || undefined} disabled={off} onPress={onPress}
       style={({ pressed }) => [{
-        minHeight: TAP, height: plain ? TAP : small ? 36 : 50, borderRadius: radius.pill, paddingHorizontal: plain ? space[2] : small ? space[4] : 22,
+        minHeight: lowest, paddingVertical: space[1], borderRadius: lowest / 2, paddingHorizontal: plain ? space[2] : small ? space[4] : 22,
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2], backgroundColor: look.bg,
         alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
       }, style]}>
       {loading ? <ActivityIndicator color={look.fg} /> : icon ? <Icon name={icon} size={small ? 17 : 20} color={look.fg} weight={iconWeight} /> : null}
-      <Text variant={small ? "label" : "headline"} color="inherit" style={{ color: look.fg }}>{children}</Text>
+      <Text variant={small ? "label" : "headline"} color="inherit" style={{ color: look.fg, flexShrink: 1 }}>{children}</Text>
     </Pressable>
   );
 }
@@ -118,6 +120,9 @@ export function IconButton({ icon, label, onPress, variant = "soft", size = TAP,
 
 /* ---------------- chips: one selected look (the soft tint) ---------------- */
 
+/** A chip's lowest height. Half of it is the corner, at any height. */
+const CHIP = 36;
+
 export function Chip({ children, onPress, icon, selected, variant = "default" }: {
   children: ReactNode;
   onPress?: () => void;
@@ -134,10 +139,11 @@ export function Chip({ children, onPress, icon, selected, variant = "default" }:
   const fg = selected ? c["primary-text"] : tilly ? c["accent-text"] : c.text;
   const ic = icon ?? (tilly ? "sparkle" : undefined);
   return (
-    <Pressable role="button" aria-selected={selected} onPress={onPress} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
-      <View style={{ height: 36, borderRadius: radius.pill, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: space[2], backgroundColor: bg }}>
+    <Pressable role="button" aria-selected={selected} onPress={onPress} style={{ minHeight: TAP, maxWidth: "100%", justifyContent: "center", alignSelf: "flex-start" }}>
+      {/* A lowest height and a corner of 18, as the app's other chip: large text wraps and the chip grows. */}
+      <View style={{ minHeight: CHIP, paddingVertical: space[1], borderRadius: CHIP / 2, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: space[2], backgroundColor: bg }}>
         {ic ? <Icon name={ic} size={16} color={fg} weight={selected || tilly ? "fill" : "regular"} /> : null}
-        <Text variant="label" color="inherit" style={{ color: fg }}>{children}</Text>
+        <Text variant="label" color="inherit" style={{ color: fg, flexShrink: 1 }}>{children}</Text>
       </View>
     </Pressable>
   );
@@ -193,9 +199,9 @@ export function Badge({ children, tone = "dusk", icon }: { children: string; ton
   const c = useTheme().colors;
   const [bg, fg] = tone === "success" ? [c.fill, c.success] : tone === "warning" ? [c.fill, c.warning] : tone === "error" ? [c.fill, c.error] : [c["primary-soft"], c["primary-text"]];
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: space[1], height: space[6], paddingHorizontal: space[2], borderRadius: radius.pill, backgroundColor: bg, alignSelf: "flex-start" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: space[6], paddingHorizontal: space[2], borderRadius: radius.pill, backgroundColor: bg, alignSelf: "flex-start" }}>
       {icon ? <Icon name={icon} size={13} weight="fill" color={fg} /> : null}
-      <Text variant="caption" color="inherit" weight={600} style={{ color: fg }}>{children}</Text>
+      <Text variant="caption" color="inherit" weight={600} style={{ color: fg, flexShrink: 1 }}>{children}</Text>
     </View>
   );
 }

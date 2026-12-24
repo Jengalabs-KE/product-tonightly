@@ -73,14 +73,15 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
       haptic={kind === "filled" ? "light" : undefined}
       onPress={onPress}
       style={{
-        minHeight: TAP, height: kind === "plain" ? TAP : size === "sm" ? 36 : 50, borderRadius: radius.pill,
+        // A lowest height, not a fixed one: with large text the words wrap and the button grows.
+        minHeight: kind === "plain" || size === "sm" ? TAP : 50, paddingVertical: 6, borderRadius: kind === "plain" || size === "sm" ? TAP / 2 : 25,
         paddingHorizontal: kind === "plain" ? space[2] : size === "sm" ? space[4] : 22,
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2], backgroundColor: bg,
         alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1,
       }}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} color={fg} fill={selected} /> : null}
-      <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
+      <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg, flexShrink: 1 }}>{children}</Text>
     </Pressable>
   );
 }
@@ -103,8 +104,9 @@ export function Chip({ children, onPress, icon, selected, tilly }: { children: R
   const bg = selected ? c["primary-soft"] : tilly ? c["accent-soft"] : c.fill;
   const fg = selected ? c["primary-text"] : tilly ? c["accent-text"] : c.text;
   return (
-    <Pressable role="button" aria-pressed={selected} haptic="selection" onPress={onPress} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
-      <View style={{ minHeight: 36, paddingVertical: 6, borderRadius: radius.pill, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg }}>
+    <Pressable role="button" aria-pressed={selected} haptic="selection" onPress={onPress} style={{ minHeight: TAP, maxWidth: "100%", justifyContent: "center", alignSelf: "flex-start" }}>
+      {/* A corner of 18, half of one line's height: a chip of several lines keeps its words in the colour. */}
+      <View style={{ minHeight: 36, paddingVertical: 6, borderRadius: 18, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg }}>
         {icon ? <Icon name={icon} size={16} color={fg} fill={selected} /> : null}
         <Text variant="label" color="inherit" style={{ color: fg, flexShrink: 1 }}>{children as string}</Text>
       </View>

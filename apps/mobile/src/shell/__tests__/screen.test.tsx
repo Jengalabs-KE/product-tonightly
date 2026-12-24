@@ -1,6 +1,6 @@
 // The page frame: the shrinking header fades on the UI thread (M3-10), and a list can be the page's scroller (M5-02).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MOTION, ReduceMotionProvider, ThemeProvider } from "@tonightly/ui-native/v2";
+import { MOTION, ReduceMotionProvider, ThemeProvider, themeColors } from "@tonightly/ui-native/v2";
 import { FlatList, Text } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Screen, type ScreenScroller } from "../Screen";
@@ -35,6 +35,18 @@ describe("the shrinking header", () => {
     expect(inline().getAttribute("aria-hidden")).not.toBe("true");
     scrollTo(scroller("Row"), 0);
     await waitFor(() => expect(seen()).toBe(0));
+  });
+});
+
+describe("the bar over a scrolled page", () => {
+  it.each(["light", "dark"] as const)("is the nearly solid glass, behind the phone's clock too (%s)", (theme) => {
+    render(<ThemeProvider theme={theme}><Screen header={header}><Text>Row</Text></Screen></ThemeProvider>);
+    const coat = screen.getByTestId("screen-header").firstElementChild as HTMLElement;
+    expect(coat.style.top).toBe("0px");
+    const [r, g, b, a] = coat.style.backgroundColor.replace(/^rgba?\(|\)$/g, "").split(",").map(Number);
+    const glass = themeColors[theme].glass;
+    expect([r, g, b]).toEqual([1, 3, 5].map((i) => parseInt(glass.slice(i, i + 2), 16)));
+    expect(a).toBeGreaterThanOrEqual(0.97);
   });
 });
 

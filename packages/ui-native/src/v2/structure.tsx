@@ -115,8 +115,9 @@ export function LargeTitleHeader({ title, subtitle, onSubtitlePress, right, coll
   const theme = useTheme();
   const c = theme.colors;
   return (
-    <View style={{ paddingTop: topInset }}>
-      {part !== "title" ? <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: tokens.space.gutter, backgroundColor: collapsed ? c.glass : "transparent", borderBottomWidth: collapsed ? 0.5 : 0, borderBottomColor: c.hair }}>
+    // Once collapsed the colour is here, so it also covers the strip behind the phone's clock.
+    <View style={{ paddingTop: topInset, backgroundColor: collapsed ? c["bar-glass"] : undefined }}>
+      {part !== "title" ? <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: tokens.space.gutter, backgroundColor: "transparent", borderBottomWidth: collapsed ? 0.5 : 0, borderBottomColor: c.hair }}>
         <View style={{ flex: 1 }} />
         {collapsed ? <Text variant="headline" lines={1} heading style={{ position: "absolute", left: 84, right: 84, textAlign: "center" }}>{title}</Text> : null}
         {right}

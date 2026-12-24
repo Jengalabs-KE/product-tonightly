@@ -11,7 +11,7 @@ import { MOTION } from "./frame";
 const PRESS_SCALE = 0.97;
 const PRESS_OPACITY = 0.85;
 
-/** The kit's tinted, small, full-width button (36 high, 44 to tap), with a test ID. */
+/** The kit's tinted, small, full-width button (at least 44 high), with a test ID. */
 export function TintedButton({ children, onPress, disabled, testID }: { children: string; onPress: () => void; disabled?: boolean; testID?: string }) {
   const c = useTheme().colors;
   return (
@@ -23,8 +23,10 @@ export function TintedButton({ children, onPress, disabled, testID }: { children
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
-        height: tokens.space[8] + tokens.space[1], minHeight: tokens.space["cell-min"], borderRadius: tokens.radius.pill, paddingHorizontal: tokens.space[4],
+        minHeight: tokens.space["cell-min"], paddingVertical: tokens.space[2], borderRadius: tokens.space["cell-min"] / 2, paddingHorizontal: tokens.space[4],
         alignItems: "center", justifyContent: "center", alignSelf: "stretch",
+        // Two side by side stay the same height when one label wraps.
+        flexGrow: 1,
         // System rule 3: disabled is a surface-2 fill with a muted label and no press feedback; a press scales and dims.
         backgroundColor: disabled ? c["surface-2"] : c.secondary,
         opacity: !disabled && pressed ? PRESS_OPACITY : 1,
@@ -32,7 +34,7 @@ export function TintedButton({ children, onPress, disabled, testID }: { children
         transitionProperty: ["transform", "opacity"], transitionDuration: MOTION.press,
       })}
     >
-      <Text variant="label" color="inherit" style={{ color: disabled ? c["text-muted"] : c["on-secondary"] }}>{children}</Text>
+      <Text variant="label" color="inherit" style={{ color: disabled ? c["text-muted"] : c["on-secondary"], textAlign: "center" }}>{children}</Text>
     </Pressable>
   );
 }

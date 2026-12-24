@@ -1,7 +1,7 @@
-// Two look faults on a phone: chips cut at large text, and page text showing through the bottom bar.
+// Look faults on a phone: words cut at large text, and page text showing through the bars.
 import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { TabBar, ThemeProvider, TillySheet, themeColors, type ThemeName } from "../src/v2";
+import { Button, Chip, LargeTitleHeader, TabBar, ThemeProvider, TillySheet, themeColors, type ThemeName } from "../src/v2";
 import { composite, contrast } from "../src/a11y/contrast";
 
 const THEMES: readonly ThemeName[] = ["light", "dark"];
@@ -56,4 +56,62 @@ describe("the bottom bar hides what is behind it", () => {
       expect(contrast(behind[0]!, behind[1]!)).toBeLessThan(1.15);
     });
   }
+});
+
+describe("tall chips keep their words inside the colour", () => {
+  it("suggestion and context chips have a corner of 18", () => {
+    render(<TillySheet inline open onClose={() => undefined} context={{ label: `About ${LONG}` }} prompts={[LONG]} />);
+    const suggestion = within(screen.getByTestId("tilly-tray")).getByRole("button", { name: LONG });
+    expect(suggestion.style.borderTopLeftRadius).toBe("18px");
+    expect(screen.getByTestId("tilly-context").style.borderTopLeftRadius).toBe("18px");
+  });
+});
+
+describe("the small chip grows with its words", () => {
+  it.each([["sm", 30], ["md", 34]] as const)("%s", (size, lowest) => {
+    render(<Chip size={size}>{LONG}</Chip>);
+    const words = screen.getByText(LONG);
+    const pill = words.parentElement!;
+    expect(pill.style.height).toBe("");
+    expect(pill.style.minHeight).toBe(`${lowest}px`);
+    expect(pill.style.borderTopLeftRadius).toBe("18px");
+    expect(words.style.flexShrink).toBe("1");
+    // Two tall chips one above the other keep a gap: each stands 2 points inside its touch area.
+    expect(screen.getByRole("button").style.paddingTop).toBe("2px");
+    expect(screen.getByRole("button").style.paddingBottom).toBe("2px");
+  });
+});
+
+describe("the button grows with its words", () => {
+  it.each([["md", 50], ["sm", 36]] as const)("%s", (size, lowest) => {
+    render(<Button size={size}>{LONG}</Button>);
+    const words = screen.getByText(LONG);
+    const box = words.parentElement!;
+    expect(box.style.height).toBe("");
+    expect(box.style.minHeight).toBe(`${lowest}px`);
+    expect(box.style.borderTopLeftRadius).toBe(`${lowest / 2}px`);
+    expect(words.style.flexShrink).toBe("1");
+  });
+});
+
+describe("the bar at the top after scrolling hides what is behind it", () => {
+  for (const theme of THEMES) {
+    it(`${theme}: it and the strip behind the phone's clock are the nearly solid glass`, () => {
+      render(<ThemeProvider theme={theme}><LargeTitleHeader title="Today" part="bar" collapsed topInset={47} /></ThemeProvider>);
+      const bar = screen.getByRole("heading", { name: "Today" }).parentElement!;
+      const strip = bar.parentElement!;
+      expect(strip.style.paddingTop).toBe("47px");
+      const { hex, alpha } = paint(strip.style.backgroundColor);
+      expect(alpha).toBeGreaterThanOrEqual(0.97);
+      expect(hex).toBe(themeColors[theme].glass.slice(0, 7));
+      // One coat only, so the strip and the bar are the same colour.
+      expect(paint(bar.style.backgroundColor).alpha).toBe(0);
+    });
+  }
+
+  it("has no colour at rest", () => {
+    const { container } = render(<LargeTitleHeader title="Today" part="bar" topInset={47} />);
+    const strip = container.firstElementChild as HTMLElement;
+    expect(strip.style.backgroundColor).toBe("");
+  });
 });

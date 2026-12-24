@@ -28,10 +28,10 @@ export function ConsentAsk({ words, icon, busy, onAnswer }: { words: AskWords; i
       <Text variant="body" color="text-2">{words.body}</Text>
       <View style={{ flexDirection: "row", gap: space[2], marginTop: space[1] }}>
         <View style={{ flex: 1 }}>
-          <Button variant="secondary" size="sm" full disabled={busy} onPress={() => onAnswer(true)} testID={`ask-${words.type}-yes`}>{words.yes}</Button>
+          <Button variant="secondary" size="sm" full style={{ flexGrow: 1 }} disabled={busy} onPress={() => onAnswer(true)} testID={`ask-${words.type}-yes`}>{words.yes}</Button>
         </View>
         <View style={{ flex: 1 }}>
-          <Button variant="secondary" size="sm" full disabled={busy} onPress={() => onAnswer(false)} testID={`ask-${words.type}-no`}>{words.no}</Button>
+          <Button variant="secondary" size="sm" full style={{ flexGrow: 1 }} disabled={busy} onPress={() => onAnswer(false)} testID={`ask-${words.type}-no`}>{words.no}</Button>
         </View>
       </View>
     </View>

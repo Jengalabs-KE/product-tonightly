@@ -23,7 +23,7 @@ Old phone builds keep working: they ignore the new field, and their people are a
 ## Questions for Nilay
 1. **Privacy notice.** Only the terms of use are recorded today. The box does not name the privacy notice, and the web's `/privacy` is a summary, so a record of agreeing to it would not be true. The table and the API already take `privacy_notice` `PN-1`. Should the box name it, once the full notice is published?
 2. **Community rules.** The phone's box says "Terms of use and Community rules"; the web's says only "terms of use". The record names only the terms of use. Should both say the same, and should the rules get a version?
-3. **After an account is deleted.** docs/legal has no rule for terms records. They follow what `consents` does today: the row stays under a bare account ID and the nightly sweep removes it after 7 years. Is that right for terms too?
+3. **After an account is deleted.** docs/legal has no rule for terms records. They follow what `consents` does today: the row stays under a bare account ID and the nightly sweep removes it after 7 years. Is that right for terms too? The delete-account pages already say it: "Proof of your consents (what you agreed to, and when): 7 years".
 4. docs/legal/19 (row 41, finding 21) still says the tick is only on the device. Not changed, as told.
 
 ## Guests
@@ -40,6 +40,8 @@ Only the changed files and those beside them. The full suite was not run.
 - Web, sign-in and its neighbours: `Test Files  12 passed (12)`, `Tests  213 passed (213)`. Then one more in `terms-record.test.tsx`: `Tests  9 passed (9)`.
 - Phone, all of `features/onboarding` and `shell`: `Test Files  42 passed (42)`, `Tests  626 passed (626)`. Then two more in `termsRecord.test.tsx`: `Tests  11 passed (11)`.
 - Type checks and lint clean: contracts, API, web, phone.
+- After main was brought in (stack-k; only STATUS.md clashed): database `012_deletion_test` 51 ok and `pxterms_terms_records` 23 ok, 0 not ok; web terms, site pages and privacy `Test Files  9 passed (9)`, `Tests  43 passed (43)`; web and phone type checks clean; page size the same.
+- Phone onboarding after main: the first run, beside a web build, had `Tests  1 failed | 174 passed (175)`: `lostAnswer.test.tsx`, "whose save and whose removal both went unanswered". Then that file passed 9 times out of 9, and the folder again `Test Files  13 passed (13)`, `Tests  175 passed (175)`. The test looks at the screen right after the call leaves, and its food screen is not changed here, so a busy machine is the likely cause. Not proved, not changed.
 - Web page size: `67 measured, 0 over 300.0 KB; biggest /plans/… at 299.2 KB`.
 
 The new web test found a real fault, now fixed: an answer that came back after a sign-out wrote that person's copy into the browser again.

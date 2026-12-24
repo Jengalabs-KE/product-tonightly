@@ -41,6 +41,8 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
     const s = await readSaved({ api: client });
     other.current = s.other;
     update((cur) => withSaved(cur, s));
+    // At once, not at the next render: a Done already waiting its turn sends what the account says now.
+    latest.current = { ...latest.current, ...withSaved(latest.current, s) };
     return s;
   }, [update]);
   // Each time the page is opened or come back to: an answer may have changed in Me meanwhile.

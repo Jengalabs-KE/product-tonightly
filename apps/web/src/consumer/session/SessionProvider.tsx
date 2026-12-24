@@ -120,10 +120,12 @@ type Ctx = {
    * Pass a token the API has just refused to renew it now. The same token back means the renewal failed for a
    * passing reason and the sign-in is kept; null means it has ended, or is now someone else's. */
   getToken: (refused?: string) => Promise<string | null>;
+  /** Who is signed in now, also between two renders: work with several steps asks before each one. */
+  accountId: () => string | null;
   /** After a successful otpVerify. */
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
-  /** Replace the cached account after an update. */
+  /** Replace the cached account after an update. An answer about someone who has left since is dropped. */
   setMe: (me: Me) => void;
 };
 
@@ -212,6 +214,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return null;
   }, [adopt, refresh]);
 
+  const accountId = useCallback(() => current.current?.user.id ?? null, []);
+
   const getToken = useCallback(async (refusedToken?: string): Promise<string | null> => {
     let s = current.current ?? read();
     if (!s) return null;
@@ -225,25 +229,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // getToken reads refs when a call is made, never during render.
   const api = useMemo(
     (): Client => {
-      // eslint-disable-next-line react-hooks/refs
-      const c = createLazyClient({
-        baseUrl: API_URL,
-        getToken,
-        headers: deviceHeader(),
-        validate: process.env.NODE_ENV !== "production",
-      });
+      const headers = deviceHeader();
       return {
-        call: (name, req) =>
-          c.call(name, req).catch((e: unknown) => {
+        call: (name, req) => {
+          // The first call downloads the client, and someone else may sign in meanwhile: theirs is not this call's token.
+          const id = accountId();
+          return createLazyClient({
+            baseUrl: API_URL,
+            getToken: () => (id && accountId() !== id ? null : getToken()),
+            headers,
+            validate: process.env.NODE_ENV !== "production",
+          }).call(name, req).catch((e: unknown) => {
             // The session was ended elsewhere (staff, another phone, a cancelled invite code): the refresh is refused
             // too, so this browser signs out now and not when the token runs out. A chosen sign-out clears it itself.
             const token = current.current?.accessToken;
             if (e instanceof ApiCallError && e.code === "session_ended" && token && name !== "signOut") void refused(token);
             throw e;
-          }),
+          });
+        },
       };
     },
-    [getToken, refused],
+    [accountId, getToken, refused],
   );
 
   useEffect(() => {
@@ -295,12 +301,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setMe = useCallback(
     (me: Me) => {
       const s = current.current;
-      if (s) keep({ ...s, user: me });
+      if (s?.user.id === me.id) keep({ ...s, user: me });
     },
     [keep],
   );
 
-  const value = useMemo(() => ({ state, api, getToken, signedIn, signOut, setMe }), [state, api, getToken, signedIn, signOut, setMe]);
+  const value = useMemo(() => ({ state, api, getToken, accountId, signedIn, signOut, setMe }), [state, api, getToken, accountId, signedIn, signOut, setMe]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 

@@ -30,6 +30,7 @@ let done: Array<{ key: string; who: string | null; body: Record<string, unknown>
 /** The next call of this name waits before the API sees it, or loses its answer. */
 let held: Array<{ key: string; gate: Promise<void> }>;
 let lost: string[];
+let returning: string | null;
 const hold = (key: string) => {
   let open!: () => void;
   held.push({ key, gate: new Promise<void>((r) => (open = r)) });
@@ -49,7 +50,7 @@ function stubFetch() {
       throw new TypeError("Failed to fetch");
     }
     if (key === "POST /auth/otp/start") return reply({ resendAfterSeconds: 30, expiresInSeconds: 300 });
-    if (key === "POST /auth/otp/verify") return reply(session(A, null));
+    if (key === "POST /auth/otp/verify") return reply(session(A, returning));
     if (key === "PATCH /me") return reply(user(who!, String(body.firstName ?? "Made-up")));
     return reply({ ok: true });
   }));
@@ -134,6 +135,7 @@ beforeEach(() => {
   done = [];
   held = [];
   lost = [];
+  returning = null;
   nav.search = "";
   nav.replace.mockClear();
   stubFetch();
@@ -181,7 +183,8 @@ describe("two people in turn in one browser", () => {
   });
 
   it("a sign-in that finishes late does not move the next person off their page", async () => {
-    nav.search = "mode=create";
+    nav.search = "mode=create&next=/plans";
+    returning = "Amina";
     await mount(<SignIn />);
     await click(box.querySelector("[data-testid=terms] input"));
     await type("input[name=phone]", "+254000123456");
@@ -192,6 +195,7 @@ describe("two people in turn in one browser", () => {
     const open = hold("PUT /me/saves");
     await submit();
     await act(() => vi.waitFor(() => expect(held).toHaveLength(0)));
+    lost.push("PUT /me/saves");
     await nextPerson();
     nav.replace.mockClear();
     await open();

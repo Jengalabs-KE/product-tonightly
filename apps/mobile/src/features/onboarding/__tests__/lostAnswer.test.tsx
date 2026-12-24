@@ -171,6 +171,20 @@ it("health facts turned off somewhere else: the page says so when it is opened a
   expect(h.api.savedSensitive()).toBeNull();
 });
 
+it("the same when Done is tapped before the page has looked", async () => {
+  const h = await halal(<Again page={NeedsScreen} />);
+  await tap(screen.getByText("2,000"));
+  await tap(byTestId("done"));
+  await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: 200_000 }));
+  await answer(h, false);
+  const open = h.api.hold("GET /me/sensitive");
+  await tap(byTestId("again"));
+  await tap(byTestId("done"));
+  open();
+  await quiet();
+  expect(h.api.savedSensitive()).toBeNull();
+});
+
 it("personalisation: a slow yes never lands after the no that followed it", async () => {
   const h = await harness();
   render(h.wrap(<Again page={TasteScreen} />));

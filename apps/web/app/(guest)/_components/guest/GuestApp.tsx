@@ -15,6 +15,7 @@ import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
+import { MyDataLink } from "./MyDataLink";
 import { OwnWords } from "./OwnWords";
 import { SignedInHere } from "./SignedInHere";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
@@ -24,6 +25,8 @@ import { GuestSquareUpSection } from "./SquareUp";
 const POLL_MS = 15_000;
 /** Loaded with a signed-in person's first tap: a guest never downloads the sign-in. */
 const AsSelf = dynamic(() => import("./AsSelf").then((m) => m.AsSelf));
+
+const joined = (c: GuestCard) => c.you != null;
 
 /**
  * The guest plan page. No sign-up: the first tap joins the guest (a token in an httpOnly cookie),
@@ -139,7 +142,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     });
   };
 
-  const joined = card?.you != null;
+  const onIt = card?.you != null;
 
   // "Pitch a spot" and "Ask Tilly" show their own errors. Adding a place changes the plan, so it takes its turn.
   const link: ExtrasLink = {
@@ -199,7 +202,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
   if (self) return <AsSelf code={code} choice={self} notMe={notMe} onBack={() => { setSelf(null); void reread(); }} />;
-  if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
+  if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} joined={joined(card)} />;
 
   const decided = isDecidedStatus(card.status);
   const rsvpOnly = card.shape === "rsvp" || decided;
@@ -235,6 +238,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
           </p>
           {error ? <p className="pg-error" role="alert">{error}</p> : null}
           <Nudge planId={card.planId} />
+          <MyDataLink code={code} />
         </div>
         <div className="pg-dock">
           <button
@@ -256,7 +260,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         {savingLine}
         {asYou}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
-        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} /> : null}
+        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!onIt && answering !== null)} link={link} /> : null}
       </ItsOn>
     );
   }
@@ -307,14 +311,15 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {notice ? <p className="pg-note" role="status">{notice}</p> : null}
         {error && !(card.mode === "open" && answerFailed) ? <p className="pg-error" role="alert">{error}</p> : null}
-        <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} />
+        <GuestExtras code={code} card={card} busy={busy !== null || (!onIt && answering !== null)} link={link} />
         {card.names ? <div style={{ marginTop: 20 }}><WhoIn card={card} /></div> : null}
-        {joined && card.you?.firstName === DEFAULT_GUEST_NAME ? (
+        {onIt && card.you?.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
             <NameField inPanel value={name} onChange={setName} onSave={() => saveName()} saving={busy !== null} />
           </div>
         ) : null}
         {isIn ? <Nudge planId={card.planId} /> : null}
+        {onIt ? <MyDataLink code={code} /> : null}
       </div>
     </Frame>
   );
@@ -410,6 +415,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
         {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
         {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
+        {card.you ? <MyDataLink code={code} /> : null}
       </div>
     </Frame>
   );

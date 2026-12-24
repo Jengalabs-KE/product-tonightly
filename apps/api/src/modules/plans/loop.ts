@@ -481,14 +481,30 @@ export async function lockLoop(
 
 const listed = (names: string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
+/** The lock's refusal when no place can win: the same words the plan page shows once the lock time has passed. */
+function nothingPasses(loop: Loop, d: v2.Decision, by: string): ApiError {
+  if (loop.input.options.length === 0) return new ApiError(409, "conflict", "There is no place on the list yet. Add one, then lock it.");
+  return new ApiError(409, "conflict", `No place can win yet. ${whyNothingWins(loop, d, by)}`);
+}
+
+/**
+ * The lock time has passed, the Plan is still open and no place can win: why and what to do, as `by`
+ * may read it. Null otherwise. Nothing locks by itself from here until a place can win.
+ */
+function noWinnerNow(loop: Loop, lockAt: number | undefined, by: string): string | null {
+  if (!isOpen(loop.row.status) || isIDecide(loop.row) || lockAt === undefined || loop.state.now < lockAt) return null;
+  const { place } = decideLoop(loop);
+  if (place.status !== "nothing_passes" && place.placeId !== undefined) return null;
+  return loop.input.options.length ? whyNothingWins(loop, place, by) : 'There is no place on the list. Add one with "Pitch a spot".';
+}
+
 /**
  * Why no place can win, place by place, and what to do about it. Facts about a place (closed, too
  * small) are named; a person's own need is only "doesn't fit everyone's needs", as on the card.
  * The ways out are on the web and the phone: another place, or another time while none is agreed.
  */
-function nothingPasses(loop: Loop, d: v2.Decision, by: string): ApiError {
+function whyNothingWins(loop: Loop, d: v2.Decision, by: string): string {
   const { row, input } = loop;
-  if (input.options.length === 0) return new ApiError(409, "conflict", "There is no place on the list yet. Add one, then lock it.");
   const turnedDown = new Set(loop.rejects.map((r) => r.placeId));
   // T39: while votes are hidden, only the organiser is told how a place did.
   const hidden = row.settings.hide_votes === true && by !== row.organiserId;
@@ -516,7 +532,7 @@ function nothingPasses(loop: Loop, d: v2.Decision, by: string): ApiError {
     ...(anyClosed && !row.aStart && by === row.organiserId && row.shape === "pick_place" && typeof row.settings.time_from_event !== "string"
       ? ["agree another time"] : []),
   ];
-  return new ApiError(409, "conflict", `No place can win yet. ${lines.join(" ")} ${ways.join(", or ")}.`);
+  return `${lines.join(" ")} ${ways.join(", or ")}.`;
 }
 
 /** "Lock on X now?" Yes: the organiser or co-organiser locks on the leader (T3, T4, or T2 on the leader). */
@@ -802,6 +818,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     headCount: loop.row.headCount,
     cutoff: iso(t.cutoff),
     lockAt: iso(t.lockAt),
+    noWinner: noWinnerNow(loop, t.lockAt, callerId),
     rsvpBy: loop.row.rsvpBy ? loop.row.rsvpBy.toISOString() : iso(t.rsvpBy),
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,

@@ -6,6 +6,7 @@ import { Text } from "@tonightly/ui-web/v2";
 import { clock } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { authorLabel, isMine } from "./chatMine";
+import { sendId, type SendRef } from "./sendId";
 import { ActionButton, Card, TextField } from "./kit";
 import type { Plan } from "./words";
 
@@ -19,6 +20,7 @@ export function Chat({ plan, meId, tick, initial }: { plan: Plan; meId: string; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const unanswered: SendRef = useRef(null);
   const names = new Map(plan.members.map((m) => [m.userId, m.firstName ?? "Guest"]));
 
   useEffect(() => {
@@ -31,12 +33,15 @@ export function Chat({ plan, meId, tick, initial }: { plan: Plan; meId: string; 
   }, [messages.length]);
 
   const send = async () => {
-    if (!text.trim()) return;
+    const words = text.trim();
+    if (!words) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.call("postMessage", { params: { planId: plan.id }, body: { body: text.trim() } });
-      setMessages((m) => [...m, r.message]);
+      const r = await api.call("postMessage", { params: { planId: plan.id }, body: { body: words, clientId: sendId(unanswered, words) } });
+      unanswered.current = null;
+      // A second try may answer with a line the chat has read back already.
+      setMessages((m) => [...m.filter((x) => x.id !== r.message.id), r.message]);
       setText("");
     } catch (e) {
       setError(errorText(e));

@@ -97,7 +97,7 @@ export async function showableEvent(deps: Deps, e: FinderEvent): Promise<FinderE
  */
 export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<FinderAnswer> {
   if (a.kind !== "options" && a.kind !== "no_results") return a;
-  const opts = a.kind === "options" ? a.options : a.closest;
+  const opts = a.kind === "options" ? a.options : [...a.closest, ...(a.toCheck ?? [])];
   const ids = recordIds(opts);
   const live = new Set<string>();
   if (ids.length) {
@@ -131,8 +131,12 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
   for (const [i, o] of keep.entries()) {
     if (o.freshness) keep[i] = { ...o, freshness: { ...o.freshness, label: freshnessLabel(o.freshness.checkedAt, now) } };
   }
-  if (keep.length === opts.length) return a.kind === "no_results" ? { ...a, closest: keep } : { ...a, options: keep };
-  if (a.kind === "no_results") return { ...a, closest: keep };
+  if (a.kind === "no_results") {
+    // Each card stays in the list it came in: what fits, or what is to be checked with the place.
+    const toCheck = new Set((a.toCheck ?? []).map((o) => o.refId));
+    return { ...a, closest: keep.filter((o) => !toCheck.has(o.refId)), ...(a.toCheck ? { toCheck: keep.filter((o) => toCheck.has(o.refId)) } : {}) };
+  }
+  if (keep.length === opts.length) return { ...a, options: keep };
   if (keep.length) return { ...a, options: keep };
   return {
     requestId: a.requestId, cost: a.cost, levelReached: a.levelReached, cached: a.cached, intent: a.intent, meta: a.meta,

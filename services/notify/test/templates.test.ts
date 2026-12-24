@@ -103,6 +103,11 @@ describe("the brand samples", () => {
     expect(render(ctx("plan_table_lost")).body).toBe("The table at Saffron Yard fell through. Walk-in places are on the plan.");
     expect(render(ctx("plan_checkin")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
   });
+  it("time's up and nothing can win: asks nobody to confirm a pick there isn't", () => {
+    const said = render(ctx("plan_lock_prompt", { payload: { prompt: "cutoff", pitchId: null }, recipientIsOrganiser: true }));
+    expect(said).toMatchObject({ title: "No place can win yet", url: "tonightly://plan/00000000-0000-4000-8000-000000000001" });
+    expect(said.body).toBe("Time's up for dinner. Open the plan to see why and what to do.");
+  });
   it("pf25: a venue that replied yes is never told as not confirming, and a venue's STOP is told", () => {
     const venue = { ...ctx("plan_booking_handoff").place, name: "Test Terrace" };
     const body = (handoff: string) => render(ctx("plan_booking_handoff", { place: venue as never, payload: { handoff } })).body;

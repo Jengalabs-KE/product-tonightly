@@ -77,7 +77,7 @@ export const dayLine = (facts: GuestIDecide): string => dayIn(facts.start, facts
 
 /** Above the headline: who asks, only when they agreed to it, and only while they are asking. */
 export function askedBy(facts: GuestIDecide, organiser: string | null): string | null {
-  if (facts.phase !== "asking" || !organiser) return null;
+  if (facts.phase !== "asking" || facts.calledOff || !organiser) return null;
   const name = Array.from(organiser.trim());
   return name.length ? `${name.length > 24 ? `${name.slice(0, 23).join("")}…` : name.join("")} is asking` : null;
 }
@@ -85,7 +85,7 @@ export function askedBy(facts: GuestIDecide, organiser: string | null): string |
 /** The page title and the text beside the picture. The headline has the time; this has the day. */
 export function shareText(facts: GuestIDecide): { title: string; description: string } {
   const day = dayLine(facts);
-  const open = facts.phase === "asking" || facts.phase === "on";
+  const open = !facts.calledOff && (facts.phase === "asking" || facts.phase === "on");
   return {
     title: iDecideHeadline(facts),
     description: open

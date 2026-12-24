@@ -4,6 +4,7 @@ import { useState } from "react";
 import { guestClient } from "../../_lib/guest/client";
 import { Frame } from "./Frame";
 import { LinkOffIcon } from "./Icons";
+import { MyDataLink } from "./MyDataLink";
 
 export type MessageKind = "gone" | "bad_token" | "unavailable" | "ended" | "called_off";
 
@@ -19,7 +20,7 @@ const COPY: Record<MessageKind, { title: string; text: string }> = {
 };
 
 /** One calm message with no plan data in it: an expired link, a wrong token, an outage, an ended plan. */
-export function Message({ kind, code }: { kind: MessageKind; code: string }) {
+export function Message({ kind, code, joined = false }: { kind: MessageKind; code: string; /** This browser is on the plan. */ joined?: boolean }) {
   const { title, text } = COPY[kind];
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -50,6 +51,7 @@ export function Message({ kind, code }: { kind: MessageKind; code: string }) {
         ) : null}
         {kind === "gone" ? <a className="pg-btn" href="/">See what&apos;s on in Nairobi</a> : null}
         {problem ? <p className="pg-error" role="alert">{problem}</p> : null}
+        {joined && (kind === "ended" || kind === "called_off") ? <MyDataLink code={code} /> : null}
       </section>
     </Frame>
   );

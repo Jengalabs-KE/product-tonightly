@@ -27,7 +27,18 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   const { plan, pitches, totals } = data;
   const [deciding, setDeciding] = useState(initial?.deciding ?? false);
   const [error, setError] = useState<string | null>(null);
-  if (plan.myRole !== "organiser" || !isOpen(plan.status)) return null;
+  if (!isOpen(plan.status)) return null;
+  // Time is up and nothing can win: everyone reads why and what to do, and no lock is promised.
+  if (plan.loop?.noWinner) {
+    return (
+      <section className="plw-card" aria-labelledby="lock-h">
+        <Heading id="lock-h">No place can win yet</Heading>
+        <Text variant="body" color="2" as="p" className="plw-card-note">{plan.loop.noWinner}</Text>
+        <Text variant="body" color="2" as="p" className="plw-card-note">Nothing locks until a place can win.</Text>
+      </section>
+    );
+  }
+  if (plan.myRole !== "organiser") return null;
   const alone = organiserAlone(plan);
   const unheard = nobodyAnswered(plan);
   const timeUp = voteTimeUp(plan);

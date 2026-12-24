@@ -936,7 +936,7 @@ describe("Square up on the routes", () => {
     await waitFor(() => expect(id("pay-over").textContent).toBe("Waiting for Wanjiru"));
     const paid = night.callsTo("squareUpShare");
     expect(paid).toHaveLength(1);
-    expect(paid[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "mark_paid" } });
+    expect(paid[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "mark_paid", seen: { squareUpId: night.squareUpNow()!.id, due: 3000 } } });
     // The organiser's own phone reads the same Square up.
     const seen = night.as(WANJIRU).call("getSquareUp", { params: { planId } }) as { squareUp: { lines: Array<{ userId: string; state: string }> } };
     expect(seen.squareUp.lines.find((l) => l.userId === ME)!.state).toBe("marked_paid");
@@ -1080,7 +1080,40 @@ describe("Square up on the routes", () => {
     expect((await find("confirm-paid")).textContent).toContain("Only tap this after you have handed Wanjiru KSh 3,000 in cash. They'll see it and confirm.");
     fireEvent.click(id("ive-paid-confirm"));
     await waitFor(() => expect(id(`share-${ME}`).textContent).toContain("Says paid in cash"));
-    expect(night.callsTo("squareUpShare")[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "paid_cash" } });
+    expect(night.callsTo("squareUpShare")[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "paid_cash", seen: { squareUpId: night.squareUpNow()!.id, due: 3000 } } });
+  });
+
+  it("I've paid for a bill that changed meanwhile saves nothing and says so; the next answer is for the new one (pwfix M1)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    const bill = (totalCents: number) => night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents }, payToNumber: "+254000000222", shareNumber: true } });
+    bill(550_200);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find("ive-paid"));
+    expect((await find("confirm-paid")).textContent).toContain("KSh 2,751");
+    night.as(WANJIRU).call("discardSquareUp", { params: { planId } });
+    bill(1_000_000);
+    fireEvent.click(id("ive-paid-confirm"));
+    await waitFor(() => expect(id("pay-box").textContent).toContain("The bill changed. Your part is now KSh 5,000. Have a look, then answer."));
+    expect(screen.queryByTestId("ive-paid-confirm")).toBeNull();
+    const mine = () => night.squareUpNow()!.shares.find((s) => s.memberId === ME)!.state;
+    expect(mine()).toBe("owed");
+    fireEvent.click(id("ive-paid"));
+    expect((await find("confirm-paid")).textContent).not.toContain("The bill changed");
+    fireEvent.click(id("ive-paid-confirm"));
+    await waitFor(() => expect(mine()).toBe("marked_paid"));
+  });
+
+  it("a bill taken back while they were answering: nothing is saved and the calculator says why (pwfix M1)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents: 600_000 }, payToNumber: "+254000000222", shareNumber: true } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find("ive-paid"));
+    await find("confirm-paid");
+    night.as(WANJIRU).call("discardSquareUp", { params: { planId } });
+    fireEvent.click(id("ive-paid-confirm"));
+    await waitFor(() => expect(id("square-up").textContent).toContain("That bill was taken back, so nothing is saved."));
   });
 
   it("the organiser can say a share was handed to them in cash", async () => {

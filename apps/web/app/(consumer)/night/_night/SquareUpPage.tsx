@@ -3,7 +3,7 @@
 // hands it all to the views. The organiser's screen reads again every 15 seconds, so a payer's
 // "I've paid" tick shows up without a refresh.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SquareUpView } from "@tonightly/contracts";
+import type { SeenShare, SquareUpView } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { isDecidedStatus, type NightCard } from "./card";
@@ -101,12 +101,12 @@ export function SquareUpPage({ planId }: { planId: string }) {
     running.current = false;
   };
 
-  const act = async (userId: string, action: ShareAction) => {
+  const act = async (userId: string, action: ShareAction, seen?: SeenShare) => {
     if (running.current) return;
     running.current = true;
     setBusy(`${userId}:${action}`);
     setError(null);
-    const r = await sendShareAction(api, planId, userId, action);
+    const r = await sendShareAction(api, planId, userId, action, seen);
     if (r.ok) setSu(r.squareUp);
     else {
       setError(r.message);
@@ -160,6 +160,6 @@ export function SquareUpPage({ planId }: { planId: string }) {
         onAct={(u, a) => void act(u, a)} onPostAgain={() => void postAgain()} onRestart={() => void restart()} />
     );
   }
-  return <PayerView card={card} su={su} names={names} busy={busy !== null} error={error} onCopy={copy} onMarkPaid={() => void act(card.myId, "mark_paid")} onPaidCash={() => void act(card.myId, "paid_cash")} />;
+  return <PayerView card={card} su={su} names={names} busy={busy !== null} error={error} onCopy={copy} onAsk={() => setError(null)} onMarkPaid={(seen) => void act(card.myId, "mark_paid", seen)} onPaidCash={(seen) => void act(card.myId, "paid_cash", seen)} />;
 }
 

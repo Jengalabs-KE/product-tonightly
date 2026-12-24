@@ -4,7 +4,7 @@
 // Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
 // With no account (`keep`), the same form keeps the plan in this browser: nothing is sent, so there is no crew,
 // join approval or voting time to choose yet.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ApiCallError } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
@@ -17,6 +17,7 @@ import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, LinkButton, TimeRangeSlider, Toggle } from "./kit";
 import { forgetPlans } from "./lastAnswer";
 import { deadlineChoices } from "./PlanSections";
+import { sendId, type SendRef } from "./sendId";
 import { OCCASIONS, type Occasion } from "./words";
 
 type Day = "today" | "tomorrow" | "other";
@@ -55,6 +56,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
   const [error, setError] = useState<string | null>(null);
   // A thing that is not there (hidden, taken down, a bad link) must not block starting a plan.
   const [noThing, setNoThing] = useState(false);
+  const unanswered: SendRef = useRef(null);
 
   useEffect(() => {
     let gone = false;
@@ -132,8 +134,11 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
     setBusy(true);
     setError(null);
     try {
+      // What the person chose, not the times worked out from it: a second try is the same plan.
+      const chosen = [occasion, mode, title.trim(), planDate, window, crewId, deadline, approval, placeId, eventId, activityId];
       const { plan } = await api.call("createPlan", {
         body: {
+          clientId: sendId(unanswered, JSON.stringify(chosen)),
           occasion,
           // Always sent, either way: a plan made with no mode has no page behind its guest link.
           mode,
@@ -146,6 +151,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
           settings: { approvalNeeded: approval, tillyPicks: false },
         },
       });
+      unanswered.current = null;
       forgetPlans();
       let pitchFailed = false;
       if (placeId || eventId) {

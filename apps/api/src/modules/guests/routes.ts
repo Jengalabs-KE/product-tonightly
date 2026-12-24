@@ -18,6 +18,7 @@ import { countingLinkMisses } from "../../lib/link-misses";
 import type { Deps } from "../../deps";
 import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
+import { calledOffFacts, calledOffLine } from "../plans/called-off";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
 import { toldWindow } from "../plans/booked-time";
@@ -91,6 +92,8 @@ export interface PlanRow {
   organiserId?: string | null;
   maxMembers: number;
   linkResetAt: Date | null;
+  /** Set on a called-off plan only: who called it off, where the link may say so. */
+  calledOffBy?: string | null;
 }
 export interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
@@ -115,7 +118,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  *
  * `reading` also opens a called-off plan, so everyone who opened the link sees that it is off, until two
  * days after its end. A change on it is 409 with the same words; anything else that reads (the album,
- * the bill) is gone, as before.
+ * the bill) is gone, except on an "I decide" plan.
  *
  * An "I decide" plan (plan/25) ends its link two days after the start time, when the plan expires. A plan
  * that happened keeps its page.
@@ -130,10 +133,16 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading 
   if (!p) throw wrongCode();
   const asked = isIDecide(p);
   if (p.status === ("draft" as string) || p.status === "expired") throw gone();
-  if ((asked || p.status === "cancelled") && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
+  if (asked && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
   if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
-  if (p.status === "cancelled" && !reading && !asked && !forUpdate) throw gone();
-  if (p.status === "cancelled" && !reading) throw new ApiError(409, "plan_closed", "This plan was called off.");
+  if (p.status === "cancelled") {
+    const off = await calledOffFacts(tx, p.id);
+    if (!off.readable) throw gone();
+    // A vote plan's album and bill are gone; a change on it, and anything on an "I decide" one, is told why.
+    if (!reading && !asked && !forUpdate) throw gone();
+    if (!reading) throw new ApiError(409, "plan_closed", calledOffLine(off.by));
+    p.calledOffBy = off.by;
+  }
   return p;
 }
 
@@ -192,7 +201,7 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 /** A vote plan that was called off, for whoever still holds its link. */
 const offCard = (p: PlanRow, g: GuestRow | null): GuestCard => ({
   planId: p.id, status: p.status, mode: p.mode, shape: p.shape, title: words(p.occasion) ?? p.title, area: null, date: p.planDate,
-  window: windowOf(p.window), cutoff: null, organiser: null, inCount: 0, options: [], winner: null,
+  window: windowOf(p.window), cutoff: null, organiser: p.calledOffBy ?? null, inCount: 0, options: [], winner: null,
   you: g ? { firstName: g.firstName, state: g.state } : null, names: null, plusGuests: 0,
 });
 
@@ -255,7 +264,8 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   // pick is not counted (answer out clears it), so `picked` follows the live row. Their own votes
   // are not shown back as theirs while they are out: they stopped counting.
   // T39: with votes hidden until the vote closes, a guest sees no counts while it is open.
-  const votesHidden = p.settings.hide_votes === true && OPEN.includes(p.status);
+  // Calling the plan off does not open them.
+  const votesHidden = p.settings.hide_votes === true && (OPEN.includes(p.status) || p.status === "cancelled");
   const showTotals = g !== null && voteTotalsVisible({ voted: mineRows.length > 0, decided, hidden: votesHidden });
   const out = g?.state === "out";
   // The same fact the members' cards show, while the plan is still ahead.
@@ -305,7 +315,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     date: p.planDate,
     window: windowOf(p.window),
     cutoff: p.deadline ? p.deadline.toISOString() : null,
-    organiser: hideOrganiser ? null : p.organiser,
+    organiser: hideOrganiser ? null : p.status === "cancelled" ? (p.calledOffBy ?? null) : p.organiser,
     inCount: n!.n,
     options: cardOpts,
     winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null, placeStatus: opts.find((o) => o.pitchId === win.pitchId)?.placeStatus ?? null } : null,

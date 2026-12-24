@@ -56,7 +56,8 @@ def test_wikidata():
 
 def overture(tmp_path, primary, hierarchy):
     """The rows our reader makes of one Overture place of this kind."""
-    row = json.loads((ROOT / "services/ingest/tests/fixtures/overture_places_sample.ndjson").read_text().splitlines()[0])
+    sample = ROOT / "services/ingest/tests/fixtures/overture_places_sample.ndjson"
+    row = json.loads(sample.read_text().splitlines()[0])
     row["taxonomy"].update(primary=primary, hierarchy=hierarchy)
     row["basic_category"] = primary
     (tmp_path / "one.ndjson").write_text(json.dumps(row) + "\n")
@@ -73,7 +74,8 @@ def test_overture(tmp_path):
 
 
 def test_the_loader_refuses_one_whatever_shaped_it(src_con, db_conn):
-    row = replace(transform(src_con, NAIROBI, "r")[0], overture_id="kept-out-1", category="nightlife", subcategory="casino")
+    first = transform(src_con, NAIROBI, "r")[0]
+    row = replace(first, overture_id="kept-out-1", category="nightlife", subcategory="casino")
     load_places(db_conn, [row], "r")
     with db_conn.cursor() as cur:
         cur.execute("SELECT listing_status FROM places WHERE source_ids ->> 'overture' = 'kept-out-1'")

@@ -243,7 +243,8 @@ _LODGING = ("hospitality", "getaways")
 
 def kept_out(tags: dict[str, str], category: str) -> bool:
     """Is this a casino, a betting shop or a strip club, by any of its tags? The app holds none."""
-    return category not in _LODGING and (is_kept_out(*(tags.get(k) for k in (*KEYS, "shop"))) or tags.get("gambling", "no") != "no")
+    kept_out = is_kept_out(*(tags.get(k) for k in (*KEYS, "shop"))) or tags.get("gambling", "no") != "no"
+    return category not in _LODGING and kept_out
 
 
 def parse_hours(spec: str | None) -> dict[str, list[str]] | None:

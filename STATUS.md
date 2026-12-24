@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the four majors of the age-rating check fixed (pxanyage2-fix1), ready to land with pxanyage2
+
+Tilly now reads "bars", "pubs", "beers", "clubs", "nightclub" and more. She offers no bar or club nobody asked for, with a time or without, from our list or the web. The website's "Date nights" and "Big groups" show none. Casinos, betting shops and strip clubs are kept out at import and at read. The store answers are complete. **One choice for Nilay: is alcohol "Frequent" (18+) or "Infrequent" (13+) in Apple's form?** See `docs/product/27-store-age-rating.md`. One database step: `20261224080000`. Database first, then API and notices. Hand-over: `.handover/pxanyage2-fix1.md`.
+
 ## 24 Dec 2026: food, activities and family first; bars only when asked for (pxanyage2), ready to land
 
 Bars and clubs no longer show in first-screen rows, unfiltered lists, ideas, Tilly's picks or notifications of our own choosing, unless the person or the group's plan asks for nightlife. No alcohol offers. Our words and pictures show no drinking. The true answers for both stores' age forms, and the screens they rest on, are in `docs/product/27-store-age-rating.md`; a test fails when a new screen starts to mention nightlife. No database step. Hand-over: `.handover/pxanyage2.md`.

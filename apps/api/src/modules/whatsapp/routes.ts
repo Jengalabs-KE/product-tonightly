@@ -1,4 +1,4 @@
-import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
+import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { isoReq, iso, type Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
@@ -214,6 +214,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       }),
 
     putVenueWhatsapp: async ({ deps, user, params, body }) => {
+      // The version is stored as proof, so it needs final terms and a yes to exactly those.
+      if (!VENUE_TERMS.final) throw conflict("conflict", VENUE_TERMS_NOT_FINAL);
+      if (!body.termsAccepted || body.termsVersion !== VENUE_TERMS_VERSION) throw conflict("conflict", "Reload this page, then tick the box for the venue terms and try again.");
       await deps.limiter.hit([{ name: "venue_whatsapp.hour", windowSeconds: 3600, max: 10 }], `user:${user.userId}`);
       return deps.db.service(user.userId, async (tx) => {
         await requireVenueStaff(tx, params.placeId, user.userId);

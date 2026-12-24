@@ -57,7 +57,7 @@ export type VenueWhatsapp = {
   confirm: WhatsappCode | null;
 };
 export type VenueWhatsappResponse = { whatsapp: VenueWhatsapp };
-export type PutVenueWhatsappBody = { whatsappNumber: string; termsVersion: string; agree: true };
+export type PutVenueWhatsappBody = { whatsappNumber: string; termsVersion: string; termsAccepted: true; agree: true };
 
 // B30: Takes and the venue's reply (fields this page reads) ----------------------------------------
 

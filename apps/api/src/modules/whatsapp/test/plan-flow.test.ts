@@ -10,7 +10,7 @@ import { tomorrowEvening } from "../../../../test/helpers";
 import { enqueueWhatsapp } from "../jobs";
 import { encodePayload } from "../lib";
 import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
-import { VENUE_TERMS } from "@tonightly/contracts";
+import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 
 // The claim flows as they run once the venue terms are final (venue-terms.test.ts holds them closed).
 VENUE_TERMS.final = true;
@@ -87,7 +87,7 @@ describe("a whole Plan on WhatsApp", () => {
 
     // --- The winning venue claims its page from its own WhatsApp and opts in to bookings. -------
     const manager = await signIn(e);
-    const claim = await api(manager, "POST", "/venue-claims", { placeId: saffron.placeId, method: "code", role: "manager", termsVersion: "venue-v1", whatsappBookings: true });
+    const claim = await api(manager, "POST", "/venue-claims", { placeId: saffron.placeId, method: "code", role: "manager", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: true });
     expect(claim.status).toBe(201);
     expect(claim.json.whatsappCode.numberEndsWith).toBe(saffron.digits.slice(-4));
     expect(claim.json.whatsappCode.link).toContain(`wa.me/15550100099?text=CLAIM%20${claim.json.whatsappCode.code}`);

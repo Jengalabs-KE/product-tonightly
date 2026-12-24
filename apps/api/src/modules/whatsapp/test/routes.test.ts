@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { whatsappRoutes } from "../contract";
 import { api, caller, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
-import { VENUE_TERMS } from "@tonightly/contracts";
+import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 
 // The claim flows as they run once the venue terms are final (venue-terms.test.ts holds them closed).
 VENUE_TERMS.final = true;
@@ -28,7 +28,7 @@ async function staff(role: "ops" | "founder" | "curator") {
 async function claimedVenue(bookings = false) {
   const v = await venueWithNumber(e);
   const manager = await signIn(e);
-  const c = await api(manager, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "venue-v1", whatsappBookings: bookings });
+  const c = await api(manager, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: bookings });
   expect(c.status).toBe(201);
   await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
   return { ...v, manager, claimId: c.json.claim.id as string };
@@ -38,7 +38,7 @@ describe("venue claims", () => {
   it("by code: only the listed number verifies; a wrong number counts and five kill the code", async () => {
     const v = await venueWithNumber(e);
     const m = await signIn(e);
-    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "venue-v1" });
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION });
     const code = c.json.whatsappCode.code as string;
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     for (let i = 0; i < 5; i++) await e.say(waNumber(), `CLAIM ${code}`, { venueLine: true });
@@ -60,20 +60,20 @@ describe("venue claims", () => {
     const v = await venueWithNumber(e);
     await e.admin.sql`update public.places set whatsapp = null, phone = null where id = ${v.placeId}`;
     const m = await signIn(e);
-    expect((await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1" })).status).toBe(409);
-    expect((await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", whatsappBookings: true, siteLink: "https://example.com/tonightly" })).status).toBe(400);
-    const ok = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/tonightly" });
+    expect((await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION })).status).toBe(409);
+    expect((await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: true, siteLink: "https://example.com/tonightly" })).status).toBe(400);
+    const ok = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, siteLink: "https://example.com/tonightly" });
     expect(ok.status).toBe(201);
     expect(ok.json.whatsappCode).toBeNull();
-    expect((await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/x" })).status).toBe(409);
+    expect((await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, siteLink: "https://example.com/x" })).status).toBe(409);
     const guest = await signIn(e, { guest: "Visitor" });
-    expect((await api(guest, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/x" })).status).toBe(403);
+    expect((await api(guest, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, siteLink: "https://example.com/x" })).status).toBe(403);
   });
 
   it("by site link or documents: staff verify or reject; others cannot", async () => {
     const v = await venueWithNumber(e);
     const m = await signIn(e);
-    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "documents", role: "manager", termsVersion: "v1", documentPaths: [`${(await Promise.resolve(m)).userId}/licence.pdf`] });
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "documents", role: "manager", termsVersion: VENUE_TERMS_VERSION, documentPaths: [`${(await Promise.resolve(m)).userId}/licence.pdf`] });
     expect((await api(m, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" })).status).toBe(403);
     const curator = await staff("curator");
     const list = await api(curator, "GET", "/staff/venue-claims?status=pending");
@@ -91,7 +91,7 @@ describe("venue claims", () => {
     const v = await venueWithNumber(e);
     const m = await signIn(e);
     const other = await signIn(e);
-    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1" });
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION });
     expect((await api(other, "DELETE", `/venue-claims/${c.json.claim.id}`)).status).toBe(404);
     expect((await api(m, "DELETE", `/venue-claims/${c.json.claim.id}`)).status).toBe(200);
     await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
@@ -103,8 +103,8 @@ describe("the venue's WhatsApp booking opt-in", () => {
   it("a number the venue proved by its claim switches on at once; off closes it; only venue staff can change it", async () => {
     const v = await claimedVenue();
     const stranger = await signIn(e);
-    expect((await api(stranger, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: "venue-v1", agree: true })).status).toBe(403);
-    const on = await api(v.manager, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: "venue-v1", agree: true });
+    expect((await api(stranger, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true })).status).toBe(403);
+    const on = await api(v.manager, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true });
     expect(on.json.whatsapp).toMatchObject({ state: "on", how: "claim_flow", numberEndsWith: v.digits.slice(-4) });
     await e.drain();
     expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(true);
@@ -117,7 +117,7 @@ describe("the venue's WhatsApp booking opt-in", () => {
   it("a new number is pending until the venue sends the code from it", async () => {
     const v = await claimedVenue();
     const bookingNumber = waNumber();
-    const p = await api(v.manager, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${bookingNumber}`, termsVersion: "venue-v1", agree: true });
+    const p = await api(v.manager, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${bookingNumber}`, termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true });
     expect(p.json.whatsapp).toMatchObject({ state: "pending", numberEndsWith: bookingNumber.slice(-4) });
     expect((await api(v.manager, "GET", `/venues/${v.placeId}/whatsapp`)).json.whatsapp.state).toBe("pending");
     await e.say(bookingNumber, `CLAIM ${p.json.whatsapp.confirm.code}`, { venueLine: true });
@@ -133,7 +133,7 @@ describe("the venue's WhatsApp booking opt-in", () => {
     const r = await api(ops, "POST", `/staff/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, how: "recorded_call", evidenceRef: "call-note-17" });
     expect(r.status).toBe(409);
     expect((await api(v.manager, "GET", `/venues/${v.placeId}/whatsapp`)).json.whatsapp.state).toBe("stopped");
-    const p = await api(v.manager, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: "venue-v1", agree: true });
+    const p = await api(v.manager, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true });
     expect(p.json.whatsapp.state).toBe("pending");
   });
 

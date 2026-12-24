@@ -40,7 +40,7 @@ describe("shapes the page sends parse with the API's schemas", () => {
     expect(wa.StartClaimBody.safeParse(docs).success).toBe(true);
   });
   it("the opt-in", () => {
-    const b: PutVenueWhatsappBody = { whatsappNumber: "0712 345 678", termsVersion: VENUE_TERMS_VERSION, agree: true };
+    const b: PutVenueWhatsappBody = { whatsappNumber: "0712 345 678", termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true };
     expect(wa.PutVenueWhatsappBody.safeParse(b).success).toBe(true);
     expect(OPTIN_WORDING_VERSION).toBe("V-OPT-1");
   });

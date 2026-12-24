@@ -19,9 +19,14 @@ export type ClaimCheck =
       /** The claimant also agreed, on the venue page, to receive booking requests on this number. */
       bookingOptIn: boolean;
       termsVersion: string;
+      /** They asked for booking requests, but the venue terms are a draft: requests stay off and the reply says so. */
+      termsNotFinal?: true;
     }
-  /** `needs_review`: the venue is already claimed by someone else, so a person checks before it changes hands. */
-  | { ok: false; reason: 'unknown_code' | 'wrong_number' | 'needs_review'; venueName?: string };
+  /**
+   * `needs_review`: the venue is already claimed by someone else, so a person checks before it changes hands.
+   * `terms_not_final`: a booking-number code, while the venue terms are a draft. Nothing is switched on.
+   */
+  | { ok: false; reason: 'unknown_code' | 'wrong_number' | 'needs_review' | 'terms_not_final'; venueName?: string };
 
 export interface ClaimClient {
   verifyByWhatsapp(input: { code: string; phoneHash: PhoneHash; at: Date }): Promise<ClaimCheck>;

@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
@@ -523,12 +524,15 @@ export class DbClaimClient implements ClaimClient {
         if (c.expectedHash !== input.phoneHash) return { ok: false, reason: "unknown_code" };
         if (c.purpose === "claim" && c.status !== "verified") return { ok: false, reason: "needs_review", venueName: c.venueName };
         if (c.purpose === "optin" && c.status !== "verified") return { ok: false, reason: "unknown_code" };
-        return { ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.purpose === "optin" || c.bookingOptin, termsVersion: c.termsVersion };
+        if (c.purpose === "optin" && !termsStand(c.termsVersion)) return termsRefusal(c.venueName);
+        return rightCode(c);
       }
       if (c.expectedHash !== input.phoneHash) {
         await tx`update public.whatsapp_claim_codes set wrong_tries = wrong_tries + 1, updated_at = now() where id = ${c.id}`;
         return { ok: false, reason: "wrong_number", venueName: c.venueName };
       }
+      // Before the code is used up: nothing about it changes.
+      if (c.purpose === "optin" && !termsStand(c.termsVersion)) return termsRefusal(c.venueName);
       await tx`update public.whatsapp_claim_codes set used_at = now(), updated_at = now() where id = ${c.id}`;
       if (c.purpose === "claim") {
         if (c.status !== "pending") return { ok: false, reason: "unknown_code" };
@@ -544,9 +548,25 @@ export class DbClaimClient implements ClaimClient {
       } else if (c.status !== "verified") {
         return { ok: false, reason: "unknown_code" };
       }
-      return { ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.purpose === "optin" || c.bookingOptin, termsVersion: c.termsVersion };
+      return rightCode(c);
     });
   }
+}
+
+/** Booking requests go on, and the version is recorded, only for the final venue terms. */
+const termsStand = (version: string) => VENUE_TERMS.final && version === VENUE_TERMS_VERSION;
+
+/** A booking-number code for terms that do not stand: the draft, or an older version (the venue page gives a new code). */
+const termsRefusal = (venueName: string): ClaimCheck => ({ ok: false, reason: VENUE_TERMS.final ? "unknown_code" : "terms_not_final", venueName });
+
+/** The answer to a right code. A claim from before still counts; its booking requests stay off unless its terms stand. */
+function rightCode(c: { purpose: "claim" | "optin"; claimId: string; placeId: string; venueName: string; bookingOptin: boolean; termsVersion: string }): ClaimCheck {
+  const asked = c.purpose === "optin" || c.bookingOptin;
+  const bookingOptIn = asked && termsStand(c.termsVersion);
+  return {
+    ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn, termsVersion: c.termsVersion,
+    ...(asked && !VENUE_TERMS.final ? { termsNotFinal: true as const } : {}),
+  };
 }
 
 /**

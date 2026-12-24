@@ -126,7 +126,12 @@ async function withPlan() {
 /** Ann's party. */
 async function withParty() {
   const fake = fakePartyApi();
-  const api = slowly(fake.fetch);
+  // The stand-in answers everyone as Ann. As the API does, a call with nobody signed in is refused.
+  const api = slowly((async (url: string, init?: RequestInit) => {
+    const signedIn = !!new Headers(init?.headers).get("authorization");
+    if (!signedIn && new URL(url).pathname.startsWith("/parties")) return new Response(JSON.stringify({ error: { code: "unauthorised", message: "Sign in first." } }), { status: 401, headers: { "content-type": "application/json" } });
+    return fake.fetch(url, init);
+  }) as typeof globalThis.fetch);
   const p = await phone(fake.auth, api);
   const party = fake.seedOthers(TITLE);
   party.hostId = PARTY_ME;

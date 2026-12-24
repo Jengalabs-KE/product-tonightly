@@ -3,10 +3,10 @@
 import { ApiCallError, createClient, type Client } from "@tonightly/contracts";
 import { API_URL_SERVER } from "./config";
 
-export function serverApi(revalidate = 300): Client {
+export function serverApi(revalidate = 300, tags?: string[]): Client {
   return createClient({
     baseUrl: API_URL_SERVER,
-    fetch: (input, init) => fetch(input, { ...init, next: { revalidate } } as RequestInit),
+    fetch: (input, init) => fetch(input, { ...init, next: { revalidate, ...(tags ? { tags } : {}) } } as RequestInit),
     validate: process.env.NODE_ENV !== "production",
   });
 }

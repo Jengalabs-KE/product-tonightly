@@ -23,6 +23,14 @@ export function dayText(isoOrDate: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: CITY_TZ, day: "numeric", month: "short", year: "numeric" }).format(d);
 }
 
+/** "Thursday 31 December, 3:06". */
+export function untilText(iso: string): string {
+  const d = new Date(iso);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: CITY_TZ, weekday: "long", day: "numeric", month: "long" }).format(d).replace(",", "");
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: CITY_TZ, hour: "numeric", minute: "2-digit" }).format(d).replace(/^0/, "");
+  return `${day}, ${time}`;
+}
+
 /** "just now", "5 minutes ago", "2 days ago", "3 months ago". */
 export function ago(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return "never";

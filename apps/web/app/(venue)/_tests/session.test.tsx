@@ -129,3 +129,15 @@ describe("a refused token", () => {
     expect(paths()).toEqual(["/venues/mock-api/me/venues a", "/venues/mock-api/me/venues b"]);
   });
 });
+
+// pwalk13 M1: the web server is asked to drop the public page's cached reads, as the signed-in person.
+describe("refreshing the public page", () => {
+  it("sends the token, and answers whether it worked", async () => {
+    await start(session("a"));
+    serve = () => ({ status: 200, body: {} });
+    expect(await ctx.refreshPublicPage("p1")).toBe(true);
+    expect(paths().at(-1)).toBe("/api/places/p1/refresh a");
+    serve = () => ({ status: 503, body: {} });
+    expect(await ctx.refreshPublicPage("p1")).toBe(false);
+  });
+});

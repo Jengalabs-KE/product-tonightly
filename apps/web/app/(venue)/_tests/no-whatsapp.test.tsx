@@ -59,6 +59,12 @@ describe("venue pages without WhatsApp", () => {
     expect(text()).toContain("Sign in to start");
     clean();
   });
+  it("a venue's own page, signed out", async () => {
+    status = "signed-out";
+    page = await mount(<VenueArea placeId="p1"><p>inside</p></VenueArea>);
+    expect(text()).toContain("Use the phone number of your Plansy account.");
+    clean();
+  });
   it("the first page, signed in with no venue", async () => {
     page = await mount(<VenueHome />);
     await until(() => text().includes("There is no venue on this account yet."));

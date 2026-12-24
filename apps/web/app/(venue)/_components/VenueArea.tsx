@@ -40,12 +40,12 @@ type Loaded =
   | { kind: "ok"; role: StaffRole; name: string; listing: Listing | null; listingOpen: boolean };
 
 export function VenueArea({ placeId, children }: { placeId: string; children: ReactNode }) {
-  const { state } = useVenueSession();
+  const { state, claimsOpen } = useVenueSession();
   if (state.status === "loading") return <Frame><Loading /></Frame>;
   if (state.status === "signed-out") {
     return (
       <Frame>
-        <SignIn title="Sign in to manage your venue" intro="Use the phone number you claimed the venue with." />
+        <SignIn title="Sign in to manage your venue" intro={claimsOpen ? "Use the phone number you claimed the venue with." : "Use the phone number of your Plansy account."} />
       </Frame>
     );
   }

@@ -116,8 +116,10 @@ describe("no-account saves kept on the phone", () => {
     await togglePhoneSave(kv, { eventId: B }, "Sauti Night");
     await togglePhoneSave(kv, { placeId: GONE }, "Closed Bar");
     api.markGone(GONE);
-    const moved = await movePhoneSaves(d.api, kv);
+    const { moved, stayed, dropped } = await movePhoneSaves(d.api, kv);
     expect(moved.map((m) => m.name)).toEqual(["Leaf Garden", "Sauti Night"]);
+    expect(dropped.map((m) => m.name)).toEqual(["Closed Bar"]);
+    expect(stayed).toEqual([]);
     expect(api.savedTargets().sort()).toEqual([A, B].sort());
     expect(await readPhoneSaves(kv)).toEqual([]);
   });
@@ -147,7 +149,7 @@ describe("no-account saves kept on the phone", () => {
     await togglePhoneSave(kv, { activityId: GONE }, "Closed walk");
     expect((await readPhoneSaves(kv)).map((s) => s.target)).toEqual([{ activityId: A }, { activityId: GONE }]);
     api.markGone(GONE);
-    const moved = await movePhoneSaves(d.api, kv);
+    const { moved } = await movePhoneSaves(d.api, kv);
     expect(moved.map((m) => m.name)).toEqual(["Made-up pottery class"]);
     expect(api.savedTargets()).toEqual([A]);
     expect(await readPhoneSaves(kv)).toEqual([]);
@@ -157,7 +159,9 @@ describe("no-account saves kept on the phone", () => {
     const { api, kv, d } = await signedIn();
     await togglePhoneSave(kv, { placeId: A }, "Leaf Garden");
     api.failNext(503, "unavailable", "Try again.");
-    expect(await movePhoneSaves(d.api, kv)).toEqual([]);
+    const out = await movePhoneSaves(d.api, kv);
+    expect(out.moved).toEqual([]);
+    expect(out.stayed.map((s) => s.name)).toEqual(["Leaf Garden"]);
     expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
   });
 

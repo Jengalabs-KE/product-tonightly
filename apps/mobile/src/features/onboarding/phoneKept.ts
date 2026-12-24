@@ -14,6 +14,12 @@ export interface PhoneSave {
   savedAt: string;
 }
 
+export interface SavesMoved {
+  moved: PhoneSave[];
+  stayed: PhoneSave[];
+  dropped: PhoneSave[];
+}
+
 /** One list per phone, not per account: there is no account yet. */
 export const PHONE_SAVES_KEY = "tonightly.phone.saves";
 /** The most a phone keeps; the oldest goes first. */
@@ -60,32 +66,40 @@ export async function togglePhoneSave(kv: Kv, target: PhoneTarget, name?: string
 
 /**
  * Moves the phone's saves into the signed-in account. A save the account already has (409) counts
- * as moved; a place, event or thing to do that is gone (404) is dropped. Anything else (offline, a server error)
- * stays on the phone for the next sign-in. Returns what moved. `still`: false once the account has left this phone;
- * then nothing is written.
+ * as moved; a place, event or thing to do our API says is not there (404) is dropped. Anything else (offline, a
+ * server error) stays on the phone for the next sign-in. Returns what moved, what stayed and what was dropped, so the
+ * person is told the truth. `still`: false once the account has left this phone; then nothing is written.
  */
-export async function movePhoneSaves(api: Client, kv: Kv, still: () => boolean = () => true): Promise<PhoneSave[]> {
+export async function movePhoneSaves(api: Client, kv: Kv, still: () => boolean = () => true): Promise<SavesMoved> {
+  const none: SavesMoved = { moved: [], stayed: [], dropped: [] };
   const list = await readPhoneSaves(kv);
-  if (list.length === 0) return [];
+  if (list.length === 0) return none;
   const moved: PhoneSave[] = [];
+  const stayed: PhoneSave[] = [];
+  const dropped: PhoneSave[] = [];
   const done = new Set<string>();
   for (const s of list) {
-    if (!still()) return [];
+    if (!still()) return none;
     try {
       await api.call("createSave", { body: s.target });
       moved.push(s);
       done.add(phoneKey(s.target));
     } catch (e) {
-      if (!(e instanceof ApiCallError) || (e.status !== 409 && e.status !== 404)) continue;
-      if (e.status === 409) moved.push(s);
+      // A 404 that is not our API's own answer (a wrong address, a proxy) drops nothing.
+      const gone = e instanceof ApiCallError && e.status === 404 && e.code === "not_found";
+      if (!(e instanceof ApiCallError) || (e.status !== 409 && !gone)) {
+        stayed.push(s);
+        continue;
+      }
+      (gone ? dropped : moved).push(s);
       done.add(phoneKey(s.target));
     }
   }
   // Read again: a sign-out clears the list, and what was read before it must not come back.
   const left = (await readPhoneSaves(kv)).filter((s) => !done.has(phoneKey(s.target)));
-  if (!still()) return [];
+  if (!still()) return none;
   await writePhoneSaves(kv, left);
-  return moved;
+  return { moved, stayed, dropped };
 }
 
 /**

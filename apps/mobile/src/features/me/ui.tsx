@@ -10,13 +10,13 @@ import { Button, Card, Icon, IconButton, Notice, Text, space, useTheme, TAP, typ
 export { ago, artFor, nameOf, variantFor } from "./format";
 
 /** Back button, an optional action on the right, then the page title (kit: t1 under a nav bar). */
-export function PageHeader({ title, right, back = true, sub }: { title: string; right?: ReactNode; back?: boolean; sub?: string }) {
+export function PageHeader({ title, right, back = true, sub, onBack }: { title: string; right?: ReactNode; back?: boolean; sub?: string; onBack?: () => void }) {
   const router = useRouter();
   return (
     <View style={{ marginTop: space[1], marginBottom: space[3] }}>
       {back || right ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: TAP }}>
-          {back ? <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/me"))} /> : <View />}
+          {back ? <IconButton icon="caret-left" label="Back" onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace("/me")))} /> : <View />}
           {right}
         </View>
       ) : null}

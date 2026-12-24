@@ -960,6 +960,7 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Download my data"
   ink=rgb(211,214,220) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
+  ink=rgb(158,162,170) "Up to 3 times an hour and 10 a day. It can take a moment."
   role=button id=export-download name="Download my data" bg=rgb(147,178,255)
     ink=rgb(23,24,28) "Download my data""
 `;
@@ -970,6 +971,7 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Download my data"
   ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
+  ink=rgb(103,106,114) "Up to 3 times an hour and 10 a day. It can take a moment."
   role=button id=export-download name="Download my data" bg=rgb(36,87,245)
     ink=rgb(255,255,255) "Download my data""
 `;

@@ -90,3 +90,14 @@ describe("1 account holder and 2 browser guests in, 1 maybe", () => {
     expect((await find("request-text")).textContent).toContain("table for 8");
   });
 });
+
+describe("who's coming, the faces", () => {
+  it("a member who is out has no face in the row", async () => {
+    const h = await decided([]);
+    h.api.plans.get([...h.api.plans.keys()][0]!)!.members.find((m) => m.userId === WANJIRU)!.state = "out";
+    render(h.wrap(<PlanScreen />));
+    const spoken = (await find("who")).querySelector('[role="img"]')!.getAttribute("aria-label");
+    expect(spoken).toContain("Amani");
+    expect(spoken).not.toContain("Wanjiru");
+  });
+});

@@ -6,7 +6,7 @@ import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenu
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Animated, Easing, Pressable, View } from "react-native";
+import { Animated, Easing, Linking, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -16,7 +16,7 @@ import { artFor, pitchMeta } from "../logic/huddle";
 import { loopResultOf } from "../logic/flow";
 import { isDecided, isOpen, tallyText } from "../logic/rules";
 import { dayText, deadlineText, windowText } from "../logic/time";
-import type { Pitch, Result } from "../logic/types";
+import type { Pitch, Place, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { currentBooking, type LocalBookings } from "../data/booking";
@@ -110,11 +110,34 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const winScore = result?.scores.find((s) => s.pitchId === result.winningPitchId);
   // A group-loop result carries counts instead of scores.
   const winCount = result?.counts?.find((x) => x.pitchId === result.winningPitchId);
+  // The winner's own warnings too: a group-loop result carries no scores to hold them.
+  const flags = [...new Set([...(winScore?.flags ?? []), ...(winner?.flags ?? [])])];
+  // The address and the way there, as the web shows them. A failed read leaves the card as it was.
+  const [loaded, setLoaded] = useState<Place | null>(null);
+  useEffect(() => {
+    if (!winner?.placeId) return;
+    let live = true;
+    api.call("getPlace", { params: { placeId: winner.placeId } }).then((x) => live && setLoaded(x.place)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, winner?.placeId]);
+  const place = loaded && loaded.id === winner?.placeId ? loaded : null;
+  // "Open again" is true only after the organiser opened it again; the plan's own messages say so.
+  const [again, setAgain] = useState(false);
+  useEffect(() => {
+    if (!reopened) return;
+    let live = true;
+    api.call("listMessages", { params: { planId: plan.id } }).then((x) => live && setAgain(x.messages.some((m) => m.kind === "reopened"))).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, plan.id, reopened]);
   const winVotes = winScore?.votes ?? (winCount ? { love: 0, in: winCount.in, maybe: winCount.maybe, pass: winCount.pass } : null);
   const iOrganise = plan.myRole === "organiser";
   const loopRes = loopResultOf(plan);
   const loopRunnerUp = result && !result.runnerUpIds.length ? loopRes?.runnerUp ?? null : null;
-  const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
+  const h = !reopened ? headline(result, winner) : again ? { over: "Voting is open again", title: "Back to the Huddle." } : { over: "The Huddle is open", title: "Still voting." };
   const day = plan.planDate;
   const window = plan.agreedWindow ?? plan.proposedWindow;
   const going = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
@@ -225,12 +248,22 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   </View>
                 ) : null}
                 {loopRes?.reason && !result?.reasons.length ? <Text variant="caption" color="text-2" style={{ marginTop: 12 }} testID="loop-reason">{loopRes.reason}</Text> : null}
-                {winScore?.flags.length ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>{winScore.flags[0]}</Text> : null}
+                {flags.length ? <View testID="winner-flags">{flags.map((f) => <Text key={f} variant="caption" color="warning" style={{ marginTop: 6 }}>{f}</Text>)}</View> : null}
+                {place ? (
+                  <View style={{ marginTop: 12, gap: 8 }}>
+                    {place.address ? <Text variant="caption" color="text-2">{place.address}</Text> : null}
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                      <Button size="sm" variant="secondary" icon="map-pin" testID="directions"
+                        onPress={() => void Linking.openURL(`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`).catch(() => setErr("The map didn't open on this phone."))}>Directions</Button>
+                      <Button size="sm" variant="ghost" onPress={() => router.push(`/place/${place.id}` as never)} testID="see-place">See the place</Button>
+                    </View>
+                  </View>
+                ) : null}
               </View>
             </Card>
           ) : reopened ? (
             <Card style={{ alignSelf: "stretch", marginTop: 20, padding: 16, gap: 10 }}>
-              <Text variant="body">{`The crew is voting again${plan.deadline ? `, until ${deadlineText(plan.deadline, new Date())}` : ""}. Your vote counts.`}</Text>
+              <Text variant="body">{`The crew is ${again ? "voting again" : "still voting"}${plan.deadline ? `, until ${deadlineText(plan.deadline, new Date())}` : ""}. Your vote counts.`}</Text>
               <Button onPress={() => router.replace(`/plan/${plan.id}/vote` as never)} testID="vote-again">Go to the Huddle</Button>
             </Card>
           ) : (
@@ -277,7 +310,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                 <>
                   {closed ? (
                     // One booked by hand can still be saved, as on the web.
-                    <Button variant="white" full onPress={() => openBooking(true)} testID="book-self">Booked it? Save it here</Button>
+                    // The booking page, not the sheet: the sheet writes to the venue, and this one is shut.
+                    <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="book-self">Booked it? Save it here</Button>
                   ) : tillyBooks ? (
                     <>
                       <TillyBubble showName={false}>{`Want me to ask ${winner.target?.name ?? "them"} for a table for ${people}${timeText ? ` in your ${timeText} window` : ""}? I'll show you every detail before anything is sent.`}</TillyBubble>

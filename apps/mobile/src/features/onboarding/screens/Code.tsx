@@ -10,9 +10,12 @@ import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
-import { moveIn } from "../moveIn";
+import { ALL_MOVED, anyNotMoved, moveIn } from "../moveIn";
 import { recordTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
+
+/** How many wrong tries a code takes before the server ends it (apps/api limits, OTP.maxAttempts). */
+const CODE_TRIES = 5;
 
 /**
  * Prototype v3 `signup-code`, `signin-code` and `code-error`: six cells, checked by itself at the sixth
@@ -28,12 +31,14 @@ import { AuthPage, CodeCells, TextLink } from "../v3";
 export function CodeScreen() {
   const router = useRouter();
   const { session, kv, api } = useShell();
-  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, invite, setInvite, setMoved, setMovedPlans } = useOnboarding();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, invite, setInvite, setMoved, setMovedPlans, setNotMoved } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const sent = useRef<string | null>(null);
+  /** Refusals of the code now out. The API ends a code at the fifth and answers every try the same way. */
+  const refused = useRef(0);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -66,16 +71,18 @@ export function CodeScreen() {
       }
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
-      const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(session, api, kv, s.user.id);
+      const { plans, saves: moved, notMoved } = held ? { plans: [], saves: [], notMoved: ALL_MOVED } : await moveIn(session, api, kv, s.user.id);
       setMovedPlans(plans);
       setMoved(moved);
+      setNotMoved(notMoved);
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
       if (s.isNewAccount || !s.user.firstName) router.replace("/name");
-      else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
+      else if (moved.length + plans.length > 0 || anyNotMoved(notMoved)) router.replace("/moved?back=1");
       else await goOn({ kv, signedIn: true, toToday: () => router.replace("/tonight"), push: (p) => router.push(p as never) });
     } catch (e) {
-      setError(messageFor(e));
+      if (!invite && e instanceof ApiCallError && e.code === "code_wrong") refused.current += 1;
+      setError(refused.current >= CODE_TRIES ? "This code has been refused five times. Ask for a new code." : messageFor(e));
       if (!invite) setCode(""); // an invite code is long: keep it, to fix one letter
       sent.current = null;
       // Too many tries: the wait the API asked for is the earliest a new code helps.
@@ -92,6 +99,7 @@ export function CodeScreen() {
     setError(null);
     try {
       const r = await session.startPhone(phone);
+      refused.current = 0;
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
       setCodeSeconds(r.expiresInSeconds);
       setInvite(r.codeKind === "invite");

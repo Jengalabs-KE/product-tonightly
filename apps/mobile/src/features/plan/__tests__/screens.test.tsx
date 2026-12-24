@@ -469,7 +469,8 @@ describe("F-5: booking by the organiser", () => {
     const { h, planId } = await lockedPlan();
     await h.client.call("reopenPlan", { params: { planId }, body: { deadline: new Date(Date.now() + 10 * 60_000).toISOString() } });
     render(h.wrap(<PlanResultScreen />));
-    expect((await find("headline")).textContent).toBe("Back to the Huddle.");
+    // Said once the plan's own messages show it was opened again.
+    await waitFor(() => expect(id("headline").textContent).toBe("Back to the Huddle."));
     expect(screen.queryByText(/No winner yet|organiser can open the plan again/)).toBeNull();
     expect(screen.queryByTestId("book-tilly")).toBeNull();
     fireEvent.click(id("vote-again"));
@@ -825,5 +826,73 @@ describe("a member who has not voted (GD-10)", () => {
     fireEvent.click(id("lock-now"));
     expect(screen.queryByText(/\d+( of \d+)? (have|has) voted/)).toBeNull();
     expect(screen.getByText(/^The votes so far decide/)).toBeTruthy();
+  });
+});
+
+describe("pwfix29: the plan page and members", () => {
+  it("offline with no saved plan says no vote is saved, and reads again as soon as the phone is back", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    h.api.setOffline(true);
+    env.net = { isConnected: false, isInternetReachable: false };
+    const view = render(h.wrap(<PlanScreen />));
+    expect(await screen.findByText("You're offline")).toBeTruthy();
+    expect(screen.queryByText(/vote is saved/i)).toBeNull();
+    h.api.setOffline(false);
+    env.net = { isConnected: true, isInternetReachable: true };
+    view.rerender(h.wrap(<PlanScreen />));
+    // Well inside the 15 second poll.
+    expect(await find("who")).toBeTruthy();
+  });
+
+  it("an address that is not a plan id says the plan isn't open to you", async () => {
+    const h = await planHarness();
+    env.params = { planId: "not-a-plan" };
+    render(h.wrap(<PlanScreen />));
+    expect(await screen.findByText("This plan isn't open to you")).toBeTruthy();
+    expect(h.api.calls.filter((c) => c.path.includes("not-a-plan"))).toHaveLength(0);
+  });
+
+  it("the code line names the Plans tab", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanMembersScreen />));
+    expect((await find("keycode")).textContent).toContain("They tap Plans, then Join with a code.");
+  });
+
+  it("the organiser removes one person after a question, and turns away a waiting one", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.plans.get(planId)!.members.find((m) => m.userId === OTIENO)!.joinApproved = false;
+    env.params = { planId };
+    render(h.wrap(<PlanMembersScreen />));
+    await find("plan-members");
+    fireEvent.click(await find(`remove-${WANJIRU}`));
+    expect(h.api.writes(`/plans/${planId}/members/${WANJIRU}`)).toHaveLength(0);
+    expect(screen.getByText("Remove Wanjiru?")).toBeTruthy();
+    fireEvent.click(id("remove-confirm"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/members/${WANJIRU}`)[0]!.method).toBe("DELETE"));
+    await waitFor(() => expect(screen.queryByTestId(`member-${WANJIRU}`)).toBeNull());
+    fireEvent.click(id(`say-no-${OTIENO}`));
+    expect(screen.getByText("Say no to Otieno?")).toBeTruthy();
+    fireEvent.click(id("remove-confirm"));
+    await waitFor(() => expect(screen.queryByTestId(`member-${OTIENO}`)).toBeNull());
+    expect(screen.queryByTestId(`remove-${ME}`)).toBeNull();
+  });
+
+  it("a member who does not organise sees no remove button", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU] } });
+    const p = h.api.plans.get(r.plan.id)!;
+    p.members.reverse();
+    p.members[0]!.role = "organiser";
+    p.members.find((m) => m.userId === ME)!.role = "member";
+    env.params = { planId: r.plan.id };
+    render(h.wrap(<PlanMembersScreen />));
+    await find("plan-members");
+    expect(screen.queryByTestId(`remove-${WANJIRU}`)).toBeNull();
   });
 });

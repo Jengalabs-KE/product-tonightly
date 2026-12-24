@@ -131,6 +131,20 @@ export function useBookingForm(i: FormInput) {
       setBusy(false);
     }
   };
+  /** A table the organiser already has, at a place we have as shut: kept, with nothing sent to the venue. */
+  const save = async () => {
+    if (!hasPlan) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await port.recordOwn(i.planId!, i.pitchId!, details, route === "self_whatsapp" ? "self_whatsapp" : "call_self", "yes", i.decision);
+      i.onSent();
+    } catch (e) {
+      setErr(bookingError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const openWhatsApp = async () => {
     if (!place?.whatsapp) return;
     setOpened(true);
@@ -146,7 +160,7 @@ export function useBookingForm(i: FormInput) {
   return {
     port, day, setDay, times, time, setTime, size, setSize, name, setName, notes, setNotes, details, route, why, tooSoon, block, queued,
     optedIn, optInFailed, routeKnown, ready, busy, err, setErr, opened, testMode, offline, hasPlan,
-    send, own, openWhatsApp, call,
+    send, own, save, openWhatsApp, call,
     /** What the venue reads, word for word, for the route chosen. */
     text: route === "whatsapp" ? tillyRequest(details) : route === "self_whatsapp" ? selfRequest(details) : null,
     script: route === "call_self" ? callScript(details) : null,

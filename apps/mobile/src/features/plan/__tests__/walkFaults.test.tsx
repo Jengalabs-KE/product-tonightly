@@ -2,6 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, dayOf, isoAt } from "../logic/time";
+import { Linking } from "react-native";
+import { router } from "@/src/shell/__tests__/setup";
+import { PlanBookingScreen } from "../screens/Booking";
 import { PlanScreen } from "../screens/PlanHome";
 import { PlanResultScreen } from "../screens/Result";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
@@ -128,5 +131,69 @@ describe("the time card (M9)", () => {
     const card = await find("time-best");
     expect(card.textContent).toContain("2 free · 1 not free then");
     expect(card.textContent).not.toContain("answered");
+  });
+});
+
+/** A plan decided on the first place. */
+async function lockedOn() {
+  const { h, planId } = await seed();
+  const pitch = h.api.as(ME).pitch(planId, PLACES[0]!.id);
+  h.api.as(ME).vote(planId, pitch, "in");
+  h.api.lock(planId);
+  return { h, planId, row: h.api.plans.get(planId)!.pitches.find((p) => p.id === pitch)! };
+}
+
+describe("pwfix31: result and booking", () => {
+  it("a plan still in its first vote never says voting is open again", async () => {
+    const { h, planId } = await seed();
+    h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("headline")).textContent).toBe("Still voting.");
+    expect(screen.queryByText(/again/i)).toBeNull();
+    expect(screen.getByText(/^The crew is still voting/).textContent).toContain("Your vote counts.");
+  });
+
+  it("the winner's own warning is shown when the result has no scores", async () => {
+    const { h, row } = await lockedOn();
+    row.flags = ["Opening hours not confirmed"];
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("winner-flags")).textContent).toContain("Opening hours not confirmed");
+  });
+
+  it("the result shows the address, Directions and opens the place page", async () => {
+    const { h } = await lockedOn();
+    const place = PLACES[0]! as { address?: string };
+    place.address = "1 Made-up Road";
+    const open = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    render(h.wrap(<PlanResultScreen />));
+    expect(await screen.findByText("1 Made-up Road")).toBeTruthy();
+    fireEvent.click(id("directions"));
+    expect(open).toHaveBeenCalledWith("https://www.openstreetmap.org/directions?to=-1.26%2C36.8");
+    fireEvent.click(id("see-place"));
+    expect(router.push).toHaveBeenCalledWith(`/place/${PLACES[0]!.id}`);
+    delete place.address;
+    open.mockRestore();
+  });
+
+  it("a closed place offers no message or call, warns, and can still be saved", async () => {
+    const { h, planId, row } = await lockedOn();
+    row.shut = "closed_temporarily";
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("place-closed")).textContent).toContain("closed for now");
+    expect(screen.queryByTestId("request-text")).toBeNull();
+    expect(screen.queryByTestId("message-venue")).toBeNull();
+    expect(screen.queryByTestId("call-venue")).toBeNull();
+    expect(screen.queryByTestId("send-request")).toBeNull();
+    fireEvent.click(id("save-booked"));
+    expect((await find("booked")).textContent).toBe("You're booked.");
+    expect(h.api.plans.get(planId)).toBeTruthy();
+  });
+
+  it("from the result of a closed place, saving goes to the booking page, not a message sheet", async () => {
+    const { h, planId, row } = await lockedOn();
+    row.shut = "closed_temporarily";
+    render(h.wrap(<PlanResultScreen />));
+    fireEvent.click(await find("book-self"));
+    expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/booking`);
   });
 });

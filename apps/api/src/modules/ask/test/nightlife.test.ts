@@ -15,11 +15,12 @@ let clubs: string[];
 let food: string[];
 let clubNight: string;
 let market: string;
-/** Bars filed as something else: never shown unasked. */
-let hidden: string[];
 
 beforeAll(async () => {
   env = await askEnv({ liveWeb: false, noModelKey: true });
+  // Places that earlier files (one runs at a time) and earlier runs made up in Karen would crowd these out.
+  await env.admin.sql`update public.places set listing_status = 'hidden'
+    where name like 'Made-up %' and listing_status = 'live' and area_id = (select id from public.areas where name = 'Karen' limit 1)`;
   bars = await seedTagged(env, { area: "Karen", tag: "pxa-any", category: "drinks", n: 3 });
   clubs = await seedTagged(env, { area: "Karen", tag: "pxa-any", category: "nightlife", n: 3 });
   food = await seedTagged(env, { area: "Karen", tag: "pxa-any", category: "food", n: 3 });
@@ -27,7 +28,6 @@ beforeAll(async () => {
   const [snug] = await seedTagged(env, { area: "Karen", tag: "pxa-any", category: "hospitality", n: 1 });
   await env.admin.sql`update public.places set subcategory = 'wine_bar' where id = ${snug!}`;
   await env.admin.sql`select ranking.refresh_places(${[snug!]}::uuid[])`;
-  hidden = [snug!];
   clubNight = await seedEvent(env, { tag: "pxa-any", placeId: clubs[0]!, daysOut: 1 });
   await env.admin.sql`update public.events set category = 'nightlife' where id = ${clubNight}`;
   market = await seedEvent(env, { tag: "pxa-any", placeId: food[0]!, daysOut: 1 });
@@ -41,22 +41,34 @@ async function shown(text: string): Promise<string[]> {
   expect(a, JSON.stringify(r.lines.at(-1))).toBeDefined();
   return [...(a.options ?? []), ...(a.closest ?? [])].map((o: { refId: string }) => o.refId);
 }
-const among = (ids: string[], set: string[]) => ids.filter((id) => set.includes(id)).length;
+/** How many of these are of the kind. Asked of the database, so places another test file left behind count too. */
+async function among(ids: string[], what: "bar" | "club" | "food"): Promise<number> {
+  if (!ids.length) return 0;
+  const [r] = await env.admin.sql<{ n: number }[]>`
+    select count(*)::int as n from (
+      select id, category, subcategory from public.places union all select id, category, null from public.events) x
+    where id = any(${ids}::uuid[]) and case ${what}
+      when 'bar' then category = 'drinks' or subcategory = 'wine_bar'
+      when 'club' then category = 'nightlife'
+      else category = 'food' end`;
+  return r!.n;
+}
+const nightlife = async (ids: string[]) => (await among(ids, "bar")) + (await among(ids, "club"));
 
 describe("asked for in plain words", () => {
   it.each(["bars", "pubs", "beers", "a bar"])("%s: bars, with a time and without", async (w) => {
-    for (const text of [`${w} in Karen tomorrow evening`, `${w} in Karen`]) expect(among(await shown(text), bars), text).toBeGreaterThan(0);
+    for (const text of [`${w} in Karen tomorrow evening`, `${w} in Karen`]) expect(await among(await shown(text), "bar"), text).toBeGreaterThan(0);
   });
   it.each(["clubs", "nightclub", "lounges", "nights out"])("%s: clubs, with a time and without", async (w) => {
-    for (const text of [`${w} in Karen tomorrow evening`, `${w} in Karen`]) expect(among(await shown(text), clubs), text).toBeGreaterThan(0);
+    for (const text of [`${w} in Karen tomorrow evening`, `${w} in Karen`]) expect(await among(await shown(text), "club"), text).toBeGreaterThan(0);
   });
 });
 
 describe("not asked for", () => {
   it.each(["somewhere in Karen", "date idea in Karen", "somewhere in Karen tomorrow evening", "date idea in Karen tomorrow evening"])("%s: food, no bar and no club", async (text) => {
     const ids = await shown(text);
-    expect(among(ids, food)).toBeGreaterThan(0);
-    expect(among(ids, [...bars, ...clubs, ...hidden, clubNight])).toBe(0);
+    expect(await among(ids, "food")).toBeGreaterThan(0);
+    expect(await nightlife(ids)).toBe(0);
   });
 
   it("events with no time: no club night", async () => {
@@ -74,10 +86,10 @@ describe("not asked for", () => {
       return a.kind === "options" ? a.options.map((o) => o.refId) : [];
     };
     // The dinner is asked second: an answer kept for the night out must not be given to it.
-    expect(among(await picks("night_out"), [...bars, ...clubs])).toBeGreaterThan(0);
+    expect(await nightlife(await picks("night_out"))).toBeGreaterThan(0);
     const dinner = await picks("dinner");
-    expect(among(dinner, food)).toBeGreaterThan(0);
-    expect(among(dinner, [...bars, ...clubs])).toBe(0);
+    expect(await among(dinner, "food")).toBeGreaterThan(0);
+    expect(await nightlife(dinner)).toBe(0);
   });
 
   it("a bar named by its name is still found", async () => {

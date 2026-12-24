@@ -988,8 +988,10 @@ export class Finder {
       const words = [f.item.name, f.item.venueName ?? '', ...f.item.tags].join(' ').replace(/_/g, ' ');
       // Casinos, betting shops and strip clubs are not in the app: not shown, and not sent on as a find.
       if (KEPT_OUT_FIND.test(words)) continue;
-      // A bar or a club nobody asked for is not offered from the web either.
-      if (!q.venueName && !wantsNightlife(q) && NIGHT_FIND.test(words.replace(NOT_A_BAR, ' '))) continue;
+      // A bar or a club nobody asked for is not offered from the web either. An event goes by what it is, as
+      // in our own list, not by where: axe throwing at a bar answers "axe throwing".
+      const own = [f.item.name, ...f.item.tags].join(' ').replace(/_/g, ' ').replace(NOT_A_BAR, ' ');
+      if (!q.venueName && !wantsNightlife(q) && NIGHT_FIND.test(own)) continue;
       if (f.item.kind === 'place') {
         const known = await tools.places.findByName(user.city, f.item.name);
         if (known) {

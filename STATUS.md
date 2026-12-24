@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the server keeps who agreed to which terms (pxterms), built, waiting for review
+
+The terms tick on web and phone now makes a record at the API, with the server's time. Accounts from before are asked once at their next sign-in. One database step: `20261224090000`. Database first, then API, web, phone. Four questions for Nilay (the privacy notice, the community rules, how long records stay, docs/legal/19): `.handover/pxterms.md`.
+
 ## 24 Dec 2026: four checked pieces put together (stack-j), tested, not yet landed
 
 Takes lists belong to one account on the phone; food, activities and family first, with bars only when asked for and casinos, betting and strip clubs kept out; a night card test that waits for the right text; and the "I decide" fixes. One new database step: `20261224080000`. Database first, then API and notices, then web, website and phone. No switch changed. Clashes, counts and limits: `.handover/stack-j.md`.

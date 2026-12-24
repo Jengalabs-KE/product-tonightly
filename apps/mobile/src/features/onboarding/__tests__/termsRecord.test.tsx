@@ -3,10 +3,15 @@
  * fails holds nobody up and goes again later. All data is made up.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AppState } from "react-native";
+import { TERMS_VERSIONS } from "@tonightly/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accountClient } from "@/src/shell/api";
 import { TERMS_VERSION } from "@/src/shell/config";
 import { router } from "@/src/shell/__tests__/setup";
+import { fakeApi } from "@/src/shell/__tests__/fakeApi";
+import { memoryKv } from "@/src/shell/kv.web";
+import { bootShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { readTerms, recordTerms, sendTerms, termsKey } from "../terms";
 import { AgreeScreen } from "../screens/Agree";
@@ -92,6 +97,41 @@ describe("the tick at sign-up", () => {
     await h.kv.set(termsKey(idOf(h)), JSON.stringify(accepted));
     await sendTerms(mine(h), h.kv, idOf(h));
     expect(posts(h)).toHaveLength(0);
+  });
+});
+
+describe("an answer that waits", () => {
+  it("goes at app start, and when the app comes to the front", async () => {
+    const api = fakeApi();
+    const kv = memoryKv();
+    const front: ((s: string) => void)[] = [];
+    const spy = vi.spyOn(AppState, "addEventListener").mockImplementation(((_: string, f: (s: string) => void) => {
+      front.push(f);
+      return { remove: () => undefined };
+    }) as never);
+    const boot = () => bootShell({ kv, fetch: api.fetch, baseUrl: "http://api.test" });
+    const first = await boot();
+    await first.session.startPhone(api.phone);
+    await first.session.verifyPhone(api.phone, "123456");
+    const id = first.session.accountId()!;
+    api.termsDown(true);
+    await recordTerms(first.kv, id, accepted);
+
+    const again = await boot();
+    await waitFor(() => expect(api.callsTo("/me/terms")).toHaveLength(1));
+    expect((await readTerms(again.kv, id))?.sent).toBe(false);
+
+    api.termsDown(false);
+    await waitFor(() => {
+      front.forEach((f) => f("active"));
+      expect(api.terms()).toEqual([RECORD]);
+    });
+    await waitFor(async () => expect((await readTerms(again.kv, id))?.sent).toBe(true));
+    spy.mockRestore();
+  });
+
+  it("names a version the API knows", () => {
+    expect(TERMS_VERSIONS.terms_of_use).toContain(TERMS_VERSION);
   });
 });
 

@@ -4,6 +4,7 @@
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TERMS_VERSIONS } from "@tonightly/contracts";
 import { TERMS_VERSION } from "../session/onboarding";
 
 const nav = vi.hoisted(() => ({ search: "", path: "/sign-in", replace: vi.fn() }));
@@ -176,6 +177,10 @@ describe("an account from before", () => {
     expect(sent).toEqual([]);
     expect(localStorage.getItem(SESSION_KEY)).not.toContain("askTerms");
   });
+});
+
+it("names a version the API knows", () => {
+  expect(TERMS_VERSIONS.terms_of_use).toContain(TERMS_VERSION);
 });
 
 describe("later", () => {

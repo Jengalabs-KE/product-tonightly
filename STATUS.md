@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: five more checked pieces put together (stack-i), tested, not yet landed
+
+The last wording repairs on web and phone, a restore that works on the small database container, a test stand-in, an event that keeps its venue's age limit, and required WhatsApp settings. With none of the WhatsApp settings the API starts, and venue pages work and show nothing about claims or WhatsApp. One new database step: `20261224070600`. Database first, then API, then web and phone. No switch changed. Clashes, counts and limits: `.handover/stack-i.md`.
+
 ## 24 Dec 2026: WhatsApp settings are required, no defaults (pxwasettings), not yet checked or landed
 
 Staging's compose file hands the API `WA_WITH_API`, `WA_ENABLED` (0), `WA_PHONE_HASH_PEPPER` and `WA_CONTACT_VAULT_KEY`. With `WA_WITH_API=1` the API does not start without the last two and names what is missing. Not set, all works as before. No database step. The WhatsApp database tests are still to run. `.handover/pxwasettings.md`.

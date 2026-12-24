@@ -90,6 +90,13 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
+      role=button id=me-limits name="Spending and travel" bg=rgba(243,244,246,0)
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-map-pin-regular
+        ink=rgb(243,244,246) "Spending and travel"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
       role=button id=me-privacy name="Privacy and consents" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-lock-simple-regular
@@ -229,6 +236,13 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(23,24,28) "Taste and food needs"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=me-limits name="Spending and travel" bg=rgba(23,24,28,0)
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-map-pin-regular
+        ink=rgb(23,24,28) "Spending and travel"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)

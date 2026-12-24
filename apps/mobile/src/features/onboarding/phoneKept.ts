@@ -61,23 +61,29 @@ export async function togglePhoneSave(kv: Kv, target: PhoneTarget, name?: string
 /**
  * Moves the phone's saves into the signed-in account. A save the account already has (409) counts
  * as moved; a place, event or thing to do that is gone (404) is dropped. Anything else (offline, a server error)
- * stays on the phone for the next sign-in. Returns what moved.
+ * stays on the phone for the next sign-in. Returns what moved. `still`: false once the account has left this phone;
+ * then nothing is written.
  */
-export async function movePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> {
+export async function movePhoneSaves(api: Client, kv: Kv, still: () => boolean = () => true): Promise<PhoneSave[]> {
   const list = await readPhoneSaves(kv);
   if (list.length === 0) return [];
   const moved: PhoneSave[] = [];
-  const left: PhoneSave[] = [];
+  const done = new Set<string>();
   for (const s of list) {
+    if (!still()) return [];
     try {
       await api.call("createSave", { body: s.target });
       moved.push(s);
+      done.add(phoneKey(s.target));
     } catch (e) {
-      if (e instanceof ApiCallError && e.status === 409) moved.push(s);
-      else if (e instanceof ApiCallError && e.status === 404) continue;
-      else left.push(s);
+      if (!(e instanceof ApiCallError) || (e.status !== 409 && e.status !== 404)) continue;
+      if (e.status === 409) moved.push(s);
+      done.add(phoneKey(s.target));
     }
   }
+  // Read again: a sign-out clears the list, and what was read before it must not come back.
+  const left = (await readPhoneSaves(kv)).filter((s) => !done.has(phoneKey(s.target)));
+  if (!still()) return [];
   await writePhoneSaves(kv, left);
   return moved;
 }

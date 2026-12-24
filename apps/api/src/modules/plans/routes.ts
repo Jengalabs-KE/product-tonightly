@@ -981,7 +981,7 @@ async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
     select n.budget_cap_minor, n.currency, n.not_tonight, n.start_area_id,
            coalesce(n.diet, case when sc.granted then s.diet end) as diet,
            coalesce(n.allergies, case when sc.granted then s.allergies end) as allergies,
-           coalesce(n.cant_travel_areas, case when sc.granted then s.cant_travel_areas end) as cant_travel_areas,
+           coalesce(n.cant_travel_areas, s.cant_travel_areas) as cant_travel_areas,
            extensions.st_y(n.start_point::extensions.geometry) as lat, extensions.st_x(n.start_point::extensions.geometry) as lng
       from public.plan_private_needs n
       left join lateral (select c.granted from public.consents c where c.user_id = n.user_id and c.type = 'sensitive_profile'

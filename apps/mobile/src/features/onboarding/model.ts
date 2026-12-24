@@ -89,12 +89,14 @@ export const SPEND_CAPS = [
 ] as const;
 export type SpendCapKey = (typeof SPEND_CAPS)[number]["key"];
 
-/** Can't travel to (v3). "Anywhere is fine" is the empty list. */
-export const AVOID_AREAS: Array<{ key: string; label: string }> = [
-  { key: "karen", label: "Karen" },
-  { key: "cbd-night", label: "CBD at night" },
-  { key: "ruaka", label: "Ruaka" },
-];
+/** The most I'll spend, in minor units (cents). Null: no limit, or nothing picked. */
+export function capMinor(cap: SpendCapKey | null): number | null {
+  const c = SPEND_CAPS.find((s) => s.key === cap)?.cap ?? null;
+  return c === null ? null : c * 100;
+}
+
+/** Can't travel to (v3): the launch areas, because each one kept must be an area plans can check. "Anywhere is fine" is the empty list. */
+export const AVOID_AREAS = AREAS;
 
 /**
  * Food needs (v3 "three quick taps"). Health and belief facts: saved only after the C-SEN yes. Each
@@ -125,9 +127,20 @@ export function sensitiveToNeeds(s: { diet: string[]; faithRules: string[]; alle
   return FOOD_NEEDS.filter((n) => [...(n.diet ?? []), ...(n.allergies ?? [])].every((k) => have.has(k))).map((n) => n.key);
 }
 
+/** What a saved profile holds that no food need above stands for (added in Me): kept when the needs are saved. */
+export function otherFood(s: { diet: string[]; faithRules: string[]; allergies: string[] }): { diet: string[]; allergies: string[] } {
+  const shown = needsToSensitive(sensitiveToNeeds(s));
+  return {
+    diet: [...s.diet, ...s.faithRules].filter((k) => !shown.diet.includes(k)),
+    allergies: s.allergies.filter((k) => !shown.allergies.includes(k)),
+  };
+}
+
 export interface Draft {
   /** Food needs ticked (FOOD_NEEDS keys). Memory only, never stored on the phone. */
   needs: string[];
+  /** The food needs the account holds, as far as this page knows. Null: none sent. Memory only. */
+  savedNeeds: string[] | null;
   /** C-SEN: null until the person answers the health-facts screen. Memory only. */
   sensitiveConsent: boolean | null;
   /** A food need tapped before the yes: ticked only if the person allows. */
@@ -142,6 +155,7 @@ export interface Draft {
 
 export const EMPTY_DRAFT: Draft = {
   needs: [],
+  savedNeeds: null,
   sensitiveConsent: null,
   pendingNeed: null,
   budget: null,
@@ -150,6 +164,9 @@ export const EMPTY_DRAFT: Draft = {
   areas: [],
   tastes: [],
 };
+
+/** Whether two lists hold the same keys, in any order. */
+export const sameKeys = (a: string[], b: string[]): boolean => a.length === b.length && a.every((k) => b.includes(k));
 
 export function toggle(list: string[], key: string, max = Infinity): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);

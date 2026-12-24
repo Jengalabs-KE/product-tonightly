@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
 import { saveStore, useSaves } from "../../explore/hub/saves";
+import { fakeAreaId } from "@/src/shell/__tests__/fakeApi";
 import { SettingsPageView as SettingsScreen } from "../../settings";
 import { stopHomeSafeRetries } from "../../night/data/homeSafeTell";
 import { loadHomeSafe, saveHomeSafe } from "../../night/data/store";
@@ -605,6 +606,56 @@ describe("Settings and privacy", () => {
     press(await screen.findByTestId("food-delete-confirm"));
     await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string; granted: boolean }))).toEqual([expect.objectContaining({ type: "sensitive_profile", granted: false })]));
     expect(await screen.findAllByText("None saved")).toHaveLength(2);
+  });
+
+  it("Spending and travel shows what the account holds, and saves a change with no question about food", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("putMySensitive", { body: { maxSpendMinor: 100_000, currency: "KES", cantTravelAreaIds: [fakeAreaId("karen")] } });
+    render(h.wrap(<SettingsScreen page="limits" />));
+    const on = (t: string) => { const b = screen.getByText(t).closest('[role="button"]')!; return (b.getAttribute("aria-pressed") ?? b.getAttribute("aria-selected")) === "true"; };
+    await screen.findByText("KSh 1,000");
+    expect([on("KSh 1,000"), on("No limit"), on("Karen"), on("Westlands"), on("Anywhere is fine")]).toEqual([true, false, true, false, false]);
+    expect(screen.queryByText("Kasarani")).toBeNull();
+    press(screen.getByText("KSh 4,000"));
+    press(screen.getByText("Karen"));
+    press(screen.getByText("CBD"));
+    press(tid("limits-save"));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: 400_000, cantTravelAreaIds: [fakeAreaId("cbd")] });
+    press(screen.getByText("No limit"));
+    press(screen.getByText("Anywhere is fine"));
+    press(tid("limits-save"));
+    await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: null, cantTravelAreaIds: [] }));
+    expect(h.api.callsTo("/me/consents")).toEqual([]);
+  });
+
+  it("Spending and travel keeps an amount and an area it has no chip for, and says when a save failed", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("putMySensitive", { body: { maxSpendMinor: 350_000, currency: "KES", cantTravelAreaIds: [fakeAreaId("kasarani")] } });
+    render(h.wrap(<SettingsScreen page="limits" />));
+    expect(await screen.findByText("KSh 3,500")).toBeTruthy();
+    expect(screen.getByText("Kasarani")).toBeTruthy();
+    press(screen.getByText("Karen"));
+    h.api.failNext(503, "unavailable", "Busy.");
+    press(tid("limits-save"));
+    await waitFor(() => expect(h.api.callsTo("/me/sensitive")).toHaveLength(2));
+    expect(await screen.findByText(/didn't work|try again/i)).toBeTruthy();
+    expect(screen.queryByText("Saved.")).toBeNull();
+    press(tid("limits-save"));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: 350_000, cantTravelAreaIds: [fakeAreaId("kasarani"), fakeAreaId("karen")] });
+  });
+
+  it("saving food needs in Settings tells nobody but the account", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "ios.onboarding" } });
+    render(h.wrap(<SettingsScreen page="food" />));
+    press(await screen.findByTestId("food-edit"));
+    press(await screen.findByText("Peanuts"));
+    press(tid("food-save"));
+    expect(await screen.findByText("Saved. We'll filter places with this.")).toBeTruthy();
+    expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut"] });
+    expect(await h.events()).toEqual([]);
   });
 
   it("off then on brings WhatsApp back too, for one type and for all", async () => {

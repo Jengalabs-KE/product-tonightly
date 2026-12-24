@@ -233,9 +233,9 @@ export class SessionStore {
     if (!token || this.access?.token === token) this.access = null;
   }
 
-  /** Updates the saved account after a change (name, photo). */
+  /** Updates the saved account after a change (name, photo). An answer about someone who has left since is dropped. */
   async setUser(user: Me) {
-    if (this.state.status !== "signedIn" || !this.stored) return;
+    if (this.state.status !== "signedIn" || !this.stored || this.stored.user.id !== user.id) return;
     this.stored = { ...this.stored, user };
     await this.kv.set(KEY, JSON.stringify(this.stored)).catch(() => undefined);
     this.set({ ...this.state, user });

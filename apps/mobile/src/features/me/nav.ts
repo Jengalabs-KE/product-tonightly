@@ -22,6 +22,7 @@ export type SettingsPage =
   | "privacy"
   | "permissions"
   | "food"
+  | "limits"
   | "data"
   | "delete"
   | "blocked"

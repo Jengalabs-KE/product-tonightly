@@ -4,12 +4,11 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
-import { needsToSensitive, sensitiveBody } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
-import { answerFoodNeeds } from "../save";
+import { answerFoodNeeds, saveFoodNeeds } from "../save";
 import { AuthPage } from "../v3";
-import { useSignedInGuard } from "./useStep";
+import { perPerson, useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `health-consent`: its own screen, shown the first time a food need is tapped. The words
@@ -18,10 +17,10 @@ import { useSignedInGuard } from "./useStep";
  * Save (with the tick): records the yes, ticks the need and saves it. Skip: records the no, clears
  * every food need, saves nothing, and sign-up goes on.
  */
-export function FoodConsentScreen() {
+export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
   const router = useRouter();
   const c = useTheme().colors;
-  const { draft, update, saveDeps } = useOnboarding();
+  const { draft, update, saveDeps, inOrder } = useOnboarding();
   const [ticked, setTicked] = useState(false);
   const [busy, setBusy] = useState<"save" | "skip" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,14 +39,16 @@ export function FoodConsentScreen() {
     setBusy(yes ? "save" : "skip");
     setError(null);
     try {
-      await answerFoodNeeds(saveDeps, yes);
-      if (yes) {
-        const needs = draft.pendingNeed && !draft.needs.includes(draft.pendingNeed) ? [...draft.needs, draft.pendingNeed] : draft.needs;
-        await saveDeps.api.call("putMySensitive", { body: sensitiveBody(needsToSensitive(needs)) });
-        update({ sensitiveConsent: true, needs, pendingNeed: null });
-      } else {
-        update({ sensitiveConsent: false, needs: [], pendingNeed: null });
-      }
+      await inOrder(async () => {
+        await answerFoodNeeds(saveDeps, yes);
+        if (yes) {
+          const needs = draft.pendingNeed && !draft.needs.includes(draft.pendingNeed) ? [...draft.needs, draft.pendingNeed] : draft.needs;
+          await saveFoodNeeds(saveDeps, needs);
+          update({ sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null });
+        } else {
+          update({ sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null });
+        }
+      });
       leave();
     } catch (e) {
       setError(messageFor(e));
@@ -85,4 +86,4 @@ export function FoodConsentScreen() {
       <View style={{ marginTop: space[4] }}><Notice tone="dusk" icon="seal-check">{DPA_RIGHTS}</Notice></View>
     </AuthPage>
   );
-}
+});

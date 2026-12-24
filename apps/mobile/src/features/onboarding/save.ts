@@ -4,7 +4,7 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import type { Kv } from "@/src/shell/kv";
 import { accountKeys } from "@/src/shell/prefs";
-import { needsToSensitive, sensitiveBody, type BudgetKey, type Draft, type SpendCapKey } from "./model";
+import { capMinor, needsToSensitive, otherFood, sameKeys, sensitiveBody, sensitiveToNeeds, SPEND_CAPS, type BudgetKey, type Draft, type SpendCapKey } from "./model";
 
 export interface SaveDeps {
   api: Client;
@@ -19,17 +19,13 @@ export interface SaveDeps {
 export { answerConsent };
 
 /**
- * Answers the API has no place for yet, kept on the phone under the account until it does: start
- * areas (B09's listAreas turns slugs into area IDs), the usual spend and the most I'll spend (no
- * consent wording covers money yet; C-SEN v1 names allergies, diet and faith only), and the areas I
- * can't travel to. The taste picks are kept here too, for Settings, and also go to the API.
+ * Answers kept on the phone under the account: start areas and the usual spend (nothing reads them on the
+ * server yet). The taste picks are kept here too, for Settings, and also go to the API.
  */
 export interface LocalAnswers {
   areas: string[];
   tastes: string[];
   budget: BudgetKey | null;
-  spendCap?: SpendCapKey | null;
-  avoid?: string[];
 }
 
 export async function readLocalAnswers(kv: Kv, userId: string): Promise<LocalAnswers | null> {
@@ -63,15 +59,69 @@ export async function answerFoodNeeds(d: SaveDeps, granted: boolean): Promise<vo
   await answerConsent(d, C_SEN, granted);
 }
 
+type Food = { diet: string[]; allergies: string[] };
+
+const foodBody = (needs: string[], other?: Food) => {
+  const n = needsToSensitive(needs);
+  return sensitiveBody({ diet: [...n.diet, ...(other?.diet ?? [])], allergies: [...n.allergies, ...(other?.allergies ?? [])] });
+};
+
+/** The food needs alone, after the C-SEN yes: sent at each tap, so the account always holds what the page shows. */
+export async function saveFoodNeeds(d: Pick<SaveDeps, "api">, needs: string[], other?: Food): Promise<void> {
+  await d.api.call("putMySensitive", { body: foodBody(needs, other) });
+}
+
+/** Area IDs for the slugs. An area the server does not have is an error: a limit is never dropped quietly. */
+async function areaIds(api: Client, slugs: string[]): Promise<string[]> {
+  if (slugs.length === 0) return [];
+  const { areas } = await api.call("listAreas", { query: { city: "nairobi" } });
+  return slugs.map((slug) => {
+    const a = areas.find((x) => x.slug === slug);
+    if (!a) throw new Error("An area is missing from the server's list.");
+    return a.id;
+  });
+}
+
 /**
- * Three quick taps (v3 `taste-needs`): food needs are saved only after the C-SEN yes; without it
- * nothing about them is sent (docs/legal/07: explicit consent). The cap and travel limits stay on
- * the phone.
+ * Three quick taps (v3 `taste-needs`). Food needs are saved only after the C-SEN yes; without it nothing
+ * about them is sent (docs/legal/07: explicit consent). The spending limit and the areas are not health or
+ * belief facts, so they are saved whatever that answer was. Nothing picked and nothing saved before
+ * (`limitsSaved`): nothing is sent.
  */
-export async function saveNeeds(d: SaveDeps, draft: Pick<Draft, "needs" | "sensitiveConsent" | "spendCap" | "avoid">): Promise<void> {
-  await keepLocal(d, { spendCap: draft.spendCap, avoid: draft.avoid });
-  if (draft.sensitiveConsent !== true) return;
-  await d.api.call("putMySensitive", { body: sensitiveBody(needsToSensitive(draft.needs)) });
-  // Only that an allergy was set, never which (packages/analytics).
-  d.analytics.track("allergy_set", { has_any: needsToSensitive(draft.needs).allergies.length > 0 });
+export async function saveNeeds(
+  d: SaveDeps,
+  draft: Pick<Draft, "needs" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid">,
+  o: { limitsSaved?: boolean; other?: Food } = {},
+): Promise<void> {
+  const food = draft.sensitiveConsent === true && !(draft.savedNeeds && sameKeys(draft.savedNeeds, draft.needs));
+  const cap = capMinor(draft.spendCap);
+  const limits = o.limitsSaved || cap !== null || draft.avoid.length > 0;
+  if (!food && !limits) return;
+  await d.api.call("putMySensitive", {
+    body: {
+      ...(food ? foodBody(draft.needs, o.other) : {}),
+      ...(limits ? { maxSpendMinor: cap, ...(cap === null ? {} : { currency: "KES" }), cantTravelAreaIds: await areaIds(d.api, draft.avoid) } : {}),
+    },
+  });
+}
+
+/** What the account already holds for this page (sign-up closed half-way and opened again). */
+export interface SavedAnswers {
+  /** Null without a standing C-SEN yes. */
+  needs: string[] | null;
+  other: Food;
+  /** Null when no limit is saved, or when this page has no chip for one of them. */
+  limits: { spendCap: SpendCapKey | null; avoid: string[] } | null;
+}
+
+export async function readSaved(d: Pick<SaveDeps, "api">): Promise<SavedAnswers> {
+  const [{ sensitive: s }, { consents }] = await Promise.all([d.api.call("getMySensitive"), d.api.call("listConsents")]);
+  const yes = consents.find((c) => c.type === C_SEN.type)?.granted === true;
+  const out: SavedAnswers = { needs: s && yes ? sensitiveToNeeds(s) : null, other: s && yes ? otherFood(s) : { diet: [], allergies: [] }, limits: null };
+  if (!s || (s.maxSpendMinor === null && s.cantTravelAreaIds.length === 0)) return out;
+  const cap = s.maxSpendMinor === null ? null : SPEND_CAPS.find((x) => capMinor(x.key) === s.maxSpendMinor)?.key;
+  const areas = s.cantTravelAreaIds.length ? (await d.api.call("listAreas", { query: { city: "nairobi" } })).areas : [];
+  const avoid = s.cantTravelAreaIds.map((id) => areas.find((a) => a.id === id)?.slug);
+  if (cap !== undefined && avoid.every((x): x is string => x !== undefined)) out.limits = { spendCap: cap, avoid };
+  return out;
 }

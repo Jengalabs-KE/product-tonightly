@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
 import { SessionStore } from "@/src/shell/session";
-import { fakeApi } from "@/src/shell/__tests__/fakeApi";
+import { fakeApi, fakeAreaId } from "@/src/shell/__tests__/fakeApi";
 import { EMPTY_DRAFT, type Draft } from "../model";
 import { C_SEN } from "@/src/shell/consents";
 import { saveStore } from "@/src/features/explore/hub/saves";
@@ -48,20 +48,45 @@ describe("saving the v3 sign-up answers", () => {
 
   it("food needs are saved only after the C-SEN yes, mapped to the engine's slugs", async () => {
     const { api, d } = await signedIn();
-    await saveNeeds(d, draft({ needs: ["halal", "nut_allergy"], sensitiveConsent: null, spendCap: "2000", avoid: ["karen"] }));
+    await saveNeeds(d, draft({ needs: ["halal", "nut_allergy"], sensitiveConsent: null }));
     expect(api.callsTo("/me/sensitive")).toHaveLength(0);
-    expect(await readLocalAnswers(d.kv, d.userId)).toMatchObject({ spendCap: "2000", avoid: ["karen"] });
     await answerFoodNeeds(d, true);
     await saveNeeds(d, draft({ needs: ["halal", "nut_allergy", "vegetarian"], sensitiveConsent: true }));
     expect(api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "sensitive_profile", granted: true, wordingVersion: C_SEN.version, surface: "android.onboarding" }]);
     expect(api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"], diet: ["vegetarian"], faithRules: ["halal"] });
   });
 
-  it("a no to C-SEN records the no and keeps nothing", async () => {
+  it("a no to C-SEN records the no and keeps nothing about food", async () => {
     const { api, d } = await signedIn();
     await answerFoodNeeds(d, false);
     await saveNeeds(d, draft({ needs: ["halal"], sensitiveConsent: false }));
     expect(api.callsTo("/me/sensitive")).toHaveLength(0);
+    expect(api.savedSensitive()).toBeNull();
+  });
+
+  it("food needs go to the account and nowhere else", async () => {
+    const { kv, d, analytics, transport } = await signedIn();
+    await answerFoodNeeds(d, true);
+    await saveNeeds(d, draft({ needs: ["nut_allergy"], sensitiveConsent: true }));
+    await analytics.flush();
+    expect(transport.sent.map((e) => e.name)).toEqual(["consent_given"]);
+    expect(JSON.stringify(kv.data)).not.toMatch(/nut|allerg/);
+  });
+
+  it("the spending limit and the areas go to the account, with or without a yes to food needs", async () => {
+    const { api, kv, d } = await signedIn();
+    await answerFoodNeeds(d, false);
+    await saveNeeds(d, draft({ sensitiveConsent: false, spendCap: "1000", avoid: ["karen", "south-b-c"] }));
+    expect(api.savedSensitive()).toMatchObject({ maxSpendMinor: 100_000, currency: "KES", cantTravelAreaIds: [fakeAreaId("karen"), fakeAreaId("south-b-c")], allergies: [], diet: [] });
+    expect(await readLocalAnswers(kv, d.userId)).toBeNull();
+    // Taken back on a second visit: gone from the account too.
+    await saveNeeds(d, draft({ sensitiveConsent: false, spendCap: "none" }), { limitsSaved: true });
+    expect(api.savedSensitive()).toMatchObject({ maxSpendMinor: null, cantTravelAreaIds: [] });
+  });
+
+  it("an area the server does not know is an error, never a quiet loss", async () => {
+    const { api, d } = await signedIn();
+    await expect(saveNeeds(d, draft({ avoid: ["nowhere"] }))).rejects.toThrow();
     expect(api.savedSensitive()).toBeNull();
   });
 

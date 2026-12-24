@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { Pressable } from "@/src/ui";
-import { messageFor } from "@/src/shell/api";
+import { accountClient, messageFor } from "@/src/shell/api";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { moveIn } from "../moveIn";
@@ -13,14 +13,14 @@ import { readPhoneSaves } from "../phoneKept";
 import { readPhonePlans } from "../phonePlans";
 import { readTerms, recordTerms, TERMS_BOX } from "../terms";
 import { AuthPage } from "../v3";
-import { useSignedInGuard } from "./useStep";
+import { perPerson, useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
  * With no acceptance kept for this account (the number was new but came in through Sign in), or no 18 or older answer on it, the same
  * unticked box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
  */
-export function NameScreen() {
+export const NameScreen = perPerson(function NameScreen() {
   const router = useRouter();
   const { api, session, kv } = useShell();
   const s = useSession();
@@ -65,11 +65,11 @@ export function NameScreen() {
     setError(null);
     try {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
-      const updated = await api.call("updateMe", { body: { firstName: name.trim(), ...(needsTerms && agreedAt ? { declared18Plus: true } : {}) } });
+      const updated = await accountClient(session, api, me.id).call("updateMe", { body: { firstName: name.trim(), ...(needsTerms && agreedAt ? { declared18Plus: true } : {}) } });
       await session.setUser(updated);
       // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
       // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.
-      const { plans, saves } = await moveIn(api, kv, me.id);
+      const { plans, saves } = await moveIn(session, api, kv, me.id);
       if (plans.length > 0) setMovedPlans(plans);
       if (saves.length > 0) setMoved(saves);
       router.push("/taste");
@@ -137,4 +137,4 @@ export function NameScreen() {
       </View>
     </AuthPage>
   );
-}
+});

@@ -44,7 +44,8 @@ export function SettingsHome() {
         <>
           <Section title="You">
             <Row icon="user-circle" label="Name and profile" detail={me.firstName ?? undefined} onPress={go("account")} testID="settings-account" />
-            <Row icon="sparkle" label="Interests" detail="What you like, where you go out" onPress={go("interests")} last testID="settings-interests" />
+            <Row icon="sparkle" label="Interests" detail="What you like, where you go out" onPress={go("interests")} testID="settings-interests" />
+            <Row icon="map-pin" label="Spending and travel" detail="The most you'll spend, and where you can't go" onPress={go("limits")} last testID="settings-limits" />
           </Section>
           <Section title="App">
             <Row icon="bell" label="Notifications" detail="What we send, and when" onPress={go("notifications")} testID="settings-notifications" />

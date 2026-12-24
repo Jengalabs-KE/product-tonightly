@@ -528,16 +528,35 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   role=group name="Can't travel to"
     role=button selected=false
       bg=rgba(243,244,246,0.09)
+        ink=rgb(243,244,246) "Westlands"
+    role=button selected=false
+      bg=rgba(243,244,246,0.09)
+        ink=rgb(243,244,246) "Kilimani"
+    role=button selected=false
+      bg=rgba(243,244,246,0.09)
+        ink=rgb(243,244,246) "Lavington"
+    role=button selected=false
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Karen"
     role=button selected=false
       bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "CBD at night"
+        ink=rgb(243,244,246) "CBD"
     role=button selected=false
       bg=rgba(243,244,246,0.09)
-        ink=rgb(243,244,246) "Ruaka"
+        ink=rgb(243,244,246) "Kileleshwa"
+    role=button selected=false
+      bg=rgba(243,244,246,0.09)
+        ink=rgb(243,244,246) "Parklands"
+    role=button selected=false
+      bg=rgba(243,244,246,0.09)
+        ink=rgb(243,244,246) "Gigiri"
+    role=button selected=false
+      bg=rgba(243,244,246,0.09)
+        ink=rgb(243,244,246) "South B/C"
     role=button selected=true
       bg=rgb(29,39,71)
         ink=rgb(147,178,255) "Anywhere is fine"
+  ink=rgb(158,162,170) "Your limit and areas count in every plan. Change them any time in Me, Spending and travel."
   bg=rgb(23,24,28)
     role=button id=done name="Done" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Done""
@@ -585,16 +604,35 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   role=group name="Can't travel to"
     role=button selected=false
       bg=rgba(23,24,28,0.07)
+        ink=rgb(23,24,28) "Westlands"
+    role=button selected=false
+      bg=rgba(23,24,28,0.07)
+        ink=rgb(23,24,28) "Kilimani"
+    role=button selected=false
+      bg=rgba(23,24,28,0.07)
+        ink=rgb(23,24,28) "Lavington"
+    role=button selected=false
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Karen"
     role=button selected=false
       bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "CBD at night"
+        ink=rgb(23,24,28) "CBD"
     role=button selected=false
       bg=rgba(23,24,28,0.07)
-        ink=rgb(23,24,28) "Ruaka"
+        ink=rgb(23,24,28) "Kileleshwa"
+    role=button selected=false
+      bg=rgba(23,24,28,0.07)
+        ink=rgb(23,24,28) "Parklands"
+    role=button selected=false
+      bg=rgba(23,24,28,0.07)
+        ink=rgb(23,24,28) "Gigiri"
+    role=button selected=false
+      bg=rgba(23,24,28,0.07)
+        ink=rgb(23,24,28) "South B/C"
     role=button selected=true
       bg=rgb(223,232,255)
         ink=rgb(27,70,209) "Anywhere is fine"
+  ink=rgb(103,106,114) "Your limit and areas count in every plan. Change them any time in Me, Spending and travel."
   bg=rgb(245,246,248)
     role=button id=done name="Done" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Done""

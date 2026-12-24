@@ -51,9 +51,9 @@ export const OFF: Record<Kind, { title: string; body: string; button: string; do
   },
   sensitive_profile: {
     title: "Turn off health facts?",
-    body: "Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. You can add them again any time.",
+    body: "Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. Your spending limit and the areas you can't travel to are cleared too. You can add them again any time.",
     button: "Turn off and delete",
-    done: "Health facts are off. Your food needs are deleted.",
+    done: "Health facts are off. Your food needs, spending limit and areas are deleted.",
   },
 };
 

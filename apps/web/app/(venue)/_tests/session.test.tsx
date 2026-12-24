@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVenueSession, VenueSessionProvider, SESSION_KEY } from "../_lib/session";
 import { mount, settle, until } from "./dom";
+import { VenueArea } from "../_components/VenueArea";
 
 type Sent = { path: string; token: string | undefined };
 let sent: Sent[] = [];
@@ -139,5 +140,30 @@ describe("refreshing the public page", () => {
     expect(paths().at(-1)).toBe("/api/places/p1/refresh a");
     serve = () => ({ status: 503, body: {} });
     expect(await ctx.refreshPublicPage("p1")).toBe(false);
+  });
+});
+
+// pwfix36 (p13n17): an address with no venue says so, and offers the way back.
+describe("a venue that is not there", () => {
+  const fail = (status: number, code: string, message: string) => ({ status, body: { error: { code, message } } });
+  async function open(placeId: string) {
+    serve = (s) => {
+      if (s.path === "/me/venue-claims") return { status: 200, body: { claims: [] } };
+      if (s.path === `/venues/${placeId}/listing`) return placeId === "nope" ? fail(400, "bad_request", "Check the params.") : fail(403, "forbidden", "Claim the venue first.");
+      if (s.path === `/places/${placeId}`) return placeId === "nope" ? fail(400, "bad_request", "Check the params.") : fail(404, "not_found", "No such place.");
+      return venues;
+    };
+    await start(session("a"));
+    await page.unmount();
+    const { render } = await import("./dom");
+    page = await render(<VenueSessionProvider mockOn><VenueArea placeId={placeId}>x</VenueArea></VenueSessionProvider>);
+    await until(() => document.querySelector("h1") || document.body.textContent?.includes("Try again"), "the answer");
+  }
+  it.each([["a bad ID", "nope"], ["an unknown ID", "00000000-0000-4000-8000-000000000000"]])("%s shows that page", async (_what, id) => {
+    await open(id);
+    expect(document.body.textContent).toContain("We can't find that venue");
+    expect(document.body.textContent).not.toContain("Claim this venue");
+    expect(document.body.textContent).not.toContain("Check the params");
+    expect([...document.querySelectorAll("a")].some((a) => a.textContent === "Your venues" && a.getAttribute("href") === "/venues")).toBe(true);
   });
 });

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
 import { inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { privacyHref } from "@/src/legal-links";
-import { errorCode, errorText, GUEST_ACCOUNT } from "../_lib/errors";
+import { errorCode, errorText, GUEST_ACCOUNT, signInErrorText } from "../_lib/errors";
 import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
 import { deviceId, useVenueSession } from "../_lib/session";
 
@@ -40,7 +40,7 @@ export function SignIn({ title, intro }: { title: string; intro: string }) {
       setCode("");
       sent.current = "";
     } catch (e) {
-      setError(errorCode(e) === "bad_request" ? "Check the number, like 0712 345 678." : errorText(e));
+      setError(errorCode(e) === "bad_request" ? "Check the number, like 0712 345 678." : signInErrorText(e));
     } finally {
       setBusy(false);
     }

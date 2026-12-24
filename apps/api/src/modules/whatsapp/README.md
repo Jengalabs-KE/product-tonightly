@@ -37,6 +37,8 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 
 ## Routes
 
+The API mounts these only with `WA_WITH_API=1` (`apps/api/src/server-main.ts`). Without it, a venue still reads its claims (`GET /me/venue-claims`) and booking setting, can withdraw or turn off, and starting a claim or booking requests answers 409 "open soon". There is no webhook.
+
 | Route | Who | What |
 | --- | --- | --- |
 | `POST /venue-claims` | member | Claim a venue: `code` (send `CLAIM <code>` from the listed WhatsApp), `site_link` or `documents` (staff check). Optional `whatsappBookings` with `code`. |

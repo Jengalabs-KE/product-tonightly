@@ -1,7 +1,7 @@
 // The venue page with a keyboard alone.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, PLACE, world } from "./claim";
-import { button, click, mount, press, until } from "./dom";
+import { button, click, mount, press, type, until } from "./dom";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ usePathname: () => "/venues/p1", useRouter: () => ({ push }) }));
@@ -68,5 +68,26 @@ describe("the sidebar", () => {
     await shell(false);
     expect((await press(tab("Listing"), "ArrowDown")).defaultPrevented).toBe(false);
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+// pwfix36 (p13n7): after a step, focus is on the new step's heading; Enter in a box goes on.
+describe("the claim steps", () => {
+  beforeEach(() => { world.claims = []; calls.length = 0; });
+
+  it("moves focus to each new step's heading, and Enter in the link box goes on", async () => {
+    await mount(<ClaimFlow place={PLACE} />);
+    await until(() => document.body.textContent?.includes("Yes, it's mine"));
+    expect(document.activeElement).toBe(document.body); // arriving does not steal focus
+    await click(button("Yes, it's mine"));
+    expect(document.activeElement?.textContent).toBe("How will you prove it's yours?");
+    await click(radios()[1]!);
+    const box = document.querySelector<HTMLInputElement>('input[type="url"]')!;
+    await type(box, "https://saffron.example/about");
+    box.focus();
+    await press(box, "Enter");
+    expect(document.activeElement?.textContent).toBe("Venue terms");
+    await click(button("Back"));
+    expect(document.activeElement?.textContent).toBe("How will you prove it's yours?");
   });
 });

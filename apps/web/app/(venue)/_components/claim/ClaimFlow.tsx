@@ -41,11 +41,14 @@ const POLL_MS = 4000;
 
 export function ClaimFlow({ place }: { place: ClaimPlace }) {
   const { state } = useVenueSession();
+  // The page was drawn from the listing as it was: a claim that has just gone through shows at once.
+  const [claimed, setClaimed] = useState(false);
+  const onClaimed = useCallback(() => setClaimed(true), []);
   return (
     <div className="v-page">
       <TopBar />
       <main className="v-claim" id="main">
-        <PlaceSide place={place} />
+        <PlaceSide place={claimed ? { ...place, isClaimed: true } : place} />
         <div className="v-claim-main">
           {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
             <>
@@ -53,7 +56,7 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
               <SignIn title="First, sign in" intro="Use your own phone number. Next you'll prove the venue is yours." />
             </>
           ) : (
-            <Steps place={place} />
+            <Steps place={place} onClaimed={onClaimed} />
           )}
         </div>
       </main>
@@ -102,7 +105,7 @@ function NotYours() {
   );
 }
 
-function Steps({ place }: { place: ClaimPlace }) {
+function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void }) {
   const { venue, api, state, mockOn } = useVenueSession();
   const me = state.status === "signed-in" ? state.me : null;
   // What was picked before a reload. Steps draws only in the browser, once signed in.
@@ -180,11 +183,26 @@ function Steps({ place }: { place: ClaimPlace }) {
     else writeDraft(userId, place.id, { phase, method, role, firstName, siteLink, terms });
   }, [userId, place.id, phase, method, role, firstName, siteLink, terms]);
 
-  // The success card takes focus, so screen readers hear that the claim went through.
-  const doneRef = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
-    if (phase === "done") doneRef.current?.focus();
-  }, [phase]);
+    if (phase === "done") onClaimed();
+  }, [phase, onClaimed]);
+
+  // After a step, focus goes to the new step's heading, so keyboard and screen reader users carry on from there.
+  // Arriving on the page leaves focus alone, except on the success card.
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const seen = useRef<Phase | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const first = seen.current === null;
+    const changed = seen.current !== phase;
+    seen.current = phase;
+    if (!changed || (first && phase !== "done")) return;
+    const heading = boxRef.current?.querySelector<HTMLElement>("section h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.classList.add("v-focus-target");
+    heading.focus();
+  }, [phase, loaded]);
 
   if (!loaded) return <Loading label="Checking your claims" />;
 
@@ -258,6 +276,19 @@ function Steps({ place }: { place: ClaimPlace }) {
     }
   }
 
+  function nextFromMethod() {
+    setError(null);
+    if (method === "site_link" && !/^https?:\/\/[^\s]+\.[^\s]+/.test(siteLink.trim())) return setError("Paste the full link, starting with https://");
+    if (method === "documents" && !files.length) return setError("Add at least one document.");
+    if (needName && !firstName.trim()) return setError("Add your first name.");
+    setPhase("terms");
+  }
+  const onEnter = (e: { key: string; preventDefault: () => void }) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    nextFromMethod();
+  };
+
   const order: Phase[] = ["method", "terms", "optin", "waiting"];
   const at = order.indexOf(phase === "start" ? "method" : phase === "done" ? "waiting" : phase);
   const steps: TrackerStep[] = [
@@ -268,7 +299,7 @@ function Steps({ place }: { place: ClaimPlace }) {
   ].map((s, i) => ({ ...s, state: phase === "done" || i < at ? "done" : i === at ? "now" : "next" }));
 
   return (
-    <div className="v-stack">
+    <div className="v-stack" ref={boxRef}>
       <div className="v-claim-steps"><TrackerSteps steps={steps} label="Claim progress" /></div>
       {error ? <Notice tone="error">{error}</Notice> : null}
 
@@ -301,7 +332,7 @@ function Steps({ place }: { place: ClaimPlace }) {
           </div>
           {method === "site_link" ? (
             <TextField label="Link to the page" type="url" inputMode="url" placeholder="https://saffronyard.co.ke/about" value={siteLink} outline
-              onChange={(e) => setSiteLink(e.target.value)} hint="Add a link to your Plansy page on it first, then paste the page here." />
+              onChange={(e) => setSiteLink(e.target.value)} onKeyDown={onEnter} hint="Add a link to your Plansy page on it first, then paste the page here." />
           ) : null}
           {method === "documents" ? <DocumentPicker files={files} setFiles={setFiles} /> : null}
           <fieldset className="v-fieldset">
@@ -312,18 +343,12 @@ function Steps({ place }: { place: ClaimPlace }) {
             </div>
           </fieldset>
           {needName ? (
-            <TextField label="Your first name" autoComplete="given-name" maxLength={40} value={firstName} outline onChange={(e) => setFirstName(e.target.value)}
+            <TextField label="Your first name" autoComplete="given-name" maxLength={40} value={firstName} outline onChange={(e) => setFirstName(e.target.value)} onKeyDown={onEnter}
               hint="So our team knows who to talk to. Guests never see it." />
           ) : null}
           <div className="v-actions">
             <Button variant="ghost" onClick={() => setPhase("start")}>Back</Button>
-            <Button iconRight="caret-right" onClick={() => {
-              setError(null);
-              if (method === "site_link" && !/^https?:\/\/[^\s]+\.[^\s]+/.test(siteLink.trim())) return setError("Paste the full link, starting with https://");
-              if (method === "documents" && !files.length) return setError("Add at least one document.");
-              if (needName && !firstName.trim()) return setError("Add your first name.");
-              setPhase("terms");
-            }}>Next</Button>
+            <Button iconRight="caret-right" onClick={nextFromMethod}>Next</Button>
           </div>
         </section>
       ) : null}
@@ -429,7 +454,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       {phase === "done" && claim ? (
         <section className="v-card v-done" aria-labelledby="v-done">
           <CredentialMark pill>Claimed and verified</CredentialMark>
-          <Text variant="title-1" as="h1" id="v-done"><span ref={doneRef} tabIndex={-1} className="v-focus-target">{place.name} is yours</span></Text>
+          <Text variant="title-1" as="h1" id="v-done">{place.name} is yours</Text>
           <Text variant="body" color="text-2" as="p">
             {mockOn ? "Next: check your hours, how guests book, photos and your menu. About 10 minutes." : `Next: your Takes ${VENUE_TERMS.final ? "and booking requests " : ""}are ready now; editing your hours, photos and menu opens soon.`}
             {claim.whatsappBookings && VENUE_TERMS.final ? " Booking requests on WhatsApp are on." : ""}

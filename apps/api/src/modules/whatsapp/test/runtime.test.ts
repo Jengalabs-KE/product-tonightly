@@ -6,6 +6,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LostLease } from "../lease";
+import { VENUE_TERMS_VERSION } from "@tonightly/contracts";
+import { testEnv } from "../../../../test/helpers";
+import { mountWhatsappFor } from "../index";
 import { diffSnapshots } from "../lib";
 import { loadSnapshot } from "../persist";
 import { NotLeader, WhatsappRuntime } from "../runtime";
@@ -190,5 +193,43 @@ describe("the database holds the gateway's state", () => {
     expect(r!.report.staleClaims).toBeGreaterThanOrEqual(1);
     const [left] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_inbound where sealed is not null and handled_at is not null`;
     expect(left!.n).toBe(0);
+  });
+});
+
+// pwfix36 (Nf): without WA_WITH_API the venue pages still have their claim list, and no page hears "No such endpoint".
+describe("the API without its WhatsApp setting", () => {
+  async function off() {
+    const t = await testEnv();
+    mountWhatsappFor(t.app, t.deps, t.config, {});
+    const who = await signIn(t as WaEnv);
+    const call = async (method: string, path: string, body?: unknown) => {
+      const r = await t.app.request(`http://api.test${path}`, {
+        method,
+        headers: { authorization: `Bearer ${who.token}`, "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: r.status, json: (await r.json()) as { claims?: unknown[]; error: { message: string } } };
+    };
+    return { t, call };
+  }
+
+  it("the claim list answers with the switch off", async () => {
+    const { t, call } = await off();
+    const r = await call("GET", "/me/venue-claims");
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ claims: [] });
+    await t.close();
+  });
+
+  it("a claim and booking requests are answered with 'open soon', and the webhook stays closed", async () => {
+    const { t, call } = await off();
+    const claim = await call("POST", "/venue-claims", { placeId: randomUUID(), method: "site_link", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: false, siteLink: "https://made-up.example/about" });
+    expect(claim.status).toBe(409);
+    expect(claim.json.error.message).toBe("Claims open soon.");
+    const on = await call("PUT", `/venues/${randomUUID()}/whatsapp`, { whatsappNumber: "+254700000000", termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true });
+    expect(on.status).toBe(409);
+    expect(on.json.error.message).toBe("Booking requests by WhatsApp open soon.");
+    expect((await t.app.request("http://api.test/webhooks/whatsapp")).status).toBe(404);
+    await t.close();
   });
 });

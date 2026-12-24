@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { ApiCallError } from "@tonightly/contracts";
+import { signInErrorText } from "../_lib/errors";
 import { checklist, checklistDone } from "../_lib/checklist";
 import { ago, dueIn, looksLikePhone, maskPhone, money, parseShillings, phoneForApi, slotText } from "../_lib/format";
 import { checkHours, checkSpecialDays, clock, fromEdit, summarise, toEdit } from "../_lib/hours";
@@ -118,5 +120,18 @@ describe("venue phone check", () => {
   it("sends the plain number to the API", () => {
     expect(phoneForApi("0712.000.000")).toBe("+254712000000");
     expect(phoneForApi(" hello ")).toBe("hello");
+  });
+});
+
+// pwfix36 (p13n5): out and straight back in is not "too many tries".
+describe("asking for a sign-in code again", () => {
+  const limited = (seconds: number) => new ApiCallError(429, "rate_limited", "Slow down.", seconds);
+  it("a first wait of 30 seconds or less uses the new words", () => {
+    expect(signInErrorText(limited(30))).toBe("You can ask for a new code in 30 seconds.");
+    expect(signInErrorText(limited(12))).toBe("You can ask for a new code in 12 seconds.");
+    expect(signInErrorText(limited(1))).toBe("You can ask for a new code in 1 second.");
+  });
+  it("a longer wait keeps the old words", () => {
+    expect(signInErrorText(limited(3600))).toBe("Too many tries. Try again in 60 minutes.");
   });
 });

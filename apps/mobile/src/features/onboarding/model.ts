@@ -125,6 +125,22 @@ export function sensitiveToNeeds(s: { diet: string[]; faithRules: string[]; alle
   return FOOD_NEEDS.filter((n) => [...(n.diet ?? []), ...(n.allergies ?? [])].every((k) => have.has(k))).map((n) => n.key);
 }
 
+/**
+ * What to save when these food needs are ticked and some facts are saved already (sign-up picked up again, or
+ * another device). The API replaces the lists it is sent, so everything saved is kept, except a need that was wholly
+ * saved and is now unticked. `needs` must start from `sensitiveToNeeds(saved)`.
+ */
+export function mergeNeeds(saved: { diet: string[]; faithRules: string[]; allergies: string[] } | null, needs: string[]): { diet: string[]; allergies: string[] } {
+  const ticked = needsToSensitive(needs);
+  if (!saved) return ticked;
+  const off = needsToSensitive(sensitiveToNeeds(saved).filter((n) => !needs.includes(n)));
+  const join = (had: string[], gone: string[], add: string[]) => [...new Set([...had.filter((k) => !gone.includes(k)), ...add])];
+  return {
+    diet: join([...saved.diet, ...saved.faithRules], off.diet, ticked.diet),
+    allergies: join(saved.allergies, off.allergies, ticked.allergies),
+  };
+}
+
 export interface Draft {
   /** Food needs ticked (FOOD_NEEDS keys). Memory only, never stored on the phone. */
   needs: string[];

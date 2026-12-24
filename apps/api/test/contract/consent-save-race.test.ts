@@ -75,6 +75,15 @@ describe("allergies, diet and faith (sensitive_profile)", () => {
     expect(kept).toBe(0);
   });
 
+  it("a spending limit saved as the withdrawal arrives never brings the food needs back", async () => {
+    const kept = await race("sensitive_profile", async (p) => ({
+      before: () => p.client.call("putMySensitive", { body: { allergies: ["peanut"], diet: ["vegan"] } }),
+      saves: () => [p.client.call("putMySensitive", { body: { maxSpendMinor: 100000, currency: "KES" } })],
+      left: () => count(env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.user_sensitive where user_id = ${p.userId} and (cardinality(allergies) > 0 or cardinality(diet) > 0)`),
+    }));
+    expect(kept).toBe(0);
+  });
+
   it("a Plan's own diet and allergies are cleared by a withdrawal; the other limits stay", async () => {
     const p = await signIn(env);
     const planId = await plan(p);

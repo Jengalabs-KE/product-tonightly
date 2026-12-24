@@ -63,6 +63,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     onLeaving: (userId, how, kept) => (how === "ended" ? keepNotTold(kept, userId) : dropNotTold(kept, userId)),
     // What the phone kept for the account is cleared by the session store itself.
     onSignedOut: async () => {
+      // What could not be sent under this account is dropped: it would go out under whoever signs in next.
+      analytics?.discard();
       analytics?.newSession();
     },
   });

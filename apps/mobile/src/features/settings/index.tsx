@@ -10,6 +10,7 @@ import { AppearancePage } from "./AppearancePage";
 import { ConsentsPage } from "./ConsentsPage";
 import { DataPage, DeletePage } from "./Data";
 import { SettingsHome } from "./Home";
+import { LimitsPage } from "./Limits";
 import { NotificationsPage } from "./Notifications";
 import { BlockedPage, FoodOnPage, FoodPage, PermissionsPage, PrivacyPage, SessionsPage } from "./Privacy";
 
@@ -23,6 +24,7 @@ const PAGES: Record<SettingsPage, () => React.JSX.Element | null> = {
   privacy: PrivacyPage,
   permissions: PermissionsPage,
   food: FoodPage,
+  limits: LimitsPage,
   data: DataPage,
   delete: DeletePage,
   blocked: BlockedPage,

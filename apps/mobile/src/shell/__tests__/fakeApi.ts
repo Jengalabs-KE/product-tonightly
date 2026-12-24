@@ -156,6 +156,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     if (path === "/me/taste") {
       const tiles = (body.tiles as string[]).filter((t) => ["rooftops", "nyama-choma", "live-music", "brunch", "gardens", "late-nights"].includes(t));
       const per = (consents.get("personalisation") as { granted?: boolean } | undefined)?.granted === true;
+      // As the API: after a no the pick is not stored.
+      if ((consents.get("personalisation") as { granted?: boolean } | undefined)?.granted === false) return json(200, { saved: false, categoryWeights: {}, topTags: tiles, personalised: false });
       tastes = tiles;
       return json(200, { saved: true, categoryWeights: tiles.length ? { food: 0.8 } : {}, topTags: tiles, personalised: per });
     }

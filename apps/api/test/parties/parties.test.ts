@@ -8,7 +8,7 @@ import { caller, expectApiError, seedPlaces, signIn, testEnv, type TestEnv } fro
 
 let env: TestEnv;
 beforeAll(async () => {
-  env = await testEnv();
+  env = await testEnv({ parties: true });
 });
 afterAll(async () => env.close());
 

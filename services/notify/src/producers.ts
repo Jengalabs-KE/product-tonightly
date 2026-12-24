@@ -33,6 +33,8 @@ export interface ProducerEnv {
   /** Only this person (the dry run). */
   onlyUserId?: string | null;
   ideas?: IdeasSource;
+  /** False: no party reminders (the API's PARTIES setting). Not given: parties remind as usual. */
+  parties?: boolean;
 }
 
 const H = 3_600_000;
@@ -65,7 +67,7 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
                           order by bk.updated_at desc limit 1) b on true
      -- Plans remind once decided; parties do not vote, so they remind while they are on.
      where ((p.kind = 'plan' and p.status in ('locked', 'booking', 'booked'))
-            or (p.kind = 'party' and p.status in ('gathering', 'voting', 'locked', 'booking', 'booked')))
+            or (p.kind = 'party' and ${env.parties !== false} and p.status in ('gathering', 'voting', 'locked', 'booking', 'booked')))
        -- U2: nobody is told to get ready for a winning event that is off (checked again at delivery).
        and not exists (select 1 from public.pitches pi join public.events ev on ev.id = pi.event_id
                         where pi.id = p.decided_pitch_id and ev.status in ('cancelled', 'postponed'))

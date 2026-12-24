@@ -19,6 +19,7 @@ export * from "./guest-data"; // pfgdel
 export * from "./i-decide"; // plan/25
 export * from "./coming"; // pf35a
 export * from "./parties";
+export * from "./parties-switch";
 export * from "./submissions";
 export * from "./notify";
 export * from "./night";

@@ -50,20 +50,37 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
   // Escape closes the menu and gives its button the focus back. Heard on the page, as the pressed button may have gone
   // (Delete gives way to the question). Not while deleting: a failure has to stay readable.
   const toggle = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open || busy) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      // With two menus open, one press closes one: the one in use, if either is.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const inUse = document.activeElement?.closest("[data-take-menu]");
+      if (inUse && inUse !== root.current && inUse.querySelector('[aria-expanded="true"]')) return;
+      e.preventDefault();
       setOpen(false);
       setConfirm(false);
+      setFailed(null);
       toggle.current?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open, busy]);
+  // Delete gives way to the question, so the question takes the focus it held.
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (confirm) question.current?.focus();
+  }, [confirm]);
+  // The pressed button was off while it sent, which drops its focus: after a failure it gets it back, unless the person
+  // has moved on.
+  const answer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failed && (!document.activeElement || document.activeElement === document.body)) answer.current?.querySelector("button")?.focus();
+  }, [failed]);
   return (
-    <div style={{ position: "relative" }}>
-      <button ref={toggle} type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); }}
+    <div ref={root} data-take-menu style={{ position: "relative" }}>
+      <button ref={toggle} type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); setFailed(null); }}
         style={{ ...TAP, minWidth: 44, justifyContent: "center", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>…</button>
       {open ? (
         <div role="group" aria-label={`Actions for ${name}`} className="c-panel-flat c-stack" style={{ gap: "0.25rem", marginTop: "0.25rem" }}>
@@ -74,10 +91,12 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
             </>
           ) : (
             <>
-              <Text variant="body" as="p">Delete this Take? It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <div ref={question} tabIndex={-1}>
+                <Text variant="body" as="p">Delete this Take? It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+              </div>
+              <div ref={answer} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 <Button kind="filled" size="sm" loading={busy} disabled={busy} onClick={() => void remove()}>Delete Take</Button>
-                <Button kind="plain" size="sm" disabled={busy} onClick={() => setConfirm(false)}>Keep it</Button>
+                <Button kind="plain" size="sm" disabled={busy} onClick={() => { setConfirm(false); setFailed(null); toggle.current?.focus(); }}>Keep it</Button>
               </div>
               {failed ? <Notice tone="error">{failed}</Notice> : null}
             </>
@@ -194,7 +213,13 @@ const withRows = (data: Data, s: Seg, f: (rows: readonly FeedRow[]) => FeedRow[]
   return v && v !== "failed" ? { ...data, [s]: { ...v, rows: f(v.rows) } } : data;
 };
 
+/** One feed per account: a browser tab that goes straight from one person to another starts the list again. */
 export function TakesFeed() {
+  const { state } = useSession();
+  return <AccountFeed key={state.me?.id ?? "-"} />;
+}
+
+function AccountFeed() {
   const { api } = useSession();
   const router = useRouter();
   // Coming back, the page opens as it was left and reads again behind.

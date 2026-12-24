@@ -9,8 +9,10 @@ import { NewPlanScreen } from "../screens/NewPlan";
 import { PlanScreen } from "../screens/PlanHome";
 import { PlansScreen } from "../screens/Plans";
 import { PlanVoteScreen } from "../screens/Vote";
+import { PlanResultScreen } from "../screens/Result";
+import { agreedPitch } from "../logic/agreed";
 import { drawn } from "../../explore/__tests__/stubs/flash-list";
-import { CREW_ID, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
+import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
 import { planHarness } from "./harness";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
@@ -160,5 +162,58 @@ describe("M5-07: the vote list is the kit list", () => {
     await find(`vote-card-${second}`);
     fireEvent.click(screen.getAllByRole("radio", { name: "In" })[1]!);
     await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${second}/vote`)).toHaveLength(1));
+  });
+});
+
+describe("M7-04: the deck, and the moment everyone picks one place", () => {
+  it("shows the next card behind the one in hand, and none behind the last", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).pitch(planId, PLACES[1]!.id);
+    env.params = { planId, mode: "swipe" };
+    show(h, <PlanVoteScreen />);
+    expect((await find("next-card")).textContent).toBe(`Next: ${PLACES[1]!.name}`);
+    fireEvent.click(screen.getByRole("button", { name: `In for ${PLACES[0]!.name}` }));
+    await waitFor(() => expect(screen.queryByTestId("next-card")).toBeNull());
+    expect(id("swipe").textContent).toContain(PLACES[1]!.name);
+  });
+
+  it("says everyone's in, with one success buzz, when the last vote makes it so", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, p, "in");
+    h.api.as(OTIENO).vote(planId, p, "in");
+    env.params = { planId };
+    show(h, <PlanVoteScreen />);
+    await find(`vote-card-${p}`);
+    expect(screen.queryByTestId("everyone-in")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "In" }));
+    expect((await find("everyone-in")).textContent).toBe(`Everyone's in for ${PLACES[0]!.name}.`);
+    await waitFor(() => expect(felt.mock.calls.filter((c) => c[0] === "success")).toHaveLength(1));
+  });
+
+  it("does not buzz when everyone had already picked before the screen opened", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, p, "in");
+    h.api.as(OTIENO).vote(planId, p, "in");
+    h.api.as(ME).vote(planId, p, "in");
+    env.params = { planId };
+    show(h, <PlanVoteScreen />);
+    await find("everyone-in");
+    expect(felt).not.toHaveBeenCalledWith("success");
+  });
+
+  it("needs every person the plan waits for, at least two, and my own yes", () => {
+    const totals = [{ pitchId: "a", love: 1, in: 2, maybe: 0, pass: 0, total: 3 }];
+    const base = { totals, voters: 3, expected: 3, mine: new Map([["a", "in"]]), votable: ["a"] };
+    expect(agreedPitch(base)).toBe("a");
+    expect(agreedPitch({ ...base, expected: 4 })).toBeNull();
+    expect(agreedPitch({ ...base, mine: new Map([["a", "maybe"]]) })).toBeNull();
+    expect(agreedPitch({ ...base, votable: [] })).toBeNull();
+    expect(agreedPitch({ ...base, totals: [{ ...totals[0]!, in: 0, love: 1, total: 1 }], voters: 1, expected: 1 })).toBeNull();
   });
 });

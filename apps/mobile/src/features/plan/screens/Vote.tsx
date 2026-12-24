@@ -2,7 +2,7 @@
  * The Huddle: vote list (screen 27) and swipe (screen 28). Three votes, In, Maybe and Pass (founder
  * decision 17). Totals follow the one rule (voteTotalsVisible); names never shown.
  */
-import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, comingGuests, comingOf, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
 import { List } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -11,12 +11,14 @@ import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { agreedPitch } from "../logic/agreed";
 import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, votablePitches, type AppVote } from "../logic/huddle";
 import { inJoinAndPitch } from "../logic/flow";
 import { isDecided, isOpen } from "../logic/rules";
 import { deadlineText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { EveryoneIn, NextCard, PEEK } from "../ui/deck";
 import { FlowPanel } from "../ui/Flow";
 import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
@@ -101,7 +103,15 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
 
   const by = (p: Pitch) => (p.byTilly ? null : p.pitchedBy ? names.get(p.pitchedBy) ?? null : null);
   const voted = votable.filter((p) => d.votes.has(p.id)).length;
-  const bottom = !open ? (
+  // Everyone picked one place (M7-04): only from totals this person may see, with nothing still on its way.
+  // Before my own vote there is nothing to see, so for me it has not happened yet (null, not unknown).
+  const agreed = !open || joining || !d.totals || d.totals.hidden ? undefined
+    : !voteTotalsVisible({ voted: d.votes.size > 0, decided: false, hidden: false }) ? null
+    : counts !== "here" || q.queued > 0 ? undefined : agreedPitch({
+    totals: d.totals.pitches, voters, mine: d.votes, votable: votable.map((p) => p.id),
+    expected: plan.members.filter((m) => m.joinApproved && m.state !== "out").length + comingGuests(comingOf(plan)).length,
+  });
+  const actions = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
   ) : plan.myRole === "organiser" && !allGone && !joining ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
@@ -110,6 +120,12 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     </View>
   ) : (
     <Button full onPress={back} testID="done-voting">{voted === votable.length && votable.length ? "Done. Votes saved" : "Done for now"}</Button>
+  );
+  const bottom = (
+    <View style={{ gap: 8 }}>
+      <EveryoneIn agreed={agreed} name={pool.find((p) => p.id === agreed)?.target?.name ?? "one place"} />
+      {actions}
+    </View>
   );
 
   // The list is the page's scroller, so a long one recycles its cards (M5-07). Swiping has no rows.
@@ -185,7 +201,8 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         <View style={{ marginTop: 14, alignItems: "center", gap: 18 }} testID="swipe">
           {queue[0] ? (
             <>
-              <View style={{ width: "100%", maxWidth: 353 }}>
+              <View style={{ width: "100%", maxWidth: 353, paddingTop: PEEK }}>
+                {queue[1] ? <NextCard p={queue[1]} /> : null}
                 <SwipeCard
                   key={queue[0].id}
                   name={queue[0].target?.name ?? "No longer listed"}

@@ -143,6 +143,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const window = plan.agreedWindow ?? plan.proposedWindow;
   const going = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
   const coming = comingOf(plan);
+  // M7-04: the vote screen often hands over before anyone sees it there.
+  const same = winVotes ? winVotes.in + winVotes.love : 0;
+  const everyonePicked = result?.status === "decided" && result.lockedHow === "all_voted" && !!winVotes && !winVotes.maybe && !winVotes.pass && same >= 2 && d.totals?.voters === same;
   const eventNews = eventStatusWord(winner?.target?.eventStatus);
   const placeStatus = !winner?.placeId || plan.status === "happened" ? null : winner.target?.placeStatus;
   const host = plan.members.find((m) => m.role === "organiser");
@@ -224,6 +227,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           </Animated.View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? h.title}</Text>
+          {everyonePicked && !offTitle ? <Text variant="body" color="inherit" style={[white, { marginTop: 4 }]} testID="all-picked">Everyone picked the same place.</Text> : null}
 
           {eventNews ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="event-changed"><Notice tone="warning">{`${eventNews}. The event page says so now. Check before you go.`}</Notice></View> : null}
           {closed ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="place-closed"><Notice tone="warning">{closed}</Notice></View> : null}

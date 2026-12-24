@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: follows can be undone and Takes for friends open on the web (pwfix-seentakes), built, waiting for its check
+
+Unfollow on Find friends and the invite page; a Take for friends opens for its writer and friends, with its photo; Seen no longer promises friends' nights out; one privacy fix, details held back. Hand-over: `.handover/pwfix-seentakes.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

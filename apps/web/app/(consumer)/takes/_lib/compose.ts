@@ -81,6 +81,25 @@ export function toggle<T>(list: T[], v: T, max: number): T[] {
   return list.length >= max ? list : [...list, v];
 }
 
+/** The writer's "Who sees what" answer for Takes. Null: not read, so the words say what holds by default. */
+export type Audience = "everyone" | "friends" | "only_me";
+
+/** Before posting: who will see it, the photos and the name included. A new account's Takes are for everyone. */
+export function whoSeesLine(a: Audience | null, kind: Target["kind"]): string {
+  const stars = kind === "place" ? " Its stars still count in the place's rating, without your name." : "";
+  if (a === "friends") return `Only friends can see this Take, with your name and photos: people you follow who follow you back.${stars}`;
+  if (a === "only_me") return `Only you can see this Take, photos included.${stars}`;
+  return `${a ? "Anyone" : "Unless you changed it, anyone"} can see this Take, with your name and photos.`;
+}
+
+/** After posting. `held`: our automatic check hid it until a person looks. */
+export function postedLine(a: Audience | null, held: boolean): string {
+  if (held) return "Your Take is saved. Our team checks it first. Only you see it until then.";
+  if (a === "friends") return "Your Take is up. Only friends can see it.";
+  if (a === "only_me") return "Your Take is saved. Only you can see it.";
+  return `Your Take is up. ${a ? "Anyone" : "Unless you changed it, anyone"} can see it.`;
+}
+
 /** Why the Post button is off, or null when the Take can go. */
 export function blocker(d: Draft): string | null {
   if (d.overall === null) return "Pick your stars first.";
@@ -206,7 +225,7 @@ export function composeCalls(base: string, getToken: (refused?: string) => Promi
       }
       if (!res.ok) throw new CallError(res.status, `upload failed (${res.status})`);
     },
-    createTake: (body: ReturnType<typeof createBody>) => call<{ take: { id: string } }>("POST", "/takes", body),
+    createTake: (body: ReturnType<typeof createBody>) => call<{ take: { id: string; status?: Take["status"] } }>("POST", "/takes", body),
     /** Undo straight after posting (pb7): the Take goes, the form stays. */
     deleteTake: (id: string) => call<{ ok: true }>("DELETE", `/takes/${encodeURIComponent(id)}`),
     /** React to a friend's Take, or take the reaction back. Answers with the Take's new reaction summary. */

@@ -5,6 +5,8 @@ import PageIntro from '../../components/PageIntro.astro';
 // app does today. Every row below has a "collected today" line in .handover/plspriv-build.md.
 // Add a row here only when the feature ships; take one out when it goes.
 import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
+import { partiesOn } from '../../lib/parties.ts';
+const parties = partiesOn(process.env);
 const updated = '8 December 2026';
 const version = 'App notice, draft 0.2';
 
@@ -110,7 +112,7 @@ const draft = open.length > 0;
             <tr><td>Your crews and plans: availability, pitches, votes, plan chat, who is in</td><td>To run plans with your friends.</td><td>Our contract with you</td><td>Not if you use plans. You can leave a plan.</td></tr>
             <tr><td>Private plan answers: budget, "not tonight" items, rough start area</td><td>To find a fair place for everyone without showing others your answer.</td><td>Our contract with you</td><td>Yes. Skip the question.</td></tr>
             <tr><td>Reviews (Takes), photos, comments, reactions, saves and who you follow</td><td>To share your view and to rank places.</td><td>Our contract with you. You choose what to post.</td><td>Yes. You post only what you choose.</td></tr>
-            <tr><td>Parties and event posters, links or messages you send us</td><td>To list events and run parties you set up.</td><td>Our contract with you</td><td>Yes.</td></tr>
+            <tr><td>{parties ? 'Parties and event' : 'Event'} posters, links or messages you send us</td><td>{parties ? 'To list events and run parties you set up.' : 'To list events.'}</td><td>Our contract with you</td><td>Yes.</td></tr>
             <tr><td>Questions to Tilly (text, or text from a voice note)</td><td>To find answers in our own places and events and, if needed, on the public web.</td><td>Our contract with you</td><td>Yes. Browse instead.</td></tr>
             <tr><td>Your position, for near-me and visit checks</td><td>See the permissions table above.</td><td>Your consent</td><td>Yes.</td></tr>
             <tr><td>"We're here", "I'm home safe" and "Did you go?" taps</td><td>So the people in your plan can see you got there and got home. Words and times only. No location is sent or kept.</td><td>Our contract with you</td><td>Yes. Just don't tap.</td></tr>
@@ -139,7 +141,7 @@ const draft = open.length > 0;
       <ul>
         <li><b>Your contacts.</b> Today the app does not send them to us. See the permissions table.</li>
         <li><b>People in listings.</b> Plansy lists places and events from venues, open data and public sources. We keep business facts only: venue names, dates, prices and links. If you find your personal details in a listing, use the <a href="/takedown/">removal page</a> and we will act within 24 hours.</li>
-        <li><b>Guests you add to a plan or party.</b> Only the names you choose to share, used only for that plan or party.</li>
+        <li><b>Guests you add to a plan{parties && ' or party'}.</b> Only the names you choose to share, used only for that plan{parties && ' or party'}.</li>
       </ul>
 
       <h2 id="ai">Tilly and AI</h2>

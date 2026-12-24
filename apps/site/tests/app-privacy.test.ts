@@ -3,10 +3,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { partiesOn } from '../src/lib/parties.ts';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
 const appJson = JSON.parse(readFileSync(join(site, '../mobile/app.json'), 'utf8')) as { expo: { plugins: Array<string | [string, Record<string, unknown>]> } };
@@ -32,7 +33,7 @@ before(() => {
   const build = spawnSync(process.execPath, [join(site, 'node_modules/astro/astro.js'), 'build', '--outDir', out], {
     cwd: site,
     encoding: 'utf8',
-    env: { ...process.env, PUBLIC_CONTACT_EMAIL: '', PUBLIC_STORE: 'none' },
+    env: { ...process.env, PUBLIC_CONTACT_EMAIL: '', PUBLIC_STORE: 'none', PARTIES: '' },
     timeout: 240_000,
   });
   assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
@@ -54,6 +55,24 @@ test('the page renders with its title, one h1 and the main headings', () => {
     'Tilly and AI', 'Who else gets your data', 'Where your data is stored', 'How long we keep data', 'Your rights',
     'How to delete your account', 'Age: 18 and over', 'Security', 'Changes',
   ]) assert.ok(headings.includes(h), `missing heading: ${h} (found: ${headings.join(' | ')})`);
+});
+
+test('with parties off (the default) no page says you can host or join one', () => {
+  assert.equal(partiesOn({}), false);
+  assert.equal(partiesOn({ PARTIES: 'true' }), false);
+  assert.equal(partiesOn({ PARTIES: 'on' }), true);
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /Event posters, links or messages you send us To list events\. /);
+  assert.match(app, /Guests you add to a plan\. Only the names you choose to share, used only for that plan\./);
+  assert.match(text(read('organisers/index.html')), /Public events only\. We never list private ones\./);
+  // What may stay: public events of that kind, "party" in the legal sense, and how long answers already given are kept.
+  const fine = [/third[- ]part(y|ies)/gi, /not party to payments/g, /Party guest answers 90 days after the party/g, /Clubs, parties, live music/g, /Afrobeats party this Saturday/g, /DJs?,? part(y|ies)/g];
+  const pages = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.html'));
+  assert.ok(pages.length > 8);
+  for (const p of pages) {
+    const left = fine.reduce((t, re) => t.replace(re, ''), text(read(p)));
+    assert.ok(!/\bpart(y|ies)\b/i.test(left), `${p}: ${left.match(/.{0,60}\bpart(y|ies)\b.{0,60}/i)?.[0]}`);
+  }
 });
 
 test('the footer links to it on this page and on the home page; the sitemap lists it', () => {

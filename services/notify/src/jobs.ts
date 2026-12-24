@@ -24,6 +24,8 @@ export interface NotifyJobsOptions {
   notifier: Notifier;
   clock?: () => Date;
   ideas?: IdeasSource;
+  /** False: no party reminders (the API's PARTIES setting). */
+  parties?: boolean;
 }
 
 export type NotifyJob = (_deps: unknown, job?: { payload?: Record<string, unknown> }) => Promise<Record<string, unknown>>;
@@ -46,7 +48,7 @@ export function createNotifyJobs(o: NotifyJobsOptions): Record<string, NotifyJob
     /** Every 15 minutes: Expo receipts; removes devices the push service no longer knows. */
     "notify.receipts": async () => o.notifier.receipts(),
     /** Every 5 minutes: the day-before, 2-hours-before and leave-now reminders. */
-    "notify.reminders": async () => ({ queued: await produce((tx, cfg) => produceReminders(tx, { now: now(), cfg }))() }),
+    "notify.reminders": async () => ({ queued: await produce((tx, cfg) => produceReminders(tx, { now: now(), cfg, parties: o.parties }))() }),
     /** 10:00: "How was it?" the morning after. */
     "notify.review_nudges": async () => ({ queued: await produce((tx, cfg) => produceReviewNudges(tx, { now: now(), cfg }))() }),
     /** 11:00: favourite-place events, opening tomorrow, new near you. */

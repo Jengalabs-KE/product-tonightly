@@ -124,12 +124,14 @@ describe("the screen's name", () => {
     `/${relative(APP, file).split(sep).join("/")}`.replace(/\.tsx$/, "").replace(/\/\([^)]+\)/g, "").replace(/\/index$/, "").replace(/\[[^\]]+\]/g, "abc123") || "/";
 
   it("is known for every route but a few, and never holds an id", () => {
+    vi.stubEnv("EXPO_PUBLIC_PARTIES", "on"); // off, the party routes are the "not found" page (party/__tests__/off.test.tsx)
     const found = routes(APP).map((f) => [address(f), feedbackScreen(address(f))] as const);
     expect(found.length).toBeGreaterThan(30);
     const other = found.filter(([, s]) => s === "other").map(([a]) => a);
     // The opening screen, the developers' kit, and the source and photo lists of a sample place.
     expect(other.filter((a) => !["/", "/kit", "/u1/sources", "/u1/places/abc123/sources", "/u1/places/abc123/photos"].includes(a))).toEqual([]);
     for (const [, s] of found) expect(Object.keys(FEEDBACK_SCREENS)).toContain(s);
+    vi.unstubAllEnvs();
   });
 
   it("lets a picture be added on these routes and no other", () => {

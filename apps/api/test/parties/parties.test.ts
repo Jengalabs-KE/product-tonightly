@@ -372,6 +372,34 @@ describe("pxrep: a report that grows", () => {
     expect(await rows()).toMatchObject([{ category: "safety", first: 1 }]);
   });
 
+  it("keeps a reason without words although an earlier message mentions it", async () => {
+    const a = await sender();
+    await a.send("harassment", "He ignores safety");
+    await a.send("safety");
+    await a.send("safety");
+    expect(await a.rows()).toMatchObject([{ reason: "harassment: He ignores safety", note: "Also: safety", category: "harm" }]);
+
+    const b = await sender();
+    await b.send("safety", "harassment by the door staff");
+    await b.send("harassment");
+    await b.send("harassment");
+    expect(await b.rows()).toMatchObject([{ reason: "safety: harassment by the door staff", note: "Also: harassment", first: 1 }]);
+
+    // The same report sent again adds nothing.
+    await b.send("safety", "harassment by the door staff");
+    expect((await b.rows())[0]!.note).toBe("Also: harassment");
+  });
+
+  it("takes harassment on a full safety report, with its first look within the hour", async () => {
+    const { send, rows } = await sender();
+    for (let i = 1; i <= 8; i++) await send("safety", `${i}`.repeat(500));
+    await expectApiError(send("safety", "9".repeat(500)), 409);
+    await send("harassment", "h".repeat(500));
+    const [row] = await rows();
+    expect(row).toMatchObject({ category: "safety", first: 1 });
+    expect(row!.note).toContain(`Also: harassment: ${"h".repeat(500)}`);
+  });
+
   it("never makes a report due later when it moves up, and keeps long words whole", async () => {
     const { planId, send, rows } = await sender();
     await send("spam", "x".repeat(500));

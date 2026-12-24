@@ -61,6 +61,8 @@ export interface TakesEnv extends TestEnv {
   staff(role: "moderator" | "founder" | "curator", opts?: { ageDays?: number }): Promise<Person>;
   /** A report's version, as the staff queue gives it when read now. */
   seen(reportId: string): Promise<string>;
+  /** The other open reports on the same item with their versions, as the staff queue gives them when read now. */
+  others(reportId: string): Promise<{ reportId: string; version: string }[]>;
   place(over?: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string }): Promise<string>;
   event(placeId: string, startsInHours: number): Promise<string>;
 }
@@ -92,6 +94,11 @@ export async function takesEnv(): Promise<TakesEnv> {
     async seen(reportId: string) {
       const [r] = await env.deps.db.service(null, (tx) => tx<{ version: string }[]>`select ${versionOf(tx)} as version from public.reports r where r.id = ${reportId}`);
       return r!.version;
+    },
+    async others(reportId: string) {
+      return env.deps.db.service(null, async (tx) => [...(await tx<{ reportId: string; version: string }[]>`
+        select r.id as report_id, ${versionOf(tx)} as version from public.reports r join public.reports me using (target_table, target_id)
+         where me.id = ${reportId} and r.id <> me.id and r.status in ('open', 'reviewing')`)]);
     },
     async place(over: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string } = {}) {
       const city = await nairobi(env);

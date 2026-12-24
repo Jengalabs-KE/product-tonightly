@@ -1,11 +1,12 @@
 // pf22 on the phone: "Report a problem", "Claim this page" and "Get tickets" on the place and event
 // pages. Made-up places and events (packages/fixtures); nothing is sent anywhere real.
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
+import { VENUE_TERMS } from "@tonightly/contracts";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppTheme } from "@/src/shell/AppTheme";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
@@ -138,7 +139,23 @@ describe("report a problem", () => {
   });
 });
 
+describe("claim this page while the venue terms are a draft", () => {
+  it("says so, offers nothing to accept and sends nothing", async () => {
+    const s = await setup();
+    await openPlace(s);
+    await tap(screen.getByTestId("claim-page"));
+    expect(screen.getByText("Our venue terms are not final yet; we will write to you")).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "I accept the venue terms" })).toBeNull();
+    expect(screen.queryByTestId("claim-send")).toBeNull();
+    expect(s.api.listingSent).toEqual([]);
+  });
+});
+
 describe.each(["light", "dark"] as const)("claim this page (%s)", (theme) => {
+  // As it runs once the venue terms are final.
+  beforeEach(() => void (VENUE_TERMS.final = true));
+  afterEach(() => void (VENUE_TERMS.final = false));
+
   it("sends a request only with a real link and the terms accepted, and promises no access", async () => {
     const s = await setup({ theme });
     const p = await openPlace(s);

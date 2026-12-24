@@ -7,6 +7,7 @@
  * proves it holds that number. Site link and documents go to our team.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
 import { SUPPORT_EMAIL, landingPage } from "@/src/legal-links";
 import { VENUE_TERMS_VERSION } from "../../_lib/config";
@@ -118,7 +119,7 @@ function Steps({ place }: { place: ClaimPlace }) {
   const [phase, setPhase] = useState<Phase>(() => {
     const p = draft.phase ?? "start";
     if (p !== "start" && method === "documents") return "method";
-    return p === "optin" && method !== "code" ? "terms" : p;
+    return p === "optin" && (method !== "code" || !VENUE_TERMS.final) ? "terms" : p;
   });
   const [loaded, setLoaded] = useState(false);
   const [claim, setClaim] = useState<VenueClaim | null>(null);
@@ -347,12 +348,18 @@ function Steps({ place }: { place: ClaimPlace }) {
             <Text variant="caption" color="muted" as="p">Version {VENUE_TERMS_VERSION}. Kenyan law applies.</Text>
           </details>
           <Text variant="caption" as="p"><a href="/venues/terms" target="_blank" rel="noopener noreferrer">Read the full venue terms</a> (opens in a new tab).</Text>
-          <Check checked={terms} onChange={setTerms}>I run {place.name} or I&apos;m authorised by the person who does, and I accept the venue terms.</Check>
+          {VENUE_TERMS.final ? (
+            <Check checked={terms} onChange={setTerms}>I run {place.name} or I&apos;m authorised by the person who does, and I accept the venue terms.</Check>
+          ) : (
+            <Notice tone="warning">{VENUE_TERMS_NOT_FINAL}</Notice>
+          )}
           <div className="v-actions">
             <Button variant="ghost" onClick={() => setPhase("method")}>Back</Button>
-            <Button disabled={!terms} loading={busy && !canOptIn} iconRight="caret-right" onClick={() => (canOptIn ? setPhase("optin") : void submit(false))}>
-              {canOptIn ? "Next" : "Send my claim"}
-            </Button>
+            {VENUE_TERMS.final ? (
+              <Button disabled={!terms} loading={busy && !canOptIn} iconRight="caret-right" onClick={() => (canOptIn ? setPhase("optin") : void submit(false))}>
+                {canOptIn ? "Next" : "Send my claim"}
+              </Button>
+            ) : null}
           </div>
         </section>
       ) : null}

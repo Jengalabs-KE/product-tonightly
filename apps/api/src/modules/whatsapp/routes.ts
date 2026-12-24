@@ -1,3 +1,4 @@
+import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { isoReq, iso, type Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
@@ -107,6 +108,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
   return {
     // ---- Claims ---------------------------------------------------------------------------------
     startVenueClaim: async ({ deps, user, body }) => {
+      if (!VENUE_TERMS.final) throw conflict("conflict", VENUE_TERMS_NOT_FINAL);
       await deps.limiter.hit([{ name: "venue_claim.day", windowSeconds: 86400, max: 5 }], `user:${user.userId}`);
       return deps.db.service(user.userId, async (tx) => {
         // Only the WhatsApp number on the listing takes a code (a landline cannot send one).

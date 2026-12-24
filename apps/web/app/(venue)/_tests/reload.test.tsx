@@ -1,4 +1,5 @@
 // A reload in the middle of a claim: the choices are still there.
+import { VENUE_TERMS } from "@tonightly/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { calls, PLACE, world } from "./claim";
 import { button, click, mount, render, type, until } from "./dom";
@@ -8,6 +9,9 @@ const text = () => document.body.textContent ?? "";
 const picked = () => document.querySelector('[role="radio"][aria-checked="true"]')?.textContent;
 const box = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 const link = () => document.querySelector<HTMLInputElement>('input[type="url"]')!;
+
+// The claim flow as it runs once the venue terms are final.
+VENUE_TERMS.final = true;
 
 let page: Awaited<ReturnType<typeof mount>>;
 async function open() {

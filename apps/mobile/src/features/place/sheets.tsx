@@ -1,6 +1,6 @@
 /** The place and event pages' sheets: how to book, pitch to a plan, and report a problem. */
 import {
-  LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS_VERSION, webLink,
+  LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS, VENUE_TERMS_NOT_FINAL, VENUE_TERMS_VERSION, webLink,
   type ListingKind, type ListingReportReason, type PageClaimRole, type ResponseOf,
 } from "@tonightly/contracts";
 import { useRouter } from "expo-router";
@@ -260,6 +260,15 @@ export function ClaimSheet({ open, onClose, placeId, name }: { open: boolean; on
       <View style={{ gap: space[3], padding: space.gutter }}>
         {session.status !== "signedIn" ? (
           <SignInFirst why="Sign in with your own phone number to ask for this page." close={close} />
+        ) : !VENUE_TERMS.final ? (
+          <>
+            <Notice tone="plain" icon="info">{VENUE_TERMS_NOT_FINAL}</Notice>
+            {web ? (
+              <Button kind="plain" full onPress={() => void Linking.openURL(`${web.replace(/\/$/, "")}/venues/terms`).catch(() => undefined)}>Read the venue terms</Button>
+            ) : (
+              <Text variant="footnote" color="text-muted">The venue terms are on our website, under Venues.</Text>
+            )}
+          </>
         ) : state === "sent" || state === "already" ? (
           <Notice tone="success" icon="check-circle">{state === "already" ? "Your request is already waiting. A person checks it before anything changes." : "Request received. A person checks it before anything changes."}</Notice>
         ) : state === "not_yet" ? (

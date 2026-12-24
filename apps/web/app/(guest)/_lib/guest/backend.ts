@@ -4,6 +4,7 @@
  *  - a local mock (mock.ts), only when GUEST_PLAN_MOCK=1 and TONIGHTLY_ENV is local or test.
  * Server only. Nothing here reads cookies: callers pass the token in.
  */
+import { fullAddress } from "../../../../src/public-address";
 import {
   isAskAnswer, isGuestCard, isLinkCode, isSpotList,
   type AskAnswer, type GuestCard, type GuestErrorCode, type IDecideSuggest, type JoinAnswer, type JoinResult, type PitchTarget, type Spot, type VoteValue,
@@ -41,7 +42,7 @@ export const isRealSite = (): boolean => ["staging", "production"].includes(proc
 
 /** The API this site calls, or null when a real site has no API address (then the page says so, it never guesses). */
 export function apiBase(): string | null {
-  const set = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
+  const set = process.env.API_URL || fullAddress(process.env.NEXT_PUBLIC_API_URL);
   if (set) return set.replace(/\/$/, "");
   return isRealSite() ? null : "http://127.0.0.1:5185";
 }

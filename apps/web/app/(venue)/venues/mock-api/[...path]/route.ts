@@ -3,6 +3,7 @@
  * 404 unless VENUE_MOCK=1 in a local or test environment. The caller and their venues come from the
  * real API (getMe, B22's listMyVenueClaims), never from the request itself.
  */
+import { fullAddress } from "../../../../../src/public-address";
 import { ApiCallError, createClient } from "@tonightly/contracts";
 import { createVenueCaller } from "../../../_lib/client";
 import { matchRoute, venueRoutes } from "../../../_lib/routes";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 const PUBLIC_BASE = "/venues/mock-api";
-const apiUrl = () => process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_TONIGHTLY_API_URL || "http://127.0.0.1:5185";
+const apiUrl = () => process.env.API_URL || fullAddress(process.env.NEXT_PUBLIC_API_URL) || fullAddress(process.env.NEXT_PUBLIC_TONIGHTLY_API_URL) || "http://127.0.0.1:5185";
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const err = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
 

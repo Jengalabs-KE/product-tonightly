@@ -140,9 +140,9 @@ shared `postgres` database.
 
 | Variable | Where | What |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | build | The API the browser calls. Default `http://127.0.0.1:5185`. |
+| `NEXT_PUBLIC_API_URL` | build | The API the browser calls: a full address, or a path on this site such as `/_api`. Default `http://127.0.0.1:5185`. |
 | `API_URL` | server | The API the server calls for previews (falls back to the public one). |
-| `NEXT_PUBLIC_SITE_URL` | server | This site's address, for absolute links in the link card. |
+| `NEXT_PUBLIC_SITE_URL` | build and server | This site's address, for absolute links in the link card. Left out (staging): the address the page was opened by. |
 | `NEXT_PUBLIC_GET_APP_URL` | build | Where "Get the app" goes. Default `/` until store links exist. |
 | `GUEST_PARTY_MOCK` | server | `1` turns on the local party mock, and only when `TONIGHTLY_ENV` is `local` or `test` (unset means off). |
 | `TONIGHTLY_ENV` | server | `local`, `test`, `staging` or `production`. |

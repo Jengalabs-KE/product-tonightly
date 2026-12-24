@@ -21,7 +21,7 @@ The automatic drill is the proof for every store and for the next import (stagin
 ## Do it
 
 1. **Seed.** `db -At < scripts/takedown-drill-staging/seed.sql`. It prints three IDs. The names end "(demo)", so a tester who meets them sees they are made up. Keep them for every later step: `V="-v terrace=<id> -v cafe=<id> -v night=<id>"`. The files refuse a database whose name does not say staging, test or drill.
-2. **Look, and keep copies.** `SITE` is `STAGING_PUBLIC_URL`.
+2. **Look, and keep copies.** `SITE` is the address people open now.
    - Web: open `$SITE/places/<Drill Terrace id>`, `$SITE/events/<Drill Night id>` and `$SITE/places/<Drill Cafe id>`.
    - Phone or browser, signed out: save Drill Terrace and Drill Night.
    - Phone, signed in with a made-up number: add a Take to Drill Cafe with a photo of an object (no people), and allow it on the place page.

@@ -11,7 +11,7 @@ import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
 import { ageLabel, iDecideOn, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
-import { SITE_URL } from "@/src/consumer/lib/config";
+import { siteOrigin } from "@/src/site-origin";
 import { artFor, artVariant, categoryName, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
 import { openState, weekLines } from "@/src/consumer/lib/hours";
 import { placeTag } from "@/src/consumer/lib/place-tag";
@@ -137,7 +137,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
 
   return (
     <div className="c-wrap">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: placeJsonLd(place, area, SITE_URL + canonical) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: placeJsonLd(place, area, (await siteOrigin()) + canonical) }} />
       <nav className="c-crumbs" aria-label="Breadcrumb">
         <Link href="/explore">Nairobi</Link><span aria-hidden>›</span>
         {area ? <><Link href={`/explore?area=${encodeURIComponent(area)}`}>{area}</Link><span aria-hidden>›</span></> : null}

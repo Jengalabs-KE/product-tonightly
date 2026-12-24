@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the web app works from whatever address opens it (pxwebaddr, fix 1), checked, ready to land
+
+The staging web build no longer holds a site address. The browser calls `/_api` on the address the page came from, and share links and link cards use that address too. Checked by signing in through two addresses on one build. The phone app's address is still fixed at build time. **Settle before production:** nothing makes a production build name its own address; set `NEXT_PUBLIC_SITE_URL` there. Details: `.handover/pxwebaddr.md`, `.review/pxwebaddr-chk.md`.
+
 ## 24 Dec 2026: the Takes feed's open minors fixed on phone and web (pftakem, fix 1), checked, ready to land
 
 Phone: older pages stay on return to the screen; a reaction given while the feed reads again stays; a page that cannot be read again keeps its list; a failed delete is said in its sheet. Web: focus is kept after Undo and delete, Escape closes one menu, and an ignored second reaction is said on the card. Both: the feed belongs to one account. Small chips left as they are (the tap area is already 44). No database step. Open: three new minors (n1 first: a page can be missing from the middle of the phone's feed after a late answer), no time limit on a delete (m3), and the second half of m10: `.review/pftakem-chk2.md`.

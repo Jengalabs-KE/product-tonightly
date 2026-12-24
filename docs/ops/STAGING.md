@@ -78,7 +78,7 @@ Git ignores this file. It never leaves the server.
 
 | Variable | What to put (by name; values stay on the server) |
 | --- | --- |
-| `STAGING_PUBLIC_URL` | The address people open. Leave the default for SSH-tunnel use. After step 7, the tunnel's link |
+| `STAGING_PUBLIC_URL` | Only the fixed link's check in `deploy.sh` reads it. The web app is not built with it. Leave the default, except for the fixed link (step 8) |
 | `STAGING_LANDING_URL` | Empty until the landing site has an address. Then that `https://` address, and rebuild the web app |
 | `STAGING_PORT` | Front-door port on the server, 5180–5189. Default 5188 |
 | `STAGING_FIXED_HOST`, `STAGING_FIXED_BIND` | Empty. Only step 8 fills them |
@@ -144,12 +144,9 @@ COMPOSE_PROFILES=public docker compose -p plansy-staging --env-file infra/stagin
 docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
 ```
 
-Then rebuild the web app for that link, because the browser needs the API's public address:
+The web app needs no rebuild for the link: the browser calls `/_api` on the address it was opened from, and shared links use that address too.
 
-1. Put the link into `STAGING_PUBLIC_URL` in `.env.staging`.
-2. Run `COMPOSE_PROFILES=public bash infra/staging/deploy.sh deploy --apply`.
-
-Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step. Step 8 gives a link that does not change.
+Send Nilay the link. If the tunnel container restarts, the link changes; send the new one. Step 8 gives a link that does not change.
 
 **Optional: places on staging.** The place import (`services/ingest`) loads into the database named in `INGEST_DATABASE_URL`. **Without `INGEST_DATABASE_URL` it writes to the server's LOCAL `postgres` database, not to staging.** Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging. OpenStreetMap is one of its lawful sources.
 
@@ -223,7 +220,7 @@ What the API checks on every call: the token with the auth server; an active acc
 | `.env.staging` (API) | `ADMIN_AUTH_URL` | The base address of the auth server staff sign in to, as the API container reaches it (for the server's stack: its gateway on `supabase_network_tonightly`) |
 | `.env.staging` (API) | `ADMIN_AUTH_ANON_KEY` | That auth server's public anon key |
 | `.env.staging` (API) | `STAFF_GATEWAY_SECRET` | Empty for SSH-tunnel use; required for the fixed link (step 8). If set, the console needs the same value |
-| Console | `ADMIN_API_URL` | The API's address (`<STAGING_PUBLIC_URL>/_api`) |
+| Console | `ADMIN_API_URL` | The API's address (`<the address people open now>/_api`) |
 | Console | `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY` | The same auth server and anon key |
 | Console | `STAFF_GATEWAY_SECRET` | Only if the API has one (production requires it) |
 | Console | `ADMIN_GATEWAY_HEADER`, `ADMIN_REQUIRE_MFA` | As the console's own settings file says: a production build opens only behind an access gateway |
@@ -310,7 +307,7 @@ Staging must already be up (steps 1 to 5). Run the command without `--apply` fir
 COMPOSE_PROFILES=fixed-link bash infra/staging/deploy.sh deploy --apply
 ```
 
-It rebuilds the web app for the new link, once, and starts the link. Then open `https://<your name>.sslip.io/_api/health` on a phone using mobile data. The first start can take a minute while the certificate is made.
+It starts the link. Then open `https://<your name>.sslip.io/_api/health` on a phone using mobile data. The first start can take a minute while the certificate is made.
 
 The same checks apply to `rollback --apply`, and to `COMPOSE_PROFILES='*'`, which switches on every profile.
 
@@ -322,7 +319,7 @@ docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/
 
 A plain `deploy.sh deploy --apply` later should leave the link running.
 
-**The first deploy after the front door got its inner port (8081) needs the link's profile.** A plain deploy does not replace a running link. A link started before that change still points at the old port, so all its visitors share one address and one sign-in limit. Run the command above once, with `COMPOSE_PROFILES=fixed-link` (for the quick link of step 7, `COMPOSE_PROFILES=public`). The quick link then gets a new web address, so follow step 7 again from its first numbered point.
+**The first deploy after the front door got its inner port (8081) needs the link's profile.** A plain deploy does not replace a running link. A link started before that change still points at the old port, so all its visitors share one address and one sign-in limit. Run the command above once, with `COMPOSE_PROFILES=fixed-link` (for the quick link of step 7, `COMPOSE_PROFILES=public`). The quick link then gets a new web address, so send the new link.
 
 After `deploy.sh down`, switch it on again with the command above. Always use that command to switch it on. Do not start the link with a bare `docker compose ... up`: that skips the `deploy.sh` checks (both secrets, address, name). The link's own start script only refuses a bind other than `0.0.0.0`.
 
@@ -435,6 +432,6 @@ Each command shows its plan first if you leave out `--apply`.
 - **The fixed link may not get a certificate.** All `sslip.io` names share one Let's Encrypt allowance of 50 a week (step 8, "Not confirmed").
 - **Map pins on the web map are off.** `/api/places` reads through Supabase's REST API, and the stack's REST API serves the main local database, not `tonightly_staging`. Search, place pages and Plans go through our API and work.
 - **Live vote totals use polling** (every 15 s on web). Supabase Realtime serves the main local database only. Both apps already fall back to polling.
-- **The mobile app** can point at staging through `EXPO_PUBLIC_API_URL=<STAGING_PUBLIC_URL>/_api` in a test build. Building the Android test build is B36's job, not this one.
+- **The mobile app** can point at staging through `EXPO_PUBLIC_API_URL=<the address people open now>/_api` in a test build. Building the Android test build is B36's job, not this one.
 - **The API connects as `postgres`** on the stack's private network. A dedicated login, a member of `service_role`, `authenticated` and `anon`, is the production way (`apps/api/.env.example`). Do that before real users, not for staging.
 - **Images are large** (the whole workspace with its dependencies). Fine for staging. Production images should be slimmed later.

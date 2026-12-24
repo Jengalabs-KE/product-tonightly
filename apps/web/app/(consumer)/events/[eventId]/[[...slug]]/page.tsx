@@ -10,7 +10,7 @@ import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan }
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
 import { isMadeUpVenueName, MADE_UP_VENUE, ticketAlertOffered, webLink } from "@tonightly/contracts";
 import { areaNameAt } from "@/src/consumer/lib/areas";
-import { SITE_URL } from "@/src/consumer/lib/config";
+import { siteOrigin } from "@/src/site-origin";
 import { artFor, artVariant, calledOffWord, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
 import { eventJsonLd } from "@/src/consumer/lib/structured";
@@ -75,7 +75,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
 
   return (
     <div className="c-wrap">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: eventJsonLd(e, venue ? { name: venue.name, address: venue.address } : null, SITE_URL + canonical) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: eventJsonLd(e, venue ? { name: venue.name, address: venue.address } : null, (await siteOrigin()) + canonical) }} />
       <nav className="c-crumbs" aria-label="Breadcrumb">
         <Link href="/events">Events</Link>
         {e.category !== "events" ? <><span aria-hidden>›</span><Link href={`/events?when=week&category=${e.category}`}>{categoryName(e.category)}</Link></> : null}

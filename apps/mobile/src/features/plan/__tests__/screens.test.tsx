@@ -101,7 +101,7 @@ describe("F-4: group plan with three members", () => {
     expect(await screen.findByText(/hasn't allowed notifications yet/)).toBeTruthy();
   });
 
-  it("answers the time, pitches with a private warning, votes, sees totals only from 3 voters, then It's on", async () => {
+  it("answers the time, pitches with a private warning, votes, sees totals after their own vote, then It's on", async () => {
     const h = await planHarness();
     const planId = await seedPlan(h);
     env.params = { planId };
@@ -164,6 +164,23 @@ describe("F-4: group plan with three members", () => {
     expect(id("reasons").textContent).toContain("Most liked, nobody said no");
     expect(id("book-tilly")).toBeTruthy();
     expect(id("cant-make-it")).toBeTruthy();
+  });
+
+  it("says the totals are loading after your vote, and never a row of zeros, until they arrive", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const p = h.api.as(OTIENO).pitch(planId, PLACES[2]!.id);
+    h.api.as(OTIENO).vote(planId, p, "pass");
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${p}`);
+    const arrive = h.api.holdTotals();
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
+    expect((await find("tally-loading")).textContent).toBe("Loading the totals…");
+    expect(screen.queryByTestId("tally")).toBeNull();
+    arrive();
+    await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("1 In · 0 Maybe · 1 Pass"));
+    expect(screen.queryByTestId("tally-loading")).toBeNull();
   });
 
   it("says most of you are free only when more than half are", async () => {

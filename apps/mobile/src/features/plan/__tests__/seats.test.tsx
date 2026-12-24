@@ -54,8 +54,14 @@ describe("Who's coming", () => {
     expect((await screen.findByTestId("seat-line")).textContent).toContain("First in line");
     fireEvent.click(await screen.findByTestId("raise-limit"));
     await waitFor(() => expect(h.api.writes(`/plans/${planId}`).map((c) => c.body)).toContainEqual({ seatLimit: 3 }));
+    // GD-10: counts come after your own vote, the organiser's too, so neither note may promise them sooner.
+    expect(screen.getByTestId("hide-votes").textContent).toContain("People see the counts once they've voted.");
     fireEvent.click(screen.getByRole("switch", { name: "Hide votes until the vote closes" }));
     await waitFor(() => expect(h.api.writes(`/plans/${planId}`).map((c) => c.body)).toContainEqual({ settings: { hideVotes: true } }));
+    cleanup();
+    h.api.plans.get(planId)!.settings.hideVotes = true;
+    render(h.wrap(<PlanMembersScreen />));
+    await waitFor(() => expect(screen.getByTestId("hide-votes").textContent).toContain("The crew sees no counts until the vote closes. You see them once you've voted."));
   });
 
   it("shows someone waiting their place, and lets them take a seat offered", async () => {

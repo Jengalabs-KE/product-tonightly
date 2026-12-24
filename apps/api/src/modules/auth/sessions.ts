@@ -4,6 +4,7 @@ import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { hmac, safeEqual, sha256, token } from "../../lib/crypto";
 import { ApiError, conflict } from "../../lib/errors";
+import { hasAgreedToTerms } from "../terms/record";
 import { loadMeTx } from "./accounts";
 import { signAccessToken, verifyAccessToken } from "./tokens";
 
@@ -93,7 +94,10 @@ export async function startSession(
     insert into public.api_sessions (user_id, method, refresh_hash, device_hash, platform, expires_at, tester_code_id)
     values (${a.userId}, ${a.method}, ${sha256(refresh)}, ${deviceHash}, ${a.platform}, ${end}, ${testerCodeId})
     returning id`;
-  return issue(tx, deps, a.userId, s!.id, refresh, a.isNew);
+  const session = await issue(tx, deps, a.userId, s!.id, refresh, a.isNew);
+  // Asked at a sign-in only, never at a refresh. Web guests have no terms box.
+  const ask = u!.kind === "member" && !(await hasAgreedToTerms(tx, a.userId));
+  return ask ? { ...session, askTerms: true } : session;
 }
 
 /**

@@ -116,7 +116,7 @@ let handler: ((path: string) => Promise<string | null>) | null = null;
 export const linkHandler = () => handler;
 
 /** The screens of sign-in and sign-up: someone on one of them is not thrown back to the start of it. */
-const SIGN_UP_SCREENS: ReadonlySet<string> = new Set(["/first-open", "/welcome", "/phone", "/sign-in", "/code", "/name", "/taste", "/needs", "/food-consent", "/moved"]);
+const SIGN_UP_SCREENS: ReadonlySet<string> = new Set(["/first-open", "/welcome", "/phone", "/sign-in", "/code", "/name", "/agree", "/taste", "/needs", "/food-consent", "/moved"]);
 
 /** For the root layout: the one way in for links and notification taps while the app runs. */
 export function useArrivals(): (path: string) => Promise<string | null> {

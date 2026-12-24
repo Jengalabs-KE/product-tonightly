@@ -7,7 +7,7 @@ const ID = "[^/]+";
 const at = (path: string) => new RegExp(`^${path}$`);
 
 const SCREENS: ReadonlyArray<[RegExp, FeedbackScreen]> = [
-  [at("/(first-open|welcome|phone|sign-in|code|name|taste|moved|needs|food-consent)"), "sign_in"],
+  [at("/(first-open|welcome|phone|sign-in|code|name|agree|taste|moved|needs|food-consent)"), "sign_in"],
   [at("/tonight"), "today"],
   [at("/explore"), "explore"],
   [at("/search"), "search"],

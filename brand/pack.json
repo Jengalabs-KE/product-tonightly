@@ -34,7 +34,7 @@
   "allowed_claims": [
     { "claim": "Friends vote from a link, with no app.", "limit": "Do not say the organiser needs no app.", "proof": "apps/web/app/(guest)/_components/guest/GuestApp.tsx" },
     { "claim": "Votes show as totals, not names.", "limit": "Say that people in a small group may still guess.", "proof": "apps/mobile/src/features/plan/screens/Vote.tsx" },
-    { "claim": "The organiser can hide the counts until the vote closes.", "limit": "The organiser still sees them.", "proof": "apps/mobile/src/features/plan/ui/Seats.tsx" },
+    { "claim": "The organiser can hide the counts until the vote closes.", "limit": "The organiser sees them after voting.", "proof": "apps/mobile/src/features/plan/ui/Seats.tsx" },
     { "claim": "Your budget is seen only by you.", "limit": "Plain words, no jokes.", "proof": "apps/mobile/src/features/plan/screens/PlanHome.tsx" },
     { "claim": "Plansy writes the invite, the reminder and the table request. You send them.", "limit": "Never say Plansy sends, books or reminds by itself.", "proof": "apps/mobile/src/features/plan/logic/invite.ts" },
     { "claim": "Plansy splits the bill evenly, by item or with your own amounts.", "limit": "Nobody pays through Plansy.", "proof": "apps/mobile/src/features/night/screens/SquareUp.tsx" },

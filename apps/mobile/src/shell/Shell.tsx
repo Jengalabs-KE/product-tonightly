@@ -1,15 +1,17 @@
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AppState } from "react-native";
 import { makeAnalytics } from "./analytics";
 import { ErrorScreen } from "./ErrorBoundary";
-import { makeClient, sessionClient } from "./api";
+import { accountClient, makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { forgetPreviousInstall } from "./freshInstall";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
 import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
 import { dropNotTold, keepNotTold, loadNotTold, settleNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
+import { sendTerms } from "@/src/features/onboarding/terms";
 import { LeavingKv } from "./leaving";
 import { clearAlerts } from "./notifications";
 import { phoneData } from "./phoneKeys";
@@ -87,6 +89,15 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     if (id !== null || pushFor === undefined) void settlePush(api, kv, id);
     pushFor = id;
   };
+  // A terms answer the API has not taken yet goes again: at app start, and whenever the app comes to the front.
+  const sendWaitingTerms = () => {
+    const st = session.getState();
+    if (st.status === "signedIn" && !st.user.deleteAt) void sendTerms(accountClient(session, api, st.user.id), kv, st.user.id);
+  };
+  AppState.addEventListener("change", (s) => {
+    if (s === "active") sendWaitingTerms();
+  });
+  sendWaitingTerms();
   session.subscribe(sendWaiting);
   session.subscribe(settle);
   sendWaiting();

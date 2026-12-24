@@ -48,7 +48,7 @@ export function makePanels({ people, places, plan_date, bill_ksh }) {
       ${place("fork-knife", giraffe, "Food · KSh 2,000 a head")}
       <p style="font-weight:700;font-size:24px;line-height:32px">3 In · 1 Maybe · 1 Pass</p>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><span class="btn green">In</span><span class="btn soft">Maybe</span><span class="btn soft">Pass</span></div>`),
-    hideVotes: () => card(`<p class="sec">Who's coming</p><div class="row" style="align-items:flex-start;gap:16px"><div class="grow" style="display:grid;gap:8px"><p class="t2">Hide votes until the vote closes</p><p style="color:${c.ink2}">The crew sees no counts until the vote closes. You still see them.</p></div><span class="switch"></span></div>`),
+    hideVotes: () => card(`<p class="sec">Who's coming</p><div class="row" style="align-items:flex-start;gap:16px"><div class="grow" style="display:grid;gap:8px"><p class="t2">Hide votes until the vote closes</p><p style="color:${c.ink2}">The crew sees no counts until the vote closes. You see them once you've voted.</p></div><span class="switch"></span></div>`),
     winner: () => card(`<div class="row" style="align-items:flex-start">${tile("fork-knife")}<div class="grow"><p class="t2">${giraffe}</p><p class="sub">${dayText} · 8 – 10pm<br>Food · KSh 2,000 a head</p></div></div>
       <div class="row" style="justify-content:space-between">${faces}<p class="sub">3 In · 1 Maybe · 1 Pass</p></div>
       ${["Most liked", "Fair travel for all"].map((r) => `<p class="row" style="gap:8px"><span style="color:${c.success};display:flex">${icon("check-circle-fill", 24)}</span>${r}</p>`).join("")}`),

@@ -69,4 +69,21 @@ describe("totals only after your own vote, while the plan is open", () => {
     expect(t.totals.voters).toBe(1);
     expect(await viewRows(waiting.userId, plan.id)).toBeGreaterThan(0);
   });
+
+  it.each(["cancelled", "expired"])("a %s plan with no decision gives no counts to a member who never voted", async (status) => {
+    const { org, voter, waiting, plan } = await planWithOneVote();
+    await env.admin.sql`update public.plans set status = ${status} where id = ${plan.id}`;
+    for (const who of [waiting, org]) {
+      const t = await who.client.call("planTotals", { params: { planId: plan.id } });
+      expect(t.totals).toEqual({ planId: plan.id, pitches: [], voters: 0 });
+      expect(await viewRows(who.userId, plan.id)).toBe(0);
+    }
+    const mine = await voter.client.call("planTotals", { params: { planId: plan.id } });
+    expect(mine.totals.voters).toBe(1);
+    expect(await viewRows(voter.userId, plan.id)).toBeGreaterThan(0);
+
+    // The broadcast reaches everyone, so on an ended plan it carries no counts either.
+    await env.admin.sql`select private.broadcast_plan(${plan.id}, 'totals')`;
+    for (const m of await broadcasts(plan.id)) expect(m.payload).not.toHaveProperty("pitches");
+  });
 });

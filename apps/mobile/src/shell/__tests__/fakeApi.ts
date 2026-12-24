@@ -22,7 +22,7 @@ export const FAKE_AREAS = ["Westlands", "Kilimani", "Lavington", "Karen", "CBD",
 }));
 export const fakeAreaId = (slug: string) => FAKE_AREAS.find((a) => a.slug === slug)!.id;
 
-export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string } = {}) {
+export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string; askTerms?: boolean } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
   const codes = new Map<string, string>();
@@ -36,6 +36,9 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   /** Refresh tokens already swapped: using one again ends every session (B09's reuse rule). */
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
+  /** Terms the account agreed to, by document and version. */
+  const terms = new Map<string, string>();
+  let termsDown = false;
   let sensitive: Record<string, unknown> | null = null;
   /** The taste picks on the account. Null: none kept. */
   let tastes: string[] | null = null;
@@ -106,7 +109,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     }
     if (path === "/auth/otp/verify") {
       if (codes.get(body.phone) !== body.code) return err(400, "bad_request", "That code didn't work. Check it, or ask for a new one.");
-      return json(200, session(opts.newAccount ?? true));
+      return json(200, { ...session(opts.newAccount ?? true), ...(opts.askTerms && terms.size === 0 ? { askTerms: true } : {}) });
     }
     if (path === "/auth/refresh") {
       if (refreshGate) await refreshGate;
@@ -144,6 +147,12 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       if (body.type === "sensitive_profile" && !body.granted) sensitive = null;
       if (body.type === "personalisation" && !body.granted) tastes = null;
       return json(201, { consent: c });
+    }
+    if (path === "/me/terms") {
+      if (termsDown) return err(503, "unavailable", "Try again.");
+      const key = `${body.document} ${body.version}`;
+      if (!terms.has(key)) terms.set(key, new Date(now()).toISOString());
+      return json(201, { record: { document: body.document, version: body.version, at: terms.get(key) } });
     }
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
     if (path === "/me/sensitive" && method === "GET") return json(200, { sensitive });
@@ -214,6 +223,9 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     /** The API does the next refresh, but the connection drops before its answer arrives. */
     loseRefreshAnswer: () => void (loseRefresh = true),
     liveTokens: () => live.size,
+    terms: () => [...terms.keys()],
+    /** The API refuses to keep terms for now. */
+    termsDown: (down: boolean) => void (termsDown = down),
     savedSensitive: () => sensitive,
     /** An allergy added on another phone, whatever this phone's connection does. */
     addAllergy: (key: string) => {
@@ -227,6 +239,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     nextPerson() {
       userId = "8e5f8aeb-8ea3-417d-8507-ddcd8489f158";
       consents.clear();
+      terms.clear();
       saves.clear();
       sensitive = null;
       tastes = null;

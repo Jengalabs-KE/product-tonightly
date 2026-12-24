@@ -130,14 +130,14 @@ export function verifyCards(a: FinderAnswer, opts: { allowLive?: boolean } = {})
 
 /** The "Closest on our list: A, or B." part, rebuilt so it names only the kept cards. */
 function closestRebuilt(a: Extract<FinderAnswer, { kind: 'no_results' }>, kept: FinderOption[]): string {
-  const m = /^([\s\S]*? Closest on our list: )([\s\S]*?)(\. Want me to tell you[\s\S]*)$/.exec(a.message);
+  const m = /^([\s\S]*? Closest on our list: )([\s\S]*)(\.)$/.exec(a.message);
   if (!m) return a.message;
   const parts = m[2]!.split(', or ');
   const pieces = parts.length === a.closest.length ? a.closest.map((o, i) => (kept.includes(o) ? parts[i]! : '')).filter(Boolean) : kept.map((o) => `${o.title}${o.area ? ` (${o.area})` : ''}`);
   return `${m[1]}${pieces.join(', or ')}${m[3]}`;
 }
 
-export const NOTHING_YET = 'Nothing on our list yet for that. Try another area or day, and I can tell you if one shows up.';
+export const NOTHING_YET = 'Nothing on our list yet for that. Try another area or day.';
 
 /** The line for a person whose free Asks of the day are used up (the day ends at midnight Nairobi time). */
 export function capMessage(perDay: number, signedIn: boolean): string {

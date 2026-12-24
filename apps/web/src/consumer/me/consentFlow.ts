@@ -64,6 +64,12 @@ export function latestConsents<R extends ConsentRow>(rows: readonly R[]): Map<st
   return out;
 }
 
+/**
+ * Things the app cannot do yet: no yes is asked for them. A yes already on record can still be withdrawn.
+ * Plain status words, the same as the phone's (apps/mobile/src/features/settings/consents.ts).
+ */
+export const OPENS_SOON: Partial<Record<ConsentKind, string>> = { contacts: "Finding friends from contacts opens soon." };
+
 /** What tapping a switch does: ask before turning off; show the words (or the food form) before turning on. */
 export function tapConsent(type: ConsentKind, on: boolean): "confirm-off" | "ask" | "food" {
   if (on) return "confirm-off";

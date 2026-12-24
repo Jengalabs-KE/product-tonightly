@@ -21,6 +21,8 @@ export interface GuestSquareUpLine {
   due: number;
   state: "owed" | "marked_paid" | "confirmed" | "waived";
   paidIn?: PaidIn | null;
+  /** The payer said this "paid" hasn't arrived (by M-Pesa or in cash). Gone at the share's next change. */
+  notArrived?: PaidIn;
 }
 /** The parts of packages/contracts GuestSquareUpView this page shows, in whole shillings. */
 export interface GuestSquareUp {

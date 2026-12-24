@@ -79,7 +79,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
           const g = o.linkGuests?.find((x) => x.guestId === id);
-          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null, guest: !!g, name: g?.firstName ?? null, ...(su!.left?.includes(id) ? { left: true } : {}) };
+          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null, guest: !!g, name: g?.firstName ?? null, ...(su!.left?.includes(id) ? { left: true } : {}), ...((su as { notArrived?: Record<string, "mpesa" | "cash"> }).notArrived?.[id] ? { notArrived: (su as { notArrived?: Record<string, "mpesa" | "cash"> }).notArrived![id] } : {}) };
         }),
         postedAt: su.postedAt, createdAt: su.createdAt, ...(su.payerGone ? { payerGone: true } : {}),
       },
@@ -168,6 +168,9 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         } catch (e) {
           throw err(409, "conflict", `That can't be done now: ${(e as Error).message}.`);
         }
+        const notArrived = ((su as { notArrived?: Record<string, "mpesa" | "cash"> }).notArrived ??= {});
+        if (action === "not_received") { notArrived[target] = su.paidIn[target] ?? "mpesa"; delete su.paidIn[target]; }
+        else if (action !== "remind") delete notArrived[target];
         if (action === "paid_cash" || action === "mark_paid") su.paidIn[target] = action === "paid_cash" ? "cash" : "mpesa";
         if (su.shares.every((s) => s.state === "confirmed" || s.state === "waived")) su = { ...su, status: "settled", payTo: null };
         return suView(as);

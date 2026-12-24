@@ -245,3 +245,5 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-grid-3 .tn-chip { justify-content: center; min-height: 3.25rem; }
 .c-list { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
 .c-ask-card { border: 1px solid var(--line); border-radius: 1rem; padding: 1rem; display: grid; gap: 0.5rem; }
+/* The half-star buttons are clear, so their focus ring can be seen (a see-through button hides its ring). */
+.c-star:focus-visible { outline: 2.5px solid var(--primary); outline-offset: -2px; border-radius: var(--radius-xs); }

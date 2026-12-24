@@ -14,17 +14,18 @@ export function GetTheApp({ planId }: { planId: string }) {
   }, [planId, show]);
 
   if (!show) return null;
-  const href = process.env.NEXT_PUBLIC_GET_APP_URL || "/";
+  // There is no app to get until a link to one is set.
+  const app = process.env.NEXT_PUBLIC_GET_APP_URL;
   return (
     <aside className="g-card g-app" aria-labelledby="g-app-title">
       <span className="g-app-icon" aria-hidden><Icon name="device-mobile" size={24} weight="fill" /></span>
       <div className="tn-grow">
         <Text variant="title-3" as="h2" id="g-app-title">Next time, plan it yourself</Text>
         <Text variant="caption" color="text-2" as="p" className="g-gap-xs">
-          Get the Plansy app with the same number. This plan and your votes come with you.
+          {app ? "Get the Plansy app with the same number. This plan and your votes come with you." : "Pick a few places, share one link, and let your friends vote."}
         </Text>
         <div className="g-row g-gap-sm">
-          <a className="tn-btn tn-btn-sm" href={href}>Get the app</a>
+          <a className="tn-btn tn-btn-sm" href={app || "/"}>{app ? "Get the app" : "Plan your own night"}</a>
           <Button size="sm" variant="ghost" onClick={() => setShow(false)}>Not now</Button>
         </div>
       </div>

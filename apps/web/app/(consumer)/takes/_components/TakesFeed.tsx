@@ -75,12 +75,14 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
 }
 
 /** The feed, drawn from plain values (tests render it). */
-export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale }: {
+export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale, unreacted }: {
   seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void; onRetry?: () => void;
   /** Older friends' Takes exist. */
   more?: { busy: boolean; waiting?: boolean; onMore: () => void };
   /** The rows are from before and could not be read again. */
   stale?: boolean;
+  /** The Take whose last reaction did not go through: said on that Take, where the person is looking. */
+  unreacted?: string | null;
   onReact?: (take: Take, kind: string, on: boolean) => void;
   onDelete?: (take: Take) => Promise<void>;
   error?: string | null;
@@ -135,6 +137,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                     ))}
                   </ChipRow>
                 ) : null}
+                {unreacted === take.id ? <Notice tone="error">That reaction didn't go through. Try again in a moment.</Notice> : null}
                 <Link href={`/takes/${take.id}`} aria-label={`Open ${who === "You" ? "your" : `${who}'s`} Take${where ? ` at ${where}` : ""}`} className="tn-t-label" style={TAP}>Open</Link>
               </article>
             );
@@ -169,6 +172,7 @@ export function TakesFeed() {
   const [stale, setStale] = useState<ReadonlySet<Seg>>(new Set());
   const [moreBusy, setMoreBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unreacted, setUnreacted] = useState<string | null>(null);
   const getToken = useMemo(() => tokenGetter(api), [api]);
   const seen = useMemo(() => makeSeenApi({ baseUrl: API_URL, deviceId: typeof window === "undefined" ? undefined : deviceId(), getToken }), [getToken]);
   const calls = useMemo(() => composeCalls(API_URL, getToken, deviceId()), [getToken]);
@@ -247,19 +251,20 @@ export function TakesFeed() {
   const react = async (take: Take, kind: string, on: boolean) => {
     if (lock.busy(take.id)) return;
     setError(null);
+    setUnreacted(null);
     tapped.add(take.id);
     const call = async () => {
       const r = await lock.run(take.id, () => calls.react(take.id, kind, on));
       return r.ran ? r.value : take.reactions;
     };
-    if (!(await reactNow(call, take, kind, (f) => update("friends", f)))) setError("That reaction didn't go through. Try again in a moment.");
+    if (!(await reactNow(call, take, kind, (f) => update("friends", f)))) setUnreacted(take.id);
   };
 
   const remove = (take: Take) => deleteThenDrop<FeedRow>(calls.deleteTake, take.id, (f) => { deleted.add(take.id); update("yours", (rows) => f([...rows])); });
 
   const friendsNext = seg === "friends" && cur && cur !== "failed" ? cur.next : null;
   return (
-    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} stale={stale.has(seg)}
+    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} unreacted={unreacted} stale={stale.has(seg)}
       onSeg={(s) => { setSeg(s); setVibe(null); setError(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
       onRetry={() => setData((x) => { const next = { ...x }; delete next[seg]; return next; })}
       more={friendsNext !== null ? { busy: moreBusy, waiting: !read.has("friends"), onMore: () => void loadMore() } : undefined}

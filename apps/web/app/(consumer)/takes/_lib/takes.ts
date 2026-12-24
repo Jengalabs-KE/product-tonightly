@@ -156,6 +156,19 @@ export function takeView(t: Take) {
   };
 }
 
+/** The name of the place or event a Take is about, from its public page. Null when it cannot be read. */
+export async function loadTargetName(t: Take["target"], base: string, f: typeof fetch = fetch): Promise<string | null> {
+  const root = base.replace(/\/$/, "");
+  try {
+    const res = await f(t.kind === "place" ? `${root}/places/${t.placeId}` : `${root}/events/${t.eventId}`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const r = (await res.json()) as { place?: { name?: string }; event?: { title?: string } };
+    return (t.kind === "place" ? r.place?.name : r.event?.title) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Where the page loads a Take's photo from (same origin). */
 export function photoHref(takeId: string, photoId: string): string {
   return `/takes/${takeId}/photos/${photoId}`;

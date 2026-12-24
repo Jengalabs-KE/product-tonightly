@@ -65,10 +65,14 @@ type OptionsProps = {
   /** As the guest has marked them (`markedOptions`): a tap shows before it is saved. */
   options: readonly GuestOption[];
   onVote: (pitchId: string, value: VoteValue) => void;
+  /** A vote that did not save, said in its place's row. */
+  failed?: { pitchId: string; text: string } | null;
 };
 
+const FailedLine = ({ text }: { text: string }) => <p className="pg-error pg-opt-failed" role="alert">{text}</p>;
+
 /** Simple mode: one tap on a place is both "I'm in" and the pick. */
-export function SimpleOptions({ options, onVote }: OptionsProps) {
+export function SimpleOptions({ options, onVote, failed }: OptionsProps) {
   return (
     <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
       {options.map((o, i) => (
@@ -91,6 +95,7 @@ export function SimpleOptions({ options, onVote }: OptionsProps) {
               {o.picked ? <><CheckIcon size={18} /> Picked</> : "I'm in"}
             </button>
           )}
+          {failed?.pitchId === o.pitchId ? <FailedLine text={failed.text} /> : null}
         </li>
       ))}
     </ul>
@@ -100,7 +105,7 @@ export function SimpleOptions({ options, onVote }: OptionsProps) {
 const VOTE_LABEL: Record<VoteValue, string> = { in: "In", maybe: "Maybe", pass: "Pass" };
 
 /** The open vote: In, Maybe or Pass on each place. Saved on every tap. */
-export function VoteOptions({ options, onVote }: OptionsProps) {
+export function VoteOptions({ options, onVote, failed }: OptionsProps) {
   return (
     <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
       {options.map((o, i) => (
@@ -129,6 +134,7 @@ export function VoteOptions({ options, onVote }: OptionsProps) {
               ))}
             </div>
           )}
+          {failed?.pitchId === o.pitchId ? <FailedLine text={failed.text} /> : null}
         </li>
       ))}
     </ul>
@@ -194,7 +200,7 @@ export function WhoIn({ card }: { card: GuestCard }) {
           {card.names.slice(0, 5).map((n, i) => <Avatar key={`${n}-${i}`} name={n} size={32} />)}
         </span>
         <div className="pg-grow">
-          <p className="pg-label">Who&apos;s coming</p>
+          <p className="pg-label">{card.status === "happened" ? "Who came" : "Who's coming"}</p>
           <p className="pg-sub">{line}{plus ? ` · ${plus}` : ""}</p>
         </div>
       </div>
@@ -214,12 +220,13 @@ export function Nudge({ planId }: { planId: string }) {
     }
   }, [planId]);
   if (!show) return null;
-  const href = process.env.NEXT_PUBLIC_GET_APP_URL || "/";
+  // There is no app to get until a link to one is set.
+  const app = process.env.NEXT_PUBLIC_GET_APP_URL;
   return (
-    <aside className="pg-nudge" data-testid="nudge" aria-label="Get the app">
+    <aside className="pg-nudge" data-testid="nudge" aria-label={app ? "Get the app" : "Plan your own night"}>
       <PhoneIcon />
-      <p className="pg-nudge-text">Plan your own nights with the Plansy app.</p>
-      <a className="pg-link" href={href}>Get the app</a>
+      <p className="pg-nudge-text">{app ? "Plan your own nights with the Plansy app." : "Plan your own nights on Plansy."}</p>
+      <a className="pg-link" href={app || "/"}>{app ? "Get the app" : "Plan your own night"}</a>
       <button type="button" className="pg-x" aria-label="Not now" onClick={() => setShow(false)}><CloseIcon /></button>
     </aside>
   );

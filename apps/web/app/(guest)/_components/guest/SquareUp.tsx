@@ -53,6 +53,7 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
   onSure: (p: PaidIn | null) => void;
   onPaid: () => void;
 }) {
+  const [copied, setCopied] = useState<"number" | "amount" | "failed" | null>(null);
   const mine = squareUp.lines.find((l) => l.you);
   if (!mine) return null;
   const amount = ksh(mine.due);
@@ -65,6 +66,18 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
     : mine.state === "waived" ? "You were let off: nothing to pay."
     : mine.due > 0 ? `Your part is ${amount}.` : "Nothing to pay.";
 
+  // M-Pesa's Send money takes the local form of the number and plain digits for the amount.
+  const copy = async (what: "number" | "amount") => {
+    const raw = squareUp.payTo?.number ?? "";
+    const text = what === "amount" ? String(mine.due) : raw.startsWith("+254") ? `0${raw.slice(4)}` : raw;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+    } catch {
+      setCopied("failed");
+    }
+  };
+
   return (
     <section className="pg-panel" data-testid="guest-square-up">
       <h3 className="pg-label">Square up</h3>
@@ -76,7 +89,20 @@ export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid
       {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill left the plan or deleted their account, so nobody can pay or confirm on it any more. If money is still owed, ask the organiser to start a new one.</p> : null}
       {owes ? (
         <>
+          {mine.notArrived ? (
+            <p className="pg-error" data-testid="not-arrived">
+              {mine.notArrived === "cash" ? "The person who paid the bill says the cash hasn't arrived. Check with them before you pay again."
+                : "The person who paid the bill says it hasn't arrived. Check your M-Pesa message before you send it again."}
+            </p>
+          ) : null}
           {number ? <p className="pg-sub" data-testid="pay-to">Send {amount} on M-Pesa to {number}, the number of the person who paid the bill. Or hand them cash.</p> : null}
+          {number ? (
+            <div className="pg-ask">
+              <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" onClick={() => void copy("number")}>{copied === "number" ? "Copied" : "Copy number"}</button>
+              <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" onClick={() => void copy("amount")}>{copied === "amount" ? "Copied" : "Copy amount"}</button>
+            </div>
+          ) : null}
+          {copied === "failed" ? <p className="pg-sub" role="status">Your browser wouldn&apos;t copy. Select the number and amount above instead.</p> : null}
           {sure ? (
             <div role="group" aria-label={`Paid ${amount}?`} data-testid="confirm-paid">
               <p className="pg-sub">{sure === "cash" ? `Only tap this after you have handed over ${amount} in cash.` : `Only tap this after M-Pesa confirms you sent ${amount}.`}</p>

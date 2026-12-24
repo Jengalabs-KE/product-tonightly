@@ -77,8 +77,10 @@ describe("a Take the public page can't show", () => {
     await open(<TakeNotFound />);
     expect(words()).toContain("Words for friends.");
     expect(document.querySelector('[data-testid="take-photos"] img')?.getAttribute("src")).toBe("blob:made-up");
-    expect(calls.map((c) => c.auth)).toEqual(["Bearer tok-friend", "Bearer tok-friend"]);
-    expect(calls[1]!.url).toBe(`/takes/${TAKE_ID}/photos/${PHOTO}`);
+    // The place's name is public and read without the sign-in; the Take and its photo are asked for as the person.
+    const mine = calls.filter((c) => !/\/places\//.test(c.url));
+    expect(mine.map((c) => c.auth)).toEqual(["Bearer tok-friend", "Bearer tok-friend"]);
+    expect(mine[1]!.url).toBe(`/takes/${TAKE_ID}/photos/${PHOTO}`);
   });
 
   it("opens for its writer, and says when it is held", async () => {

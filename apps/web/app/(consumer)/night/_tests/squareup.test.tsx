@@ -556,3 +556,45 @@ describe("pt40: charges in proportion, paid in cash, and guests by link", () => 
     expect(view(said.squareUp)).toContain("Says paid in cash · waiting for Amani to confirm");
   });
 });
+
+describe("Square up says why, and only what is true (pwfix7)", () => {
+  const open = async () => {
+    const { world, card } = await setup({}, ME);
+    const a = computeSplit(draft({ total: "11,680" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+    if (!made.ok) throw new Error(made.message);
+    return { world, card, su: made.squareUp };
+  };
+  const nothing = () => undefined;
+  const collectorView = (card: NightCard, su: SquareUpView) =>
+    text(html(<CollectorView card={card} su={su} names={NAMES} busy={null} error={null} postBusy={false} postError={null} restartError={null} onAct={nothing} onPostAgain={nothing} onRestart={nothing} />));
+  const payerView = async (world: Awaited<ReturnType<typeof open>>["world"], su: SquareUpView) => {
+    const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
+    if (n.kind !== "ready") throw new Error("card");
+    return text(html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={nothing} onPaidCash={nothing} />));
+  };
+  const withLine = (su: SquareUpView, id: string, change: object) => SquareUpViewShape.parse({ ...su, lines: su.lines.map((l) => (l.userId === id ? { ...l, ...change } : l)) });
+
+  it("payer view of a refused share says so, before they send again", async () => {
+    const { world, su } = await open();
+    const out = await payerView(world, withLine(su, WANJIRU, { notArrived: "mpesa" }));
+    expect(out).toContain("Amani says it hasn't arrived. Check your M-Pesa message before you send it again.");
+    const cash = await payerView(world, withLine(su, WANJIRU, { notArrived: "cash" }));
+    expect(cash).toContain("Amani says the cash hasn't arrived. Check with them before you pay again.");
+    expect(await payerView(world, su)).not.toContain("hasn't arrived");
+  });
+
+  it("with one share paid, the reason Start over is gone shows", async () => {
+    const { card, su } = await open();
+    const reason = "Someone has paid or says they have, so you can't start over.";
+    expect(collectorView(card, su)).not.toContain(reason);
+    expect(collectorView(card, withLine(su, WANJIRU, { state: "marked_paid" }))).toContain(reason);
+  });
+
+  it("a settled bill has no waiting line", async () => {
+    const { card, su } = await open();
+    const out = collectorView(card, SquareUpViewShape.parse({ ...su, status: "settled", postedAt: su.createdAt, payTo: null, lines: su.lines.map((l) => ({ ...l, state: "confirmed" })) }));
+    expect(out).not.toContain("Tap their name");
+  });
+});

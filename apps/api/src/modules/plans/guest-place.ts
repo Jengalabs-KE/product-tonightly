@@ -115,8 +115,8 @@ export async function tellAddedNameJoined(tx: Tx, plan: { id: string; organiserI
 async function moveBillShares(tx: Tx, planId: string, userId: string, guest: GuestPlace): Promise<void> {
   const guestId = guest.id;
   const moved = await tx<{ squareUpId: string }[]>`
-    insert into public.square_up_shares (square_up_id, user_id, amount_minor, state, paid_in, reminders_sent, created_at, names)
-    select s.square_up_id, ${userId}::uuid, s.amount_minor, s.state, s.paid_in, s.reminders_sent, s.created_at,
+    insert into public.square_up_shares (square_up_id, user_id, amount_minor, state, paid_in, reminders_sent, not_arrived, created_at, names)
+    select s.square_up_id, ${userId}::uuid, s.amount_minor, s.state, s.paid_in, s.reminders_sent, s.not_arrived, s.created_at,
            array_remove(array[s.first_name, ${guest.firstName}::text], null)
       from public.square_up_guest_shares s join public.square_ups u on u.id = s.square_up_id
      where u.plan_id = ${planId} and s.guest_id = ${guestId}

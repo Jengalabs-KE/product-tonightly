@@ -129,7 +129,10 @@ function FindVenue() {
 
   async function search(e: FormEvent) {
     e.preventDefault();
-    if (q.trim().length < 2) return setError("Type at least 2 letters of the venue's name.");
+    if (q.trim().length < 2) {
+      setResults(null);
+      return setError("Type at least 2 letters of the venue's name.");
+    }
     setBusy(true);
     setError(null);
     try {
@@ -137,6 +140,7 @@ function FindVenue() {
       const r = await api.call("searchPlaces", { query: { q: q.trim(), scope: "all", near: NAIROBI, radiusM: 50_000, limit: 10 } as never });
       setResults(r.places);
     } catch (err) {
+      setResults(null);
       setError(errorText(err));
     } finally {
       setBusy(false);

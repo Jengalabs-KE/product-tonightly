@@ -83,6 +83,19 @@ function labelOf(b: BookingRow): Booking["label"] {
   }
 }
 
+/** pwfix9: "you" is true only for the person who did it. Anyone else reads who did, or who it waits for. */
+async function labelFor(tx: Tx, b: BookingRow, viewer: string, organiser: string | null): Promise<Booking["label"]> {
+  const label = labelOf(b);
+  if (label === "Waiting for your OK") return viewer === organiser ? label : "Waiting for the organiser's OK";
+  if (label !== "Confirmed by you") return label;
+  const [by] = await tx<{ actor: string | null; firstName: string | null }[]>`
+    select e.detail ->> 'by' as actor, u.first_name
+      from public.booking_events e left join public.users u on u.id::text = e.detail ->> 'by' and u.deleted_at is null
+     where e.booking_id = ${b.id} and e.detail ->> 'what' in ('recorded', 'said_yes', 'another_time', 'organiser_ok')
+     order by e.seq desc limit 1`;
+  return by?.actor === viewer ? label : `Confirmed by ${by?.firstName ?? "the organiser"}`;
+}
+
 export function bookingOut(b: BookingRow): Booking {
   return {
     id: b.id,
@@ -236,7 +249,7 @@ export const selfBookingHandlers: SelfHandlers = {
         select seq, booking_id, from_state, to_state, cause, detail ->> 'what' as what, created_at
           from public.booking_events where plan_id = ${plan.id} order by seq`;
       return {
-        booking: b ? { ...bookingOut(b), handoff: await handoffView(tx, b, plan.organiserId === user.userId) } : null,
+        booking: b ? { ...bookingOut(b), label: await labelFor(tx, b, user.userId, plan.organiserId), handoff: await handoffView(tx, b, plan.organiserId === user.userId) } : null,
         log: log.map((l) => ({ seq: l.seq, bookingId: l.bookingId, fromState: l.fromState, toState: l.toState, cause: l.cause, what: l.what ?? "", at: isoReq(l.createdAt) })),
       };
     });

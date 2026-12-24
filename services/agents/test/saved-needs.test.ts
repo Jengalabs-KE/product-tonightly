@@ -49,8 +49,8 @@ describe('a saved food need leaves nothing', () => {
   it('names every saved need, in plain words', async () => {
     const { finder } = finderOn();
     const a = said(await finder.ask(member({ diet: ['gluten_free'], allergies: ['tree_nut'], noAlcohol: true }), OLD_PATH));
-    expect(a.savedNeeds).toEqual(['Gluten-free', 'No tree nut', 'No alcohol']);
-    expect(a.message).toMatch(/^I used your saved food needs: Gluten-free, No tree nut, No alcohol\. .* is confirmed for them\./);
+    expect(a.savedNeeds).toEqual(['Gluten-free', 'No tree nuts', 'No alcohol']);
+    expect(a.message).toMatch(/^I used your saved food needs: Gluten-free, No tree nuts, No alcohol\. .* is confirmed for them\./);
   });
 
   it('still shows the closest confirmed place, and keeps the words when the card check drops it', async () => {

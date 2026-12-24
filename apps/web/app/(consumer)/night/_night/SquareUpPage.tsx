@@ -75,6 +75,9 @@ export function SquareUpPage({ planId }: { planId: string }) {
   if (state.status === "error") return <ProblemBlock offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />;
   const { card, su, guests } = state;
   if (!isDecidedStatus(card.status)) {
+    if (card.status === "cancelled" || card.status === "expired") {
+      return <EmptyBlock title="This plan was called off." body="" action={<ButtonLink href={`/plans/${planId}`}>Back to the plan</ButtonLink>} />;
+    }
     return <EmptyBlock title="Square up opens once the plan is on" body="When the crew has decided, you can split the bill here." action={<ButtonLink href={`/plans/${planId}`}>Back to the plan</ButtonLink>} />;
   }
 

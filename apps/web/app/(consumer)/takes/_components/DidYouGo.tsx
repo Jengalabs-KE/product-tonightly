@@ -1,6 +1,6 @@
 "use client";
-// "Did you go?" on the web (plan/13 V12): asked once after a Plan. "Yes" is kept and points to the app,
-// where Takes are written; "No" is kept and nothing is posted. Once shown, the API never asks again.
+// "Did you go?" on the web (plan/13 V12): asked once after a Plan. "Yes" is kept and points to writing
+// a Take; "No" is kept and nothing is posted. An answer that was not saved is never thanked for. Once shown, the API never asks again.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, ErrorState, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
@@ -65,11 +65,9 @@ export function DidYouGo() {
     try {
       await api.call("nightWent", { params: { planId: ask.planId }, body: { went } });
     } catch {
-      if (!went) {
-        setBusy(null);
-        setError("We couldn't save that. Check your connection and try again.");
-        return;
-      }
+      setBusy(null);
+      setError("We couldn't save that. Check your connection and try again.");
+      return;
     }
     setBusy(null);
     setView(went ? { kind: "yes", ask } : { kind: "no" });

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed mocks and fixtures */
 import { describe, expect, it } from 'vitest';
-import { MockClaimClient } from '../src/clients/claims.js';
+import { type ClaimCheck, MockClaimClient } from '../src/clients/claims.js';
 import { classifyText } from '../src/flows/scope-guard.js';
 import { Gateway, type GatewayDeps } from '../src/gateway.js';
 import { MemorySendKeys } from '../src/send/sender.js';
@@ -188,6 +188,27 @@ describe('venue claim by WhatsApp', () => {
     await gw.handleWebhook(m.raw, m.signature);
     expect(lastText(d, V)).toContain('will now send booking requests for Saffron Yard');
     expect(gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(true);
+  });
+
+  it('while the venue terms are a draft: a claim counts, booking requests stay off, and the line is said', async () => {
+    const LINE = 'Our venue terms are not final yet; we will write to you';
+    const d = createDemo();
+    const answers: ClaimCheck[] = [
+      { ok: true, purpose: 'claim', claimId: 'claim_9', placeId: VENUES.saffron.venueId, venueName: VENUES.saffron.name, bookingOptIn: false, termsVersion: 'venue-terms-v1', termsNotFinal: true },
+      { ok: false, reason: 'terms_not_final', venueName: VENUES.saffron.name },
+    ];
+    const gw = new Gateway(d.cfg, { clock: d.clock, transport: d.graph, claims: { verifyByWhatsapp: async () => answers.shift()! }, random: () => 0 });
+    const send = async () => {
+      const m = d.inbound.text(V, 'CLAIM QX7P2M', d.clock.now());
+      await gw.handleWebhook(m.raw, m.signature);
+    };
+    await send();
+    expect(lastText(d, V)).toContain('is confirmed');
+    expect(lastText(d, V)).toContain(LINE);
+    expect(lastText(d, V)).not.toContain('will send booking requests');
+    await send();
+    expect(lastText(d, V)).toBe(LINE);
+    expect(gw.ctx.venues.get(VENUES.saffron.venueId)).toBeUndefined();
   });
 
   it('from another number it says so and confirms nothing', async () => {

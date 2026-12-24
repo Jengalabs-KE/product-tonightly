@@ -96,7 +96,10 @@ export const VenueWhatsappResponse = z.object({ whatsapp: VenueWhatsapp });
 export const PutVenueWhatsappBody = z.strictObject({
   /** The venue's own WhatsApp number for booking requests (not a person's private number). */
   whatsappNumber: PhoneInput,
+  /** The venue terms version the page showed. Kept only with `termsAccepted`. */
   termsVersion: z.string().trim().min(1).max(20),
+  /** The tick on "I accept the venue terms". Optional here so a page from before gets a readable answer; the route asks for it. */
+  termsAccepted: z.literal(true).optional(),
   /** The tick on "Send me booking requests from Tilly, Plansy's AI assistant, on WhatsApp". */
   agree: z.literal(true),
 });

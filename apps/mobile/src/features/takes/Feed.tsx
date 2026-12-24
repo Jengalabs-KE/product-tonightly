@@ -141,7 +141,12 @@ export function TakesFeed() {
     try {
       const have = friends.data ?? null;
       const merged = await readSeenPages(seenPage, next, have);
-      friends.setData(() => merged);
+      // Added under what is on screen now, so a reaction given (or a list read again) while they loaded stays.
+      friends.setData((d) => {
+        if (!d) return d;
+        const ids = new Set(d.items.map((i) => i.id));
+        return { ...merged, items: [...d.items, ...merged.items.filter((i) => !ids.has(i.id))] };
+      });
     } catch (e) {
       setError(messageFor(e));
     } finally {

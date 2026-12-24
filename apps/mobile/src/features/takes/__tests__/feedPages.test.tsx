@@ -86,4 +86,19 @@ describe("older friends' Takes", () => {
     expect(card(1)).toBeTruthy();
   });
 
+  it("keep a reaction given while they load", async () => {
+    const { hold } = await setup();
+    const letPage = hold("page 1");
+    more();
+    const yummy = () => within(card(1)!).getByRole("button", { name: /Yummy/ });
+    await act(async () => {
+      fireEvent.click(yummy());
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(yummy().textContent).toContain("3");
+    await letPage();
+    await waitFor(() => expect(card(2)).toBeTruthy());
+    expect(yummy().textContent).toContain("3");
+    expect(yummy().getAttribute("aria-selected")).toBe("true");
+  });
 });

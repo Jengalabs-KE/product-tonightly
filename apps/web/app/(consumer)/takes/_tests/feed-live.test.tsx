@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+// The web Takes feed as it runs: what stays on screen, what a tap says and where focus goes. The API is a stub; all data
+// is made up.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const s = vi.hoisted(() => ({ token: "tok-made-up" }));
+const api = { call: async () => { throw new Error("unavailable"); } };
+const getToken = async () => s.token;
+vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: { status: "signed-in", me: { id: "u1", kind: "member", firstName: "Kip" } }, api, getToken }), deviceId: () => "web-test", errorText: () => "error" }));
+const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(), usePathname: () => "/takes" }));
+
+const { TakesFeed } = await import("../_components/TakesFeed");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const id = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const take = (n: number, o: object = {}) => ({
+  id: id(n), target: { kind: "place", placeId: "8aae4e99-d26a-5382-8c56-7474b0ac7af4" }, author: { id: "a1", handle: null, firstName: "Testfriend", photoPath: null }, formerUser: false,
+  mine: false, overall: 4, criteria: {}, text: `Words ${n}.`, tags: [], customTags: [], photos: [], verification: { level: "v0", badge: null }, status: "live",
+  reactions: { counts: {}, mine: [] }, reply: null, createdAt: "2026-12-14T18:00:00Z", editedAt: null, ...o,
+});
+
+/** Calls waiting to be let go, by "METHOD path". */
+let gates = new Map<string, Promise<void>>();
+let calls: string[] = [];
+let failing = new Set<string>();
+function hold(what: string) {
+  let go = () => {};
+  gates.set(what, new Promise<void>((r) => (go = r)));
+  return async () => {
+    gates.delete(what);
+    go();
+    await settle();
+  };
+}
+async function answer(url: string, method: string): Promise<Response> {
+  const u = new URL(url, "http://api.test");
+  const path = u.pathname.replace(/^.*?(?=\/(me|takes|places)\b)/, "");
+  const key = `${method} ${path}${u.searchParams.get("page") === "1" ? "?page=1" : ""}`;
+  calls.push(key);
+  await gates.get(key);
+  if (failing.has(key)) return json(500, { error: { code: "internal", message: "Something went wrong." } });
+  if (path === "/me/seen") {
+    const n = u.searchParams.get("page") === "1" ? 2 : 1;
+    return json(200, { items: [{ kind: "take", id: id(n), take: take(n), name: "Saffron Yard" }], nextPage: n === 1 ? 1 : null });
+  }
+  if (path.includes("/reactions/")) return json(200, { counts: { yummy: 3 }, mine: ["yummy"] });
+  if (path === "/me/takes") return json(200, { takes: [take(7, { mine: true }), take(8, { mine: true })] });
+  if (path.startsWith("/places/")) return json(200, { place: { name: "Saffron Yard" } });
+  return json(200, { ok: true });
+}
+
+let root: Root | null = null;
+const settle = () => act(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); });
+const card = (n: number) => document.querySelector<HTMLElement>(`[data-testid="takes-card-${id(n)}"]`);
+const button = (within: ParentNode, name: RegExp) => [...within.querySelectorAll("button")].find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!;
+const click = async (el: HTMLElement) => {
+  await act(async () => { el.focus(); el.click(); });
+  await settle();
+};
+const words = () => document.body.textContent ?? "";
+async function open() {
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root!.render(<TakesFeed />));
+  await settle();
+}
+let signIn = 0;
+
+beforeEach(() => {
+  gates = new Map();
+  calls = [];
+  failing = new Set();
+  // A new sign-in each time, so nothing kept from the test before comes back.
+  localStorage.setItem("tn.session.v1", JSON.stringify({ accessToken: s.token, expiresAt: "2099-01-01T00:00:00Z", user: { id: `u${++signIn}` } }));
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => answer(String(url), init?.method ?? "GET"));
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+});
+
+describe("older friends' Takes", () => {
+  it("keep a reaction given while they load", async () => {
+    await open();
+    const letPage = hold("GET /me/seen?page=1");
+    await click(button(document, /^More Takes$/));
+    await click(button(card(1)!, /Yummy/));
+    expect(button(card(1)!, /Yummy/).getAttribute("aria-label")).toBe("Yummy, 3");
+    await letPage();
+    expect(card(2)).toBeTruthy();
+    expect(button(card(1)!, /Yummy/).getAttribute("aria-label")).toBe("Yummy, 3");
+    expect(button(card(1)!, /Yummy/).getAttribute("aria-pressed")).toBe("true");
+  });
+});

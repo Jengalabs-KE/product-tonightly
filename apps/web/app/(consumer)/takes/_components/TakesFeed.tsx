@@ -15,7 +15,7 @@ import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { tokenGetter } from "../../seen/_components/SeenPages";
 import { nameOf, targetHref, makeSeenApi } from "../../seen/_lib/seen-api";
 import { composeCalls } from "../_lib/compose";
-import { STALE, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, needsRead, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
+import { STALE, appendOlder, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, needsRead, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
 import { changeKept, forgetIfSignedOut, keep, kept } from "../_lib/kept";
 import type { Take } from "../_lib/takes";
 import { TakeListSkeleton } from "./Skeletons";
@@ -242,7 +242,7 @@ export function TakesFeed() {
     setError(null);
     const { state, error: err } = await moreFriends(v, (p) => seen.feed(p) as Promise<SeenPage>);
     if (err) setError(err);
-    else setData((x) => (x.friends && x.friends !== "failed" ? { ...x, friends: state } : x));
+    else setData((x) => (x.friends && x.friends !== "failed" ? { ...x, friends: appendOlder(x.friends, state) } : x));
     setMoreBusy(false);
   };
 

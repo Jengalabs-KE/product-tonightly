@@ -51,6 +51,12 @@ const CODE_NAMES_IN: Record<string, RegExp[]> = {
   "apps/mobile/src/features/suggest/afterSave/controller.ts": [/`tonightly\.aftersave\.(?:settings|last-tray)\.\$\{who\}`/g],
   "apps/web/src/consumer/session/SignIn.tsx": [/`tonightly\.terms\.\$\{userId\}`/g, /"tonightly\.web\.answers"/g],
   "apps/web/src/consumer/session/browserKept.ts": [/"tonightly\.browser\.saves"/g],
+  "apps/mobile/src/features/plan/data/remindSheet.ts": [/`tonightly\.plan\.remind-sheet\.\$\{userId\}`/g],
+  "apps/mobile/src/shell/leaving.ts": [/"tonightly\.leaving"/g],
+  "apps/mobile/src/shell/push.ts": [/"tonightly\.push(?:-stop)?"/g],
+  "apps/web/src/consumer/session/SessionProvider.tsx": [/"tonightly\.web\.answers"/g],
+  // The pattern that picks which stored keys to clear at sign-out.
+  "apps/web/src/consumer/session/browserKeys.ts": [/\/\^\(tn\|tonightly\|plansy\)\\\.\//g],
 };
 
 /** Not read by anyone outside the team: tests, developer tools and developer notes. */

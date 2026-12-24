@@ -5,9 +5,10 @@
  */
 import { DECIDES_AT_CLOSE_LINE, decidesAtClose } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Pressable } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -295,7 +296,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
         {shown.map((o) => {
           const on = o.key === occasion;
           return (
-            <Pressable key={o.key} role="radio" aria-checked={on} aria-label={o.label} onPress={() => pickOccasion(o.key)} testID={`occasion-${o.key}`}
+            <Pressable key={o.key} role="radio" aria-checked={on} aria-label={o.label} haptic="selection" onPress={() => pickOccasion(o.key)} testID={`occasion-${o.key}`}
               style={{ width: "23%", flexGrow: 1, alignItems: "center", gap: 4, paddingTop: 12, paddingBottom: 10, borderRadius: 16, backgroundColor: on ? c.primary : c.surface, borderWidth: on ? 0 : 1, borderColor: c.line }}>
               <Icon name={o.icon} size={24} weight={on ? "fill" : "regular"} color={on ? c["on-primary"] : c.text} />
               <Text variant="caption" weight={700} color={on ? "on-primary" : "text"}>{o.label}</Text>
@@ -303,7 +304,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           );
         })}
       </View>
-      <Pressable role="button" onPress={() => setMoreOccasions((v) => !v)} style={{ minHeight: 44, justifyContent: "center" }}>
+      <Pressable role="button" feedback="dim" onPress={() => setMoreOccasions((v) => !v)} style={{ minHeight: 44, justifyContent: "center" }}>
         <Text variant="label" color="primary">{moreOccasions ? "Fewer" : "More occasions"}</Text>
       </Pressable>
 

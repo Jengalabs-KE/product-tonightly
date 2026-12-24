@@ -4,9 +4,10 @@
  */
 import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
+import { Pressable } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Animated, Easing, Linking, Pressable, View } from "react-native";
+import { Animated, Easing, Linking, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -288,7 +289,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
 
           {result && result.runnerUpIds.length ? (
             <View style={{ alignSelf: "stretch", marginTop: 14 }}>
-              <Pressable role="button" aria-expanded={runners} onPress={() => setRunners((v) => !v)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }} testID="runners-toggle">
+              <Pressable role="button" feedback="dim" aria-expanded={runners} onPress={() => setRunners((v) => !v)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }} testID="runners-toggle">
                 <Icon name={runners ? "caret-left" : "caret-right"} size={16} color="#FFFFFF" />
                 <Text variant="label" color="inherit" style={white}>{`Runners-up · ${result.runnerUpIds.length}`}</Text>
               </Pressable>

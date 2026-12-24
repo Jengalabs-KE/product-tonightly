@@ -4,9 +4,10 @@
  */
 import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Pressable } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, Share, View } from "react-native";
+import { Share, View } from "react-native";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
@@ -188,7 +189,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       {iOrganise && (open || (decided && plan.status !== "happened")) ? (
-        <Pressable role="button" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
+        <Pressable role="button" feedback="dim" haptic="warning" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
           <Text variant="label" color="error">Call the plan off</Text>
         </Pressable>
       ) : null}

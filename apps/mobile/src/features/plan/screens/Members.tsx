@@ -1,8 +1,9 @@
 /** Invite and who's coming (screen 22): WhatsApp share, link, keycode, crews and recents, contacts. */
 import { Avatar, Button, Card, Icon, IconButton, Notice, Sheet, Text, useTheme, AppIcon } from "@tonightly/ui-native";
+import { Pressable } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, Share, View } from "react-native";
+import { Linking, Share, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
@@ -236,7 +237,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
           {people === null ? <Text variant="body" color="muted">Looking…</Text> : null}
           {people && listed.length === 0 ? <Text variant="body" color="text-2">Nobody else to add from your crews or recent plans. Share the link instead.</Text> : null}
           {listed.map((p) => (
-            <Pressable key={p.userId} role="checkbox" aria-checked={picked.has(p.userId)} aria-label={`${p.name}, from ${p.from}`} onPress={() => toggle(p.userId)} testID={`cand-${p.userId}`}
+            <Pressable key={p.userId} role="checkbox" aria-checked={picked.has(p.userId)} aria-label={`${p.name}, from ${p.from}`} feedback="row" haptic="selection" onPress={() => toggle(p.userId)} testID={`cand-${p.userId}`}
               style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
               <Avatar name={p.name} size={36} decorative />
               <View style={{ flex: 1 }}>

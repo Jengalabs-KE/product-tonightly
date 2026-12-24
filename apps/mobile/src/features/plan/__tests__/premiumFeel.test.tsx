@@ -1,0 +1,132 @@
+/** Premium feel on the plan screens (M3-14, M5-07, M6-06, M7-04, M8-03, M8-04, M9-04). Made-up people only. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { HapticsProvider, ReduceMotionProvider } from "@tonightly/ui-native/v2";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isoAt, dayOf, addDays } from "../logic/time";
+import { PlanMembersScreen } from "../screens/Members";
+import { NewPlanScreen } from "../screens/NewPlan";
+import { PlanScreen } from "../screens/PlanHome";
+import { PlansScreen } from "../screens/Plans";
+import { CREW_ID, OTIENO, WANJIRU } from "./fakePlanApi";
+import { planHarness } from "./harness";
+
+const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return {
+    router: r,
+    useRouter: () => r,
+    useLocalSearchParams: () => env.params,
+    useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]),
+    usePathname: () => "/",
+    Stack: Object.assign(() => null, { Screen: () => null }),
+  };
+});
+vi.mock("expo-network", () => ({ useNetworkState: () => env.net }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
+vi.mock("expo-contacts", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: false })), getContactsAsync: vi.fn(async () => ({ data: [] })), Fields: { PhoneNumbers: "phoneNumbers" } }));
+vi.mock("expo-location", () => ({ getForegroundPermissionsAsync: vi.fn(async () => ({ granted: false })), getCurrentPositionAsync: vi.fn(), Accuracy: { Balanced: 3 } }));
+vi.mock("expo-notifications", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: false })), getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }) }));
+
+vi.setConfig({ testTimeout: 20_000 });
+
+type H = Awaited<ReturnType<typeof planHarness>>;
+const felt = vi.fn();
+const id = (t: string) => screen.getByTestId(t);
+const find = (t: string) => screen.findByTestId(t);
+
+/** The screen with the haptics caught, and Reduce Motion on when asked. */
+const show = (h: H, ui: ReactNode, reduced = false) =>
+  render(h.wrap(<HapticsProvider engine={felt}><ReduceMotionProvider on={reduced}>{ui}</ReduceMotionProvider></HapticsProvider>));
+
+const down = (el: Element) => fireEvent.mouseDown(el, { button: 0 });
+const up = (el: Element) => fireEvent.mouseUp(el, { button: 0 });
+const opacity = (el: Element) => (el as HTMLElement).style.opacity;
+const scale = (el: Element) => /scale\(([\d.]+)\)/.exec((el as HTMLElement).style.transform)?.[1];
+
+async function seedPlan(h: H, o: { mode?: "open" | "simple" } = {}) {
+  const day = addDays(dayOf(new Date()), 7);
+  const r = await h.client.call("createPlan", { body: { occasion: "dinner", ...o, crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } });
+  h.api.as(WANJIRU).join(r.plan.id);
+  h.api.as(OTIENO).join(r.plan.id);
+  return r.plan.id;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  env.params = {};
+  env.net = { isConnected: true, isInternetReachable: true };
+});
+afterEach(() => cleanup());
+
+describe("M3-14: every tappable box on the plan screens answers the finger", () => {
+  it("a plan row shrinks and dims while held, without a buzz (it only opens)", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    show(h, <PlansScreen />);
+    const row = await find(`plan-row-${planId}`);
+    down(row);
+    await waitFor(() => expect(Number(scale(row))).toBeLessThan(1));
+    expect(Number(opacity(row))).toBeLessThan(1);
+    up(row);
+    fireEvent.click(row);
+    expect(felt).not.toHaveBeenCalled();
+  });
+
+  it("Reduce Motion keeps the dim and drops the shrink", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    show(h, <PlansScreen />, true);
+    const row = await find(`plan-row-${planId}`);
+    down(row);
+    await waitFor(() => expect(Number(opacity(row))).toBeLessThan(1));
+    expect(scale(row) ?? "1").toBe("1");
+  });
+
+  it("an occasion tile and the crew card answer, and picking an occasion ticks once", async () => {
+    const h = await planHarness();
+    env.params = { crewId: CREW_ID };
+    show(h, <NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />);
+    const tile = await find("occasion-lunch");
+    for (const el of [tile, id("pick-crew")]) {
+      down(el);
+      await waitFor(() => expect(Number(opacity(el))).toBeLessThan(1));
+      up(el);
+    }
+    fireEvent.click(tile);
+    expect(felt.mock.calls).toEqual([["selection"]]);
+  });
+
+  it("who's coming and call off answer; call off warns", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    show(h, <PlanScreen />);
+    const who = await find("who");
+    down(who);
+    await waitFor(() => expect(Number(opacity(who))).toBeLessThan(1));
+    up(who);
+    fireEvent.click(id("call-off"));
+    // The press warns; the sheet then opens with its own tap.
+    expect(felt.mock.calls[0]).toEqual(["warning"]);
+  });
+
+  it("a person to add is a row that answers and ticks", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    // A plan without the other two, so they are there to add.
+    const { plan } = await h.client.call("createPlan", { body: { occasion: "dinner", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60), end: isoAt(day, 22 * 60) } } });
+    env.params = { planId: plan.id };
+    show(h, <PlanMembersScreen />);
+    fireEvent.click(await find("add-people"));
+    const row = await find(`cand-${WANJIRU}`);
+    const before = row.style.backgroundColor;
+    down(row);
+    await waitFor(() => expect(row.style.backgroundColor).not.toBe(before));
+    up(row);
+    fireEvent.click(row);
+    expect(felt).toHaveBeenCalledWith("selection");
+    expect(row.getAttribute("aria-checked")).toBe("true");
+  });
+});

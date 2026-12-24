@@ -255,8 +255,8 @@ describe("delete and the place-name fill-in", () => {
 
 describe("posted", () => {
   it("says the Take is up, with Undo and See your Take", () => {
-    const t = text(renderToStaticMarkup(<PostedToast undoing={false} onUndo={() => undefined} onSee={() => undefined} />));
-    expect(t).toContain("Your Take is up. Friends see it in Takes.");
+    const t = text(renderToStaticMarkup(<PostedToast line="Your Take is up. Anyone can see it." undoing={false} onUndo={() => undefined} onSee={() => undefined} />));
+    expect(t).toContain("Your Take is up. Anyone can see it.");
     expect(t).toContain("Undo");
     expect(t).toContain("See your Take");
   });

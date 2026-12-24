@@ -525,7 +525,7 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
   role=button name="People you follow" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-users-regular
   role=heading ink=rgb(243,244,246) "Seen"
-  ink=rgb(158,162,170) "Where your people have been"
+  ink=rgb(158,162,170) "Takes from your people"
   id=seen-<id>
     bg=rgb(32,34,39)
       role=link name="Open Wanjiru's profile"
@@ -574,7 +574,7 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
   role=button name="People you follow" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-users-regular
   role=heading ink=rgb(23,24,28) "Seen"
-  ink=rgb(103,106,114) "Where your people have been"
+  ink=rgb(103,106,114) "Takes from your people"
   id=seen-<id>
     bg=rgb(255,255,255)
       role=link name="Open Wanjiru's profile"
@@ -1124,11 +1124,11 @@ exports[`each screen renders in light and dark > Settings: notifications: a snap
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Notifications"
   bg=rgb(32,34,39)
-    role=switch name="Notifications" checked=true
+    id=notify-off
       ink=rgb(243,244,246) "Notifications"
-      ink=rgb(158,162,170) "On. Choose below what you get."
-      bg=rgb(76,212,131)
-        bg=rgb(255,255,255)
+      ink=rgb(211,214,220) "Off. You haven't said yes to plan updates, so this phone gets no plan updates, reminders or ideas."
+      role=button id=notify-turn-on name="Turn on" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
   role=heading ink=rgb(158,162,170) "Quiet hours"
   bg=rgb(32,34,39)
     role=radiogroup name="Quiet hours"
@@ -1145,19 +1145,6 @@ exports[`each screen renders in light and dark > Settings: notifications: a snap
         bg=rgba(243,244,246,0.09)
           ink=rgb(243,244,246) "From 8pm"
   ink=rgb(158,162,170) "We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through."
-  role=heading ink=rgb(158,162,170) "Plans"
-  bg=rgb(32,34,39)
-    role=switch name="Invites to a plan" checked=true
-      ink=rgb(243,244,246) "Invites to a plan"
-      bg=rgb(76,212,131)
-        bg=rgb(255,255,255)
-  role=heading ink=rgb(158,162,170) "Ideas and alerts"
-  bg=rgb(32,34,39)
-    role=switch name="Thursday weekend ideas" checked=true
-      ink=rgb(243,244,246) "Thursday weekend ideas"
-      bg=rgb(76,212,131)
-        bg=rgb(255,255,255)
-  ink=rgb(158,162,170) "At most one a day and five a week."
   ink=rgb(158,162,170) "WhatsApp reminders go only to plans where you said yes to them.""
 `;
 
@@ -1167,11 +1154,11 @@ exports[`each screen renders in light and dark > Settings: notifications: a snap
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Notifications"
   bg=rgb(255,255,255)
-    role=switch name="Notifications" checked=true
+    id=notify-off
       ink=rgb(23,24,28) "Notifications"
-      ink=rgb(103,106,114) "On. Choose below what you get."
-      bg=rgb(26,127,70)
-        bg=rgb(255,255,255)
+      ink=rgb(71,74,81) "Off. You haven't said yes to plan updates, so this phone gets no plan updates, reminders or ideas."
+      role=button id=notify-turn-on name="Turn on" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
   role=heading ink=rgb(103,106,114) "Quiet hours"
   bg=rgb(255,255,255)
     role=radiogroup name="Quiet hours"
@@ -1188,19 +1175,6 @@ exports[`each screen renders in light and dark > Settings: notifications: a snap
         bg=rgba(23,24,28,0.07)
           ink=rgb(23,24,28) "From 8pm"
   ink=rgb(103,106,114) "We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through."
-  role=heading ink=rgb(103,106,114) "Plans"
-  bg=rgb(255,255,255)
-    role=switch name="Invites to a plan" checked=true
-      ink=rgb(23,24,28) "Invites to a plan"
-      bg=rgb(26,127,70)
-        bg=rgb(255,255,255)
-  role=heading ink=rgb(103,106,114) "Ideas and alerts"
-  bg=rgb(255,255,255)
-    role=switch name="Thursday weekend ideas" checked=true
-      ink=rgb(23,24,28) "Thursday weekend ideas"
-      bg=rgb(26,127,70)
-        bg=rgb(255,255,255)
-  ink=rgb(103,106,114) "At most one a day and five a week."
   ink=rgb(103,106,114) "WhatsApp reminders go only to plans where you said yes to them.""
 `;
 
@@ -1218,14 +1192,12 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
         ink=rgb(243,244,246) "Turn on"
     id=perm-contacts
       ink=rgb(243,244,246) "Contacts"
-      ink=rgb(158,162,170) "Used to find friends already on Plansy."
-      role=button id=perm-contacts-on name="Turn on Contacts" bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Turn on"
+      ink=rgb(158,162,170) "Used to find friends already on Plansy. Finding friends from contacts opens soon."
+      ink=rgb(158,162,170) "Opens soon"
     id=perm-microphone
       ink=rgb(243,244,246) "Microphone"
-      ink=rgb(158,162,170) "Only for voice notes."
-      role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(42,44,50)
-        ink=rgb(243,244,246) "Turn on"
+      ink=rgb(158,162,170) "Only for voice notes. Voice notes open soon."
+      ink=rgb(158,162,170) "Opens soon"
     id=perm-ai_assistant
       ink=rgb(243,244,246) "Tilly, the AI helper"
       ink=rgb(158,162,170) "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results."
@@ -1239,7 +1211,8 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
     id=perm-notifications
       ink=rgb(243,244,246) "Plan notifications"
       ink=rgb(158,162,170) "When friends vote, when a plan is locked, and before you head out."
-      ink=rgb(158,162,170) "Off"
+      role=button id=perm-notifications-on name="Turn on Plan notifications" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
     id=perm-whatsapp_reminders
       ink=rgb(243,244,246) "WhatsApp reminders"
       ink=rgb(158,162,170) "Only messages about your plans and bookings."
@@ -1265,14 +1238,12 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
         ink=rgb(23,24,28) "Turn on"
     id=perm-contacts
       ink=rgb(23,24,28) "Contacts"
-      ink=rgb(103,106,114) "Used to find friends already on Plansy."
-      role=button id=perm-contacts-on name="Turn on Contacts" bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Turn on"
+      ink=rgb(103,106,114) "Used to find friends already on Plansy. Finding friends from contacts opens soon."
+      ink=rgb(103,106,114) "Opens soon"
     id=perm-microphone
       ink=rgb(23,24,28) "Microphone"
-      ink=rgb(103,106,114) "Only for voice notes."
-      role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(236,237,241)
-        ink=rgb(23,24,28) "Turn on"
+      ink=rgb(103,106,114) "Only for voice notes. Voice notes open soon."
+      ink=rgb(103,106,114) "Opens soon"
     id=perm-ai_assistant
       ink=rgb(23,24,28) "Tilly, the AI helper"
       ink=rgb(103,106,114) "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results."
@@ -1286,7 +1257,8 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
     id=perm-notifications
       ink=rgb(23,24,28) "Plan notifications"
       ink=rgb(103,106,114) "When friends vote, when a plan is locked, and before you head out."
-      ink=rgb(103,106,114) "Off"
+      role=button id=perm-notifications-on name="Turn on Plan notifications" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
     id=perm-whatsapp_reminders
       ink=rgb(23,24,28) "WhatsApp reminders"
       ink=rgb(103,106,114) "Only messages about your plans and bookings."
@@ -1305,11 +1277,11 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
   role=heading ink=rgb(243,244,246) "Privacy and consents"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false bg=rgba(243,244,246,0)
+      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy. Finding friends from contacts opens soon." checked=false
         bg=rgb(36,87,245)
           id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Contacts"
-        ink=rgb(158,162,170) "Used to find friends already on Plansy."
+        ink=rgb(158,162,170) "Used to find friends already on Plansy. Finding friends from contacts opens soon."
         bg=rgba(243,244,246,0.15)
           bg=rgb(255,255,255)
     role=listitem
@@ -1352,11 +1324,11 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
   role=heading ink=rgb(23,24,28) "Privacy and consents"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false bg=rgba(23,24,28,0)
+      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy. Finding friends from contacts opens soon." checked=false
         bg=rgb(36,87,245)
           id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Contacts"
-        ink=rgb(103,106,114) "Used to find friends already on Plansy."
+        ink=rgb(103,106,114) "Used to find friends already on Plansy. Finding friends from contacts opens soon."
         bg=rgba(23,24,28,0.12)
           bg=rgb(255,255,255)
     role=listitem
@@ -1955,6 +1927,9 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
     ink=rgb(158,162,170) "Food safety or harassment. Our team checks these first."
     bg=rgb(158,162,170)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(243,244,246) "Who sees this"
+    ink=rgb(211,214,220) "Anyone can see this Take, with your name and photos."
   bg=rgb(23,24,28)
     role=button id=post-take name="Post Take" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Post Take""
@@ -2041,6 +2016,9 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
     ink=rgb(103,106,114) "Food safety or harassment. Our team checks these first."
     bg=rgb(103,106,114)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(23,24,28) "Who sees this"
+    ink=rgb(71,74,81) "Anyone can see this Take, with your name and photos."
   bg=rgb(245,246,248)
     role=button id=post-take name="Post Take" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Post Take""
@@ -2243,6 +2221,9 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
     ink=rgb(158,162,170) "Food safety or harassment. Our team checks these first."
     bg=rgb(158,162,170)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(243,244,246) "Who sees this"
+    ink=rgb(211,214,220) "Anyone can see this Take, with your name and photos."
   bg=rgb(23,24,28)
     role=button id=post-take name="Post Take" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Post Take""
@@ -2329,6 +2310,9 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
     ink=rgb(103,106,114) "Food safety or harassment. Our team checks these first."
     bg=rgb(103,106,114)
       bg=rgb(255,255,255)
+  id=take-who-sees
+    ink=rgb(23,24,28) "Who sees this"
+    ink=rgb(71,74,81) "Anyone can see this Take, with your name and photos."
   bg=rgb(245,246,248)
     role=button id=post-take name="Post Take" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Post Take""

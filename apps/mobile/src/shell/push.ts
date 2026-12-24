@@ -33,22 +33,26 @@ function next<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function register(api: Client, kv: Kv, userId: string | null, token: string, when: number): Promise<void> {
-  if (!userId || when !== ends) return;
+async function register(api: Client, kv: Kv, userId: string | null, token: string, when: number): Promise<boolean> {
+  if (!userId || when !== ends) return false;
   const r = await api.call("registerDevice", { body: { pushToken: token, platform: PLATFORM, appVersion: APP_VERSION } });
   const deviceId = r?.device?.id;
   if (when !== ends) {
     // They signed out while this was on its way.
     if (deviceId) await api.call("removeDevice", { params: { deviceId } }).catch(() => undefined);
-    return;
+    return false;
   }
   // The address is this person's at the API now, and nobody else's: nothing is left to stop.
   await kv.remove(PUSH_STOP_KEY).catch(() => undefined);
   if (deviceId) await kv.set(PUSH_KEY, JSON.stringify({ userId, deviceId })).catch(() => undefined);
+  return true;
 }
 
-/** Puts this phone on the list of the account signed in, and keeps its ID there, to take it off again at sign-out. */
-export function registerPush(api: Client, kv: Kv, userId: string | null, token: string): Promise<void> {
+/**
+ * Puts this phone on the list of the account signed in, and keeps its ID there, to take it off again at sign-out.
+ * True when the phone is on the list; false when the session ended first. Throws when the API did not take it.
+ */
+export function registerPush(api: Client, kv: Kv, userId: string | null, token: string): Promise<boolean> {
   const when = ends;
   return next(() => register(api, kv, userId, token, when));
 }

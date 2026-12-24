@@ -4,6 +4,22 @@
 
 One command puts 12 made-up venues on the test site (3 each in Westlands, Kilimani, Karen and the CBD) and takes exactly those away. Nothing is loaded yet. On the web the venues' scripted answers can't be seen, because the web has no Tilly booking screen. How to run it: `docs/ops/MADE-UP-VENUES.md`. No database step. See `.handover/pf24load.md`.
 
+## 24 Dec 2026: five more checked pieces put together (stack-g), tested, not yet landed
+
+Me pages, follows and Takes, activity links, parties off by default, two phone repairs, staff pages (takedowns, pause, console facts), a place page that reads Takes fresh, and called-off plans. Two new database steps: `20261224070300`, `20261224070400`. Database first, then API and console, then web and phone. Clashes, counts and limits: `.handover/stack-g.md`.
+
+## 24 Dec 2026: phone settings tell the truth (pwfix-phonedata, pwfix-phonesettings, pwfix-chkn-fix1), checked, with stack-g
+
+Me counts and Interests come from the account. A save with several steps stays with the account that tapped it. Notifications says On only when this phone is registered. "Keep my account" says so when it is refused. Hand-over: `.handover/pwfix-chkn-fix1.md`.
+
+## 24 Dec 2026: a deleted Take leaves the place page at once (pwfix-takefresh), with stack-g
+
+Takes, ratings and dishes on the web place page are read fresh on each visit. This closes TK-M1 of `.review/pwfix-staff3-chk2.md`. Hand-over: `.handover/pwfix-takefresh.md`.
+
+## 24 Dec 2026: a called-off plan's link says so (pxcalledoff), checked, with stack-g
+
+The link says the plan was called off and, where it may, who called it off. It no longer says the link expired. One minor is left on the phone. Report: `.review/pxcalledoff-chk2.md`.
+
 ## 24 Dec 2026: six more checked pieces put together (stack-f), tested, not yet landed
 
 Venue page and draft venue terms, sign-up privacy, testers kept apart from demo people, a Take after Undo and the shared bill, staying signed in after a lost answer, and the old red ranking tests. Three new database steps: `20261224070000`, `070100`, `070200`. Database first, then API, then web and phone. Clashes, counts and limits: `.handover/stack-f.md`.
@@ -11,6 +27,30 @@ Venue page and draft venue terms, sign-up privacy, testers kept apart from demo 
 ## 24 Dec 2026: testers kept apart from demo data (pt3), ready to land with stack-f
 
 Testers and made-up people carry a lasting mark. Made-up people are named "(demo)" everywhere. A new demo reset clears demo people and plans and undoes any step that would change someone else's row. One database step: 20261224070000. See `.handover/pt3.md`.
+
+## 24 Dec 2026: the check's two majors and one phone minor fixed (pwfix-chkm-fix1), with main merged in
+
+The API party tests are ready for parties being off. The phone's Take page now says who really sees a Take, before and after posting, and its Seen and invite pages promise no friends' nights out. Hand-over: `.handover/pwfix-chkm-fix1.md`.
+
+## 24 Dec 2026: follows can be undone and Takes for friends open on the web (pwfix-seentakes), built, waiting for its check
+
+Unfollow on Find friends and the invite page; a Take for friends opens for its writer and friends, with its photo; Seen no longer promises friends' nights out; one privacy fix, details held back. Hand-over: `.handover/pwfix-seentakes.md`.
+
+## 24 Dec 2026: takedowns, pause and console facts joined, and their check's faults fixed (pwfix-staff3-fix1), checked and ready to land
+
+The three fixes are merged, with takedowns renumbered to `20261224070400` (J-B1). A hidden listing leaves lists at once and the sitemap within half a minute (T-M1). A booking caught by a pause waits for the lift, and the organiser is told the truth (P-M1). Eight minors are fixed too. Hand-over: `.handover/pwfix-staff3-fix1.md`. Last check (`.review/pwfix-staff3-chk2.md`): no blockers, no majors from this work, five minors. Land `pwfix-staff3-chk2-6mebf0`, which has main at `d81b4a092` merged in. Next: a small fix for a fault already on main, where a deleted Take can still show on the place page (TK-M1).
+
+## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
+
+The pause switches in the console showed "paused" while Ask, Tilly's picks and booking carried on (B1 of the product walk). Now each agent checks the switches where it works, stops, and tells people it is off for now. One new database step, `20261224070300`. Hand-over: `.handover/pwfix-pause.md`.
+
+## 23 Dec 2026: the console stops claiming alerts, and the cost total holds all recorded spend (pwfix-consolefacts), built, waiting for its check
+
+No alert is sent by the app, so the takedown clock now says "tell the founder" instead of "founder alerted" (M3). The 14-day total comes from the daily budget and says what it leaves out (M5). Hand-over: `.handover/pwfix-consolefacts.md`.
+
+## 23 Dec 2026: takedown pages (pwfix-takedowns), built, waiting for its check
+
+Remove needs a choice, a yes and a reason (M1). A wrong listing can be swapped while the request stays open (M2). B2: privacy fault, details held back. One database step, `20261224070400`. Hand-over: `.handover/pwfix-takedowns.md`.
 
 ## 24 Dec 2026: sixteen checked pieces put together (stack-e), tested, not yet landed
 

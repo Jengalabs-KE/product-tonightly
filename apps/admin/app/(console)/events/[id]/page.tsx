@@ -195,7 +195,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           </div>
           <div className="panel">
             <h3>Listing</h3>
-            <ActionForm action="listing.status" fixed={{ table: "events", id }} submit="Change listing" inline>
+            <ActionForm action="listing.status" fixed={{ table: "events", id }} submit="Change listing" inline
+              confirmWhen={{ field: "status", is: "removed", ask: "Remove this event? Only the founder can bring it back." }}>
               <div className="field">
                 <select name="status" aria-label="Listing" defaultValue={e.listing_status === "live" ? "hidden" : "live"}>
                   <option value="live">Live</option>

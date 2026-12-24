@@ -23,7 +23,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("../session/SessionProvider", () => ({ useSession: () => ({ state: h.state }) }));
 
-const { serverApi, viewerHeaders } = await import("../lib/server-api");
+const { serverApi, sharedServerApi, viewerHeaders } = await import("../lib/server-api");
 const { Under18 } = await import("../session/Under18");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,6 +54,18 @@ describe("the web server's reads", () => {
     h.jar.set("pl_u18", "1");
     expect(await sent()).toBe("1");
     expect(await sent({ forViewer: false })).toBeNull();
+  });
+
+  it("never share a kept answer between someone under 18 and everyone else", async () => {
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) => new Response(JSON.stringify({ places: [], young: new Headers(init?.headers).get("x-leave-out-18") }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetch);
+    const read = (options?: { forViewer?: boolean }) => sharedServerApi(options).call("searchPlaces", { query: { q: "made up, shared" } });
+    await read();
+    h.jar.set("pl_u18", "1");
+    await read();
+    await read(); // their own answer, shared
+    await read({ forViewer: false }); // the first one, for everyone
+    expect(fetch.mock.calls.map((c) => new Headers(c[1]?.headers).get("x-leave-out-18"))).toEqual([null, "1"]);
   });
 
   it("work with no visitor, as in a build", async () => {

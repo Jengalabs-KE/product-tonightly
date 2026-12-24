@@ -9,6 +9,7 @@ import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue } from "../../worker/queue";
+import { partiesAreOn } from "./off";
 
 export const REMINDERS = [
   { which: "day_before", hoursBefore: 24 },
@@ -54,7 +55,8 @@ export async function notifyAll(tx: Tx, userIds: string[], type: string, payload
 
 export const partyJobHandlers: Record<string, JobHandler> = {
   "party.reminder": (deps: Deps, job) =>
-    deps.db.service(null, async (tx) => {
+    // PARTIES off: a reminder would lead to a page that is not there.
+    !partiesAreOn(deps) ? Promise.resolve({ skipped: true }) : deps.db.service(null, async (tx) => {
       const planId = String(job.payload.planId ?? "");
       const which = String(job.payload.which ?? "");
       const [p] = await tx<{ status: string; version: number }[]>`

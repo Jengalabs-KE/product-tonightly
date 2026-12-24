@@ -610,7 +610,7 @@ def test_one_request_takes_everything_down(db):
     db.execute("select private.admin_takedown_targets(%s, %s, %s::jsonb)", (FOUNDER, req, json.dumps(
         [{"table": "places", "id": place}, {"table": "events", "id": event}] + [f"item:photo:{p}" for p in photos])))
     db.execute("select private.admin_takedown_act(%s, %s, 'hide')", (FOUNDER, req))
-    db.execute("select private.admin_takedown_act(%s, %s, 'remove')", (FOUNDER, req))
+    db.execute("select private.admin_takedown_act(%s, %s, 'remove', 'made-up drill: removal asked for')", (FOUNDER, req))
     assert one(db, "select state from takedown_requests where id = %s", req) == "hidden", "photos are still to do"
     for p in photos:
         db.execute("select private.admin_takedown_item(%s, %s, 'photo', %s)", (FOUNDER, req, p))

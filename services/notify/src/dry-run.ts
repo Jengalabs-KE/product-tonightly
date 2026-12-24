@@ -43,6 +43,8 @@ export interface DryRunOptions {
   days?: number;
   config: NotifyConfig;
   ideas?: IdeasSource;
+  /** False: no party reminders (the API's PARTIES setting). */
+  parties?: boolean;
   /** Simulation step; the reminder producer runs every 5 minutes in the worker. */
   stepMin?: number;
   tz?: string;
@@ -82,7 +84,7 @@ async function simulate(tx: Tx, userId: string, from: Date, to: Date, step: numb
   const notifier = new Notifier({ db: inTx, push: new MockPush(), whatsapp: new MockWhatsApp(), clock: () => now, config: o.config, simulation: true });
   const at = dailyAt(o.config);
   const items: DryRunItem[] = [];
-  const env = () => ({ now, cfg: o.config, tz, onlyUserId: userId, ideas: o.ideas });
+  const env = () => ({ now, cfg: o.config, tz, onlyUserId: userId, ideas: o.ideas, parties: o.parties });
 
   for (let t = from.getTime(); t < to.getTime(); t += step) {
     now = new Date(t);

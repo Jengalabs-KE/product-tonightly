@@ -26,6 +26,12 @@ export function isClosedTakedown(state: string): boolean {
   return CLOSED.has(state);
 }
 
+/** The state in words. A hidden request with no listing ticked hides nothing, so it does not say "hidden". */
+export function takedownState(t: { state?: unknown; targets?: unknown }): string {
+  const covers = Array.isArray(t.targets) && t.targets.some((x) => !!x && typeof x === "object");
+  return t.state === "hidden" && !covers ? "no listing ticked: hides nothing" : String(t.state ?? "—");
+}
+
 export function takedownClock(
   t: { received_at: string; due_at: string; state: string },
   now: Date = new Date(),

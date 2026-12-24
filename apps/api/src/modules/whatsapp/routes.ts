@@ -1,6 +1,7 @@
 import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { isoReq, iso, type Tx } from "../../lib/db";
+import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { toE164 } from "../../lib/phone";
 import { retrying } from "../consents/retry";
@@ -339,6 +340,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       const [s] = await myPlanRows(deps, user.userId, params.planId);
       if (!s) throw notFound("We couldn't find that plan.");
       if (s.status === "cancelled" || s.status === "closed") throw conflict("conflict", "That plan has ended.");
+      // The worker would drop it: say so now. Calling a plan off is always taken.
+      if (body.action !== "cancel" && (await agentOff(deps, "plan_manager", ASK_CITY))) throw conflict("conflict", OFF.chatPlan);
       await deps.db.service(user.userId, (tx) => enqueueWhatsapp(tx, { name: "people_command", planId: s.id, userId: user.userId, action: body.action }));
       return { queued: true as const };
     },

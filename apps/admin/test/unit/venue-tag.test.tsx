@@ -19,7 +19,7 @@ class Query {
   private at(r: Row, col: string) { return col.split(".").reduce<unknown>((v, k) => (v as Row | null)?.[k], r); }
   eq(col: string, v: unknown) { this.keep.push((r) => this.at(r, col) === v); return this; }
   in(col: string, v: unknown[]) { this.keep.push((r) => v.includes(this.at(r, col))); return this; }
-  gte() { return this; } lt() { return this; } ilike() { return this; } or() { return this; } order() { return this; } limit() { return this; }
+  is() { return this; } gte() { return this; } lt() { return this; } ilike() { return this; } or() { return this; } order() { return this; } limit() { return this; }
   private rows() {
     return (state.tables[this.table] ?? []).filter((r) => this.keep.every((f) => f(r)) && (!this.cols.includes("event_venue_tags!inner") || r.event_venue_tags))
       .map((r) => (this.cols.includes("event_venue_tags") ? r : { ...r, event_venue_tags: undefined }));

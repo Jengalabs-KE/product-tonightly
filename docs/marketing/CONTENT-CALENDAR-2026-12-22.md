@@ -300,12 +300,12 @@ All times are East Africa Time. Count: 1 main video, 8 short videos, 12 picture 
 - **When:** Week 3, Wednesday, 12:30.
 - **Why:** shows the organiser is in charge of how the group decides.
 - **Screen:** Who's coming, the hide-votes switch.
-- **Proof:** `apps/mobile/src/features/plan/ui/Seats.tsx`: "Hide votes until the vote closes", "You still see them."
+- **Proof:** `apps/mobile/src/features/plan/ui/Seats.tsx`: "Hide votes until the vote closes", "You see them once you've voted."
 
 **Picture:** the switch turned on. Headline: "No following the crowd."
 
 **Caption:**
-> The organiser can hide the counts from the crew until the vote closes. The organiser still sees them.
+> The organiser can hide the counts from the crew until the vote closes. The organiser sees them after voting.
 
 ### V6. Video, 18 seconds: in, maybe, pass
 

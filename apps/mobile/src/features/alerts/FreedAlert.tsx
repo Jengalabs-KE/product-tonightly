@@ -10,6 +10,9 @@ import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Button, Chip, ChipRow, Notice, Sheet, Stepper, Surface, Text, space } from "@/src/ui";
+import { alertDayLabel, dayWords } from "./days";
+
+export { dayWords };
 
 type Target = { kind: "table"; placeId: string } | { kind: "ticket"; eventId: string };
 
@@ -26,13 +29,6 @@ export function clockWords(hhmm: string): string {
   const h = Number(hhmm.slice(0, 2));
   const m = hhmm.slice(3, 5);
   return `${h % 12 === 0 ? 12 : h % 12}${m === "00" ? "" : `:${m}`}${h < 12 ? "am" : "pm"}`;
-}
-
-/** "Fri 12 Dec" for a "YYYY-MM-DD". */
-export function dayWords(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
-  const at = new Date(Date.UTC(y, m - 1, d, 12));
-  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][at.getUTCDay()]} ${d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]}`;
 }
 
 /** The next 7 days in Nairobi (UTC+3, no daylight saving), "YYYY-MM-DD". */
@@ -135,7 +131,7 @@ export function FreedAlertRow({ target, name }: { target: Target; name: string }
         <View style={{ gap: space[3], padding: space.gutter }}>
           <Text variant="headline">Day</Text>
           <ChipRow scroll label="Day">
-            {days.map((d, i) => <Chip key={d} selected={d === day} onPress={() => setDay(d)}>{i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayWords(d)}</Chip>)}
+            {days.map((d) => <Chip key={d} selected={d === day} onPress={() => setDay(d)}>{alertDayLabel(d, new Date())}</Chip>)}
           </ChipRow>
           <Text variant="headline">Time</Text>
           <ChipRow label="Time">

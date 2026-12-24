@@ -7,10 +7,10 @@
  * and the offline rule. The built screen runs without it, as before.
  */
 import { useAnalytics } from "@/src/shell/Shell";
-import { messageFor } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useEffect, useMemo, useState } from "react";
 import { Linking } from "react-native";
+import { bookingError } from "../data/bookingError";
 import type { LocalBookings } from "../data/booking";
 import { useBookings } from "../data/bookingPort";
 import { callScript, selfRequest, tillyRequest, timesInWindow, whatsappToUrl, type BookingDetails } from "../logic/invite";
@@ -53,13 +53,15 @@ export function useBookingForm(i: FormInput) {
   const rules = i.rules ?? BOOKING_RULES;
   const [day, setDay] = useState(i.day);
   const times = useMemo(() => i.times ?? timesInWindow(i.window, day, 20 * 60), [i.times, i.window, day]);
-  const defaultTime = i.time0 != null && times.includes(i.time0) ? i.time0 : times.includes(20 * 60) ? 20 * 60 : times[Math.min(1, times.length - 1)]!;
+  const [now, setNow] = useState(() => Date.now());
+  // The time the group has, while it is still ahead: friends are told when the table is at another one.
+  const planStart = i.window && Date.parse(i.window.start) > now ? times[0]! : null;
+  const defaultTime = i.time0 != null && times.includes(i.time0) ? i.time0 : planStart ?? (times.includes(20 * 60) ? 20 * 60 : times[Math.min(1, times.length - 1)]!);
   const [time, setTime] = useState(defaultTime);
   const [size, setSize] = useState(i.size0);
   const [name, setName] = useState(i.name0);
   const [notes, setNotes] = useState("");
   const [optIn, setOptIn] = useState<{ id: string; yes: boolean; failed: boolean } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
@@ -85,7 +87,6 @@ export function useBookingForm(i: FormInput) {
   const tooSoon = i.strict ? tooClose(day, time, now, rules) : plainTooSoon(day, time, now);
   const route = routeFor({ place, self: i.self || !hasPlan, optedIn, tooSoon, held: block === "outside_desk" });
   const why = whyRoute({ self: i.self, tooSoon, optedIn, place });
-  const phoneOnly = !port.live && !(port as LocalBookings).testMode;
   const testMode = !port.live && (port as LocalBookings).testMode;
   const ready = details.name.length > 0 && size > 0 && !!day;
 
@@ -107,7 +108,7 @@ export function useBookingForm(i: FormInput) {
       i.onSent();
       return true;
     } catch (e) {
-      setErr(e instanceof Error ? e.message : messageFor(e));
+      setErr(bookingError(e));
       return false;
     } finally {
       setBusy(false);
@@ -120,11 +121,12 @@ export function useBookingForm(i: FormInput) {
       return;
     }
     setBusy(true);
+    setErr(null);
     try {
       await port.recordOwn(i.planId!, i.pitchId!, details, route, outcome, i.decision);
       i.onSent();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : messageFor(e));
+      setErr(bookingError(e));
     } finally {
       setBusy(false);
     }
@@ -143,7 +145,7 @@ export function useBookingForm(i: FormInput) {
 
   return {
     port, day, setDay, times, time, setTime, size, setSize, name, setName, notes, setNotes, details, route, why, tooSoon, block, queued,
-    optedIn, optInFailed, routeKnown, ready, busy, err, setErr, opened, phoneOnly, testMode, offline, hasPlan,
+    optedIn, optInFailed, routeKnown, ready, busy, err, setErr, opened, testMode, offline, hasPlan,
     send, own, openWhatsApp, call,
     /** What the venue reads, word for word, for the route chosen. */
     text: route === "whatsapp" ? tillyRequest(details) : route === "self_whatsapp" ? selfRequest(details) : null,

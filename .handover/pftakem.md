@@ -2,7 +2,7 @@
 
 Status: finished
 
-Model and effort: sonnet, medium (as the brief set).
+Model and effort: as the brief set, medium.
 Branch: `claude/pftakem-hjidu4`.
 Start: `origin/oracle/stack-1224m-land` at `738877d76`. When work began `origin/main` did not yet hold the account fix
 (`00911872e`), so the branch started from the stack the brief names. `origin/main` has since landed at `738877d76`, so
@@ -11,7 +11,7 @@ the branch now sits directly on main.
 ## What changed, item by item
 
 1. **More Takes dropped back to the first page (phone).** Coming back to the screen now reads the feed again from the top,
-   as far as it had been read (`readSeenAgain` in `takes/Feed.tsx`, at most 20 extra reads). Commit `98c5fc163`.
+   as far as it had been read (`readSeenAgain` in `takes/Feed.tsx`, at most 20 further rounds, each up to 3 pages, and the feed's own limit is 50). Commit `98c5fc163`.
 2. **A reaction undone on screen while more loaded (phone and web).** Older Takes are now added under what is on screen
    then, not under what was there when they were asked for. Commit `a8fb346a0`.
 3. **A second reaction dropped with no sign (web).** The card says: "That tap didn't count: your last reaction was still
@@ -62,9 +62,8 @@ Nothing was looked at in a real browser or on a phone.
 
 ## Known limits
 
-- Coming back to a long feed now asks for several pages instead of one. If any of them fails, the list shows the load
-  error with "Try again", as a failed first page already did.
-- Switching to another tab and back still starts at the first page, as before. Only the return to the screen was listed.
+- Coming back to a long feed now asks for several pages instead of one. (If one failed, the whole list was hidden, and
+  switching tab and back also read every opened page again. Both are changed in `pftakem-fix1.md`.)
 - The web chips' look and the new web line have not been seen on a screen.
 
 ## Shared files

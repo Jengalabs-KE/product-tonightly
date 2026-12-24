@@ -83,7 +83,7 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
       }}
       bottom={
         <View style={{ gap: space[2] }}>
-          <Button full loading={busy === "save"} disabled={busy !== null} onPress={() => void answer(true)} testID="consent-save">{C_SEN.yes}</Button>
+          <Button full variant="secondary" loading={busy === "save"} disabled={busy !== null} onPress={() => void answer(true)} testID="consent-save">{C_SEN.yes}</Button>
           <Button full variant="secondary" loading={busy === "skip"} disabled={busy !== null} onPress={() => void answer(false)} testID="consent-skip">{C_SEN.no}</Button>
         </View>
       }

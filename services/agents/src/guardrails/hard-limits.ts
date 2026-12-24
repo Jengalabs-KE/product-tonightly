@@ -7,6 +7,12 @@
  */
 import type { HardLimits, Place, TonightEvent } from '../types.js';
 
+/** A food code as words for a person: "tree_nut" is "tree nuts". */
+export function foodName(code: string): string {
+  const plural: Record<string, string> = { peanut: 'peanuts', tree_nut: 'tree nuts', egg: 'eggs' };
+  return plural[code] ?? code.replace(/_/g, ' ');
+}
+
 export interface LimitCheck {
   ok: boolean;
   reasons: string[]; // why it was dropped, in general terms (never names a member)
@@ -23,7 +29,7 @@ export function checkPlace(p: Place, l: HardLimits): LimitCheck {
   for (const a of l.allergies) {
     const notes = (p.allergenNotes ?? []).join(' ').toLowerCase();
     if (notes.includes(a.toLowerCase().replace(/s$/, ''))) reasons.push(`menu flagged for ${a}`);
-    else cautions.push(`Allergen info for ${a} not confirmed. Tell the venue before you order.`);
+    else cautions.push(`Allergen info for ${foodName(a)} not confirmed. Tell the venue before you order.`);
   }
   if (l.noAlcohol && p.alcoholFocus) reasons.push('mainly a drinks venue');
   if (l.ageYears !== undefined && p.ageMin !== undefined && l.ageYears < p.ageMin) reasons.push(`${p.ageMin}+ only`);

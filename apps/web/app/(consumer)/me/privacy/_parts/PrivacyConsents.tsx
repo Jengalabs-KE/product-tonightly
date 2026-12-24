@@ -8,7 +8,7 @@ import { Button, Chip, Notice, Text } from "@tonightly/ui-web";
 import { IconTile, ListGroup, ListRow } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { C_SEN, foodChanges, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
-import { ASK, CONSENT_ROWS, OFF, SURFACE, latestConsents, onAnswer, tapConsent, withdrawalBody, type ConsentKind } from "@/src/consumer/me/consentFlow";
+import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, latestConsents, onAnswer, tapConsent, withdrawalBody, type ConsentKind } from "@/src/consumer/me/consentFlow";
 import type { Answers } from "./useAnswers";
 
 type Panel = { mode: "off"; type: ConsentKind } | { mode: "ask"; type: "contacts" | "location" } | { mode: "food" } | null;
@@ -75,7 +75,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     const a = tapConsent(t, isOn(t));
     if (a === "confirm-off") setPanel({ mode: "off", type: t });
     else if (a === "food") openFood();
-    else setPanel({ mode: "ask", type: t as "contacts" | "location" });
+    else if (!OPENS_SOON[t]) setPanel({ mode: "ask", type: t as "contacts" | "location" });
   };
 
   /** Runs one change; whatever happens, reloads the real state so a retry never records twice. */
@@ -161,8 +161,8 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       {status === "failed" ? <AnswersFailed answers={answers} /> : (
         <ListGroup header="Privacy and consents" footer="Turn any of these off in one tap. Saying no never stops the rest of Plansy working." lead>
           {CONSENT_ROWS.map((r) => (
-            <ListRow key={r.type} title={r.title} subtitle={r.line} lead={<IconTile icon={TILE[r.type]} />}
-              toggle={status === "ready" ? { checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy } : undefined} />
+            <ListRow key={r.type} title={r.title} subtitle={OPENS_SOON[r.type] ?? r.line} lead={<IconTile icon={TILE[r.type]} />}
+              toggle={status === "ready" ? { checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || (!!OPENS_SOON[r.type] && !isOn(r.type)) } : undefined} />
           ))}
           {status === "ready" && healthOn ? <ListRow title="Food needs" subtitle="Add or change what you saved" accessory="chevron" onClick={openFood} /> : null}
         </ListGroup>

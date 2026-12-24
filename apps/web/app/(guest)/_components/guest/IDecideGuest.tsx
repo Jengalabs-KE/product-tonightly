@@ -15,6 +15,8 @@ import { namesLine } from "../../_lib/guest/present";
 import type { SelfChoice } from "../../_lib/guest/asSelf";
 import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { Frame } from "./Frame";
+import { WhenReady } from "./WhenReady";
+import { directionsUrl } from "../../_lib/places";
 import { ItsOn } from "./GuestApp";
 import { CheckIcon } from "./Icons";
 import { Logo } from "./Logo";
@@ -115,6 +117,15 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
               {asYou}
               {error ? <p className="pg-error" role="alert">{error}</p> : null}
             </div>
+            {d.where ? (
+              <div className="pg-panel" data-testid="where">
+                <p className="pg-label">Where it is</p>
+                <p className="pg-sub">{[d.place.name, d.where.address].filter(Boolean).join(", ")}</p>
+                {d.where.lat !== null && d.where.lng !== null ? (
+                  <div className="pg-center"><a className="pg-btn pg-btn--sm pg-btn--tinted" href={directionsUrl(d.where.lat, d.where.lng)} target="_blank" rel="noopener noreferrer">Directions</a></div>
+                ) : null}
+              </div>
+            ) : null}
             {d.phase === "asking" ? (
               <section className="pg-panel" data-testid="suggest">
                 <h2 className="pg-label">{mine || typed ? "Your suggestion" : "Got a better idea?"}</h2>
@@ -201,7 +212,11 @@ function SuggestFields({ d, who, form, busy, isEvent, onForm, onFind, onSuggest,
   );
 }
 
-export function IDecideGuest({ code, initial }: { code: string; initial: IDecideCardData }) {
+export function IDecideGuest(props: { code: string; initial: IDecideCardData }) {
+  return <WhenReady><IDecidePage {...props} /></WhenReady>;
+}
+
+function IDecidePage({ code, initial }: { code: string; initial: IDecideCardData }) {
   const [held, setCard] = useState<GuestCard>(initial);
   const [blocked, setBlocked] = useState<MessageKind | null>(null);
   const [busy, setBusy] = useState(false);

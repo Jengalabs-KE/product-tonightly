@@ -11,6 +11,7 @@
  * The build ships this file as dist/server.js (scripts/entries.mjs), so `npm start` has the drain.
  * WhatsApp: set WA_WITH_API=1 to mount it here, once, in the same process (it is not mounted by
  * buildApp). Do not also run modules/whatsapp/server-main.ts on the same port.
+ * Without it the venue pages work and show nothing about claims or WhatsApp (GET /venue-claims/open says false).
  *
  * Run: tsx src/server-main.ts  (port from API_PORT; locally 5180-5189 only)
  */
@@ -18,7 +19,7 @@ import { serve } from "@hono/node-server";
 import { buildApp } from "./app";
 import { loadConfig } from "./config";
 import { notifyJobHandlers } from "./modules/system/notify";
-import { loadWhatsappConfig, mountWhatsapp } from "./modules/whatsapp";
+import { mountWhatsappFor } from "./modules/whatsapp";
 import { endOpenDoorSessions } from "./modules/auth/testers";
 import { runtimeDeps } from "./runtime";
 import { Worker } from "./worker/worker";
@@ -26,7 +27,7 @@ import { Worker } from "./worker/worker";
 const config = loadConfig();
 const deps = runtimeDeps(config, "api");
 const app = buildApp(deps);
-if (process.env.WA_WITH_API === "1") mountWhatsapp(app, deps, loadWhatsappConfig(config));
+mountWhatsappFor(app, deps, config);
 // Tester codes on: older sign-ins end before the first call is answered. If this fails, the API does not start.
 await endOpenDoorSessions(deps);
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {

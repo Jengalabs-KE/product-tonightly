@@ -1005,6 +1005,33 @@ describe("Square up on the routes", () => {
     expect(seen.squareUp.lines.find((l) => l.userId === ME)!.state).toBe("marked_paid");
   });
 
+  it("the payer sees the reason after \"It hasn't arrived\" (pwfix7)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME, OTIENO], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.as(ME).call("squareUpShare", { params: { planId, userId: ME }, body: { action: "mark_paid" } });
+    night.as(WANJIRU).call("squareUpShare", { params: { planId, userId: ME }, body: { action: "not_received" } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("not-arrived")).textContent).toBe("Wanjiru says it hasn't arrived. Check your M-Pesa message before you send it again.");
+  });
+
+  it("a settled bill has no waiting line (pwfix7)", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.as(ME).call("createSquareUp", {
+      params: { planId }, body: { split: { mode: "even", members: [ME, WANJIRU], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    night.as(ME).call("squareUpPosted", { params: { planId } });
+    night.as(ME).call("squareUpShare", { params: { planId, userId: WANJIRU }, body: { action: "waive" } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    await find("collector-head");
+    expect(screen.queryByTestId("ticks-note")).toBeNull();
+    expect(screen.queryByTestId("this-phone")).toBeNull();
+    expect(document.body.textContent).not.toContain("Tap their name");
+  });
+
   it("someone who owed deleted their account: the payer sees the part, is told, and can only confirm it or let it off (pxleftshare)", async () => {
     const { h, planId, start, night } = await decidedPlan();
     env.params = { planId };

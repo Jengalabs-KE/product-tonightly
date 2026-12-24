@@ -6,7 +6,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button, Notice, Text } from "@tonightly/ui-web";
-import { errorText, isNotOpen, isNotStaff } from "../_lib/errors";
+import { errorStatus, errorText, isNotOpen, isNotStaff } from "../_lib/errors";
 import { useVenueSession } from "../_lib/session";
 import type { Listing, StaffRole, VenueClaim } from "../_lib/types";
 import { TopBar, VenueShell } from "./Shell";
@@ -36,15 +36,16 @@ type Loaded =
   | { kind: "loading" }
   | { kind: "error"; text: string }
   | { kind: "not-staff"; claim: VenueClaim | null }
+  | { kind: "missing" }
   | { kind: "ok"; role: StaffRole; name: string; listing: Listing | null; listingOpen: boolean };
 
 export function VenueArea({ placeId, children }: { placeId: string; children: ReactNode }) {
-  const { state } = useVenueSession();
+  const { state, claimsOpen } = useVenueSession();
   if (state.status === "loading") return <Frame><Loading /></Frame>;
   if (state.status === "signed-out") {
     return (
       <Frame>
-        <SignIn title="Sign in to manage your venue" intro="Use the phone number you claimed the venue with." />
+        <SignIn title="Sign in to manage your venue" intro={claimsOpen ? "Use the phone number you claimed the venue with." : "Use the phone number of your Plansy account."} />
       </Frame>
     );
   }
@@ -61,7 +62,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Staff({ placeId, children }: { placeId: string; children: ReactNode }) {
-  const { venue } = useVenueSession();
+  const { venue, api } = useVenueSession();
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
 
   const load = useCallback(async () => {
@@ -75,15 +76,19 @@ function Staff({ placeId, children }: { placeId: string; children: ReactNode }) 
       } catch (e) {
         if (isNotOpen(e) && verified) {
           setLoaded({ kind: "ok", role: verified.role === "owner" ? "owner" : "manager", name: verified.placeName, listing: null, listingOpen: false });
-        } else if (isNotOpen(e) || isNotStaff(e)) {
-          setLoaded({ kind: "not-staff", claim: mine[0] ?? null });
+        } else if (isNotOpen(e) || isNotStaff(e) || errorStatus(e) === 400) {
+          // Not on the team, or an address with no venue behind it: the public page tells the two apart.
+          const claim = mine[0] ?? null;
+          const missing = !claim && (await api.call("getPlace", { params: { placeId } }).then(() => false, (x) => errorStatus(x) === 404 || errorStatus(x) === 400));
+          if (!missing && errorStatus(e) === 400) throw e;
+          setLoaded(missing ? { kind: "missing" } : { kind: "not-staff", claim });
         } else throw e;
       }
     } catch (e) {
       // A reload in the background (after a save) keeps what is on screen if it fails.
       setLoaded((s) => (s.kind === "ok" ? s : { kind: "error", text: errorText(e) }));
     }
-  }, [venue, placeId]);
+  }, [venue, api, placeId]);
 
   useEffect(() => {
     void load();
@@ -104,6 +109,7 @@ function Staff({ placeId, children }: { placeId: string; children: ReactNode }) 
       </Frame>
     );
   }
+  if (loaded.kind === "missing") return <Frame><Missing /></Frame>;
   if (loaded.kind === "not-staff") return <Frame><NotStaff placeId={placeId} claim={loaded.claim} /></Frame>;
   const value: AreaCtx = {
     placeId,
@@ -122,7 +128,28 @@ function Staff({ placeId, children }: { placeId: string; children: ReactNode }) 
   );
 }
 
+function Missing() {
+  return (
+    <section className="v-card" aria-labelledby="v-missing">
+      <Text variant="title-2" as="h1" id="v-missing">We can&apos;t find that venue</Text>
+      <div className="v-actions">
+        <ButtonLink href="/venues">Your venues</ButtonLink>
+      </div>
+    </section>
+  );
+}
+
 function NotStaff({ placeId, claim }: { placeId: string; claim: VenueClaim | null }) {
+  const { claimsOpen } = useVenueSession();
+  if (!claimsOpen) {
+    return (
+      <section className="v-card" aria-labelledby="v-ns">
+        <Text variant="title-2" as="h1" id="v-ns">This page is for the venue&apos;s team</Text>
+        <Text variant="body" color="text-2" as="p">You&apos;re signed in, but not as part of this venue&apos;s team.</Text>
+        <div className="v-actions"><ButtonLink href="/venues">Your venues</ButtonLink></div>
+      </section>
+    );
+  }
   return (
     <section className="v-card" aria-labelledby="v-ns">
       <Text variant="title-2" as="h1" id="v-ns">This page is for the venue&apos;s team</Text>

@@ -11,7 +11,7 @@ import { useSession } from "@/src/consumer/session/SessionProvider";
 import NotFound from "../../not-found";
 import { TakePageSkeleton } from "../_components/Skeletons";
 import { TakeArticle, TakeImg, type TakePhoto } from "../_components/TakeArticle";
-import { fetchPhotoAs, loadTakeAs, UUID, type TakeLoad } from "../_lib/takes";
+import { fetchPhotoAs, loadTakeAs, UUID, type TakeLoad, loadTargetName } from "../_lib/takes";
 
 type GetToken = (refused?: string) => Promise<string | null>;
 
@@ -38,6 +38,12 @@ export default function TakeNotFound() {
 function TakeFor({ takeId, getToken }: { takeId: string; getToken: GetToken }) {
   const [r, setR] = useState<TakeLoad | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    if (r?.kind === "ok") void loadTargetName(r.take.target, API_URL).then((x) => { if (!gone) setName(x); });
+    return () => { gone = true; };
+  }, [r]);
   useEffect(() => {
     let gone = false;
     void loadTakeAs(takeId, API_URL, getToken).then((x) => { if (!gone) setR(x); });
@@ -54,7 +60,7 @@ function TakeFor({ takeId, getToken }: { takeId: string; getToken: GetToken }) {
       </div>
     );
   }
-  return <TakeArticle take={r.take} photo={(p) => <PhotoFor photo={p} getToken={getToken} />} />;
+  return <TakeArticle take={r.take} name={name} photo={(p) => <PhotoFor photo={p} getToken={getToken} />} />;
 }
 
 /** One photo, asked for with the person's sign-in (an img tag can't send it) and held in this page only. */

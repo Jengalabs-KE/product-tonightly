@@ -7,7 +7,7 @@ import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
 import { viewerHeaders } from "@/src/consumer/lib/server-api";
 import { TakeArticle, TakeImg } from "../_components/TakeArticle";
-import { loadTake } from "../_lib/takes";
+import { loadTake, loadTargetName } from "../_lib/takes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "A Take on Plansy", robots: { index: false } };
@@ -26,5 +26,6 @@ export default async function TakePage({ params }: { params: Promise<{ takeId: s
     );
   }
   // A plain img: served by our own photo route, sized by the grid.
-  return <TakeArticle take={r.take} photo={(p) => <TakeImg src={p.src} alt={p.alt} />} />;
+  const name = await loadTargetName(r.take.target, API_URL_SERVER);
+  return <TakeArticle take={r.take} name={name} photo={(p) => <TakeImg src={p.src} alt={p.alt} />} />;
 }

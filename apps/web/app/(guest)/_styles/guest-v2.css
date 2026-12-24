@@ -306,3 +306,9 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 @media (min-width: 40rem) {
   .pg-ask-title { font: 800 44px/48px var(--pg-font-display); }
 }
+
+/* Buttons wait for the page's script (WhenReady): the fieldset adds no box of its own. */
+.pg-ready { display: contents; }
+.pg-opt-failed { grid-column: 1 / -1; }
+[data-testid="guest-square-up"] { margin-top: 12px; }
+[data-testid="guest-square-up"] > .pg-btn, [data-testid="confirm-paid"] > .pg-btn { margin-top: 8px; }

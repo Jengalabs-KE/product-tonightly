@@ -3,7 +3,7 @@
  * Moved out of `screens/Booking.tsx` as it was; the state and the taps are in `useBookingForm.ts`, which
  * the booking sheet (`Sheet.tsx`) shares. Calm and exact: numbers first, every detail before the tap.
  */
-import { tableSizeOf } from "@tonightly/contracts";
+import { placeShutNotice, tableSizeOf } from "@tonightly/contracts";
 import { Badge, Button, Card, Chip, ChipRow, Notice, Text, TextField, TillyBubble, formatClock, useTheme } from "@tonightly/ui-native";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
@@ -12,7 +12,7 @@ import { callScript, selfRequest, tillyRequest } from "../logic/invite";
 import { dayText, windowText } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
 import { type UsePlan, type PlanBundle } from "../data/usePlan";
-import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, useBack } from "../ui/parts";
+import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } from "../ui/parts";
 import { useBookingForm } from "./useBookingForm";
 
 /** The booking form: exact details, the route, and the one tap (plan/03 8.1). */
@@ -44,7 +44,11 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
     );
   }
 
-  if (!f.routeKnown) {
+  // A place we have as shut: the result page's warning, and no message or call. A table already held can be saved.
+  const host = plan.members.find((m) => m.role === "organiser");
+  const closed = placeShutNotice(venue, pitch.target?.placeStatus ?? place?.status, iOrganise ? undefined : host ? nameOf(host) : "the organiser");
+
+  if (!closed && !f.routeKnown) {
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
@@ -53,11 +57,37 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
     );
   }
 
+  const warning = closed ? <View testID="place-closed" style={{ marginBottom: 12 }}><Notice tone="warning">{closed}</Notice></View> : null;
+
   if (!iOrganise) {
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
+        {warning}
         <Notice tone="plain">The organiser books the table. You'll see it here as soon as it's sent.</Notice>
+        <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      </Screen>
+    );
+  }
+
+  if (closed) {
+    return (
+      <Screen testID="plan-booking" bottom={<Button full disabled={!ready} loading={busy} onPress={() => void f.save()} testID="save-booked">Booked it? Save it here</Button>}>
+        <PlanHeader title="Booking" sub={sub} onBack={back} />
+        {warning}
+        <SectionLabel>The table you booked</SectionLabel>
+        <Text variant="label">Time</Text>
+        <View style={{ marginTop: 8 }}>
+          <ChipRow scroll label="Time">
+            {times.map((t) => <Chip key={t} size="sm" selected={t === time} onPress={() => f.setTime(t)}>{clock(t)}</Chip>)}
+          </ChipRow>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, minHeight: 48 }}>
+          <Text variant="label" style={{ flex: 1 }}>Party size</Text>
+          <Stepper value={size} min={1} max={40} onChange={f.setSize} noun="person" testID="party-size" />
+        </View>
+        <TextField label="Name on the booking" value={name} onChangeText={f.setName} maxLength={40} testID="booking-name" error={name.trim() ? undefined : "Add a name for the table."} />
+        {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
     );

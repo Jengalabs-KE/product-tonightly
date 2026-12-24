@@ -8,7 +8,7 @@ import { ApiCallError, Booking } from "@tonightly/contracts";
 import { PlanTheme } from "../kit";
 import { bookingWords, isMadeUp, peopleText, SelfBookingScreen, suggestedSlot, whatsappDigits, type SelfBookingInitial } from "../SelfBooking";
 import { callSelf, phaseOf } from "../selfBookingCalls";
-import { makePlan, PLACE_A, PLAN } from "./world";
+import { makePlan, PLACE_A, PLAN, WANJIRU } from "./world";
 import "./views";
 
 const BOOKING_ID = "77777777-7777-4777-8777-777777777771";
@@ -170,5 +170,31 @@ describe("self booking: hand-offs (pf25)", () => {
     }) as never;
     await callSelf({ getToken: async () => "t", baseUrl: "http://api.test", fetch }, "tellNameChange", { params: { planId: PLAN, bookingId: BOOKING_ID } });
     expect(seen).toEqual([{ url: `http://api.test/plans/${PLAN}/bookings/${BOOKING_ID}/name-told`, body: undefined }]);
+  });
+});
+
+describe("self booking: a friend reads, and a no is said (pwfix9)", () => {
+  const friend = (status: "locked" | "booking" | "booked") => makePlan({ status }, WANJIRU);
+  const contact = { phone: "+254 000 000 111", whatsapp: "+254 000 000 222" };
+  it("draws no buttons or message for a member", () => {
+    for (const html of [
+      draw({ plan: friend("locked"), contact }),
+      draw({ plan: friend("booking"), booking: booking(), contact }),
+      draw({ plan: friend("booked"), booking: booking({ state: "confirmed", label: "Confirmed by Amani" }), contact }),
+    ]) {
+      expect(html).not.toContain("<button");
+      expect(html).not.toContain("wa.me");
+      expect(html).not.toContain("could we book a table");
+      expect(html).not.toContain("say yes?");
+    }
+    expect(draw({ plan: friend("locked") })).toContain("The organiser books the table. Nothing is booked yet.");
+    expect(draw({ plan: friend("booking"), booking: booking() })).toContain("The organiser has asked Saffron Yard. No yes is saved yet.");
+    expect(draw({ plan: friend("booked"), booking: booking({ state: "confirmed", label: "Confirmed by Amani" }) })).toContain("Confirmed by Amani");
+  });
+  it("says they said no when the last booking was declined", () => {
+    const no = booking({ state: "declined", label: "They said no" });
+    expect(draw({ booking: no })).toContain("Saffron Yard said no. Try another time, or another place.");
+    expect(draw({ plan: friend("locked"), booking: no })).toContain("Saffron Yard said no.");
+    expect(draw({})).not.toContain("said no");
   });
 });

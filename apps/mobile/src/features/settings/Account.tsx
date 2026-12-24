@@ -15,6 +15,8 @@ import { AREAS, BUDGET_BANDS, MAX_AREAS, PERSONAS, sameKeys, TASTES, toggle, typ
 import { readLocalAnswers, type LocalAnswers } from "../onboarding/save";
 import { useLoad } from "../me/data/load";
 import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
+import { latestConsents } from "./consents";
+import { useUnsaved } from "./unsaved";
 
 const HANDLE = /^[a-z0-9_.]{3,30}$/;
 
@@ -31,6 +33,10 @@ export function AccountPage() {
   if (!form && me && profile.data) {
     setForm({ firstName: me.firstName ?? "", handle: me.handle ?? "", bio: profile.data.bio ?? "", food: profile.data.favouriteCuisine ?? "" });
   }
+  const dirty = !!me && !!form && !!profile.data && (
+    form.firstName.trim() !== (me.firstName ?? "") || form.handle !== (me.handle ?? "")
+    || (form.bio.trim() || null) !== (profile.data.bio ?? null) || (form.food.trim() || null) !== (profile.data.favouriteCuisine ?? null));
+  const { onBack, guard } = useUnsaved(dirty);
   if (!me) return null;
   // Once the form is up it stays up: the profile loads again after a save and when the switch below changes.
   if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
@@ -77,7 +83,8 @@ export function AccountPage() {
 
   return (
     <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!nameOk || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
-      <PageHeader title="Name and profile" />
+      <PageHeader title="Name and profile" onBack={onBack} />
+      {guard}
       <View style={{ gap: space[4] }}>
         <TextField label="First name" value={form.firstName} onChangeText={(v) => setForm({ ...form, firstName: v })} maxLength={40} autoComplete="given-name" testID="first-name" />
         <TextField label="Username" value={form.handle} onChangeText={(v) => setForm({ ...form, handle: v.toLowerCase() })} maxLength={30} autoCapitalize="none"
@@ -107,13 +114,23 @@ export function InterestsPage() {
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
   const local = useLoad(async () => (await readLocalAnswers(kv, userId)) ?? { areas: [], tastes: [], budget: null }, `local:${userId}`, !!userId);
   const taste = useLoad(() => api.call("getMyTaste"), "my-taste");
+  // With popular picks on (a no to personalisation) the account keeps no taste picks.
+  const consents = useLoad(() => api.call("listConsents"), "consents");
   const [persona, setPersona] = useState<string | null | undefined>(undefined);
   const [answers, setAnswers] = useState<LocalAnswers | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [note, setNote] = useState<{ tone: "error" | "success" | "warning"; text: string } | null>(null);
+  /** What the page held when it was last read or saved, to tell whether leaving would lose something. */
+  const [kept, setKept] = useState<{ persona: string | null; answers: LocalAnswers } | null>(null);
+  const [areaFull, setAreaFull] = useState(false);
   if (persona === undefined && profile.data) setPersona(profile.data.persona);
   // The account's picks. When it holds none (cleared by a no), the ones kept on this phone, for the person to save again.
   if (!answers && local.data && taste.data) setAnswers({ ...local.data, tastes: taste.data.tiles ?? local.data.tastes });
+  if (!kept && answers && persona !== undefined) setKept({ persona, answers });
+  const dirty = !!kept && !!answers && ((persona ?? null) !== kept.persona || answers.budget !== kept.answers.budget
+    || !sameKeys(answers.tastes, kept.answers.tastes) || !sameKeys(answers.areas, kept.answers.areas));
+  const { onBack, guard } = useUnsaved(dirty);
+  const popularOnly = latestConsents(consents.data?.consents ?? []).get("personalisation")?.granted === false;
 
   if (profile.loading || local.loading || taste.loading || !answers) {
     const failed = profile.error ?? taste.error ?? (taste.notServed ? "We can't show your interests right now. Try again in a while." : null);
@@ -136,11 +153,20 @@ export function InterestsPage() {
       // Picks this page does not offer go along unchanged.
       const held = taste.data?.tiles ?? [];
       const tiles = answers.tastes.filter((t) => TASTES.some((x) => x.key === t) || held.includes(t));
+      let notKept: string | null = null;
       if (!sameKeys(tiles, held)) {
         const r = await mine.call("putMyTaste", { body: { tiles } });
         if (r.saved) taste.setData(() => ({ tiles }));
+        else {
+          // Asked again here: the choice may have changed since the page opened.
+          const now = latestConsents((await mine.call("listConsents")).consents).get("personalisation");
+          notKept = now?.granted === false
+            ? "Saved, but your taste picks weren't, because popular picks is on. To change that, turn on Personalised picks in Settings, Privacy and consents, More permissions."
+            : "Saved, but your taste picks weren't changed on your account.";
+        }
       }
-      setNote({ tone: "success", text: "Saved." });
+      setKept({ persona: persona ?? null, answers });
+      setNote(notKept ? { tone: "warning", text: notKept } : { tone: "success", text: "Saved." });
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });
     } finally {
@@ -150,7 +176,8 @@ export function InterestsPage() {
 
   return (
     <Screen testID="settings-interests-page" bottom={<Button full loading={busy} onPress={() => void save()} testID="interests-save">Save</Button>}>
-      <PageHeader title="Interests" />
+      <PageHeader title="Interests" onBack={onBack} />
+      {guard}
       <Text variant="label" style={{ marginBottom: space[2] }}>I'm mostly</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="radiogroup" aria-label="I'm mostly">
         {PERSONAS.map((p) => <Chip key={p.key} icon={p.icon} selected={persona === p.key} onPress={() => setPersona(persona === p.key ? null : p.key)}>{p.title}</Chip>)}
@@ -161,13 +188,17 @@ export function InterestsPage() {
       </View>
       <Text variant="label" style={{ marginTop: space[5], marginBottom: space[2] }}>{`Where you usually start (up to ${MAX_AREAS})`}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
-        {AREAS.map((a) => <Chip key={a.slug} selectedLook="soft" selected={answers.areas.includes(a.slug)} onPress={() => setAnswers({ ...answers, areas: toggle(answers.areas, a.slug, MAX_AREAS) })}>{a.name}</Chip>)}
+        {AREAS.map((a) => <Chip key={a.slug} selectedLook="soft" selected={answers.areas.includes(a.slug)} onPress={() => {
+          setAreaFull(!answers.areas.includes(a.slug) && answers.areas.length >= MAX_AREAS);
+          setAnswers({ ...answers, areas: toggle(answers.areas, a.slug, MAX_AREAS) });
+        }}>{a.name}</Chip>)}
       </View>
+      {areaFull ? <View style={{ marginTop: space[2] }}><Notice tone="warning">{`You can pick up to ${MAX_AREAS}. Take one off first.`}</Notice></View> : null}
       <Text variant="label" style={{ marginTop: space[5], marginBottom: space[2] }}>Usual spend a head</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="radiogroup" aria-label="Usual spend a head">
         {BUDGET_BANDS.map((b) => <Chip key={b.key} selected={answers.budget === b.key} onPress={() => setAnswers({ ...answers, budget: answers.budget === b.key ? null : (b.key as BudgetKey) })}>{b.label}</Chip>)}
       </View>
-      <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Your picks shape your suggestions. Areas and budget stay on this phone for now and are wiped when you sign out.</Text>
+      <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>{`${popularOnly ? "Popular picks is on, so taste picks aren't used." : "Your picks shape your suggestions."} Areas and budget stay on this phone for now and are wiped when you sign out.`}</Text>
       {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
     </Screen>
   );
@@ -182,7 +213,7 @@ export function LanguagePage() {
     <Screen testID="settings-language-page">
       <PageHeader title="Language" />
       <Section>
-        <Row label="English" right={<Chip size="sm" selected>Selected</Chip>} last />
+        <Row label="English" right={<Text variant="footnote" color="muted">Selected</Text>} last />
       </Section>
     </Screen>
   );

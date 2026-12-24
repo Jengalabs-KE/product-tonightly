@@ -139,6 +139,8 @@ export const ReportWordsBody = z.strictObject({ reason: z.enum(WORDS_REPORT_REAS
 
 /** The block on the guest card. */
 export const GuestIDecide = IDecideFacts.extend({
+  /** Where it is, once it is on: only for a guest who said yes. */
+  where: z.strictObject({ address: z.string().nullable(), lat: z.number().nullable(), lng: z.number().nullable() }).optional(),
   /** The guest answered before the last change: ask again. */
   askAgain: z.boolean(),
   /** No room for another yes. */

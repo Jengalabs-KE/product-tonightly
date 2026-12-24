@@ -54,6 +54,8 @@ export function DataPage({ device }: { device?: RightsDevice } = {}) {
       <Text variant="body" color="text-2">
         Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file.
       </Text>
+      {/* The API's limit (apps/api privacy binder, data_export). */}
+      <Text variant="footnote" color="muted" style={{ marginTop: space[2] }}>Up to 3 times an hour and 10 a day. It can take a moment.</Text>
       <View style={{ marginTop: space[4], gap: space[3] }}>
         <Button full loading={busy} onPress={() => void download()} testID="export-download">{busy ? "Preparing your file…" : "Download my data"}</Button>
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
@@ -99,6 +101,8 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Just kept: the form comes back, and this says why nothing more will happen. */
+  const [kept, setKept] = useState(false);
   const once = useOnce();
 
   /** The account on the phone says when it will be deleted. Only this person's: an answer may come after they left. */
@@ -111,6 +115,7 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
     if (word.trim().toUpperCase() !== "DELETE") return;
     setBusy(true);
     setError(null);
+    setKept(false);
     try {
       const r = await b17.call("requestAccountDeletion", { body: { confirm: "DELETE", keepTakes } });
       setConfirm(false);
@@ -136,6 +141,7 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
       await setDeleteAt(null);
       setKeepTakes(false); // asked again another day, the choice is made again
       status.setData(() => r);
+      setKept(true);
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -172,6 +178,7 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
   return (
     <Screen testID="settings-delete-page">
       <PageHeader title="Delete my account" />
+      {kept ? <View style={{ marginBottom: space[4] }}><Notice tone="success">Your account is kept. Nothing will be deleted.</Notice></View> : null}
       {/* The form shows at once; a pending deletion, once known, takes over the screen. */}
       {status.error ? <LoadError message={status.error} onRetry={() => void status.reload()} /> : (
         <View style={{ gap: space[4] }}>

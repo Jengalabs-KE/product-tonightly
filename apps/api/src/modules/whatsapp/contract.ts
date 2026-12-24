@@ -157,6 +157,8 @@ export const PeoplePlanParams = z.strictObject({ planId: z.string().regex(/^p[a-
 export const PeoplePlanCommandBody = z.strictObject({ action: z.enum(["lock", "cancel", "walk_in", "book"]) });
 export const PeoplePlanCommandResponse = z.object({ queued: z.literal(true) });
 
+export const ClaimsOpen = z.object({ open: z.boolean() });
+
 // Staff: templates and health ------------------------------------------------------------------------
 
 export const TemplateStatus = z.enum(["draft", "pending", "approved", "rejected", "paused"]);
@@ -191,6 +193,8 @@ const STAFF_CLAIMS: readonly z.infer<typeof StaffRole>[] = ["curator", "ops", "f
 
 export const whatsappRoutes = {
   // Claims
+  venueClaimsOpen: r({ method: "GET", path: "/venue-claims/open", access: "public", limit: "read", response: ClaimsOpen, status: 200,
+    summary: "Whether venues can claim here and use WhatsApp. False: the venue pages show nothing about either." }),
   startVenueClaim: r({ method: "POST", path: "/venue-claims", access: "member", limit: "write", body: StartClaimBody,
     response: ClaimResponse, status: 201,
     summary: "Claim a venue. Method code: send CLAIM <code> from the venue's listed WhatsApp. Site link and documents go to staff." }),

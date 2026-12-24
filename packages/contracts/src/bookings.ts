@@ -37,7 +37,7 @@ export const LimitReason = z.enum(["party_size", "spend_per_head", "time_window"
 export type LimitReason = z.infer<typeof LimitReason>;
 
 /** The words on the plan card (plan/12 section 3, "Labels on the card"). */
-export const BookingLabel = z.enum([
+export const BookingLabel = z.union([z.templateLiteral(["Confirmed by ", z.string()]), z.enum([
   "Not confirmed yet",
   "Waiting for your OK",
   "Confirmed by you",
@@ -47,7 +47,9 @@ export const BookingLabel = z.enum([
   "Cancelled",
   "Checked in",
   "Ended",
-]);
+  // pwfix9: what someone who is not the organiser reads in place of "Waiting for your OK".
+  "Waiting for the organiser's OK",
+])]);
 
 /** pf25: who has the booking now, in words the screens show as they are. */
 export const BookingHandoff = z.object({

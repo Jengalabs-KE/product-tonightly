@@ -109,6 +109,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
 
   return {
     // ---- Claims ---------------------------------------------------------------------------------
+    venueClaimsOpen: async () => ({ open: true }),
+
     startVenueClaim: async ({ deps, user, body }) => {
       if (!VENUE_TERMS.final) throw conflict("conflict", VENUE_TERMS_NOT_FINAL);
       await deps.limiter.hit([{ name: "venue_claim.day", windowSeconds: 86400, max: 5 }], `user:${user.userId}`);

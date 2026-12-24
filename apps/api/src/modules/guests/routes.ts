@@ -7,7 +7,7 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import { GUEST_JOINS_PER_HOUR, ageLabel, eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
+import { GUEST_JOINS_PER_HOUR, ageLabel, eventStatusWord, voteTotalsVisible, type GuestCard, type GuestIDecide, type RouteName } from "@tonightly/contracts";
 import { leaveOut18 } from "../../lib/age";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
@@ -28,6 +28,7 @@ import { CLOSED_WORDS } from "@tonightly/huddle-engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { suggest, requireSeen } from "../plans/i-decide";
+import { decideLoop, loadLoop } from "../plans/loop";
 import { guestIDecide, iDecideOf, isIDecide, READABLE_AFTER_END_MS, readIDecide, requireTime } from "../plans/i-decide-state";
 import { deleteWords, guestWords, sayWords } from "../plans/i-decide-words";
 import { queueLateCheck } from "../plans/routes";
@@ -199,9 +200,31 @@ export function windowOf(w: string | null): GuestCard["window"] {
 
 const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : null);
 
+/** The plan's own name when it has one; else the occasion ("Dinner"). */
+const cardTitle = (p: PlanRow): string | null => p.title?.trim() || words(p.occasion);
+
+/** The closing time has passed on a vote over places, and as the votes stand none of them can win. */
+async function timeUpWithNoWinner(tx: Tx, p: PlanRow): Promise<boolean> {
+  if (!OPEN.includes(p.status) || !p.deadline || p.deadline.getTime() > Date.now() || isIDecide(p)) return false;
+  if (p.shape !== "pick_place" && p.shape !== "pick_both") return false;
+  return decideLoop(await loadLoop(tx, p.id)).place.status === "nothing_passes";
+}
+
+/** plan/25: where an "I decide" plan is, for a guest who said yes to it as it stands and once it is on. */
+async function whereFor(tx: Tx, p: PlanRow, g: GuestRow | null, d: GuestIDecide): Promise<GuestIDecide["where"]> {
+  if (d.phase !== "on" || d.calledOff || d.askAgain || !g || g.state !== "in" || !g.joinApproved || !p.decidedPitchId) return undefined;
+  const [w] = await tx<{ address: string | null; lat: number | null; lng: number | null }[]>`
+    select pl.address, extensions.st_y(pl.location::extensions.geometry) as lat, extensions.st_x(pl.location::extensions.geometry) as lng
+      from public.pitches pi
+      left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
+      join public.places pl on pl.id = coalesce(pi.place_id, ev.place_id) and private.place_is_live(pl.id)
+     where pi.id = ${p.decidedPitchId}`;
+  return w ? { address: w.address, lat: w.lat, lng: w.lng } : undefined;
+}
+
 /** A vote plan that was called off, for whoever still holds its link. */
 const offCard = (p: PlanRow, g: GuestRow | null): GuestCard => ({
-  planId: p.id, status: p.status, mode: p.mode, shape: p.shape, title: words(p.occasion) ?? p.title, area: null, date: p.planDate,
+  planId: p.id, status: p.status, mode: p.mode, shape: p.shape, title: cardTitle(p), area: null, date: p.planDate,
   window: windowOf(p.window), cutoff: null, organiser: p.calledOffBy ?? null, inCount: 0, options: [], winner: null,
   you: g ? { firstName: g.firstName, state: g.state } : null, names: null, plusGuests: 0,
 });
@@ -304,13 +327,17 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     ? await tx`select 1 from public.plan_changes where plan_id = ${p.id} and what = 'organiser' and created_at > ${g.createdAt} limit 1`
     : [];
 
+  const idecide = asked ? guestIDecide(asked, g?.id ?? null) : null;
+  const where = idecide ? await whereFor(tx, p, g, idecide) : undefined;
+  const noWinner = await timeUpWithNoWinner(tx, p);
+
   return {
     ...(chips.length > 0 ? { chips: [...chips] } : {}),
     planId: p.id,
     status: p.status,
     mode: p.mode,
     shape: p.shape,
-    title: words(p.occasion) ?? p.title,
+    title: cardTitle(p),
     // U10: once decided, the area is the winner's own (or not said), never another option's.
     area: (win ? opts.find((o) => o.pitchId === win.pitchId) : opts.find((o) => o.locality))?.locality ?? null,
     date: p.planDate,
@@ -330,7 +357,8 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     ...(votesHidden ? { votesHidden: true } : {}),
     ...(handed ? { newOrganiser: true as const } : {}),
     ...(seats ? { seats } : {}),
-    ...(asked ? { iDecide: { ...guestIDecide(asked, g?.id ?? null), words: await guestWords(tx, p.id, asked, g?.id ?? null, deps.config.iDecideWords) } } : {}),
+    ...(noWinner ? { timeUpNoWinner: true as const } : {}),
+    ...(asked ? { iDecide: { ...idecide!, ...(where ? { where } : {}), words: await guestWords(tx, p.id, asked, g?.id ?? null, deps.config.iDecideWords) } } : {}),
   };
 }
 

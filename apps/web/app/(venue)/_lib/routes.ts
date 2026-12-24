@@ -25,6 +25,7 @@ export type VenueRouteDef = {
 /** Request and response types per route, for the typed caller. */
 export interface VenueRouteTypes {
   // B22 (live)
+  venueClaimsOpen: { res: { open: boolean } };
   startVenueClaim: { body: T.StartClaimBody; res: T.ClaimResponse };
   listMyVenueClaims: { res: T.ClaimList };
   newVenueClaimCode: { params: { claimId: string }; res: T.ClaimResponse };
@@ -64,6 +65,7 @@ const live2010 = { owner: "ps2010", backend: "live" } as const;
 const pending = { owner: "B09", backend: "pending" } as const;
 
 export const venueRoutes: Record<VenueRouteName, VenueRouteDef> = {
+  venueClaimsOpen: { method: "GET", path: "/venue-claims/open", access: "public", ...live22 },
   startVenueClaim: { method: "POST", path: "/venue-claims", access: "member", ...live22 },
   listMyVenueClaims: { method: "GET", path: "/me/venue-claims", access: "member", ...live22 },
   newVenueClaimCode: { method: "POST", path: "/venue-claims/:claimId/code", access: "member", ...live22 },

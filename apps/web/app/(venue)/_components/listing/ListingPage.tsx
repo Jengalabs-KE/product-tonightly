@@ -5,6 +5,7 @@ import { checklist, checklistDone } from "../../_lib/checklist";
 import { placePageHref } from "../../_lib/config";
 import { ago } from "../../_lib/format";
 import type { Listing } from "../../_lib/types";
+import { useVenueSession } from "../../_lib/session";
 import { useVenueArea } from "../VenueArea";
 import { ButtonLink, OpensSoon, Section } from "../ui";
 import { BookingMethodCard, WhatsappCard } from "./BookingCard";
@@ -14,6 +15,7 @@ import { PhotosCard } from "./PhotosCard";
 
 export function ListingPage() {
   const { placeId, listing, listingOpen, canEdit } = useVenueArea();
+  const { claimsOpen } = useVenueSession();
   return (
     <div className="v-stack">
       <div className="v-pagehead">
@@ -37,15 +39,15 @@ export function ListingPage() {
           </div>
           <div className="v-col">
             <BookingMethodCard listing={listing} canEdit={canEdit} />
-            <WhatsappCard suggestedNumber={listing.fields.whatsapp} />
+            {claimsOpen ? <WhatsappCard suggestedNumber={listing.fields.whatsapp} /> : null}
             <PhotosCard listing={listing} canEdit={canEdit} />
             <AboutCard listing={listing} canEdit={canEdit} />
             <TagsCard listing={listing} canEdit={canEdit} />
           </div>
         </div>
-      ) : (
+      ) : claimsOpen ? (
         <WhatsappCard suggestedNumber={null} />
-      )}
+      ) : null}
     </div>
   );
 }

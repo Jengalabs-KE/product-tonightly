@@ -71,8 +71,9 @@ export function PrivacyScreen() {
   const latest = latestConsents(answers.rows);
   // A switch moves at the tap; what it says is dropped again once the answer is recorded, or refused.
   const [tapped, setTapped] = useState<Partial<Record<ConsentType, boolean>>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  // What happened to the last tap, said in the card that was used (the top of the page is off screen).
+  const [note, setNote] = useState<{ card: "who" | "allow"; tone: "success" | "error"; text: string } | null>(null);
+  const noteIn = (card: "who" | "allow") => (note?.card === card ? <Notice tone={note.tone}>{note.text}</Notice> : null);
 
   const loadProfile = useCallback(() => {
     let gone = false;
@@ -82,33 +83,32 @@ export function PrivacyScreen() {
   useEffect(loadProfile, [loadProfile]);
 
   const setAudience = async (key: "visits" | "takes" | "plans", v: Audience) => {
-    setError(null);
+    setNote(null);
     try {
       setProfile(await api.call("updateMyProfile", { body: { privacy: { [key]: v } } }));
-      setSaved("Saved.");
+      setNote({ card: "who", tone: "success", text: "Saved." });
     } catch (e) {
-      setError(errorText(e));
+      setNote({ card: "who", tone: "error", text: errorText(e) });
     }
   };
   const setHidden = async (v: boolean) => {
-    setError(null);
+    setNote(null);
     try {
       setProfile(await api.call("updateMyProfile", { body: { privacy: { hideFromSearch: v } } }));
     } catch (e) {
-      setError(errorText(e));
+      setNote({ card: "who", tone: "error", text: errorText(e) });
     }
   };
   const setConsent = async (type: ConsentType, v: boolean) => {
-    setError(null);
-    setSaved(null);
+    setNote(null);
     const before = latest.get(type)?.granted;
     setTapped((t) => ({ ...t, [type]: v }));
     try {
       // A withdrawal is recorded against the words that were agreed to (docs/legal/07 rule 7).
       await answers.record({ type, granted: v, wordingVersion: v ? WORDING : latest.get(type)?.wordingVersion ?? WORDING, surface: "web.privacy" });
-      setSaved(v ? onAgainNote(type, before) ?? "Thanks. You can change this any time." : "Done. We've stopped.");
+      setNote({ card: "allow", tone: "success", text: v ? onAgainNote(type, before) ?? "Thanks. You can change this any time." : "Done. We've stopped." });
     } catch (e) {
-      setError(errorText(e));
+      setNote({ card: "allow", tone: "error", text: errorText(e) });
       // The answer may be on record even if the reply was lost: ask, so the switch shows the truth.
       await answers.reload();
     } finally {
@@ -123,7 +123,6 @@ export function PrivacyScreen() {
         <Text variant="title-1" as="h1">Privacy and your data</Text>
         <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>You choose who sees what. Your budget, no-gos, allergies and votes are never shown to your crew.</Text>
       </div>
-      {error ? <Notice tone="error">{error}</Notice> : saved ? <Notice tone="success">{saved}</Notice> : null}
       {member && profile ? (
         <Card id="who" title="Who sees what">
           <div className="c-stack">
@@ -134,6 +133,7 @@ export function PrivacyScreen() {
               </div>
             ))}
             <Toggle checked={profile.privacy.hideFromSearch} onChange={(v) => void setHidden(v)} label="Hide me from search" description="People can still add you with your plan link or code." />
+            {noteIn("who")}
           </div>
         </Card>
       ) : member && !(state.status === "signed-in" && state.me.deleteAt) ? (
@@ -160,6 +160,7 @@ export function PrivacyScreen() {
             ))}
           </div>
         )}
+        {noteIn("allow")}
       </Card>
       {state.status === "signed-in" && !state.me.deleteAt ? (
         <Card id="devices" title="Signed-in devices">

@@ -72,6 +72,8 @@ type Ctx = {
   api: Client;
   venue: VenueCaller;
   mockOn: boolean;
+  /** False: the API runs without WhatsApp, so nothing about claims or WhatsApp is shown. */
+  claimsOpen: boolean;
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
   /** Drops the public place page's cached reads after a change. False when that did not work. */
@@ -82,7 +84,7 @@ const SessionCtx = createContext<Ctx | null>(null);
 
 const toStored = (s: Session | Stored): Stored => ({ accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user });
 
-export function VenueSessionProvider({ children, mockOn }: { children: ReactNode; mockOn: boolean }) {
+export function VenueSessionProvider({ children, mockOn, claimsOpen }: { children: ReactNode; mockOn: boolean; claimsOpen: boolean }) {
   const [state, setState] = useState<SessionState>({ status: "loading", me: null });
   const current = useRef<Stored | null>(null);
   const inflight = useRef<Promise<Stored | null> | null>(null);
@@ -241,7 +243,7 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
     [retrying, withDevice],
   );
 
-  const value = useMemo<Ctx>(() => ({ state, api, venue, mockOn, signedIn, signOut, refreshPublicPage }), [state, api, venue, mockOn, signedIn, signOut, refreshPublicPage]);
+  const value = useMemo<Ctx>(() => ({ state, api, venue, mockOn, claimsOpen, signedIn, signOut, refreshPublicPage }), [state, api, venue, mockOn, claimsOpen, signedIn, signOut, refreshPublicPage]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 

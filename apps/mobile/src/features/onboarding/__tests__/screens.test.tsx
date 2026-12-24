@@ -620,3 +620,76 @@ describe("first open", () => {
     expect(screen.getAllByTestId("plansy-wordmark")).toHaveLength(1);
   });
 });
+
+describe("pwfix22: the sign-up pages say what happened", () => {
+  it("Save and Skip have the same look", async () => {
+    const h = await harness();
+    render(h.wrap(<FoodConsentScreen />));
+    const look = (id: string) => [...byTestId(id).querySelectorAll("*"), byTestId(id)].map((e) => `${e.getAttribute("class")}|${e.getAttribute("style")}`);
+    expect(look("consent-save")).toEqual(look("consent-skip"));
+  });
+
+  it("Moved says which saves did not move, and names one that is no longer listed", async () => {
+    const h = await harness();
+    function Seed() {
+      const { moved, setMoved, setNotMoved } = useOnboarding();
+      if (moved.length === 0) {
+        setMoved([{ target: { placeId: PLACE }, name: "Leaf Garden", savedAt: TICKED }]);
+        setNotMoved({ saves: 1, plans: 0, unsure: 0, dropped: [{ target: { placeId: PLACE }, name: "Closed Bar", savedAt: TICKED }] });
+      }
+      return <MovedScreen />;
+    }
+    render(h.wrap(<Seed />));
+    expect(await screen.findByText("1 save didn't move. It is still on this phone.")).toBeTruthy();
+    expect(screen.getByText("Closed Bar is no longer listed, so it wasn't saved.")).toBeTruthy();
+    expect(screen.getByText("We moved some of what you had on this phone into your account.")).toBeTruthy();
+    expect(screen.queryByText("We moved what you had on this phone into your account.")).toBeNull();
+  });
+
+  it("Moved never says all moved when nothing did", async () => {
+    const h = await harness();
+    function Seed() {
+      const { notMoved, setNotMoved } = useOnboarding();
+      if (notMoved.saves === 0) setNotMoved({ saves: 2, plans: 1, unsure: 1, dropped: [] });
+      return <MovedScreen />;
+    }
+    render(h.wrap(<Seed />));
+    expect(await screen.findByText("1 plan and 2 saves didn't move. They are still on this phone.")).toBeTruthy();
+    expect(screen.getByText("We couldn't check that 1 plan moved. It is still on this phone.")).toBeTruthy();
+    expect(screen.getByText("Your account is ready.")).toBeTruthy();
+  });
+
+  it("a sign-in where the only save was not listed any more still stops at Moved", async () => {
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
+    await togglePhoneSave(h.kv, { placeId: PLACE }, "Leaf Garden");
+    h.api.markGone(PLACE);
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h, { flow: "signin" });
+    render(h.wrap(<Seed />));
+    fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/moved?back=1"));
+  });
+
+  it("a long name in the title may break, so it is not cut at the edges", async () => {
+    const h = await harness({ firstName: "Wolfeschlegelsteinhausenbergerdor" });
+    render(h.wrap(<MovedScreen />));
+    const title = screen.getByText(/Wolfeschlegel/);
+    expect(getComputedStyle(title).alignSelf).toBe("stretch");
+    expect(getComputedStyle(title).wordBreak).toBe("break-word");
+  });
+
+  it("after five refused codes the page asks for a new one", async () => {
+    const h = await harness({ signedIn: false, newAccount: true });
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h);
+    render(h.wrap(<Seed />));
+    for (let i = 1; i <= 5; i += 1) {
+      h.api.failNext(400, "code_wrong", "That code isn't right or has run out. Check the SMS, or ask for a new one.");
+      fireEvent.change(byTestId("code-input"), { target: { value: `00000${i}` } });
+      await waitFor(() => expect(h.api.callsTo("/auth/otp/verify")).toHaveLength(i));
+      await screen.findByTestId("code-error-text");
+      if (i < 5) expect(byTestId("code-error-text").textContent).toContain("isn't right or has run out");
+    }
+    await waitFor(() => expect(byTestId("code-error-text").textContent).toBe("This code has been refused five times. Ask for a new code."));
+  });
+});

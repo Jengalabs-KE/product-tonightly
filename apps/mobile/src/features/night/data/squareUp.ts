@@ -53,6 +53,8 @@ export interface SquareUp {
   shares: Share[];
   /** How each person says they paid, by member. */
   paidIn?: Record<string, "mpesa" | "cash" | null>;
+  /** pwfix7: they said they had paid this way and were told it has not arrived, by member. */
+  notArrived?: Record<string, "mpesa" | "cash">;
   /** Guests by link in the split: they have no app, so nothing can be sent to them from here. */
   guestIds?: string[];
   /** Members who have deleted their account since (pxleftshare): their part stays, nobody can be reminded. */
@@ -177,7 +179,10 @@ export function applyAction(su: SquareUp, viewerId: string, memberId: string, ac
   if (action === "paid_cash") paidIn[memberId] = "cash";
   else if (action === "mark_paid") paidIn[memberId] = "mpesa";
   else if (action === "not_received" || action === "waive") paidIn[memberId] = null;
-  return { ...su, shares, paidIn, updatedAt: now };
+  const notArrived = { ...su.notArrived };
+  if (action === "not_received") notArrived[memberId] = su.paidIn?.[memberId] ?? "mpesa";
+  else if (action !== "remind") delete notArrived[memberId];
+  return { ...su, shares, paidIn, notArrived, updatedAt: now };
 }
 
 function plainShareError(msg: string): string {

@@ -7,12 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Plan } from "../words";
 import { makePlan, makePitches, makeResult, PLACE_A, PLACE_B, PITCH_B, PLAN } from "./world";
 
-const server = vi.hoisted(() => ({ plan: null as unknown, booking: null as unknown, winner: "", place: {} as Record<string, unknown>, recorded: [] as Array<Record<string, unknown>>, refuse: null as string | null, trust: null as string | null }));
+const server = vi.hoisted(() => ({ plan: null as unknown, booking: null as unknown, winner: "", place: {} as Record<string, unknown>, recorded: [] as Array<Record<string, unknown>>, refuse: null as string | null, trust: null as string | null, outside: false, cancelled: [] as unknown[] }));
 vi.mock("../../session/SessionProvider", async (original) => {
   const api = {
     call: async (name: string, input: { params: { placeId?: string } }) => {
       const w = await import("./world");
-      if (name === "getPlan") return { plan: server.plan };
+      if (name === "getPlan") {
+        if (server.outside) throw new (await import("@tonightly/contracts")).ApiCallError(404, "not_found", "No such Plan.");
+        return { plan: server.plan };
+      }
       if (name === "listPitches") return { pitches: w.makePitches() };
       if (name === "getResult") return { result: w.makeResult({ winningPitchId: server.winner }) };
       if (name === "getPlace") return { place: w.makePlace({ id: input.params.placeId!, ...(input.params.placeId === w.PLACE_B ? { name: "Blue Door Bar", whatsapp: "+254000000333" } : {}), ...server.place }) };
@@ -23,8 +26,14 @@ vi.mock("../../session/SessionProvider", async (original) => {
   return { ...(await original<typeof import("../../session/SessionProvider")>()), useSession: () => session };
 });
 vi.mock("../selfBookingCalls", () => ({
-  callSelf: async (_c: unknown, name: string, req: { body?: Record<string, unknown> }) => {
+  callSelf: async (_c: unknown, name: string, req: { body?: Record<string, unknown>; params?: unknown }) => {
     if (name === "bookingTrust") return { message: server.trust };
+    if (name === "cancelSelfBooking") {
+      server.cancelled.push((req as { params?: unknown }).params);
+      server.booking = { ...(server.booking as object), state: "cancelled_by_user", label: "Cancelled" };
+      server.plan = { ...(server.plan as object), status: "locked" };
+      return { booking: server.booking, messageToSend: "Hi, we no longer need the table for 3. Ref TNL-4F2K. Sorry, and thank you." };
+    }
     if (name === "recordSelfBooking") {
       if (server.refuse) throw new (await import("@tonightly/contracts")).ApiCallError(409, "conflict", server.refuse);
       server.recorded.push(req.body!);
@@ -55,7 +64,7 @@ const wa = () => box.querySelector<HTMLAnchorElement>('a[href*="wa.me"]');
 const openWhatsApp = async () => { wa()!.addEventListener("click", (e) => e.preventDefault()); await act(async () => wa()!.click()); };
 
 beforeEach(async () => {
-  Object.assign(server, { plan: makePlan(coming(3)), booking: null, winner: makeResult().winningPitchId, place: {}, recorded: [], refuse: null, trust: null });
+  Object.assign(server, { plan: makePlan(coming(3)), booking: null, winner: makeResult().winningPitchId, place: {}, recorded: [], refuse: null, trust: null, outside: false, cancelled: [] });
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
   await act(async () => root.render(<SelfBookingScreen planId={PLAN} />));
@@ -178,5 +187,29 @@ describe("the place", () => {
     await back();
     expect(wa()).toBeNull();
     expect(button("Copy the message")).toBeTruthy();
+  });
+});
+
+describe("the booking page after a yes, and for someone outside (pwfix9)", () => {
+  it("has Cancel on a saved table, asks once more, calls the route and gives the words to send", async () => {
+    server.booking = { id: "b1", planId: PLAN, placeId: PLACE_A, route: "call", state: "confirmed", label: "Confirmed by you", code: "TNL-4F2K", slot: "2026-12-05T16:00:00.000Z", confirmedSlot: "2026-12-05T16:00:00.000Z", partySize: 3, approvalNeeded: null, arrivedAt: null };
+    server.plan = { ...(server.plan as object), status: "booked" };
+    await back();
+    await tap("Cancel this table");
+    expect(server.cancelled).toEqual([]);
+    await tap("Yes, cancel it");
+    expect(server.cancelled).toEqual([{ planId: PLAN, bookingId: "b1" }]);
+    expect(box.textContent).toContain("Plansy has not told them.");
+    expect(box.textContent).toContain("Hi, we no longer need the table for 3. Ref TNL-4F2K.");
+  });
+  it("says it cannot find the plan, with no Try again", async () => {
+    server.outside = true;
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await act(async () => root.render(<SelfBookingScreen planId={PLAN} />));
+    await settle();
+    expect(box.textContent).toContain("We can't find that plan");
+    expect(box.textContent).not.toContain("Try again");
+    expect(box.textContent).not.toContain("Something went wrong");
   });
 });

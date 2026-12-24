@@ -107,6 +107,13 @@ describe("segmented control", () => {
     expect(onChange).toHaveBeenCalledWith("b");
     expect(screen.getByRole("tab", { name: "Crews" }).getAttribute("aria-selected")).toBe("true");
   });
+  it("a long label shrinks or wraps at large text, and the control grows with it", () => {
+    render(<Segmented label="Most" value="a" onChange={() => undefined} options={[{ value: "a", label: "Under 1,000" }, { value: "b", label: "2,000" }]} />);
+    const text = screen.getByText("Under 1,000");
+    expect(getComputedStyle(text.parentElement!).height).not.toBe("30px");
+    expect(getComputedStyle(text.parentElement!).minHeight).toBe("30px");
+    expect(getComputedStyle(text).flexShrink).toBe("1");
+  });
   for (const theme of THEMES) {
     it(`the chosen thumb stands apart from the track (${theme})`, () => {
       const c = colors[theme];

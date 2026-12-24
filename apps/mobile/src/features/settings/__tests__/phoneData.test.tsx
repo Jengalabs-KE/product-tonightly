@@ -4,7 +4,9 @@
  */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
 import { accountKeys } from "@/src/shell/prefs";
+import { AREAS } from "../../onboarding/model";
 import { ME } from "../../me/__tests__/b17Fake";
 import { b17Harness } from "../../me/__tests__/harness";
 import { SettingsPageView } from "../index";
@@ -194,5 +196,77 @@ describe("the delete page, two people in turn", () => {
     expect(user(h).id).not.toBe(ME);
     expect(user(h).deleteAt ?? null).toBeNull();
     expect(screen.queryByTestId("account-deletion-pending")).toBeNull();
+  });
+});
+
+describe("pwfix35: profile, interests, data, delete", () => {
+  it.each([["account", "first-name"], ["interests", null]] as const)("Back asks first when something changed on %s, and not otherwise", async (page, field) => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsPageView page={page} />));
+    await screen.findByTestId(`settings-${page}-page`);
+    press(screen.getByRole("button", { name: "Back" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    if (field) fireEvent.change(screen.getByTestId(field), { target: { value: "Made-up Amina" } });
+    else press(screen.getByText("Gardens"));
+    press(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Leave without saving?")).toBeTruthy();
+    expect(router.back).toHaveBeenCalledTimes(1);
+    press(screen.getByTestId("leave-unsaved"));
+    expect(router.back).toHaveBeenCalledTimes(2);
+  });
+
+  it("after a save there is nothing to ask about", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsPageView page="interests" />));
+    press(await screen.findByText("Gardens"));
+    press(screen.getByTestId("interests-save"));
+    await screen.findByText("Saved.");
+    press(screen.getByRole("button", { name: "Back" }));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sixth area says why nothing happened", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsPageView page="interests" />));
+    await screen.findByTestId("settings-interests-page");
+    const line = "You can pick up to 5. Take one off first.";
+    for (const a of AREAS.slice(0, 5)) press(screen.getByText(a.name));
+    expect(screen.queryByText(line)).toBeNull();
+    press(screen.getByText(AREAS[5]!.name));
+    expect(screen.getByText(line)).toBeTruthy();
+    press(screen.getByText(AREAS[0]!.name));
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("when the account kept no tastes, it does not say plain Saved", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "personalisation", granted: false, wordingVersion: "c-per-1", surface: "ios.settings" } });
+    render(h.wrap(<SettingsPageView page="interests" />));
+    press(await screen.findByText("Gardens"));
+    press(screen.getByTestId("interests-save"));
+    expect(await screen.findByText(/your taste picks weren't, because popular picks is on/)).toBeTruthy();
+    expect(screen.queryByText("Saved.")).toBeNull();
+    expect(screen.queryByText(/Your picks shape your suggestions/)).toBeNull();
+  });
+
+  it("Language has no button named Selected", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsPageView page="language" />));
+    expect(await screen.findByText("Selected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Selected" })).toBeNull();
+  });
+
+  it("the download page says how often", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsPageView page="data" />));
+    expect(await screen.findByText("Up to 3 times an hour and 10 a day. It can take a moment.")).toBeTruthy();
+  });
+
+  it("after Keep my account the page says so", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsPageView page="delete" />));
+    await askToDelete();
+    press(await screen.findByTestId("deletion-keep"));
+    expect(await screen.findByText("Your account is kept. Nothing will be deleted.")).toBeTruthy();
   });
 });

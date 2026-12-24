@@ -41,6 +41,7 @@ export function TopBar({ right }: { right?: ReactNode }) {
 /** One venue's pages: header with the venue and your role, and the five tabs. */
 export function VenueShell({ placeId, name, role, children }: { placeId: string; name: string; role: StaffRole | null; children: ReactNode }) {
   const router = useRouter();
+  const { claimsOpen } = useVenueSession();
   const path = usePathname() ?? "";
   const base = `/venues/${placeId}`;
   const rest = path.startsWith(base) ? path.slice(base.length).split("/")[1] ?? "" : "";
@@ -70,7 +71,7 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
         </div>
         <div className="v-side-plan v-soft">
           <Text variant="label" as="p">Free plan</Text>
-          <Text variant="caption" color="muted" as="p">Claim, fix your page and see bookings. Inbox and insights come with Pro, later in 2027.</Text>
+          <Text variant="caption" color="muted" as="p">{claimsOpen ? "Claim, fix your page and see bookings." : "Fix your page and reply to Takes."} Inbox and insights come with Pro, later in 2027.</Text>
         </div>
       </aside>
       <div className="v-body">

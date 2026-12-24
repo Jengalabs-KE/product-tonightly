@@ -56,6 +56,13 @@ describe("the panel", () => {
     expect(html).toContain("Someone who left");
     expect(html).toContain("KSh 1,234");
   });
+  it("after \"It hasn't arrived\", says why before asking to pay again (pwfix7)", () => {
+    const mpesa = panel(view({ notArrived: "mpesa" }));
+    expect(mpesa).toContain("The person who paid the bill says it hasn't arrived. Check your M-Pesa message before you send it again.");
+    expect(mpesa.indexOf("hasn't arrived")).toBeLessThan(mpesa.indexOf("I've paid KSh 1,500"));
+    expect(panel(view({ notArrived: "cash" }))).toContain("The person who paid the bill says the cash hasn't arrived. Check with them before you pay again.");
+    expect(panel(view())).not.toContain("hasn't arrived");
+  });
   it("asks once more before saving", () => {
     expect(panel(view(), "mpesa")).toContain("Yes, I've sent it");
     expect(panel(view(), "cash")).toContain("Yes, I paid in cash");

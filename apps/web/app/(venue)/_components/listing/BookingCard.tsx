@@ -25,6 +25,9 @@ import { useSave } from "./useSave";
 export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canEdit: boolean }) {
   const [method, setMethod] = useState<BookingMethod | null>(listing.fields.bookingMethod);
   const { save, confirm, state, busy } = useSave();
+  const { claimsOpen } = useVenueSession();
+  // Tilly's WhatsApp requests are offered only where WhatsApp runs. A venue that has picked them still sees its choice.
+  const methods = BOOKING_METHODS.filter((m) => claimsOpen || m !== "whatsapp" || listing.fields.bookingMethod === "whatsapp");
   const src = listing.sources.bookingMethod;
   useUnsaved("booking", method !== listing.fields.bookingMethod);
   return (
@@ -32,7 +35,7 @@ export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canE
       <fieldset className="v-fieldset" disabled={!canEdit}>
         <legend className="tn-sr">Booking method</legend>
         <div className="v-options" role="radiogroup" aria-label="How guests book" onKeyDown={onRadioKeys}>
-          {BOOKING_METHODS.map((m, i) => {
+          {methods.map((m, i) => {
             const l = BOOKING_METHOD_LABEL[m];
             const on = method === m;
             return (

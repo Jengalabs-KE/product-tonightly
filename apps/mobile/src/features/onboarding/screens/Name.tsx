@@ -7,7 +7,7 @@ import { accountClient, messageFor } from "@/src/shell/api";
 import { keepReturn, readReturn } from "@/src/shell/arrival";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
-import { moveIn } from "../moveIn";
+import { ALL_MOVED, moveIn } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
 import { readPhoneSaves } from "../phoneKept";
@@ -39,7 +39,7 @@ export const NameScreen = perPerson(function NameScreen() {
       live = false;
     };
   }, [kv, userId]);
-  const { setMoved, setMovedPlans, setPhone, setTermsTickedAt } = useOnboarding();
+  const { moved, movedPlans, notMoved, setMoved, setMovedPlans, setNotMoved, setPhone, setTermsTickedAt } = useOnboarding();
   // Signing out clears what is kept on this phone, so say so first.
   const [holds, setHolds] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -68,11 +68,12 @@ export const NameScreen = perPerson(function NameScreen() {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
       const updated = await accountClient(session, api, me.id).call("updateMe", { body: { firstName: name.trim() } });
       await session.setUser(updated);
-      // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
-      // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.
-      const { plans, saves } = await moveIn(session, api, kv, me.id);
-      if (plans.length > 0) setMovedPlans(plans);
-      if (saves.length > 0) setMoved(saves);
+      // The terms are accepted: whatever still waits on this phone moves into the account. What moves adds to what
+      // moved before, so coming back here (Back from the taste pick) empties nothing. What still waits is as of now.
+      const now = await moveIn(session, api, kv, me.id);
+      if (now.plans.length > 0) setMovedPlans([...movedPlans, ...now.plans]);
+      if (now.saves.length > 0) setMoved([...moved, ...now.saves]);
+      setNotMoved({ ...now.notMoved, dropped: [...notMoved.dropped, ...now.notMoved.dropped] });
       router.push("/taste");
     } catch (e) {
       setError(messageFor(e));
@@ -99,6 +100,7 @@ export const NameScreen = perPerson(function NameScreen() {
       setTermsTickedAt(null);
       setMoved([]);
       setMovedPlans([]);
+      setNotMoved(ALL_MOVED);
       // Signing out clears what is kept here; an invite that brought them still waits for the other number.
       const waiting = await readReturn(kv);
       await session.signOut();

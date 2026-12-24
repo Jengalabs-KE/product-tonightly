@@ -15,8 +15,7 @@ import { whatsappShareUrl } from "./links";
 import { Section } from "./parts";
 import {
   MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, closedLine, computeSplit, formatKsh, formatPhone, leftNote, modeLine, normalisePhone, orderMembers, outstanding, paidTheBill, reminderMessage,
-  shareLine, splitMessage, withGuestNames, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent,
-} from "./split";
+  shareLine, splitMessage, withGuestNames, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent, notArrivedWords } from "./split";
 import type { LinkGuest, ShareAction } from "./load";
 
 const toneClass = (t: "success" | "warning" | "muted") => (t === "success" ? "success" : t === "warning" ? "warning" : "muted");
@@ -299,6 +298,8 @@ export function CollectorView(p: CollectorProps) {
   const payTo = su.payTo ? formatPhone(su.payTo.number) : "their M-Pesa";
   const selected = su.lines.find((l) => l.userId === row) ?? null;
   const settled = su.status === "settled";
+  // A part can leave the bill altogether (a guest who deleted their data): the list then no longer adds up.
+  const missing = su.totalShillings - su.lines.reduce((n, l) => n + l.share, 0);
   const leftOpen = settled ? null : leftNote(su.lines.map((l) => ({ left: l.left === true, state: l.state, due: l.due })));
 
   return (
@@ -309,6 +310,7 @@ export function CollectorView(p: CollectorProps) {
           <section className="c-panel-flat c-center c-stack" style={{ alignItems: "center" }} data-testid="collector-head" aria-label="What you are owed">
             <Text variant="caption" color="muted" as="p">{owed > 0 ? "You're still owed" : "All squared up"}</Text>
             <Text variant="display" as="p" className="nt-num">{owed > 0 ? formatKsh(owed) : "Done"}</Text>
+            {missing > 0 ? <Notice tone="warning">The shares listed here come to {formatKsh(missing)} less than the bill. Check who is missing before you close it.</Notice> : null}
             <Text variant="caption" color="muted" as="p">Bill {formatKsh(su.totalShillings)}{su.tipShillings ? `, with a ${formatKsh(su.tipShillings)} tip` : ""} · {su.mode === "even" ? `split evenly by ${su.lines.length}` : su.mode === "custom" ? "custom amounts" : "by item"}</Text>
           </section>
           <Section id="sq-shares" title="Who pays what" note={settled ? "Everyone is squared up." : `Pay to: ${payTo}. Tap a name when their money arrives.`}>
@@ -338,7 +340,7 @@ export function CollectorView(p: CollectorProps) {
                 {p.postError ? <Notice tone="error">{p.postError}</Notice> : null}
                 <div><Button variant="secondary" size="sm" loading={p.postBusy} onClick={p.onPostAgain}>Post in the plan chat</Button></div>
               </div>
-            ) : (
+            ) : settled ? null : (
               <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }} data-testid="ticks-note">When someone taps &quot;I&apos;ve paid&quot;, it shows here. Tap their name once the money is in your M-Pesa.</Text>
             )}
             {p.error ? <div style={{ marginTop: "0.75rem" }}><Notice tone="error">{p.error}</Notice></div> : null}
@@ -370,7 +372,7 @@ export function CollectorView(p: CollectorProps) {
                 ) : null}
                 {waiving ? (
                   <div className="c-stack" data-testid="waive-confirm">
-                    <Text variant="body" as="p">Let {name(selected.userId)} off {formatKsh(selected.due)}? This can&apos;t be undone.</Text>
+                    <Text variant="body" as="p">{selected.left ? `Let off the ${formatKsh(selected.due)} owed by the person who left?` : `Let ${name(selected.userId)} off ${formatKsh(selected.due)}?`} This can&apos;t be undone.</Text>
                     <Button full variant="danger" onClick={() => { p.onAct(selected.userId, "waive"); setRow(null); setWaiving(false); }}>Let them off</Button>
                   </div>
                 ) : (
@@ -395,6 +397,7 @@ export function CollectorView(p: CollectorProps) {
                 <Button full variant="ghost" onClick={() => setRestart(true)}>Start over</Button>
               )
             ) : null}
+            {anyonePaid(su) && !settled ? <Text variant="caption" color="muted" as="p">Someone has paid or says they have, so you can&apos;t start over. Confirm what arrives, or let people off.</Text> : null}
           </section>
         </div>
       </div>
@@ -503,6 +506,7 @@ export function PayerView(p: PayerProps) {
               </div>
               {mine.state === "owed" && mine.due > 0 && number ? (
                 <div className="c-soft c-stack" data-testid="pay-organiser">
+                  {mine.notArrived ? <Notice tone="warning">{notArrivedWords(collector, mine.notArrived)}</Notice> : null}
                   <Text variant="label" as="p">Send {amount} to {collector}</Text>
                   <div className="c-row-between"><Text variant="title-3" as="p">{formatPhone(number)}</Text><Button size="sm" variant="secondary" onClick={() => void copy("number")}>{copied === "number" ? "Copied" : "Copy number"}</Button></div>
                   <div className="c-row-between"><Text variant="title-3" as="p">{amount}</Text><Button size="sm" variant="secondary" onClick={() => void copy("amount")}>{copied === "amount" ? "Copied" : "Copy amount"}</Button></div>

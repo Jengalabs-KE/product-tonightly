@@ -64,6 +64,7 @@ export function makeWorld(o: WorldOptions = {}) {
   const chat: string[] = [];
   let su: Su | null = null;
   const paidIn = new Map<string, "mpesa" | "cash">();
+  const notArrived = new Map<string, "mpesa" | "cash">();
   const linkGuests = o.linkGuests ?? [];
   let seq = 0;
   let offline = false;
@@ -133,7 +134,7 @@ export function makeWorld(o: WorldOptions = {}) {
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
           const guest = linkGuests.find((g) => g.id === id);
-          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, guest: Boolean(guest), name: guest?.name ?? null, paidIn: paidIn.get(id) ?? null };
+          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, guest: Boolean(guest), name: guest?.name ?? null, paidIn: paidIn.get(id) ?? null, ...(notArrived.has(id) ? { notArrived: notArrived.get(id) } : {}) };
         }),
         postedAt: su.postedAt, createdAt: su.createdAt,
       },
@@ -200,6 +201,8 @@ export function makeWorld(o: WorldOptions = {}) {
             : action === "mark_paid" ? markPaid(cur, { kind: "payer", memberId: as }) : action === "confirm" ? confirmReceived(cur, org)
             : action === "not_received" ? notReceived(cur, org) : action === "waive" ? waive(cur, org) : recordReminder(cur);
         } catch (e) { throw err(409, "conflict", `That can't be done now: ${(e as Error).message}.`); }
+        if (action === "not_received") notArrived.set(target, paidIn.get(target) ?? "mpesa");
+        else if (action !== "remind") notArrived.delete(target);
         if (action === "paid_cash") paidIn.set(target, "cash");
         if (action === "mark_paid") paidIn.set(target, "mpesa");
         if (action === "not_received" || action === "waive") paidIn.delete(target);

@@ -33,10 +33,12 @@ export function heroMeta(c: Pick<GuestCard, "area" | "inCount">): string {
   return [c.area, n === 0 ? "Be the first in" : `${n} in so far`].filter(Boolean).join(" · ");
 }
 
-/** "Picks close 6pm" (or "tomorrow 6pm"). Null when there is no cutoff. */
+/** "Picks close 6pm" (or "tomorrow 6pm"). Null when there is no cutoff, or it has passed. */
 export function closesLine(c: Pick<GuestCard, "cutoff">, now: number = Date.now()): string | null {
-  return c.cutoff ? `Picks close ${formatDeadline(c.cutoff, now)}` : null;
+  return c.cutoff && Date.parse(c.cutoff) > now ? `Picks close ${formatDeadline(c.cutoff, now)}` : null;
 }
+
+export const TIME_UP_LINE = "Voting time is up, no place can win yet.";
 
 export const optionLetter = (i: number): string => String.fromCharCode(65 + (i % 26));
 

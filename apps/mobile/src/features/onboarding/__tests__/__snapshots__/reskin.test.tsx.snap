@@ -84,8 +84,8 @@ exports[`each onboarding screen renders in light and dark > Health facts consent
     id=phosphor-react-native-seal-check-fill
     ink=rgb(211,214,220) "Your rights under Kenya's Data Protection Act 2019: you can say no, change your mind in Settings, get a copy of your data, or delete it at any time."
   bg=rgb(23,24,28)
-    role=button id=consent-save name="Save" bg=rgb(147,178,255)
-      ink=rgb(23,24,28) "Save"
+    role=button id=consent-save name="Save" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Save"
     role=button id=consent-skip name="Skip" bg=rgb(42,44,50)
       ink=rgb(243,244,246) "Skip""
 `;
@@ -106,8 +106,8 @@ exports[`each onboarding screen renders in light and dark > Health facts consent
     id=phosphor-react-native-seal-check-fill
     ink=rgb(71,74,81) "Your rights under Kenya's Data Protection Act 2019: you can say no, change your mind in Settings, get a copy of your data, or delete it at any time."
   bg=rgb(245,246,248)
-    role=button id=consent-save name="Save" bg=rgb(36,87,245)
-      ink=rgb(255,255,255) "Save"
+    role=button id=consent-save name="Save" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Save"
     role=button id=consent-skip name="Skip" bg=rgb(236,237,241)
       ink=rgb(23,24,28) "Skip""
 `;

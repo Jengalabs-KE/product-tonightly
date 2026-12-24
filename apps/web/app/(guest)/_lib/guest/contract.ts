@@ -89,6 +89,8 @@ export type GuestCard = {
   stillComing?: { open: boolean; answer: "yes" | "no" | "late" | null };
   /** T39: the organiser hides votes until the vote closes; counts are null meanwhile. */
   votesHidden?: boolean;
+  /** The closing time has passed and, as the votes stand, no place can win. */
+  timeUpNoWinner?: true;
   /** The organiser this guest knew has gone and someone else runs the plan. `organiser` is the new one. */
   newOrganiser?: true;
   /** T36, "Most people": the limit, who is going and waiting, and this guest's own place in line. */

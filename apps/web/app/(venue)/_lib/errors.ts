@@ -4,7 +4,10 @@ import { ApiCallError } from "@tonightly/contracts";
 export const OFFLINE = "We can't reach the internet. Check your connection and try again.";
 export const BROKE = "That didn't work on our side. Try again in a moment.";
 export const GUEST_ACCOUNT = "This number has a guest account from a plan link. Get the Plansy app and sign in once to make it a full account, then come back.";
-export const NOT_OPEN = "This part of the venue page opens soon. Your claim and WhatsApp settings work now.";
+export const NOT_OPEN = "This part of the venue page opens soon. Your hours, contact details and Takes work now.";
+
+/** "The bookings list opens soon.", "Menu upload and allergens open soon." */
+export const opensSoonLine = (what: string) => `${what} ${/(allergens|requests)$/.test(what) ? "open" : "opens"} soon.`;
 
 /** A route the API does not serve yet, called with the mock off. */
 export class NotOpenYet extends Error {
@@ -39,6 +42,13 @@ export function errorText(e: unknown): string {
   }
   if (e instanceof TypeError) return OFFLINE;
   return BROKE;
+}
+
+/** For asking for a sign-in code: the short wait between two codes is not "too many tries". */
+export function signInErrorText(e: unknown): string {
+  const s = errorCode(e) === "rate_limited" && isApiError(e) ? e.retryAfterSeconds : undefined;
+  if (s && s > 0 && s <= 30) return `You can ask for a new code in ${s} ${s === 1 ? "second" : "seconds"}.`;
+  return errorText(e);
 }
 
 /** 403 or 404 on a venue route: this person is not on the venue's team (or the venue is gone). */

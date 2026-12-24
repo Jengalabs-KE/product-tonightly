@@ -15,7 +15,7 @@ const venue = async (name: string, req: { body?: Record<string, unknown> }) => {
   if (name === "putVenueWhatsapp") whatsapp = { ...whatsapp, state: "on", numberEndsWith: "0001" };
   return { whatsapp };
 };
-const session = { venue };
+const session = { venue, claimsOpen: true };
 vi.mock("../_lib/session", () => ({ useVenueSession: () => session }));
 vi.mock("../_components/VenueArea", () => ({ useVenueArea: () => ({ placeId: "p1", name: "Saffron Yard", role: "owner" }) }));
 const { WhatsappCard } = await import("../_components/listing/BookingCard");

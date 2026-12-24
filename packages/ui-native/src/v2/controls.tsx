@@ -130,9 +130,10 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
           <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label}
             onPress={() => { if (!on) { play("selection"); onChange(o.value); } }}
             style={{ flex: 1, minHeight: TAP, marginVertical: -(TAP - (sm ? 28 : 30)) / 2, justifyContent: "center" }}>
-            <View style={{ height: sm ? 28 : 30, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space[3], ...(on && !slides ? thumb : null) }}>
+            {/* A minimum, not a fixed height: at large text a long label wraps and the control grows. */}
+            <View style={{ minHeight: sm ? 28 : 30, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space[2], ...(on && !slides ? thumb : null) }}>
               {o.icon ? <Icon name={o.icon} size={14} color={c.text} /> : null}
-              <Text variant={sm ? "footnote" : "body"} weight={on ? 600 : undefined}>{o.label}</Text>
+              <Text variant={sm ? "footnote" : "body"} weight={on ? 600 : undefined} style={{ flexShrink: 1, textAlign: "center" }}>{o.label}</Text>
             </View>
           </Pressable>
         );

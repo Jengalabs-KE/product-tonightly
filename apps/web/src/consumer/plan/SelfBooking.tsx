@@ -84,6 +84,10 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   const [place, setPlace] = useState<{ id: string | null; name: string | null }>({ id: initial?.placeId ?? null, name: initial?.placeName ?? null });
   const [booking, setBooking] = useState<SelfBooking | null>(initial?.booking ?? null);
   const [failed, setFailed] = useState(false);
+  const [outside, setOutside] = useState(false);
+  const [sureCancel, setSureCancel] = useState(false);
+  /** The words to tell the venue a table is off: theirs to send. */
+  const [toSend, setToSend] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(initial?.error ?? null);
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState<Contact | null>(initial?.contact ?? null);
@@ -143,6 +147,8 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       await read();
       setFailed(false);
     } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 403 || status === 404) setOutside(true);
       setFailed(true);
       setErr(errorText(e));
     }
@@ -168,6 +174,15 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
     };
   }, [initial, read]);
 
+  if (outside) {
+    return (
+      <div className="plw-page plw-narrow">
+        <Heading level={1} variant="title-2">We can&apos;t find that plan</Heading>
+        <Text variant="body" as="p">It may have ended, or you&apos;re not in it. Ask the organiser for the link.</Text>
+        <Link href="/plans" className="plw-back t-label">Your plans</Link>
+      </div>
+    );
+  }
   if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
   if (!plan) return <PageShape label="Loading" blocks={[64, 420]} className="plw-page plw-narrow" />;
 
@@ -251,6 +266,16 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
     setLater(false);
   });
 
+  // Only the organiser books, answers and cancels. Everyone else reads.
+  const mine = plan.myRole === "organiser";
+  const canCancel = mine && booking && booking.route !== "agent" && !booking.arrivedAt && (phase === "ask" || phase === "waiting_ok" || booking.state === "confirmed");
+  const cancel = () => run(async () => {
+    if (!booking) return;
+    const r = await callSelf(caller(), "cancelSelfBooking", { params: { planId, bookingId: booking.id } });
+    setSureCancel(false);
+    setToSend(r.messageToSend);
+  });
+
   const laterSlot = slotFor(laterTime);
   const handoff = booking?.handoff ?? null;
   const told = () => run(async () => {
@@ -260,10 +285,18 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
     <div className="plw-page plw-narrow">
       <div className="plw-pad">
         <Link href={`/plans/${plan.id}`} className="plw-back t-label">← {planTitle(plan)}</Link>
-        <Heading level={1} variant="large-title">{phase === "ask" ? `Did ${venue} say yes?` : "Booking"}</Heading>
+        <Heading level={1} variant="large-title">{phase === "ask" && mine ? `Did ${venue} say yes?` : "Booking"}</Heading>
       </div>
       {/* Before the venue is asked, the buttons are far down the page: the reason shows beside them. */}
       {(err || resize) && phase !== "start" ? <>{err ? <Notice tone="error">{err}</Notice> : null}{resize}</> : null}
+
+      {phase === "start" && booking?.state === "declined" && booking.placeId === place.id ? <Notice tone="warning">{`${place.name ?? "The venue"} said no. Try another time, or another place.`}</Notice> : null}
+      {toSend ? (
+        <Card id="cancelled" title="Table cancelled here" note="Plansy has not told them. Send them this, or say it on a call.">
+          <p className="plw-message t-body">{toSend}</p>
+        </Card>
+      ) : null}
+      {!mine && phase === "start" ? <Notice>The organiser books the table. Nothing is booked yet.</Notice> : null}
 
       {handoff ? (
         <>
@@ -279,7 +312,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
         </>
       ) : null}
 
-      {phase === "start" ? (
+      {phase === "start" && mine ? (
         <>
           <Card id="start" title={shut ? "Your table" : venue === "the venue" ? "Ask for the table yourself" : `Ask ${venue} yourself`} note={shut ? "Save it here if you have already booked it." : "Plansy has not messaged them, and won't. You ask, from your own phone."}>
             <div className="plw-stack">
@@ -321,7 +354,12 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
         </>
       ) : null}
 
-      {phase === "ask" && booking ? (
+      {phase === "ask" && booking && !mine ? (
+        <Card id="ask" title={`${venue}, ${whenText(booking.slot)}`} note={`${peopleText(booking.partySize)}. Ref ${booking.code}.`}>
+          <Text variant="body" as="p">{`The organiser has asked ${venue}. No yes is saved yet.`}</Text>
+        </Card>
+      ) : null}
+      {phase === "ask" && booking && mine ? (
         <Card id="ask" title={`${venue}, ${whenText(booking.slot)}`} note={`${peopleText(booking.partySize)}. Ref ${booking.code}.${booking.route === "agent" ? "" : " The organiser asked them. Plansy has not messaged them."}`}>
           <div className="plw-stack">
             <ActionButton full loading={busy} onClick={() => void answer({ answer: "yes" })}>Yes</ActionButton>
@@ -341,9 +379,22 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       {phase === "waiting_ok" || phase === "done" ? (
         booking ? (
           <Card id="state" title={booking.label} note={`${venue}, ${whenText(booking.confirmedSlot ?? booking.slot)}. ${peopleText(booking.partySize)}. Ref ${booking.code}.`}>
-            {phase === "waiting_ok" && !handoff?.withDesk ? <Text variant="body" color="2" as="p">This one is outside your limits and waits for your OK.</Text> : null}
+            {phase === "waiting_ok" && !handoff?.withDesk ? <Text variant="body" color="2" as="p">{mine ? "This one is outside your limits and waits for your OK." : "It waits for the organiser's OK."}</Text> : null}
           </Card>
         ) : null
+      ) : null}
+
+      {canCancel ? (
+        <div className="plw-stack">
+          {sureCancel ? (
+            <>
+              <ActionButton full kind="tinted" loading={busy} onClick={() => void cancel()}>Yes, cancel it</ActionButton>
+              <ActionButton full kind="tinted" onClick={() => setSureCancel(false)}>Keep it</ActionButton>
+            </>
+          ) : (
+            <ActionButton full kind="tinted" onClick={() => setSureCancel(true)}>Cancel this table</ActionButton>
+          )}
+        </div>
       ) : null}
 
       {phase === "none" ? <Notice>There is nothing to book yet. Lock a place first.</Notice> : null}

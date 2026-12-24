@@ -80,28 +80,29 @@ interface ShareRow {
   state: Share["state"];
   remindersSent: number;
   paidIn: "mpesa" | "cash" | null;
+  notArrived: "mpesa" | "cash" | null;
 }
 
 async function shares(tx: Tx, squareUpId: string, only?: string, forUpdate = false): Promise<ShareRow[]> {
   const one = (col: string) => (only ? tx`and ${tx(col)} = ${only}` : tx``);
   const lock = forUpdate ? tx`for update` : tx``;
   const members = await tx<ShareRow[]>`
-    select user_id as id, false as guest, false as left, null::text as name, amount_minor, state, reminders_sent, paid_in
+    select user_id as id, false as guest, false as left, null::text as name, amount_minor, state, reminders_sent, paid_in, not_arrived
       from public.square_up_shares where square_up_id = ${squareUpId} ${one("user_id")} ${lock}`;
   const guests = await tx<ShareRow[]>`
-    select case when paid_bill then ${NO_ONE}::uuid else coalesce(guest_id, id) end as id, true as guest, left_account as left, first_name as name, amount_minor, state, reminders_sent, paid_in
+    select case when paid_bill then ${NO_ONE}::uuid else coalesce(guest_id, id) end as id, true as guest, left_account as left, first_name as name, amount_minor, state, reminders_sent, paid_in, not_arrived
       from public.square_up_guest_shares
      where square_up_id = ${squareUpId} ${only ? tx`and coalesce(guest_id, id) = ${only}` : tx``} ${lock}`;
   return [...members, ...guests];
 }
 
-async function saveShare(tx: Tx, squareUpId: string, s: ShareRow, next: Share, paidIn: "mpesa" | "cash" | null): Promise<void> {
+async function saveShare(tx: Tx, squareUpId: string, s: ShareRow, next: Share, paidIn: "mpesa" | "cash" | null, notArrived: "mpesa" | "cash" | null): Promise<void> {
   if (s.guest)
     await tx`update public.square_up_guest_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, paid_in = ${paidIn},
-              updated_at = now() where square_up_id = ${squareUpId} and coalesce(guest_id, id) = ${s.id}`;
+              not_arrived = ${notArrived}, updated_at = now() where square_up_id = ${squareUpId} and coalesce(guest_id, id) = ${s.id}`;
   else
     await tx`update public.square_up_shares set state = ${next.state}, reminders_sent = ${next.remindersSent}, paid_in = ${paidIn},
-              updated_at = now() where square_up_id = ${squareUpId} and user_id = ${s.id}`;
+              not_arrived = ${notArrived}, updated_at = now() where square_up_id = ${squareUpId} and user_id = ${s.id}`;
 }
 
 /**
@@ -167,6 +168,7 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
       lines: all.map((s) => ({
         userId: s.id, share: s.amountMinor / 100, due: s.amountMinor / 100, state: s.state, remindersSent: s.remindersSent,
         guest: s.guest && !s.left, name: s.name, paidIn: s.paidIn, ...(s.left ? { left: true } : {}),
+        ...(s.notArrived ? { notArrived: s.notArrived } : {}),
       })),
       postedAt: r.postedAt ? r.postedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
@@ -189,6 +191,7 @@ async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squa
         // Guests by link are never told members' names.
         ...(l.guest ? {} : { name: null }),
         ...(l.left ? { left: true } : {}),
+        ...(l.notArrived ? { notArrived: l.notArrived } : {}),
       })),
     },
   };
@@ -316,7 +319,9 @@ export const squareUpHandlers: Handlers = {
         if (e instanceof ShareError) throw new ApiError(409, "conflict", `That can't be done now: ${e.message}.`);
         throw e;
       }
-      await saveShare(tx, r.id, s, next, paidIn);
+      // A reminder changes nothing about what was said; anything else does.
+      const notArrived = body.action === "not_received" ? s.paidIn ?? "mpesa" : body.action === "remind" ? s.notArrived : null;
+      await saveShare(tx, r.id, s, next, paidIn, notArrived);
       // Someone who has left the Plan cannot open the bill, so nothing is queued for them in the app.
       if (body.action === "remind" && (await membership(tx, params.planId, params.userId))?.joinApproved)
         await queueNotification(tx, { userId: params.userId, type: "squareup_reminder", payload: { planId: params.planId }, dedupeKey: `squareup_reminder:${r.id}:${next.remindersSent}` });
@@ -371,7 +376,7 @@ export const squareUpHandlers: Handlers = {
         if (e instanceof ShareError) throw new ApiError(409, "conflict", `That can't be done now: ${e.message}.`);
         throw e;
       }
-      await saveShare(tx, r.id, s, next, body.paidIn);
+      await saveShare(tx, r.id, s, next, body.paidIn, null);
       await settleIfDone(tx, r.id);
       return guestView(tx, await current(tx, g.planId), g.guestId);
     }))),

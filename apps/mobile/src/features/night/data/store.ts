@@ -25,6 +25,8 @@ export const nightKeys = {
   homeSafe: (userId: string, planId: string) => `${P}.homesafe.${userId}.${planId}`,
   contact: (userId: string) => `${P}.contact.${userId}`,
   squareUp: (userId: string, planId: string) => `${P}.squareup.${userId}.${planId}`,
+  /** What this person said they sent, so that if the collector's answer sends it back to owed they are told why. */
+  squareUpSent: (userId: string, planId: string) => `${P}.squareupsent.${userId}.${planId}`,
   /** How long the trip to this plan takes, for "leave now". */
   travel: (userId: string, planId: string) => `${P}.travel.${userId}.${planId}`,
 };
@@ -113,7 +115,7 @@ async function sweepPlan(kv: Kv, userId: string, planId: string, now: number): P
     hasSquareUp = false;
   }
   if (card && !stillUseful(card, now)) {
-    await removeKeys(kv, [nightKeys.card(userId, planId), nightKeys.homeSafe(userId, planId), nightKeys.travel(userId, planId)]);
+    await removeKeys(kv, [nightKeys.card(userId, planId), nightKeys.homeSafe(userId, planId), nightKeys.travel(userId, planId), nightKeys.squareUpSent(userId, planId)]);
     return hasSquareUp;
   }
   if (card || raw !== null || hasSquareUp) return true;
@@ -207,7 +209,7 @@ export async function forgetNightData(kv: Kv, userId: string, device: Pick<Night
     ...ids.map((planId) => device.cancelAlerts(planId)),
     removeKeys(kv, [
       nightKeys.contact(userId),
-      ...ids.flatMap((planId) => [nightKeys.card(userId, planId), nightKeys.homeSafe(userId, planId), nightKeys.squareUp(userId, planId), nightKeys.travel(userId, planId)]),
+      ...ids.flatMap((planId) => [nightKeys.card(userId, planId), nightKeys.homeSafe(userId, planId), nightKeys.squareUp(userId, planId), nightKeys.squareUpSent(userId, planId), nightKeys.travel(userId, planId)]),
     ]),
   ]);
   const failed = done.find((d) => d.status === "rejected");

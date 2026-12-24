@@ -72,6 +72,7 @@ export function phoneKeys(): PhoneKey[] {
     k("plan", "night card", (u, p) => nightKeys.card(u, p)),
     k("plan", "home-safe check", (u, p) => nightKeys.homeSafe(u, p)),
     k("plan", "Square up, with its pay-to number", (u, p) => nightKeys.squareUp(u, p)),
+    k("plan", "What you said you sent in a Square up", (u, p) => nightKeys.squareUpSent(u, p)),
     k("plan", "travel time", (u, p) => nightKeys.travel(u, p)),
     k("plan", "waiting votes", (u, p) => outboxKeys.votes(u, p)),
     ...PHONE_PLAN_KEYS.map((key) => k("shared", "a plan kept before there is an account", () => key)),

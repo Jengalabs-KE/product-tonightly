@@ -99,7 +99,7 @@ No other failure is left.
 
 ## Not run
 
-- The rest of the API (about 60 files), the phone's place, Explore, Tonight, Ask and night pages, the ranking SQL checks, payments and the warehouse.
+- The rest of the API (about 80 of 170 files), the phone's place, Explore, Tonight, Ask and night pages, the ranking SQL checks, payments and the warehouse.
 - Browser walks, a real phone, phone builds, the browser takedown flows, the takedown drill, and anything on staging.
 - The full CI run.
 

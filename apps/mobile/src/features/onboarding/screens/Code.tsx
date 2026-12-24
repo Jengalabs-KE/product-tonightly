@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { ApiCallError, inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { nav } from "@/src/features/me/nav";
-import { messageFor } from "@/src/shell/api";
+import { accountClient, messageFor } from "@/src/shell/api";
 import { goOn } from "@/src/shell/arrival";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { ALL_MOVED, anyNotMoved, moveIn } from "../moveIn";
-import { recordTerms } from "../terms";
+import { readTerms, recordTerms, sendTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
 /** How many wrong tries a code takes before the server ends it (apps/api limits, OTP.maxAttempts). */
@@ -22,7 +22,8 @@ const CODE_TRIES = 5;
  * digit (B09: POST /auth/otp/verify). One screen for both doors; where it goes next depends on the
  * door and on whether the number already had an account:
  * - an account with no name, new or left at the name step before, goes on to the name (then the taste pick);
- * - an account that has its name goes to Tonight, through "Moved to your account" when this phone had
+ * - an account that has its name, but no answer to the terms at the API, is asked for it once (Agree.tsx);
+ * - any other account that has its name goes to Tonight, through "Moved to your account" when this phone had
  *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
  * The test group (pt1) types a personal invite code here instead: nothing was texted, so nothing is sent again.
  * In both cases the plans and saves kept on this phone move into the account first. A new account from Sign in has
@@ -60,8 +61,12 @@ export function CodeScreen() {
     try {
       // The shell marks a new account's onboarding as pending before this returns.
       const s = await session.verifyPhone(phone, value);
-      // Keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
-      if (termsTickedAt) await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
+      // The accepted terms go to the API, with a copy on this phone. A failed write never blocks sign-in, and is sent again later.
+      if (termsTickedAt) {
+        const accepted = { version: TERMS_VERSION, acceptedAt: termsTickedAt };
+        await recordTerms(kv, s.user.id, accepted);
+        void sendTerms(accountClient(session, api, s.user.id), kv, s.user.id, accepted);
+      }
       // Waiting to be deleted: every other screen and call refuses this account, so go to "Keep my
       // account". Saves kept on the phone stay there until a sign-in that can take them.
       if (s.user.deleteAt) {
@@ -78,6 +83,8 @@ export function CodeScreen() {
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
       if (s.isNewAccount || !s.user.firstName) router.replace("/name");
+      // An account from before, with no answer at the API: asked once, now. One still waiting on this phone is not asked again.
+      else if (s.askTerms && !termsTickedAt && (await readTerms(kv, s.user.id))?.sent !== false) router.replace("/agree");
       else if (moved.length + plans.length > 0 || anyNotMoved(notMoved)) router.replace("/moved?back=1");
       else await goOn({ kv, signedIn: true, toToday: () => router.replace("/tonight"), push: (p) => router.push(p as never) });
     } catch (e) {

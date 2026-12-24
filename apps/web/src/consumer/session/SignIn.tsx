@@ -2,7 +2,8 @@
 // Create account and sign in, built to prototype v3 (DECISIONS #48): phone number, the six-digit
 // code, then for a new account a first name, the taste pick and three quick taps, then a stop that
 // names what moved from this browser (saves, and plans kept without an account). /sign-in?mode=create is Create account (with the terms box);
-// /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
+// /sign-in is Sign in. An account the API has no terms answer for is asked once, right after the code.
+// Google and Apple sign-in appear once the founder's credentials exist
 // (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
 // before any food need is saved, both with the exact docs/legal/07 words.
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { occasionLabel } from "../plan/words";
 import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
 import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, sensitiveFromNeeds, toggle, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
+import { agreeToTerms, hasTerms, termsWait } from "./terms";
 
 /**
  * Only same-site paths: never send someone to another site after sign-in. Browsers drop tabs and
@@ -75,19 +77,6 @@ export function accountClient(api: Pick<Client, "call">, accountId: () => string
 
 const CODE_SECONDS = 300;
 const SURFACE = "web.onboarding";
-
-/** The terms answer, kept in this browser under the account (the API has no terms route yet). */
-export function termsKey(userId: string): string {
-  return `tonightly.terms.${userId}`;
-}
-
-function hasTerms(userId: string): boolean {
-  try {
-    return localStorage.getItem(termsKey(userId)) !== null;
-  } catch {
-    return false;
-  }
-}
 
 /** The answers the API has no place for yet (usual spend, start areas), kept in this browser until the sign-in ends:
  * SessionProvider.tsx removes them by this name. */
@@ -201,7 +190,7 @@ function SignInForm() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       const theirs = accountClient(api, accountId, s.user.id);
-      if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+      if (terms) agreeToTerms(theirs, s.user.id, TERMS_VERSION);
       // A new account from Sign in has not accepted the terms yet, so nothing moves into it here.
       const held = !s.user.firstName && !terms;
       const still = () => accountId() === s.user.id;
@@ -213,6 +202,8 @@ function SignInForm() {
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
       if (to === "privacy") router.replace("/me/privacy#rights");
       else if (to === "name") { setIsNew(true); setStep("name"); }
+      // An account from before, with no answer at the API. One still on its way from this browser is not asked again.
+      else if (s.askTerms && !terms && !termsWait(s.user.id)) setStep("terms");
       else if (to === "done") setStep("done");
       else router.replace(next);
     } catch (e) {
@@ -231,7 +222,7 @@ function SignInForm() {
     if (!agreed) return;
     const me = await mine.call("updateMe", { body: { firstName: name.trim() } });
     setMe(me);
-    if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+    if (terms && me.id) agreeToTerms(mine, me.id, TERMS_VERSION);
     // Whatever waited for the terms, or for the name, moves now. A second run must not empty the list.
     if (agreed) {
       const names = await moveEverything(mine, browserStore(), () => accountId() === userId);
@@ -239,6 +230,14 @@ function SignInForm() {
     }
     setStep("taste");
   });
+
+  /** The one ask of an account from before. */
+  const saveTerms = () => {
+    if (!terms || !userId) return;
+    agreeToTerms(mine, userId, TERMS_VERSION);
+    if (moved.length > 0) setStep("done");
+    else router.replace(next);
+  };
 
   const saveTaste = () => run(async () => {
     keep(LOCAL_ANSWERS_KEY, { budget, areas });
@@ -279,6 +278,25 @@ function SignInForm() {
 
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const first = state.status === "signed-in" ? state.me.firstName ?? name.trim() : name.trim();
+  const termsBox = (
+    <label className="c-check" data-testid="terms">
+      <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
+      I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.
+    </label>
+  );
+  const leave = (
+    <>
+      {holds ? <Notice tone="plain">This also clears the plans and saves kept in this browser.</Notice> : null}
+      {holds && asking ? (
+        <>
+          <Button variant="secondary" type="button" disabled={busy} onClick={() => void anotherNumber()}>Clear them and use another number</Button>
+          <Button variant="ghost" type="button" disabled={busy} onClick={() => setAsking(false)}>Keep them</Button>
+        </>
+      ) : (
+        <Button variant="ghost" type="button" disabled={busy} onClick={() => (holds ? setAsking(true) : void anotherNumber())}>Use another number</Button>
+      )}
+    </>
+  );
   return (
     <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}>
       <div className="c-center"><Wordmark /></div>
@@ -289,12 +307,7 @@ function SignInForm() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>{create ? "Plan with friends, vote and book. We text you a six-digit code." : "Sign in with your number. We text you a six-digit code."}</Text>
           </div>
           <TextField label="Mobile number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={9} maxLength={20} icon="device-mobile" error={error ?? undefined} />
-          {create ? (
-            <label className="c-check" data-testid="terms">
-              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-              I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.
-            </label>
-          ) : null}
+          {create ? termsBox : null}
           {kept + keptPlans > 0 ? <Notice tone="plain">{moveLine(keptPlans, kept)}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
           <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy" target="_blank" rel="noopener">privacy at a glance</a>.</Text>
@@ -332,23 +345,21 @@ function SignInForm() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Your first name shows on plans you join.</Text>
           </div>
           <TextField label="First name" name="firstName" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} error={error ?? undefined} />
-          {askTerms ? (
-            // A new account made from Sign in hasn't seen the terms yet.
-            <label className="c-check" data-testid="terms">
-              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-              I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.
-            </label>
-          ) : null}
+          {/* A new account made from Sign in hasn't seen the terms yet. */}
+          {askTerms ? termsBox : null}
           <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>
-          {holds ? <Notice tone="plain">This also clears the plans and saves kept in this browser.</Notice> : null}
-          {holds && asking ? (
-            <>
-              <Button variant="secondary" type="button" disabled={busy} onClick={() => void anotherNumber()}>Clear them and use another number</Button>
-              <Button variant="ghost" type="button" disabled={busy} onClick={() => setAsking(false)}>Keep them</Button>
-            </>
-          ) : (
-            <Button variant="ghost" type="button" disabled={busy} onClick={() => (holds ? setAsking(true) : void anotherNumber())}>Use another number</Button>
-          )}
+          {leave}
+        </form>
+      ) : step === "terms" ? (
+        <form className="c-form" data-step="terms" onSubmit={(e) => { e.preventDefault(); saveTerms(); }}>
+          <div>
+            <Text variant="title-1" as="h1">{`Welcome back${first ? `, ${first}` : ""}.`}</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>One thing before you go on.</Text>
+          </div>
+          {termsBox}
+          {error ? <Notice tone="warning">{error}</Notice> : null}
+          <Button type="submit" full loading={busy} disabled={!terms}>Next</Button>
+          {leave}
         </form>
       ) : step === "taste" ? (
         <form className="c-form" data-step="taste" onSubmit={(e) => { e.preventDefault(); void saveTaste(); }}>

@@ -28,6 +28,7 @@ import { freedAlertRoutes } from "./alerts";
 // pf22 report a problem, claim this page
 import { listingRoutes } from "./listings";
 import { feedbackRoutes } from "./feedback";
+import { termsRoutes } from "./terms";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -450,6 +451,8 @@ export const routes = {
   ...listingRoutes,
   // pt5: the testers' feedback button (packages/contracts/src/feedback.ts)
   ...feedbackRoutes,
+  // pxterms: proof of which terms an account agreed to (packages/contracts/src/terms.ts)
+  ...termsRoutes,
   // pfgdel: a guest with only a link sees and deletes what we keep about them (packages/contracts/src/guest-data.ts)
   ...guestDataRoutes,
 } as const;

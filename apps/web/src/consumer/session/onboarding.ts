@@ -144,8 +144,8 @@ export const C_CON = {
   ifNo: "Share a plan link on WhatsApp or anywhere else.",
 };
 
-/** The v3 steps in order. A new account walks them all; a returning one stops after the code. */
-export type Step = "phone" | "code" | "name" | "taste" | "needs" | "food-consent" | "done";
+/** The v3 steps in order. A new account walks them all but "terms"; a returning one stops after the code, or after "terms" when the API has no answer from it. */
+export type Step = "phone" | "code" | "terms" | "name" | "taste" | "needs" | "food-consent" | "done";
 
 /** Where to go once the code is right. */
 export function afterCode(user: { firstName: string | null; deleteAt?: string | null }, moved: number): "privacy" | "name" | "done" | "next" {

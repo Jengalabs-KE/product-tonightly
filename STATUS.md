@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the server keeps who agreed to which terms (pxterms), checked and fixed, ready to land
+
+The terms tick on web and phone now makes a record at the API, with the server's time. Accounts from before are asked once at their next sign-in. One database step: `20261224090000`. Database first, then API, web, phone. Four questions for Nilay (the privacy notice, the community rules, how long records stay, docs/legal/19): `.handover/pxagreed.md`. The check's major is fixed; its open minors are in `docs/OPEN-ITEMS.md`; the fix is in `.handover/pxagreed-fix1.md`.
+
 ## 24 Dec 2026: three checked pieces put together (stack-l), tested, not yet landed
 
 What the phone keeps belongs to the person signed in; the Takes feed's open minors are fixed on phone and web; and the web app works from whatever address opens it. No database step and no switch changed. Web and phone can go out in any order. Clashes, counts and limits: `.handover/stack-l.md`.

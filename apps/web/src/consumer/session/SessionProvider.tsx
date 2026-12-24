@@ -30,7 +30,7 @@ export let hadSession = false; // the same, for a browser that blocks storage
 type Stored = Pick<Session, "accessToken" | "refreshToken" | "expiresAt" | "sessionEndsAt" | "user">;
 
 /** What is kept of a new sign-in: all but the two fields only the sign-in page needs. */
-const toStored = ({ sessionId: _id, isNewAccount: _new, ...s }: Session): Stored => s;
+const toStored = ({ sessionId: _id, isNewAccount: _new, askTerms: _ask, ...s }: Session): Stored => s;
 
 const msLeft = (s: Stored) => Date.parse(s.expiresAt) - Date.now();
 

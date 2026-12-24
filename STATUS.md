@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the ranking faults on plain main, fixed (pxrankreds), ready to land
+
+The made-up Nairobi no longer gives a removed place a menu, so the ranking database tests (138 passed) and the warehouse rebuild and pytest (64 passed) run again. The ranking SQL checks pass (299): the service key lost its direct rights on the two trend-count tables, and the check's list of app-callable functions is level with the database tests' list. **One new migration** (`20261224070000`). Hand-over: `.handover/pxrankreds.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

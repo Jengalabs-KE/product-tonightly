@@ -232,6 +232,14 @@ describe("integrity", () => {
     }
   });
 
+  it("gives a removed place no menu and no dishes, as the database keeps neither", () => {
+    const removed = new Set(t.places.filter((p) => p.listing_status === "removed").map((p) => p.id));
+    expect(removed.size).toBeGreaterThan(0);
+    expect(t.menus.filter((m) => removed.has(m.place_id))).toEqual([]);
+    const menus = new Set(t.menus.map((m) => m.id));
+    expect(t.menu_items.filter((i) => !menus.has(i.menu_id))).toEqual([]);
+  });
+
   it("is the same every time, and different with another seed", () => {
     expect(JSON.stringify(buildWorld().tables)).toBe(JSON.stringify(t));
     expect(JSON.stringify(buildWorld({ seed: "elsewhere" }).tables.places)).not.toBe(JSON.stringify(t.places));

@@ -74,9 +74,12 @@ export function TakesPage() {
   );
 }
 
+/** Added when the public page could not be refreshed: its Takes are cached for 5 minutes. */
+const LATE = " It can take up to 5 minutes to show on your public page.";
+
 function TakeItem({ take, onChange }: { take: Take; onChange: (t: Take) => void }) {
-  const { venue } = useVenueSession();
-  const { canEdit, name } = useVenueArea();
+  const { venue, refreshPublicPage } = useVenueSession();
+  const { placeId, canEdit, name } = useVenueArea();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(take.reply?.body ?? "");
   const [busy, setBusy] = useState(false);
@@ -102,7 +105,8 @@ function TakeItem({ take, onChange }: { take: Take; onChange: (t: Take) => void 
       const res = await venue("putVenueReply", { params: { takeId: take.id }, body: { body } });
       onChange({ ...take, reply: res.reply });
       setEditing(false);
-      setState({ kind: "saved", text: r ? "Reply updated." : "Reply posted. The guest gets a notification." });
+      const late = (await refreshPublicPage(placeId)) ? "" : LATE;
+      setState({ kind: "saved", text: (r ? "Reply updated." : "Reply posted. The guest gets a notification.") + late });
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });
     } finally {
@@ -118,7 +122,7 @@ function TakeItem({ take, onChange }: { take: Take; onChange: (t: Take) => void 
       setShutAfterDown(!r?.editableUntil || Date.parse(r.editableUntil) <= Date.now());
       onChange({ ...take, reply: null });
       setText("");
-      setState({ kind: "saved", text: "Reply taken down." });
+      setState({ kind: "saved", text: "Reply taken down." + ((await refreshPublicPage(placeId)) ? "" : LATE) });
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });
     } finally {

@@ -215,6 +215,35 @@ describe("phone sign-in and the session", () => {
     expect(await store.refresh()).toBe(true);
   });
 
+  it("a refresh answer lost on the way does not sign the phone out: the next try gets in", async () => {
+    const { api, store, client, signedOut } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    const s = await store.verifyPhone(api.phone, "123456");
+    api.expire(s.accessToken);
+    api.loseRefreshAnswer();
+    expect(await store.refresh()).toBe(false);
+    expect(store.getState().status).toBe("signedIn");
+    expect((await client.call("getMe")).id).toBe(s.user.id);
+    const sent = api.callsTo("/auth/refresh").map((c) => (c.body as { refreshToken: string }).refreshToken);
+    expect(sent).toEqual([s.refreshToken, s.refreshToken]);
+    expect(signedOut).toEqual([]);
+    expect(await store.refresh()).toBe(true);
+  });
+
+  it("a lost refresh answer, then the app is closed: it opens signed in", async () => {
+    const { api, store, kv } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    const s = await store.verifyPhone(api.phone, "123456");
+    api.loseRefreshAnswer();
+    expect(await store.refresh()).toBe(false);
+    const next = setup({ api, kv });
+    await next.store.restore();
+    expect((await next.client.call("getMe")).id).toBe(s.user.id);
+    expect(next.store.getState().status).toBe("signedIn");
+  });
+
   it("starts a refresh from a newer token another tab stored, so the old one is never reused", async () => {
     const a = setup();
     await a.store.restore();

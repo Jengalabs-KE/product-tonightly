@@ -10,6 +10,7 @@ import { adminActionRoutes, mountAdmin } from "./modules/admin";
 import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
+import { markRotationSeen } from "./modules/auth/sessions";
 import { mountSelfBookings, selfBookingRoutes } from "./modules/bookings/self";
 import { mountTillyBookings, tillyBookingRoutes } from "./modules/bookings/agent";
 import { buzzHandlers } from "./modules/buzz/routes";
@@ -150,6 +151,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   const withPicture = limitTo(256 * 1024); // pt5: a tester's feedback can carry one small picture
   app.use("*", (c, next) => (c.req.path === "/feedback" ? withPicture : usual)(c, next));
   app.use("*", venueOutlet(deps)); // pt4: with testers on, no answer or redirect carries a real venue's contact
+  app.use("*", markRotationSeen(deps)); // pxrefresh; before every route, whoever mounts it
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)

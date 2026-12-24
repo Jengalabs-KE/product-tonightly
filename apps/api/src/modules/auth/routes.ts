@@ -61,7 +61,7 @@ export const authHandlers: Handlers = {
     }),
   ),
 
-  refresh: handler("refresh", ({ deps, body }) => refreshSession(deps, body.refreshToken)),
+  refresh: handler("refresh", ({ deps, body, deviceId }) => refreshSession(deps, body.refreshToken, deviceId)),
 
   signOut: handler("signOut", async ({ deps, user }) => {
     await deps.db.service(user.userId, (tx) => endSessions(tx, { sessionId: user.sessionId, userId: user.userId }, "sign_out"));

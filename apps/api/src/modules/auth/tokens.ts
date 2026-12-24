@@ -9,6 +9,8 @@ export interface AccessClaims {
   kind: "member" | "guest";
   /** The session came in with a tester's invite code (pt1). */
   tester?: boolean;
+  /** Which renewal of the session gave this token out (pxrefresh). 0 or missing: the sign-in itself. */
+  rotation?: number;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface AccessClaims {
  */
 export async function signAccessToken(cfg: Config, c: AccessClaims, now = Date.now()): Promise<{ token: string; expiresAt: Date }> {
   const exp = Math.floor(now / 1000) + cfg.accessTokenSeconds;
-  const token = await new SignJWT({ role: "authenticated", sid: c.sid, user_kind: c.kind, is_anonymous: false, ...(c.tester ? { tester: true } : {}) })
+  const token = await new SignJWT({ role: "authenticated", sid: c.sid, user_kind: c.kind, is_anonymous: false, ...(c.tester ? { tester: true } : {}), ...(c.rotation ? { rot: c.rotation } : {}) })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(c.sub)
     .setIssuer(ISSUER)
@@ -43,7 +45,7 @@ export async function verifyAccessToken(cfg: Config, token: string): Promise<Acc
     // is refused. Every route checks its token here, so no route can miss it.
     if (cfg.testerCodes && payload.tester !== true) return null;
     const kind = payload.user_kind === "guest" ? "guest" : "member";
-    return { sub: payload.sub, sid: payload.sid, kind };
+    return { sub: payload.sub, sid: payload.sid, kind, ...(Number.isInteger(payload.rot) ? { rotation: payload.rot as number } : {}) };
   } catch {
     return null;
   }

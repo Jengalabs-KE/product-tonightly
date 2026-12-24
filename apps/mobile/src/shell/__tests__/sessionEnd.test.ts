@@ -248,18 +248,20 @@ describe("pxforget: clearing that fails or is cut short", () => {
 
 describe("pxforget: a session that ends by itself in the middle of a night out", () => {
   const says = () => notToldText(getNotTold(), null)?.text ?? "";
-  /** The answer to a refresh is lost, and the next try offers the used token. */
-  async function lost(kv: Kv) {
+  /** A copy of the refresh token was swapped and used elsewhere, so the API refuses this phone's next try. */
+  async function copied(kv: Kv) {
     const { shell, api, id } = await signIn(kv);
     await saveContact(shell.kv, id, { name: "Zawadi", phone: "+254000111222" });
     await saveHomeSafe(shell.kv, id, PLAN, { on: true, at: Date.now() + 3600_000, homeAt: null, snoozedAt: null, told: false });
-    await api.fetch("http://api.test/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken: JSON.parse((await kv.get("tonightly.session"))!).refreshToken }) });
+    const res = await api.fetch("http://api.test/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken: JSON.parse((await kv.get("tonightly.session"))!).refreshToken }) });
+    const { accessToken } = (await res.json()) as { accessToken: string };
+    await api.fetch("http://api.test/me", { headers: { authorization: `Bearer ${accessToken}` } });
     return { shell, api };
   }
 
   it("says they were signed out and that the home-safe check is off, until they have read it", async () => {
     const mem = memoryKv();
-    const { shell, api } = await lost(mem);
+    const { shell, api } = await copied(mem);
     expect(await shell.session.refresh()).toBe(false);
     expect(shell.session.getState().status).toBe("signedOut");
     for (const again of [false, true]) {
@@ -272,7 +274,7 @@ describe("pxforget: a session that ends by itself in the middle of a night out",
   it("also when the app is closed in the same moment", async () => {
     const mem = memoryKv();
     let hang = false;
-    const { shell, api } = await lost(stubborn(mem, (k) => (hang && k === "tonightly.session" ? "hang" : "ok")));
+    const { shell, api } = await copied(stubborn(mem, (k) => (hang && k === "tonightly.session" ? "hang" : "ok")));
     hang = true;
     void shell.session.refresh();
     await new Promise((r) => setTimeout(r, 30));

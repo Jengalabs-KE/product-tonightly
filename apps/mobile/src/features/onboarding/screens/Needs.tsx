@@ -122,6 +122,7 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
         return true;
       });
       if (on) router.push("/moved");
+      else setError("We looked at your account. Check your food needs, then tap Done again.");
     } catch (e) {
       setError(messageFor(e));
     } finally {

@@ -79,6 +79,41 @@ describe("a food need", () => {
   });
 });
 
+describe("the phone's own back on the health page", () => {
+  /** The phone closes the page itself: nothing on the page is pressed. */
+  function Closable() {
+    const { draft } = useOnboarding();
+    const [closed, setClosed] = useState(false);
+    return <><button data-testid="phone-back" onClick={() => setClosed(true)} /><NeedsScreen />{draft.pendingNeed !== null && !closed ? <FoodConsentScreen /> : null}</>;
+  }
+
+  it("after a Save that went unanswered, the needs page shows what the account holds", async () => {
+    const h = await harness();
+    render(h.wrap(<Closable />));
+    await tap(await screen.findByText("Halal"));
+    await tap(await screen.findByTestId("consent-tick"));
+    h.api.lose(SAVE);
+    await tap(byTestId("consent-save"));
+    await sent(h, "/me/sensitive", 1);
+    await tap(byTestId("phone-back"));
+    expect(await screen.findByText(/^Saved, with your yes/)).toBeTruthy();
+  });
+
+  it("while the Save is on its way, its late answer does not move the person again", async () => {
+    const h = await harness();
+    render(h.wrap(<Closable />));
+    await tap(await screen.findByText("Halal"));
+    await tap(await screen.findByTestId("consent-tick"));
+    const open = h.api.hold(SAVE);
+    await tap(byTestId("consent-save"));
+    await tap(byTestId("phone-back"));
+    open();
+    expect(await screen.findByText(/^Saved, with your yes/)).toBeTruthy();
+    await quiet();
+    expect(router.back).not.toHaveBeenCalled();
+  });
+});
+
 describe("Back on the health page after a Save that went unanswered", () => {
   async function backedOut(before: (h: H) => void = () => undefined) {
     const h = await harness();
@@ -108,6 +143,7 @@ describe("Back on the health page after a Save that went unanswered", () => {
     await tap(byTestId("done"));
     expect(await screen.findByText(/^Saved, with your yes/)).toBeTruthy();
     expect(wentOn()).toBe(false);
+    expect(screen.getByText(/^We looked at your account/)).toBeTruthy();
     await tap(screen.getByText("Halal"));
     await tap(byTestId("done"));
     expect(wentOn()).toBe(true);

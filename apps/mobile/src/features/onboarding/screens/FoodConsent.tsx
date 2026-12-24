@@ -1,6 +1,6 @@
 import { Button, Icon, Notice, radius, space, Text, useTheme } from "../../me/kit";
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
@@ -25,9 +25,14 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
   const [busy, setBusy] = useState<"save" | "skip" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
-  /** Back was tapped while the answer was on its way: it must not move the person a second time. */
+  /** The page was closed while the answer was on its way: it must not move the person a second time. */
   const left = useRef(false);
   useSignedInGuard();
+  // However the page closes (its Back, the phone's own back, a swipe): the tapped need is let go.
+  useEffect(() => () => {
+    left.current = true;
+    update({ pendingNeed: null });
+  }, [update]);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/needs"));
 

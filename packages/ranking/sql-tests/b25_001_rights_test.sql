@@ -87,7 +87,9 @@ select set_eq(
         -- which gives the whole list: activities (pex20), going out (ps13), hidden votes (pt39), source
         -- quality, event kill switch and kept places (pu2), Takes of listed places and events (pf18).
         'activity_has_source', 'is_going_out', 'plan_votes_hidden', 'source_quality_extra', 'event_source_live',
-        'plan_kept_place', 'take_listed'
+        'plan_kept_place', 'take_listed',
+        -- pxanyage2: the read rules of places and events ask it whether a kind (casino, strip club) is kept out.
+        'is_kept_out'
       ],
   'B25 adds nothing the app roles can call in public or private');
 

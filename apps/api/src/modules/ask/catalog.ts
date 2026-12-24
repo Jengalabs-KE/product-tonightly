@@ -18,7 +18,7 @@ import { advisoryVersion, adviseTilly, adviseTillyEvents, hiddenAreas, optionAdv
 import type { When } from "../advisory/rules";
 import { isEventCurrent, suggestFrom } from "../freshness/rules";
 import { orderThings, thingEventItem, thingPlaceItem } from "./engine";
-import { asksNightlife } from "../../../../../services/agents/src/finder/rules";
+import { isRefused, wantsNightlife } from "../../../../../services/agents/src/finder/rules";
 import { NON_PUBLIC_SOURCE } from "../places/public-sources";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
 import { createRanking, FIRST_CATEGORIES, isNightlife, planAsksNightlife, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
@@ -553,10 +553,10 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
    * Bars and clubs come only when asked for (packages/ranking engine/nightlife.ts): by the request's
    * own words, or by what the Plan it is for is about.
    */
-  private async wantsNightlife(req: ExploreRequest): Promise<boolean> {
-    if (asksNightlife(req.categories)) return true;
+  private async wantsNightlife(req: ExploreRequest, avoid?: readonly string[]): Promise<boolean> {
+    if (wantsNightlife(req.categories, avoid)) return true;
     const plan = typeof req.for === "object" && "plan" in req.for ? req.for.plan : null;
-    return plan ? this.planAsksNightlife(plan) : false;
+    return plan ? wantsNightlife(req.categories, avoid, await this.planAsksNightlife(plan)) : false;
   }
 
   /** Is this plan for drinks or a night out? */
@@ -608,7 +608,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const wanted = tags.map((t) => words(t).toLowerCase());
     const hasWords = (hay: string[]) => !wanted.length || wanted.some((x) => hay.join(" ").toLowerCase().includes(x));
 
-    const nightlife = await this.wantsNightlife(req);
+    const nightlife = await this.wantsNightlife(req, opts.avoid);
     const engineItems: EngineItem[] = [];
     const places: ExploreCard[] = [];
     if (req.kinds.includes("place")) {
@@ -623,6 +623,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         }
       }
       for (const p of found) {
+        // "No bars": a kind the person refused was never an option, so it is not counted.
+        if (isRefused({ ...p, kind: "place", title: p.name }, opts.avoid)) continue;
         // The finder drops these too, so they go before the cut to 8 cards, and are counted.
         if (!checkPlace(p, limits).ok) {
           count("hard_limit");
@@ -659,7 +661,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       const venueIds = [...new Set(found.map((e) => e.venueId).filter((v): v is string => !!v))];
       const venues = new Map((await this.placesByIds(venueIds)).map((p) => [p.id, p]));
       for (const e of found) {
-        if (!checkEvent(e, limits, e.venueId ? venues.get(e.venueId) : undefined).ok) {
+        const at = e.venueId ? venues.get(e.venueId) : undefined;
+        if (isRefused({ ...e, kind: "event" }, opts.avoid) || (at && isRefused({ ...at, kind: "place", title: at.name }, opts.avoid))) continue;
+        if (!checkEvent(e, limits, at).ok) {
           // Cancelled, postponed and sold-out events are not "left out for your needs".
           if (e.status === "scheduled") count("hard_limit");
           continue;

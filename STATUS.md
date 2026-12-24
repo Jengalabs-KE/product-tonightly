@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: "no bars" now means no bars (pxanyage2-fix2), ready to land with pxanyage2
+
+Tilly leaves out any kind of place the person refuses: "no bars", "not a club", "without karaoke", "anything but a cafe". It works for members, for guests on a plan link and for web finds. Supper clubs, sailing clubs, tapas bars and "Bar & Grill" are no longer taken for nightclubs or bars. The five tests this branch broke pass again. No new database step. Hand-over: `.handover/pxanyage2-fix2.md`.
+
 ## 24 Dec 2026: the four majors of the age-rating check fixed (pxanyage2-fix1), ready to land with pxanyage2
 
 Tilly now reads "bars", "pubs", "beers", "clubs", "nightclub" and more. She offers no bar or club nobody asked for, with a time or without, from our list or the web. The website's "Date nights" and "Big groups" show none. Casinos, betting shops and strip clubs are kept out at import and at read. The store answers are complete. **One choice for Nilay: is alcohol "Frequent" (18+) or "Infrequent" (13+) in Apple's form?** See `docs/product/27-store-age-rating.md`. One database step: `20261224080000`. Database first, then API and notices. Hand-over: `.handover/pxanyage2-fix1.md`.

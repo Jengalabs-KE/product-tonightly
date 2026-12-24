@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakeIp } from "../../../../test/helpers";
 import type { UserContext } from "../agents";
+import { askForPlan } from "../guest";
 import { ask, askEnv, member, seedEvent, seedTagged, type AskEnv } from "./helpers";
 import { tomorrowEvening } from "../../../../test/helpers";
 
@@ -95,5 +96,48 @@ describe("not asked for", () => {
   it("a bar named by its name is still found", async () => {
     const found = await env.rt.catalog.search({ city: "Nairobi", nameContains: (await env.rt.catalog.get(bars[0]!))!.name });
     expect(found.data.map((p) => p.id)).toContain(bars[0]);
+  });
+});
+
+describe("refused", () => {
+  const REFUSALS = ["dinner, no bars", "restaurants not bars", "no bars please", "anything but clubs", "dinner without a bar", "not a club", "no bars or clubs", "live music, no bars"];
+
+  it.each(REFUSALS)("%s: no bar and no club, with a time and without", async (w) => {
+    for (const text of [`${w} in Karen tomorrow evening`, `${w} in Karen`]) {
+      const ids = await shown(text);
+      expect(await nightlife(ids), text).toBe(0);
+      // The made-up food places play no live music.
+      if (!w.startsWith("live")) expect(await among(ids, "food"), text).toBeGreaterThan(0);
+    }
+  });
+
+  it.each([["bars, no clubs", "bar", "club"], ["clubs, no bars", "club", "bar"]] as const)("%s: only the one asked for", async (w, yes, no) => {
+    for (const text of [`${w} in Karen tomorrow evening`, `${w} in Karen`]) {
+      const ids = await shown(text);
+      expect(await among(ids, yes), text).toBeGreaterThan(0);
+      expect(await among(ids, no), text).toBe(0);
+    }
+  });
+
+  it.each(REFUSALS.filter((w) => !w.startsWith("live")))("%s, from a guest on a plan link: food only", async (question) => {
+    const m = await member(env);
+    const { plan } = await m.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const start = new Date(Date.now() + 86_400_000);
+    start.setUTCHours(17, 0, 0, 0);
+    const r = await askForPlan(env.deps, { planId: plan.id, area: "Karen", start, end: new Date(start.getTime() + 3 * 3600_000), date: null }, question);
+    expect(r.kind).toBe("picks");
+    const ids = r.picks.map((x) => x.refId);
+    expect(await nightlife(ids)).toBe(0);
+    expect(await among(ids, "food")).toBeGreaterThan(0);
+  });
+
+  it("a night-out plan that refuses clubs: no club", async () => {
+    const m = await member(env);
+    const user: UserContext = { userId: m.userId, city: "Nairobi", channel: "app", limits: { diet: [], allergies: [], noAlcohol: false }, signedIn: true, phoneVerified: true };
+    const { plan } = await m.client.call("createPlan", { body: { occasion: "night_out", ...tomorrowEvening() } });
+    const a = await env.rt.tilly.finder.ask(user, "no clubs in Karen tomorrow evening", { rulesOnly: true, planId: plan.id });
+    const ids = a.kind === "options" ? a.options.map((o) => o.refId) : [];
+    expect(ids.length).toBeGreaterThan(0);
+    expect(await among(ids, "club")).toBe(0);
   });
 });

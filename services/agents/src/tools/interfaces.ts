@@ -69,6 +69,8 @@ export interface FindThingsOptions {
    * The finder checks every record again.
    */
   limits?: HardLimits;
+  /** Kinds of place the Ask refuses (`StructuredQuery.avoid`), so they do not fill the few cards sent. */
+  avoid?: readonly string[];
 }
 
 /**

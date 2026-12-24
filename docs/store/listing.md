@@ -261,6 +261,8 @@ The page is built (`apps/site/src/pages/delete-account/`). It names Plansy and N
 
 The true answers for both stores, the screens they rest on and the Google target audience (13 and over) are in one place: `docs/product/27-store-age-rating.md`. Answer from that file. Never give a lower answer by leaving something out; if a store works out a higher rating, it stands.
 
+**Warning: the rating may well be 16+ or 18+, not 13+.** Bars and clubs are in the app, and people write their own posts. On Apple, "Frequent" alcohol gives 18+. On Google, some countries may give 16 or 18. Nilay has one choice to make first: see "The choice for Nilay" in that file.
+
 ## 6. Reviewer notes
 
 #### [review.notes]

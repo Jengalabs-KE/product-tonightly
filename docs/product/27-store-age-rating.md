@@ -4,6 +4,21 @@ Date: 24 Dec 2026. For Nilay, before he fills in either store's form. Founder's 
 
 **The rule: tell the truth. Bars and clubs are in the app, so every answer includes them. Never choose a lower answer by leaving something out.** If a store works out a higher rating, that rating stands until the content changes.
 
+**The rating is not settled.** Apple's result is 13+ or 18+, and it turns on one answer that is Nilay's to choose. Google's is not known until the form is filled in, and may be 16 or 18 in some countries.
+
+## The choice for Nilay
+
+How often does alcohol show in the app? Both answers can be argued, because bars are a real part of the app but only show when asked for.
+
+| Your answer | Apple's rating | When it is the honest answer |
+| --- | --- | --- |
+| **Frequent** | **18+** | You see bars, clubs and drinks as a main part of the app: they have their own filters and pages, Tilly suggests them when asked, and friends post about them. Nothing in the app has to change. |
+| **Infrequent** | **13+** | The look in section 4, on the build you will send and with real places and posts in it, shows that a person who does not ask for bars seldom meets alcohol. Apple can still disagree. |
+
+- A third way is to take bars and clubs out of the app. Then "Infrequent" is plainly true. It would also stop friends finding a bar, so it changes what Plansy is.
+- Not chosen yet: until you choose, answer **Frequent**. A rating that is too high can be lowered later. A false low answer can get the app removed.
+- 18+ is well above the aim of 12+ or 13+. Some people under 18 would not be able to get the app from the App Store.
+
 ## 1. What the app does today
 
 - Food, activities, outdoors and family places come first.
@@ -11,6 +26,7 @@ Date: 24 Dec 2026. For Nilay, before he fills in either store's form. Founder's 
 - A person's own saves, visits and follows can still show a bar, because they chose it. So can a plan a friend made, a collection our team built, and what people write.
 - We show and send no offers on alcohol. Our own words, pictures and notifications hold no drinking.
 - 18+ and 21+ places say "18+, bring ID" or "21+, bring ID". Nobody is asked their age.
+- Casinos, betting shops and strip clubs are kept out in code, when places are loaded and again when they are read. See section 4.
 - The app sells nothing: no alcohol, no tickets, no digital purchases.
 
 ## 2. Apple (App Store Connect, App Information, Age Ratings)
@@ -19,7 +35,7 @@ Apple's ratings are 4+, 9+, 13+, 16+ and 18+.
 
 | Apple's topic | True answer | What it leads to | Why |
 | --- | --- | --- | --- |
-| Alcohol, tobacco, or drug use or references | **Infrequent** (see the check below) | 13+ (Frequent is 18+) | Apple means "references to or depictions of the consumption" of alcohol. Bars are listed, but only when asked for. Users may write about drinks. "None" would be false. |
+| Alcohol, tobacco, or drug use or references | **Frequent** or **Infrequent**: the choice above | Frequent is 18+. Infrequent is 13+. | Apple means "references to or depictions of the consumption" of alcohol. Bars are listed, but only when asked for. Tilly's answers count too. Users may write about drinks. "None" would be false. |
 | Social media | **Yes** | 13+ | People follow friends and see their Takes in a feed. |
 | User-generated content | **Yes** | 4+ | Takes, comments, photos. |
 | Messaging and chat | **Yes** | 4+ | Chat inside a plan. |
@@ -31,17 +47,18 @@ Apple's ratings are 4+, 9+, 13+, 16+ and 18+.
 | Advertising | No | none | No ads. Say yes the day a venue can pay to be shown. |
 | Dating and relationships | No | (18+ if yes) | "Date night" is a kind of plan, not matchmaking. |
 | Medical, health or wellness topics | No | none | Spas and yoga are places. Diet and allergy answers are preferences. |
-| Violence, weapons, horror, sexual content | None | none | Not in the app. |
-| Gambling, simulated gambling, contests, loot boxes | None | none | Not in the app. If casinos are ever listed, look again. |
+| Violence, weapons, horror, sexual content | None | none | We show none. Strip clubs are kept out in code. Posts with it break our rules and are taken down when reported. |
+| Gambling, simulated gambling, contests, loot boxes | None | none | No games of chance. Casinos, betting shops and lottery shops are kept out in code. |
 | In-app purchases | No | none | No purchase code in the phone app. |
-| AI chat | Yes: say so in the review notes | none | Tilly is an AI. Apple's age pages have no question on it. |
+| AI chat | Yes: say so in the review notes | none | Tilly is an AI. Apple's age pages have no question on it, but her answers count in every row above. See the AI rule below. |
 
-**Expected result: 13+.** Social media alone already makes it 13+. This is our reading, not Apple's decision.
+**Expected result: 13+ or 18+.** Social media alone already makes it 13+. "Frequent" alcohol makes it 18+. This is our reading, not Apple's decision.
 
 **Check before you answer "Infrequent".** Open the build you will send, as a new person, and go through the screens in section 4. If bars, clubs or drinking show without being asked for, or often in what people post, the true answer is **Frequent**, and the rating is 18+.
 
-Two more Apple rules:
+Three more Apple rules:
 
+- **AI counts.** You "must consider how all app features, including AI assistants and chatbot functionality, impact the frequency of sensitive content appearing within your app" (developer.apple.com/news/?id=ks775ehf). So ask Tilly real questions during the look: some that name bars, and some that do not.
 - Icon, screenshots and previews must suit a 4+ rating, even if the app is rated higher (guideline 2.3.8). So no bars or drinks in them.
 - "Apps that encourage minors" to drink are rejected, and so is encouraging "excessive amounts of alcohol" (1.4.3). Guideline 2.3.6 says to answer the age questions "honestly".
 
@@ -57,7 +74,7 @@ Google does not publish the questions on its help pages. These are the facts to 
 | --- | --- | --- |
 | Type of app | Not a game | It is a planning app with a social feed. |
 | Alcohol, tobacco or drugs | **Yes, alcohol is referred to** | Bars and clubs are listed when asked for. We do not sell it or encourage it. |
-| Violence, sexual content, gambling | No | Not in the app. |
+| Violence, sexual content, gambling | No | We show none. Casinos, betting shops and strip clubs are kept out in code. Users could still write about them. |
 | Bad language | Not from us; users can write | Filters and reports cover posts. |
 | Users can talk to each other | **Yes** | Plan chat and comments. |
 | Users can share content | **Yes** | Takes and photos. |
@@ -65,7 +82,9 @@ Google does not publish the questions on its help pages. These are the facts to 
 | Digital purchases | No | No purchase code in the phone app. |
 | AI writes content | **Yes, if asked** | Tilly's answers. |
 
-**Expected result: we do not know until the form is filled in.** The aim is PEGI 12, ESRB Teen, or 12+ in countries that use the general scale, Kenya included. Each region's body can give a different rating.
+**Expected result: we do not know until the form is filled in.** The aim is PEGI 12, ESRB Teen, or 12+ where the general scale is used. Each region's body can give a different rating. Google's pages do not name Kenya, so we do not know which scale it gets.
+
+**PEGI 12 may be out of reach.** pegi.info says games marked for drugs, a mark that covers alcohol and tobacco, "are always PEGI 16 or PEGI 18". That page is about games, so it is a warning, not proof. Be ready for 16 or 18 in Europe.
 
 - A false answer "may result in removal or suspension".
 - Fill in the form again whenever a change alters an answer.
@@ -91,14 +110,25 @@ Look at each one, signed out and signed in, before every store release.
 | Search and map | Bars show when the words or filters ask. | `apps/api/src/modules/places/discovery.ts` |
 | Place and event pages | A bar has a page, with its photos, menu and "18+, bring ID". | `apps/mobile/src/features/place/PlaceScreen.tsx` |
 | Ideas inside a plan, and Tilly's picks | Bars only if the plan is for drinks or a night out. | `apps/api/src/modules/pitches/routes.ts`, `apps/api/src/modules/plans/tilly-pick.ts`, `apps/api/src/modules/ask/suggest.ts` |
-| Ask Tilly | Bars only if the words or the plan ask. | `apps/api/src/modules/ask/catalog.ts` |
+| Ask Tilly | Bars and clubs only if the words or the plan ask, with a time in the question or without, and from the web too. She knows the words by rules, so test a few of your own. | `services/agents/src/finder/rules.ts`, `services/agents/src/finder/router.ts`, `apps/api/src/modules/ask/catalog.ts` |
 | Offers | None on alcohol, and none from bars. | `packages/ranking/src/client.ts` |
 | Notifications | No bar as our idea, no alcohol offer. An event at a bar the person saved can be sent. | `services/notify/src/producers.ts`, `services/notify/src/producers/saved-place.ts` |
 | Friends' feed, Takes, chat | Whatever people write, with reports and moderation. | `apps/api/src/modules/takes/moderation.ts` |
-| Collections | Our team chooses. Keep bars out of the ones on first screens. | the staff console |
+| Collections our team makes | Our team chooses. Nothing in code stops a bar, so keep bars out of the ones on first screens. | the staff console |
+| Collections fixed on the website | "Date nights", "Big groups" and "Sunday brunch" show no bars or clubs. "Rooftops" and "Live music" can, because a bar is a fair answer to them. | `apps/web/src/consumer/lib/collections.ts`, `apps/api/src/modules/places/discovery.ts` |
 | Sign-up, website, store pictures | Food and days out first. No drinks shown. | `apps/mobile/src/features/onboarding/model.ts`, `apps/site/src/components/sections/Categories.astro`, `apps/mobile/scripts/store-shots/config.mjs` |
 
 What counts as a bar, a club or a drinks offer is written once: `packages/ranking/src/engine/nightlife.ts`.
+
+### Casinos, betting shops and strip clubs
+
+They are not in the app. The importers skip them (`services/ingest/tonightly_ingest/categories.py`). The database never lists one and never shows one, whoever adds it, and hides events at one (`supabase/migrations/20261224080000_pxanyage2_01_kept_out.sql`). The app's code has the same list (`packages/core/src/categories.ts`), and a test keeps the three lists the same (`apps/api/test/contract/kept-out.test.ts`).
+
+What this does not do:
+
+- It goes by a place's kind, not by its name. One filed as a plain bar or club would get in. So search for "casino", "betting" and "strip club" during the look, and hide any you find.
+- A hotel with a casino inside stays, as a hotel. Race tracks stay too.
+- People can still write about these places. Reports and moderation cover that.
 
 ## 5. How a later change gets noticed
 
@@ -175,6 +205,7 @@ Files that mention nightlife or drinks today:
 The stores' own pages, 24 Dec 2026. They change: read them again before you submit.
 
 - Apple: [age ratings values and definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/), [set an app age rating](https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating/), [review guidelines](https://developer.apple.com/app-store/review/guidelines/). The two age pages were read through a tool that shortened them, so check the table against the form.
+- Apple on AI: [updated age ratings](https://developer.apple.com/news/?id=ks775ehf). Europe's games rating body: [pegi.info](https://pegi.info/).
 - Google: [content rating requirements](https://support.google.com/googleplay/android-developer/answer/9859655), [content ratings policy](https://support.google.com/googleplay/android-developer/answer/9898843), [target audience](https://support.google.com/googleplay/android-developer/answer/9867159), [Families policy](https://support.google.com/googleplay/android-developer/answer/9893335), [inappropriate content](https://support.google.com/googleplay/android-developer/answer/9878810), [ratings by region](https://support.google.com/googleplay/answer/6209544).
 
 Not on those pages: the exact wording of either store's questions, so that wording is **unverified**.

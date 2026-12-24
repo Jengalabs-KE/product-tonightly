@@ -32,4 +32,45 @@ describe("store age rating", () => {
     expect(labels.length).toBeGreaterThan(5);
     expect(labels.filter((l) => NIGHT.test(l) || /\b(bars?|drink|glass|pub)\b/i.test(l))).toEqual([]);
   });
+
+  // Four majors of .review/pxanyage2-chk.md, the fourth: the answers must be true and leave nothing out.
+  const row = (name: RegExp) => doc.split("\n").find((l) => l.startsWith("|") && name.test(l.split("|")[1]!)) ?? "";
+
+  it("gives both alcohol answers and leaves the choice to the owner, never the lower one by itself", () => {
+    const alcohol = row(/^ Alcohol, tobacco, or drug use/);
+    expect(alcohol).toMatch(/Frequent.*18\+/);
+    expect(alcohol).toMatch(/Infrequent.*13\+/);
+    expect(doc).toContain("## The choice for Nilay");
+    expect(doc).toContain("Expected result: 13+ or 18+");
+    expect(doc).toMatch(/not chosen yet[^.]*, answer \*\*Frequent\*\*/i);
+  });
+
+  it("answers for casinos and strip clubs, and names the code that keeps them out", () => {
+    for (const r of [row(/^ Gambling, simulated/), row(/^ Violence, weapons/)]) expect(r).toMatch(/kept out in code/i);
+    expect(doc).toMatch(/casinos, betting shops and strip clubs/i);
+    expect(doc).toContain("`services/ingest/tonightly_ingest/categories.py`");
+    expect(doc).toContain("`packages/core/src/categories.ts`");
+    expect(doc).toMatch(/kind, not by (its )?name/i);
+    expect(doc).not.toMatch(/if casinos are ever listed/i);
+  });
+
+  it("says Apple counts the AI's answers", () => {
+    expect(doc).toContain("must consider how all app features, including AI assistants and chatbot functionality, impact the frequency of sensitive content appearing within your app");
+    expect(doc).toContain("developer.apple.com/news/?id=ks775ehf");
+  });
+
+  it("covers the website's fixed lists as well as the ones our team makes", () => {
+    const lists = row(/^ Collections fixed/);
+    expect(lists).toContain("`apps/web/src/consumer/lib/collections.ts`");
+    expect(lists).toMatch(/date nights/i);
+    expect(lists).toMatch(/rooftops/i);
+  });
+
+  it("warns that both stores may go higher, and guesses at no country", () => {
+    expect(doc).toContain("PEGI 16 or PEGI 18");
+    expect(doc).not.toMatch(/Kenya included/i);
+    const listing = read("docs/store/listing.md");
+    expect(listing).toMatch(/16\+ or 18\+/);
+    expect(read("docs/store/STORE-READINESS.md")).toMatch(/could be 18\+/);
+  });
 });

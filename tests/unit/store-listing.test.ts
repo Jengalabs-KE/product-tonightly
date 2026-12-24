@@ -481,7 +481,7 @@ describe("age rating", () => {
         for (const cell of r) expect(cell.length, r[0]).toBeGreaterThan(0);
       }
     });
-    expect(stores[0]).toContain("Expected result: 13+");
+    expect(stores[0]).toContain("Expected result: 13+ or 18+");
     expect(stores[1]).toContain("13 to 15, 16 to 17, and 18 and over");
     expect(stores[1]).toContain("Tick nothing under 13");
   });

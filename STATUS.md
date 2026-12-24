@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: photos on kept Takes, and words that say who sees what (pxeight-fix1), some tests not run yet, not checked
+
+When someone deletes their account and keeps their Takes, the photos stay under a random name of their own, and the old files go. The apps read only the parts of a Take they show. Web, website and the draft privacy notice now say what stays, who sees a profile and what vote totals show. One new database step: `20261224070800`. Database first, then API and worker together, then web, website and phone. No switch changed. Counts and what is open: `.handover/pxeight-fix1.md`.
+
 ## 24 Dec 2026: five more checked pieces put together (stack-i), tested, not yet landed
 
 The last wording repairs on web and phone, a restore that works on the small database container, a test stand-in, an event that keeps its venue's age limit, and required WhatsApp settings. With none of the WhatsApp settings the API starts, and venue pages work and show nothing about claims or WhatsApp. One new database step: `20261224070600`. Database first, then API, then web and phone. No switch changed. Clashes, counts and limits: `.handover/stack-i.md`.

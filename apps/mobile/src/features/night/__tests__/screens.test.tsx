@@ -741,12 +741,14 @@ describe("leave now, from the trip time", () => {
 
   it("a 20 minute trip moves it: the same clock still has 24 minutes to go", async () => {
     await openAt(44, { travel: 20 });
-    expect((await find("phase-line")).textContent).toBe("Leave in about 24 min, at 7:40pm, to be there on time");
+    // The stored trip time loads after the card shows: until then the line uses the default.
+    await waitFor(() => expect(id("phase-line").textContent).toBe("Leave in about 24 min, at 7:40pm, to be there on time"));
   });
 
   it("a 90 minute trip says Leave now an hour and a half before", async () => {
     await openAt(90, { travel: 90 });
-    expect((await find("phase-line")).textContent).toBe("Leave now. Starts in 1 h 30 min.");
+    // The stored trip time loads after the card shows: until then the line uses the default.
+    await waitFor(() => expect(id("phase-line").textContent).toBe("Leave now. Starts in 1 h 30 min."));
   });
 
   it("picking the trip time changes the line at once and is kept on this phone for this plan", async () => {

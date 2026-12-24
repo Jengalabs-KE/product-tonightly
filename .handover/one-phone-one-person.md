@@ -21,11 +21,16 @@ When a person leaves the phone (signs out, the session ends, the account is dele
 
 ## Tests
 
-- `onePersonPages.test.tsx` (19): plans, a plan, a plan being made, parties, a party, Ask, Find friends, a Take being written, a shared link.
+- `onePersonPages.test.tsx` (20): plans, a plan, a plan being made, parties, a party, Ask, Find friends, a Take being written, a shared link.
 - `onePersonStores.test.ts` (15): a list of everything kept in memory. **A new store that is not on the list turns it red,** and so does one that should go but does not say how, or a navigator without the page layout. It cannot see a plain object at the top of a file that code changes later.
 - `onePersonSignIn.test.tsx` (2): signing in runs to its end. A guard, not a failing test first.
 
 By reading, 25 of the 33 in the first commit fail there. The new-plan test came with the second round; it fails there too when added.
+
+## Known limits
+
+- When a person's session ends and the same person signs in again, a half-written Take or a chat is not kept. Nobody can know who signs in next.
+- The list test looks for `forgetWithPerson(` once in a file. A second store in a file that has one passes without its own.
 
 ## Still to look at
 

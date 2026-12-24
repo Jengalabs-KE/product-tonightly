@@ -42,7 +42,7 @@ import { makePrefs } from "../prefs";
 import { SessionStore } from "../session";
 import { ShellProvider, type ShellDeps } from "../Shell";
 import type { fakeApi } from "./fakeApi";
-import { searchParams } from "./setup";
+import { router, searchParams } from "./setup";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -120,7 +120,7 @@ async function withPlan() {
   const day = addDays(dayOf(new Date()), 7);
   const { plan } = await p.deps.api.call("createPlan", { body: { title: TITLE, occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU] } });
   searchParams.planId = plan.id;
-  return { ...p, api };
+  return { ...p, api, fake };
 }
 
 /** Ann's party. */
@@ -199,16 +199,27 @@ it("a plan read before signing out is read again after it, by the same person to
   expect(shown()).not.toContain(TITLE);
 });
 
-it("a plan being made: the people in it are not on the next person's page", async () => {
+it("a plan being made: the crews and people in it are not on the next person's page", async () => {
   const h = await withPlan();
+  // Someone Ann planned with, who is in no crew of hers.
+  const friend = "aaaaaaaa-bbbb-4ccc-8ddd-000000000003";
+  h.fake.name(friend, "Zawadi");
+  h.fake.setFollowers([friend]);
+  const day = addDays(dayOf(new Date()), 8);
+  await h.deps.api.call("createPlan", { body: { title: "Another evening", occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [friend] } });
   render(h.wrap(draw({ route: { name: "plan/new" }, children: <NewPlanScreen /> })));
   fireEvent.click(await screen.findByTestId("pick-crew"));
+  fireEvent.click(await screen.findByTestId(`recent-${friend}`));
   fireEvent.click(await screen.findByTestId(`pick-${CREW_ID}`));
   await waitFor(() => expect(shown()).toContain("Friday crew"));
   h.api.hold();
   await h.signOut();
   await h.ben();
   expect(shown()).not.toContain("Friday crew");
+  fireEvent.click(await screen.findByTestId("pick-crew"));
+  await screen.findByTestId("pick-none");
+  expect(screen.queryByTestId(`pick-${CREW_ID}`)).toBeNull();
+  expect(screen.queryByTestId(`recent-${friend}`)).toBeNull();
 });
 
 describe("Ask", () => {
@@ -274,6 +285,36 @@ describe("the smaller pages", () => {
     await p.signOut();
     await p.ben();
     expect(((await screen.findByTestId("take-text")) as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("a Take whose answer comes after the person left opens no page for the next", async () => {
+    const h = await b17Harness();
+    const p = people(h.deps.session, h.api);
+    const next = globalThis.fetch;
+    let go = () => {};
+    const gate = new Promise<void>((r) => (go = r));
+    let posted = false;
+    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
+      const res = await next(url, init);
+      if (init?.method === "POST" && url.endsWith("/takes")) {
+        posted = true;
+        await gate;
+      }
+      return res;
+    }) as typeof fetch);
+    render(h.wrap(draw({ route: { name: "plan/[planId]/take" }, children: <Composer target={{ kind: "place", id: PLACE }} /> })));
+    await screen.findByText("How was Saffron Yard?");
+    fireEvent.click(screen.getByTestId("star-4"));
+    fireEvent.click(screen.getByTestId("post-take"));
+    await waitFor(() => expect(posted).toBe(true));
+    await p.signOut();
+    await p.ben();
+    router.push.mockClear();
+    await act(async () => {
+      go();
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("a link shared by one person is not on the save page for the next", async () => {

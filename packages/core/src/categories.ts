@@ -56,11 +56,29 @@ export function isPlaceCategory(value: unknown): value is PlaceCategory {
 const OFFICE_SUBCATEGORIES = new Set(["coworking", "coworking_space", "business_center", "business_centre"]);
 
 /**
- * Whether a place belongs in going-out lists: one of the 10 categories, never "other", and never an
- * office. Everything else is "Everyday" and shows only when a person asks for it. The database holds
+ * Kinds of place the app does not hold: gambling and strip clubs (docs/product/27-store-age-rating.md).
+ * The importers skip them, and the database lists none and gives none, whoever writes one
+ * (private.is_kept_out). services/ingest/tonightly_ingest/categories.py has the same list.
+ */
+export const KEPT_OUT_SUBCATEGORIES: readonly string[] = [
+  "casino", "casinos", "gambling", "adult_gaming_centre",
+  "betting", "betting_center", "betting_centre", "betting_shop", "off_track_betting", "bookmaker", "bookmakers",
+  "lottery", "lottery_vendor", "lottery_retailer",
+  "adult_entertainment", "adult_entertainment_venue", "strip_club", "strip_clubs", "stripclub", "gentlemens_club",
+];
+const KEPT_OUT = new Set(KEPT_OUT_SUBCATEGORIES);
+const subSlug = (subcategory: string | null | undefined) => (subcategory ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+
+/** Whether a place of this kind is kept out of the app altogether. */
+export function isKeptOut(subcategory: string | null | undefined): boolean {
+  return KEPT_OUT.has(subSlug(subcategory));
+}
+
+/**
+ * Whether a place belongs in going-out lists: one of the 10 categories, never "other", never an
+ * office, and never a kind the app keeps out. Everything else is "Everyday" and shows only when a person asks for it. The database holds
  * the same rule (private.is_going_out); apps/api/test/contract/going-out.test.ts keeps them in step.
  */
 export function isGoingOut(category: string, subcategory?: string | null): boolean {
-  const sub = (subcategory ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-  return isCategory(category) && !OFFICE_SUBCATEGORIES.has(sub);
+  return isCategory(category) && !OFFICE_SUBCATEGORIES.has(subSlug(subcategory)) && !isKeptOut(subcategory);
 }

@@ -12,11 +12,10 @@
 import { ruleParse, type StructuredQuery } from "./agents";
 // Tilly's window rules and the ranking engine, read from source as discovery.ts and agents.ts do.
 import { exploreWhen, resolveWindow } from "../../../../../services/agents/src/finder/query";
-import { DEFAULT_TAGS } from "../../../../../services/agents/src/finder/rules";
+import { asksNightlife, DEFAULT_TAGS } from "../../../../../services/agents/src/finder/rules";
 import { NAIROBI, type CityTime } from "../../../../../services/agents/src/util/clock";
 import {
   cityClock,
-  NIGHTLIFE_CATEGORIES,
   suggest,
   type Advisory,
   type EngineAsk,
@@ -38,14 +37,6 @@ const PART_BOUNDS: Record<string, [number, number]> = {
 
 /** The tags whose category the rules add on their own. */
 const TAG_CATEGORY = new Map(DEFAULT_TAGS.map((t) => [t.tag, t.category as string]));
-
-/** Words that name a night out, a show or a match: a bar that has it is an answer, not a default. */
-const NIGHT_WORDS = new Set<string>([...NIGHTLIFE_CATEGORIES, "views_and_sundowners", ...DEFAULT_TAGS.filter((t) => ["drinks", "nightlife", "events"].includes(t.category)).map((t) => t.tag)]);
-
-/** Did the Ask's own words (categories, tags, thing kinds) ask for bars, clubs or something they put on? */
-export function asksNightlife(words: readonly string[]): boolean {
-  return words.some((w) => NIGHT_WORDS.has(w));
-}
 
 export interface AskContext {
   surface: Surface;

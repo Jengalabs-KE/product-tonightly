@@ -53,6 +53,17 @@ export function planAsksNightlife(occasion: string | null | undefined): boolean 
   return NIGHTLIFE_OCCASIONS.has(occasion ?? "");
 }
 
+/** Place tags that name a night out or something a bar puts on. Every other tag says who a place suits or what it is like. */
+const NIGHT_TAGS = new Set<string>([
+  ...NIGHTLIFE_CATEGORIES, ...NIGHTLIFE_KINDS, ...SHOWS, "rooftop", "late-night", "after-work", "party-music", "nice-music", "country-music",
+  "good-wine", "good-cocktails", "cocktails", "wine", "craft-beer", "happy-hour", "karaoke", "dj", "dancing", "sundowner",
+]);
+
+/** Did a tag filter ask for a bar or a club? "Rooftop" does; "good for dates" and "big groups" do not. */
+export function tagsAskNightlife(tags: readonly string[] | null | undefined): boolean {
+  return (tags ?? []).some((t) => NIGHT_TAGS.has(slug(t)));
+}
+
 const NOT_ALCOHOL = /\b(?:soft|hot|cold|non[- ]?alcoholic|alcohol[- ]free)\s+(?:drinks?|beers?|wines?|cocktails?)\b/gi;
 const ALCOHOL =
   /\b(?:happy[- ]?hours?|drinks?|cocktails?|beers?|lagers?|ciders?|wines?|champagne|prosecco|sangria|whisk(?:e)?ys?|vodka|gin|rum|tequila|brandy|liquors?|spirits|alcohol|booze|shots?|shooters?|pints?|bottomless|tuskers?|pombe)\b/i;

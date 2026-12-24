@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_CATEGORIES, isDrinksOffer, isNightlife, isNightlifeRow, NIGHTLIFE_CATEGORIES, planAsksNightlife } from "../src/index";
+import { FIRST_CATEGORIES, isDrinksOffer, isNightlife, isNightlifeRow, NIGHTLIFE_CATEGORIES, planAsksNightlife, tagsAskNightlife } from "../src/index";
 import { GOING_OUT } from "../src/engine/index";
 
 describe("what is a bar, a club or a drinks offer", () => {
@@ -27,6 +27,13 @@ describe("what is a bar, a club or a drinks offer", () => {
   it("takes only drinks and a night out as asking", () => {
     expect(["drinks", "night_out"].every(planAsksNightlife)).toBe(true);
     for (const o of ["dinner", "birthday", "other", null, undefined]) expect(planAsksNightlife(o)).toBe(false);
+  });
+
+  it("a tag filter asks only when the tag names a night out", () => {
+    for (const t of ["rooftop", "live-music", "late-night", "good-cocktails"]) expect(tagsAskNightlife([t]), t).toBe(true);
+    for (const t of ["good-for-dates", "big-groups", "with-friends", "outdoor", "brunch", "vegan"]) expect(tagsAskNightlife([t]), t).toBe(false);
+    expect(tagsAskNightlife(["big-groups", "rooftop"])).toBe(true);
+    expect(tagsAskNightlife(undefined)).toBe(false);
   });
 
   it.each([

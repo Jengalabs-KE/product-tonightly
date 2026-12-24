@@ -470,6 +470,26 @@ function hasWord(text: string, w: string): boolean {
   return new RegExp(`(^|[^a-z])${esc}([^a-z]|$)`, 'i').test(text);
 }
 
+/** Plain words for a bar and for a club, one or many. With no model these are all that asks for one. */
+const DRINKS_WORDS =
+  /\b(?:bars?|drinks?|pubs?|beers?|wines?|whisk(?:e)?ys?|gin|vodka|rum|tequila|brewery|breweries|taprooms?|taverns?|pombe|bia|vinywaji|kunywa|mtungi)\b/;
+const NIGHTLIFE_WORDS = /\b(?:clubs?|clubbing|night ?clubs?|nights? out|nightlife|klabu|kilabu|disco|lounges?|shisha|hookah|dancing|djs?)\b/;
+/** The same words where they name something else. */
+const NOT_NIGHTLIFE =
+  /\b(?:juice|smoothie|milkshake|salad|sushi|snack|coffee|espresso|dessert|noodle)[ -]bars?\b|\b(?:book|golf|country|sports|chess|running|kids'?|youth) clubs?\b|\b(?:airport|business) lounges?\b|\bdancing (?:class(?:es)?|lessons?|school)\b|\b(?:soft|hot|cold|fresh) drinks?\b/g;
+
+const NIGHT_CATEGORIES: readonly string[] = ['drinks', 'nightlife'];
+/** Words that name a night out, a show or a match: a bar that has it is an answer, not a default. */
+const NIGHT_WORDS = new Set<string>([...NIGHT_CATEGORIES, 'views_and_sundowners', ...DEFAULT_TAGS.filter((t) => t.category === 'events' || NIGHT_CATEGORIES.includes(t.category)).map((t) => t.tag)]);
+
+/**
+ * Did the Ask's own words (categories, tags, thing kinds) ask for bars, clubs or something they put on?
+ * If not, none is offered (the founder's rule, packages/ranking engine/nightlife.ts).
+ */
+export function asksNightlife(words: readonly string[]): boolean {
+  return words.some((w) => NIGHT_WORDS.has(w));
+}
+
 /**
  * A StructuredQuery from the words alone. Never off-topic or a clarify: the caller has already
  * passed the unsafe backstop, and a rules answer is a best effort shown with a plain note.
@@ -483,9 +503,12 @@ export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULA
   const categories = [...new Set(tags.filter((t) => t.intent !== 'event' && t.intent !== 'business_event').map((t) => t.category))];
   const intent: Intent | undefined = tags.find((t) => t.intent === 'event')?.intent ?? tags[0]?.intent ?? (/\b(event|events|what's on|whats on)\b/.test(lower) ? 'event' : undefined);
   if (!categories.length) {
-    if (/\b(bar|drinks?|pub|beer|wine|pombe|bia|vinywaji|kunywa|mtungi)\b/.test(lower)) categories.push('drinks');
-    else if (/\b(club|clubbing|night out|nightlife|klabu|kilabu|disco)\b/.test(lower)) categories.push('nightlife');
-    else if (/\b(eat|food|restaurant|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/.test(lower)) categories.push('food');
+    const night = lower.replace(NOT_NIGHTLIFE, ' ');
+    if (DRINKS_WORDS.test(night)) categories.push('drinks');
+    if (NIGHTLIFE_WORDS.test(night)) categories.push('nightlife');
+    if (categories.length) {
+      // Asked for: bars, clubs or both.
+    } else if (/\b(eat|food|restaurant|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/.test(lower)) categories.push('food');
   }
   // The Explore words: things to do, "with kids", outdoors, free, a date idea, "near me".
   const words = exploreWordsFromText(withoutLimitPhrases(text));
@@ -561,7 +584,7 @@ const FILLER = new Set(
    where what which can could would should will is are was were be been am do does did
    best good great nice top popular decent awesome amazing cool lovely tasty yummy
    place places spot spots joint joints restaurant restaurants bar bars pub pubs club clubs
-   near nearby around close tonight today now late live
+   nightclub nightclubs nights near nearby around close tonight today now late live
    food foods eats dinner lunch drink drinks beer beers wine pombe bia vinywaji kunywa chakula kula mgahawa hoteli
    clubbing nightlife night out event events show shows watch ideas idea suggestions suggest recommend
    each person head

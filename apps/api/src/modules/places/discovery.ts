@@ -9,7 +9,7 @@ import type { FeedName, FeedQuery } from "@tonightly/contracts";
 import type { z } from "zod";
 import { ENGINE_FEEDS, feedOrigin, rankFeed } from "./picks";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
-import { createRanking, FIRST_CATEGORIES, HashingEmbedder, isNightlifeRow, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
+import { createRanking, FIRST_CATEGORIES, HashingEmbedder, isNightlifeRow, tagsAskNightlife, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
 
 /**
  * Search and feeds: `GET /search` and `GET /feeds/:feed`, on B25's ranking SQL. The database applies
@@ -120,8 +120,8 @@ export const discoveryHandlers: Handlers = {
     await checkPlan(deps, viewer, q.planId);
     // A position goes to ranking only with the location consent; it is used for this request only.
     const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
-    // Nothing asked for (no words, no kind, no tag): bars and clubs are not a default suggestion.
-    const open = !q.q?.trim() && !q.categories?.length && !q.subcategories?.length && !q.tags?.length;
+    // Nothing asked for (no words, no kind, and no tag but who it suits): bars and clubs are not a default suggestion.
+    const open = !q.q?.trim() && !q.categories?.length && !q.subcategories?.length && !tagsAskNightlife(q.tags);
     const placesOnly = q.kinds?.length === 1 && q.kinds[0] === "place";
     const r = await rankingFor(deps)
       .search(viewer, {

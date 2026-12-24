@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .areas import BBox
+from .categories import is_kept_out
 from .match import MatchResult, Venue, match
 from .switch import SourceStopped, source_state
 
@@ -44,11 +45,9 @@ TAGS: dict[str, dict[str, tuple[str, str]]] = {
         "pub": ("drinks", "pub"),
         "biergarten": ("drinks", "beer_garden"),
         "nightclub": ("nightlife", "dance_club"),
-        "casino": ("nightlife", "casino"),
         "music_venue": ("nightlife", "music_venue"),
         "karaoke_box": ("nightlife", "karaoke_venue"),
         "hookah_lounge": ("nightlife", "hookah_bar"),
-        "stripclub": ("nightlife", "adult_entertainment_venue"),
         "events_venue": ("events", "event_venue"),
         "theatre": ("culture", "theatre_venue"),
         "cinema": ("culture", "movie_theater"),
@@ -238,6 +237,15 @@ def classify_tags(tags: dict[str, str], table: dict = None) -> tuple[str, str, s
     return None
 
 
+# A hotel with a casino inside is still a hotel; any other venue with one of these tags is kept out.
+_LODGING = ("hospitality", "getaways")
+
+
+def kept_out(tags: dict[str, str], category: str) -> bool:
+    """Is this a casino, a betting shop or a strip club, by any of its tags? The app holds none."""
+    return category not in _LODGING and (is_kept_out(*(tags.get(k) for k in (*KEYS, "shop"))) or tags.get("gambling", "no") != "no")
+
+
 def parse_hours(spec: str | None) -> dict[str, list[str]] | None:
     """Common OSM opening_hours forms -> {"0": ["09:00-17:00"], ...} with 0 = Monday.
 
@@ -323,6 +331,8 @@ def shape(elements: Iterable[dict], bbox: BBox, version: str, table: dict = None
         if hit is None:
             continue
         category, subcategory, matched_tag, closed = hit
+        if kept_out(tags, category):
+            continue
         seen.add(osm_id)
         yield OsmPlace(
             osm_id=osm_id,

@@ -2,7 +2,7 @@
 // Called only after the staging gate (viewAsAllowed). The organiser's session is kept in this server's
 // memory, so a page load does not sign in again (sign-in is rate limited per IP). No token reaches
 // the browser.
-import { createClient, type Client } from "@tonightly/contracts";
+import { ApiCallError, createClient, type Client } from "@tonightly/contracts";
 import { API_URL_SERVER } from "../lib/config";
 import { DEMO_CODE, DEMO_PEOPLE, TITLE_PREFIX, VIEW_AS_CLOSED, type DemoPlan } from "./viewas";
 
@@ -23,6 +23,19 @@ async function organiserToken(api: Client): Promise<string> {
 /** The database keeps this label on demo people's names, and takes it off anyone else's (pt3). */
 const isDemoPerson = (m: { firstName: string | null }): boolean => /\(demo\)$/.test(m.firstName ?? "");
 
+/** The API's 400 for a plan of the older kind. Nobody can join one as a guest (that answers 404), so it has none. */
+const hasNoGuestList = (e: unknown): boolean =>
+  e instanceof ApiCallError && e.status === 400 && e.message === "Guests are for group-loop Plans only.";
+
+async function guestCount(api: Client, planId: string): Promise<number> {
+  try {
+    return (await api.call("listPlanGuests", { params: { planId } })).guests.length;
+  } catch (e) {
+    if (hasNoGuestList(e)) return 0;
+    throw e;
+  }
+}
+
 /**
  * Each demo plan still at the stage its title names, in stage order (newest first on a tie). A plan
  * that anyone but the demo people has joined, such as a tester with the link, is not shown. Guests
@@ -41,7 +54,7 @@ export async function loadDemoPlans(baseUrl: string = API_URL_SERVER, fetchImpl:
     if (stage !== p.status || seen.has(stage)) continue;
     const { plan } = await api.call("getPlan", { params: { planId: p.id } });
     if (!plan.members.every(isDemoPerson)) continue;
-    if ((await api.call("listPlanGuests", { params: { planId: p.id } })).guests.length) continue;
+    if (await guestCount(api, p.id)) continue;
     seen.add(stage);
     out.push({ id: p.id, title: p.title, stage, linkCode: plan.linkCode });
   }

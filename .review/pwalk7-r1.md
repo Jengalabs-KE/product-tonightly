@@ -31,7 +31,7 @@ pfw5m, pxanyage and pxrep2 are not in this commit. I read their branches. **None
 - The guest waits for ever: "Amina lets each guest in. The address shows here as soon as they do."
 - **Should see:** the guest list with each name, answer and plus-ones, and "Let in" and "Not this time" on each.
 - **Tried:** two parties, two hosts. The server part works: I accepted and refused guests by calling it directly, and the guest's page then showed the right thing.
-- **Way round today:** turn "I let each guest in" off before making the party. Then anyone with the link who says Going gets the address at once. It cannot be turned off afterwards.
+- **Way round today:** turn "I let each guest in" off before making the party. Then anyone with the link who says Going gets the address at once. That choice cannot be changed later.
 - **Where:** `apps/mobile/src/features/party/screens/Party.tsx:99-107` shows counts only. Nothing in `apps/mobile` or `apps/web` calls `listPartyGuests` or `decidePartyGuest` (`packages/contracts/src/parties.ts:255-258`).
 - **Picture:** `pwalk7/b1-host-cannot-let-in.jpg`
 
@@ -43,7 +43,7 @@ pfw5m, pxanyage and pxrep2 are not in this commit. I read their branches. **None
 
 - **Sees:** nothing, on either side. In the database each notice is marked failed, "unknown type": someone wants to come, accepted, changed, message.
 - **Should see:** the host hears that someone answered. The guest hears that they are in, that the address changed, and what the host wrote.
-- **Tried:** the "wants to come" notice failed for four parties. The other three failed once each. None of these types is in the sender's list, so it cannot go another way. By reading, "refused", "answered" and "called off" are missing from it too.
+- **Tried:** the "wants to come" notice failed for three parties. The other three failed once each. None of these types is in the sender's list, so it cannot go another way. By reading, "refused", "answered" and "called off" are missing from it too.
 - **Where:** `services/notify/src/catalogue.ts` lists only `party_reminder`. `services/notify/src/service.ts:222` fails the rest.
 
 ### M2. "Everyone in it was told" when the host calls a party off, but no guest is told
@@ -55,7 +55,7 @@ pfw5m, pxanyage and pxrep2 are not in this commit. I read their branches. **None
 - **Sees:** before: "Everyone in the plan is told." After: "You called the plan off. Everyone in it was told." No notice is written for any guest. An accepted guest's open page still showed Going and the address 11 seconds later. A guest who does not open the link again will travel to a party that is off.
 - **Undo does not work:** "You can undo it for a few seconds, or bring it back later." Undo says "A party is brought back from its own page." That page has no such button. The party stays off.
 - **Should see:** every guest who said Going or Maybe is told. Undo works, or is not offered.
-- **Tried:** calling it off on three parties, twice on the phone and once on the web. Undo once on each.
+- **Tried:** calling it off on three parties, twice on the phone and once on the web. Undo on two of them, once on the phone and once on the web.
 - **Where:** `apps/api/src/modules/plans/close.ts:74-79` tells `plan_members`, and party guests are never in that table. `close.ts:268` refuses the undo. The party's own `cancelParty` does pick the right guests, but no page calls it, and M1 would stop its notice.
 - **Picture:** `pwalk7/m2-everyone-was-told.jpg`
 
@@ -82,7 +82,7 @@ pfw5m, pxanyage and pxrep2 are not in this commit. I read their branches. **None
 
 ### M5. "You can add it later", but nothing about a party can be changed
 
-1. A host leaves the address empty. The phone says "You can add it later." The web says "leave it empty for now."
+1. A host leaves the address empty. The phone says "You can add it later." The web marks it optional, and says "leave it empty for now" when the address is too short.
 2. They open the party to add it, move the time or write to the guests.
 
 - **Sees:** "No address yet", and no way to add one. No change and no message either. An accepted guest reads "Hana has you on the list" and, above it, "The street address shows here once Hana accepts you." They never learn where to go.
@@ -124,7 +124,7 @@ pfw5m, pxanyage and pxrep2 are not in this commit. I read their branches. **None
 
 - The address: not on the invite, not in the page's source, and not shown to a waiting, refused or uninvited person. It appears for an accepted guest within ten seconds on the web, with no reload.
 - The phone list tells "You host" from "You're going". Its empty state is clear, and "Try again" works after a lost connection. A stranger who opens a party sees "We can't find this party."
-- Web `/party/new` asks for sign-in and comes back to the form. A past day, a start time that is too soon, a short address and a repeated question are each stopped in plain words. The keyboard reaches every control.
+- Web `/party/new` asks for sign-in and comes back to the form. A past day, a start time that is too soon, a short address and a repeated question are each stopped in plain words. The keyboard reached every control from the kind of party to the three switches; I did not tab on to the question and the button.
 - Phone `party/new` offline: a clear message, everything kept, and the party made once back online.
 - Web invite: a wrong SMS code, a full party, closed replies and the 18+ box all say what is wrong. Signed in, a called-off party says "Dan called this party off."
 - Slow connection: the invite was readable after 8 seconds, and the form after 7 with its shape shown first. Dark theme and 1440 px: nothing cut off.

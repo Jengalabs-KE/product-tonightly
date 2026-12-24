@@ -57,6 +57,25 @@ it("a tap after the page could not read the account keeps what it has no chip fo
   expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], diet: ["vegetarian"], allergies: expect.arrayContaining(["peanut", "tree_nut", "shellfish"]) });
 });
 
+it("Done after the page could not read the account keeps what it has no chip for", async () => {
+  const h = await account();
+  render(h.wrap(<Flow />));
+  const open = h.api.hold(SAVE);
+  await sayYes();
+  await waitFor(() => expect(h.api.callsTo("/me/sensitive")).toHaveLength(2));
+  h.api.failNext(503, "unavailable", "Try again.");
+  open();
+  await screen.findByTestId("needs");
+  await quiet();
+  // The tap is not saved either, so Done sends the food needs.
+  h.api.failNext(503, "unavailable", "Try again.");
+  fireEvent.click(chip("Vegetarian"));
+  expect(await screen.findByText(/^Your last change isn't saved yet/)).toBeTruthy();
+  fireEvent.click(screen.getByTestId("done"));
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/moved"));
+  expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], diet: ["vegetarian"], allergies: expect.arrayContaining(["peanut", "tree_nut", "shellfish"]) });
+});
+
 it("a tap as the page is drawn keeps what it has no chip for", async () => {
   const h = await account();
   render(h.wrap(<Flow early="Nut allergy" />));

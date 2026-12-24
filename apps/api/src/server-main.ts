@@ -10,8 +10,10 @@
  *
  * The build ships this file as dist/server.js (scripts/entries.mjs), so `npm start` has the drain.
  * WhatsApp: set WA_WITH_API=1 to mount it here, once, in the same process (it is not mounted by
- * buildApp). Do not also run modules/whatsapp/server-main.ts on the same port.
- * Without it the venue pages work and show nothing about claims or WhatsApp (GET /venue-claims/open says false).
+ * buildApp). It then needs WA_PHONE_HASH_PEPPER and WA_CONTACT_VAULT_KEY: settings are required, no
+ * defaults, and the API does not start without them. Do not also run modules/whatsapp/server-main.ts on the same port.
+ * With WA_WITH_API not set, none of those settings is needed: the venue pages work and show nothing about claims or
+ * WhatsApp (GET /venue-claims/open says false).
  *
  * Run: tsx src/server-main.ts  (port from API_PORT; locally 5180-5189 only)
  */

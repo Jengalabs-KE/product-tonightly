@@ -5,7 +5,7 @@ import { conflict } from "../../lib/errors";
 import { loadWhatsappConfig, type WhatsappConfig } from "./config";
 import { whatsappRoutes } from "./contract";
 import { mountExtraRoutes } from "./mount";
-import { whatsappHandlers } from "./routes";
+import { venueOwnHandlers, whatsappHandlers } from "./routes";
 import { mountWhatsappWebhook } from "./webhook";
 
 export { loadWhatsappConfig, type WhatsappConfig } from "./config";
@@ -26,16 +26,16 @@ export function mountWhatsapp(app: Hono, deps: Deps, cfg: WhatsappConfig): void 
 /** What server-main mounts: all of WhatsApp with WA_WITH_API=1, and without it what the venue pages need. */
 export function mountWhatsappFor(app: Hono, deps: Deps, config: Config, env: NodeJS.ProcessEnv = process.env): void {
   if (env.WA_WITH_API === "1") mountWhatsapp(app, deps, loadWhatsappConfig(config, env));
-  else mountWhatsappOff(app, deps, config);
+  else mountWhatsappOff(app, deps);
 }
 
 /**
  * WhatsApp not mounted: the venue pages are told so, and show nothing about claims or WhatsApp. A venue still reads
  * its claims (its pages open by them) and its booking setting, and can withdraw or turn off.
  * Starting anything that needs WhatsApp is refused in words. No webhook, and nothing is sent.
+ * It reads no WhatsApp setting: with none of them present the API must still start.
  */
-function mountWhatsappOff(app: Hono, deps: Deps, config: Config): void {
-  const on = whatsappHandlers(loadWhatsappConfig(config, { WA_ENABLED: "0" }));
+function mountWhatsappOff(app: Hono, deps: Deps): void {
   const soon = (words: string) => async (): Promise<never> => {
     throw conflict("conflict", words);
   };
@@ -54,11 +54,8 @@ function mountWhatsappOff(app: Hono, deps: Deps, config: Config): void {
       putVenueWhatsapp: r.putVenueWhatsapp,
     },
     {
+      ...venueOwnHandlers,
       venueClaimsOpen: async () => ({ open: false }),
-      listMyVenueClaims: on.listMyVenueClaims,
-      withdrawVenueClaim: on.withdrawVenueClaim,
-      getVenueWhatsapp: on.getVenueWhatsapp,
-      deleteVenueWhatsapp: on.deleteVenueWhatsapp,
       startVenueClaim: soon("Claims open soon."),
       newVenueClaimCode: soon("Claims open soon."),
       putVenueWhatsapp: soon("Booking requests by WhatsApp open soon."),

@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: WhatsApp settings are required, no defaults (pxwasettings), not yet checked or landed
+
+Staging's compose file hands the API `WA_WITH_API`, `WA_ENABLED` (0), `WA_PHONE_HASH_PEPPER` and `WA_CONTACT_VAULT_KEY`. With `WA_WITH_API=1` the API does not start without the last two and names what is missing. Not set, all works as before. No database step. The WhatsApp database tests are still to run. `.handover/pxwasettings.md`.
+
 ## 24 Dec 2026: an event keeps its venue's age limit (pxvenueage, fix 1), waiting for landing
 
 An event at an 18+ venue is 18+ too, even when the event names no age (decision 7). Its page and its plan option say "18+, bring ID". Nobody is asked their age and a missing answer blocks nothing (decision 60). Only someone who told us they are under 18 is not offered it. The rule itself came to `main` with pxanyage; this adds its tests, and the event page and list now keep the limit of a venue that is hidden. No database step. Hand-over: `.handover/pxvenueage-fix1.md`.

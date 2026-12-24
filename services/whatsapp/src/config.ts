@@ -1,6 +1,6 @@
 /**
- * Configuration from environment variables. No real keys exist yet; the simulator and
- * tests use `testConfig()`. See `.env.example` and the README set-up steps.
+ * Configuration from environment variables. No real keys exist yet; the simulator uses
+ * `simConfig()` and tests `testConfig()`. See `.env.example` and the README set-up steps.
  */
 export interface GatewayConfig {
   /** The people number (plans, votes, reminders, posters). */
@@ -75,8 +75,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
   };
 }
 
-/** Values for tests and the simulator. Clearly fake; never used against Meta. */
-export function testConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfig {
+/** The two keys every caller must bring: there is no value for either in the code. */
+export type OwnKeys = 'phoneHashPepper' | 'contactVaultKey';
+
+/** Values for tests and the simulator, without the two keys. Clearly fake; never used against Meta. */
+export function testConfig(overrides: Partial<Omit<GatewayConfig, OwnKeys>> = {}): Omit<GatewayConfig, OwnKeys> {
   return {
     phoneNumberId: '100000000000001',
     businessAccountId: '200000000000002',
@@ -86,8 +89,6 @@ export function testConfig(overrides: Partial<GatewayConfig> = {}): GatewayConfi
     graphVersion: 'v21.0',
     graphBaseUrl: 'https://graph.facebook.com/v21.0',
     displayNumber: '15550100000',
-    phoneHashPepper: 'test-pepper-0123456789abcdef',
-    contactVaultKey: '00'.repeat(32),
     internalApiToken: 'test-internal-token',
     dailyBudgetUsd: 5,
     appLinkBase: 'https://plansy.example/app',

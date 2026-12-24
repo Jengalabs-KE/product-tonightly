@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LostLease } from "../lease";
 import { VENUE_TERMS_VERSION } from "@tonightly/contracts";
 import { testEnv } from "../../../../test/helpers";
+import { WA_TEST_KEYS } from "../../../../test/wa-keys";
 import { mountWhatsappFor } from "../index";
 import { diffSnapshots } from "../lib";
 import { loadSnapshot } from "../persist";
@@ -224,7 +225,7 @@ describe("the API without its WhatsApp setting", () => {
       return { status: r.status, json };
     };
     expect(await open({})).toEqual({ status: 200, json: { open: false } });
-    expect(await open({ WA_WITH_API: "1" })).toEqual({ status: 200, json: { open: true } });
+    expect(await open({ WA_WITH_API: "1", ...WA_TEST_KEYS })).toEqual({ status: 200, json: { open: true } });
   });
 
   it("starts in staging and production with no WhatsApp setting at all", async () => {

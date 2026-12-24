@@ -16,6 +16,7 @@ import { loadConfig, realSendersIn, TESTER_CODES_AND_SENDER } from "../src/confi
 import type { Deps } from "../src/deps";
 import { CONTACT_ACTIONS, CONTACT_KEYS, guardAnswer, isMadeUpContact, LINK_LISTS, MESSAGE_KEYS, SOURCE_LISTS, VENUE_NUDGES, venueOutlet, withoutRealVenues } from "../src/lib/venue-guard";
 import { loadWhatsappConfig } from "../src/modules/whatsapp/config";
+import { WA_TEST_KEYS } from "./wa-keys";
 import { whatsappRoutes } from "../src/modules/whatsapp/contract";
 import { FakeGraph, FetchTransport } from "../src/modules/whatsapp/lib";
 import { WhatsappRuntime } from "../src/modules/whatsapp/runtime";
@@ -416,11 +417,11 @@ describe("way out: a real sender (WhatsApp, SMS, email, calls)", () => {
 
   it("WhatsApp runs only on the stand-in that reaches no phone", () => {
     const api = { ...loadConfig({ TONIGHTLY_ENV: "test" }), testerCodes: true };
-    const cfg = loadWhatsappConfig(api, {});
+    const cfg = loadWhatsappConfig(api, WA_TEST_KEYS);
     const deps = { config: api, db: {}, log: {} } as unknown as Deps;
     expect(() => new WhatsappRuntime(deps, cfg, { transport: new FakeGraph("1") })).not.toThrow();
     expect(() => new WhatsappRuntime(deps, cfg, { transport: new FetchTransport("https://graph.example", "t") })).toThrow(TESTER_CODES_AND_SENDER);
-    expect(() => loadWhatsappConfig(api, { WA_LIVE_TRANSPORT: "1" })).toThrow(TESTER_CODES_AND_SENDER);
+    expect(() => loadWhatsappConfig(api, { ...WA_TEST_KEYS, WA_LIVE_TRANSPORT: "1" })).toThrow(TESTER_CODES_AND_SENDER);
     expect(() => loadGatewayConfig({ TESTER_CODES: "on" })).toThrow("TESTER_CODES is on");
   });
 });

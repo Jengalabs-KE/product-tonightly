@@ -3,6 +3,9 @@
 ## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
 
 The pause switches in the console showed "paused" while Ask, Tilly's picks and booking carried on (B1 of the product walk). Now each agent checks the switches where it works, stops, and tells people it is off for now. One new database step, `20261224080000`. Hand-over: `.handover/pwfix-pause.md`.
+## 23 Dec 2026: the console stops claiming alerts, and the cost total holds all recorded spend (pwfix-consolefacts), built, waiting for its check
+
+No alert is sent by the app, so the takedown clock now says "tell the founder" instead of "founder alerted" (M3). The 14-day total comes from the daily budget and says what it leaves out (M5). Hand-over: `.handover/pwfix-consolefacts.md`.
 
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 

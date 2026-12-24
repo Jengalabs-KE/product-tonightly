@@ -130,7 +130,7 @@ test("5. takedowns show a visible 24-hour countdown", async ({ page }) => {
   await expect(rows).toHaveCount(4);
   const clocks = page.getByTestId("takedown-clock");
   await expect(clocks.first()).toHaveText(/Overdue by|left/);
-  await expect(page.getByTestId("takedown-row").filter({ hasText: "Legal notice" }).getByTestId("takedown-clock")).toContainText("founder alerted");
+  await expect(page.getByTestId("takedown-row").filter({ hasText: "Legal notice" }).getByTestId("takedown-clock")).toContainText("tell the founder");
   await expect(page.getByTestId("takedown-row").filter({ hasText: "Wrong phone number" }).getByTestId("takedown-clock")).toContainText("Overdue");
   // Hide first on the verified venue's request: the clock stops at "hidden", the listing leaves the app.
   await page.getByTestId("takedown-row").filter({ hasText: "Please remove an old event" }).getByRole("link").click();

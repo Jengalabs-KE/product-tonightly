@@ -220,6 +220,8 @@ async function runPatterns(tx: Tx, takeId: string): Promise<string[]> {
            s.device_hash, s.network_hash
       from public.takes k left join public.users u on u.id = k.author_id left join public.take_signals s on s.take_id = k.id
      where coalesce(k.place_id, k.event_id) = ${t.targetId} and k.id <> ${takeId} and k.created_at > now() - interval '30 days'
+       -- The author's own deleted tries are not other Takes (Undo, then post again, is not a burst).
+       and not (k.deleted_at is not null and k.author_id is not distinct from ${t.authorId})
      limit 500`;
   const otherTexts = t.body
     ? await tx<OtherText[]>`
@@ -291,14 +293,27 @@ export const takeCoreHandlers: TakeHandlers = {
         const wait = Math.ceil((recent[recent.length - lim.perDay]!.createdAt.getTime() + DAY_MS - Date.now()) / 1000);
         throw rateLimited(Math.max(1, wait));
       }
-      const [dup] = await tx<{ createdAt: Date }[]>`
-        select created_at from public.takes
+      // A Take the author deleted (Undo or Delete) no longer counts, unless it was hidden when they
+      // deleted it, or a person's or a venue's report on it is still open: deleting and posting
+      // again must not get round a hide or a report. Reports the system files do not count.
+      const [dup] = await tx<{ createdAt: Date; deleted: boolean; hidden: boolean }[]>`
+        select created_at, deleted_at is not null as deleted, status <> 'live' as hidden from public.takes k
          where author_id = ${user.userId} and created_at > now() - make_interval(days => ${lim.perTargetDays})
            and (place_id = ${body.placeId ?? null}::uuid or event_id = ${body.eventId ?? null}::uuid)
+           and (deleted_at is null or status <> 'live'
+                or exists (select 1 from public.reports r where r.target_table = 'takes' and r.target_id = k.id
+                             and r.status in ('open', 'reviewing') and r.source in ('user', 'venue')))
          order by created_at desc limit 1`;
       if (dup) {
         const next = new Date(dup.createdAt.getTime() + lim.perTargetDays * DAY_MS).toISOString().slice(0, 10);
-        throw conflict("conflict", `You already have a Take here. Edit that one, or post a new one from ${next}.`);
+        throw conflict(
+          "conflict",
+          !dup.deleted
+            ? `You already have a Take here. Edit that one, or post a new one from ${next}.`
+            : dup.hidden
+              ? `Your last Take here was hidden before you deleted it. You can post a new one from ${next}.`
+              : "Our team is still checking your last Take here.",
+        );
       }
       if (body.planId) {
         const [m] = await tx`select 1 from public.plan_members where plan_id = ${body.planId} and user_id = ${user.userId}`;

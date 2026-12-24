@@ -79,11 +79,59 @@ describe("limits", () => {
     const edited = await me.api.call("updateTake", { params: { takeId: take.id }, body: { overall: 5, text: "Better the second time." } });
     expect(edited.take).toMatchObject({ overall: 5, text: "Better the second time." });
     expect(edited.take.editedAt).not.toBeNull();
-    // Deleting does not reset the clock.
-    await me.api.call("deleteTake", { params: { takeId: take.id } });
-    await expectError(me.api.call("createTake", quick(place, 5)), 409);
+    // An older Take no longer counts.
     await env.admin.sql`update public.takes set created_at = now() - interval '31 days' where id = ${take.id}`;
     await me.api.call("createTake", quick(place, 5));
+  });
+
+  it("lets the person post again after Undo or Delete, and still stops a second live one", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const { take } = await me.api.call("createTake", quick(place, 3));
+    await me.api.call("deleteTake", { params: { takeId: take.id } });
+    await me.api.call("createTake", quick(place, 5));
+    const e = await expectError(me.api.call("createTake", quick(place, 4)), 409, "conflict");
+    expect(e.message).toMatch(/Edit that one/);
+  });
+
+  it("does not let delete-and-post get round a hidden Take", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const { take } = await me.api.call("createTake", quick(place, 1, { text: "Ring 0712 000 222 for tables" }));
+    expect(take.status).toBe("hidden_pending");
+    await me.api.call("deleteTake", { params: { takeId: take.id } });
+    const e = await expectError(me.api.call("createTake", quick(place, 1)), 409, "conflict");
+    expect(e.message).toMatch(/was hidden/);
+    expect(e.message).not.toMatch(/Edit that one/);
+    await env.admin.sql`update public.takes set created_at = now() - interval '31 days' where id = ${take.id}`;
+    await me.api.call("createTake", quick(place, 1));
+  });
+
+  it("does not let delete-and-post get round a report that is still open", async () => {
+    const me = await env.person();
+    const reader = await env.person();
+    const mo = await env.staff("moderator");
+    const place = await env.place();
+    const { take } = await me.api.call("createTake", quick(place, 1, { text: "The waiter was rude to us." }));
+    const { report } = await reader.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } });
+    await me.api.call("deleteTake", { params: { takeId: take.id } });
+    const e = await expectError(me.api.call("createTake", quick(place, 1)), 409, "conflict");
+    expect(e.message).toBe("Our team is still checking your last Take here.");
+    await env.admin.sql`update public.reports set status = 'reviewing' where id = ${report.id}`;
+    await expectError(me.api.call("createTake", quick(place, 1)), 409, "conflict");
+    // Once the team has closed the report, the plain Undo rule applies again.
+    await mo.api.call("staffDecideReport", { params: { reportId: report.id }, body: { version: await env.seen(report.id), action: "dismiss", reason: "Item gone" } });
+    await me.api.call("createTake", quick(place, 1));
+  });
+
+  it("lets the person post again when only the system filed a report on the deleted Take", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const { take } = await me.api.call("createTake", quick(place, 2, { isSafetyReport: true }));
+    const [filed] = await env.admin.sql`select source, status from public.reports where target_table = 'takes' and target_id = ${take.id}`;
+    expect(filed).toMatchObject({ source: "auto", status: "open" });
+    await me.api.call("deleteTake", { params: { takeId: take.id } });
+    await me.api.call("createTake", quick(place, 2));
   });
 
   it("counts an event the same way, and only once it has started", async () => {

@@ -63,14 +63,18 @@ test('with parties off (the default) no page says you can host or join one', () 
   assert.equal(partiesOn({ PARTIES: 'on' }), true);
   const app = text(read('privacy/app/index.html'));
   assert.match(app, /Event posters, links or messages you send us To list events\. /);
-  assert.match(app, /Guests you add to a plan\. Only the names you choose to share, used only for that plan\./);
+  assert.match(app, /Guests you add to a plan\. The names you type, used only for that plan\./);
   assert.match(text(read('organisers/index.html')), /Public events only\. We never list private ones\./);
   // What may stay: public events of that kind, "party" in the legal sense, and how long answers already given are kept.
   const fine = [/third[- ]part(y|ies)/gi, /not party to payments/g, /Party guest answers 90 days after the party/g, /Clubs, parties, live music/g, /Afrobeats party this Saturday/g, /DJs?,? part(y|ies)/g];
   const pages = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.html'));
   assert.ok(pages.length > 8);
+  // The community rules are the legal document's own words (tests/legal-docs.test.ts holds them to it). They give rules
+  // of conduct, not an offer to host or join, and are let through on that page only.
+  const rules = [/Parties and plans/g, /Private party addresses are for invited guests only/g, /profile, plan, party or event/g];
   for (const p of pages) {
-    const left = fine.reduce((t, re) => t.replace(re, ''), text(read(p)));
+    const ok = /^community-rules[\\/]/.test(p) ? [...fine, ...rules] : fine;
+    const left = ok.reduce((t, re) => t.replace(re, ''), text(read(p)));
     assert.ok(!/\bpart(y|ies)\b/i.test(left), `${p}: ${left.match(/.{0,60}\bpart(y|ies)\b.{0,60}/i)?.[0]}`);
   }
 });

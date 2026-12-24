@@ -23,7 +23,7 @@ const SCREENS: ReadonlyArray<[RegExp, FeedbackScreen]> = [
   [/^\/takes\/(new|did-you-go)$/, "take/new"],
   [/^\/takes(\/|$)/, "takes"],
   [/^\/activity$/, "activity"],
-  [/^\/save-link$/, "saves"],
+  [/^\/(save-link|me\/want-to-go)$/, "saves"],
   [/^\/seen(\/|$)/, "people"],
   [/^\/me$/, "profile"],
   [/^(\/me)?\/privacy$/, "privacy"],

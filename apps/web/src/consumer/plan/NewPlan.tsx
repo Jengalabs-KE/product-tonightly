@@ -193,7 +193,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
         <fieldset className="plw-fieldset">
           <legend className="plw-label t-overline">What for?</legend>
           <ChipRow label="Occasion">
-            {OCCASIONS.slice(0, 8).map((o) => <Chip key={o.value} selected={occasion === o.value} onClick={() => setOccasion(o.value)}>{o.label}</Chip>)}
+            {OCCASIONS.map((o) => <Chip key={o.value} selected={occasion === o.value} onClick={() => setOccasion(o.value)}>{o.label}</Chip>)}
           </ChipRow>
         </fieldset>
         <fieldset className="plw-fieldset">

@@ -19,7 +19,7 @@ import { TrendingLoading, TrendingSection } from "./TrendingSection";
 import { thingsToDo, withThings } from "./ThingsToDo";
 
 // "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
-const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "other"];
+const CATEGORIES = ["food", "family", "culture", "hospitality", "wellness", "business", "drinks", "nightlife", "other"];
 // The quick chips (pt26) ride along in every link, so a reload or a shared link keeps them.
 type SP = { q?: string; category?: string; area?: string; view?: string; trend?: string } & Partial<ReturnType<typeof chipFields>>;
 export type RawSP = Record<string, string | string[] | undefined>;
@@ -105,6 +105,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
           <ChipLink href={href(sp, { category: undefined })} selected={!category} size="sm">All</ChipLink>
           {CATEGORIES.map((c) => <ChipLink key={c} href={href(sp, { category: c })} selected={category === c} size="sm">{categoryName(c)}</ChipLink>)}
         </nav>
+        {!category && !q && !chipped ? <Text variant="caption" color="muted" as="p">Bars and nightlife have their own filters.</Text> : null}
         <nav className="tn-chips tn-chips-scroll" aria-label="Area">
           <ChipLink href={href(sp, { area: undefined })} selected={!area} size="sm" icon="map-pin">All of Nairobi</ChipLink>
           {launchAreas().map((a) => <ChipLink key={a.name} href={href(sp, { area: a.name })} selected={area?.name === a.name} size="sm">{a.name}</ChipLink>)}

@@ -10,6 +10,7 @@ public.is_category() in the database.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -29,6 +30,22 @@ OTHER = "other"
 PLACE_CATEGORIES = (*CATEGORIES, OTHER)
 
 FALLBACK = OTHER
+
+# Kinds of place the app does not hold: gambling and strip clubs (docs/product/27-store-age-rating.md).
+# No importer brings one in. The database has the same list (private.is_kept_out) and lists none,
+# whoever writes one; packages/core/src/categories.ts too.
+KEPT_OUT = frozenset({
+    "casino", "casinos", "gambling", "adult_gaming_centre",
+    "betting", "betting_center", "betting_centre", "betting_shop", "off_track_betting", "bookmaker", "bookmakers",
+    "lottery", "lottery_vendor", "lottery_retailer",
+    "adult_entertainment", "adult_entertainment_venue", "strip_club", "strip_clubs", "stripclub", "gentlemens_club",
+})
+
+
+def is_kept_out(*kinds: str | None) -> bool:
+    """Is any of these source words a kind of place the app does not hold?"""
+    return any(re.sub(r"[^a-z0-9]+", "_", (k or "").lower()).strip("_") in KEPT_OUT for k in kinds)
+
 
 # Overture taxonomy node -> our category. The most specific node in a place's hierarchy that is
 # listed here wins, so "hotel_bar" (food_and_drink > alcoholic_beverage_venue > bar > hotel_bar)
@@ -65,8 +82,6 @@ OVERTURE_NODES: dict[str, str] = {
     "jazz_and_blues_venue": "nightlife",
     "karaoke_venue": "nightlife",
     "comedy_club": "nightlife",
-    "casino": "nightlife",
-    "adult_entertainment_venue": "nightlife",
     # events (concerts, shows, sports: venues that host them)
     "event_venue": "events",
     "stadium_arena": "events",
@@ -167,8 +182,6 @@ OVERTURE_NODES: dict[str, str] = {
     # exceptions to a parent rule
     "airport_lounge": OTHER,
     "internet_cafe": OTHER,
-    "betting_center": OTHER,
-    "lottery_vendor": OTHER,
     "psychic_advising": OTHER,
     "sport_league": OTHER,
     "sport_team": OTHER,
@@ -209,7 +222,7 @@ ACTIVITY_KINDS = (
 # OpenStreetMap "key=value" -> kind. A tag never gives day parts: those come from opening hours
 # only, and a row without them stays hidden (docs/product/20 part 1).
 # Every tag here is one the things-to-do download asks for (osm.TAGS plus ACTIVITY_ONLY_TYPES).
-# Left out on purpose, as not a thing to do: lodging, resorts and camp sites, libraries, casinos,
+# Left out on purpose, as not a thing to do: lodging, resorts and camp sites, libraries,
 # stadiums, halls for hire, conference, exhibition and coworking venues, and places to eat or drink.
 # Nightclubs are left out too: docs/product/20 files them under "Bars and clubs", a kind the database
 # does not have yet, and no other kind fits them.
@@ -373,7 +386,6 @@ KIND_NODES: dict[str, str] = {
     "dance_club": "club",
     "night_club": "club",
     "nightclub": "club",
-    "adult_entertainment_venue": "club",
     # lounge
     "lounge": "lounge",
     "hookah_bar": "lounge",
@@ -407,8 +419,6 @@ KIND_NODES: dict[str, str] = {
     "corporate_office": "everyday",
     "airport_lounge": "everyday",
     "internet_cafe": "everyday",
-    "betting_center": "everyday",
-    "lottery_vendor": "everyday",
     "psychic_advising": "everyday",
     "sport_league": "everyday",
     "sport_team": "everyday",
@@ -442,7 +452,7 @@ KIND_NODES: dict[str, str] = {
     "travel_agency": "everyday",
 }
 # Going-out nodes outside T21's list whose category alone would not say so.
-OUTSIDE_NODES = frozenset({"casino", "movie_theater", "drive_in_theater"})
+OUTSIDE_NODES = frozenset({"movie_theater", "drive_in_theater"})
 
 # Overture roots whose places are everyday unless a node above says otherwise. Both the current
 # root names and the older ones, so an older release still sorts.
@@ -461,7 +471,7 @@ OSM_KINDS: dict[str, dict[str, str]] = {
         "restaurant": "restaurant", "fast_food": "restaurant", "food_court": "restaurant",
         "cafe": "cafe", "ice_cream": "cafe",
         "bar": "bar", "pub": "bar", "biergarten": "bar", "karaoke_box": "bar",
-        "nightclub": "club", "stripclub": "club",
+        "nightclub": "club",
         "hookah_lounge": "lounge",
         "music_venue": "live_music",
         "events_venue": "event_venue", "conference_centre": "event_venue", "exhibition_centre": "event_venue",
@@ -641,6 +651,10 @@ def classify_kind(
     if subcategory:
         nodes.append(subcategory)
     nodes += [n for n in reversed(list(overture_nodes)) if n and n not in nodes]
+
+    # Hidden like an everyday place, and not sent to the model: the app holds none (KEPT_OUT).
+    if is_kept_out(*nodes, *(tags.get(k) for k in ("amenity", "leisure", "shop"))):
+        return KindGuess("everyday", 0.95, "a kind the app keeps out")
 
     # A rooftop is a kind of its own, whatever else the place is.
     if any("rooftop" in n for n in nodes) or any("rooftop" in lbl.lower() for lbl in labels) \

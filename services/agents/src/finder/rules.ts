@@ -411,9 +411,10 @@ export interface ExploreWords {
   nearMe: boolean;
 }
 
-export function exploreWordsFromText(text: string): ExploreWords {
+/** `wanted`: the Ask without what it refuses ("not a museum"), when the caller has read that already. */
+export function exploreWordsFromText(text: string, wanted = refusedFromText(text).rest): ExploreWords {
   // "Walk-in" is how you book, and a car park is not a park.
-  const lower = text.toLowerCase().replace(/\bwalk[ -]ins?\b|\bwalking distance\b|\bcar park\b/g, ' ');
+  const lower = wanted.toLowerCase().replace(/\bwalk[ -]ins?\b|\bwalking distance\b|\bcar park\b/g, ' ');
   const things = THING_WORDS.filter((t) => t.words.some((w) => hasWord(lower, w)));
   const kinds = new Set<ExploreKind>();
   for (const t of things) {
@@ -452,6 +453,13 @@ export function withExploreWords(q: StructuredQuery, text: string): StructuredQu
   if (w.filters.free) filters.free = true;
   const tags = [...new Set([...q.tags, ...w.tags])].slice(0, 6);
   const out: StructuredQuery = { ...q, tags };
+  // A model that missed the "no" is put right: what is refused is never what is asked for.
+  const avoid = [...new Set([...(q.avoid ?? []), ...refusedFromText(text).avoid])].slice(0, 12);
+  if (avoid.length) {
+    out.avoid = avoid;
+    out.categories = q.categories.filter((c) => !avoid.includes(c));
+    out.tags = tags.filter((t) => !avoid.includes(t));
+  }
   if (Object.keys(filters).length) out.filters = filters;
   if (!q.kinds?.length && w.kinds.length) out.kinds = w.kinds;
   if (!q.thingKinds?.length && w.thingKinds.length) out.thingKinds = w.thingKinds;
@@ -470,25 +478,238 @@ function hasWord(text: string, w: string): boolean {
   return new RegExp(`(^|[^a-z])${esc}([^a-z]|$)`, 'i').test(text);
 }
 
+/** Plain words for a bar and for a club, one or many. With no model these are all that asks for one. */
+const DRINKS_WORDS =
+  /\b(?:bars?|drinks?|pubs?|beers?|wines?|whisk(?:e)?ys?|gin|vodka|rum|tequila|brewery|breweries|taprooms?|taverns?|pombe|bia|vinywaji|kunywa|mtungi)\b/;
+const NIGHTLIFE_WORDS = /\b(?:clubs?|clubbing|night ?clubs?|nights? out|nightlife|klabu|kilabu|disco|lounges?|shisha|hookah|dancing|djs?)\b/;
+/** The same words where they name something else. */
+const NOT_NIGHTLIFE =
+  /\b(?:juice|smoothie|milkshake|salad|sushi|snack|coffee|espresso|dessert|noodle)[ -]bars?\b|\b(?:book|golf|country|sports|chess|running|kids'?|youth) clubs?\b|\b(?:airport|business) lounges?\b|\bdancing (?:class(?:es)?|lessons?|school)\b|\b(?:soft|hot|cold|fresh) drinks?\b/g;
+
+const NIGHT_CATEGORIES: readonly string[] = ['drinks', 'nightlife'];
+/** Words that name a night out, a show or a match: a bar that has it is an answer, not a default. */
+const NIGHT_WORDS = new Set<string>([...NIGHT_CATEGORIES, 'views_and_sundowners', ...DEFAULT_TAGS.filter((t) => t.category === 'events' || NIGHT_CATEGORIES.includes(t.category)).map((t) => t.tag)]);
+
+// ---------- Refusals: "no bars", "not a club", "anything but sushi" ----------
+
+/** The words that refuse what comes straight after them, in English and Swahili. "Not just bars" and "nothing but bars" refuse nothing. */
+const REFUSES = new RegExp(
+  String.raw`(?<![\p{L}'])(?<!\b(?:why|whether or)\s)(?:` +
+    String.raw`(?:any|every)(?:thing|where|one|\s+(?:place|where|spot))?\s+but|(?:some(?:thing|where)|all)\s+but|` +
+    String.raw`(?:instead|sick|tired)\s+of|away\s+from|(?:rather|other)\s+than|(?:apart|aside)\s+from|badala\s+ya|mbali\s+na|` +
+    String.raw`no|not|non|never|neither|nor|without|except(?:\s+for)?|excluding|besides?|minus|avoid(?:ing)?|skip(?:ping)?|hates?|` +
+    String.raw`nobody|no\s+one|none\s+of\s+us|(?:do|does|did|is|are|was|ca|wo|would|should)n'?t|cannot|` +
+    String.raw`bila|si|sio|siyo|sitaki|hatutaki|hataki|hakuna|isipokuwa|wala)(?![\p{L}'])`,
+  'giu',
+);
+/** Small words that may stand between the refusal and the kind of place ("not in the mood for a", "don't want to go to"). */
+const REFUSAL_GAP =
+  /(?:[\s-]+(?:a|an|the|any|some|another|more|other|to|in|at|into|for|of|on|go|going|come|be|been|want|wants|wanna|need|like|likes|love|feel|feeling|big|fan|keen|mood|really|visit|do|kwa|kwenda|ya|loud|noisy|rowdy|crowded|smoky|sports?|local|strip)(?![\p{L}']))*[\s-]+/iuy;
+/** What carries a refusal on to the next kind: "bars or clubs", "bars, pubs and clubs". */
+const REFUSAL_JOIN = /\s*(?:(,?\s*(?:or|nor|au|wala)(?=\s)|\/)|(,?\s*(?:and|na)(?=\s)|&)|(,))/iuy;
+const JOIN_GAP = /(?:\s+(?:no|not|a|an|the|any|in|at|to)(?![\p{L}']))*\s*/iuy;
+
+/** Words for a bar and for a club as places, not as what is drunk or done there. */
+const BAR_PLACE = /\b(?:bars?|pubs?|brewery|breweries|taprooms?|taverns?)\b/;
+const CLUB_PLACE = /\b(?:clubs?|night ?clubs?|klabu|kilabu|disco|lounges?)\b/;
+const FOOD_WORDS = /\b(?:eat|food|restaurants?|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/;
+const EVENTS_PLAIN = /\b(?:events?|matukio|tukio)\b/;
+const HOTELS = /\b(?:hotels?|resorts?|lodges?)\b/;
+/** Tags that say who comes or what it is like, not a kind of place: refusing one asks for nothing and rules nothing out. */
+const NOT_A_KIND: readonly string[] = ['kids', 'work_friendly', 'cheap_eats', 'date_idea'];
+/** A night out on no named kind of place. */
+const NIGHT_OUT = /\b(?:nights? out|nightlife)\b/;
+
+interface RefusedKind {
+  /** The categories and tags it rules out; none for "juice bars". */
+  words: string[];
+  family: 'night' | 'food' | 'other';
+  /** A bar or a club named as a place. */
+  place?: boolean;
+}
+
+const kindsCache = new WeakMap<readonly TagWord[], { at: RegExp; of: (phrase: string) => RefusedKind }>();
+function kindWords(tags: readonly TagWord[]) {
+  let hit = kindsCache.get(tags);
+  if (hit) return hit;
+  const byPhrase = new Map<string, RefusedKind>();
+  const add = (phrase: string, kind: RefusedKind) => {
+    const key = phrase.toLowerCase().trim().replace(/[\s-]+/g, ' ');
+    if (key && !byPhrase.has(key)) byPhrase.set(key, kind);
+  };
+  for (const t of tags) for (const w of t.words) add(w, { words: NOT_A_KIND.includes(t.tag) ? [] : [t.tag], family: t.category === 'food' ? 'food' : 'other' });
+  for (const t of THING_WORDS) for (const w of t.words) add(w, { words: [t.tag], family: 'other' });
+  const phrases = [...byPhrase.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((k) => `${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, String.raw`[\s-]+`)}s?`);
+  const plain = [NOT_NIGHTLIFE, DRINKS_WORDS, NIGHTLIFE_WORDS, FOOD_WORDS, EVENTS_PLAIN, HOTELS].map((re) => `(?:${re.source})`);
+  const at = new RegExp(`(?:${[plain[0], ...phrases, ...plain.slice(1)].join('|')})(?![\\p{L}'])`, 'iuy');
+  const whole = (re: RegExp, p: string) => new RegExp(`^(?:${re.source})$`).test(p);
+  const of = (raw: string): RefusedKind => {
+    const p = raw.toLowerCase().replace(/[\s-]+/g, ' ');
+    if (whole(NOT_NIGHTLIFE, p)) return { words: [], family: 'other' };
+    const known = byPhrase.get(p) ?? byPhrase.get(p.replace(/s$/, ''));
+    if (known) return known;
+    if (whole(DRINKS_WORDS, p)) return { words: ['drinks'], family: 'night', place: BAR_PLACE.test(p) };
+    if (whole(NIGHTLIFE_WORDS, p)) return { words: ['nightlife'], family: 'night', place: CLUB_PLACE.test(p) };
+    if (whole(FOOD_WORDS, p)) return { words: ['food'], family: 'food' };
+    if (whole(HOTELS, p)) return { words: ['hospitality'], family: 'other' };
+    return { words: ['events'], family: 'other' };
+  };
+  hit = { at, of };
+  kindsCache.set(tags, hit);
+  return hit;
+}
+
+function matchAt(re: RegExp, text: string, pos: number): RegExpExecArray | null {
+  re.lastIndex = pos;
+  return re.exec(text);
+}
+
+/**
+ * The kinds of place an Ask refuses, and the Ask with those words taken out, so that "dinner, no bars"
+ * reads as dinner. A kind the rest of the Ask still names is not refused ("a bar, not a loud bar").
+ */
+export function refusedFromText(text: string, tags: readonly TagWord[] = DEFAULT_TAGS): { rest: string; avoid: string[] } {
+  const t = text.replace(/[‘’]/g, "'");
+  const { at, of } = kindWords(tags);
+  /** One kind with the kinds that describe it: "sushi restaurants" refuses sushi, "rooftop bars" both. */
+  const kindAt = (pos: number): { end: number; kinds: RefusedKind[] } | undefined => {
+    const kinds: RefusedKind[] = [];
+    let end = pos;
+    for (let m = matchAt(at, t, pos); m; ) {
+      const k = of(m[0]);
+      end = m.index + m[0].length;
+      if (!(kinds.length && k.words[0] === 'food')) kinds.push(k);
+      const gap = matchAt(/[\s-]+/y, t, end);
+      m = gap ? matchAt(at, t, end + gap[0].length) : null;
+    }
+    return kinds.length ? { end, kinds } : undefined;
+  };
+
+  const refused: RefusedKind[] = [];
+  const cuts: [number, number][] = [];
+  for (const m of t.matchAll(REFUSES)) {
+    const from = m.index;
+    if (cuts.length && from < cuts[cuts.length - 1]![1]) continue;
+    const gap = matchAt(REFUSAL_GAP, t, from + m[0].length);
+    const first = gap && kindAt(gap.index + gap[0].length);
+    if (!first) continue;
+    let end = first.end;
+    const kinds = [...first.kinds];
+    const family = first.kinds.at(-1)!.family;
+    // After a comma the next kind may be what is wanted ("no sushi, pizza please"): it waits for an "or", or for a list that had begun.
+    const waiting: RefusedKind[] = [];
+    let waitingEnd = end;
+    for (let j = matchAt(REFUSAL_JOIN, t, waitingEnd); j; j = matchAt(REFUSAL_JOIN, t, waitingEnd)) {
+      const pos = j.index + j[0].length;
+      const next = kindAt(pos + (matchAt(JOIN_GAP, t, pos)?.[0].length ?? 0));
+      if (!next || (!j[1] && next.kinds.at(-1)!.family !== family)) break;
+      waitingEnd = next.end;
+      waiting.push(...next.kinds);
+      if (j[3]) continue;
+      kinds.push(...waiting.splice(0));
+      end = waitingEnd;
+    }
+    if (waiting.length && family === 'night' && /\p{L}/u.test(t.slice(0, from))) {
+      kinds.push(...waiting);
+      end = waitingEnd;
+    }
+    refused.push(...kinds);
+    cuts.push([from, end]);
+  }
+  if (!cuts.length) return { rest: text, avoid: [] };
+
+  let rest = t;
+  for (const [a, b] of [...cuts].reverse()) rest = `${rest.slice(0, a)} ${rest.slice(b)}`;
+  const lower = rest.toLowerCase();
+  const night = lower.replace(NOT_NIGHTLIFE, ' ');
+  const asked = tags.filter((x) => x.words.some((w) => hasWord(lower, w)));
+  const askedCategory = (c: Category) => asked.some((x) => x.category === c);
+  // "Dinner with wine, no bars" still refuses bars: only a bar named as a place takes it back.
+  const named = (word: string, place: RegExp, any: RegExp) => {
+    const asPlace = refused.some((k) => k.place && k.words.includes(word));
+    return asPlace ? place.test(night) : any.test(night) || askedCategory(word as Category);
+  };
+  const stillAsked = (word: string): boolean => {
+    if (word === 'drinks') return named(word, BAR_PLACE, DRINKS_WORDS);
+    if (word === 'nightlife') return named(word, CLUB_PLACE, NIGHTLIFE_WORDS);
+    if (word === 'food') return FOOD_WORDS.test(lower) || askedCategory('food');
+    if (word === 'events') return EVENTS_PLAIN.test(lower);
+    if (word === 'hospitality') return HOTELS.test(lower);
+    return asked.some((x) => x.tag === word) || THING_WORDS.some((x) => x.tag === word && x.words.some((w) => hasWord(lower, w)));
+  };
+  return { rest, avoid: [...new Set(refused.flatMap((k) => k.words))].filter((w) => !stillAsked(w)).slice(0, 12) };
+}
+
+/** What `isRefused` looks at: a place, an event or a thing to do, from our list or from the web. */
+export interface RefusalTarget {
+  kind: 'place' | 'event' | 'activity';
+  title: string;
+  category?: string;
+  subcategory?: string;
+  tags?: readonly string[];
+}
+
+/** Is this of a kind the Ask refuses (`avoid`)? A wine bar filed under stays is a bar. */
+export function isRefused(x: RefusalTarget, avoid: readonly string[] | undefined): boolean {
+  if (!avoid?.length) return false;
+  const plain = (w: string) => w.toLowerCase().replace(/[_-]+/g, ' ');
+  const type = plain(x.subcategory ?? '').replace(NOT_NIGHTLIFE, ' ');
+  const about = [x.title, x.subcategory ?? '', ...(x.tags ?? [])].map(plain).join(' | ');
+  return avoid.some((w) => {
+    if (w === 'events') return x.kind === 'event';
+    if (x.category === w) return true;
+    if (w === 'drinks') return BAR_PLACE.test(type);
+    if (w === 'nightlife') return CLUB_PLACE.test(type);
+    if (w === 'food' || w === 'hospitality') return false;
+    return hasWord(about, plain(w)) || hasWord(about, `${plain(w)}s`);
+  });
+}
+
+/**
+ * Were bars and clubs asked for: by the Ask's own words, or by what its plan is for? Someone who says
+ * "no bars" gets clubs only when they name them (or their plan is a night out), whatever else they ask.
+ */
+export function wantsNightlife(words: readonly string[], avoid: readonly string[] = [], planNight = false): boolean {
+  if (avoid.includes('drinks')) return !avoid.includes('nightlife') && (planNight || words.includes('nightlife'));
+  return planNight || asksNightlife(words);
+}
+
+/**
+ * Did the Ask's own words (categories, tags, thing kinds) ask for bars, clubs or something they put on?
+ * If not, none is offered (the founder's rule, packages/ranking engine/nightlife.ts).
+ */
+export function asksNightlife(words: readonly string[]): boolean {
+  return words.some((w) => NIGHT_WORDS.has(w));
+}
+
 /**
  * A StructuredQuery from the words alone. Never off-topic or a clarify: the caller has already
  * passed the unsafe backstop, and a rules answer is a best effort shown with a plain note.
  */
 export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): StructuredQuery {
-  const lower = withoutLimitPhrases(text).toLowerCase();
+  // What the person refuses ("no bars") is taken out first: the rest says what they want.
+  const { rest, avoid } = refusedFromText(text, vocab.tags);
+  const lower = withoutLimitPhrases(rest).toLowerCase();
   const tags = vocab.tags.filter((t) => t.words.some((w) => hasWord(lower, w)));
   const area = areaFromText(lower, vocab);
   // Events sit in their own category (a jazz night can be "nightlife" or "food"), so a tag that
   // finds events is not narrowed by a category guess: the tag is the match.
-  const categories = [...new Set(tags.filter((t) => t.intent !== 'event' && t.intent !== 'business_event').map((t) => t.category))];
+  const categories = [...new Set(tags.filter((t) => t.intent !== 'event' && t.intent !== 'business_event').map((t) => t.category))].filter((c) => !avoid.includes(c));
   const intent: Intent | undefined = tags.find((t) => t.intent === 'event')?.intent ?? tags[0]?.intent ?? (/\b(event|events|what's on|whats on)\b/.test(lower) ? 'event' : undefined);
   if (!categories.length) {
-    if (/\b(bar|drinks?|pub|beer|wine|pombe|bia|vinywaji|kunywa|mtungi)\b/.test(lower)) categories.push('drinks');
-    else if (/\b(club|clubbing|night out|nightlife|klabu|kilabu|disco)\b/.test(lower)) categories.push('nightlife');
-    else if (/\b(eat|food|restaurant|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/.test(lower)) categories.push('food');
+    const night = lower.replace(NOT_NIGHTLIFE, ' ');
+    // "A night out, no clubs" is a night out in bars.
+    const noClubs = avoid.includes('nightlife');
+    if (!avoid.includes('drinks') && (DRINKS_WORDS.test(night) || (noClubs && NIGHT_OUT.test(night)))) categories.push('drinks');
+    if (!noClubs && NIGHTLIFE_WORDS.test(night)) categories.push('nightlife');
+    if (categories.length) {
+      // Asked for: bars, clubs or both.
+    } else if (!avoid.includes('food') && /\b(eat|food|restaurant|dinner|lunch|chakula|kula|mgahawa|hoteli)\b/.test(lower)) categories.push('food');
   }
   // The Explore words: things to do, "with kids", outdoors, free, a date idea, "near me".
-  const words = exploreWordsFromText(withoutLimitPhrases(text));
+  const words = exploreWordsFromText(withoutLimitPhrases(text), withoutLimitPhrases(rest));
   const out: StructuredQuery = {
     topic: 'going_out',
     intent: intent ?? (categories[0] === 'food' ? 'food' : categories.length ? 'venue' : undefined),
@@ -507,6 +728,7 @@ export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULA
     forGroup: /\b(group|we|us|friends|marafiki|crew|squad)\b/.test(lower),
     language: /\b(leo|kesho|chakula|pombe|marafiki|tuko|wapi|nataka)\b/.test(lower) ? 'mixed' : 'en',
   };
+  if (avoid.length) out.avoid = avoid;
   if (words.kinds.length) out.kinds = words.kinds;
   if (words.thingKinds.length) out.thingKinds = words.thingKinds;
   if (Object.keys(words.filters).length) out.filters = words.filters;
@@ -533,8 +755,8 @@ export const SOFT_TAGS: readonly string[] = ['date_idea'];
 
 /**
  * A query has enough to search on: a tag, a venue name, a category or an area; or, for the Explore
- * request, a kind of thing ("something to do", "what's on", a museum) or a filter (with kids,
- * outdoors, free).
+ * request, a kind of thing ("something to do", "what's on", a museum), a filter (with kids,
+ * outdoors, free) or something refused ("anything but clubs").
  */
 export function searchable(q: StructuredQuery): boolean {
   return (
@@ -544,6 +766,7 @@ export function searchable(q: StructuredQuery): boolean {
     Boolean(q.area) ||
     (q.kinds?.length ?? 0) > 0 ||
     (q.thingKinds?.length ?? 0) > 0 ||
+    (q.avoid?.length ?? 0) > 0 ||
     Object.keys(q.filters ?? {}).length > 0
   );
 }
@@ -561,7 +784,7 @@ const FILLER = new Set(
    where what which can could would should will is are was were be been am do does did
    best good great nice top popular decent awesome amazing cool lovely tasty yummy
    place places spot spots joint joints restaurant restaurants bar bars pub pubs club clubs
-   near nearby around close tonight today now late live
+   nightclub nightclubs nights near nearby around close tonight today now late live
    food foods eats dinner lunch drink drinks beer beers wine pombe bia vinywaji kunywa chakula kula mgahawa hoteli
    clubbing nightlife night out event events show shows watch ideas idea suggestions suggest recommend
    each person head

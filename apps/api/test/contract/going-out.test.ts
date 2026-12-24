@@ -14,6 +14,8 @@ const WORD = `zq${randomUUID().replace(/[^a-f]/g, "").slice(0, 8)}x`;
 let env: TestEnv;
 let cityId: string;
 let bar: string;
+let grill: string;
+let hotelBar: string;
 let shop: string;
 let desks: string;
 let suites: string;
@@ -35,6 +37,8 @@ beforeAll(async () => {
     values (${`test-out-${WORD}`}, 'Test Going Out City', 'KE', 'Africa/Nairobi', 'KES') returning id`;
   cityId = c!.id;
   bar = await place("Bar", "drinks", "bar");
+  grill = await place("Grill", "food", "restaurant");
+  hotelBar = await place("Snug", "hospitality", "Wine Bar");
   shop = await place("Shop", "other", "supermarket");
   desks = await place("Desks", "business", "coworking_space");
   suites = await place("Suites", "business", "business_center");
@@ -49,8 +53,9 @@ async function search(query: { q?: string; category?: string; scope?: "all" } = 
 
 describe("searchPlaces: going-out places by default", () => {
   it("with no category returns no everyday place, with and without a name", async () => {
-    expect(await search()).toEqual([bar]);
-    expect(await search({ q: WORD })).toEqual([bar]);
+    // No name and no kind asked for: bars are left out too, whatever they were filed under.
+    expect(await search()).toEqual([grill]);
+    expect(await search({ q: WORD })).toEqual([bar, grill, hotelBar].sort());
     expect(await search({ q: `${WORD} Shop` })).not.toContain(shop);
     expect(await search({ q: `${WORD} Desks` })).not.toContain(desks);
   });
@@ -68,14 +73,14 @@ describe("searchPlaces: going-out places by default", () => {
   it("signed in, it is the same", async () => {
     const me = await signIn(env);
     const r = await me.client.call("searchPlaces", { query: { cityId, limit: 50 } });
-    expect(r.places.map((p) => p.id)).toEqual([bar]);
+    expect(r.places.map((p) => p.id)).toEqual([grill]);
   });
 
   it("scope=all (a venue owner finding their place) finds any place by name", async () => {
     for (const [name, id] of [["Shop", shop], ["Desks", desks], ["Suites", suites], ["Bar", bar]] as const) {
       expect(await search({ q: `${WORD} ${name}`, scope: "all" })).toContain(id);
     }
-    expect(await search({ scope: "all" })).toEqual([bar, ...everyday].sort());
+    expect(await search({ scope: "all" })).toEqual([bar, grill, hotelBar, ...everyday].sort());
   });
 
   it("an everyday place's own page still opens", async () => {

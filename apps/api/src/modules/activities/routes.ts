@@ -1,3 +1,4 @@
+import { NIGHTLIFE_CATEGORIES, NIGHTLIFE_KINDS } from "../../../../../packages/ranking/src/index";
 import type { Activity, ActivityListQuery } from "@tonightly/contracts";
 import type postgres from "postgres";
 import type { z } from "zod";
@@ -85,6 +86,9 @@ function filters(tx: Tx, f: z.output<typeof ActivityListQuery>, young: boolean) 
     f.kids && tx`a.good_with_kids`,
     f.minAge !== undefined && tx`coalesce(${AGE(tx)}, 0) <= ${f.minAge}`,
     young && tx`coalesce(${AGE(tx)}, 0) < 18`,
+    // Nothing asked for: a thing to do at a bar or a club is not a default suggestion (packages/ranking engine/nightlife.ts).
+    !f.q && !f.categories && tx`pl.id is null or (pl.category <> all(${[...NIGHTLIFE_CATEGORIES]}::text[])
+      and regexp_replace(lower(coalesce(pl.subcategory, '')), '[^a-z0-9]+', '-', 'g') <> all(${[...NIGHTLIFE_KINDS]}::text[]))`,
     f.setting && tx`a.setting in (${f.setting}, 'both')`,
     f.bookable && tx`a.booking_method in ('link', 'call', 'partner')`,
   ];

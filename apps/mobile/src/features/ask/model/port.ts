@@ -21,7 +21,7 @@ export interface TillyPort {
 
 /** Tilly's fixed lines (B04 `guardrails/topic.ts`, COPY), so both modes say the same thing. */
 export const COPY = {
-  offTopic: "I help with going out: food, drinks, events, nights out and getaways. Try 'brunch this Sunday'.",
+  offTopic: "I help with going out: food, things to do, events, family days and getaways. Try 'brunch this Sunday'.",
   unsafe: "Sorry, I can't help with that. I can help you find a good night out instead.",
   rateLimited: "You have reached today’s limit of finder requests. Come back tomorrow, or browse the feeds.",
   budgetBreaker: "Live search is busy right now; here is what we already know.",

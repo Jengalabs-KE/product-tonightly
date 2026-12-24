@@ -38,7 +38,7 @@ export interface PlanSetting {
 
 type When = NonNullable<StructuredQuery["when"]>;
 
-const UNSURE = "I'm not sure what you're after. Try a food, a drink or something to do, like \"nyama choma\" or \"rooftop drinks\".";
+const UNSURE = "I'm not sure what you're after. Try a food or something to do, like \"nyama choma\" or \"go-karting\".";
 
 /** The plan's time as the finder's "when": the city's date and the part of the day it starts in. */
 export function whenOf(s: Pick<PlanSetting, "start" | "date">): When | undefined {
@@ -98,7 +98,7 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     near: true,
     nearMe: undefined,
     when: whenOf(setting),
-    clarify: searchable(read) ? undefined : { question: "vague", options: ["Food", "Drinks"] },
+    clarify: searchable(read) ? undefined : { question: "vague", options: ["Food", "Something to do"] },
   };
   // The finder's reading step, answered here: no host is called and nothing leaves the process.
   const reader: ModelProvider = {

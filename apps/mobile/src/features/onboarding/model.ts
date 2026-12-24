@@ -9,8 +9,8 @@ import type { IconName } from "../me/kit";
 export type PersonaKey = "student" | "young_professional" | "family" | "visitor";
 
 export const PERSONAS: Array<{ key: PersonaKey; title: string; detail: string; icon: IconName; tone: "secondary" | "primary" | "accent" | "success" }> = [
-  { key: "student", title: "Student", detail: "Cheap eats, late nights, campus crews", icon: "music-notes", tone: "secondary" },
-  { key: "young_professional", title: "Professional", detail: "After-work drinks, dinners, business events", icon: "buildings", tone: "primary" },
+  { key: "student", title: "Student", detail: "Cheap eats, days out, campus crews", icon: "music-notes", tone: "secondary" },
+  { key: "young_professional", title: "Professional", detail: "Lunches, dinners, business events", icon: "buildings", tone: "primary" },
   { key: "family", title: "Family", detail: "Kid-friendly brunches, weekends, staycations", icon: "users", tone: "accent" },
   { key: "visitor", title: "Visiting Nairobi", detail: "The best of the city, safely sorted", icon: "compass", tone: "success" },
 ];
@@ -60,11 +60,11 @@ export const MAX_AREAS = 5;
  * PUT /me/taste turns them into the starting taste the suggestion engine reads.
  */
 export const TASTES: Array<{ key: string; label: string; icon: IconName }> = [
-  { key: "rooftops", label: "Rooftops", icon: "buildings" },
   { key: "nyama-choma", label: "Choma", icon: "fire" },
-  { key: "live-music", label: "Live music", icon: "music-notes" },
   { key: "brunch", label: "Brunch", icon: "sun-horizon" },
   { key: "gardens", label: "Gardens", icon: "fork-knife" },
+  { key: "live-music", label: "Live music", icon: "music-notes" },
+  { key: "rooftops", label: "Rooftops", icon: "buildings" },
   { key: "late-nights", label: "Late nights", icon: "moon-stars" },
 ];
 

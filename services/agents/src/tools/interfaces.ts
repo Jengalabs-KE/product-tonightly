@@ -26,6 +26,8 @@ export interface PlaceQuery {
   nameContains?: string;
   /** The hard limits for this Ask, so a real search can drop clear fails early. The finder checks every record again. */
   limits?: HardLimits;
+  /** False when nobody asked for a bar or a club: the search leaves them out, so the page is full of what may be shown. */
+  nightlife?: boolean;
   limit?: number;
 }
 
@@ -34,6 +36,8 @@ export interface PlacesSearch {
   get(id: string): Promise<Place | undefined>;
   /** Exact-ish name match, used to match live finds to known places. */
   findByName(city: string, name: string): Promise<Place | undefined>;
+  /** Is this plan for drinks or a night out? Then bars and clubs are asked for, whatever the words say. */
+  planAsksNightlife?(planId: string): Promise<boolean>;
 }
 
 export interface EventQuery {
@@ -44,6 +48,8 @@ export interface EventQuery {
   tags?: string[];
   areas?: string[];
   venueId?: string;
+  /** As in PlaceQuery. */
+  nightlife?: boolean;
   limit?: number;
 }
 
@@ -63,6 +69,8 @@ export interface FindThingsOptions {
    * The finder checks every record again.
    */
   limits?: HardLimits;
+  /** Kinds of place the Ask refuses (`StructuredQuery.avoid`), so they do not fill the few cards sent. */
+  avoid?: readonly string[];
 }
 
 /**

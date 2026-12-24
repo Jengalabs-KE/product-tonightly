@@ -10,7 +10,7 @@ import { IconButton, List, Notice, Text, space, useTheme } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
 import { Empty, LoadError, RowsLoading } from "./components/Parts";
 import { fromContractEvent, itemKey } from "./hub/cards";
-import { tomorrowWindow } from "./hub/feeds";
+import { BAR_NIGHTS, tomorrowWindow } from "./hub/feeds";
 import { useLowData } from "./hub/lowData";
 import { openItem } from "./hub/nav";
 import { usePullRefresh } from "./hub/refresh";
@@ -31,7 +31,8 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
   const data = useAsync(`tomorrow:${from.toISOString()}`, async () => {
     const r = await src.api.call("listEvents", { query: { from: from.toISOString(), to: to.toISOString(), limit: 100 } });
     // A listing linked to a place may carry no venue words: send the person to the page that names it.
-    return r.events.filter((e) => e.status !== "cancelled").map((e) => fromContractEvent(e, now, e.venueText ?? (e.placeId ? "Venue on the event page" : null)));
+    // Drinks and nightlife events show when asked for, in Explore's filters.
+    return r.events.filter((e) => e.status !== "cancelled" && !BAR_NIGHTS.includes(e.category)).map((e) => fromContractEvent(e, now, e.venueText ?? (e.placeId ? "Venue on the event page" : null)));
   });
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tomorrow">

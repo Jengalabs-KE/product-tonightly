@@ -278,7 +278,7 @@ describe("the events list", () => {
     ev("Benga Thursday", at(11, 21), { ticketState: "few_left", tags: ["live_music"] }),
     ev("Late set", "2026-12-11T23:30:00Z", { priceMinor: null, source: "venue_site", ticketState: null }), // 02:30 on 12 Dec
     ev("Night market", at(13, 17), { priceMinor: null, source: "venue_site", ticketState: null }),
-    ev("Sundowner set", at(24, 18)),
+    ev("Sunset set", at(24, 18)),
     ev("Too far", at(25, 18)),
   ];
 
@@ -290,7 +290,7 @@ describe("the events list", () => {
       ["Fri 11 Dec", ["Benga Thursday"]],
       ["Sat 12 Dec", ["Late set"]],
       ["Sun 13 Dec", ["Night market"]],
-      ["Thu 24 Dec", ["Sundowner set"]],
+      ["Thu 24 Dec", ["Sunset set"]],
     ]);
     expect(l.headLine).toBe("Updated today 6am · Fri 11 to Thu 24 Dec");
     expect(l.days[0]!.rows[0]).toMatchObject({ time: "9pm", price: "KES 1,500", source: "ticket seller", tag: "Few left" });

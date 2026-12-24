@@ -83,7 +83,7 @@ describe("Ask screen", () => {
     const { wrap } = await setup();
     render(wrap(<AskScreen />));
     expect(await screen.findByTestId("ask-empty")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Rooftop for 6 on Friday, halal, under 2k" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Dinner for 6 on Friday, halal, under 2k" })).toBeTruthy();
     expect((await screen.findByTestId("quota-line")).textContent).toBe("5 of 5 live web searches left today.");
   });
 

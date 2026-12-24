@@ -111,7 +111,7 @@ describe("a thing to do", () => {
     env.params = { crewId: "pick", activityId: THING.id };
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
     await screen.findByText(/Starting with Test Forest Walk/);
-    fireEvent.click(screen.getByTestId("occasion-drinks"));
+    fireEvent.click(screen.getByTestId("occasion-brunch"));
     fireEvent.click(screen.getByTestId("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;

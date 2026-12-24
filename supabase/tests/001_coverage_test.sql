@@ -132,6 +132,8 @@ select set_eq(
         'activity_has_source',
         -- ps13: the places search, run as the caller, asks it whether a place is for going out.
         'is_going_out',
+        -- pxanyage2: the places policy, run as the caller, asks it whether a place is a casino or a strip club.
+        'is_kept_out',
         -- ps209: the read policies on ratings and excerpts ask for an own source's market and review-text switch.
         -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
         'own_row_market_on', 'source_review_text_on',

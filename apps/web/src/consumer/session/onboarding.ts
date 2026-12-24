@@ -7,11 +7,11 @@ export const TERMS_VERSION = "TOU-1";
 
 /** The six taste tiles of the v3 taste pick. */
 export const TASTES = [
-  { key: "rooftops", label: "Rooftops" },
   { key: "nyama-choma", label: "Choma" },
-  { key: "live-music", label: "Live music" },
   { key: "brunch", label: "Brunch" },
   { key: "gardens", label: "Gardens" },
+  { key: "live-music", label: "Live music" },
+  { key: "rooftops", label: "Rooftops" },
   { key: "late-nights", label: "Late nights" },
 ] as const;
 

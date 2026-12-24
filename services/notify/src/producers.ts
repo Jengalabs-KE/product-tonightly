@@ -1,6 +1,7 @@
 import { ALL_TYPES } from "./catalogue";
 import type { NotifyConfig } from "./config";
 import type { Tx } from "./db";
+import { isNightlifeRow, NIGHTLIFE_CATEGORIES, NIGHTLIFE_KINDS } from "./nightlife";
 import { queueNotification } from "./service";
 import { addDays, DEFAULT_TZ, isoWeek, localParts, parseHhmm, zoned } from "./time";
 
@@ -164,17 +165,19 @@ export async function produceReviewNudges(tx: Tx, env: ProducerEnv): Promise<num
 export const rankingIdeas: IdeasSource = {
   async forUser(tx, userId, when) {
     const rows = await tx.savepoint((sp) => sp<{ kind: string; id: string; display: Record<string, unknown>; flags: string[] | null }[]>`
-      select f.kind, f.id, f.display, f.flags from ranking.feed(${userId}::uuid, 'this_weekend', ${sp.json({ at: when.toISOString(), limit: 20 } as never)}::jsonb) f
+      select f.kind, f.id, f.display, f.flags from ranking.feed(${userId}::uuid, 'this_weekend', ${sp.json({ at: when.toISOString(), limit: 50 } as never)}::jsonb) f
        -- ps30: an idea in an area staff hid for that Saturday is never pushed (the same area rule as the API's).
        where not private.area_hidden_at(
                case f.kind when 'place' then private.place_area(f.id) when 'event' then private.event_area(f.id) end, ${when.toISOString()}::timestamptz)
-       order by f.score desc limit 20`);
+       order by f.score desc limit 50`);
     const out: Idea[] = [];
     for (const r of rows) {
       if (r.kind !== "place" && r.kind !== "event") continue;
       if ((r.flags ?? []).includes("sold_out")) continue;
       const title = typeof r.display.name === "string" ? r.display.name : typeof r.display.title === "string" ? r.display.title : null;
       if (!title) continue;
+      // Bars and clubs are never our own suggestion (the rule the feeds follow).
+      if (isNightlifeRow({ kind: r.kind, display: r.display })) continue;
       out.push({ kind: r.kind, id: r.id, title });
       if (out.length === 3) break;
     }
@@ -344,6 +347,9 @@ export async function produceNewNearYou(tx: Tx, env: ProducerEnv): Promise<numbe
           from ranking.feed(${p.userId}::uuid, 'new_this_week', ${sp.json({ at: env.now.toISOString(), limit: 50 } as never)}::jsonb) f
           join public.places pl on pl.id = f.id
          where f.kind = 'place' and pl.area_id = any(${p.areaIds}::uuid[]) and pl.first_seen > ${since}
+           -- Bars and clubs are never our own suggestion (the rule the feeds follow).
+           and pl.category <> all(${[...NIGHTLIFE_CATEGORIES]}::text[])
+           and regexp_replace(lower(coalesce(pl.subcategory, '')), '[^a-z0-9]+', '-', 'g') <> all(${[...NIGHTLIFE_KINDS]}::text[])
            -- ps30: not for a place whose area staff hide today or tomorrow (the push is read within a day).
            and not private.area_hidden_at(private.place_area(pl.id), ${env.now.toISOString()}::timestamptz)
            and not private.area_hidden_at(private.place_area(pl.id), ${new Date(env.now.getTime() + 24 * H).toISOString()}::timestamptz)

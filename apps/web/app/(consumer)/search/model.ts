@@ -42,25 +42,24 @@ export const EMPTY: SearchState = { q: "", rightNow: false, categories: [], tags
 
 export const CATEGORY_CHIPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "food", label: "Food" },
-  { key: "drinks", label: "Drinks" },
-  { key: "nightlife", label: "Nightlife" },
-  { key: "culture", label: "Culture" },
   { key: "family", label: "Family" },
+  { key: "culture", label: "Culture" },
   { key: "hospitality", label: "Brunch and stays" },
   { key: "wellness", label: "Wellness" },
   { key: "business", label: "Business" },
+  { key: "drinks", label: "Drinks" },
+  { key: "nightlife", label: "Nightlife" },
 ];
 
 /** Tag slugs from the reference tags (supabase b08_10 seed). */
 export const TAG_CHIPS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: "rooftop", label: "Rooftop" },
+  { key: "outdoor", label: "Outdoor" },
   { key: "live-music", label: "Live music" },
   { key: "good-for-dates", label: "Good for dates" },
   { key: "with-friends", label: "With friends" },
   { key: "big-groups", label: "Big groups" },
-  { key: "outdoor", label: "Outdoor" },
+  { key: "rooftop", label: "Rooftop" },
   { key: "late-night", label: "Late night" },
-  { key: "good-cocktails", label: "Good cocktails" },
 ];
 
 export const PRICE_BANDS: ReadonlyArray<{ band: number; label: string }> = [

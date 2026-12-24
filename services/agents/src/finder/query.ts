@@ -75,6 +75,8 @@ export const StructuredQuerySchema = z
     kinds: z.array(z.enum(EXPLORE_KINDS)).max(EXPLORE_KINDS.length).optional(),
     /** Thing-to-do kinds the Ask names ("museum" is sights and culture). */
     thingKinds: z.array(z.enum(THING_KINDS)).max(4).optional(),
+    /** What the Ask refuses ("no bars", "not sushi"): categories, tags and "events". Read by rules, whoever parsed; nothing of these is shown. */
+    avoid: z.array(z.string().regex(/^[a-z0-9_]+$/).max(40)).max(12).optional(),
     /** "With kids", outdoors or indoors, free. */
     filters: AskFiltersSchema.optional(),
     /** "Near me": the person's own spot, not a named area. */

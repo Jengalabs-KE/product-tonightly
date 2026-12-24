@@ -138,6 +138,11 @@ export interface EngineAsk {
   allergies?: string[];
   /** Nobody drinks: a place that serves only alcohol is never picked. */
   noAlcohol?: boolean;
+  /**
+   * The person or the group asked for bars and clubs. Without it they are left out (`nightlife` in
+   * `leftOut`), unless `categories` names drinks or nightlife. Rule: engine/nightlife.ts.
+   */
+  nightlife?: boolean;
   /** The youngest person going. A hard limit. */
   minAge?: number;
   kids?: boolean;

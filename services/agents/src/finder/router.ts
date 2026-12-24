@@ -33,7 +33,7 @@ import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUs
 import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, hoursKnown, hoursStale, openIn, openStretches, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, isRefused, noAlcoholFromText, ruleParse, searchable, wantsNightlife as nightlifeWanted, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -74,6 +74,28 @@ export interface FinderDeps {
    */
   rulesFirst?: boolean;
 }
+
+/** An Ask, and whether the plan it is for is a night out. */
+type PlanQuery = StructuredQuery & { planNight?: boolean };
+/** Were bars and clubs asked for, by the Ask's own words or by what its plan is for? */
+const wantsNightlife = (q: PlanQuery): boolean => nightlifeWanted([...q.categories, ...q.tags, ...(q.thingKinds ?? [])], q.avoid, q.planNight);
+
+/** A web page's own words for a bar, and for a bar that is not one. */
+const BAR_FIND = /\b(?:bars?|pubs?|taverns?|taprooms?|brewery|breweries|cocktails?|happy ?hours?)\b/i;
+const NOT_A_BAR = /\b(?:juice|smoothie|salad|sushi|snack|coffee|espresso|dessert|noodle|tapas)[ -]bars?\b|\bbar\s*(?:&|and|n|'n'?)\s*grill\b|\b(?:tea|coffee|airport|business) lounges?\b/gi;
+/** And for a nightclub. "Club" alone names supper, sailing and chess clubs too: it counts only as a tag of the find. */
+const CLUB_FIND = /\b(?:night[ -]?clubs?|clubbing|lounges?)\b/i;
+const CLUB_TAGS: readonly string[] = ['club', 'clubs', 'nightclub', 'nightclubs', 'night club', 'night clubs', 'clubbing', 'nightlife'];
+
+/** Is this web find a bar, a nightclub or neither? */
+function nightKindOf(name: string, tags: readonly string[]): 'drinks' | 'nightlife' | undefined {
+  const plain = tags.map((t) => t.toLowerCase().replace(/[_-]+/g, ' ').trim());
+  const words = [name, ...plain].join(' ').replace(/_/g, ' ').replace(NOT_A_BAR, ' ');
+  if (CLUB_FIND.test(words) || plain.some((t) => CLUB_TAGS.includes(t))) return 'nightlife';
+  return BAR_FIND.test(words) ? 'drinks' : undefined;
+}
+/** What the app does not hold (packages/core `isKeptOut`), in a web page's words. */
+const KEPT_OUT_FIND = /\b(?:casinos?|strip ?clubs?|strippers?|gentlem[ae]n'?s clubs?|betting(?: shops?)?|bookmakers?|poker (?:room|night)s?|slot machines?)\b/i;
 
 /** A window with a label was asked for ("next week"); an Ask with no time at all (label empty) is judged at its start, "now". */
 type AdvisorySpan = { from: Date; to: Date; label?: string };
@@ -299,7 +321,7 @@ export class Finder {
           return done({ ...base(0), kind: 'off_topic', message: offTopicCopy(user.channel) });
         }
         if (!searchable(r)) {
-          return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: ['Food', 'Drinks', 'Party', 'Event'] });
+          return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: ['Food', 'Something to do', 'Outdoors', 'Event'] });
         }
         query = r;
         parsedBy = 'rules';
@@ -321,6 +343,8 @@ export class Finder {
     // whoever parsed the Ask: the model's prompt does not know them.
     query = withExploreWords(query, text);
     parsed = query;
+    // A plan for drinks or a night out asks for bars and clubs, whatever the words say.
+    if (opts.planId && !wantsNightlife(query) && (await this.d.tools.places.planAsksNightlife?.(opts.planId))) query = { ...query, planNight: true } as PlanQuery;
     const limits = mergeLimits(user.limits, query, text);
     // The asker's saved food needs, when this answer is theirs alone; without them the search might find more.
     const withoutNeeds = mergeLimits({ ...user.limits, diet: [], allergies: [], noAlcohol: false }, query, text);
@@ -612,6 +636,7 @@ export class Finder {
         categories: q.categories.length ? q.categories : undefined,
         tags: tags.length ? tags : undefined,
         areas: areas.length ? areas : undefined,
+        nightlife: wantsNightlife(q),
       });
       for (const e of res.data) {
         grounding.addRecord(e.id);
@@ -647,6 +672,7 @@ export class Finder {
       areas: areas.length ? areas : undefined,
       nameContains: q.venueName,
       limits,
+      nightlife: Boolean(q.venueName) || wantsNightlife(q),
       window: ((s) => ({ from: s.from.toISOString(), to: s.to.toISOString() }))(spanOf(w)),
     };
     const res = await tools.places.search(placeQuery);
@@ -715,7 +741,7 @@ export class Finder {
   ): Promise<void> {
     const { tools, clock, audit } = this.d;
     const request = toExploreRequest(q, clock.now(), this.tz, { city: user.city, planId: run.planId, areas });
-    const reply = await tools.things.findThings(request, { limits });
+    const reply = await tools.things.findThings(request, { limits, avoid: q.avoid });
     run.request = request;
     run.reply = reply;
     if (stats) stats.leftOut += reply.leftOut.hard_limit ?? 0;
@@ -772,6 +798,7 @@ export class Finder {
 
   /** A thing to do. The card is all we hold about it, so the hard limits are checked on the card. */
   private thingCandidate(card: ExploreCard, q: StructuredQuery, limits: HardLimits, areas: string[], stats?: ReqStats): Candidate | undefined {
+    if (isRefused({ kind: 'activity', title: card.title, category: card.category, subcategory: card.subtitle }, q.avoid)) return undefined;
     const price = card.price?.currency === 'KES' ? card.price.amount : undefined;
     const ageMin = ageFromFlags(card.flags);
     const over = limits.budgetMaxKes !== undefined && price !== undefined && price > limits.budgetMaxKes;
@@ -970,9 +997,19 @@ export class Finder {
   ): Promise<void> {
     const { tools } = this.d;
     for (const f of finds.values()) {
+      const words = [f.item.name, f.item.venueName ?? '', ...f.item.tags].join(' ').replace(/_/g, ' ');
+      // Casinos, betting shops and strip clubs are not in the app: not shown, and not sent on as a find.
+      if (KEPT_OUT_FIND.test(words)) continue;
+      // A bar or a club nobody asked for is not offered from the web either. An event goes by what it is, as
+      // in our own list, not by where: axe throwing at a bar answers "axe throwing".
+      const night = nightKindOf(f.item.name, f.item.tags);
+      if (!q.venueName && !wantsNightlife(q) && night) continue;
+      // Nor is anything of a kind the person refused.
+      if (!q.venueName && isRefused({ kind: f.item.kind, title: f.item.name, category: night, tags: f.item.tags }, q.avoid)) continue;
       if (f.item.kind === 'place') {
         const known = await tools.places.findByName(user.city, f.item.name);
         if (known) {
+          if (!q.venueName && !wantsNightlife(q) && known.alcoholFocus) continue;
           grounding.addRecord(known.id);
           // ps30: a known place a live find led to is a suggestion too: left out when its area is.
           if (!out.has(known.id) && (await this.advisoryFor({ refId: known.id, origin: 'database', kind: 'place', area: known.area }, w)).allowed) {
@@ -1028,6 +1065,7 @@ export class Finder {
     if (isEveryday(p)) return undefined;
     // Not open yet: no suggestion either. Only someone who names the place gets it, with its notice.
     if (isNotOpenYet(p) && !q.venueName) return undefined;
+    if (!q.venueName && isRefused({ ...p, kind: 'place', title: p.name }, q.avoid)) return undefined;
     const check = checkPlace(p, limits);
     if (!check.ok) {
       if (stats) stats.leftOut++;
@@ -1073,6 +1111,7 @@ export class Finder {
     level: 1 | 2 | 3,
     stats?: ReqStats,
   ): Candidate | undefined {
+    if (!q.venueName && (isRefused({ ...e, kind: 'event' }, q.avoid) || (venue && isRefused({ ...venue, kind: 'place', title: venue.name }, q.avoid)))) return undefined;
     const check = checkEvent(e, limits, venue);
     if (!check.ok) {
       // Cancelled and sold-out events are not "left out for your needs".
@@ -1282,7 +1321,9 @@ export class Finder {
       user.city,
       user.channel === 'whatsapp' ? 'wa' : 'app',
       q.intent,
+      (q as PlanQuery).planNight ?? false,
       q.categories,
+      [...(q.avoid ?? [])].sort(),
       [...q.tags].sort(),
       q.venueName ? normalise(q.venueName) : '',
       q.area ?? '',

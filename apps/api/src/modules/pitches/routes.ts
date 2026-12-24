@@ -11,6 +11,7 @@ import { loadCards, readActivities, targetOf } from "../plans/from-request";
 import { advisePlanPlaces, hiddenAreas } from "../advisory/apply";
 import { askRuntime } from "../ask/runtime";
 import { groupChecks, searchOpenFirst } from "../ask/suggest";
+import { FIRST_CATEGORIES, planAsksNightlife } from "../../../../../packages/ranking/src/index";
 import { pitchIdeasFrom } from "../places/picks";
 import { askLimitChecks } from "../plans/list";
 import { makeRoomOnList } from "./room";
@@ -351,10 +352,12 @@ export const pitchHandlers: Handlers = {
     const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
     const city = row.citySlug ?? "nairobi";
     const rt = await askRuntime(deps);
+    // Bars and clubs only when the Plan is for drinks or a night out.
+    const nightlife = planAsksNightlife(row.occasion);
     const searched = await searchOpenFirst(
       rt.catalog,
       user.userId,
-      { city, planId: params.planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined }, limit: 30 },
+      { city, planId: params.planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined, ...(nightlife ? {} : { categories: [...FIRST_CATEGORIES] }) }, limit: 30 },
       start,
     );
     const now = new Date();
@@ -367,7 +370,7 @@ export const pitchHandlers: Handlers = {
     // The Huddle check gives each place's hours for the Plan's window: a place it finds closed is
     // never an idea; one it cannot tell stays flagged "hours not confirmed".
     const checks = await groupChecks(deps, user.userId, params.planId, rows.map((r) => r.id));
-    const { ideas } = pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, plan.areaName ? { neighbours: { [plan.areaName]: await rt.catalog.nearAreas(plan.areaName, city) } } : {}, checks);
+    const { ideas } = pitchIdeasFrom(rows, { at: now, nightlife, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, plan.areaName ? { neighbours: { [plan.areaName]: await rt.catalog.nearAreas(plan.areaName, city) } } : {}, checks);
     return {
       ideas: ideas.map((i) => (warn.has(i.id) ? { ...i, flags: [...i.flags, warn.get(i.id)!] } : i)),
       advisories: [...new Set([...(hidden ? [hidden.sentence] : []), ...ideas.flatMap((i) => warn.get(i.id) ?? [])])],

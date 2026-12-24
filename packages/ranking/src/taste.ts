@@ -48,13 +48,13 @@ export const TASTE_TILES: TasteTile[] = [
   { id: "getaways", label: "Weekends away", category: "getaways", words: ["lodge", "beach-hotel"] },
 ];
 
-/** Starting category weights per persona (P1). */
+/** Starting category weights per persona (P1). No persona is assumed to like bars or clubs: the person says so with a tile or a follow. */
 export const PERSONA_WEIGHTS: Record<Persona, Record<string, number>> = {
-  student: { food: 0.6, nightlife: 0.6, events: 0.5, culture: 0.4, drinks: 0.4 },
-  young_professional: { food: 0.7, drinks: 0.7, nightlife: 0.5, events: 0.5, business: 0.3 },
-  founder_exec: { business: 0.8, food: 0.7, drinks: 0.5, hospitality: 0.4 },
+  student: { food: 0.6, events: 0.5, culture: 0.4 },
+  young_professional: { food: 0.7, events: 0.5, culture: 0.4, business: 0.3 },
+  founder_exec: { business: 0.8, food: 0.7, hospitality: 0.4 },
   family: { family: 0.8, food: 0.7, culture: 0.4, wellness: 0.3 },
-  visitor: { food: 0.7, culture: 0.6, getaways: 0.6, hospitality: 0.5, drinks: 0.4 },
+  visitor: { food: 0.7, culture: 0.6, getaways: 0.6, hospitality: 0.5 },
 };
 
 export interface OnboardingAnswers {

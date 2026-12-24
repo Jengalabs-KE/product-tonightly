@@ -132,7 +132,7 @@ export function Me() {
         {me.kind === "member" ? <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} accessory="chevron" onClick={() => router.push("/me/want-to-go")} /> : null}
         <ListRow title="Plans" lead={<IconTile icon="calendar-check" color="warning" />} accessory="chevron" onClick={() => router.push("/plans")} />
         <ListRow title="Takes" subtitle="What friends said, and your own" lead={<IconTile icon="chat-circle-text" color="accent" />} accessory="chevron" onClick={() => router.push("/takes")} />
-        <ListRow title="Seen" subtitle="Where friends went" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
+        <ListRow title="Seen" subtitle="New Takes from your people" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
         <ListRow title="Save a place from a link" subtitle="Saw it on TikTok or Instagram? Paste the link." lead={<IconTile icon="export" color="accent" />} accessory="chevron" onClick={() => router.push("/save-link")} />
       </ListGroup>
       <ListGroup header="Appearance" footer="System follows this device's own light or dark setting. Dark is grey, never black.">

@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useId, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Icon, Notice, RowSkeleton, Skeleton, Text, type ButtonVariant, type IconName } from "@tonightly/ui-web";
-import { NOT_OPEN, opensSoonLine } from "../_lib/errors";
+import { WORKS_NOW, opensSoonLine } from "../_lib/errors";
 
 export function Section({ id, title, aside, intro, children, tone }: { id?: string; title: string; aside?: ReactNode; intro?: ReactNode; children: ReactNode; tone?: "warn" }) {
   const h = useId();
@@ -50,7 +50,7 @@ export function SkeletonRows() {
 export function OpensSoon({ what }: { what: string }) {
   return (
     <Notice tone="dusk" icon="clock">
-      <b>{opensSoonLine(what)}</b> {NOT_OPEN.replace("This part of the venue page opens soon. ", "")}
+      <b>{opensSoonLine(what)}</b> {WORKS_NOW}
     </Notice>
   );
 }

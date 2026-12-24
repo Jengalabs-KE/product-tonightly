@@ -222,8 +222,9 @@ const draft = open.length > 0;
             <tr role="row"><td role="cell" data-label="Data">Device records</td><td role="cell" data-label="Kept for">90 days after the device was last used</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Reports</td><td role="cell" data-label="Kept for">3 years</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Blocks</td><td role="cell" data-label="Kept for">Until you unblock the person or delete your account</td></tr>
-            <tr role="row"><td role="cell" data-label="Data">Shared album photos</td><td role="cell" data-label="Kept for">Until they are removed or the plan is deleted</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Shared album photos</td><td role="cell" data-label="Kept for">Until they are removed, the plan is deleted, or the account of the person who added them is deleted</td></tr>
             <tr role="row"><td role="cell" data-label="Data">Booking records</td><td role="cell" data-label="Kept for">24 months</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Records of what you approved, as we showed it to you, such as a table booking with its name and notes</td><td role="cell" data-label="Kept for">7 years</td></tr>
           </tbody>
         </table>
       </div>
@@ -267,13 +268,17 @@ const draft = open.length > 0;
         nightly clean-up deletes the account for good. Within 14 days in all we delete your account, profile,
          votes, plan chat messages, saves, follows, contact matches, private answers, your allergies, diet and faith, and plans
          and crews you were the only one left in. A plan with other members goes to a new organiser as soon as you ask, and
-         they are told. Plans where everyone else only used the link are deleted. Your part of a shared bill stays for the
+         they are told. If nobody else in it can run it, it is called off when your account is deleted.
+         Plans where everyone else only used the link are deleted.{parties && ' A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.'} Your part of a shared bill stays for the
          others, without your name. Events you sent us that were listed stay, without your contact details. Your reviews
          are deleted too, unless you choose to keep them public as "Former user" with no name or profile photo. Photos you put in them stay too.
       </p>
       <p>
-        We keep a few records the law or our safety needs: proof of your consents (7 years), booking records without your name or notes (24 months), and reports of abuse (3 years).
-        Backups clear within <span class="tbc">[to be confirmed]</span> days. Counts that can't identify you stay in our statistics.
+        We also keep some records, such as proof of your consents (7 years), booking records without your name or notes (24 months), records of what you approved, as we showed it to you, and of what Plansy did for you (7 years), and reports of abuse (3 years).
+        What you approved for a table booking can include the name and notes you gave, even after the booking itself no longer has them.
+        Our <a href="/delete-account/#what-we-keep">delete your account</a> page lists more of what stays, and for how long.
+        Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name, can stay in their plans and crews.
+        Backups clear within <span class="tbc">[to be confirmed]</span> days. If we ever restore one, we delete your account again before it is used. Counts that can't identify you stay in our statistics.
       </p>
 
       <h2 id="age">Age: 13 and over</h2>

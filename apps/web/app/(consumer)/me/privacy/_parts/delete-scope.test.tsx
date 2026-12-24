@@ -8,7 +8,9 @@ vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({}
 
 const { DeleteScope } = await import("./DataRights");
 
-const words = renderToStaticMarkup(<DeleteScope />).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const flat = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+const words = flat(renderToStaticMarkup(<DeleteScope />));
+const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.";
 
 describe("what deleting an account does, in words", () => {
   it("names what goes", () => {
@@ -21,6 +23,15 @@ describe("what deleting an account does, in words", () => {
   });
   it("says what is kept", () => {
     expect(words).toContain("Your part of a shared bill stays for the others, without your name.");
-    expect(words).toContain("We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.");
+    expect(words).toContain("Things you typed for others, such as a note on a suggestion or a friend's name, can stay in their plans.");
+    expect(words).toContain("We also keep some records, such as booking and payment records, proof of your consents, and reports of abuse.");
+    expect(words).not.toContain("We keep only what the law needs");
+  });
+  it("says when a shared plan is called off", () => {
+    expect(words).toContain("If none of the others can take it over, it is called off when your account is deleted.");
+  });
+  it("speaks of a party only when parties are on", () => {
+    expect(words).not.toMatch(/\bpart(y|ies)\b/i);
+    expect(flat(renderToStaticMarkup(<DeleteScope parties />))).toContain(PARTY);
   });
 });

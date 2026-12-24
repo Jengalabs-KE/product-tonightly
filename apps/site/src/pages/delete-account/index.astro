@@ -3,6 +3,8 @@ import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import Prose from '../../components/Prose.astro';
 import { CONTACT_EMAIL as email, COMPANY, DELETION_DAYS, DELETION_GRACE_DAYS } from '../../lib/company.ts';
+import { partiesOn } from '../../lib/parties.ts';
+const partyWords = partiesOn(process.env) ? ' A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.' : '';
 // Google Play's account deletion rule: this page must work without the app and name the app and the developer.
 // Facts: apps/api/src/modules/privacy (DELETION_GRACE_DAYS), private.delete_account, docs/legal/01 section 8.
 const subject = encodeURIComponent('Delete my Plansy account');
@@ -53,17 +55,23 @@ const subject = encodeURIComponent('Delete my Plansy account');
     </p>
 
     <h2 id="what-we-keep">What we keep, and for how long</h2>
-    <p>The law, or keeping people safe, needs a few records. We keep only these:</p>
+    <p>Some things stay after your account is gone. These are the main ones:</p>
     <ul>
       <li><b>Proof of your consents</b> (what you agreed to, and when): 7 years.</li>
       <li><b>Booking and payment records</b>, without your name or notes: bookings 24 months, payment records 7 years.</li>
       <li><b>Reports of abuse and bans</b>: 3 years.</li>
       <li><b>Your part of a shared bill</b> stays for the others, without your name: 24 months.</li>
       <li><b>Events you sent us that were listed</b> stay on Plansy, without your contact details.</li>
-      <li><b>Backups</b> clear on their own within <span class="tbc">[to be confirmed]</span> days. We never restore them into use.</li>
+      <li><b>Records of what you approved</b>, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.</li>
+      <li><b>Records of what Plansy did for you</b>, with your account's random ID: 7 years.</li>
+      <li><b>A claim you made on a venue in your account</b>, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted. A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email <a href={`mailto:${email}`}>{email}</a>.</li>
+      <li><b>Things you typed for others</b>, such as a plan's title, a crew's name, a note on a suggestion or a friend's name: as long as the plan or crew is kept.</li>
+      <li><b>Your account's random ID on a deletion list</b>, so that a restored backup cannot bring your account back: 45 days.</li>
+      <li><b>With Takes you keep</b>, a scrambled code of the phone and network used, to stop fake reviews: 90 days.</li>
+      <li><b>Backups</b> clear on their own within <span class="tbc">[to be confirmed]</span> days. If we ever restore one, we delete your account again before it is used.</li>
       <li><b>Counts</b> that cannot identify you stay in our statistics.</li>
     </ul>
-    <p>Plans with other members stay for them, without your messages. If you organise one, someone else in it takes over as soon as you ask us to delete your account, and everyone in it is told. You do not get it back if you change your mind. Plans where everyone else only used the link are deleted.</p>
+    <p>Plans with other members stay for them, without your messages. If you organise one, someone else in it takes over as soon as you ask us to delete your account, and everyone in it is told. You do not get it back if you change your mind. If nobody else in it can run it, it is called off when your account is deleted. Plans where everyone else only used the link are deleted.{partyWords}</p>
 
     <h2 id="some-data">Delete some data, keep your account</h2>
     <ul>

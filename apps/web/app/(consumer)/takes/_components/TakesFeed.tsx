@@ -15,7 +15,7 @@ import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { tokenGetter } from "../../seen/_components/SeenPages";
 import { nameOf, targetHref, makeSeenApi } from "../../seen/_lib/seen-api";
 import { composeCalls } from "../_lib/compose";
-import { STALE, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, needsRead, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
+import { STALE, appendOlder, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, needsRead, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
 import { changeKept, forgetIfSignedOut, keep, kept } from "../_lib/kept";
 import type { Take } from "../_lib/takes";
 import { TakeListSkeleton } from "./Skeletons";
@@ -47,9 +47,23 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
       setBusy(false);
     }
   };
+  // Escape closes the menu and gives its button the focus back. Heard on the page, as the pressed button may have gone
+  // (Delete gives way to the question). Not while deleting: a failure has to stay readable.
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open || busy) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      setConfirm(false);
+      toggle.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, busy]);
   return (
     <div style={{ position: "relative" }}>
-      <button type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); }}
+      <button ref={toggle} type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); }}
         style={{ ...TAP, minWidth: 44, justifyContent: "center", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>…</button>
       {open ? (
         <div role="group" aria-label={`Actions for ${name}`} className="c-panel-flat c-stack" style={{ gap: "0.25rem", marginTop: "0.25rem" }}>
@@ -75,7 +89,7 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
 }
 
 /** The feed, drawn from plain values (tests render it). */
-export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale, unreacted }: {
+export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale, unreacted, ignored }: {
   seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void; onRetry?: () => void;
   /** Older friends' Takes exist. */
   more?: { busy: boolean; waiting?: boolean; onMore: () => void };
@@ -83,6 +97,8 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
   stale?: boolean;
   /** The Take whose last reaction did not go through: said on that Take, where the person is looking. */
   unreacted?: string | null;
+  /** The Take tapped again while its last reaction was still sending: that tap did nothing, and the card says so. */
+  ignored?: string | null;
   onReact?: (take: Take, kind: string, on: boolean) => void;
   onDelete?: (take: Take) => Promise<void>;
   error?: string | null;
@@ -90,8 +106,25 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
   const vibes = vibesIn(rows.map((r) => r.take));
   // A kept vibe that no Take carries any more filters nothing: there would be no chip to switch it off.
   const shown = byVibe(rows, vibe && vibes.includes(vibe) ? vibe : null);
+  // A deleted card takes its menu, and the focus in it, with it: move to the next Take's "…" (else the one before, else
+  // the chosen tab), so it does not fall to the page.
+  const box = useRef<HTMLDivElement>(null);
+  const [landing, setLanding] = useState<{ near: string | undefined } | null>(null);
+  useEffect(() => {
+    if (!landing || !box.current) return;
+    // Only when it was lost: someone who has moved on meanwhile stays where they are.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const menu = landing.near ? box.current.querySelector<HTMLElement>(`[data-testid="takes-card-${landing.near}"] button[aria-expanded]`) : null;
+    (menu ?? box.current.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
+  }, [landing]);
+  const remove = onDelete && (async (take: Take) => {
+    const at = shown.findIndex((r) => r.take.id === take.id);
+    const near = (shown[at + 1] ?? shown[at - 1])?.take.id;
+    await onDelete(take);
+    setLanding({ near });
+  });
   return (
-    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1rem", maxWidth: 640 }} data-testid="takes">
+    <div ref={box} className="c-wrap c-narrow c-stack" style={{ paddingTop: "1rem", maxWidth: 640 }} data-testid="takes">
       <NavBar title="Takes" right={<Link href={LEAVE} className="tn-t-label" style={TAP}>Leave a Take</Link>} />
       <Segmented label="Whose Takes" value={seg} options={SEGS} onChange={(v) => onSeg(v)} />
       {vibes.length && seg !== "near" ? (
@@ -126,7 +159,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                     <Text variant="caption" color="muted" as="p">{pastDay(take.createdAt)}</Text>
                     {take.status !== "live" ? <Text variant="caption" color="muted" as="p">{take.status === "removed" ? "Removed" : "Hidden while we check it"}</Text> : null}
                   </div>
-                  {take.mine && onDelete ? <YourTakeMenu take={take} where={where} onDelete={onDelete} /> : null}
+                  {take.mine && remove ? <YourTakeMenu take={take} where={where} onDelete={remove} /> : null}
                 </div>
                 {take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{take.text}</Text> : null}
                 {take.tags.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.375rem" }}>{take.tags.map((t) => `#${vibeLabel(t).toLowerCase()}`).join(" ")}</Text> : null}
@@ -137,6 +170,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                     ))}
                   </ChipRow>
                 ) : null}
+                {!take.mine && onReact ? <div role="status">{ignored === take.id ? <Text variant="caption" color="muted" as="p">That tap didn&#x27;t count: your last reaction was still sending.</Text> : null}</div> : null}
                 {unreacted === take.id ? <Notice tone="error">That reaction didn't go through. Try again in a moment.</Notice> : null}
                 <Link href={`/takes/${take.id}`} aria-label={`Open ${who === "You" ? "your" : `${who}'s`} Take${where ? ` at ${where}` : ""}`} className="tn-t-label" style={TAP}>Open</Link>
               </article>
@@ -173,6 +207,7 @@ export function TakesFeed() {
   const [moreBusy, setMoreBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unreacted, setUnreacted] = useState<string | null>(null);
+  const [ignored, setIgnored] = useState<string | null>(null);
   const getToken = useMemo(() => tokenGetter(api), [api]);
   const seen = useMemo(() => makeSeenApi({ baseUrl: API_URL, deviceId: typeof window === "undefined" ? undefined : deviceId(), getToken }), [getToken]);
   const calls = useMemo(() => composeCalls(API_URL, getToken, deviceId()), [getToken]);
@@ -242,14 +277,15 @@ export function TakesFeed() {
     setError(null);
     const { state, error: err } = await moreFriends(v, (p) => seen.feed(p) as Promise<SeenPage>);
     if (err) setError(err);
-    else setData((x) => (x.friends && x.friends !== "failed" ? { ...x, friends: state } : x));
+    else setData((x) => (x.friends && x.friends !== "failed" ? { ...x, friends: appendOlder(x.friends, state) } : x));
     setMoreBusy(false);
   };
 
   // One reaction call per Take at a time: a tap while one is out does nothing, so answers never cross.
   const lock = useRef(idLock()).current;
   const react = async (take: Take, kind: string, on: boolean) => {
-    if (lock.busy(take.id)) return;
+    if (lock.busy(take.id)) return setIgnored(take.id);
+    setIgnored(null);
     setError(null);
     setUnreacted(null);
     tapped.add(take.id);
@@ -264,8 +300,8 @@ export function TakesFeed() {
 
   const friendsNext = seg === "friends" && cur && cur !== "failed" ? cur.next : null;
   return (
-    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} unreacted={unreacted} stale={stale.has(seg)}
-      onSeg={(s) => { setSeg(s); setVibe(null); setError(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
+    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} unreacted={unreacted} ignored={ignored} stale={stale.has(seg)}
+      onSeg={(s) => { setSeg(s); setVibe(null); setError(null); setIgnored(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
       onRetry={() => setData((x) => { const next = { ...x }; delete next[seg]; return next; })}
       more={friendsNext !== null ? { busy: moreBusy, waiting: !read.has("friends"), onMore: () => void loadMore() } : undefined}
       onReact={(t, k, on) => void react(t, k, on)} onDelete={remove} />

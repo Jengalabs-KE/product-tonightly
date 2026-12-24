@@ -6,7 +6,7 @@
  * have yet, so it says it opens soon rather than showing made-up Takes.
  */
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { ArtEmptyState, NavBar } from "@/src/ui";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -56,6 +56,24 @@ export async function readSeenPages<P extends SeenPageLike>(fetchPage: (page: nu
   return acc as P;
 }
 
+/** How many reads of `readSeenPages` a feed coming back into view may take to get as far as it had been. */
+const AGAIN_CAP = 20;
+
+/**
+ * Reads the feed again from the top, as far as it had been read, so older pages stay on screen. `reached` gives the next
+ * page of what is shown now (null: read to the end; undefined: nothing yet). It is asked before each further read, so a
+ * More Takes that lands meanwhile is read too.
+ */
+export async function readSeenAgain<P extends SeenPageLike>(fetchPage: (page: number) => Promise<P>, reached: () => number | null | undefined): Promise<P> {
+  let got = await readSeenPages(fetchPage, 0, null);
+  for (let n = 0; n < AGAIN_CAP && got.nextPage !== null; n++) {
+    const to = reached();
+    if (to === undefined || (to !== null && got.nextPage >= to)) break;
+    got = await readSeenPages(fetchPage, got.nextPage, got);
+  }
+  return got;
+}
+
 const label = (slug: string) => {
   const t = slug.replace(/[-_]+/g, " ").trim();
   return t ? t[0]!.toUpperCase() + t.slice(1) : slug;
@@ -73,7 +91,9 @@ export function TakesFeed() {
   const b17 = useB17();
   const analytics = useAnalytics();
   const follows = useFollows();
-  const signedIn = useSession().status === "signedIn";
+  const session = useSession();
+  const signedIn = session.status === "signedIn";
+  const who = session.status === "signedIn" ? session.user.id : "-";
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,9 +102,16 @@ export function TakesFeed() {
   const [menuFor, setMenuFor] = useState<Take | null>(null);
   const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Said in the sheet that asked: the list's own error line can be far off screen.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
-  const friends = useLoad(() => readSeenPages(seenPage, 0, null), "seen", signedIn && seg === "friends", { onFocus: true });
+  // How far this account had read the friends' feed, for reading it again.
+  const reach = useRef<{ who: string; next: number | null } | null>(null);
+  const friends = useLoad(() => readSeenAgain(seenPage, () => (reach.current?.who === who ? reach.current.next : undefined)), "seen", signedIn && seg === "friends", { onFocus: true });
+  useEffect(() => {
+    if (friends.data) reach.current = { who, next: friends.data.nextPage };
+  }, [who, friends.data]);
   const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
@@ -116,7 +143,12 @@ export function TakesFeed() {
     try {
       const have = friends.data ?? null;
       const merged = await readSeenPages(seenPage, next, have);
-      friends.setData(() => merged);
+      // Added under what is on screen now, so a reaction given (or a list read again) while they loaded stays.
+      friends.setData((d) => {
+        if (!d) return d;
+        const ids = new Set(d.items.map((i) => i.id));
+        return { ...merged, items: [...d.items, ...merged.items.filter((i) => !ids.has(i.id))] };
+      });
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -131,15 +163,20 @@ export function TakesFeed() {
   const remove = async (take: Take) => {
     setDeleting(true);
     setError(null);
+    setDeleteError(null);
     try {
       await b17.call("deleteTake", { params: { takeId: take.id } });
       mine.setData((d) => (d ? { ...d, takes: d.takes.filter((t) => t.id !== take.id) } : d));
+      setDeleteAsk(null);
     } catch (e) {
-      setError(messageFor(e));
+      setDeleteError(messageFor(e));
     } finally {
       setDeleting(false);
-      setDeleteAsk(null);
     }
+  };
+  // Not while deleting: a failure has to be read.
+  const closeDelete = () => {
+    if (!deleting) setDeleteAsk(null);
   };
   const nameFor = (take: Take) => {
     const where = rows.find((r) => r.take.id === take.id)?.where;
@@ -186,12 +223,13 @@ export function TakesFeed() {
       <Sheet open={!!menuFor} title="Your Take" onClose={() => setMenuFor(null)}>
         <View style={{ gap: space[2] }}>
           <Button variant="secondary" full onPress={() => { const t = menuFor!; setMenuFor(null); router.push(nav.edit(t) as never); }}>Edit</Button>
-          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
+          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteError(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
         </View>
       </Sheet>
-      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={() => setDeleteAsk(null)}>
+      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={closeDelete}>
         <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+          {deleteError ? <Notice tone="error">{deleteError}</Notice> : null}
           <Button variant="danger" full loading={deleting} onPress={() => deleteAsk && void remove(deleteAsk)} testID="your-take-delete-confirm">Delete Take</Button>
           <Button variant="ghost" full disabled={deleting} onPress={() => setDeleteAsk(null)}>Keep it</Button>
         </View>

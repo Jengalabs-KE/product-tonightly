@@ -17,7 +17,7 @@ import { randomInt } from "node:crypto";
 import type { Tx } from "../../../lib/db";
 import { isoReq } from "../../../lib/db";
 import { ApiError, notFound } from "../../../lib/errors";
-import { pausesOn } from "../../../lib/agent-pause";
+import { anyPause, bookingOffLine, pausesOn } from "../../../lib/agent-pause";
 import { venueVerdicts } from "../../../lib/venue-guard";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
@@ -367,15 +367,23 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
   };
 }
 
-/** The booking as one person sees it, with any hand-off (desk or new organiser). */
-export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row));
+/** A request that waits for the sending hours while staff have paused booking: the pause's line, or null. */
+async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
+  if (row.state !== "approved" || !row.agentMemory.timers.some((t) => t.kind === "queued_send")) return null;
+  const p = await pausesOn(tx, "booking", { placeId: row.placeId });
+  return anyPause(p) ? bookingOffLine(p) : null;
 }
 
-export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null) {
+/** The booking as one person sees it, with any hand-off (desk or new organiser). */
+export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row), await heldByPause(tx, row));
+}
+
+export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null) {
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
   let status = TB.bookingStatus(m);
+  if (held) status = { ...status, headline: "Your request has not gone out yet", detail: `${held} If it is back on in time, your request goes then.`, actions: ["call_yourself", ...status.actions] };
   // With the desk, the agent's buttons are off: the organiser can call it off, and when the desk has a
   // question they can call the venue.
   const withDesk = handoff?.withDesk ?? false;

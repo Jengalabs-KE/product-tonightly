@@ -5,6 +5,11 @@ import { useRef, useState, useTransition, type ReactNode } from "react";
 import type { AdminActionName } from "../contract/admin.ts";
 import { runAdminAction } from "../server/actions.ts";
 
+interface ConfirmWhen { field: string; is: string; ask: string }
+
+/** The question to ask before this input is sent, or null. */
+export const needsYes = (w: ConfirmWhen | undefined, input: Record<string, unknown>): string | null => (w && input[w.field] === w.is ? w.ask : null);
+
 /**
  * A form that runs one contract action. Field names become input keys ("changes.phone" →
  * { changes: { phone } }). Empty fields are left out. `data-type` on a field turns its text into
@@ -17,6 +22,8 @@ export function ActionForm(props: {
   submit: string;
   variant?: "primary" | "danger" | "plain";
   confirm?: string;
+  /** Asks only when this field has this value. */
+  confirmWhen?: ConfirmWhen;
   goTo?: string;
   onDone?: () => void;
   inline?: boolean;
@@ -37,6 +44,8 @@ export function ActionForm(props: {
       setMsg({ ok: false, text: (err as Error).message });
       return;
     }
+    const ask = needsYes(props.confirmWhen, input);
+    if (ask && !window.confirm(ask)) return;
     start(async () => {
       const r = await runAdminAction(props.action, input);
       if (r.ok) {

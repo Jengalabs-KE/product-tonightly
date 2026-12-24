@@ -16,7 +16,7 @@ export interface AgentPauses {
   city: boolean;
 }
 
-/** The one city Ask answers for today (`askerOf` in modules/ask/stream.ts). */
+/** The one city Ask (`askerOf` in modules/ask/stream.ts) and WhatsApp plans answer for today. */
 export const ASK_CITY = "nairobi";
 
 export async function pausesOn(tx: Tx, agent: AgentName, at: { placeId?: string; city?: string | null } = {}): Promise<AgentPauses> {
@@ -40,6 +40,7 @@ export const OFF = {
   booking: "Booking with Tilly is off for now. Message or call the venue yourself.",
   bookingVenue: "Tilly can't message this venue for now. Message or call them yourself.",
   bookingCity: "Booking with Tilly is off in this city for now. Message or call the venue yourself.",
+  chatPlan: "Tilly is off for now, so nothing in your plan has changed. Try again later. You can still call it off.",
   takeDraft: "Help with writing is off for now. You can still write and post your Take yourself.",
   voice: "Voice notes are off for now. Type instead.",
 } as const;

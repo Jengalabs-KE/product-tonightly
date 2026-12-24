@@ -1,4 +1,5 @@
 import type { Deps } from "../../deps";
+import { anyPause, pausesOn } from "../../lib/agent-pause";
 import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
@@ -306,6 +307,8 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         const gate = await db.service(null, async (tx) => {
           const d = await bookingDetails(tx, cmd.bookingId);
           if (!d || !d.organiserId || !d.planId || !d.windowStart || !d.windowEnd || !d.tableName) return { ok: false as const, reason: "incomplete booking" };
+          // Before the tap is spent: while staff have paused booking, the venue or the city, nothing goes to a venue.
+          if (anyPause(await pausesOn(tx, "booking", { placeId: d.placeId }))) return { ok: false as const, reason: "paused" };
           const details: BookingDetails = { placeId: d.placeId, requestedSlot: d.requestedSlot, windowStart: d.windowStart, windowEnd: d.windowEnd, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
           // A retry of this same request: this job's own record says it spent the tap for this
           // booking, and nothing was saved since. Same organiser still, same details, within 30 minutes.
@@ -403,6 +406,10 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       });
     }
     case "counter_decision":
+      if (cmd.answer === "accept" && (await db.service(null, async (tx) => {
+        const [b] = await tx<{ placeId: string }[]>`select place_id from public.bookings where id::text = ${cmd.bookingId}`;
+        return anyPause(await pausesOn(tx, "booking", b ? { placeId: b.placeId } : {}));
+      }))) return { refused: "paused" };
       return rt.run(async (gw) => ({ result: await gw.counterDecision({ bookingId: cmd.bookingId, memberRef: cmd.userId, answer: cmd.answer, offered: new Date(cmd.offered) }) }));
     case "forget_hash":
       return rt.run(async (gw) => {

@@ -13,7 +13,9 @@ export default async function Cost() {
   const todays = d.budgets.filter((b) => b.day === today);
   // The total comes from the daily budget, which holds every metered service. The run log below does not (no WhatsApp).
   const since = new Date(Date.parse(today) - 13 * 86_400_000).toISOString().slice(0, 10);
-  const total = d.budgets.filter((b) => String(b.day) >= since).reduce((sum, b) => sum + Number(b.spend_micro_usd ?? 0), 0);
+  const budgets = d.budgets.filter((b) => String(b.day) >= since);
+  const spend = d.spend.filter((s) => String(s.day) >= since);
+  const total = budgets.reduce((sum, b) => sum + Number(b.spend_micro_usd ?? 0), 0);
   const breaker = (d.breaker ?? {}) as { warn?: number; trip?: number; never_cut?: string[] };
   return (
     <>
@@ -71,9 +73,9 @@ export default async function Cost() {
       <h2>Last 14 days</h2>
       <p>Total in the last 14 days: {usd(total)}.</p>
       <p className="small muted">
-        This adds up every service in the daily budget. It leaves out bills the app does not record, such as hosting and sign-in text messages.
+        This adds up every service in the daily budget. It leaves out bills the app does not record, such as hosting, sign-in text messages and the model that reads venue replies (off unless switched on).
       </p>
-      <p className="small muted">The table below lists agent and finder runs only. WhatsApp spend is not in it.</p>
+      <p className="small muted">The table below lists agent, finder and discovery source runs only. WhatsApp spend is not in it.</p>
       <table>
         <thead>
           <tr>
@@ -85,12 +87,12 @@ export default async function Cost() {
           </tr>
         </thead>
         <tbody>
-          {d.spend.length === 0 ? (
+          {spend.length === 0 ? (
             <tr>
               <td colSpan={5} className="muted">No paid calls recorded.</td>
             </tr>
           ) : (
-            d.spend.map((s, i) => (
+            spend.map((s, i) => (
               <tr key={i}>
                 <td>{formatDay(String(s.day))}</td>
                 <td>{String(s.service)}</td>
@@ -105,7 +107,7 @@ export default async function Cost() {
       <h2>Breaker history</h2>
       <table className="small">
         <tbody>
-          {d.budgets
+          {budgets
             .filter((b) => b.breaker_state !== "ok")
             .map((b, i) => (
               <tr key={i}>

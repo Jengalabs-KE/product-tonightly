@@ -15,7 +15,7 @@
  * (a STOP is obeyed at once).
  *
  * While staff have paused the agent, the venue or the city (console, Agents): no message leaves (the send
- * guard), the follow-up waits, and a venue's reply is not read by a model or acted on. It is kept, the desk
+ * guard), a request waiting for 9am and the follow-up wait, and a venue's reply is not read by a model or acted on. It is kept, the desk
  * is asked to look, and the agent reads it once the pause is lifted. A STOP and the hard stop still count.
  */
 import type { Deps } from "../../../deps";
@@ -84,9 +84,10 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   if (!held) return { action: "not_held" };
   const { withDesk } = await holdOf(tx, row.id);
   if (withDesk && held.kind !== "hard_stop") return { action: "with_desk" };
-  // The follow-up is a message, and the organiser is told it went: while paused it waits instead.
-  if (held.kind === "reply_window" && (await agentPaused(tx, row))) {
-    await waitForLift(tx, row.id, timerRowId, payload);
+  // These two are messages: while paused they wait instead. The organiser hears once that the request has not gone.
+  if ((held.kind === "queued_send" || held.kind === "reply_window") && (await agentPaused(tx, row))) {
+    if (held.kind === "queued_send" && payload.held !== true) await tellOrganiser(tx, row.planId, row, "not_sent_yet");
+    await waitForLift(tx, row.id, timerRowId, { ...payload, held: true });
     return { action: "paused" };
   }
   const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
@@ -107,6 +108,8 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   // table again. If the plan went elsewhere, they were told of the yes when it came.
   if (state === "expired" && (withDesk || (keptYes && !moved?.why)))
     await tellOrganiser(tx, row.planId, row, keptYes ? "desk_expired_yes" : "desk_expired");
+  // The request never left: the pause was not lifted in time, or it could no longer go when its turn came.
+  else if (!row.agentMemory.requestKey && !moved && (state === "expired" || state === "send_failed")) await tellOrganiser(tx, row.planId, row, "not_sent");
   return { action, state };
 }
 

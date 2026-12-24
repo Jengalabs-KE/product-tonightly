@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { TESTER_CODES_AND_SENDER } from "../../config";
 import type { Deps } from "../../deps";
-import { agentOff } from "../../lib/agent-pause";
+import { agentOff, ASK_CITY } from "../../lib/agent-pause";
 import type { Tx } from "../../lib/db";
 import { AgentOutbox, DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
 import type { WhatsappConfig } from "./config";
@@ -103,7 +103,7 @@ export class WhatsappRuntime {
     try {
       if (got === "new" || !this.gw) await this.load();
       await this.refreshTemplates();
-      this.tillyPaused = await agentOff(this.deps, "plan_manager");
+      this.tillyPaused = await agentOff(this.deps, "plan_manager", ASK_CITY);
       const result = await fn(this.gw!);
       await this.save(result, after);
       return result;

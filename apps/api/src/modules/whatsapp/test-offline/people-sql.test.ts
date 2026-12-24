@@ -47,7 +47,12 @@ describe.skipIf(!PG_URL)("the people SQL on a real Postgres", () => {
       create table public.whatsapp_member_links (member_ref text primary key, phone_hash text not null);
       create table public.jobs (id bigint generated always as identity primary key, kind text not null, payload jsonb not null, run_at timestamptz not null,
         priority int not null, max_attempts int not null, dedupe_key text, state text not null default 'queued');
-      create unique index jobs_dedupe on public.jobs (dedupe_key) where state = 'queued';`);
+      create unique index jobs_dedupe on public.jobs (dedupe_key) where state = 'queued';
+      create schema private;
+      create table public.paused_city (slug text);
+      -- Stands in for the real pause switches: one paused city, or none.
+      create function private.agent_pauses_on(text, uuid default null, text default null) returns table (agent boolean, venue boolean, city boolean)
+        language sql as 'select false, false, $1 = ''plan_manager'' and $3 = (select slug from public.paused_city)';`);
     deps = {
       config: {},
       db: { service: async (_actor: unknown, fn: (tx: Tx) => unknown) => sql.begin((tx) => fn(tx as unknown as Tx) as never) },
@@ -172,6 +177,16 @@ describe.skipIf(!PG_URL)("the people SQL on a real Postgres", () => {
       const jobs = await sql<{ kind: string; payload: Record<string, unknown> }[]>`select kind, payload from public.jobs`;
       expect(jobs).toHaveLength(1);
       expect(jobs[0]).toMatchObject({ kind: "whatsapp.command", payload: { name: "people_command", planId, userId: organiserId, action: "lock" } });
+    });
+
+    it("while Tilly is paused in the city a command is refused with a line, not queued and dropped; calling it off is taken", async () => {
+      await sql`delete from public.jobs`;
+      await sql`insert into public.paused_city values ('nairobi')`;
+      for (const action of ["lock", "walk_in", "book"])
+        await expect(call("commandMyWhatsappPlan", organiserId, { params: { planId }, body: { action } })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^Tilly is off for now/) });
+      expect(await sql`select 1 from public.jobs`).toHaveLength(0);
+      expect(await call("commandMyWhatsappPlan", organiserId, { params: { planId }, body: { action: "cancel" } })).toEqual({ queued: true });
+      await sql`delete from public.paused_city`;
     });
 
     it("a command for a plan that has ended is refused", async () => {

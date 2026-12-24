@@ -1,6 +1,6 @@
 // "Where" lines for event cards: the venue's name and area. The event card in the contract has a
 // place id but no name; until it does (STATUS.md, route request) the names come from getPlace,
-// which is cached, for the few events on a page.
+// asked with sharedServerApi, for the few events on a page.
 import type { Client } from "@tonightly/contracts";
 import { areaNameAt } from "./areas";
 import { joinMeta, kindLabel } from "./format";

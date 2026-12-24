@@ -4,7 +4,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { Countdown } from "@/src/components/Countdown.tsx";
 import { listingSearch, takedownDetail } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
-import { isClosedTakedown, parseTakedownRule } from "@/src/lib/countdown.ts";
+import { isClosedTakedown, parseTakedownRule, takedownState } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
 import { TakedownActForm } from "./TakedownActForm.tsx";
 import { TargetPicker, type Pick } from "./TargetPicker.tsx";
@@ -47,7 +47,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
         <Countdown receivedAt={String(t.received_at)} dueAt={String(t.due_at)} state={String(t.state)} rule={rule} />
       </div>
       <p className="row small">
-        <span className="badge">{show(t.state)}</span>
+        <span className="badge">{takedownState(t)}</span>
         {t.legal_notice ? <span className="badge bad">legal notice: tell the founder today</span> : null}
         {t.requester_verified ? <span className="badge ok">verified requester: hide first</span> : <span className="badge">requester not verified</span>}
         <span className="muted">
@@ -102,7 +102,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             <>
               <div className="panel">
                 <h3>Act</h3>
-                <p className="small muted">Hide takes it out of feeds, search, Ask and its own page at once; lists on the web follow within a few minutes. Remove is final. Add &ldquo;never read me&rdquo; to stop future reads.</p>
+                <p className="small muted">Hide takes it out of feeds, search, Ask, lists and its own page at once, and out of the sitemap within half a minute. Remove is final. Add &ldquo;never read me&rdquo; to stop future reads.</p>
                 <TakedownActForm requestId={id} canHide={(t.state === "received" || t.state === "escalated") && !t.hidden_at} legalNotice={!!t.legal_notice} />
               </div>
               {isFounder ? (

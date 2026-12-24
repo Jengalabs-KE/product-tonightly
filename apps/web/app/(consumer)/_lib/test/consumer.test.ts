@@ -66,7 +66,7 @@ describe("consumer pages use real routes", () => {
       "cards/place/[placeId]/route.tsx", "cards/event/[eventId]/route.tsx"];
     for (const p of dataPages) {
       const text = readFileSync(join(CONSUMER, p), "utf8");
-      expect({ p, api: /serverApi\(/.test(text) }).toEqual({ p, api: true });
+      expect({ p, api: /serverApi\(/i.test(text) }).toEqual({ p, api: true });
     }
     // /explore shows that place search unless the v3 or fixtures setting is on (lib/config.ts, off by default).
     const explore = readFileSync(join(CONSUMER, "explore/page.tsx"), "utf8");

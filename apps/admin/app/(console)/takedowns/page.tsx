@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Countdown } from "@/src/components/Countdown.tsx";
 import { takedownList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
-import { parseTakedownRule } from "@/src/lib/countdown.ts";
+import { parseTakedownRule, takedownState } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
 
 export const metadata = { title: "Takedowns" };
@@ -47,7 +47,7 @@ export default async function Takedowns() {
                 <td className="small">
                   {show(t.request_type ?? t.scope)} · via {show(t.channel)}
                 </td>
-                <td>{show(t.state)}</td>
+                <td>{takedownState(t)}</td>
                 <td className="small">{formatTime(t.received_at as string)}</td>
               </tr>
             ))

@@ -193,3 +193,74 @@ describe("staff pause the booking agent", () => {
     await refused(c.org, "POST", `${base(c.planId)}/${id}/counter`, 409, "conflict", { accept: true, approvalId });
   });
 });
+
+/** A request tapped at 07:00 Nairobi, before the agent's sending hours: it waits for 9am. */
+async function waitingForNine(): Promise<{ c: Crew; id: string; placeId: string }> {
+  const now = new Date();
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(now.getTime() - ((((now.getUTCHours() + 3) % 24) - 7 + 24) % 24) * 3600_000) });
+  const r = await sent("confirms");
+  expect((await get(r.c)).state).toBe("approved");
+  return r;
+}
+const nineAm = async (id: string) => (await timers(id)).find((t) => t.payload.kind === "queued_send")!;
+const told = async (id: string) =>
+  (await env.admin.sql<{ h: string }[]>`select payload ->> 'handoff' as h from public.notifications where payload ->> 'bookingId' = ${id} order by created_at, id`).map((r) => r.h);
+/** Runs a timer as if it were this hour in Nairobi, then goes back (a sign-in lasts minutes, so taps stay at 07:00). */
+async function fireAt(hour: number, day: number, id: string, t: Timer): Promise<Record<string, unknown>> {
+  const at7 = new Date();
+  vi.setSystemTime(new Date(at7.getTime() + (hour - 7 + 24 * day) * 3600_000));
+  try {
+    return await fire(id, t);
+  } finally {
+    vi.setSystemTime(at7);
+  }
+}
+
+describe("a request waiting for 9am when the pause starts", () => {
+  it.each(PAUSES)("%s: it is held, the organiser hears why, and it goes once the pause is lifted", async (_what, on, line) => {
+    const { c, id, placeId } = await waitingForNine();
+    await on(placeId);
+    expect(await fireAt(9, 0, id, await nineAm(id))).toEqual({ action: "paused" });
+    expect(await fireAt(9, 0, id, await nineAm(id))).toEqual({ action: "paused" }); // asked again: told once
+    expect(await outbound(id)).toBe(0);
+    expect(await told(id)).toEqual(["not_sent_yet"]);
+    const b = await get(c);
+    expect(b.state).toBe("approved");
+    expect(b.status.headline).toBe("Your request has not gone out yet");
+    expect(b.status.detail).toMatch(line);
+    expect(b.status.detail).not.toContain("Made-up reason");
+    expect(b.status.actions).toEqual(["call_yourself", "withdraw"]);
+
+    await lift(env);
+    await fireAt(9, 0, id, await nineAm(id));
+    expect(await outbound(id)).toBe(1);
+    await fireUntil(id, async () => (await get(c)).state === "confirmed");
+    expect((await get(c)).state).toBe("confirmed");
+  });
+
+  it("lifted at night, it still waits for 9am", async () => {
+    const { c, id } = await waitingForNine();
+    await pause(env, "all");
+    await fireAt(9, 0, id, await nineAm(id));
+    await lift(env);
+    await fireAt(23, 0, id, await nineAm(id));
+    expect(await outbound(id)).toBe(0);
+    expect((await get(c)).state).toBe("approved");
+    await fireAt(9, 1, id, await nineAm(id));
+    expect(await outbound(id)).toBe(1);
+  });
+
+  it("never lifted: it ends two hours before the table, and nobody says the venue was asked", async () => {
+    const { c, id } = await waitingForNine();
+    await pause(env, "all");
+    await fireAt(9, 0, id, await nineAm(id));
+    await fire(id, (await timers(id)).find((t) => t.payload.kind === "hard_stop")!);
+    const b = await get(c);
+    expect(b.state).toBe("expired");
+    expect(b.status.headline).toBe("Your request did not go out in time");
+    expect(b.status.detail).toBe("The venue never got it. Call them, or walk in.");
+    expect(await told(id)).toEqual(["not_sent_yet", "not_sent"]);
+    expect(await outbound(id)).toBe(0);
+    expect(await planStatus(env, c.planId)).toBe("locked");
+  });
+});

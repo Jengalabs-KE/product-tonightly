@@ -52,6 +52,7 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
         </label>
       ))}
       {props.hidden && !props.closed ? (
+        props.current.length === 0 ? <p className="small">This request hides nothing now. Tick the right listing and save: it is hidden at once.</p> :
         <p className="small muted">Wrong listing? Untick it, tick the right one and save. The wrong one is shown again, the right one is hidden, and the request stays open.</p>
       ) : null}
       {!props.closed ? (

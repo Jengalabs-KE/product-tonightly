@@ -13,7 +13,8 @@ import { loadExplore } from "./load";
 import { parse, toRequest } from "./model";
 import { PlacesExplore, placesMetadata, type RawSP } from "./places-explore";
 
-export const revalidate = 300;
+// Read on every visit: a hidden listing is gone at once.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<RawSP> }): Promise<Metadata> {
   const raw = await searchParams;

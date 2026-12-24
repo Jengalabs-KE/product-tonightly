@@ -66,4 +66,15 @@ describe("M5: the 14-day total holds all spend in the daily budget", () => {
     expect(html).toContain("Total in the last 14 days: $13.00");
     expect(html).toContain("It leaves out bills the app does not record");
   });
+  it("the table and the breaker history hold the same 14 days as the total", async () => {
+    const day15 = daysAgo(14);
+    state.cost.budgets = [{ day: day15, service: "old_breaker", spend_micro_usd: 7e6, cap_micro_usd: 5e6, breaker_state: "tripped" }];
+    state.cost.spend = [{ day: day15, service: "agent:old", runs: 1, failed: 0, cost_micro_usd: 7e6 }, { day: daysAgo(13), service: "agent:kept", runs: 1, failed: 0, cost_micro_usd: 1e6 }];
+    const html = renderToStaticMarkup(await CostPage());
+    expect(html).toContain("agent:kept");
+    expect(html).not.toContain("agent:old");
+    expect(html).not.toContain("old_breaker");
+    expect(html).toContain("agent, finder and discovery source runs only");
+    expect(html).toContain("the model that reads venue replies");
+  });
 });

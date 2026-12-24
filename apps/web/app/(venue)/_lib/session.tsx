@@ -74,6 +74,8 @@ type Ctx = {
   mockOn: boolean;
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
+  /** Drops the public place page's cached reads after a change. False when that did not work. */
+  refreshPublicPage: (placeId: string) => Promise<boolean>;
 };
 
 const SessionCtx = createContext<Ctx | null>(null);
@@ -227,7 +229,19 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
     adopt(null);
   }, [adopt, api]);
 
-  const value = useMemo<Ctx>(() => ({ state, api, venue, mockOn, signedIn, signOut }), [state, api, venue, mockOn, signedIn, signOut]);
+  // This web app's own route, not the API: it holds the public page's cache.
+  const refreshPublicPage = useCallback(
+    (placeId: string): Promise<boolean> =>
+      retrying(async (token) => {
+        const t = await token();
+        const res = await withDevice(`/api/places/${encodeURIComponent(placeId)}/refresh`, { method: "POST", headers: t ? { authorization: `Bearer ${t}` } : {}, signal: AbortSignal.timeout(15_000) });
+        if (res.status === 401) throw new ApiCallError(401, "unauthorised", "Sign in again.");
+        return res.ok;
+      }).catch(() => false),
+    [retrying, withDevice],
+  );
+
+  const value = useMemo<Ctx>(() => ({ state, api, venue, mockOn, signedIn, signOut, refreshPublicPage }), [state, api, venue, mockOn, signedIn, signOut, refreshPublicPage]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 

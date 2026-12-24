@@ -19,6 +19,8 @@ import {
   LISTING_REPORT_REASONS,
   PAGE_CLAIMS_PER_DAY,
   PAGE_CLAIM_WAIT_DAYS,
+  VENUE_TERMS,
+  VENUE_TERMS_NOT_FINAL,
   webLink,
   type ListingKind,
   type ListingReportReason,
@@ -167,6 +169,7 @@ export const listingHandlers: Handlers = {
   }),
 
   requestPageClaim: handler("requestPageClaim", async ({ deps, user, params, body }) => {
+    if (!VENUE_TERMS.final) throw new ApiError(409, "conflict", VENUE_TERMS_NOT_FINAL);
     const link = webLink(body.link);
     if (!link) throw bad("Give a full web address, starting with https://");
     const [live] = await deps.db.asAnon((tx) => tx`select 1 from public.places where id = ${params.placeId}`);

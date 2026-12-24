@@ -24,14 +24,15 @@ export async function viewerHeaders(): Promise<Record<string, string>> {
 /**
  * `forViewer: false` is for answers that are the same for everyone (the sitemap, share pictures). Every page a
  * person looks at leaves it on. The two answers are cached apart, because the header is part of the cache key.
+ * `tags`: names a venue's save can drop from the cache (place-tag.ts).
  */
-export function serverApi(revalidate = 300, { forViewer = true }: { forViewer?: boolean } = {}): Client {
+export function serverApi(revalidate = 300, { forViewer = true, tags }: { forViewer?: boolean; tags?: string[] } = {}): Client {
   return createClient({
     baseUrl: API_URL_SERVER,
     fetch: async (input, init) => {
       const young = forViewer && (await leaveOut18());
       const headers = young ? { ...(init?.headers as Record<string, string>), "x-leave-out-18": "1" } : init?.headers;
-      return fetch(input, { ...init, ...(headers ? { headers } : {}), next: { revalidate } } as RequestInit);
+      return fetch(input, { ...init, ...(headers ? { headers } : {}), next: { revalidate, ...(tags ? { tags } : {}) } } as RequestInit);
     },
     validate: process.env.NODE_ENV !== "production",
   });

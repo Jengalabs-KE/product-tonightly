@@ -14,6 +14,7 @@ import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
 import { openState, weekLines } from "@/src/consumer/lib/hours";
+import { placeTag } from "@/src/consumer/lib/place-tag";
 import { orNotFound, orUnavailable, serverApi, viewerHeaders } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
@@ -30,7 +31,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function load(placeId: string) {
   if (!UUID.test(placeId)) return null;
-  const r = await orNotFound(serverApi(600).call("getPlace", { params: { placeId } }));
+  const r = await orNotFound(serverApi(600, { tags: [placeTag(placeId)] }).call("getPlace", { params: { placeId } }));
   return r?.place ?? null;
 }
 

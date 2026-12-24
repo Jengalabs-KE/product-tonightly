@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Sheet, Text, TextField, Toggle } from "@tonightly/ui-web";
 import {
-  ApiCallError, LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS_VERSION, webLink,
+  ApiCallError, LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS, VENUE_TERMS_NOT_FINAL, VENUE_TERMS_VERSION, webLink,
   type ListingKind, type ListingReportReason, type PageClaimRole,
 } from "@tonightly/contracts";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -295,6 +295,15 @@ function ClaimForm({ placeId, onClose }: { placeId: string; onClose: () => void 
     return (
       <div className="c-stack">
         <Notice tone="success">{done.repeat ? "Your request is already waiting. A person checks it before anything changes." : "Request received. A person checks it before anything changes."}</Notice>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+      </div>
+    );
+
+  if (!VENUE_TERMS.final)
+    return (
+      <div className="c-stack">
+        <Notice tone="warning">{VENUE_TERMS_NOT_FINAL}</Notice>
+        <a href="/venues/terms" target="_blank" rel="noopener noreferrer">Read the venue terms</a>
         <Button variant="secondary" onClick={onClose}>Close</Button>
       </div>
     );

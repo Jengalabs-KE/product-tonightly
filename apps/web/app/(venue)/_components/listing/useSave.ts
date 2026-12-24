@@ -7,10 +7,12 @@ import { useVenueArea } from "../VenueArea";
 
 export type SaveState = { kind: "idle" } | { kind: "saved"; text: string } | { kind: "error"; text: string };
 export const SAVED = "Saved. It's live on your page now.";
+/** When the public page could not be refreshed: its cache lasts 10 minutes. */
+export const SAVED_LATER = "Saved. It can take up to 10 minutes to show on your public page.";
 
 /** Saves one section of the listing. Every save publishes at once and resets the freshness date. */
 export function useSave() {
-  const { venue } = useVenueSession();
+  const { venue, refreshPublicPage } = useVenueSession();
   const { placeId, setListing } = useVenueArea();
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,7 @@ export function useSave() {
       try {
         const { listing } = await venue("updateVenueListing", { params: { placeId }, body });
         setListing(listing);
-        setState({ kind: "saved", text: SAVED });
+        setState({ kind: "saved", text: (await refreshPublicPage(placeId)) ? SAVED : SAVED_LATER });
         return true;
       } catch (e) {
         setState({ kind: "error", text: errorText(e) });
@@ -31,7 +33,7 @@ export function useSave() {
         setBusy(false);
       }
     },
-    [venue, placeId, setListing],
+    [venue, refreshPublicPage, placeId, setListing],
   );
 
   const confirm = useCallback(
@@ -41,7 +43,8 @@ export function useSave() {
       try {
         const { listing } = await venue("confirmVenueListing", { params: { placeId }, body: { fields } });
         setListing(listing);
-        setState({ kind: "saved", text: "Thanks. Marked as checked today." });
+        const fresh = await refreshPublicPage(placeId);
+        setState({ kind: "saved", text: fresh ? "Thanks. Marked as checked today." : "Thanks. Marked as checked today. It can take up to 10 minutes to show on your public page." });
         return true;
       } catch (e) {
         setState({ kind: "error", text: errorText(e) });
@@ -50,7 +53,7 @@ export function useSave() {
         setBusy(false);
       }
     },
-    [venue, placeId, setListing],
+    [venue, refreshPublicPage, placeId, setListing],
   );
 
   return { save, confirm, state, busy, setState };

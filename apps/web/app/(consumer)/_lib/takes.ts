@@ -2,6 +2,7 @@
 // GET /places/:placeId/takes and GET /places/:placeId/ratings. They are not in packages/contracts
 // yet, so the typed client cannot call them; this file reads them by hand and checks the shape.
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { placeTag } from "@/src/consumer/lib/place-tag";
 
 export type TakeCard = {
   id: string;
@@ -17,6 +18,8 @@ export type TakeCard = {
   dishes: string[];
   /** Reaction counts by kind ("mine" is never known on a public page). */
   reactions: Record<string, number>;
+  /** The venue's one public reply. */
+  reply: { body: string } | null;
 };
 
 /** T31: one dish in "Popular here": its name and how many Takes name it. Never who. */
@@ -168,7 +171,13 @@ export function toTake(v: unknown): TakeCard | null {
     editedAt: str(o.editedAt) ? o.editedAt : null,
     dishes: Array.isArray(o.dishes) ? o.dishes.filter(str).slice(0, 3) : [],
     reactions: countsOf(o.reactions),
+    reply: replyOf(o.reply),
   };
+}
+
+function replyOf(v: unknown): TakeCard["reply"] {
+  const body = (v as { body?: unknown } | null)?.body;
+  return str(body) && body.trim() ? { body } : null;
 }
 
 function countsOf(v: unknown): Record<string, number> {
@@ -195,8 +204,9 @@ export function toRatings(v: unknown): RatingsCard | null {
 /** `viewer`: what this browser's person says about themselves (server-api.ts `viewerHeaders`; the page passes it, as this file is also used in the browser). */
 type Viewer = Record<string, string>;
 
-async function getJson(path: string, viewer: Viewer, revalidate: number): Promise<unknown> {
-  const res = await fetch(`${API_URL_SERVER}${path}`, { headers: viewer, next: { revalidate } } as RequestInit);
+async function getJson(placeId: string, part: string, viewer: Viewer, revalidate: number): Promise<unknown> {
+  const path = `/places/${encodeURIComponent(placeId)}/${part}`;
+  const res = await fetch(`${API_URL_SERVER}${path}`, { headers: viewer, next: { revalidate, tags: [placeTag(placeId)] } } as RequestInit);
   if (!res.ok) throw new Error(`API ${res.status} on ${path}`);
   return res.json();
 }
@@ -204,7 +214,7 @@ async function getJson(path: string, viewer: Viewer, revalidate: number): Promis
 /** The newest Takes on a place, or `failed` when the API cannot answer (the page says so). */
 export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
   try {
-    const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, viewer, revalidate)) as { takes?: unknown };
+    const j = (await getJson(placeId, "takes?limit=10", viewer, revalidate)) as { takes?: unknown };
     if (!Array.isArray(j.takes)) return { takes: [], failed: true };
     return { takes: j.takes.map(toTake).filter((t): t is TakeCard => t !== null), failed: false };
   } catch {
@@ -215,7 +225,7 @@ export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidat
 /** T31: "Popular here" for a place, or an empty list when the API cannot answer (the strip hides). */
 export async function placeDishes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<DishCard[]> {
   try {
-    return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, viewer, revalidate));
+    return toDishes(await getJson(placeId, "dishes", viewer, revalidate));
   } catch {
     return [];
   }
@@ -224,7 +234,7 @@ export async function placeDishes(placeId: string, viewer: Viewer = {}, revalida
 /** The Plansy rating row (the page is public, so there is no Friends row: that needs a sign-in). */
 export async function placeRatings(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
   try {
-    const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, viewer, revalidate));
+    const r = toRatings(await getJson(placeId, "ratings", viewer, revalidate));
     return { ratings: r, failed: r === null };
   } catch {
     return { ratings: null, failed: true };

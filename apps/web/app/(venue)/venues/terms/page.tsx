@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Text } from "@tonightly/ui-web";
+import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
+import { Notice, Text } from "@tonightly/ui-web";
 import { TermsTopBar } from "../../_components/TermsTopBar";
 import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { FULL_TERMS, FULL_TERMS_INTRO } from "../../_lib/terms-full";
@@ -14,6 +15,7 @@ export default function TermsPage() {
       <main className="v-narrow v-terms" id="main">
         <Text variant="overline" color="accent" as="p">Version {VENUE_TERMS_VERSION}</Text>
         <Text variant="display" as="h1">Plansy venue terms</Text>
+        {VENUE_TERMS.final ? null : <Notice tone="warning"><strong>Draft.</strong> {VENUE_TERMS_NOT_FINAL}</Notice>}
         {FULL_TERMS_INTRO.map((p) => <Text key={p} variant="body" color="text-2" as="p">{p}</Text>)}
         {FULL_TERMS.map((s) => (
           <section key={s.title} className="v-stack-sm">

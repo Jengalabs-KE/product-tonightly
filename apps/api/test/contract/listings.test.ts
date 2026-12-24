@@ -6,8 +6,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LISTING_REPORTS_PER_DAY, PAGE_CLAIMS_PER_DAY, VENUE_TERMS_VERSION } from "@tonightly/contracts";
+import { LISTING_REPORTS_PER_DAY, PAGE_CLAIMS_PER_DAY, VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 import { caller, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
+
+// "Claim this page" as it runs once the venue terms are final.
+VENUE_TERMS.final = true;
 
 let env: TestEnv;
 let places: string[];

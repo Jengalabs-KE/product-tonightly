@@ -11,6 +11,7 @@ import { notForMe, useNotForMe } from "@/src/features/explore/hub/notForMe";
 import { saveStore } from "@/src/features/explore/hub/saves";
 import { homeSafeRefusal, planClosed } from "@/src/features/night/data/homeSafeTell";
 import { note, sentFor } from "@/src/features/night/data/nightSends";
+import { sendTerms } from "@/src/features/onboarding/terms";
 import { rememberRow, tappedRow } from "@/src/features/party/ui/shared";
 import { closeBookingSheet, openBookingSheet, useBookingSnap } from "@/src/features/plan/booking/item";
 import { reduceMotionOn, resetAppearance, setReduceMotion, setThemeChoice, themeChoice } from "@/src/features/settings/appearance";
@@ -77,6 +78,7 @@ const KEPT: Record<string, string> = {
   "src/features/night/data/ports.tsx: liveByClient": GOES,
   "src/features/night/data/squareUp.ts: seq": COUNT,
   "src/features/night/screens/SquareUp.tsx: itemSeq": COUNT,
+  "src/features/onboarding/terms.ts: sending": GOES,
   "src/features/party/index.tsx: NewPartyScreen": FIXED,
   "src/features/party/index.tsx: PartyScreen": FIXED,
   "src/features/party/index.tsx: PartiesScreen": FIXED,
@@ -173,12 +175,20 @@ async function signedIn() {
 
 const PLAN = "aaaaaaaa-bbbb-4ccc-8ddd-000000000001";
 const PLACE = "aaaaaaaa-bbbb-4ccc-8ddd-000000000002";
+const sendTermsTick = (me: string, call: () => Promise<unknown>) =>
+  sendTerms({ call } as unknown as Client, memoryKv(), me, { version: "TOU-1", acceptedAt: "2026-12-24T10:00:00.000Z" });
 const STORES: Array<[string, (me: string) => unknown, (me: string) => boolean]> = [
   ["the party opened last", (me) => rememberRow(me, { planId: PLAN } as never), (me) => tappedRow(me, PLAN) !== null],
   ["the booking sheet", () => act(() => openBookingSheet({} as never)), () => renderHook(() => useBookingSnap()).result.current.item !== null],
   ["cards that were hidden", () => act(() => notForMe.hide(`p:${PLACE}`)), () => renderHook(() => useNotForMe(`p:${PLACE}`)).result.current],
   ["what was sent from a night", (me) => note(`${me}:${PLAN}`, { hereError: "made up" }), (me) => sentFor(`${me}:${PLAN}`).hereError !== null],
   ["why an \"I'm home\" was refused", (me) => planClosed(memoryKv(), me, PLAN), (me) => homeSafeRefusal(me, PLAN) !== null],
+  // A send that never answers holds its place; once it is thrown away, the account's next send goes out.
+  ["a send of the terms tick under way", (me) => void sendTermsTick(me, () => new Promise(() => {})), (me) => {
+    let asked = false;
+    void sendTermsTick(me, async () => { asked = true; });
+    return !asked;
+  }],
   ["the hearts", (me) => saveStore.load({ call: async () => ({ saves: [{ id: "s1", placeId: PLACE }] }) } as unknown as Client, me), () => saveStore.isSaved({ placeId: PLACE })],
 ];
 

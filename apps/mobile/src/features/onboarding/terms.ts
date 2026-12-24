@@ -1,5 +1,6 @@
 import type { Client } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 
 /**
  * What a person accepted: the version of the terms of use, and when. The proof is at the API, which sets its own time
@@ -32,6 +33,7 @@ export async function recordTerms(kv: Kv, userId: string, accepted: TermsAccepta
 const write = (kv: Kv, userId: string, t: TermsAcceptance): Promise<void> => kv.set(termsKey(userId), JSON.stringify(t)).catch(() => undefined);
 
 const sending = new Set<string>();
+forgetWithPerson(() => sending.clear());
 
 /**
  * Sends the acceptance to the API, when it has not taken it yet. Never throws, and nothing waits for it. `api` is for

@@ -17,7 +17,7 @@ export const CREW_ID = "0b8f2b5e-3c1d-4a2b-9c8d-7e6f5a4b3c2d";
 
 type Vote = "love" | "in" | "maybe" | "pass";
 interface Member { userId: string; firstName: string | null; role: "organiser" | "cohost" | "member"; state: "invited" | "in" | "maybe" | "out"; joinApproved: boolean; joinedVia: "app" | "link" | "whatsapp" | "keycode"; joinedAt: string }
-interface PitchRow { id: string; placeId: string; by: string; byTilly: boolean; status: "active" | "replaced" | "withdrawn"; createdAt: string; reason: string | null; flags: string[] }
+interface PitchRow { id: string; placeId: string; by: string; byTilly: boolean; status: "active" | "replaced" | "withdrawn"; createdAt: string; reason: string | null; flags: string[]; shut?: string }
 
 const world = buildWorld();
 type FixturePlace = Record<string, unknown> & { id: string; name: string; category: string };
@@ -169,7 +169,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     const pl = placeById(x.placeId);
     return {
       id: x.id, placeId: x.placeId, eventId: null, byTilly: x.byTilly, note: null, source: x.byTilly ? "tilly" : "search", reason: x.reason, flags: x.flags, status: x.status,
-      target: pl ? { name: pl.name, category: pl.category, areaId: null, priceBand: (pl.price_band as number | null) ?? null, pricePerHeadMinor: (pl.price_per_head_minor as number | null) ?? null, currency: (pl.currency as string | null) ?? "KES", startsAt: null, label: "verified" as const } : null,
+      target: pl ? { name: pl.name, category: pl.category, areaId: null, priceBand: (pl.price_band as number | null) ?? null, pricePerHeadMinor: (pl.price_per_head_minor as number | null) ?? null, currency: (pl.currency as string | null) ?? "KES", startsAt: null, label: "verified" as const, ...(x.shut ? { placeStatus: x.shut } : {}) } : null,
       pitchedBy: x.byTilly ? null : x.by, mine: x.by === me, createdAt: x.createdAt,
     };
   };
@@ -240,7 +240,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (seg[0] === "places" && seg[1]) {
       const p = placeById(seg[1]);
       if (!p) return err(404, "not_found", "No such place.");
-      return json(200, { place: { id: p.id, name: p.name, category: p.category, subcategory: null, location: { lat: -1.26, lng: 36.8 }, areaId: null, priceBand: null, pricePerHeadMinor: null, currency: "KES", status: "open", isClaimed: false, distanceM: null, address: null, cityId: null, phone: "+254000000111", whatsapp: "+254000000111", website: null, instagram: null, hours: null, bookingMethod: "whatsapp", groupCapacity: null, ageLimit: null, description: null, opensOn: null, lastVerified: null, lastSeen: null, credits: [] } });
+      return json(200, { place: { id: p.id, name: p.name, category: p.category, subcategory: null, location: { lat: -1.26, lng: 36.8 }, areaId: null, priceBand: null, pricePerHeadMinor: null, currency: "KES", status: "open", isClaimed: false, distanceM: null, address: (p.address as string | undefined) ?? null, cityId: null, phone: "+254000000111", whatsapp: "+254000000111", website: null, instagram: null, hours: null, bookingMethod: "whatsapp", groupCapacity: null, ageLimit: null, description: null, opensOn: null, lastVerified: null, lastSeen: null, credits: [] } });
     }
     if (path === "/plans" && method === "GET") {
       return json(200, { plans: [...plans.values()].filter((p) => p.members.some((m) => m.userId === me)).map((p) => ({ id: p.id, title: p.title, occasion: p.occasion, status: p.status, planDate: p.planDate, deadline: p.deadline, myRole: p.members.find((m) => m.userId === me)!.role, myState: p.members.find((m) => m.userId === me)!.state, memberCount: p.members.length })) });
@@ -468,6 +468,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.status = "voting";
       p.result = null;
       p.deadline = (body?.deadline as string) ?? p.deadline;
+      p.messages.push({ id: uuid(), authorId: null, authorKind: "system", kind: "reopened", body: "The organiser opened the Plan again.", createdAt: iso() });
       return json(200, { plan: planOut(p, me) });
     }
     if (sub === "messages" && method === "GET") return json(200, { messages: p.messages.slice().reverse() });

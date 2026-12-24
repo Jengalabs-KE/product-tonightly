@@ -469,7 +469,8 @@ describe("F-5: booking by the organiser", () => {
     const { h, planId } = await lockedPlan();
     await h.client.call("reopenPlan", { params: { planId }, body: { deadline: new Date(Date.now() + 10 * 60_000).toISOString() } });
     render(h.wrap(<PlanResultScreen />));
-    expect((await find("headline")).textContent).toBe("Back to the Huddle.");
+    // Said once the plan's own messages show it was opened again.
+    await waitFor(() => expect(id("headline").textContent).toBe("Back to the Huddle."));
     expect(screen.queryByText(/No winner yet|organiser can open the plan again/)).toBeNull();
     expect(screen.queryByTestId("book-tilly")).toBeNull();
     fireEvent.click(id("vote-again"));

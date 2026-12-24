@@ -80,7 +80,7 @@ describe("consumer pages use real routes", () => {
     expect(place).toMatch(/placeRatings\(place\.id, viewer\)/);
     expect(place).not.toMatch(/No takes from friends yet/);
     const privacy = readFileSync(join(CONSUMER, "me/privacy/_parts/PrivacyScreen.tsx"), "utf8");
-    expect(privacy).toMatch(/<DataRights \/>/);
+    expect(privacy).toMatch(/<DataRights parties=\{parties\} \/>/);
     expect(privacy).not.toMatch(/arrive here before the public launch/);
   });
 });

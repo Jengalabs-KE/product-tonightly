@@ -14,7 +14,10 @@ function siteLines(slug: string): string[] {
   const intro = /<PageIntro([\s\S]*?)\/>/.exec(body)![1]!;
   const title = /title="([^"]*)"/.exec(intro)![1]!;
   const lead = /lead=\{`([^`]*)`\}|lead="([^"]*)"/.exec(intro)!;
+  // A sentence that shows only with parties on: the site page keeps it in `partyWords`.
+  const partyWords = process.env.PARTIES === "on" ? (/const partyWords = [^?]*\? '([^']*)'/.exec(front)?.[1] ?? "missing") : "";
   const values: Record<string, string> = {
+    partyWords,
     email: value("CONTACT_EMAIL"), "COMPANY.name": value("name"), "COMPANY.number": value("number"),
     "COMPANY.tradingAs": value("tradingAs"), DELETION_DAYS: value("DELETION_DAYS"), DELETION_GRACE_DAYS: value("DELETION_GRACE_DAYS"),
     updated: /const updated = '([^']*)'/.exec(front)?.[1] ?? "",
@@ -35,9 +38,39 @@ describe.each([
     expect(lines.join("\n")).not.toMatch(/\{|\}/);
     expect(htmlLines(/<article[^>]*>([\s\S]*)<\/article>/.exec(html)![1]!)).toEqual(lines);
   });
+  it("says the same words with parties on", () => {
+    vi.stubEnv("PARTIES", "on");
+    expect(htmlLines(/<article[^>]*>([\s\S]*)<\/article>/.exec(renderToStaticMarkup(<Page />))![1]!)).toEqual(siteLines(slug));
+    vi.unstubAllEnvs();
+  });
   it("links to nothing that is not there", () => {
     vi.unstubAllEnvs();
     const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!).filter((h) => !/^(mailto:|#)/.test(h));
     for (const h of hrefs) expect(["/privacy", "/terms"]).toContain(h);
+  });
+});
+
+describe("/delete-account, what goes and what stays", () => {
+  const words = () => htmlLines(renderToStaticMarkup(<DeleteAccount />)).join(" ").replace(/\*\*/g, "");
+  it("says when a shared plan is called off, and does not claim the list of what stays is all", () => {
+    const w = words();
+    for (const s of [
+      "If nobody else in it can run it, it is called off when your account is deleted.",
+      "Records of what you approved, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.",
+      "Records of what Plansy did for you, with your account's random ID: 7 years.",
+      "A claim you made on a venue in your account, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted.",
+      "A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email support@nucleus.business.",
+      "Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name: as long as the plan or crew is kept.",
+      "Your account's random ID on a deletion list, so that a restored backup cannot bring your account back: 45 days.",
+      "If we ever restore one, we delete your account again before it is used.",
+      "With Takes you keep, a scrambled code of the phone and network used, to stop fake reviews: 90 days.",
+    ]) expect(w).toContain(s);
+    expect(w).not.toMatch(/We keep only these|We never restore them into use/);
+    expect(w).not.toMatch(/\bpart(y|ies)\b/i);
+  });
+  it("with parties on, says the party you host stays, called off", () => {
+    vi.stubEnv("PARTIES", "on");
+    expect(words()).toContain("A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.");
+    vi.unstubAllEnvs();
   });
 });

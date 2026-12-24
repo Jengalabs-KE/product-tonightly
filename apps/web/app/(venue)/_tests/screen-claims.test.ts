@@ -15,7 +15,7 @@ describe("venue pages and privacy say only what happens", () => {
   it("offers only the edits that exist (U61)", () => {
     for (const path of ["../_components/VenueHome.tsx", "../_components/claim/ClaimFlow.tsx"]) {
       expect(file(path)).not.toMatch(/hours, menu, photos and allergy info/);
-      expect(file(path)).toContain("Menu, photos and allergy info come next.");
+      expect(file(path)).toContain("Menu, photos and the bookings list come later.");
     }
   });
   it("names the sources of place data, with none bought (U60)", () => {
@@ -28,12 +28,12 @@ describe("venue pages and privacy say only what happens", () => {
 // pwfix36 (p13n2): the verb agrees, and everything that works is named.
 describe("a part that is not open yet", () => {
   it("has a plural verb for a plural thing", () => {
-    expect(opensSoonLine("Menu upload and allergens")).toBe("Menu upload and allergens open soon.");
-    expect(opensSoonLine("Remove-or-correct requests")).toBe("Remove-or-correct requests open soon.");
-    expect(opensSoonLine("The bookings list")).toBe("The bookings list opens soon.");
-    expect(opensSoonLine("Editing your hours, contact, photos and menu")).toBe("Editing your hours, contact, photos and menu opens soon.");
+    expect(opensSoonLine("Menu upload and allergens")).toBe("Menu upload and allergens come later.");
+    expect(opensSoonLine("Remove-or-correct requests")).toBe("Remove-or-correct requests come later.");
+    expect(opensSoonLine("The bookings list")).toBe("The bookings list comes later.");
+    expect(opensSoonLine("Editing your photos and menu")).toBe("Editing your photos and menu comes later.");
   });
   it("names what works now", () => {
-    expect(NOT_OPEN).toBe("This part of the venue page opens soon. Your hours, contact details and Takes work now.");
+    expect(NOT_OPEN).toBe("This part of the venue page comes later. You can fix your hours and details, and reply to Takes, now.");
   });
 });

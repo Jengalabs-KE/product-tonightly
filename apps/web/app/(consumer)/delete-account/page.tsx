@@ -2,6 +2,7 @@
 // has none. ../_lib/site-pages.test.tsx fails when the two differ.
 import type { Metadata } from "next";
 import Link from "next/link";
+import { partiesOn } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web";
 import { SUPPORT_EMAIL, privacyHref } from "@/src/legal-links";
 import { LegalPage, List, P } from "../_lib/legal";
@@ -14,7 +15,11 @@ export const metadata: Metadata = {
 
 const MAIL_SUBJECT = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Delete my Plansy account")}`;
 
+// PARTIES is read on each request, not when the site is built.
+export const dynamic = "force-dynamic";
+
 export default function DeleteAccount() {
+  const partyWords = partiesOn(process.env) ? " A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told." : "";
   return (
     <LegalPage title="Delete your Plansy account.">
       <P>Plansy, by Nucleus Cloud Limited. You can delete your account in the app, or ask us here without the app. It is done within 14 days.</P>
@@ -56,17 +61,23 @@ export default function DeleteAccount() {
       </P>
 
       <Text variant="title-3" as="h2" id="what-we-keep">What we keep, and for how long</Text>
-      <P>The law, or keeping people safe, needs a few records. We keep only these:</P>
+      <P>Some things stay after your account is gone. These are the main ones:</P>
       <List>
         <li><strong>Proof of your consents</strong> (what you agreed to, and when): 7 years.</li>
         <li><strong>Booking and payment records</strong>, without your name or notes: bookings 24 months, payment records 7 years.</li>
         <li><strong>Reports of abuse and bans</strong>: 3 years.</li>
         <li><strong>Your part of a shared bill</strong> stays for the others, without your name: 24 months.</li>
         <li><strong>Events you sent us that were listed</strong> stay on Plansy, without your contact details.</li>
-        <li><strong>Backups</strong> clear on their own within <span className="tbc">[to be confirmed]</span> days. We never restore them into use.</li>
+        <li><strong>Records of what you approved</strong>, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.</li>
+        <li><strong>Records of what Plansy did for you</strong>, with your account's random ID: 7 years.</li>
+        <li><strong>A claim you made on a venue in your account</strong>, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted. A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</li>
+        <li><strong>Things you typed for others</strong>, such as a plan's title, a crew's name, a note on a suggestion or a friend's name: as long as the plan or crew is kept.</li>
+        <li><strong>Your account's random ID on a deletion list</strong>, so that a restored backup cannot bring your account back: 45 days.</li>
+        <li><strong>With Takes you keep</strong>, a scrambled code of the phone and network used, to stop fake reviews: 90 days.</li>
+        <li><strong>Backups</strong> clear on their own within <span className="tbc">[to be confirmed]</span> days. If we ever restore one, we delete your account again before it is used.</li>
         <li><strong>Counts</strong> that cannot identify you stay in our statistics.</li>
       </List>
-      <P>Plans with other members stay for them, without your messages. If you organise one, someone else in it takes over as soon as you ask us to delete your account, and everyone in it is told. You do not get it back if you change your mind. Plans where everyone else only used the link are deleted.</P>
+      <P>Plans with other members stay for them, without your messages. If you organise one, someone else in it takes over as soon as you ask us to delete your account, and everyone in it is told. You do not get it back if you change your mind. If nobody else in it can run it, it is called off when your account is deleted. Plans where everyone else only used the link are deleted.{partyWords}</P>
 
       <Text variant="title-3" as="h2" id="some-data">Delete some data, keep your account</Text>
       <List>

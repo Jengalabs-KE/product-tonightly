@@ -91,7 +91,7 @@ describe("venue pages without WhatsApp", () => {
   it("the bookings and help pages", async () => {
     claims = [claim("verified")];
     page = await mount(<VenueArea placeId="p1"><BookingsPage /><HelpPage /></VenueArea>);
-    await until(() => text().includes("The bookings list opens soon.") && text().includes("Remove-or-correct requests open soon."));
+    await until(() => text().includes("The bookings list comes later.") && text().includes("Remove-or-correct requests come later."));
     clean();
   });
   it("someone who is not on the venue's team", async () => {

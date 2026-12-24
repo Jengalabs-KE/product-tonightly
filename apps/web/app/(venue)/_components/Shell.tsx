@@ -1,4 +1,5 @@
 "use client";
+import { VENUE_TERMS } from "@tonightly/contracts";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -71,7 +72,7 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
         </div>
         <div className="v-side-plan v-soft">
           <Text variant="label" as="p">Free plan</Text>
-          <Text variant="caption" color="muted" as="p">{claimsOpen ? "Claim, fix your page and see bookings." : "Fix your page and reply to Takes."} Inbox and insights come with Pro, later in 2027.</Text>
+          <Text variant="caption" color="muted" as="p">{claimsOpen && VENUE_TERMS.final ? "Claim, fix your page and reply to Takes." : "Fix your page and reply to Takes."} Inbox and insights come with Pro, later in 2027.</Text>
         </div>
       </aside>
       <div className="v-body">

@@ -62,7 +62,7 @@ export function SignOutEverywhere() {
   );
 }
 
-export function PrivacyScreen() {
+export function PrivacyScreen({ parties = false }: { parties?: boolean }) {
   const { state, api } = useSession();
   const member = state.status === "signed-in" && state.me.kind === "member";
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -176,7 +176,7 @@ export function PrivacyScreen() {
           <li><Text variant="body" as="span">Complain to the Office of the Data Protection Commissioner.</Text></li>
         </ul>
         <div style={{ marginTop: "1rem" }}>
-          <DataRights />
+          <DataRights parties={parties} />
         </div>
       </Card>
     </div>

@@ -182,6 +182,29 @@ test('keep times and who sees what say what the database and the plan link do', 
   assert.ok(!/history of where you have been/.test(app) && !/Words and times only/.test(app), 'the page denies the visits it keeps');
 });
 
+test('delete-account words: what is called off, what stays, and the album goes with its owner', () => {
+  const app = text(read('privacy/app/index.html'));
+  const page = text(read('delete-account/index.html')).replace(/ ([.,:])/g, '$1');
+  assert.match(app, /If nobody else in it can run it, it is called off when your account is deleted\./);
+  assert.match(app, /We also keep some records, such as proof of your consents/);
+  assert.match(app, /records of what you approved, as we showed it to you, and of what Plansy did for you \(7 years\)/);
+  assert.match(app, /What you approved for a table booking can include the name and notes you gave, even after the booking itself no longer has them\./);
+  assert.match(app, /Records of what you approved, as we showed it to you, such as a table booking with its name and notes 7 years/);
+  assert.match(read('privacy/app/index.html'), /<a href="\/delete-account\/#what-we-keep"/);
+  assert.match(app, /Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name, can stay in their plans and crews\./);
+  // One keep time for a venue claim, on the page for accounts and the notice for the website's form.
+  assert.match(page, /A claim you made on a venue in your account, with your role, any link you gave and your account's random ID: 7 years after it ends\./);
+  assert.match(text(read('privacy/index.html')), /Venue claims: until the claim ends, and 7 years after that\./);
+  assert.match(app, /If we ever restore one, we delete your account again before it is used\./);
+  assert.match(app, /Shared album photos Until they are removed, the plan is deleted, or the account of the person who added them is deleted/);
+  assert.match(page, /If nobody else in it can run it, it is called off when your account is deleted\./);
+  assert.ok(!/We keep only these|We never restore them into use/.test(page), 'the page promises more than deletion does');
+  // With parties on, both pages say the party you host stays, called off (with them off, no page says "party": above).
+  for (const file of ['privacy/app.astro', 'delete-account/index.astro']) {
+    assert.match(readFileSync(join(site, 'src/pages', file), 'utf8'), /A party you host that others have joined or answered stays for them\./, file);
+  }
+});
+
 // The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.
 const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
   ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],

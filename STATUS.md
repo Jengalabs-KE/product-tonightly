@@ -1,8 +1,8 @@
 # Status
 
-## 24 Dec 2026: takedowns, pause and console facts joined, and their check's faults fixed (pwfix-staff3-fix1), built, waiting for its check
+## 24 Dec 2026: takedowns, pause and console facts joined, and their check's faults fixed (pwfix-staff3-fix1), checked and ready to land
 
-The three fixes are merged, with takedowns renumbered to `20261224080100` (J-B1). A hidden listing leaves lists at once and the sitemap within half a minute (T-M1). A booking caught by a pause waits for the lift, and the organiser is told the truth (P-M1). Eight minors are fixed too. Hand-over: `.handover/pwfix-staff3-fix1.md`.
+The three fixes are merged, with takedowns renumbered to `20261224080100` (J-B1). A hidden listing leaves lists at once and the sitemap within half a minute (T-M1). A booking caught by a pause waits for the lift, and the organiser is told the truth (P-M1). Eight minors are fixed too. Hand-over: `.handover/pwfix-staff3-fix1.md`. Last check (`.review/pwfix-staff3-chk2.md`): no blockers, no majors from this work, five minors. Land `claude/pwfix-staff3-chk2-6mebf0`, which has main at `d81b4a092` merged in. Next: a small fix for a fault already on main, where a deleted Take can still show on the place page (TK-M1).
 
 ## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
 

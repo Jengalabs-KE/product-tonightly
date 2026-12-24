@@ -60,6 +60,10 @@ No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks n
 
 The made-up Nairobi no longer gives a removed place a menu, so the ranking database tests (138 passed) and the warehouse rebuild and pytest (64 passed) run again. The ranking SQL checks pass (299): the service key lost its direct rights on the two trend-count tables, and the check's list of app-callable functions is level with the database tests' list. **One new migration** (`20261224070200`). Hand-over: `.handover/pxrankreds.md`.
 
+## 24 Dec 2026: the founder adds staff by work email (pwfix-staffadd), built, waiting for its check
+
+Fixes walk faults B3 and M4 (pwalk15): `/staff` takes a work email, a first name and a role, and ops sees staff first names in the activity log. Before a new person can sign in to production, the founder still has to set up their second factor. Hand-over: `.handover/pwfix-staffadd.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

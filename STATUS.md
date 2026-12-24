@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: an event keeps its venue's age limit (pxvenueage, fix 1), waiting for landing
+
+An event at an 18+ venue is 18+ too, even when the event names no age (decision 7). Its page and its plan option say "18+, bring ID". Nobody is asked their age and a missing answer blocks nothing (decision 60). Only someone who told us they are under 18 is not offered it. The rule itself came to `main` with pxanyage; this adds its tests, and the event page and list now keep the limit of a venue that is hidden. No database step. Hand-over: `.handover/pxvenueage-fix1.md`.
+
 ## 24 Dec 2026: last wording repairs, web and phone, put together and checked (pwfix-chk-o), not yet landed
 
 No blockers. One major, found and fixed here: with WhatsApp off, the venue pages now show nothing about claims or WhatsApp. "Find my friends" on the web asks and stores no yes. Eight minors are open. One database step: `20261224070600`. Database first, then API, then web and phone. Land this branch, not the two on their own. Report: `.review/pwfix-chk-o.md`.

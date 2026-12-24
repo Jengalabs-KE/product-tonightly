@@ -1,5 +1,5 @@
 import { VIBE_TAGS } from "@tonightly/contracts";
-import { isAdult, leaveOut18 } from "../../lib/age";
+import { adultIds, isAdult, leaveOut18 } from "../../lib/age";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -173,8 +173,10 @@ export const placeHandlers: Handlers = {
          ${query.areaId ? tx`and exists (select 1 from public.places ap where ap.id = e.place_id and ap.area_id = ${query.areaId})` : tx``}
          ${young ? tx`and coalesce(greatest(e.age_limit, (select v.age_limit from public.places v where v.id = e.place_id)), 0) < 18` : tx``}
        order by e.starts_at, e.id limit ${query.limit}`);
+    // The caller cannot read a hidden venue, so its limit is looked up apart from the list.
+    const adult = young ? await deps.db.service(null, (tx) => adultIds(tx, rows.map((r) => r.id))) : new Set<string>();
     // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
-    const a = await adviseEvents(deps, "events", rows.map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
+    const a = await adviseEvents(deps, "events", rows.filter((r) => !adult.has(r.id)).map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
     return { events: a.events, advisories: a.advisories };
   }),
 
@@ -184,11 +186,14 @@ export const placeHandlers: Handlers = {
       ageLimit: number | null; dressCode: string | null; cityId: string | null; timeZone: string;
     })[]>`
       select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.performers,
-             -- The stricter of the event's own limit and its venue's.
-             greatest(e.age_limit, (select v.age_limit from public.places v where v.id = e.place_id)) as age_limit, e.dress_code,
-             e.city_id, e.time_zone
+             e.age_limit, e.dress_code, e.city_id, e.time_zone
         from public.events e where e.id = ${params.eventId}`);
     if (!e) throw notFound("That event isn't listed.");
+    // The stricter of the event's own limit and its venue's (decision 7). Read apart: the caller cannot read a hidden venue.
+    const [limit] = await deps.db.service(null, (tx) => tx<{ ageLimit: number | null }[]>`
+      select greatest(e.age_limit, p.age_limit) as age_limit
+        from public.events e left join public.places p on p.id = e.place_id where e.id = ${e.id}`);
+    e.ageLimit = limit?.ageLimit ?? e.ageLimit;
     if (isAdult(e.ageLimit) && (await leaveOut18(deps, auth?.userId, c))) throw notFound("That event is 18+, and you told us you're under 18.");
     const buzz = await buzzForDetail(deps, "event", e.id, eventFlags(e, new Date())); // pui41: the same for everyone
     return { event: { ...eventCard(e), buzz } as never };

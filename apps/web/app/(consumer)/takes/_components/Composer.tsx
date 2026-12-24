@@ -11,7 +11,7 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import {
   blocker, cleanCustomTag, cleanDish, composeCalls, createBody, markCleared, EMPTY, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, overallLabel,
-  photoProblem, postedLine, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, toggleDish, whoSeesLine, withAddedPhoto,
+  photoFor, postedLine, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, toggleDish, whoSeesLine, withAddedPhoto,
   type Audience, type Criteria, type CriterionKey, type Draft, type Photo, type PopularDishes, type TagGroups, type Target,
 } from "../_lib/compose";
 import { CallError, MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
@@ -129,9 +129,9 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const previewUrl = URL.createObjectURL(file);
       previews.current.add(previewUrl);
-      const bad = photoProblem(file);
-      setD((x) => withAddedPhoto(x, { id, previewUrl, path: null, state: bad ? "failed" : "uploading" }));
-      if (bad) continue;
+      const added = photoFor(file, id, previewUrl);
+      setD((x) => withAddedPhoto(x, added));
+      if (added.problem) continue;
       let next: Partial<Photo> = { state: "failed" };
       try {
         const clean = await cleanPhoto(file);
@@ -372,7 +372,8 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         </div>
         {!v.photosFull ? <div><Button variant="secondary" size="sm" icon="plus" onClick={on.addPhotos}>{d.photos.length ? "Add more photos" : "Add photos"}</Button></div> : null}
         {fileInput}
-        {d.photos.some((p) => p.state === "failed") ? <Notice tone="warning">Some photos didn&apos;t upload. Remove them or post without them.</Notice> : null}
+        {d.photos.some((p) => p.problem) ? <Notice tone="warning">{d.photos.find((p) => p.problem)!.problem} Remove it or post without it.</Notice> : null}
+        {d.photos.some((p) => p.state === "failed" && !p.problem) ? <Notice tone="warning">Some photos didn&apos;t upload. Remove them or post without them.</Notice> : null}
         <Text variant="caption" color="muted" as="p">We remove location and camera details from photos before they leave your device.</Text>
         {d.photos.length || d.photoConsent ? (
           <Toggle checked={d.photoConsent} onChange={on.consent} label="Show my photos on the place page"
@@ -434,8 +435,8 @@ function Stars({ value, onChange }: { value: number | null; onChange: (v: number
           return (
             <span key={n} className="c-press" style={{ position: "relative", width: 44, height: 44, fontSize: 40, lineHeight: "44px", textAlign: "center", color: full || half ? "var(--tn-text, #111)" : "var(--tn-fill-2, #ccc)" }}>
               <span aria-hidden>{full ? "★" : half ? "⯨" : "☆"}</span>
-              <button type="button" aria-label={`${n - 0.5} stars`} data-testid={`star-${n - 0.5}`} onClick={() => onChange(starTap(n, true))} style={{ position: "absolute", left: 0, top: 0, width: "50%", height: "100%", opacity: 0 }} />
-              <button type="button" aria-label={`${n} ${n === 1 ? "star" : "stars"}`} data-testid={`star-${n}`} onClick={() => onChange(starTap(n, false))} style={{ position: "absolute", right: 0, top: 0, width: "50%", height: "100%", opacity: 0 }} />
+              <button type="button" aria-label={`${n - 0.5} stars`} data-testid={`star-${n - 0.5}`} className="c-star" onClick={() => onChange(starTap(n, true))} style={{ position: "absolute", left: 0, top: 0, width: "50%", height: "100%", background: "transparent", border: 0, padding: 0 }} />
+              <button type="button" aria-label={`${n} ${n === 1 ? "star" : "stars"}`} data-testid={`star-${n}`} className="c-star" onClick={() => onChange(starTap(n, false))} style={{ position: "absolute", right: 0, top: 0, width: "50%", height: "100%", background: "transparent", border: 0, padding: 0 }} />
             </span>
           );
         })}

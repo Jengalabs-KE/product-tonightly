@@ -21,7 +21,7 @@ export const PROMPTS = ["What did you have?", "Would you go back with friends?",
 
 export type CriterionKey = "food" | "drinks" | "service" | "vibe" | "value" | "performance" | "crowd" | "venue" | "experience" | "authenticity";
 export type Target = { kind: "place" | "event"; id: string };
-export type Photo = { id: string; previewUrl: string; path: string | null; state: "uploading" | "ready" | "failed" };
+export type Photo = { id: string; previewUrl: string; path: string | null; state: "uploading" | "ready" | "failed"; problem?: string };
 
 export interface Draft {
   overall: number | null;
@@ -172,6 +172,12 @@ export function quickTagSlugs(groups: TagGroups["groups"], picked: readonly stri
 /** Why a picked file is not taken, or null. (The photo is re-drawn as a JPEG first, which also drops its location.) */
 export function photoProblem(file: { type: string }): string | null {
   return /^image\//.test(file.type) ? null : "That file isn't a photo.";
+}
+
+/** A picked file as it joins the draft: one that isn't a photo is marked at once, with the reason. */
+export function photoFor(file: { type: string }, id: string, previewUrl: string): Photo {
+  const problem = photoProblem(file);
+  return problem ? { id, previewUrl, path: null, state: "failed", problem } : { id, previewUrl, path: null, state: "uploading" };
 }
 
 // Calls ------------------------------------------------------------------------------------------

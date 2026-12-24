@@ -93,6 +93,21 @@ export function foodChanges(saved: SavedFood | null, chips: readonly FoodChip[],
   return next;
 }
 
+/** The food facts alone, as a save says what it is based on. */
+export const foodFacts = (s: SavedFood | null | undefined): SavedFood => ({ allergies: s?.allergies ?? [], diet: s?.diet ?? [], faithRules: s?.faithRules ?? [] });
+
+/**
+ * The body for PUT /me/sensitive from what is saved now: only the needs the person tapped change, and the rest stays.
+ * Null when there is nothing to change.
+ */
+export function foodSave(saved: SavedFood | null, chips: readonly FoodChip[], needs: readonly string[], tapped: readonly string[]): (SavedFood & { was: SavedFood }) | null {
+  const now = foodForm(saved);
+  const all = [...now.chips, ...chips.filter((c) => !now.chips.some((n) => n.key === c.key))];
+  const after = all.map((c) => c.key).filter((k) => (tapped.includes(k) ? needs : now.on).includes(k));
+  const next = foodChanges(saved, all, now.on, after);
+  return next ? { ...next, was: foodFacts(saved) } : null;
+}
+
 export function toggle(list: readonly string[], key: string, max = Infinity): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);
   return list.length >= max ? [...list] : [...list, key];

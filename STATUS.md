@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: saved food needs stay in the account (food-needs-kept), built, not yet tested or checked
+
+Phone and web sign-up read the account before they save a food need, say so when it cannot be read, and show what is saved. A save now carries what it was based on, and the API refuses it if the account holds something else by then. The API goes first, then the apps.
+
 ## 24 Dec 2026: four checked pieces put together (stack-j), tested, not yet landed
 
 Takes lists belong to one account on the phone; food, activities and family first, with bars only when asked for and casinos, betting and strip clubs kept out; a night card test that waits for the right text; and the "I decide" fixes. One new database step: `20261224080000`. Database first, then API and notices, then web, website and phone. No switch changed. Clashes, counts and limits: `.handover/stack-j.md`.

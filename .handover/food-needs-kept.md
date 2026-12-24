@@ -1,4 +1,23 @@
-Status: tests only, not for landing yet
-What: three tests for the needs page of sign-up (`apps/mobile/src/features/onboarding/__tests__/needsKept.test.tsx`): what the account holds and the page has no chip for stays in the account. No app code is changed.
+Status: built, not tested yet
+What: saved food needs stay in the account, wherever they are changed. Branch mac/food-needs-kept, from main.
+
+## What holds now
+- Server (`PUT /me/sensitive`): a save may carry `was`, the food facts it is based on. If the account holds others by then, it is refused (409) and nothing changes. One person's saves run one at a time. Builds that do not send `was` still work.
+- Phone sign-up: nothing is saved before the account is read. Until then the page says it is checking and shows no chips. If it cannot be read, the page says so and offers Try again. What is saved and has no chip is shown in words.
+- Web sign-up: the same. Everything saved is shown as a chip.
+- Phone and web, Me, Privacy: saves carry `was`.
+- A tap on the phone's food page starts from what the page shows at that moment.
+
+## Where food facts are written
+Only `PUT /me/sensitive`, and deleting them when the yes is taken back. The callers: phone sign-up (2 pages), phone Privacy, phone Limits (limits only), web sign-up, web Privacy. Tilly, plans and the rest only read them.
+
+## Earlier tests changed
+- lostAnswer: after a save with no answer the account is read before the next save, so one write fewer is sent.
+- screens, reskin: wait for the chips, which come after the read.
+- one-account, signed-out, privacy-food (web): the stand-in API holds the food facts; the save carries `was`.
+
+## Known limits
+- A build from before `was` can still send whole lists.
+- The API must be updated before the apps: an older API refuses the new field.
+
 Tests: not run on the Mac. They run in the cloud.
-Left: the change to the page itself, after the cloud run.

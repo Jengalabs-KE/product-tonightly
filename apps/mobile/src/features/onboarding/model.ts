@@ -136,7 +136,21 @@ export function otherFood(s: { diet: string[]; faithRules: string[]; allergies: 
   };
 }
 
+/** The food facts on the account, as GET and PUT /me/sensitive give them. */
+export type FoodFacts = { allergies: string[]; diet: string[]; faithRules: string[] };
+export const NO_FOOD: FoodFacts = { allergies: [], diet: [], faithRules: [] };
+export const foodFacts = (s: FoodFacts | null | undefined): FoodFacts => (s ? { allergies: s.allergies, diet: s.diet, faithRules: s.faithRules } : NO_FOOD);
+
+/** What the account holds and no food need above stands for, in words. */
+export function otherFoodWords(held: FoodFacts): string[] {
+  const o = otherFood(held);
+  const word = (k: string) => [...DIETS, ...ALLERGENS].find((x) => x.key === k)?.label ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ");
+  return [...o.allergies, ...o.diet].map(word);
+}
+
 export interface Draft {
+  /** The food facts the account holds, as last read or saved. Null: not known, so nothing is saved over them. Memory only. */
+  held: FoodFacts | null;
   /** Food needs ticked (FOOD_NEEDS keys). Memory only, never stored on the phone. */
   needs: string[];
   /** The food needs the account holds. Null: none sent, or a save has had no answer yet, so it is not known. Memory only. */
@@ -158,6 +172,7 @@ export interface Draft {
 }
 
 export const EMPTY_DRAFT: Draft = {
+  held: null,
   needs: [],
   savedNeeds: null,
   foodUnsure: false,

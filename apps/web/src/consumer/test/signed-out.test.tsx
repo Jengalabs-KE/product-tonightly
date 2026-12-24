@@ -327,7 +327,7 @@ describe("a sign-in that ends during sign-up leaves nothing for the next person"
       await tap("Skip");
       await tap("Done");
       expect(at()).toBe("done");
-      const mine = sent.filter((x) => /\/me\/(taste|sensitive|consents)$/.test(x.path));
+      const mine = sent.filter((x) => /\/me\/(taste|sensitive|consents)$/.test(x.path) && x.body !== null);
       expect(mine.map((x) => x.body)).toEqual([expect.objectContaining({ type: "sensitive_profile", granted: false })]);
     });
   });

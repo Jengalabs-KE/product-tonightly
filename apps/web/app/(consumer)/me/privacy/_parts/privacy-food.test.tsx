@@ -31,7 +31,7 @@ beforeEach(async () => {
     if (name === "listConsents") return { consents: agreed ? [{ type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "t", at: "2026-12-01T10:00:00Z" }] : [] };
     if (name === "recordConsent") { agreed = req!.body.granted!; return {}; }
     if (name === "getMySensitive") { if (readFails) throw new Error("offline"); return { sensitive: saved }; }
-    if (name === "putMySensitive") { saved = { ...(saved ?? { allergies: [], diet: [], faithRules: [] }), ...req!.body }; return { sensitive: saved }; }
+    if (name === "putMySensitive") { const { was: _was, ...lists } = req!.body as Partial<Lists> & { was?: Lists }; saved = { ...(saved ?? { allergies: [], diet: [], faithRules: [] }), ...lists }; return { sensitive: saved }; }
     return new Promise(() => undefined);
   });
   host = document.body.appendChild(document.createElement("div"));

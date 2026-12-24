@@ -78,3 +78,59 @@ it("a tap in the moment the saved needs are drawn changes the need, and does not
   expect(router.push).not.toHaveBeenCalledWith("/food-consent");
   expect(h.api.savedSensitive()).toMatchObject({ diet: ["vegetarian"], allergies: expect.arrayContaining(["peanut", "tree_nut", "shellfish"]) });
 });
+
+it("a tap in the moment the page changes starts from what it shows now", async () => {
+  const h = await harness();
+  await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: C_SEN.version, surface: "ios.onboarding" } });
+  await h.deps.api.call("putMySensitive", { body: { faithRules: ["halal"] } });
+  const both = ["halal", "nut_allergy"];
+  function Page() {
+    const { draft, update } = useOnboarding();
+    const more = () => update({ needs: both, savedNeeds: both, held: { allergies: ["peanut", "tree_nut"], diet: [], faithRules: ["halal"] } });
+    return <><button data-testid="more" onClick={more} /><NeedsScreen />{draft.needs.length === 2 ? <TapAtOnce name="Nut allergy" /> : null}</>;
+  }
+  render(h.wrap(<Page />));
+  await screen.findByText(/^Saved, with your yes/);
+  await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut"] } });
+  fireEvent.click(screen.getByTestId("more"));
+  await quiet();
+  expect(chip("Nut allergy").getAttribute("aria-selected")).not.toBe("true");
+  expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: [] });
+});
+
+it("before the account is read there are no chips, and what has no chip is shown in words after it", async () => {
+  const h = await account();
+  const open = h.api.hold("GET /me/sensitive");
+  render(h.wrap(<NeedsScreen />));
+  await quiet();
+  expect(screen.getByText("Checking your food needs…")).toBeTruthy();
+  expect(screen.queryByText("Nut allergy")).toBeNull();
+  open();
+  expect((await screen.findByTestId("needs-also")).textContent).toContain("Shellfish");
+  expect(chip("Nut allergy").getAttribute("aria-selected")).toBe("true");
+});
+
+it("an account that cannot be read is said, with no chips; Try again shows it, and nothing was saved", async () => {
+  const h = await account();
+  const before = h.api.callsTo("/me/sensitive").length;
+  h.api.failNext(503, "unavailable", "Try again.");
+  render(h.wrap(<NeedsScreen />));
+  expect(await screen.findByText(/^We couldn't check/)).toBeTruthy();
+  expect(screen.queryByText("Nut allergy")).toBeNull();
+  fireEvent.click(screen.getByTestId("needs-look-again"));
+  expect((await screen.findByTestId("needs-also")).textContent).toContain("Shellfish");
+  expect(h.api.callsTo("/me/sensitive")).toHaveLength(before);
+});
+
+it("an allergy added on another device while the page is open stays when a need is tapped here", async () => {
+  const h = await account();
+  render(h.wrap(<NeedsScreen />));
+  await screen.findByTestId("needs-also");
+  await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut", "shellfish", "gluten", "sesame"] } });
+  fireEvent.click(chip("Halal"));
+  await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"] }));
+  await quiet();
+  expect([...(h.api.savedSensitive()!.allergies as string[])].sort()).toEqual(["gluten", "peanut", "sesame", "shellfish", "tree_nut"]);
+  expect(chip("Gluten-free").getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByTestId("needs-also").textContent).toContain("Sesame");
+});

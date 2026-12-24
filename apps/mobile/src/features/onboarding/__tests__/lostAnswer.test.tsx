@@ -57,12 +57,13 @@ describe("a food need", () => {
     await sent(h, "/me/sensitive", 2);
     h.api.failNext(503, "unavailable", "Try again.");
     await tap(screen.getByText("Nut allergy"));
-    await sent(h, "/me/sensitive", 3);
+    // The account could not be read after the lost answer, so nothing more is sent yet.
+    await sent(h, "/me/sensitive", 2);
     expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
     expect(screen.queryByText(/^Saved, with your yes/)).toBeNull();
     expect(screen.getByText(/^Your last change isn't saved yet/)).toBeTruthy();
     await tap(byTestId("done"));
-    await sent(h, "/me/sensitive", 4);
+    await sent(h, "/me/sensitive", 3);
     expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: [] });
     expect(wentOn()).toBe(true);
   });

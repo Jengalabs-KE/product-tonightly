@@ -210,7 +210,9 @@ export class SupabaseStorage implements StorageClient {
       headers: { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey },
       signal: AbortSignal.timeout(20_000),
     });
-    if (res.status === 404 || res.status === 400) return null;
+    if (res.status === 404) return null;
+    // Supabase also says "not there" as a 400 with 404 in the body. Any other 400 is an error.
+    if (res.status === 400 && String(((await res.json().catch(() => null)) as { statusCode?: unknown } | null)?.statusCode) === "404") return null;
     if (!res.ok) throw new Error(`storage refused a read (${res.status})`);
     const said = Number(res.headers.get("content-length") ?? "0");
     if (said > maxBytes) return "too_big";

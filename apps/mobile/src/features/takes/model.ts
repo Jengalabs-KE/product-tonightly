@@ -141,7 +141,7 @@ export function fromTake(t: Take): TakeDraftState {
     dishes: t.dishes ?? [],
     text: t.text ?? "",
     // localUri is what the thumbnail shows: the signed link (or public address), or its path when none.
-    photos: t.photos.map((p) => ({ localUri: photoSrc(p) ?? p.path, path: p.path, state: "ready" as const })),
+    photos: t.photos.map((p) => ({ localUri: photoSrc(p) ?? p.path ?? p.id, path: p.path ?? null, state: "ready" as const })),
     isSafetyReport: t.isSafetyReport,
     photoConsent: t.photoConsent ?? false,
     voice: null,

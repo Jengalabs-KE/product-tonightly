@@ -46,7 +46,8 @@ describe("a Take with photos", () => {
 
     const seen = (await reader.api.call("getTake", { params: { takeId: take.id } })).take;
     expect(seen.photos).toHaveLength(2);
-    for (const p of seen.photos) expect(p.url).toContain(`/object/sign/takes/${p.path}`);
+    expect(seen.photos.map((p) => p.path)).toEqual([undefined, undefined]); // pxeight: only the writer is told
+    for (const [i, p] of seen.photos.entries()) expect(p.url).toContain(`/object/sign/takes/${take.photos[i]!.path}`);
     const onPlace = (await reader.api.call("listPlaceTakes", { params: { placeId: place } })).takes;
     expect(onPlace[0]!.photos.map((p) => p.url)).toEqual(seen.photos.map((p) => p.url));
     // Signed out readers see the photos too: Takes are public.

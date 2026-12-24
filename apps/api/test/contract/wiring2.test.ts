@@ -386,12 +386,18 @@ describe("upload links", () => {
     const a = await signIn(env);
     const [posted, loose] = [await upload(a), await upload(a)];
     await post(a, posted);
+    const [take] = await env.admin.sql<{ id: string }[]>`select take_id as id from public.take_media where storage_path = ${posted}`;
+    env.storage.objects.set(`takes/${posted}`, { bytes: new Uint8Array([1, 2, 3]), contentType: "image/jpeg" });
     await env.admin.sql`update public.upload_links set created_at = now() - interval '3 hours' where user_id = ${a.userId}`;
     const fresh = await upload(a); // its link still works for two hours
     await env.admin.sql`select private.delete_account(${a.userId}, ${keep})`;
     await run("system.storage_deletions");
     expect(removedTakes()).toContain(loose);
-    expect(removedTakes().includes(posted)).toBe(!keep);
+    // The posted photo goes with a deleted Take. On a kept one it moved to a new name first (pxeight_01).
+    expect(removedTakes()).toContain(posted);
+    const left = await env.admin.sql<{ path: string }[]>`select storage_path as path from public.take_media where take_id = ${take!.id}`;
+    expect(left.map((m) => env.storage.objects.get(`takes/${m.path}`)?.bytes.length)).toEqual(keep ? [3] : []);
+    expect(left.some((m) => m.path === posted)).toBe(false);
     expect(removedTakes()).not.toContain(fresh);
     await env.admin.sql`update public.storage_deletions set not_before = now() where path = ${fresh}`;
     await run("system.storage_deletions");

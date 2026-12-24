@@ -81,8 +81,11 @@ export const Take = z.object({
   customTags: z.array(z.string()),
   /** T31: the dishes or drinks the author tagged (up to 3). Optional for older clients. */
   dishes: z.array(z.string()).optional(),
-  /** `url` is a short-lived signed read link (the bucket is private); null when Storage is not set up. */
-  photos: z.array(z.object({ id: Uuid, path: z.string(), url: z.string().nullable().optional(), dishTag: z.string().nullable() })),
+  /**
+   * `url` is a short-lived signed read link (the bucket is private); null when Storage is not set up.
+   * `path`, the author only (they send it back to edit): where the file is stored. Missing for everyone else.
+   */
+  photos: z.array(z.object({ id: Uuid, path: z.string().optional(), url: z.string().nullable().optional(), dishTag: z.string().nullable() })),
   /** ps204, the author only: the photos may show on the place page. Missing for everyone else. */
   photoConsent: z.boolean().optional(),
   verification: z.object({ level: VerificationLevel, badge: z.string().nullable() }),

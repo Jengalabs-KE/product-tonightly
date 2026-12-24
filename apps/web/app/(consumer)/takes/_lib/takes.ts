@@ -25,7 +25,7 @@ export type Take = {
   text: string | null;
   tags: string[];
   customTags: string[];
-  photos: { id: Uuid; path: string; url?: string | null; dishTag: string | null }[];
+  photos: { id: Uuid; path?: string; url?: string | null; dishTag: string | null }[];
   verification: { level: VerificationLevel; badge: string | null };
   status: "live" | "hidden_pending" | "removed";
   reactions: { counts: Record<string, number>; mine: string[] };

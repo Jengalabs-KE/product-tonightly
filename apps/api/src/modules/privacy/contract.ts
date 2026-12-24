@@ -16,7 +16,7 @@ export const DeletionStatus = z.object({
   scheduled: z.boolean(),
   /** When the nightly job deletes the account for good (the first run after this time). */
   deleteAt: IsoTime.nullable(),
-  /** Keep your Takes public as "former user" (no name, no photo, no link to you). */
+  /** Keep your Takes public as "former user" (no name, no profile photo, no link to you; photos in them stay). */
   keepTakes: z.boolean(),
   /** The last day the law allows (reg. 12: within 14 days of the request). */
   dueBy: z.iso.date().nullable(),

@@ -130,8 +130,8 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
   const extra = await deps.db.service(null, async (tx: Tx) => {
     const authors = await tx<{ id: string; handle: string | null; firstName: string | null; photoPath: string | null }[]>`
       select id, handle, first_name, photo_path from public.users where id = any (${authorIds}::uuid[]) and deleted_at is null`;
-    const media = await tx<{ id: string; takeId: string; storagePath: string; dishTag: string | null; shareConsent: boolean }[]>`
-      select id, take_id, storage_path, dish_tag, share_consent from public.take_media where take_id = any (${ids}::uuid[]) order by created_at, id`;
+    const media = await tx<{ id: string; takeId: string; storagePath: string; moving: boolean; dishTag: string | null; shareConsent: boolean }[]>`
+      select id, take_id, storage_path, move_from is not null as moving, dish_tag, share_consent from public.take_media where take_id = any (${ids}::uuid[]) order by created_at, id`;
     const reactions = await tx<{ takeId: string; kind: string; n: number; mine: boolean }[]>`
       select take_id, kind, count(*)::int as n, bool_or(user_id = ${viewer}::uuid) as mine
         from public.take_reactions where take_id = any (${ids}::uuid[]) group by take_id, kind`;
@@ -143,12 +143,13 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
     return { authors, media, reactions, comments, replies };
   });
   const author = new Map(extra.authors.map((a) => [a.id, a]));
+  // A kept photo that has not moved to its new name yet has no file there: no link for now (worker, moveKeptPhotos).
   // Signed read links, only for Takes the caller may already see (rows came from visibleTake / audience rules).
   const signer = readSignerFor(deps);
   const photoUrls = new Map<string, string | null>();
   const avatarUrls = new Map<string, string | null>();
   await Promise.all([
-    ...extra.media.map(async (m) => photoUrls.set(m.id, await signedRead(signer, "takes", m.storagePath))),
+    ...extra.media.map(async (m) => photoUrls.set(m.id, m.moving ? null : await signedRead(signer, "takes", m.storagePath))),
     ...extra.authors.map(async (a) => avatarUrls.set(a.id, a.photoPath ? await signedRead(signer, "avatars", a.photoPath) : null)),
   ]);
   return rows.map((r) => {
@@ -170,7 +171,7 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
       tags: r.tags ?? [],
       customTags: r.customTags ?? [],
       dishes: r.dishes ?? [],
-      photos: media.map((m) => ({ id: m.id, path: m.storagePath, url: photoUrls.get(m.id) ?? null, dishTag: m.dishTag })),
+      photos: media.map((m) => ({ id: m.id, ...(mine ? { path: m.storagePath } : {}), url: photoUrls.get(m.id) ?? null, dishTag: m.dishTag })),
       // ps204: only the author sees whether they shared the photos with the place page.
       ...(mine ? { photoConsent: media.length > 0 && media.every((m) => m.shareConsent) } : {}),
       verification: { level: r.verificationLevel, badge: VERIFICATION_BADGE[r.verificationLevel] },

@@ -11,6 +11,7 @@ import { lapseAsks } from "../modules/plans/repick";
 import { settleSeats } from "../modules/plans/seats";
 import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
+import { moveKeptPhotos } from "../modules/takes/kept-photos";
 import { runTakesNightly } from "../modules/takes/trust-sweep";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
@@ -126,8 +127,9 @@ export const jobHandlers: Record<string, JobHandler> = {
     return { overdue: rows.length };
   },
 
-  /** Deletes queued files from Storage, then records the outcome. */
+  /** Deletes queued files from Storage, then records the outcome. Photos on kept Takes move first: their old files are in the queue. */
   "system.storage_deletions": async (deps) => {
+    const kept = await moveKeptPhotos(deps);
     const due = await deps.db.service(null, (tx) => tx<{ id: number; path: string; isFolder: boolean; fromTable: string }[]>`
       select d.id, d.path, d.is_folder, s.from_table
         from private.storage_deletions_due(200) d join public.storage_deletions s on s.id = d.id`);
@@ -144,7 +146,7 @@ export const jobHandlers: Record<string, JobHandler> = {
       await deps.db.service(null, (tx) => tx`
         update public.storage_deletions set done_at = now(), outcome = ${outcome}, updated_at = now() where id = ${d.id} and done_at is null`);
     }
-    return { due: due.length, deleted, notFound: missing };
+    return { due: due.length, deleted, notFound: missing, ...kept };
   },
 
   /** Hourly: old sign-in codes (24 h), ended sessions (30 days), old rate-limit windows (2 days), tester codes (30 days after they stop).

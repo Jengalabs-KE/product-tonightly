@@ -140,6 +140,16 @@ function Missing() {
 }
 
 function NotStaff({ placeId, claim }: { placeId: string; claim: VenueClaim | null }) {
+  const { claimsOpen } = useVenueSession();
+  if (!claimsOpen) {
+    return (
+      <section className="v-card" aria-labelledby="v-ns">
+        <Text variant="title-2" as="h1" id="v-ns">This page is for the venue&apos;s team</Text>
+        <Text variant="body" color="text-2" as="p">You&apos;re signed in, but not as part of this venue&apos;s team.</Text>
+        <div className="v-actions"><ButtonLink href="/venues">Your venues</ButtonLink></div>
+      </section>
+    );
+  }
   return (
     <section className="v-card" aria-labelledby="v-ns">
       <Text variant="title-2" as="h1" id="v-ns">This page is for the venue&apos;s team</Text>

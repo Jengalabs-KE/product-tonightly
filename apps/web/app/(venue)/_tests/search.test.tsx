@@ -4,7 +4,7 @@ import { button, click, mount, type, until } from "./dom";
 
 const api = { call: async () => ({ places: [{ id: "p1", name: "Saffron Yard", category: "food", isClaimed: false }] }) };
 const venue = async (name: string) => (name === "listMyVenueClaims" ? { claims: [] } : { venues: [] });
-const session = { state: { status: "signed-in", me: { id: "u1", firstName: "Asha" } }, venue, api };
+const session = { state: { status: "signed-in", me: { id: "u1", firstName: "Asha" } }, venue, api, claimsOpen: true };
 vi.mock("../_lib/session", () => ({ useVenueSession: () => session }));
 vi.mock("../_components/Shell", () => ({ TopBar: () => null }));
 

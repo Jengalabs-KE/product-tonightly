@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@tonightly/ui-web/styles.css";
 import "./_styles/venue.css";
+import { claimsOpen } from "./_lib/server";
 import { VenueSessionProvider } from "./_lib/session";
 import { venueMockOn } from "./_mock/gate";
 
@@ -14,6 +15,9 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default function VenueLayout({ children }: { children: React.ReactNode }) {
-  return <VenueSessionProvider mockOn={venueMockOn()}>{children}</VenueSessionProvider>;
+// Asked on every visit, never at build time: the API's WhatsApp setting decides what these pages show.
+export const dynamic = "force-dynamic";
+
+export default async function VenueLayout({ children }: { children: React.ReactNode }) {
+  return <VenueSessionProvider mockOn={venueMockOn()} claimsOpen={await claimsOpen()}>{children}</VenueSessionProvider>;
 }

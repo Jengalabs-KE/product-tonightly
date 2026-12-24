@@ -4,7 +4,7 @@ import { ApiCallError } from "@tonightly/contracts";
 export const OFFLINE = "We can't reach the internet. Check your connection and try again.";
 export const BROKE = "That didn't work on our side. Try again in a moment.";
 export const GUEST_ACCOUNT = "This number has a guest account from a plan link. Get the Plansy app and sign in once to make it a full account, then come back.";
-export const NOT_OPEN = "This part of the venue page opens soon. Your claim, hours, contact details and Takes work now.";
+export const NOT_OPEN = "This part of the venue page opens soon. Your hours, contact details and Takes work now.";
 
 /** "The bookings list opens soon.", "Menu upload and allergens open soon." */
 export const opensSoonLine = (what: string) => `${what} ${/(allergens|requests)$/.test(what) ? "open" : "opens"} soon.`;

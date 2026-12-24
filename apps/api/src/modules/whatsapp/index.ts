@@ -30,7 +30,8 @@ export function mountWhatsappFor(app: Hono, deps: Deps, config: Config, env: Nod
 }
 
 /**
- * WhatsApp not mounted: a venue still reads its claims and its booking setting, and can withdraw or turn off.
+ * WhatsApp not mounted: the venue pages are told so, and show nothing about claims or WhatsApp. A venue still reads
+ * its claims (its pages open by them) and its booking setting, and can withdraw or turn off.
  * Starting anything that needs WhatsApp is refused in words. No webhook, and nothing is sent.
  */
 function mountWhatsappOff(app: Hono, deps: Deps, config: Config): void {
@@ -43,6 +44,7 @@ function mountWhatsappOff(app: Hono, deps: Deps, config: Config): void {
     app,
     deps,
     {
+      venueClaimsOpen: r.venueClaimsOpen,
       listMyVenueClaims: r.listMyVenueClaims,
       withdrawVenueClaim: r.withdrawVenueClaim,
       getVenueWhatsapp: r.getVenueWhatsapp,
@@ -52,6 +54,7 @@ function mountWhatsappOff(app: Hono, deps: Deps, config: Config): void {
       putVenueWhatsapp: r.putVenueWhatsapp,
     },
     {
+      venueClaimsOpen: async () => ({ open: false }),
       listMyVenueClaims: on.listMyVenueClaims,
       withdrawVenueClaim: on.withdrawVenueClaim,
       getVenueWhatsapp: on.getVenueWhatsapp,

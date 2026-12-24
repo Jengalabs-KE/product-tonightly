@@ -14,7 +14,7 @@ import { Loading } from "./ui";
 const NAIROBI = "-1.2864,36.8172";
 
 export function VenueHome() {
-  const { state } = useVenueSession();
+  const { state, claimsOpen } = useVenueSession();
   return (
     <div className="v-page">
       <TopBar />
@@ -23,11 +23,11 @@ export function VenueHome() {
           <Text variant="overline" color="accent" as="p">Plansy for venues</Text>
           <Text variant="display" as="h1">Keep your page right</Text>
           <Text variant="body-lg" color="text-2" as="p">
-            Claim your listing free. Fix your hours and details now, reply to Takes, and see the bookings Plansy sends you. Menu, photos and allergy info come next.
+            {claimsOpen ? "Claim your listing free. Fix your hours and details now, reply to Takes, and see the bookings Plansy sends you." : "Fix your hours and details now, and reply to Takes."} Menu, photos and allergy info come next.
           </Text>
         </div>
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
-          <SignIn title="Sign in to start" intro="Use your own phone. You'll prove the venue is yours in the next step." />
+          <SignIn title="Sign in to start" intro={claimsOpen ? "Use your own phone. You'll prove the venue is yours in the next step." : "Use your own phone."} />
         ) : (
           <SignedInHome />
         )}
@@ -37,7 +37,7 @@ export function VenueHome() {
 }
 
 function SignedInHome() {
-  const { venue, state } = useVenueSession();
+  const { venue, state, claimsOpen } = useVenueSession();
   const [claims, setClaims] = useState<VenueClaim[] | null>(null);
   const [venues, setVenues] = useState<MyVenue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +64,8 @@ function SignedInHome() {
     void load();
   }, [load]);
 
-  const waiting = (claims ?? []).filter((c) => c.status === "pending");
-  const ended = (claims ?? []).filter((c) => c.status === "rejected" && !(claims ?? []).some((x) => x.placeId === c.placeId && x.status !== "rejected" && x.createdAt > c.createdAt));
+  const waiting = (claimsOpen ? claims ?? [] : []).filter((c) => c.status === "pending");
+  const ended = (claimsOpen ? claims ?? [] : []).filter((c) => c.status === "rejected" && !(claims ?? []).some((x) => x.placeId === c.placeId && x.status !== "rejected" && x.createdAt > c.createdAt));
   return (
     <div className="v-stack">
       {state.status === "signed-in" ? <Text variant="caption" color="muted" as="p">Signed in{state.me.firstName ? ` as ${state.me.firstName}` : ""}.</Text> : null}
@@ -115,7 +115,7 @@ function SignedInHome() {
           {ended.length === 1 ? `Your claim for ${ended[0]!.placeName} was not approved.` : `${ended.length} claims were not approved.`} If that's a mistake, claim again with a link from your website or Instagram, or with documents.
         </Notice>
       ) : null}
-      <FindVenue />
+      {claimsOpen ? <FindVenue /> : venues?.length === 0 ? <Text variant="body" color="text-2" as="p">There is no venue on this account yet.</Text> : null}
     </div>
   );
 }

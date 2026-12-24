@@ -15,7 +15,7 @@ const venue = async (name: string, req?: { body?: Record<string, unknown> }) => 
   }
   throw new Error(`Unexpected ${name}`);
 };
-const session = { state: { status: "signed-in", me: { id: "u1", firstName: "Asha" } }, venue, api: { call: async () => ({}) }, mockOn: false, signOut: async () => {} };
+const session = { state: { status: "signed-in", me: { id: "u1", firstName: "Asha" } }, venue, api: { call: async () => ({}) }, mockOn: false, claimsOpen: true, signOut: async () => {} };
 vi.mock("../_lib/session", () => ({ useVenueSession: () => session }));
 
 export const PLACE: ClaimPlace = {

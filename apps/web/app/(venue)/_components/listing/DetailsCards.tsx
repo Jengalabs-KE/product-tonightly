@@ -6,6 +6,7 @@ import { minorToShillings, parseShillings, tagLabel } from "../../_lib/format";
 import { PRICE_BANDS } from "../../_lib/labels";
 import { LIMITS, blankToNull, checkListing, normHandle, type FieldErrors } from "../../_lib/rules";
 import { cityDate } from "../../_lib/format";
+import { useVenueSession } from "../../_lib/session";
 import type { Listing, UpdateListingBody } from "../../_lib/types";
 import { useUnsaved } from "../../_lib/leave";
 import { Section, SourceNote, Status, TextArea } from "../ui";
@@ -25,6 +26,7 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
   const [errors, setErrors] = useState<FieldErrors>({});
   const { save, state, busy } = useSave();
   const check = useChecked(listing);
+  const { claimsOpen } = useVenueSession();
   useUnsaved("contact", phone !== (f.phone ?? "") || whatsapp !== (f.whatsapp ?? "") || website !== (f.website ?? "") || instagram !== (f.instagram ? `@${f.instagram}` : ""));
 
   async function onSave() {
@@ -46,7 +48,7 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
         <legend className="tn-sr">Contact details</legend>
         <TextField label="Phone" type="tel" inputMode="tel" value={phone} outline onChange={(e) => setPhone(e.target.value)} error={errors.phone} hint={<SourceNote source={listing.sources.phone} />} />
         <TextField label="WhatsApp" type="tel" inputMode="tel" value={whatsapp} outline onChange={(e) => setWhatsapp(e.target.value)} error={errors.whatsapp}
-          hint="For guests. Booking requests use the number in the WhatsApp card." />
+          hint={claimsOpen ? "For guests. Booking requests use the number in the WhatsApp card." : "For guests."} />
         <TextField label="Website" type="url" inputMode="url" placeholder="https://" value={website} outline onChange={(e) => setWebsite(e.target.value)} error={errors.website} hint={<SourceNote source={listing.sources.website} />} />
         <TextField label="Instagram" placeholder="@yourvenue" value={instagram} outline onChange={(e) => setInstagram(e.target.value)} error={errors.instagram} hint={<SourceNote source={listing.sources.instagram} />} />
       </fieldset>

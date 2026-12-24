@@ -4,6 +4,7 @@
  * leaves nothing half-saved in memory.
  */
 import { randomUUID } from "node:crypto";
+import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LostLease } from "../lease";
 import { VENUE_TERMS_VERSION } from "@tonightly/contracts";
@@ -212,6 +213,25 @@ describe("the API without its WhatsApp setting", () => {
     };
     return { t, call };
   }
+
+  it("anyone is told that claims are not open, and that they are once WhatsApp is mounted", async () => {
+    const open = async (env: NodeJS.ProcessEnv) => {
+      const t = await testEnv();
+      mountWhatsappFor(t.app, t.deps, t.config, env);
+      const r = await t.app.request("http://api.test/venue-claims/open");
+      const json = await r.json();
+      await t.close();
+      return { status: r.status, json };
+    };
+    expect(await open({})).toEqual({ status: 200, json: { open: false } });
+    expect(await open({ WA_WITH_API: "1" })).toEqual({ status: 200, json: { open: true } });
+  });
+
+  it("starts in staging and production with no WhatsApp setting at all", async () => {
+    const t = await testEnv();
+    for (const env of ["staging", "production"] as const) expect(() => mountWhatsappFor(new Hono(), t.deps, { ...t.config, env }, {})).not.toThrow();
+    await t.close();
+  });
 
   it("the claim list answers with the switch off", async () => {
     const { t, call } = await off();

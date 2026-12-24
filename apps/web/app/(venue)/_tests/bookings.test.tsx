@@ -4,7 +4,7 @@ import { NotOpenYet } from "../_lib/errors";
 import { mount, until } from "./dom";
 
 let answer: () => Promise<unknown>;
-const session = { venue: () => answer() };
+const session = { venue: () => answer(), claimsOpen: true };
 vi.mock("../_lib/session", () => ({ useVenueSession: () => session }));
 vi.mock("../_components/VenueArea", () => ({ useVenueArea: () => ({ placeId: "p1" }) }));
 

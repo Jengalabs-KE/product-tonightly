@@ -84,7 +84,7 @@ const done = vi.fn();
 const places = [
   { name: "the app", node: <SessionProvider><SignIn /></SessionProvider>, phone: 'input[name="phone"]', code: 'input[name="invite"]', signedIn: () => localStorage.getItem("tn.session.v1") !== null },
   { name: "a plan link", node: <GuestSignIn title="Join" intro="" submitLabel="Send" onSignedIn={done} />, first: 'input[name="given-name"]', phone: 'input[name="tel"]', code: 'input[name="invite"]', signedIn: () => localStorage.getItem("tn.guest.session.v1") !== null },
-  { name: "a venue page", node: <VenueSessionProvider mockOn={false}><VenueSignIn title="Venue" intro="" /></VenueSessionProvider>, phone: 'input[type="tel"]', code: "#v-code", signedIn: () => localStorage.getItem(VENUE_KEY) !== null },
+  { name: "a venue page", node: <VenueSessionProvider mockOn={false} claimsOpen><VenueSignIn title="Venue" intro="" /></VenueSessionProvider>, phone: 'input[type="tel"]', code: "#v-code", signedIn: () => localStorage.getItem(VENUE_KEY) !== null },
 ];
 
 describe.each(places)("invite code on $name", (p) => {

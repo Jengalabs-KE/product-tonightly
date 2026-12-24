@@ -34,6 +34,6 @@ describe("a part that is not open yet", () => {
     expect(opensSoonLine("Editing your hours, contact, photos and menu")).toBe("Editing your hours, contact, photos and menu opens soon.");
   });
   it("names what works now", () => {
-    expect(NOT_OPEN).toBe("This part of the venue page opens soon. Your claim, hours, contact details and Takes work now.");
+    expect(NOT_OPEN).toBe("This part of the venue page opens soon. Your hours, contact details and Takes work now.");
   });
 });

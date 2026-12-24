@@ -237,12 +237,12 @@ describe("templates and status (staff)", () => {
     expect(status.json.lease.holder).toMatch(/^wa-/);
   });
 
-  it("every route in the contract is mounted and refuses a caller with no sign-in", async () => {
+  it("every route in the contract is mounted, and all but the public one refuse a caller with no sign-in", async () => {
     const anon = caller(e);
     for (const [name, def] of Object.entries(whatsappRoutes)) {
       const path = def.path.replace(/:[a-zA-Z]+/g, "00000000-0000-4000-8000-000000000000");
       const r = await anon.raw(def.method, path, "body" in def ? {} : undefined);
-      expect([401], name).toContain(r.status);
+      expect(r.status, name).toBe(def.access === "public" ? 200 : 401);
     }
   });
 });

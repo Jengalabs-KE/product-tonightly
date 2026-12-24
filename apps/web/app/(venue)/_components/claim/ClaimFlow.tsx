@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
 import { SUPPORT_EMAIL, landingPage } from "@/src/legal-links";
-import { VENUE_TERMS_VERSION } from "../../_lib/config";
+import { placePageHref, VENUE_TERMS_VERSION } from "../../_lib/config";
 import { readDraft, writeDraft } from "../../_lib/draft";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, untilText, words } from "../../_lib/format";
@@ -40,10 +40,11 @@ type Phase = "start" | "method" | "terms" | "optin" | "waiting" | "done";
 const POLL_MS = 4000;
 
 export function ClaimFlow({ place }: { place: ClaimPlace }) {
-  const { state } = useVenueSession();
+  const { state, claimsOpen } = useVenueSession();
   // The page was drawn from the listing as it was: a claim that has just gone through shows at once.
   const [claimed, setClaimed] = useState(false);
   const onClaimed = useCallback(() => setClaimed(true), []);
+  if (!claimsOpen) return <NotOpenHere place={place} />;
   return (
     <div className="v-page">
       <TopBar />
@@ -59,6 +60,26 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
             <Steps place={place} onClaimed={onClaimed} />
           )}
         </div>
+      </main>
+    </div>
+  );
+}
+
+/** An old or shared claim link while claims are not open: no step, and nothing asked. */
+function NotOpenHere({ place }: { place: ClaimPlace }) {
+  return (
+    <div className="v-page">
+      <TopBar />
+      <main className="v-narrow" id="main">
+        <section className="v-card" aria-labelledby="v-notopen">
+          <Text variant="title-2" as="h1" id="v-notopen">{place.name}</Text>
+          <Text variant="body" color="text-2" as="p">Venues can&apos;t take over their page here right now.</Text>
+          <div className="v-actions">
+            <ButtonLink href={placePageHref(place.id)}>See the page</ButtonLink>
+            <ButtonLink href="/venues" variant="ghost">Your venues</ButtonLink>
+          </div>
+          <NotYours />
+        </section>
       </main>
     </div>
   );

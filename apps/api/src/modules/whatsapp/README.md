@@ -37,10 +37,11 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 
 ## Routes
 
-The API mounts these only with `WA_WITH_API=1` (`apps/api/src/server-main.ts`). Without it, a venue still reads its claims (`GET /me/venue-claims`) and booking setting, can withdraw or turn off, and starting a claim or booking requests answers 409 "open soon". There is no webhook.
+The API mounts these only with `WA_WITH_API=1` (`apps/api/src/server-main.ts`). Without it, `GET /venue-claims/open` answers false, so the venue pages show nothing about claims or WhatsApp. A venue still reads its claims (`GET /me/venue-claims`) and booking setting, can withdraw or turn off, and starting a claim or booking requests answers 409 "open soon". There is no webhook.
 
 | Route | Who | What |
 | --- | --- | --- |
+| `GET /venue-claims/open` | anyone | Whether venues can claim here and use WhatsApp. |
 | `POST /venue-claims` | member | Claim a venue: `code` (send `CLAIM <code>` from the listed WhatsApp), `site_link` or `documents` (staff check). Optional `whatsappBookings` with `code`. |
 | `GET /me/venue-claims`, `POST /venue-claims/:id/code`, `DELETE /venue-claims/:id` | member | Your claims, a new code, withdraw. |
 | `GET /staff/venue-claims`, `POST /staff/venue-claims/:id/decision` | curator, ops, founder | Check claims. The list says whether a code came back (yes or no). Approving a code claim whose code has not come back needs `checkedAnotherWay` and a `reason`, both kept in the audit trail. |

@@ -77,7 +77,7 @@ afterEach(async () => {
 
 describe.each([
   ["the consumer sign-in", () => <SessionProvider><SignIn /></SessionProvider>, () => deviceId()],
-  ["the venue sign-in", () => <venue.VenueSessionProvider mockOn={false}><VenueSignIn title="T" intro="I" /></venue.VenueSessionProvider>, () => venue.deviceId()],
+  ["the venue sign-in", () => <venue.VenueSessionProvider mockOn={false} claimsOpen><VenueSignIn title="T" intro="I" /></venue.VenueSessionProvider>, () => venue.deviceId()],
 ])("%s", (_name, page, id) => {
   it.each([["blocks storage", blockStorage], ["cannot keep anything", refuseWrites]])("sends no device number when the browser %s", async (_how, block) => {
     block();

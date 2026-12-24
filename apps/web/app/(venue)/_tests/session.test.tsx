@@ -27,7 +27,7 @@ async function start(stored: ReturnType<typeof session> | null) {
   await page.unmount();
   if (stored) localStorage.setItem(SESSION_KEY, JSON.stringify(stored));
   const { render } = await import("./dom");
-  page = await render(<VenueSessionProvider mockOn><Probe on={(c) => { ctx = c; }} /></VenueSessionProvider>);
+  page = await render(<VenueSessionProvider mockOn claimsOpen><Probe on={(c) => { ctx = c; }} /></VenueSessionProvider>);
   await until(() => ctx.state.status !== "loading", "the session");
 }
 const kept = () => JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as { accessToken: string } | null;
@@ -156,7 +156,7 @@ describe("a venue that is not there", () => {
     await start(session("a"));
     await page.unmount();
     const { render } = await import("./dom");
-    page = await render(<VenueSessionProvider mockOn><VenueArea placeId={placeId}>x</VenueArea></VenueSessionProvider>);
+    page = await render(<VenueSessionProvider mockOn claimsOpen><VenueArea placeId={placeId}>x</VenueArea></VenueSessionProvider>);
     await until(() => document.querySelector("h1") || document.body.textContent?.includes("Try again"), "the answer");
   }
   it.each([["a bad ID", "nope"], ["an unknown ID", "00000000-0000-4000-8000-000000000000"]])("%s shows that page", async (_what, id) => {

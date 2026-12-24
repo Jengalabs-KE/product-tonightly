@@ -69,6 +69,21 @@ describe("The open vote: In / Maybe / Pass and the tie rules (04 step 7)", () =>
     expect(d2.why.code).toBe("fit_score");
   });
 
+  it("step 5 is skipped when a place in the tie has no trip, so the list order never changes the winner", () => {
+    const known = people.map((p) => (p.id === "amani" || p.id === "brian" ? { ...p, hasStartArea: true } : p));
+    const a = opt("a", 0.9, { travelMinutes: { amani: 50, brian: 50 } });
+    const b = opt("b", 0.1, { travelMinutes: { amani: 10, brian: 10 } });
+    const event = opt("c", 0.5); // no map point
+    const votes = [vote("amani", "a"), vote("brian", "b"), vote("chebet", "c")];
+    const orders = [[a, b, event], [a, event, b], [b, a, event], [b, event, a], [event, a, b], [event, b, a]];
+    const won = orders.map((options) => decideOpen({ ...base, people: known, options, votes }));
+    expect(won.map((d) => d.placeId)).toEqual(Array(6).fill("a"));
+    expect(won.every((d) => d.why.code === "fit_score")).toBe(true);
+    // A place outside the tie doesn't count: the trip still decides between the two that tie.
+    const two = decideOpen({ ...base, people: known, options: [a, b, event], votes: votes.slice(0, 2) });
+    expect(two).toMatchObject({ placeId: "b", why: { code: "shorter_trip" } });
+  });
+
   it("step 6: then the higher fit score", () => {
     const d = decideOpen({ ...base, options: [opt("a", 0.4), opt("b", 0.6)], votes: [vote("amani", "a"), vote("brian", "b")] });
     expect(d.placeId).toBe("b");

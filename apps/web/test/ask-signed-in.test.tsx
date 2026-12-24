@@ -125,7 +125,8 @@ describe("signed in", () => {
     replyAsk = () => ndjson(streamLines(LIMIT));
     await open();
     expect(box.querySelector('[data-testid="tilly-limit"]')).not.toBeNull();
-    expect(box.querySelector('[data-testid="limit-get-plus"]')).not.toBeNull();
+    // U64: Plus is not on sale, so it is not offered.
+    expect(box.querySelector('[data-testid="limit-get-plus"]')).toBeNull();
     expect(box.innerHTML).not.toContain("/sign-in");
     expect(box.textContent).not.toMatch(/sign in|create a free account/i);
   });

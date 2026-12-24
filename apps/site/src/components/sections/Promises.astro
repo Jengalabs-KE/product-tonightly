@@ -19,13 +19,14 @@ const fair = [
       <article class="card promise">
         <div class="promise-copy">
           <span class="num" aria-hidden="true">1</span>
-          <h3 class="title-1">What's on, checked today.</h3>
+          <h3 class="title-1">What's on, with the date we checked it.</h3>
           <p class="muted">
             Restaurants, bars, clubs, gigs, brunches and pop-ups in one place. Our agents look for new places and events
-            every day, a person checks anything new or unclear, and every listing shows its source and when we last checked it.
+            every day. Software checks every listing. A person checks anything unclear. Every listing shows its source and when we last checked it.
           </p>
         </div>
         <div class="mock feed" role="img" aria-label="Example listings, each marked with when it was last checked and where the details came from.">
+          <span class="example" aria-hidden="true">Example</span>
           <div class="feed-item" aria-hidden="true">
             <Thumb kind="music" size={52} />
             <div>
@@ -63,6 +64,7 @@ const fair = [
           </p>
         </div>
         <div class="mock ask" role="img" aria-label="Example: someone asks Tilly for an Afrobeats party this Saturday under 1,500 shillings, and Tilly replies with two options.">
+          <span class="example" aria-hidden="true">Example</span>
           <div class="bubble you" aria-hidden="true">Afrobeats party this Saturday, under KSh 1,500, for 5 of us</div>
           <div class="bubble tilly" aria-hidden="true">
             <span class="tilly-name"><span class="spark"></span>Tilly</span>
@@ -104,6 +106,7 @@ const fair = [
     background: var(--primary-soft); color: var(--primary-text); font-family: var(--font-display); font-weight: 800; font-size: 1.25rem;
   }
   .mock { margin-top: auto; background: var(--bg); border-radius: var(--radius-lg); padding: 14px; display: grid; gap: 10px; }
+  .example { justify-self: start; font-size: 0.75rem; font-weight: 700; color: var(--text-2); border: 1px solid currentColor; border-radius: 999px; padding: 1px 10px; }
 
   .feed-item { display: flex; gap: 14px; align-items: center; background: var(--surface); border-radius: var(--radius-md); padding: 12px; box-shadow: var(--shadow-sm); }
   .feed-item > div { display: grid; gap: 2px; min-width: 0; }

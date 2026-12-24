@@ -227,11 +227,11 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-seen name="Seen, Where friends went" bg=rgba(243,244,246,0)
+      role=button id=open-seen name="Seen, Your friends' Takes" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(243,244,246) "Seen"
-        ink=rgb(158,162,170) "Where friends went"
+        ink=rgb(158,162,170) "Your friends' Takes"
         id=phosphor-react-native-caret-right-regular
   ink=rgb(158,162,170) "Settings"
   role=list bg=rgb(32,34,39)
@@ -369,11 +369,11 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-seen name="Seen, Where friends went" bg=rgba(23,24,28,0)
+      role=button id=open-seen name="Seen, Your friends' Takes" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(23,24,28) "Seen"
-        ink=rgb(103,106,114) "Where friends went"
+        ink=rgb(103,106,114) "Your friends' Takes"
         id=phosphor-react-native-caret-right-regular
   ink=rgb(103,106,114) "Settings"
   role=list bg=rgb(255,255,255)

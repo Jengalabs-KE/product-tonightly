@@ -109,7 +109,7 @@ export function MeProfile() {
           <ListRow testID="open-takes" title="Your Takes" value={takeCount.value} lead={<IconTile icon="pencil-simple-line" color="warning" />} accessory="chevron" onPress={() => setView("takes")} />
           <ListRow testID="open-crews" title="Groups" value={crewCount.value} lead={<IconTile icon="users-three" color="switch-on" />} accessory="chevron" onPress={go(nav.crews())} />
           <ListRow testID="open-takes-feed" title="Takes" subtitle="From friends, near you and your own" lead={<IconTile icon="chat-circle-text" color="accent" />} accessory="chevron" onPress={go(nav.takesFeed())} />
-          <ListRow testID="open-seen" title="Seen" subtitle="Where friends went" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onPress={go(nav.seen())} />
+          <ListRow testID="open-seen" title="Seen" subtitle="Your friends' Takes" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onPress={go(nav.seen())} />
         </ListGroup>
 
         <ListGroup header="Settings" lead>

@@ -45,3 +45,32 @@ export function weekdayDayMonth(at: string | Date): string {
 export function isPlaceStale(lastCheckedAt: string | null, now: Date): boolean {
   return lastCheckedAt === null || now.getTime() - Date.parse(lastCheckedAt) > STALE_LIMITS.placeMs;
 }
+
+/**
+ * U47: what follows a place's price a head. A price on a place checked in the last 7 days stands alone; an older one
+ * says how old the check is; one never checked says so. Nothing is added when the server sent no date.
+ */
+export function priceAge(lastVerified: string | null | undefined, now: Date): string {
+  if (lastVerified === undefined) return "";
+  if (lastVerified === null) return ", not checked";
+  if (!isPlaceStale(lastVerified, now)) return "";
+  const p = parts(toDate(lastVerified));
+  return `, as of ${MONTHS[p.m - 1]} ${p.y}`;
+}
+
+/**
+ * U38: the price on a plan's card. An event's figure is its lowest ticket, a place's is what people spend a
+ * head, and 0 is free. `money` is the amount as the screen writes it ("KSh 2,200"); null with no price.
+ */
+export function cardPrice(minor: number | null, money: string | null, isEvent: boolean): string | null {
+  if (minor === 0) return "Free";
+  if (!money) return null;
+  return isEvent ? `from ${money}` : `about ${money} a head`;
+}
+/** When the card's place or event was last checked. Nothing is said when the server sent no answer. */
+export function cardChecked(checkedAt: string | null | undefined, now: Date): string | null {
+  if (checkedAt === undefined) return null;
+  if (checkedAt === null) return "not checked yet";
+  const year = parts(toDate(checkedAt)).y;
+  return `checked ${dayMonth(checkedAt)}${year === parts(now).y ? "" : ` ${year}`}`;
+}

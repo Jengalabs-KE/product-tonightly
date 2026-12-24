@@ -45,7 +45,7 @@ describe("Trending now: loading the list", () => {
 
   it("a cold start is an empty list, not an error", async () => {
     const r = await loadTrending(fakeApi(async () => ({ kind: "place", cityId: CITY, items: [] })), "nairobi", "place");
-    expect(r).toEqual({ state: "ready", kind: "place", items: [] });
+    expect(r).toEqual({ state: "ready", kind: "place", items: [], countedAt: null });
   });
 
   it("a failed call is an error; a route the API does not serve yet shows nothing", async () => {
@@ -66,6 +66,15 @@ describe("Trending now: loading the list", () => {
 });
 
 describe("Trending now: the section", () => {
+  it("says when the counts were taken and that they cover 7 days; old counts are not called now", () => {
+    const html = (countedAt: string) => renderToStaticMarkup(<TrendingSection data={{ state: "ready", kind: "event", items: published("event", 1), countedAt }} hrefFor={hrefFor} now={NOW} />);
+    expect(html("2026-12-04T14:00:00Z")).toContain("Counted today at 5pm, from the last 7 days.");
+    expect(html("2026-12-04T14:00:00Z")).toContain(">Trending now</");
+    const old = html("2026-11-20T06:00:00Z");
+    expect(old).toContain("Old counts, from 20 Nov at 9am. Each covers the 7 days before.");
+    expect(old).not.toContain(">Trending now</");
+  });
+
   it("loading state", () => {
     expect(renderToStaticMarkup(<TrendingLoading />)).toContain("Loading Trending now");
   });

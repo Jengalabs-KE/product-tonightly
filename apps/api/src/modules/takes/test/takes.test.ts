@@ -274,12 +274,22 @@ describe("location checks", () => {
     expect(ev3!.e).toEqual({ location_check: "pass" });
   });
 
-  it("fails while the venue is closed", async () => {
+  it("fails while the venue is closed, by hours checked in the last 7 days", async () => {
     const me = await env.person();
     await grantLocation(env, me.userId);
-    const closed = await env.place({ lat: -1.25, lng: 36.81, hours: { "0": ["03:00-03:01"] } });
+    const closed = await env.place({ lat: -1.25, lng: 36.81, hours: { "0": ["03:00-03:01"] }, verifiedDaysAgo: 2 });
     const r = await me.api.call("createLocationCheck", { body: { placeId: closed, location: { lat: -1.25, lng: 36.81 }, accuracyM: 5 } });
     expect(r.check).toMatchObject({ passed: false, why: "closed" });
+  });
+
+  it("does not turn a visit away on hours older than 7 days, or never checked", async () => {
+    const me = await env.person();
+    await grantLocation(env, me.userId);
+    for (const verifiedDaysAgo of [8, undefined]) {
+      const old = await env.place({ lat: -1.26, lng: 36.82, hours: { "0": ["03:00-03:01"] }, verifiedDaysAgo });
+      const r = await me.api.call("createLocationCheck", { body: { placeId: old, location: { lat: -1.26, lng: 36.82 }, accuracyM: 5 } });
+      expect(r.check).toMatchObject({ passed: true, why: null });
+    }
   });
 });
 

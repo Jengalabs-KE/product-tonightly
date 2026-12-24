@@ -4,6 +4,7 @@ import { refuseAdultTarget } from "../../lib/age";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { headCountOf } from "../plans/card";
 import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
 import { isIDecide, noVoteHere } from "../plans/i-decide-state";
 import { loadCards, readActivities, targetOf } from "../plans/from-request";
@@ -42,6 +43,7 @@ interface PitchRow {
   tEventStatus: string | null;
   tPlaceStatus: string | null;
   tAgeLimit: number | null;
+  tCheckedAt: Date | null;
 }
 
 const toPitch = (r: PitchRow, mine: Set<string>) => ({
@@ -68,6 +70,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
         eventStatus: r.tEventStatus,
         placeStatus: r.tPlaceStatus,
         ageLimit: r.tAgeLimit,
+        checkedAt: r.tCheckedAt ? isoReq(r.tCheckedAt) : null,
       }
     : null,
   pitchedBy: r.pitchedBy,
@@ -87,7 +90,8 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
            e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status, p.status as t_place_status,
-           greatest(p.age_limit, e.age_limit, vp.age_limit)::int as t_age_limit
+           greatest(p.age_limit, e.age_limit, vp.age_limit)::int as t_age_limit,
+           case when p.id is not null then p.last_verified else e.last_checked end as t_checked_at
       from public.plan_pitches x
       left join public.places p on p.id = x.place_id
       left join public.events e on e.id = x.event_id
@@ -114,7 +118,8 @@ async function withFactsNow<P extends ReturnType<typeof toPitch>>(tx: Tx, planId
   if (targets.length === 0) return said;
   const state = await loadPlanState(tx, planId, { placesFor: targets });
   const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
-  const groupSize = inMemberIds(state.plan).length;
+  // The number the plan is decided on: a group-loop Plan counts guests and a count set by hand, an older one only members.
+  const groupSize = isLoop(state.row) ? (await headCountOf(tx, state.row)).total : inMemberIds(state.plan).length;
   const byId = new Map(state.places!.map((p) => [p.id, p] as const));
   return said.map((p) => {
     const place = byId.get(p.placeId ?? p.eventId ?? p.activityId ?? "");

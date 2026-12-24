@@ -102,7 +102,7 @@ describe("SC-4 end to end: a tie", () => {
  * on, but books at once and is rated far higher, so it has the better fit. Each place has one In.
  * plan/12 1.9: the shorter trip for the person travelling furthest decides before the fit score.
  */
-describe("SC-4 finding: step 4 (the shorter trip) is never applied", () => {
+describe("SC-4 step 4: the shorter trip", () => {
   let c: Crew;
   let r: Awaited<ReturnType<typeof result>>;
 
@@ -130,9 +130,7 @@ describe("SC-4 finding: step 4 (the shorter trip) is never applied", () => {
     expect(r.winningPitchId).not.toBeNull();
   });
 
-  // Differs: step 4 never runs (the API gives the engine's winner rule no travel times), so the fit score
-  // decides: the Plan locks on Kito Grill, the far place ("fit_score"), not Baobab Terrace ("shorter_trip").
-  it.fails("a tie on In and Pass goes to the shorter trip for whoever travels furthest", () => {
+  it("a tie on In and Pass goes to the shorter trip for whoever travels furthest", () => {
     expect(r.winningPitchId).toBe(c.pitch(c.places[1]!));
     expect(r.why!.code).toBe("shorter_trip");
   });

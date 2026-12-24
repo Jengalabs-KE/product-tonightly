@@ -257,6 +257,8 @@ export interface MemberScore {
   T: number;
   R: number;
   B: number;
+  /** This person gave a budget and the place's price is known, so B says whether it fits theirs. */
+  budgetGiven?: true;
   /** Fairness weight used in the mean (1 + credit). */
   weight: number;
   u: number;

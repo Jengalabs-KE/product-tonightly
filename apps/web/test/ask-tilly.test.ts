@@ -175,6 +175,7 @@ describe("toCard", () => {
   it("words the price", () => {
     expect(priceWords(0)).toBe("Free");
     expect(priceWords(1500)).toBe("From KSh 1,500");
+    expect(priceWords(1500, "place")).toBe("about KSh 1,500 a head"); // U46
     expect([priceWords(undefined), priceWords(-5), priceWords(Number.NaN)]).toEqual([null, null, null]);
   });
 });

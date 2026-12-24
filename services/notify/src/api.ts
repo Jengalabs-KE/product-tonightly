@@ -113,7 +113,9 @@ export interface ActivityItem {
 /**
  * The Activity tab: everything we have for the person, newest first, including messages that were
  * held back from the lock screen (limits, quiet hours, no device) or that no phone took, but not
- * ones that no longer apply or that the person turned off. An older idea or alert about an 18+ place is
+ * ones that no longer apply or that the person turned off. A message past its expiry is left out, so
+ * "tonight" or "has a table for 4" is not read days later as news. "How was it?" stays: its expiry only
+ * stops delivery, and the ask is still true the next day. An older idea or alert about an 18+ place is
  * left out while the person says they are under 18, so a page can be shorter than its limit.
  */
 /**
@@ -129,13 +131,22 @@ export function parseCursor(raw: string | undefined): { at: string; id: string }
   return { at: m[1]!, id: m[2]! };
 }
 
-export async function listActivity(db: NotifyDb, userId: string, opts: { before?: string; limit?: number } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
+/** Alerts (ideas, deals, freed tables) with no expiry of their own age out by their type. */
+const ALERTS = CATALOGUE.filter((d) => d.base === "alert");
+
+export async function listActivity(db: NotifyDb, userId: string, opts: { before?: string; limit?: number; now?: Date } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
+  const now = opts.now ?? new Date();
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
   const cur = parseCursor(opts.before);
   const rows = await db.service(userId, (tx) => tx<{ id: string; type: string; payload: Record<string, unknown> | null; content: Content | null; createdAt: Date; createdKey: string; openedAt: Date | null }[]>`
     select id, type, payload, content, created_at, created_at::text as created_key, opened_at from public.notifications
      where user_id = ${userId} and content is not null
        and (state in ('sent', 'delivered', 'opened', 'failed') or (state = 'suppressed' and channel = 'in_app'))
+       and (type = 'review_nudge' or not coalesce(coalesce(
+             case when payload ->> 'expiresAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (payload ->> 'expiresAt')::timestamptz end,
+             created_at + make_interval(mins => (select s.mins from unnest(${ALERTS.map((d) => d.type)}::text[], ${ALERTS.map((d) => d.staleAfterMin)}::int[]) as s(t, mins)
+                                                   where s.t = notifications.type))
+           ) <= ${now}, false))
        -- Sent as text: a timestamptz parameter would go through a JS Date and lose the microseconds.
        and (${cur ? cur.at : null}::text is null
             or (created_at, id) < ((${cur ? cur.at : null}::text)::timestamptz, ${cur ? cur.id : null}::uuid))

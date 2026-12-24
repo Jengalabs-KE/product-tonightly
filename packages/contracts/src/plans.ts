@@ -827,6 +827,8 @@ export const Pitch = z.object({
       placeStatus: z.string().nullable().optional(),
       /** The age limit at the door, the stricter of an event's and its venue's. Say it with `ageLabel`. */
       ageLimit: z.number().int().nullable().optional(),
+      /** When the place or event was last checked; null never. Missing for a thing to do. */
+      checkedAt: IsoTime.nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */

@@ -17,6 +17,8 @@ export const PlaceCard = z.object({
   isClaimed: z.boolean(),
   /** Metres from the `near` point, when one was sent. */
   distanceM: z.number().nullable(),
+  /** When the place was last checked, so an old price can say so (U47). Null never; missing from an older API. */
+  lastVerified: IsoTime.nullable().optional(),
 });
 
 /**

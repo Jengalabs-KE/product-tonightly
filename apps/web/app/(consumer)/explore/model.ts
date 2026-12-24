@@ -177,6 +177,11 @@ export function categoryLabel(category: string): string {
 /** One source for the kit: the link only when it is http or https, the check time from `freshness()`. */
 export function toSource(s: ReplySource, kind: CardKind, now: Date): ExploreSource {
   const link = safeHttpUrl(s.link);
+  // U30: nobody checked it, so its date is the source's and is never called a check.
+  if (s.seenOnly) {
+    const seen = s.checkedAt ? `, seen ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(s.checkedAt))}` : "";
+    return { name: `${s.name} (not checked yet${seen})`, ...(link ? { href: link } : {}) };
+  }
   const fresh = s.checkedAt ? freshness(s.checkedAt, kind === "event" ? "event" : "place", now).text : null;
   // freshness() says "Checked 2h ago"; the kit's line adds its own "checked".
   const checked = fresh?.startsWith("Checked ") ? fresh.slice("Checked ".length) : undefined;

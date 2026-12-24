@@ -617,6 +617,7 @@ const CASES: Record<string, (from: BookingState) => Case> = {
   T39: () => ({ booking: bookingIn('deposit_info'), event: { type: 'deposit_paid' }, now: at(sent(), 10) }),
   T40: () => ({ booking: bookingIn('no_reply'), event: { type: 'keep_waiting' }, now: at(sent(), 46) }),
   T41: (from) => ({ booking: bookingIn(from), event: { type: 'withdraw', reason: 'plan_moved_on' }, now: at(sent(), 20) }),
+  T83: () => ({ booking: bookingIn('no_reply'), event: { type: 'own_table_booked' }, now: at(sent(), 50) }),
   T42: (from) => ({ booking: bookingIn(from), event: { type: 'user_reported_confirmed' }, now: at(sent(), 20) }),
   T43: () => ({ booking: bookingIn('human_review'), event: { type: 'desk_confirm' }, now: at(sent(), 20) }),
   T44: () => ({ booking: bookingIn('human_review'), event: { type: 'desk_decline' }, now: at(sent(), 20) }),
@@ -1855,6 +1856,36 @@ describe('r2 findings 10, 11 and 15 (F4)', () => {
     const told = stop(true);
     expect(told.booking.state).toBe('expired');
     expect(sends(told).map((s) => s.step)).toEqual(['closing']);
+  });
+
+  it('pxagent2: hard stop with tellVenue tells any venue that has the request, once; with false it tells none', () => {
+    const stop = (b: Booking, tellVenue: boolean) => {
+      const t = timerOf(b, 'hard_stop');
+      return next(b, { type: 'timer_fired', timerId: t.id, tellVenue }, new Date(t.dueAt));
+    };
+    for (const s of ['sent', 'waiting', 'clarifying', 'needs_info', 'deposit_info', 'human_review', 'no_reply'] as const) {
+      const r = stop(bookingIn(s), true);
+      expect(sends(r).map((x) => x.step), s).toEqual(['closing']);
+      expect(r.booking.closedToVenue).toBe(true);
+      expect(sends(stop(bookingIn(s), false)), s).toEqual([]);
+    }
+    expect(sends(stop(approved(fresh(), eat('2026-12-03T22:00')), true))).toEqual([]); // still queued: the venue has nothing
+    expect(sends(stop({ ...bookingIn('no_reply'), closedToVenue: true }, true))).toEqual([]);
+    expect(sends(stop(bookingIn('counter_offered'), true)).map((x) => x.step)).toEqual(['counter_release']);
+    const old = { ...bookingIn('counter_offered'), lastVenueReplyAt: eat('2026-12-01T12:00').toISOString() };
+    expect(sends(stop(old, true))).toMatchObject([{ step: 'closing', mode: 'template', template: 'venue_booking_closed' }]);
+  });
+
+  it('pxagent2: the organiser booked another table: a venue with no answer yet is told once; a deposit marked paid is left to people', () => {
+    const b = bookingIn('no_reply');
+    const r = next(b, { type: 'own_table_booked' }, at(b, 50));
+    expect(r.booking.state).toBe('no_reply');
+    expect(sends(r).map((x) => x.step)).toEqual(['closing']);
+    expect(next(r.booking, { type: 'own_table_booked' }, at(b, 51)).outcome).toBe('ignored');
+    expect(bookingStatus(r.booking).actions).not.toContain('keep_waiting');
+    const paid = { ...b, deposit: { amountMinor: 1, currency: 'KES', paidByUser: true } };
+    expect(next(paid, { type: 'own_table_booked' }, at(b, 50))).toMatchObject({ outcome: 'refused', actions: [] });
+    expect(sends(next(sent(), { type: 'withdraw', reason: 'organiser', tellVenue: false }, NOON))).toEqual([]);
   });
 });
 

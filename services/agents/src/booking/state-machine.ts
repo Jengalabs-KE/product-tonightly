@@ -611,14 +611,21 @@ export type BookingEvent =
   | { type: 'send_failed_perm'; key: string; reason: string }
   | { type: 'message_status'; key: string; status: 'delivered' | 'read' | 'failed' }
   | VenueReply
-  /** `keptYes` (hard stop only): the venue said yes and the yes was kept, not acted on. It may hold a table, so it is told. */
-  | { type: 'timer_fired'; timerId: string; ctx?: SendContext; keptYes?: boolean }
+  /**
+   * Hard stop only. `keptYes`: the venue said yes and the yes was kept, not acted on. It may hold a table, so it is told.
+   * `tellVenue`: true tells any venue that has the request, also one that answered; false tells none (the organiser has
+   * their own table there that night). Left out: only a venue that never answered, as plan/03 8.3 says.
+   */
+  | { type: 'timer_fired'; timerId: string; ctx?: SendContext; keptYes?: boolean; tellVenue?: boolean }
   | { type: 'accept_counter'; approval: ApprovalRecord | null }
   | { type: 'decline_counter' }
   | { type: 'organiser_answer'; approval: ApprovalRecord | null; text: string }
   | { type: 'deposit_paid' }
   | { type: 'keep_waiting' }
-  | { type: 'withdraw'; reason: 'plan_moved_on' | 'organiser' }
+  /** `tellVenue: false`: no closing note, because the organiser booked their own table there that night. */
+  | { type: 'withdraw'; reason: 'plan_moved_on' | 'organiser'; tellVenue?: false }
+  /** The organiser booked another table while this venue had not answered: it is told now, and the state stays. */
+  | { type: 'own_table_booked' }
   | { type: 'user_reported_confirmed' }
   | { type: 'desk_confirm' }
   | { type: 'desk_decline' }
@@ -664,6 +671,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'deposit_paid',
   'keep_waiting',
   'withdraw',
+  'own_table_booked',
   'user_reported_confirmed',
   'desk_confirm',
   'desk_decline',
@@ -847,6 +855,7 @@ export const TRANSITIONS: readonly Transition[] = [
   { id: 'T39', from: ['deposit_info'], on: 'deposit_paid', to: 'deposit_info', when: 'the organiser paid the venue directly and tapped "I\'ve paid"', plan: '8.5 DEPOSIT: "the organiser pays the venue directly and taps I\'ve paid"' },
   { id: 'T40', from: ['no_reply'], on: 'keep_waiting', to: 'waiting', when: 'once, and only if 30 more minutes still end 3 hours before the booking', plan: '8.3 T2: "keep waiting once more for 30 minutes"' },
   { id: 'T41', from: WITHDRAWABLE, on: 'withdraw', to: 'withdrawn', when: 'the user or the Plan moved on before an answer (GD-5: released automatically)', plan: '8.2 withdrawn: "The user moved on before an answer."' },
+  { id: 'T83', from: ['no_reply'], on: 'own_table_booked', to: 'no_reply', when: 'the organiser booked another table: the venue gets the closing note now, once; nothing when a deposit is marked paid', plan: '8.3 hard stop: "Send the venue one no longer needed, thank you message"' },
   { id: 'T42', from: [...AWAITING_VENUE, 'clarifying', 'needs_info', 'deposit_info', 'human_review', 'no_reply'], on: 'user_reported_confirmed', to: 'confirmed', when: 'the organiser says the venue said yes: confirmed_by user_reported', plan: '8.5: "stored as confirmed_by: user_reported"' },
   { id: 'T43', from: ['human_review'], on: 'desk_confirm', to: 'confirmed', when: 'a person on the desk confirms', plan: '8.5: "confirmed only by a venue\'s clear yes or a person on the desk"' },
   { id: 'T44', from: ['human_review'], on: 'desk_decline', to: 'declined', when: 'the desk reads it as a no', plan: '8.2 declined' },
@@ -1294,11 +1303,18 @@ function handle(b: Booking, ev: BookingEvent, now: Date, cfg: BookingRulesConfig
         return result(s, b, 'released');
       }
       s.cancel('all');
-      s.closeWithVenue();
+      if (ev.tellVenue !== false) s.closeWithVenue();
       // A self route: Plansy sent nothing, so the organiser tells the venue (plan/12 2.5, self-route column).
       if (b.state === 'handed_off') s.notify('tell_venue_yourself', ['message_yourself', 'call_yourself']);
       s.depositPaidNotice();
       return result(s, b, 'withdrawn');
+    }
+    case 'own_table_booked': {
+      if (b.deposit?.paidByUser) return refuse(b, 'deposit marked paid: no automatic release (plan/12 2.5)');
+      if (b.closedToVenue) return ignore(b, 'closing note already sent');
+      const s = new Step(b, now, cfg);
+      s.closeWithVenue();
+      return result(s, b, 'no_reply');
     }
     case 'user_reported_confirmed': {
       // A hold is confirmed at the lock (plan/12 2.3). The organiser who got the hold themselves uses a self route.
@@ -1692,7 +1708,7 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
   return ignore(b, 'status does not move this state');
 }
 
-function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?: boolean }, now: Date, cfg: BookingRulesConfig): StepResult {
+function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?: boolean; tellVenue?: boolean }, now: Date, cfg: BookingRulesConfig): StepResult {
   const t = b.timers.find((x) => x.id === ev.timerId);
   // The state moved on (the timer was cancelled) or it already fired: do nothing (8.3, last paragraph).
   if (!t) return ignore(b, 'timer not live');
@@ -1757,11 +1773,13 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
       // venue, yet the venue may hold the table: close with a note and give it to the desk.
       const undelivered = !!b.counter?.acceptKey && b.pendingSends.some((x) => x.action.key === b.counter!.acceptKey);
       const openCounter = b.state === 'counter_offered' && !!b.counter && !b.counter.acceptKey;
-      if (openCounter && !b.closedToVenue && b.approvalId) {
+      if (ev.tellVenue === false) {
+        // The organiser has their own table there: "no longer needed" would be untrue.
+      } else if (openCounter && !b.closedToVenue && b.approvalId && s.windowOpen()) {
         // The venue is holding the time it offered: ask it to release it.
         s.send('counter_release', b.approvalId, requestCover(b));
         s.b.closedToVenue = true;
-      } else if (!b.venueAnswered || undelivered || ev.keptYes) s.closeWithVenue();
+      } else if (!b.venueAnswered || undelivered || openCounter || ev.keptYes || ev.tellVenue) s.closeWithVenue();
       if (undelivered) s.actions.push({ type: 'hand_to_desk', reason: 'hard stop with an undelivered acceptance: the venue may hold a table' });
       s.notify('expired', ['call_yourself', 'walk_in', 'replan']);
       return result(s, b, 'expired');

@@ -42,16 +42,43 @@ export function asksForTable(m: TB.Booking, ev: TB.BookingEvent): boolean {
 /** The log row (`booking_events.detail ->> 'what'`) of an answer kept because the plan had moved. */
 export const KEPT = "kept_plan_moved";
 
+/**
+ * Whether the last clear answer kept for a person was a yes, the desk's rule (`repliedYes` in jobs.ts): a question or another
+ * time sent after a yes does not hide it; only a no does.
+ */
+export async function yesKept(tx: Tx, bookingId: string): Promise<boolean> {
+  const [last] = await tx<{ yes: boolean }[]>`
+    select coalesce((detail ->> 'saidYes')::boolean, false) as yes from public.booking_events
+     where booking_id = ${bookingId}
+       and ((detail ->> 'what' = ${KEPT} and (detail ->> 'saidYes')::boolean)
+            or (detail ->> 'what' in (${KEPT}, 'venue_reply') and detail ->> 'answer' = 'NO'))
+     order by seq desc limit 1`;
+  return last?.yes ?? false;
+}
+
+/** Two bookings are for the same night out when their tables are closer than this. */
+const SAME_NIGHT_MS = 12 * 3600_000;
+export const sameTable = (a: { placeId: string; slot: Date }, b: { placeId: string; slot: Date }): boolean =>
+  a.placeId === b.placeId && Math.abs(a.slot.getTime() - b.slot.getTime()) < SAME_NIGHT_MS;
+
+/** Whether the organiser booked their own table at this venue for that night. The venue must not hear it is not needed. */
+export async function ownTableHere(tx: Tx, b: { id: string; planId: string; placeId: string }): Promise<boolean> {
+  const [asked] = await tx<{ slot: Date }[]>`select requested_slot as slot from public.bookings where id = ${b.id}`;
+  const own = await tx<{ placeId: string; slot: Date }[]>`
+    select place_id, coalesce(confirmed_slot, requested_slot) as slot from public.bookings
+     where plan_id = ${b.planId} and place_id = ${b.placeId} and route in ('call_self', 'self_whatsapp', 'walk_in')
+       and state not in ('declined', 'expired', 'withdrawn', 'cancelled_by_user', 'cancelled_by_venue', 'no_show', 'released')`;
+  return own.some((o) => sameTable(o, { placeId: b.placeId, slot: asked!.slot }));
+}
+
 /** What the booking screen says about a plan that moved, or about a yes that came while it had. */
 export async function movedLine(tx: Tx, b: { id: string; state: string; placeName: string }): Promise<{ why: PlanMoved | null; headline: string; line: string; saidYes: boolean } | null> {
   if (!OPEN.includes(b.state)) return null;
   const why = await planMoved(tx, b.id);
-  // The venue's latest answer: a kept one still waits for a person; one the machine read is in the state.
-  const [last] = await tx<{ kept: boolean; yes: boolean }[]>`
-    select detail ->> 'what' = ${KEPT} as kept, coalesce((detail ->> 'saidYes')::boolean, false) as yes
-      from public.booking_events where booking_id = ${b.id} and detail ->> 'what' in (${KEPT}, 'venue_reply') order by seq desc limit 1`;
-  const saidYes = Boolean(last?.kept && last.yes);
+  const saidYes = await yesKept(tx, b.id);
   if (!why) {
+    // The plan wants this table again and the venue has since made an offer or asked for a deposit: that is the organiser's to answer.
+    if (b.state === "counter_offered" || b.state === "deposit_info") return null;
     return saidYes
       ? { why, headline: "Our desk is checking the venue’s yes", line: `${b.placeName} said yes while your plan was changing. Our desk checks it with them. Nothing is booked yet.`, saidYes }
       : null;
@@ -62,7 +89,9 @@ export async function movedLine(tx: Tx, b: { id: string; state: string; placeNam
     voting: "the group is choosing again",
     changed: "your plan’s place or time has changed since",
   }[why];
+  const [told] = await tx`select 1 from public.bookings where id = ${b.id} and (agent_memory ->> 'closedToVenue')::boolean`;
+  const next = told ? "We told them you don’t need the table." : null;
   return saidYes
-    ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there. If you don’t need the table, withdraw the request and we tell them.`, saidYes }
-    : { why, headline: "Your plan changed after we asked", line: `We asked ${b.placeName} for a table, but ${now}. A yes from them books nothing now. If you don’t need the table, withdraw the request.`, saidYes };
+    ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there. ${next ?? "If you don’t need the table, withdraw the request and we tell them."}`, saidYes }
+    : { why, headline: "Your plan changed after we asked", line: `We asked ${b.placeName} for a table, but ${now}. A yes from them books nothing now. ${next ?? "If you don’t need the table, withdraw the request."}`, saidYes };
 }

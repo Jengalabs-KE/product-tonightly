@@ -1,5 +1,21 @@
 # Status
 
+## 24 Dec 2026: five more checked pieces put together (stack-g), tested, not yet landed
+
+Me pages, follows and Takes, activity links, parties off by default, two phone repairs, staff pages (takedowns, pause, console facts), a place page that reads Takes fresh, and called-off plans. Two new database steps: `20261224070300`, `20261224070400`. Database first, then API and console, then web and phone. Clashes, counts and limits: `.handover/stack-g.md`.
+
+## 24 Dec 2026: phone settings tell the truth (pwfix-phonedata, pwfix-phonesettings, pwfix-chkn-fix1), checked, with stack-g
+
+Me counts and Interests come from the account. A save with several steps stays with the account that tapped it. Notifications says On only when this phone is registered. "Keep my account" says so when it is refused. Hand-over: `.handover/pwfix-chkn-fix1.md`.
+
+## 24 Dec 2026: a deleted Take leaves the place page at once (pwfix-takefresh), with stack-g
+
+Takes, ratings and dishes on the web place page are read fresh on each visit. This closes TK-M1 of `.review/pwfix-staff3-chk2.md`. Hand-over: `.handover/pwfix-takefresh.md`.
+
+## 24 Dec 2026: a called-off plan's link says so (pxcalledoff), checked, with stack-g
+
+The link says the plan was called off and, where it may, who called it off. It no longer says the link expired. One minor is left on the phone. Report: `.review/pxcalledoff-chk2.md`.
+
 ## 24 Dec 2026: six more checked pieces put together (stack-f), tested, not yet landed
 
 Venue page and draft venue terms, sign-up privacy, testers kept apart from demo people, a Take after Undo and the shared bill, staying signed in after a lost answer, and the old red ranking tests. Three new database steps: `20261224070000`, `070100`, `070200`. Database first, then API, then web and phone. Clashes, counts and limits: `.handover/stack-f.md`.

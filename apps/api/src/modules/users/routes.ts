@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Privacy, Profile, PublicProfile, Sensitive } from "@tonightly/contracts";
+import type { FoodFacts, Privacy, Profile, PublicProfile, Sensitive } from "@tonightly/contracts";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -10,6 +10,7 @@ import { lockPersonalisation, personalisationCopy, readConsent, refuseAfterNo, s
 
 type ProfileT = z.infer<typeof Profile>;
 type SensitiveT = z.infer<typeof Sensitive>;
+type FoodFactsT = z.infer<typeof FoodFacts>;
 type PublicProfileT = z.infer<typeof PublicProfile>;
 
 type PrivacyT = z.infer<typeof Privacy>;
@@ -26,6 +27,17 @@ function privacyIn(cur: DbPrivacy, p: Partial<PrivacyT>): DbPrivacy {
     hide_from_search: p.hideFromSearch ?? cur.hide_from_search,
   };
 }
+
+/** Whether two lists hold the same facts, in any order. */
+const sameFacts = (a: string[], b: string[]) => new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
+const sameFood = (a: FoodFactsT, b: FoodFactsT) => sameFacts(a.allergies, b.allergies) && sameFacts(a.diet, b.diet) && sameFacts(a.faithRules, b.faithRules);
+
+/** The allergies that the sign-up page of app builds before `was` shows as one tick: only whole groups. */
+const SIGN_UP_ALLERGIES = [["peanut", "tree_nut"], ["gluten"]];
+const notInSignUp = (saved: string[]) => {
+  const shown = new Set(SIGN_UP_ALLERGIES.filter((g) => g.every((a) => saved.includes(a))).flat());
+  return saved.filter((a) => !shown.has(a));
+};
 
 /** Fields of the sensitive profile's row that are plain limits. The rest needs the sensitive_profile consent. */
 const NOT_SENSITIVE: ReadonlySet<string> = new Set<keyof SensitiveT>(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
@@ -121,18 +133,26 @@ export const userHandlers: Handlers = {
   })),
 
   putMySensitive: handler("putMySensitive", async ({ deps, user, body }) => {
+    const { was, ...fields } = body;
     return {
       sensitive: await deps.db.asUser(user.userId, async (tx) => {
         // Read in the save's own transaction, so a withdrawal cannot land in between.
         const consent = await latestConsent(tx, user.userId, "sensitive_profile");
         // The spending limit and the areas are not health or belief facts: they need no such yes (as in a Plan's needs).
-        if (!consent?.granted && Object.keys(body).some((k) => !NOT_SENSITIVE.has(k)))
+        if (!consent?.granted && Object.keys(fields).some((k) => !NOT_SENSITIVE.has(k)))
           throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies, diet and faith rules first (sensitive_profile).");
+        // One save at a time for each person: the row is read, changed and written back whole. The lock is its own
+        // statement, so the read after it sees a save that finished while this one waited.
+        await tx`select pg_advisory_xact_lock(hashtext(${`user_sensitive:${user.userId}`}))`;
         const cur = (await readSensitive(tx, user.userId)) ?? {
           allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null,
           maxSpendMinor: null, cantTravelAreaIds: [],
         };
-        const n = { ...cur, ...body };
+        if (was && !sameFood(was, cur)) throw conflict("conflict", "Your food needs changed somewhere else. Look at them again, then save.");
+        const n = { ...cur, ...fields };
+        // An older app build does not say what its list is based on, and its sign-up page cannot show every allergy:
+        // what that page cannot show is never taken away. Turning food needs off still deletes everything.
+        if (!was && fields.allergies) n.allergies = [...new Set([...fields.allergies, ...notInSignUp(cur.allergies)])];
         await tx`insert into public.user_sensitive (user_id, allergies, intolerances, diet, faith_rules, date_of_birth,
                                                     usual_start_areas, usual_spend_minor, currency, max_spend_minor, cant_travel_areas)
                  values (${user.userId}, ${n.allergies}, ${n.intolerances}, ${n.diet}, ${n.faithRules}, ${n.dateOfBirth},

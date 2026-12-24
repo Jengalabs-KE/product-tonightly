@@ -93,6 +93,24 @@ export function foodChanges(saved: SavedFood | null, chips: readonly FoodChip[],
   return next;
 }
 
+/** The food facts alone, as a save says what it is based on. */
+export const foodFacts = (s: SavedFood | null | undefined): SavedFood => ({ allergies: s?.allergies ?? [], diet: s?.diet ?? [], faithRules: s?.faithRules ?? [] });
+
+/**
+ * The body for PUT /me/sensitive from what is saved now: only the needs the person tapped change, and the rest stays.
+ * Null when there is nothing to change.
+ */
+export function foodSave(saved: SavedFood | null, chips: readonly FoodChip[], needs: readonly string[], tapped: readonly string[]): (SavedFood & { was: SavedFood }) | null {
+  const now = foodForm(saved);
+  const all = [...now.chips, ...chips.filter((c) => !now.chips.some((n) => n.key === c.key))];
+  // Every chip whose facts are all saved, also a single fact that a whole need covers by now: taking the need off leaves it.
+  const have = new Set(saved ? [...saved.allergies, ...saved.diet, ...saved.faithRules] : []);
+  const on = all.filter((c) => slugsOf(c).every((s) => have.has(s))).map((c) => c.key);
+  const after = all.map((c) => c.key).filter((k) => (tapped.includes(k) ? needs : on).includes(k));
+  const next = foodChanges(saved, all, on, after);
+  return next ? { ...next, was: foodFacts(saved) } : null;
+}
+
 export function toggle(list: readonly string[], key: string, max = Infinity): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);
   return list.length >= max ? [...list] : [...list, key];

@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: saved food needs stay in the account (food-needs-kept), repaired and checked, ready to land
+
+Phone and web sign-up read the account before they save a food need, say so when it cannot be read, and show what is saved. A save now carries what it was based on, and the API refuses it if the account holds something else by then. The API goes first, then the apps.
+
 ## 24 Dec 2026: three checked pieces put together (stack-l), tested, not yet landed
 
 What the phone keeps belongs to the person signed in; the Takes feed's open minors are fixed on phone and web; and the web app works from whatever address opens it. No database step and no switch changed. Web and phone can go out in any order. Clashes, counts and limits: `.handover/stack-l.md`.

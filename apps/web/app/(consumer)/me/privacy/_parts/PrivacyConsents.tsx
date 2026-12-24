@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Chip, Notice, Text } from "@tonightly/ui-web";
 import { IconTile, ListGroup, ListRow } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
-import { C_SEN, foodChanges, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
+import { C_SEN, foodChanges, foodFacts, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
 import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, latestConsents, onAnswer, tapConsent, withdrawalBody, type ConsentKind } from "@/src/consumer/me/consentFlow";
 import type { Answers } from "./useAnswers";
 
@@ -125,8 +125,9 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       }
       let changed = false;
       if (foodChanges(null, food.chips, food.before, needs)) {
-        const body = foodChanges((await api.call("getMySensitive")).sensitive, food.chips, food.before, needs);
-        if (body) await api.call("putMySensitive", { body });
+        const { sensitive } = await api.call("getMySensitive");
+        const body = foodChanges(sensitive, food.chips, food.before, needs);
+        if (body) await api.call("putMySensitive", { body: { ...body, was: foodFacts(sensitive) } });
         changed = true;
       }
       setPanel(null);

@@ -13,7 +13,7 @@ import { moveBrowserPlans } from "../kept/browserPlans";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel } from "../plan/words";
 import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
-import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, sensitiveFromNeeds, toggle, type Step } from "./onboarding";
+import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, foodForm, foodSave, toggle, type FoodChip, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
 
 /**
@@ -125,6 +125,10 @@ function SignInForm() {
   const [areas, setAreas] = useState<string[]>([]);
   const [personal, setPersonal] = useState<boolean | null>(null);
   const [needs, setNeeds] = useState<string[]>([]);
+  /** What the account holds, read before the food step can be answered: a save replaces the lists there. */
+  const [food, setFood] = useState<{ status: "loading" | "ready" | "failed"; chips: readonly FoodChip[] }>({ status: "loading", chips: [] });
+  /** The food needs the person tapped. Only these change on the account. */
+  const [tapped, setTapped] = useState<string[]>([]);
   const [pendingNeed, setPendingNeed] = useState<string | null>(null);
   const [foodYes, setFoodYes] = useState<boolean | null>(null);
   const [foodTick, setFoodTick] = useState(false);
@@ -240,6 +244,19 @@ function SignInForm() {
     setStep("taste");
   });
 
+  const loadFood = async () => {
+    setFood({ status: "loading", chips: [] });
+    try {
+      const { chips, on } = foodForm((await mine.call("getMySensitive")).sensitive ?? null);
+      setFood({ status: "ready", chips });
+      setNeeds(on);
+      // Something is saved, so the yes was given before.
+      if (on.length > 0) setFoodYes(true);
+    } catch {
+      setFood({ status: "failed", chips: [] });
+    }
+  };
+
   const saveTaste = () => run(async () => {
     keep(LOCAL_ANSWERS_KEY, { budget, areas });
     // Until the answer is here the account may hold it, so it can be changed only by sending the new one.
@@ -248,11 +265,14 @@ function SignInForm() {
     // The tiles feed the suggestion engine's starting taste; the API uses them only after a C-PER yes.
     if (tastes.length > 0) await mine.call("putMyTaste", { body: { tiles: tastes } });
     setStep("needs");
+    void loadFood();
   });
 
   const tapNeed = (key: string) => {
-    if (needs.includes(key)) return setNeeds(needs.filter((k) => k !== key));
-    if (foodYes) return setNeeds([...needs, key]);
+    if (needs.includes(key) || foodYes) {
+      setTapped([...tapped, key]);
+      return setNeeds(toggle(needs, key));
+    }
     setPendingNeed(key);
     setFoodTick(false);
     setStep("food-consent");
@@ -264,6 +284,9 @@ function SignInForm() {
     await mine.call("recordConsent", { body: { type: C_SEN.type, granted: yes, wordingVersion: C_SEN.version, surface: SURFACE } });
     setFoodYes(yes);
     setNeeds(yes && pendingNeed ? [...needs, pendingNeed] : []);
+    setTapped(yes && pendingNeed ? [...tapped, pendingNeed] : []);
+    // A no clears what was saved, so only the usual chips are left.
+    if (!yes) setFood({ status: "ready", chips: FOOD_NEEDS });
     setPendingNeed(null);
     setStep("needs");
     });
@@ -271,9 +294,11 @@ function SignInForm() {
 
   const saveNeeds = () => run(async () => {
     // Tried before with no answer: the account may hold food needs taken off since, so the full answer goes, also empty.
-    const food = foodYes && (needs.length > 0 || foodTried);
-    if (food) setFoodTried(true);
-    if (food) await mine.call("putMySensitive", { body: sensitiveFromNeeds(needs) });
+    if (foodYes && (tapped.length > 0 || foodTried)) {
+      setFoodTried(true);
+      const body = foodSave((await mine.call("getMySensitive")).sensitive ?? null, food.chips, needs, tapped);
+      if (body) await mine.call("putMySensitive", { body });
+    }
     setStep("done");
   });
 
@@ -387,13 +412,20 @@ function SignInForm() {
             <Text variant="title-1" as="h1">Three quick taps</Text>
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Anything we should always filter for?</Text>
           </div>
+          {food.status === "loading" ? <div role="status"><Text variant="body" color="muted" as="p">Checking your food needs…</Text></div> : null}
+          {food.status === "failed" ? (
+            <>
+              <Notice tone="error">We couldn't check the food needs on your account, so you can't change them yet. Nothing is lost.</Notice>
+              <div><Button variant="secondary" size="sm" type="button" onClick={() => void loadFood()}>Try again</Button></div>
+            </>
+          ) : null}
           <ChipRow>
-            {FOOD_NEEDS.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} disabled={busy} onClick={() => tapNeed(n.key)}>{n.label}</Chip>)}
+            {food.chips.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} disabled={busy} onClick={() => tapNeed(n.key)}>{n.label}</Chip>)}
           </ChipRow>
           {foodYes === true ? <Text variant="caption" color="muted" as="p">Saved only to filter places. Change it any time in Me, Privacy.</Text> : null}
           {foodYes === false ? <Text variant="caption" color="muted" as="p">{C_SEN.ifNo}</Text> : null}
           {error ? <Notice tone="warning">{error}</Notice> : null}
-          <Button type="submit" full loading={busy}>Done</Button>
+          <Button type="submit" full loading={busy} disabled={food.status === "loading"}>Done</Button>
           {foodTried && !busy ? null : <Button variant="ghost" type="button" disabled={busy} onClick={() => setStep("done")}>Skip</Button>}
         </form>
       ) : step === "food-consent" ? (

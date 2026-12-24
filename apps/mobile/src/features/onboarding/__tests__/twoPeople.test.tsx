@@ -30,10 +30,13 @@ async function nextPerson(h: H) {
   });
 }
 
-/** The consent page while a food need waits for its answer, then the needs page. */
+/**
+ * The consent page while a food need waits for its answer, then the needs page. The button asks about a need at any
+ * moment: the needs page itself shows no food needs while it checks the account.
+ */
 function Steps() {
-  const { draft } = useOnboarding();
-  return <><NeedsScreen />{draft.pendingNeed !== null ? <FoodConsentScreen /> : null}</>;
+  const { draft, update } = useOnboarding();
+  return <><button data-testid="ask" onClick={() => update({ pendingNeed: "halal" })} /><NeedsScreen />{draft.pendingNeed !== null ? <FoodConsentScreen /> : null}</>;
 }
 
 beforeEach(() => {
@@ -54,6 +57,18 @@ describe("two people in turn", () => {
     await quiet();
     expect(h.api.savedSensitive()).toBeNull();
     expect(router.push).not.toHaveBeenCalledWith("/moved");
+  });
+
+  it("a Done that waits with nothing to save does not move the next person on", async () => {
+    const h = await harness();
+    const open = h.api.hold("GET /me/sensitive");
+    render(h.wrap(<NeedsScreen />));
+    await asked(h, "GET /me/consents");
+    fireEvent.click(byTestId("done"));
+    await nextPerson(h);
+    open();
+    await quiet();
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("food needs still waiting to be saved are not saved for the next person, who said yes to their own", async () => {
@@ -157,7 +172,9 @@ describe("one person who changes their answer", () => {
     fireEvent.click(byTestId("consent-save"));
     await quiet();
     fireEvent.click(screen.getAllByLabelText("Back").at(-1)!);
-    fireEvent.click(screen.getByText("Halal"));
+    expect(screen.getByText("Checking your food needs…")).toBeTruthy();
+    expect(screen.queryByText("Halal")).toBeNull();
+    fireEvent.click(byTestId("ask"));
     fireEvent.click(await screen.findByTestId("consent-skip"));
     await quiet();
     open();
@@ -174,7 +191,8 @@ describe("one person who changes their answer", () => {
     const open = h.api.hold("GET /me/sensitive");
     render(h.wrap(<Steps />));
     await asked(h, "GET /me/sensitive");
-    fireEvent.click(screen.getByText("Halal"));
+    expect(screen.queryByText("Halal")).toBeNull();
+    fireEvent.click(byTestId("ask"));
     fireEvent.click(await screen.findByTestId("consent-skip"));
     await quiet();
     open();

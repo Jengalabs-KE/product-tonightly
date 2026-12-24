@@ -79,7 +79,14 @@ export const Sensitive = z.object({
   /** pt38: areas this person can't travel to. A hard limit. */
   cantTravelAreaIds: z.array(Uuid).max(20),
 });
-export const PutSensitiveBody = Sensitive.partial().strict();
+/** The food facts alone: allergies, diet and faith rules. */
+export const FoodFacts = Sensitive.pick({ allergies: true, diet: true, faithRules: true });
+/**
+ * Each list that is sent replaces the one on the account. `was`: the food facts the sender read before it changed them.
+ * If the account holds others by now, nothing is saved (409 conflict), so the sender reads again first. Builds from
+ * before it do not send it.
+ */
+export const PutSensitiveBody = Sensitive.partial().extend({ was: FoodFacts.strict().optional() }).strict();
 export const SensitiveResponse = z.object({ sensitive: Sensitive.nullable() });
 
 export const PublicProfile = z.object({

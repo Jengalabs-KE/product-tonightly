@@ -3,7 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { foodChanges, foodForm } from "@/src/consumer/session/onboarding";
+import { foodChanges, foodForm, foodSave } from "@/src/consumer/session/onboarding";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -18,6 +18,8 @@ type Lists = { allergies: string[]; diet: string[]; faithRules: string[] };
 let saved: Lists | null;
 let agreed: boolean;
 let readFails: boolean;
+/** Saved on another device just before the next save arrives. */
+let changeFirst: Lists | null;
 let root: Root;
 let host: HTMLDivElement;
 
@@ -26,12 +28,13 @@ beforeEach(async () => {
   saved = { allergies: ["peanut", "tree_nut"], diet: [], faithRules: [] };
   agreed = true;
   readFails = false;
+  changeFirst = null;
   // As the API does: PUT replaces each list it is sent.
   api.call.mockReset().mockImplementation(async (name: string, req?: { body: Partial<Lists> & { granted?: boolean } }) => {
     if (name === "listConsents") return { consents: agreed ? [{ type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "t", at: "2026-12-01T10:00:00Z" }] : [] };
     if (name === "recordConsent") { agreed = req!.body.granted!; return {}; }
     if (name === "getMySensitive") { if (readFails) throw new Error("offline"); return { sensitive: saved }; }
-    if (name === "putMySensitive") { saved = { ...(saved ?? { allergies: [], diet: [], faithRules: [] }), ...req!.body }; return { sensitive: saved }; }
+    if (name === "putMySensitive") { if (changeFirst) { saved = changeFirst; changeFirst = null; } const { was, ...lists } = req!.body as Partial<Lists> & { was?: Lists }; if (JSON.stringify(was) !== JSON.stringify(saved ?? { allergies: [], diet: [], faithRules: [] })) throw new Error("conflict"); saved = { ...(saved ?? { allergies: [], diet: [], faithRules: [] }), ...lists }; return { sensitive: saved }; }
     return new Promise(() => undefined);
   });
   host = document.body.appendChild(document.createElement("div"));
@@ -78,6 +81,18 @@ describe("food needs on Me > Privacy", () => {
     expect(saved).toEqual({ allergies: ["peanut", "shellfish", "sesame"], diet: ["vegan"], faithRules: ["halal"] });
   });
 
+  it("a change on another device in the moment of the save is not lost: the page says it failed, and Save again keeps both", async () => {
+    await mount();
+    await tap("Food needs");
+    await act(async () => chip("Halal").click());
+    changeFirst = { allergies: ["peanut", "tree_nut", "sesame"], diet: [], faithRules: [] };
+    await tap("Save");
+    expect(host.textContent).toContain("error");
+    expect(saved).toEqual({ allergies: ["peanut", "tree_nut", "sesame"], diet: [], faithRules: [] });
+    await tap("Save");
+    expect(saved).toEqual({ allergies: ["peanut", "tree_nut", "sesame"], diet: [], faithRules: ["halal"] });
+  });
+
   it("Save with no change says nothing changed, and sends nothing", async () => {
     await mount();
     await tap("Food needs");
@@ -105,6 +120,11 @@ describe("the food form's rules", () => {
     const f = foodForm(null);
     expect(f.on).toEqual([]);
     expect(f.chips.map((c) => c.key)).toEqual(["halal", "vegetarian", "no_pork", "nut_allergy", "gluten_free"]);
+  });
+  it("taking off a need that was put on here keeps the peanut that was there before it", () => {
+    const f = foodForm({ allergies: ["peanut"], diet: [], faithRules: [] });
+    const now = { allergies: ["peanut", "tree_nut"], diet: [], faithRules: [] };
+    expect(foodSave(now, f.chips, f.on, ["nut_allergy", "nut_allergy"])).toEqual({ allergies: ["peanut"], diet: [], faithRules: [], was: now });
   });
   it("unticking Nut allergy keeps the peanut that was saved on its own", () => {
     const f = foodForm({ allergies: ["peanut"], diet: [], faithRules: [] });

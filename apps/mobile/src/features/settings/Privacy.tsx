@@ -14,8 +14,9 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
-import { ALLERGENS, DIETS, sensitiveBody, toggle } from "../onboarding/model";
+import { ALLERGENS, DIETS, foodFacts, sameFood, sensitiveBody, toggle, type FoodFacts } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
+import { isFoodChanged } from "../onboarding/save";
 import { isNotServed, useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
@@ -193,7 +194,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   const consents = useLoad(() => api.call("listConsents"), "consents");
   const senRow = latestConsents(consents.data?.consents ?? []).get("sensitive_profile");
   const agreed = senRow?.granted === true;
-  const [edit, setEdit] = useState<{ diet: string[]; allergies: string[] } | null>(null);
+  const [edit, setEdit] = useState<{ diet: string[]; allergies: string[]; was: FoodFacts } | null>(null);
   const [started, setStarted] = useState(start !== "edit");
   const [tick, setTick] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -201,7 +202,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const s = sensitive.data?.sensitive ?? null;
-  const current = { diet: [...(s?.diet ?? []), ...(s?.faithRules ?? [])], allergies: s?.allergies ?? [] };
+  const current = { diet: [...(s?.diet ?? []), ...(s?.faithRules ?? [])], allergies: s?.allergies ?? [], was: foodFacts(s) };
   const label = (k: string) => DIETS.find((d) => d.key === k)?.label ?? ALLERGENS.find((a) => a.key === k)?.label ?? k.replace(/_/g, " ");
 
   const save = () => once(async () => {
@@ -213,7 +214,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
     setNote(null);
     try {
       if (!agreed) await answerConsent({ api: mine, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
-      await mine.call("putMySensitive", { body: sensitiveBody(edit) });
+      await mine.call("putMySensitive", { body: { ...sensitiveBody(edit), was: edit.was } });
       setEdit(null);
       setTick(false);
       await Promise.all([sensitive.reload(), consents.reload()]);
@@ -221,6 +222,20 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
     } catch (e) {
       // The yes may be on record even if the save failed: reload, so a retry does not record it twice.
       await consents.reload();
+      if (isFoodChanged(e)) {
+        // Changed on another device since this page read it: show that first, so nothing saved there is lost.
+        setEdit(null);
+        const now = await mine.call("getMySensitive").catch(() => null);
+        await sensitive.reload();
+        // The save before this one had no answer, and was kept.
+        if (now && sameFood(foodFacts(now.sensitive), sensitiveBody(edit))) {
+          setTick(false);
+          setNote({ tone: "success", text: "Saved. We'll filter places with this." });
+          return;
+        }
+        setNote({ tone: "error", text: "Your food details changed somewhere else, so this wasn't saved. Here is what is saved now. Tap Edit to change it." });
+        return;
+      }
       setNote({ tone: "error", text: messageFor(e) });
     } finally {
       setBusy(false);
@@ -275,7 +290,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
             <Row label="Allergies" detail={current.allergies.length ? current.allergies.map(label).join(", ") : "None saved"} last />
           </Section>
           <View style={{ flexDirection: "row", gap: space[3], marginTop: space[4] }}>
-            <Button variant="secondary" size="sm" icon="pencil-simple-line" onPress={() => setEdit({ diet: current.diet, allergies: current.allergies })} testID="food-edit">Edit</Button>
+            <Button variant="secondary" size="sm" icon="pencil-simple-line" onPress={() => setEdit(current)} testID="food-edit">Edit</Button>
             {s && (agreed || current.diet.length + current.allergies.length > 0) ? <Button variant="ghost" size="sm" onPress={() => setConfirm(true)} testID="food-delete">Delete all</Button> : null}
           </View>
           <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.</Text>

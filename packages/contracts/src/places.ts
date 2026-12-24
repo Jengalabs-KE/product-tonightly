@@ -146,6 +146,8 @@ export const EventCard = z.object({
   status: z.string(),
   label: z.enum(["verified", "found", "unconfirmed"]),
   lastChecked: IsoTime.nullable(),
+  /** Who runs it, as recorded; null when we hold none. Missing from an older server. */
+  organiserName: z.string().nullable().optional(),
   /** Set when the event's area has a "warn" advisory on its day: the line to show with it. */
   advisory: AdvisoryNote.optional(),
 });

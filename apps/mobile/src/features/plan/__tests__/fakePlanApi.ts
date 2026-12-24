@@ -22,6 +22,13 @@ const world = buildWorld();
 type FixturePlace = Record<string, unknown> & { id: string; name: string; category: string };
 export const PLACES = (world.tables.places as unknown as FixturePlace[]).filter((p) => p.category === "food" && p.status === "open").slice(0, 8);
 
+/** A booking as the API answers it (`Booking` in packages/contracts/src/bookings.ts). */
+export interface BookingRow {
+  id: string; planId: string; placeId: string; route: "call" | "message" | "walk_in" | "agent"; state: string; label: string; code: string;
+  slot: string; confirmedSlot: string | null; partySize: number; spendPerHeadMinor: null; approvalNeeded: { reasons: string[] } | null;
+  insideStandingApproval: boolean; arrivedAt: null; createdAt: string; handoff?: null;
+}
+
 let seq = 0;
 const uuid = () => {
   const n = (++seq).toString(16).padStart(12, "0");
@@ -49,6 +56,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   let offline = false;
   /** Votes get "busy" (503) while every other route works. */
   let votesBusy = false;
+  /** Why the API takes no more tables from this organiser, when it doesn't. */
+  let bookingRefusal: string | null = null;
   const consents = new Map<string, { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }>();
   const crews = [{ id: CREW_ID, name: "Friday crew", cityId: null, myRole: "owner" as const, members: [ME, WANJIRU, OTIENO], createdAt: iso() }];
   const names: Record<string, string> = { [ME]: "Amani", [WANJIRU]: first("wanjiru"), [OTIENO]: first("otieno") };
@@ -74,6 +83,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     coming?: PlanComing;
     /** What calling it off says to send the venue (a saved table). */
     toSend?: string[];
+    /** The bookings the server holds, oldest first (apps/api/src/modules/bookings/self). */
+    bookings?: BookingRow[];
+    /** People told that the plan's place changed, and to which one. */
+    placeChanged?: Array<{ to: string; pitchId: string }>;
   }
   const plans = new Map<string, PlanRow>();
   /** The status each plan had when it was called off (the API keeps it in plans.settings). */
@@ -354,6 +367,18 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       if (p.members[0]!.userId !== me) return err(403, "forbidden", "Only the organiser can do that.");
       if ("pitchUntil" in body!) p.pitchUntil = body!.pitchUntil ? Date.parse(body!.pitchUntil as string) : null;
       if (body!.mode === "open") p.mode = "open";
+      const rp = body!.repick as { pitchId: string } | undefined;
+      if (rp) {
+        // "Pick another" (T20): only a decided plan with no booking under way; the friends who are in are told.
+        if (!p.mode) return err(400, "bad_request", "Re-pick is for group-loop Plans only.");
+        if (p.status !== "locked") return err(409, "plan_closed", "A booking is under way. Changing the place goes through the booking sheet.");
+        const old = p.result!.winningPitchId as string;
+        if (old === rp.pitchId) return err(409, "conflict", "The Plan is already on that place.");
+        const x = p.pitches.find((y) => y.id === rp.pitchId);
+        if (!x) return err(404, "not_found", "No such place in this Plan.");
+        p.result = { ...p.result, winningPitchId: rp.pitchId, runnerUpIds: [old], reasons: [`Changed to ${placeById(x.placeId)!.name}.`], lockedHow: "repick_swap", lockedAt: iso() };
+        p.placeChanged = [...(p.placeChanged ?? []), ...p.members.filter((m) => m.userId !== me && m.state === "in").map((m) => ({ to: m.userId, pitchId: rp.pitchId }))];
+      }
       const lk = body!.lock as { pitchId: string } | undefined;
       if (lk) {
         const x = p.pitches.find((y) => y.id === lk.pitchId);
@@ -381,6 +406,45 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       if (totals(p).voters === 0 && p.mode !== "simple") return err(409, "quorum_not_met", "Not enough votes yet to lock.");
       decide(p, "organiser");
       return json(200, { result: p.result });
+    }
+    if (sub === "bookings" && method === "GET") return json(200, { booking: p.bookings?.at(-1) ?? null, log: [] });
+    if (seg[2] === "bookings") {
+      // The API's rules, in short (apps/api/src/modules/bookings/self/routes.ts).
+      if (seg[3] === "trust") return json(200, { canBook: !bookingRefusal, canWalkIn: true, refusal: bookingRefusal ? "too_many_open" : null, message: bookingRefusal, openBookings: 0, noShows: 0, venue: null });
+      if (p.members[0]!.userId !== me) return err(403, "forbidden", "Only the organiser can do that.");
+      if (seg[3] === "self") {
+        if (bookingRefusal) return err(409, "conflict", bookingRefusal);
+        if (p.status === "booked") return err(409, "conflict", "This Plan already has a table. Cancel it first.");
+        if (p.status !== "locked" && p.status !== "booking") return err(409, "conflict", "Pick the place first: a booking is recorded once the Plan is locked.");
+        const yes = !!body!.saidYes;
+        const b: BookingRow = {
+          id: uuid(), planId: p.id, placeId: body!.placeId as string, route: body!.route as "call", state: yes ? "confirmed" : "handed_off", label: yes ? "Confirmed by you" : "Not confirmed yet",
+          code: "TNL-4F2KQ7", slot: body!.slot as string, confirmedSlot: yes ? (body!.slot as string) : null, partySize: body!.partySize as number, spendPerHeadMinor: null,
+          approvalNeeded: null, insideStandingApproval: false, arrivedAt: null, createdAt: iso(),
+        };
+        (p.bookings ??= []).push(b);
+        p.status = yes ? "booked" : "booking";
+        return json(201, { booking: b, withdrewBookingId: null });
+      }
+      const b = p.bookings?.find((x) => x.id === seg[3]);
+      if (!b) return err(404, "not_found", "No such booking.");
+      if (seg[4] === "answer") {
+        if (b.state !== "handed_off") return err(409, "conflict", "This booking is not waiting for an answer.");
+        const yes = body!.answer === "yes";
+        Object.assign(b, yes ? { state: "confirmed", label: "Confirmed by you", confirmedSlot: b.slot } : { state: "declined", label: "They said no" });
+        p.status = yes ? "booked" : "locked";
+        return json(200, { booking: b });
+      }
+      if (seg[4] === "approve") {
+        Object.assign(b, { state: "confirmed", label: "Confirmed by you", confirmedSlot: b.slot, approvalNeeded: null });
+        p.status = "booked";
+        return json(200, { booking: b });
+      }
+      if (seg[4] === "cancel") {
+        Object.assign(b, { state: "cancelled_by_user", label: "Cancelled", approvalNeeded: null });
+        p.status = "locked";
+        return json(200, { booking: b, messageToSend: "Hi, we no longer need the table. Ref TNL-4F2KQ7. Sorry, and thank you." });
+      }
     }
     if (sub === "result") return p.result ? json(200, { result: p.result }) : err(404, "not_found", "Not decided yet.");
     if (sub === "reopen") {
@@ -451,6 +515,25 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     },
     setVotesBusy(v: boolean) {
       votesBusy = v;
+    },
+    refuseBookings(why: string | null) {
+      bookingRefusal = why;
+    },
+    /** A table recorded somewhere else (the web, another phone). */
+    booked(planId: string, over: Partial<BookingRow> & { placeId: string; slot: string }) {
+      const p = plans.get(planId)!;
+      const b: BookingRow = {
+        id: uuid(), planId, route: "message", state: "confirmed", label: "Confirmed by you", code: "TNL-4F2KQ7", confirmedSlot: over.slot, partySize: 3, spendPerHeadMinor: null,
+        approvalNeeded: null, insideStandingApproval: false, arrivedAt: null, createdAt: iso(now() + 1), ...over,
+      };
+      (p.bookings ??= []).push(b);
+      p.status = b.state === "confirmed" ? "booked" : b.state === "handed_off" ? "booking" : "locked";
+      return b;
+    },
+    /** The organiser is someone else: this account looks at the plan as a friend. */
+    asFriendOf(planId: string, organiser: string) {
+      const p = plans.get(planId)!;
+      p.members = [...p.members.filter((m) => m.userId === organiser), ...p.members.filter((m) => m.userId !== organiser)].map((m, i) => ({ ...m, role: i ? "member" : "organiser" }));
     },
     /** The organiser's "join and pitch until": votes open at this time. */
     setPitchUntil(planId: string, at: number | null) {

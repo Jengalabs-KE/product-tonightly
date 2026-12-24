@@ -30,7 +30,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
     place, venue, day, window, planId: plan.id, pitchId: pitch.id, decision: d.result?.lockedAt ?? null,
     size0: tableSizeOf(plan), name0: me?.firstName ?? plan.members.find((m) => m.userId === q.myId)?.firstName ?? "", self, onSent,
   });
-  const { details, route, why, size, time, name, notes, times, busy, err, opened, ready, phoneOnly } = f;
+  const { details, route, why, size, time, name, notes, times, busy, err, opened, ready } = f;
   const clock = formatClock;
 
   // pt4: a real place in the friends' test can be saved and planned, never booked.
@@ -146,7 +146,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
         <Notice tone="plain" icon="arrow-counter-clockwise">You can cancel any time before they confirm. Nothing is charged.</Notice>
       </View>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
-      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>{phoneOnly ? "When they answer, tap how it went. Plansy can't show it to your crew yet, so tell them in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
+      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>When they answer, tap how it went so your crew knows.</Text> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
   );

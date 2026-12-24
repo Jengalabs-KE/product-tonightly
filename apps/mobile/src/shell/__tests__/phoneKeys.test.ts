@@ -52,6 +52,7 @@ const WRITERS = [
   "src/features/ask/model/caps.ts: askKeys.caps(who)",
   "src/features/ask/voice/micConsent.ts: askKeys.mic(d.who)",
   "src/features/explore/hub/location.ts: areaKey(who)",
+  "src/features/explore/saveLink/kept.ts: SAVE_LINK_KEY",
   "src/features/night/data/notTold.ts: KEY",
   "src/features/night/data/squareUp.ts: nightKeys.squareUp(owner, su.planId)",
   "src/features/night/data/store.ts: nightKeys.card(card.myId, card.planId)",

@@ -13,6 +13,7 @@ import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { keepPhonePlan } from "../../onboarding/phonePlans";
 import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
 import { addDays, dayChoices, dayOf, dayText, deadlineText, isoAt, minutesOf, rangeText, relativeDay } from "../logic/time";
+import { nightOf } from "../../explore/hub/time";
 import type { Crew, CrewSummary } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
@@ -23,7 +24,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The window to suggest: the occasion's usual time, moved later if tonight's has already started. */
 export function suggestWindow(o: Occasion, day: string, now: Date): [number, number] {
   const { min, max, suggest } = sliderFor(o);
-  if (day !== dayOf(now)) return suggest;
+  if (day !== nightOf(now)) return suggest;
   const nowMin = minutesOf(now.toISOString(), day);
   const earliest = Math.ceil((nowMin + 45) / 15) * 15;
   if (suggest[0] >= earliest) return suggest;
@@ -88,8 +89,11 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const cards = one ? [one] : cardList(params.cards);
   const [item, setItem] = useState<Item | null>(null);
   const [now] = useState(() => nowProp ?? new Date());
+  // `tonight` is the night in progress; a new plan starts on the calendar day, which after midnight
+  // is the chip that says "Tomorrow" (nothing is left of tonight to plan by default).
+  const tonight = nightOf(now);
   const today = dayOf(now);
-  const days = useMemo(() => dayChoices(today), [today]);
+  const days = useMemo(() => dayChoices(now), [now]);
 
   const [crewId, setCrewId] = useState<string | null>(!keep && params.crewId && UUID.test(params.crewId) ? params.crewId : null);
   const [loadedCrew, setCrew] = useState<Crew | null>(null);
@@ -123,7 +127,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       setItem({ title: activity.title, window });
       if (!window) return;
       // Today's has already started: offer tomorrow's instead.
-      const d = new Date(isoAt(today, window[0])).getTime() < now.getTime() + 45 * 60_000 ? dayChoices(today)[1]!.day : today;
+      const d = new Date(isoAt(today, window[0])).getTime() < now.getTime() + 45 * 60_000 ? addDays(today, 1) : today;
       setDay(d);
       setWin(window);
     }).catch((e) => setErr(messageFor(e)));
@@ -180,9 +184,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   // A long event offers only the days it runs.
   const run = item?.run;
   const dayList = run
-    ? Array.from({ length: 6 }, (_, i) => addDays(run[0] > today ? run[0] : today, i))
+    ? Array.from({ length: 6 }, (_, i) => addDays(run[0] > tonight ? run[0] : tonight, i))
         .filter((d) => d <= run[1])
-        .map((d) => ({ day: d, label: relativeDay(d, today) }))
+        .map((d) => ({ day: d, label: relativeDay(d, now) }))
     : days;
   const deadline = useMemo(() => {
     const start = new Date(startIso).getTime();

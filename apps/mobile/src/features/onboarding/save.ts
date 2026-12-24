@@ -4,7 +4,7 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import type { Kv } from "@/src/shell/kv";
 import { accountKeys } from "@/src/shell/prefs";
-import { needsToSensitive, sensitiveBody, type BudgetKey, type Draft, type SpendCapKey } from "./model";
+import { mergeNeeds, sensitiveBody, type BudgetKey, type Draft, type SpendCapKey } from "./model";
 
 export interface SaveDeps {
   api: Client;
@@ -71,7 +71,9 @@ export async function answerFoodNeeds(d: SaveDeps, granted: boolean): Promise<vo
 export async function saveNeeds(d: SaveDeps, draft: Pick<Draft, "needs" | "sensitiveConsent" | "spendCap" | "avoid">): Promise<void> {
   await keepLocal(d, { spendCap: draft.spendCap, avoid: draft.avoid });
   if (draft.sensitiveConsent !== true) return;
-  await d.api.call("putMySensitive", { body: sensitiveBody(needsToSensitive(draft.needs)) });
+  const { sensitive } = await d.api.call("getMySensitive");
+  const next = mergeNeeds(sensitive, draft.needs);
+  await d.api.call("putMySensitive", { body: sensitiveBody(next) });
   // Only that an allergy was set, never which (packages/analytics).
-  d.analytics.track("allergy_set", { has_any: needsToSensitive(draft.needs).allergies.length > 0 });
+  d.analytics.track("allergy_set", { has_any: next.allergies.length > 0 });
 }

@@ -169,8 +169,8 @@ export function PermissionsPage() {
 }
 
 /**
- * Turning health facts back on from Privacy and consents (pb6): the form opens at once, with nothing ticked,
- * behind the C-SEN words and their separate tick. Nothing is saved until Save.
+ * Turning health facts back on from Privacy and consents (pb6): the form opens at once, with whatever is
+ * still saved ticked (nothing, after a withdrawal), behind the C-SEN words and their separate tick. Nothing is saved until Save.
  */
 export function FoodOnPage() {
   return <FoodPage start="edit" />;
@@ -234,11 +234,11 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   };
 
   const loading = sensitive.loading || consents.loading;
-  // Opened to turn health facts on: the form starts with nothing ticked, whatever is saved.
+  // Opened to turn health facts on: the form starts with what is saved, because Save replaces the lists.
   // Set during render, once, when both loads are in (React's "adjust state on a prop change" pattern).
   if (!started && !loading && !sensitive.error && !consents.error) {
     setStarted(true);
-    setEdit({ diet: [], allergies: [] });
+    setEdit(current);
   }
   return (
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>

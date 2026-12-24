@@ -212,4 +212,16 @@ describe("Privacy and consents", () => {
     expect(document.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
     expect(document.querySelectorAll('[aria-selected="false"]').length).toBeGreaterThan(0);
   });
+
+  it("with a need still saved (turned on from another device), the form shows it ticked and adding one keeps it", async () => {
+    const h = await b17Harness();
+    await consent(h, "sensitive_profile", true, "c-sen-1");
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut"] } });
+    render(h.wrap(<SettingsPageView page="food-on" />));
+    await screen.findByTestId("food-save");
+    for (const n of ["Peanuts", "Tree nuts"]) expect(tid(`allergen-${n}`).getAttribute("aria-checked")).toBe("true");
+    press(screen.getByText("Halal"));
+    press(tid("food-save"));
+    await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"], faithRules: ["halal"] }));
+  });
 });

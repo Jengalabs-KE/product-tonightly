@@ -140,7 +140,7 @@ export function Photo({ uri, width = "100%", height, radius, scrim, alt, quiet, 
  * Avatars under 32 show one letter, so the next avatar in a stack never covers the second.
  */
 export function initials(name: string, max: 1 | 2 = 2): string {
-  return name.trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, max) || "?";
+  return name.replace(/\(demo\)\s*$/, "").trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, max) || "?";
 }
 
 export function Avatar({ person, size = 32 }: { person: Person; size?: number }) {

@@ -13,11 +13,15 @@ Two parts:
 
 | Role | First name | Phone (reserved fake range) |
 | --- | --- | --- |
-| Organiser | Plano | +254 000 150 001 |
-| Friend | Voti | +254 000 150 002 |
-| Friend | Swipo | +254 000 150 003 |
+| Organiser | Plano (demo) | +254 000 150 001 |
+| Friend | Voti (demo) | +254 000 150 002 |
+| Friend | Swipo (demo) | +254 000 150 003 |
 
 The names are invented. The numbers are in the fake range `+254 000 15N NNN`, which no real phone uses. No real person's data is used.
+
+**Everyone can see they are made up.** The database marks these accounts as demo people and keeps "(demo)" at the end of their names, so it shows wherever the name does: plans, search, Takes, messages. It takes "(demo)" off anyone else's name. A made-up venue is labelled the same way.
+
+**Testers are kept apart.** An account that signs in with an invite code is marked as a tester for as long as the account exists. A tester can never become a demo person, or the other way round. The script stops, with nothing changed, if a demo number belongs to a tester or to staff.
 
 ## What the script makes
 
@@ -61,7 +65,25 @@ node apps/api/scripts/demo-plans.mjs --api http://127.0.0.1:5188/_api --db tonig
 
 It prints one line per stage, with the guest link. It never prints tokens.
 
-**Run it again any time,** for example after each deploy. A demo plan still at its stage is kept, so there are no duplicates. A plan that has moved on (for example, voting closed by its deadline) is left alone, and a fresh one is made for that stage.
+**Run it again any time,** for example after each deploy. A demo plan still at its stage is kept, so there are no duplicates. A plan that has moved on (for example, voting closed by its deadline) is left alone, and a fresh one is made for that stage. So is a plan that anyone else, such as a tester, has joined, with an account or as a guest by its link: it is not reused, and not shown on "View as".
+
+## Clear the demo data (the demo reset)
+
+```bash
+node apps/api/scripts/demo-reset.mjs --db tonightly_staging            # what it would do
+node apps/api/scripts/demo-reset.mjs --db tonightly_staging --apply    # do it
+```
+
+It removes the demo people and the plans they made. It works with tester codes on or off. Before and after each removal it compares every row that belongs to anyone else. If one would change, that removal is undone and listed as "kept", with the tables. So a demo plan a tester joined, or a demo person a tester follows, stays, with its label.
+
+- It works from the demo mark, never from names or titles. A tester's plan called "Demo: voting" is safe.
+- It compares everyone's rows once for each plan and person, so it can take a few minutes on a large database.
+- A guest who joined a demo plan by its link, with a first name and no account, counts as someone else. The plan stays, with everything they saved and the demo people in it.
+- We can't tell a tester's guest from a reviewer's. So a plan you joined through "Open as guest" also stays, and leaves "View as". Run the demo plans script for a fresh one. To let the reset clear the old one, remove the guest first, as the organiser.
+- With tester codes on, the demo plans can't be made again: the demo people can't sign in.
+- Demo collections have their own clean-up: `infra/staging/seed-demo-collections.sh --undo --apply`.
+
+The local seed scripts (console, phone preview, notifications, guest page, fixtures) refuse any database that holds a tester.
 
 ## Open the "View as" page
 
@@ -70,7 +92,7 @@ It prints one line per stage, with the guest link. It never prints tokens.
 3. Use the buttons:
    - **Organiser** or **Friend**: signs this browser out, then in as that demo person.
    - **Open as organiser** or **Open as friend**: the same, then opens that plan.
-   - **Open as guest**: signs out, forgets this browser's guest pass for that link, and opens `/p/<link>` as a brand-new guest. A plan that has ended shows what a real guest sees for an ended plan.
+   - **Open as guest**: signs out, forgets this browser's guest pass for that link, and opens `/p/<link>` as a brand-new guest. If you then join, the plan counts as shared: it leaves this page until the script makes a fresh one. A plan that has ended shows what a real guest sees for an ended plan.
 4. A small "Viewing as: <role> · switch" line appears at the top of the site while you are a demo person. Signing out the normal way, or signing in as someone else, removes it.
 
 The page and everything under `/view-as` answer "not found" anywhere but staging (`TONIGHTLY_ENV=staging`). The check runs on the server for each request.

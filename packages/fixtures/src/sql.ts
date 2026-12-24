@@ -120,10 +120,12 @@ export function toSql(world: World, opts: SqlOptions = {}): string {
     "-- Tonightly fixture seed: one made-up Nairobi.",
     `-- Fixtures version ${world.meta.version}, seed "${world.meta.seed}", anchor ${world.meta.anchor}.`,
     "-- Every venue, person and phone number here is invented. Phone numbers use the fake range +254 000.",
-    "-- Built for schema v1 (plan/02-data-model.md). Load into a throwaway or staging database only.",
+    "-- Built for schema v1 (plan/02-data-model.md). Load into a throwaway database only, never one with testers in it.",
     "-- users.phone_plain_fixture holds the fake number in clear; the loader should encrypt it into users.phone.",
     "",
     "BEGIN;",
+    "-- Never beside, or over, testers' data (pt3).",
+    "DO $$ BEGIN IF to_regprocedure('private.refuse_if_testers()') IS NOT NULL THEN PERFORM private.refuse_if_testers(); END IF; END $$;",
     "",
   ];
   if (opts.truncate) {

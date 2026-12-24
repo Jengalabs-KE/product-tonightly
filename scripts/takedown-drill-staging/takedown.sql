@@ -16,9 +16,9 @@ select current_database() ~ '(staging|test|drill)' as safe_db \gset
 \endif
 begin;
 select user_id as founder from staff_roles where role = 'founder' limit 1 \gset
-select id as gone from places where id = :'terrace' and name = 'Drill Terrace' and listing_status = 'live' \gset
-select id as open_cafe from places where id = :'cafe' and name = 'Drill Cafe' and listing_status = 'live' \gset
-select id as gone_night from events where id = :'night' and title = 'Drill Night' and listing_status = 'live' \gset
+select id as gone from places where id = :'terrace' and name = 'Drill Terrace (demo)' and listing_status = 'live' \gset
+select id as open_cafe from places where id = :'cafe' and name = 'Drill Cafe (demo)' and listing_status = 'live' \gset
+select id as gone_night from events where id = :'night' and title = 'Drill Night (demo)' and listing_status = 'live' \gset
 select id as linked from place_photos where place_id = :'open_cafe' and outside_url like 'https://example.com/drill-photo-%' limit 1 \gset
 select m.id as takephoto from take_media m join takes k on k.id = m.take_id where k.place_id = :'open_cafe' order by m.created_at desc limit 1 \gset
 insert into takedown_requests (channel, scope, targets) values ('email', 'venue', '[]') returning id as req \gset

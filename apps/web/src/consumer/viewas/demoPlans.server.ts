@@ -20,7 +20,14 @@ async function organiserToken(api: Client): Promise<string> {
   return s.accessToken;
 }
 
-/** Each demo plan still at the stage its title names, in stage order (newest first on a tie). */
+/** The database keeps this label on demo people's names, and takes it off anyone else's (pt3). */
+const isDemoPerson = (m: { firstName: string | null }): boolean => /\(demo\)$/.test(m.firstName ?? "");
+
+/**
+ * Each demo plan still at the stage its title names, in stage order (newest first on a tie). A plan
+ * that anyone but the demo people has joined, such as a tester with the link, is not shown. Guests
+ * with no account are not in `members`: any guest at all, let in or not, hides the plan.
+ */
 export async function loadDemoPlans(baseUrl: string = API_URL_SERVER, fetchImpl: typeof fetch = fetch): Promise<DemoPlan[]> {
   const bare = createClient({ baseUrl, fetch: fetchImpl });
   const token = await organiserToken(bare);
@@ -32,8 +39,10 @@ export async function loadDemoPlans(baseUrl: string = API_URL_SERVER, fetchImpl:
     if (p.myRole !== "organiser" || !p.title?.startsWith(TITLE_PREFIX)) continue;
     const stage = p.title.slice(TITLE_PREFIX.length);
     if (stage !== p.status || seen.has(stage)) continue;
-    seen.add(stage);
     const { plan } = await api.call("getPlan", { params: { planId: p.id } });
+    if (!plan.members.every(isDemoPerson)) continue;
+    if ((await api.call("listPlanGuests", { params: { planId: p.id } })).guests.length) continue;
+    seen.add(stage);
     out.push({ id: p.id, title: p.title, stage, linkCode: plan.linkCode });
   }
   return out.sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));

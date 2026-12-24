@@ -23,6 +23,7 @@ async function main() {
   const sql = postgres(ownDatabaseUrl(), { max: 1, onnotice: () => {} });
   try {
     await sql.begin(async (tx) => {
+      await tx`select private.refuse_if_testers()`; // pt3: never beside testers' data
       const city = (await tx`select id from public.cities where slug = 'nairobi'`)[0]!.id as string;
       const westlands = (await tx`select id from public.areas where slug = 'westlands'`)[0]!.id as string;
       // Clear the last demo (cascades from the people and places).

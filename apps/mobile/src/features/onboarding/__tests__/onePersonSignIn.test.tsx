@@ -36,7 +36,7 @@ async function open(h: H) {
 const enter = () => fireEvent.change(screen.getByTestId("code-input"), { target: { value: "123456" } });
 
 it("moves the saves and plans kept on the phone, then shows what moved", async () => {
-  const h = await harness({ signedIn: false, firstName: "Amani" });
+  const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
   const create = vi.fn();
   const real = h.deps.api.call.bind(h.deps.api);
   vi.spyOn(h.deps.api, "call").mockImplementation(((route: string, opts: { body?: unknown }) => {
@@ -59,7 +59,7 @@ it("moves the saves and plans kept on the phone, then shows what moved", async (
 });
 
 it("stays the same page to the end, also when someone else was signed in", async () => {
-  const h = await harness({ firstName: "Amani" });
+  const h = await harness({ newAccount: false, firstName: "Amani" });
   const page = await open(h);
   h.api.nextPerson();
   enter();

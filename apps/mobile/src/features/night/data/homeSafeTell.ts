@@ -10,6 +10,7 @@
 import type { Client } from "@tonightly/contracts";
 import { AppState } from "react-native";
 import type { Kv } from "@/src/shell/kv";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { signedInAs } from "@/src/shell/session";
 import { tooLate } from "../logic/homeSafe";
 import { loadHomeSafe, nightKeys, saveHomeSafe } from "./store";
@@ -298,3 +299,4 @@ export function stopHomeSafeRetries(): void {
   refused.clear();
   tells.clear();
 }
+forgetWithPerson(stopHomeSafeRetries);

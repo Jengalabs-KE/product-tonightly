@@ -3,6 +3,7 @@
  * Nothing is sent: the feeds have no route for it yet, so nothing here may say it is remembered.
  */
 import { useSyncExternalStore } from "react";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 
 const hidden = new Set<string>();
 const listeners = new Set<() => void>();
@@ -31,6 +32,11 @@ export const notForMe = {
     person = who;
   },
 };
+
+forgetWithPerson(() => {
+  hidden.clear();
+  tell();
+});
 
 export function useNotForMe(key: string): boolean {
   return useSyncExternalStore(subscribe, () => hidden.has(key), () => false);

@@ -44,16 +44,19 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
   }
   const gen = useRef(0);
   const fnRef = useRef(fn);
+  const fullRef = useRef(full);
   useEffect(() => {
     fnRef.current = fn;
+    fullRef.current = full;
   });
 
-  // Applies one load's answer, unless a newer load or an unmount came first.
+  // Applies one load's answer to the account and key it was made for, unless a newer load or an unmount came first.
   const settle = useCallback(async (mine: number) => {
+    const of = fullRef.current;
     try {
       const d = await fnRef.current();
       if (mine !== gen.current) return;
-      setHeld((h) => ({ ...h, data: d }));
+      setHeld((h) => (h.full === of ? { full: of, data: d } : h));
       setNotServed(false);
       setError(null);
     } catch (e) {

@@ -7,6 +7,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useOwnPage } from "@/src/shell/onePerson";
 import { Screen } from "@/src/shell/Screen";
 import { Button, Field, Notice, Pressable, Text, radius, space, useTheme } from "@/src/ui";
 import { NOTE, NOTHING_FOUND, PASTE_LABEL, PASTE_PLACEHOLDER, PICK_HEAD, SAVED_LINE, SAVE_FAILED, SAVE_LABEL, SEARCH_FAILED, SIGN_IN_LINE, SUBTITLE, TITLE, placeQuery, readPasted, saveBody, sharedText } from "./model";
@@ -16,12 +17,17 @@ export type FoundPlace = ResponseOf<"searchPlaces">["places"][number];
 export type SearchPlaces = (query: { q: string; limit: number }) => Promise<FoundPlace[]>;
 export type SavePlace = (body: { placeId: string; sourceLink: string }) => Promise<void>;
 
+type Address = { url?: string; text?: string };
+/** A page someone else opened: the link they shared is not used. */
+const NOT_THEIRS: Address = {};
+
 export function SaveLinkScreen() {
   const api = useApi();
   const router = useRouter();
   const session = useSession();
   const analytics = useAnalytics();
-  const params = useLocalSearchParams<{ url?: string; text?: string }>();
+  const given = useLocalSearchParams<Address>();
+  const params = useOwnPage() ? given : NOT_THEIRS;
   const signedIn = session.status === "signedIn" && session.user.kind !== "guest";
   const search = useMemo<SearchPlaces>(() => async (query) => (await api.call("searchPlaces", { query })).places, [api]);
   const save = useMemo<SavePlace>(() => async (body) => {

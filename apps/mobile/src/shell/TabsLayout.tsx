@@ -2,6 +2,7 @@ import { TabBar, useTheme } from "@tonightly/ui-native/v2";
 import { Tabs } from "expo-router";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { onePersonPage } from "./onePerson";
 import { OnTabProvider, TAB_BAR_HEIGHT, TAB_BAR_MIN_GAP } from "./frame";
 import { APP_TABS, routeForTab, tabForRoute } from "./tabs";
 
@@ -23,6 +24,7 @@ export function TabsLayout() {
   return (
     <OnTabProvider>
       <Tabs
+        screenLayout={onePersonPage}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: page } }}
         tabBar={({ state, emitter, navigateToTab }) => {
           const activeRoute = state.routes[state.index]?.name;

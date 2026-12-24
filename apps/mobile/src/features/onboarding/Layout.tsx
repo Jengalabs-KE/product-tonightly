@@ -1,6 +1,7 @@
 import { useTheme } from "../me/kit";
 import { MOTION, useReducedMotion } from "@tonightly/ui-native/v2";
 import { Stack } from "expo-router";
+import { onePersonPage } from "@/src/shell/onePerson";
 import { OnboardingProvider } from "./Onboarding";
 
 export function OnboardingLayout() {
@@ -11,7 +12,7 @@ export function OnboardingLayout() {
     : ({ animation: "slide_from_right" } as const);
   return (
     <OnboardingProvider>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, ...move }}>
+      <Stack screenLayout={onePersonPage} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, ...move }}>
         {/* The first sign-up step and the end follow sign-in: no swipe back to the code screen. */}
         <Stack.Screen name="name" options={{ gestureEnabled: false }} />
         <Stack.Screen name="moved" options={{ gestureEnabled: false }} />

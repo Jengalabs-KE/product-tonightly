@@ -1,6 +1,7 @@
 import { ApiCallError, type Client } from "@tonightly/contracts";
 import type { ArtKind } from "@tonightly/ui-native";
 import { useEffect, useSyncExternalStore } from "react";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { useApi, useSaidUnder18 } from "@/src/shell/Shell";
 import { thingArt } from "../../thing/words";
 import { artFor } from "../ui";
@@ -79,9 +80,10 @@ export function targetOf(t: { target: { kind: "place"; placeId: string } | { kin
   return t.target.kind === "place" ? { kind: "place", id: t.target.placeId } : { kind: "event", id: t.target.eventId };
 }
 
-/** Forget cached names (tests). */
+/** Forget cached names: which ones are here says what a person looked at. */
 export function clearNameCache(): void {
   cache.clear();
   inFlight.clear();
   changed();
 }
+forgetWithPerson(clearNameCache);

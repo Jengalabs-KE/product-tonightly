@@ -7,6 +7,7 @@
  */
 import { cardReasons } from "@tonightly/ui-native/v2";
 import { useSyncExternalStore } from "react";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import type { Window } from "../logic/time";
 import type { Place } from "../logic/types";
 
@@ -100,6 +101,7 @@ export function openBookingSheet(item: BookingItem): void {
 export function closeBookingSheet(): void {
   if (snap.item) emit({ item: null });
 }
+forgetWithPerson(closeBookingSheet);
 
 export function registerBookingHost(id: symbol): () => void {
   hosts.push(id);

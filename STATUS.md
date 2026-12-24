@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the phone app keeps things for one person at a time, checked, ready to land
+
+When a person leaves the phone, every page starts afresh, what the app kept in memory is thrown away, and answers still on their way are dropped. What belongs to the phone (light or dark, smaller photos) stays. Phone app only, no database step.
+
 ## 24 Dec 2026: two checked wording pieces put together (stack-k), tested, not yet landed
 
 Venue pages promise only what works, and the delete-account words say what really stays. No database step and no switch changed. Web, website and phone can go out in any order. Clashes, counts and limits: `.handover/stack-k.md`.

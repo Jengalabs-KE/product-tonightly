@@ -10,7 +10,7 @@ import Check from '../../components/forms/Check.astro';
 import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
 import { OPENS } from '../../lib/company.ts';
 ---
-<Base title="Claim your venue on Plansy" description="Claim your venue's page on Plansy for free. Keep your hours and details right, and get group booking requests on WhatsApp.">
+<Base title="Claim your venue on Plansy" description="Claim your venue's page on Plansy for free. Fix your hours and details, reply to Takes, and get booking requests on WhatsApp.">
   <PageIntro
     overline="For venues"
     title="Claim your venue. It's free."
@@ -23,18 +23,19 @@ import { OPENS } from '../../lib/company.ts';
       <div>
         <h2>What you get once we open</h2>
         <ul class="check-list">
-          <li><Icon name="check-circle" /><span>Fix your hours, prices and details now. Menu, photos and allergy info come next.</span></li>
+          <li><Icon name="check-circle" /><span>Fix your hours and details.</span></li>
+          <li><Icon name="check-circle" /><span>Reply to Takes.</span></li>
           <li><Icon name="check-circle" /><span>Booking requests from groups on WhatsApp. Reply yes, no or another time. No new app.</span></li>
           <li><Icon name="check-circle" /><span>A Claimed badge, so guests know the details come from you.</span></li>
-          <li><Icon name="check-circle" /><span>See the bookings that came from Plansy.</span></li>
         </ul>
+        <p>Menu, photos and the bookings list come later.</p>
       </div>
       <div>
         <h2>How claiming works</h2>
         <ol class="steps-small">
           <li><span>Send this form. It takes about a minute.</span></li>
-          <li><span>We check the venue is yours: a code to the phone or WhatsApp number on the listing, a link from your official Instagram or website, or your business permit.</span></li>
-          <li><span>Your page gets the Claimed badge and you can edit it.</span></li>
+          <li><span>After you send the form, a person on our team checks the venue is yours. They may use a WhatsApp code sent from the number on your listing, a link from your website or Instagram, or your business permit.</span></li>
+          <li><span>Your page gets the Claimed badge, and you can fix your hours and details.</span></li>
         </ol>
       </div>
       <p class="promise-note"><b>Our promise:</b> ads and payments never change reviews. Nobody can pay us for a better rating, and we never ask you to reward guests for reviews.</p>

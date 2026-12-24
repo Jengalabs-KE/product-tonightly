@@ -4,10 +4,11 @@ import { ApiCallError } from "@tonightly/contracts";
 export const OFFLINE = "We can't reach the internet. Check your connection and try again.";
 export const BROKE = "That didn't work on our side. Try again in a moment.";
 export const GUEST_ACCOUNT = "This number has a guest account from a plan link. Get the Plansy app and sign in once to make it a full account, then come back.";
-export const NOT_OPEN = "This part of the venue page opens soon. Your hours, contact details and Takes work now.";
+export const WORKS_NOW = "You can fix your hours and details, and reply to Takes, now.";
+export const NOT_OPEN = `This part of the venue page comes later. ${WORKS_NOW}`;
 
-/** "The bookings list opens soon.", "Menu upload and allergens open soon." */
-export const opensSoonLine = (what: string) => `${what} ${/(allergens|requests)$/.test(what) ? "open" : "opens"} soon.`;
+/** "The bookings list comes later.", "Menu upload and allergens come later." */
+export const opensSoonLine = (what: string) => `${what} ${/(allergens|requests)$/.test(what) ? "come" : "comes"} later.`;
 
 /** A route the API does not serve yet, called with the mock off. */
 export class NotOpenYet extends Error {

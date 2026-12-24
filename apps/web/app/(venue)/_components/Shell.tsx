@@ -71,7 +71,7 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
         </div>
         <div className="v-side-plan v-soft">
           <Text variant="label" as="p">Free plan</Text>
-          <Text variant="caption" color="muted" as="p">{claimsOpen ? "Claim, fix your page and see bookings." : "Fix your page and reply to Takes."} Inbox and insights come with Pro, later in 2027.</Text>
+          <Text variant="caption" color="muted" as="p">{claimsOpen ? "Claim, fix your page and reply to Takes." : "Fix your page and reply to Takes."} Inbox and insights come with Pro, later in 2027.</Text>
         </div>
       </aside>
       <div className="v-body">

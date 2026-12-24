@@ -7,6 +7,7 @@ import { errorText, isNotOpen } from "../_lib/errors";
 import { CATEGORY_LABEL, ago } from "../_lib/format";
 import { useVenueSession } from "../_lib/session";
 import type { MyVenue, VenueClaim } from "../_lib/types";
+import { RemovalContact } from "./RemovalContact";
 import { TopBar } from "./Shell";
 import { SignIn } from "./SignIn";
 import { Loading } from "./ui";
@@ -23,8 +24,9 @@ export function VenueHome() {
           <Text variant="overline" color="accent" as="p">Plansy for venues</Text>
           <Text variant="display" as="h1">Keep your page right</Text>
           <Text variant="body-lg" color="text-2" as="p">
-            {claimsOpen ? "Claim your listing free. Fix your hours and details now, reply to Takes, and see the bookings Plansy sends you." : "Fix your hours and details now, and reply to Takes."} Menu, photos and allergy info come next.
+            {claimsOpen ? "Claim your listing free. Fix your hours and details, reply to Takes, and get booking requests on WhatsApp." : "Fix your hours and details, and reply to Takes."} Menu, photos and the bookings list come later.
           </Text>
+          <Text variant="body" color="text-2" as="p">Is your venue&apos;s entry wrong, or should it come down? <RemovalContact />.</Text>
         </div>
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
           <SignIn title="Sign in to start" intro={claimsOpen ? "Use your own phone. You'll prove the venue is yours in the next step." : "Use your own phone."} />

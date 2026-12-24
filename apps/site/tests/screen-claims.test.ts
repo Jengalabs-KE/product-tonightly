@@ -29,5 +29,6 @@ test('sources are named, with no data bought (U60)', () => {
 
 test('venues are told only what they can change today (U61)', () => {
   assert.doesNotMatch(venues, /menu, photos(, prices)? and allergy info\. Changes go live/);
-  assert.match(venues, /Menu, photos and allergy info come next\./);
+  assert.match(venues, /Menu, photos and the bookings list come later\./);
+  assert.doesNotMatch(venues, /bookings that came from Plansy|prices and details/);
 });

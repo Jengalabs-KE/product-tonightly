@@ -37,8 +37,8 @@ One major is a privacy fault on `settings delete`. The report says only "privacy
 - Major D was seen in full with one person. The second person showed the empty page, but nothing was held on the server for them.
 - Major E: the 30 minutes were passed by SQL, not by waiting.
 - Unblocking could not be tried: nobody can be blocked yet.
-- The branch name was given to this session. The rule in `CLAUDE.md` asks for another form; the orchestrator may want to rename it when landing.
-- The brief says this repository is public and `CLAUDE.md` says private. The stricter one was followed.
+- The branch name was given to this session. The project rules ask for another form; the orchestrator may want to rename it when landing.
+- The brief says this repository is public and the project rules say private. The stricter one was followed.
 
 ## What is left
 

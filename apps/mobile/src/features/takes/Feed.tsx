@@ -102,6 +102,8 @@ export function TakesFeed() {
   const [menuFor, setMenuFor] = useState<Take | null>(null);
   const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Said in the sheet that asked: the list's own error line can be far off screen.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
   // How far this account had read the friends' feed, for reading it again.
@@ -161,15 +163,20 @@ export function TakesFeed() {
   const remove = async (take: Take) => {
     setDeleting(true);
     setError(null);
+    setDeleteError(null);
     try {
       await b17.call("deleteTake", { params: { takeId: take.id } });
       mine.setData((d) => (d ? { ...d, takes: d.takes.filter((t) => t.id !== take.id) } : d));
+      setDeleteAsk(null);
     } catch (e) {
-      setError(messageFor(e));
+      setDeleteError(messageFor(e));
     } finally {
       setDeleting(false);
-      setDeleteAsk(null);
     }
+  };
+  // Not while deleting: a failure has to be read.
+  const closeDelete = () => {
+    if (!deleting) setDeleteAsk(null);
   };
   const nameFor = (take: Take) => {
     const where = rows.find((r) => r.take.id === take.id)?.where;
@@ -216,12 +223,13 @@ export function TakesFeed() {
       <Sheet open={!!menuFor} title="Your Take" onClose={() => setMenuFor(null)}>
         <View style={{ gap: space[2] }}>
           <Button variant="secondary" full onPress={() => { const t = menuFor!; setMenuFor(null); router.push(nav.edit(t) as never); }}>Edit</Button>
-          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
+          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteError(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
         </View>
       </Sheet>
-      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={() => setDeleteAsk(null)}>
+      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={closeDelete}>
         <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+          {deleteError ? <Notice tone="error">{deleteError}</Notice> : null}
           <Button variant="danger" full loading={deleting} onPress={() => deleteAsk && void remove(deleteAsk)} testID="your-take-delete-confirm">Delete Take</Button>
           <Button variant="ghost" full disabled={deleting} onPress={() => setDeleteAsk(null)}>Keep it</Button>
         </View>

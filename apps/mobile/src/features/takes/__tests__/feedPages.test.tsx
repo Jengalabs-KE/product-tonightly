@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { b17Harness } from "../../me/__tests__/harness";
+import { MY_TAKE } from "../../me/__tests__/b17Fake";
 import { TakesFeed } from "../Feed";
 
 // The screen's "come back into view" runs, kept so a test can show the screen again.
@@ -100,5 +101,38 @@ describe("older friends' Takes", () => {
     await waitFor(() => expect(card(2)).toBeTruthy());
     expect(yummy().textContent).toContain("3");
     expect(yummy().getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("a delete that fails", () => {
+  it("says so in the sheet that asked, where the person is looking, and the next try can work", async () => {
+    const { h } = await setup();
+    h.world.failing.add("DELETE /takes/:id");
+    fireEvent.click(screen.getByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    const ask = async () => {
+      fireEvent.click(screen.getByLabelText("More for your Take at Saffron Yard"));
+      fireEvent.click(await screen.findByTestId("your-take-delete"));
+      return screen.findByTestId("your-take-delete-confirm");
+    };
+    fireEvent.click(await ask());
+    // The sheet is the smallest box holding both its title and its button.
+    const sheet = () => {
+      let el = screen.getByTestId("your-take-delete-confirm");
+      while (el.parentElement && !el.textContent?.includes("Delete this Take?")) el = el.parentElement;
+      return el;
+    };
+    await waitFor(() => expect(within(sheet()).getByText(/went wrong|try again|couldn/i)).toBeTruthy());
+    expect(within(sheet()).getByTestId("your-take-delete-confirm")).toBeTruthy();
+    expect(screen.getAllByText(/went wrong|try again|couldn/i)).toHaveLength(1);
+
+    // Left alone and asked again, the old line is gone.
+    fireEvent.click(within(sheet()).getByText("Keep it"));
+    await ask();
+    expect(screen.queryByText(/went wrong|try again|couldn/i)).toBeNull();
+
+    h.world.failing.clear();
+    fireEvent.click(screen.getByTestId("your-take-delete-confirm"));
+    await waitFor(() => expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeNull());
   });
 });

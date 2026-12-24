@@ -1,5 +1,17 @@
 # Status
 
+## 24 Dec 2026: four more checked pieces put together (stack-h), tested, not yet landed
+
+A command for 12 made-up venues for the friends' test, the founder adding staff by work email, booking requests that wait for the final venue terms, and a booking agent that always tells the venue it asked. One new database step: `20261224070500`. Database first, then API, worker, WhatsApp, notices and console, then web and phone. Nothing is loaded anywhere, and no switch changed. Counts and limits: `.handover/stack-h.md`.
+
+## 24 Dec 2026: the venue the booking agent asked is always told, once (pxagent2), checked, with stack-h
+
+At the hard stop every made-up venue that has the request is told, a later message no longer hides its yes, the organiser hears the table was let go, and booking a table yourself tells the venue. No database step. It sends only to the stand-in. Check: no blockers, no majors, five minors (`.review/pxagent2-chk.md`); minors 1 and 2 must be fixed before any real venue. Two choices for Nilay: `.handover/pxagent2.md`.
+
+## 24 Dec 2026: booking requests wait for the final venue terms (pxbookterms), checked and its major fixed, with stack-h
+
+While the venue terms are a draft, nobody can turn booking requests on, and no new record names the draft or holds a yes. Once they are final, the version is stored only from a real yes. The final terms need a new version number. No database step. Three minors are left (`.review/pxbookterms-chk.md`); N1 and N2 come before the terms switch is turned on. Hand-over: `.handover/pxbookterms-fix1.md`.
+
 ## 24 Dec 2026: 12 made-up venues for the friends' test (pf24load), ready to land
 
 One command puts 12 made-up venues on the test site (3 each in Westlands, Kilimani, Karen and the CBD) and takes exactly those away. Nothing is loaded yet. On the web the venues' scripted answers can't be seen, because the web has no Tilly booking screen. How to run it: `docs/ops/MADE-UP-VENUES.md`. No database step. See `.handover/pf24load.md`. Checked (`.review/pf24load-chk.md`); the cut-off made-up label it found is fixed on web home and phone cards, with three small fixes (`.handover/pf24load-fix1.md`).

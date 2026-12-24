@@ -28,6 +28,7 @@ import { guestDataHandlers } from "./modules/guests/my-data";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { listingHandlers } from "./modules/listings/routes";
 import { feedbackHandlers } from "./modules/feedback/routes";
+import { termsHandlers } from "./modules/terms/routes";
 import { partiesOffGate } from "./modules/parties/off";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
@@ -96,6 +97,7 @@ export const allHandlers: Handlers = {
   ...freedAlertHandlers, // pt28 "tell me if a table or ticket frees up"
   ...listingHandlers, // pf22 "Report a problem" and "Claim this page"
   ...feedbackHandlers, // pt5 the testers' feedback button
+  ...termsHandlers, // pxterms proof of which terms an account agreed to
   ...guestDataHandlers, // pfgdel a guest with only a link: see and delete what we keep
 };
 

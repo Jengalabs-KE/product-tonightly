@@ -157,6 +157,7 @@ and changes nothing. The tests run each row from every state it lists.
 | T39 | `deposit_info` | `deposit_paid` | `deposit_info` | the organiser paid the venue directly and tapped "I've paid" | 8.5 DEPOSIT: "the organiser pays the venue directly and taps I've paid" |
 | T40 | `no_reply` | `keep_waiting` | `waiting` | once, and only if 30 more minutes still end 3 hours before the booking | 8.3 T2: "keep waiting once more for 30 minutes" |
 | T41 | `draft`, `handed_off`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `withdraw` | `withdrawn` | the user or the Plan moved on before an answer (GD-5: released automatically) | 8.2 withdrawn: "The user moved on before an answer." |
+| T83 | `no_reply` | `own_table_booked` | `no_reply` | the organiser booked another table: the venue gets the closing note now, once; nothing when a deposit is marked paid | 8.3 hard stop: "Send the venue one no longer needed, thank you message" |
 | T42 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `deposit_info`, `human_review`, `no_reply` | `user_reported_confirmed` | `confirmed` | the organiser says the venue said yes: confirmed_by user_reported | 8.5: "stored as confirmed_by: user_reported" |
 | T43 | `human_review` | `desk_confirm` | `confirmed` | a person on the desk confirms | 8.5: "confirmed only by a venue's clear yes or a person on the desk" |
 | T44 | `human_review` | `desk_decline` | `declined` | the desk reads it as a no | 8.2 declined |
@@ -236,9 +237,11 @@ These are choices. Each has a test. Review 1 may overrule any of them; the chang
    is refused until the old one is withdrawn (with its "no longer needed" note). `send_failed` does not hold it.
 2. **T2 stops at the first reply.** The 45-minute window and the follow-up are cancelled by any venue reply. Every
    entry into `waiting` afterwards starts a fresh 45-minute window, capped by the hard stop (fix1).
-3. **Hard stop covers `no_reply` too.** 8.3 says "any waiting state". The closing note goes only to a venue that never
-   answered, as 8.3 says, or whose yes was kept because the plan had moved or the desk had the booking (`keptYes`):
-   it may hold a table.
+3. **Hard stop covers `no_reply` too.** 8.3 says "any waiting state". By itself the machine sends the closing note only to
+   a venue that never answered, as 8.3 says, or whose yes was kept (`keptYes`). The API goes further: it passes
+   `tellVenue: true`, so every venue that has the request is told, once, whatever it answered. It passes `false` when the
+   organiser has their own table at that venue that night: "no longer needed" would be untrue. An offer the venue made
+   more than 24 hours ago is closed with the approved template, because the free-form release can no longer be sent.
 4. **A deposit marked paid is never released automatically** (`plan/12` 2.3 and 2.5): at the hard stop (in any waiting
    state, T18) and when a counter-offer lapses (T82) it goes to the desk with nothing sent, and `withdraw` with reason
    `plan_moved_on` is refused. The organiser can still withdraw by hand. STOP with a deposit marked paid gives the

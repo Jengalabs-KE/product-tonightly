@@ -136,8 +136,8 @@ export function bookingStatus(b: Booking): BookingStatus {
     case 'no_reply':
       tone = 'action';
       headline = 'No answer from the venue yet';
-      detail = 'Wait a little longer, try another place, or call them.';
-      if (!b.keptWaiting) actions.push('keep_waiting');
+      detail = b.closedToVenue ? 'We no longer ask for a table there. Try another place, or call them.' : 'Wait a little longer, try another place, or call them.';
+      if (!b.keptWaiting && !b.closedToVenue) actions.push('keep_waiting');
       actions.push('replan', 'call_yourself');
       break;
     case 'expired':

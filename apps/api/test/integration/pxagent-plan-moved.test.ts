@@ -6,6 +6,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as handover from "../../src/modules/bookings/agent/handover";
+import { fireAgentTimer } from "../../src/modules/bookings/agent/jobs";
 import { Worker } from "../../src/worker/worker";
 import { nairobi, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { lockedPlan, ok, planStatus, refused, type Crew, type Person } from "../contract/bookings-self-helpers";
@@ -585,5 +587,220 @@ describe("a group-loop plan: a request always ends by itself, and the venue is t
     await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
     expect((await row(id)).state).toBe("withdrawn");
     expect(await outbound(id)).toEqual(["request"]);
+  });
+});
+
+/**
+ * pxagent2 (.review/pxagent-c2.md findings 1 to 4): what the venue hears when a request ends. The stand-in sender only.
+ * `notes` counts what went out to the venue: a second one would be a message sent twice.
+ */
+describe("the venue is always told, once", () => {
+  const ENDING = ["closing", "counter_release"];
+  const notes = async (id: string) => (await outbound(id)).filter((k) => ENDING.includes(k!)).length;
+  const sentActions = async (id: string) =>
+    (await env.admin.sql`select 1 from public.agent_actions where target_id = ${id} and result = 'done' and action in ('send:closing', 'send:counter_release')`).length;
+  async function ends(id: string, told = 1) {
+    expect(await fireNext(id, "hard_stop")).toBe(true);
+    expect((await row(id)).state).toBe("expired");
+    expect(await notes(id)).toBe(told);
+    expect(await sentActions(id)).toBe(told);
+    expect(await fireNext(id, "hard_stop")).toBe(false);
+  }
+  /** The venue asked for the name and got it, then went quiet: it has the request and the name. */
+  async function named(): Promise<{ c: Night; id: string }> {
+    const { c, id } = await unanswered();
+    await venueSays(id, "Under what name?");
+    expect((await outbound(id)).at(-1)).toBe("answer");
+    await drain(id);
+    expect((await row(id)).state).toBe("no_reply");
+    return { c, id };
+  }
+  const self = (c: Night, placeId: string, over: Record<string, unknown> = {}) =>
+    c.org.raw("POST", `/plans/${c.planId}/bookings/self`, { route: "call", placeId, slot: c.slot, partySize: 4, saidYes: true, ...over });
+  const offer = "We can do 9:30pm instead, 8pm is taken.";
+
+  describe("at the hard stop", () => {
+    it("a venue that asked something, got its answer and went quiet", async () => {
+      const { c, id } = await named();
+      await reopen(c);
+      await ends(id);
+    });
+
+    it("the same when the plan never moved", async () => {
+      const { id } = await named();
+      await ends(id);
+    });
+
+    it("a venue that said yes and then asked one more question", async () => {
+      const { c, id } = await named();
+      await reopen(c);
+      await venueSays(id, YES);
+      await venueSays(id, "Under what name?");
+      await ends(id);
+    });
+
+    it("a venue that offered another time", async () => {
+      const { c, id } = await named();
+      await reopen(c);
+      await venueSays(id, offer);
+      await ends(id);
+    });
+
+    it("a venue whose offer is more than a day old, with the desk", async () => {
+      const c = await night("counter");
+      const id = await sent(c);
+      for (let i = 0; i < 5 && (await row(id)).state !== "counter_offered"; i++) await fireNext(id);
+      expect((await row(id)).state).toBe("counter_offered");
+      await takeOver(await staff(), id);
+      await env.admin.sql`update public.bookings set agent_memory = jsonb_set(agent_memory, '{lastVenueReplyAt}', to_jsonb((now() - interval '3 days')::text)) where id = ${id}`;
+      await ends(id);
+    });
+
+    it("not a venue where the organiser has their own table that night", async () => {
+      const { c, id } = await unanswered();
+      expect((await self(c, c.venueId)).status).toBe(201);
+      expect(await notes(id)).toBe(0);
+      await ends(id, 0);
+      expect(await notices(c.org)).toEqual([]);
+    });
+
+    it("a crash before the end is saved sends nothing; the next run tells the venue once; a repeat adds nothing", async () => {
+      const { c, id } = await named();
+      await reopen(c);
+      const [t] = await env.admin.sql<{ id: string }[]>`select id from public.job_timers
+        where target_id = ${id} and fired_at is null and payload ->> 'kind' = 'hard_stop'`;
+      const run = (crash: boolean) => env.deps.db.service(null, async (tx) => {
+        const r = await fireAgentTimer(tx, id, t!.id);
+        if (crash) throw new Error("the worker died");
+        return r;
+      });
+      await expect(run(true)).rejects.toThrow(/worker died/);
+      expect(await notes(id)).toBe(0);
+      expect((await row(id)).state).toBe("no_reply");
+      await ends(id);
+      expect(await run(false)).toMatchObject({ action: "not_held" });
+      expect(await notes(id)).toBe(1);
+    });
+  });
+
+  describe("a second message does not hide the yes", () => {
+    for (const [what, text] of [["a question", "Under what name?"], ["another time", offer]] as const) {
+      it(`yes, then ${what}, then the same place picked again`, async () => {
+        const { c, id } = await unanswered();
+        await reopen(c);
+        await venueSays(id, YES);
+        await venueSays(id, text);
+        expect((await get(c.org, c.planId)).status.headline).toMatch(/said yes/);
+        await lockOn(c, c.picked);
+        expect((await get(c.org, c.planId)).status).toMatchObject({ headline: expect.stringMatching(/checking the venue’s yes/) });
+        await ends(id);
+        expect((await notices(c.org)).at(-1)).toBe("desk_expired_yes");
+      });
+    }
+
+    it("the plan wants the table again and the venue then offers another time: the organiser can still take it", async () => {
+      const { c, id } = await unanswered();
+      await reopen(c);
+      await venueSays(id, YES);
+      await lockOn(c, c.picked);
+      await venueSays(id, offer);
+      expect((await row(id)).state).toBe("counter_offered");
+      expect((await get(c.org, c.planId)).status.actions).toContain("accept_counter");
+    });
+
+    it("a no after the yes still ends it", async () => {
+      const { c, id } = await unanswered();
+      await reopen(c);
+      await venueSays(id, YES);
+      await venueSays(id, "Sorry, we are full");
+      expect((await row(id)).state).toBe("declined");
+      expect(await notes(id)).toBe(0);
+    });
+  });
+
+  describe("the organiser books a table themselves", () => {
+    it("elsewhere, while the venue is still being asked: the venue is told, and a later yes books nothing", async () => {
+      const c = await night();
+      const id = await sent(c);
+      const r = await self(c, c.placeId);
+      expect(r.status).toBe(201);
+      expect((await r.json() as { withdrewBookingId: string }).withdrewBookingId).toBe(id);
+      expect((await row(id)).state).toBe("withdrawn");
+      expect(await notes(id)).toBe(1);
+      expect((await get(c.org, c.planId)).status.detail).toMatch(/venue was told/);
+      expect(await planStatus(env, c.planId)).toBe("booked");
+      await venueSays(id, YES);
+      await drain(id);
+      expect(await notes(id)).toBe(1);
+      expect((await row(id)).state).toBe("withdrawn");
+      expect(await planStatus(env, c.planId)).toBe("booked");
+      expect(await fireNext(id, "hard_stop")).toBe(false);
+    });
+
+    it("also while the desk has it", async () => {
+      const c = await night();
+      const id = await sent(c);
+      await takeOver(await staff(), id);
+      expect((await self(c, c.placeId)).status).toBe(201);
+      expect((await row(id)).state).toBe("withdrawn");
+      expect(await notes(id)).toBe(1);
+    });
+
+    it("elsewhere, after no answer: the venue is told at once, and not again at the hard stop", async () => {
+      const { c, id } = await unanswered();
+      expect((await self(c, c.placeId)).status).toBe(201);
+      expect(await notes(id)).toBe(1);
+      expect((await get(c.org, c.planId)).status.detail).toMatch(/We told them you don’t need the table/);
+      await ends(id);
+    });
+
+    it("elsewhere, not answered yet there: the first venue's late yes books nothing", async () => {
+      const { c, id } = await unanswered();
+      expect((await self(c, c.placeId, { saidYes: false })).status).toBe(201);
+      expect(await notes(id)).toBe(1);
+      await venueSays(id, YES);
+      expect((await row(id)).state).toBe("no_reply");
+      expect(await bookedNotices(c.planId)).toBe(0);
+    });
+
+    it("at the same venue that night: it does not hear the table is not needed", async () => {
+      const c = await night();
+      const id = await sent(c);
+      expect((await self(c, c.venueId)).status).toBe(201);
+      expect((await row(id)).state).toBe("withdrawn");
+      expect(await notes(id)).toBe(0);
+      expect((await get(c.org, c.planId)).status.detail).toMatch(/has not been told/);
+    });
+
+    it("at the same venue on another day: the old table is not needed, so it is told", async () => {
+      const c = await night();
+      const id = await sent(c);
+      expect((await self(c, c.venueId, { slot: new Date(new Date(c.slot).getTime() + 7 * 86_400_000).toISOString() })).status).toBe(201);
+      expect(await notes(id)).toBe(1);
+    });
+
+    it("a request the venue never got: no note", async () => {
+      atHour(7);
+      const c = await night();
+      const id = await sent(c);
+      expect((await row(id)).state).toBe("approved");
+      expect((await self(c, c.placeId)).status).toBe(201);
+      expect((await row(id)).state).toBe("withdrawn");
+      expect(await outbound(id)).toEqual([]);
+    });
+
+    it("two taps at the same moment, and a crash before the booking is saved: one note", async () => {
+      const c = await night();
+      const id = await sent(c);
+      await expect(env.deps.db.service(c.org.userId, async (tx) => {
+        await handover.bookingsMakeWay(tx, c.planId, { placeId: c.placeId, slot: new Date(c.slot) }, c.org.userId);
+        throw new Error("the API died");
+      })).rejects.toThrow(/API died/);
+      expect(await notes(id)).toBe(0);
+      const both = await Promise.all([self(c, c.placeId), self(c, c.placeId)]);
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(await notes(id)).toBe(1);
+      expect(await sentActions(id)).toBe(1);
+    });
   });
 });

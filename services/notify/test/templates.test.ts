@@ -119,6 +119,8 @@ describe("the brand samples", () => {
     const body = (handoff: string) => render(ctx("plan_booking_handoff", { place: venue as never, payload: { handoff } })).body;
     expect(body("desk_expired_yes")).toContain("replied yes");
     expect(body("desk_expired_yes")).not.toContain("didn't confirm");
+    // pxagent2: the same step tells the venue the table is not needed, so the organiser hears that too, in full.
+    expect(body("desk_expired_yes")).toMatch(/we let the table go\. Still want it\? Call them before you go\.$/);
     expect(body("desk_venue_stop")).toContain("nothing is booked");
   });
   it("a reply for a plan that moved says nothing is booked", () => {

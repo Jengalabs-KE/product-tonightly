@@ -9,13 +9,16 @@ import Select from '../../components/forms/Select.astro';
 import Check from '../../components/forms/Check.astro';
 import TextArea from '../../components/forms/TextArea.astro';
 import { AREAS, CATEGORIES } from '../../lib/forms/schema.ts';
+import { OPENS } from '../../lib/company.ts';
 ---
-<Base title="List your event on Plansy" description="Tell us what's on. We check it, then it shows up for people making plans, with a link to your own ticket page.">
+<Base title="List your event on Plansy" description="Tell us what's on. We check it, and once Plansy is open it shows up for people making plans, with a link to your own ticket page.">
   <PageIntro
     overline="For organisers"
     title="List your event."
-    lead="Tell us what's on. We check it, then it shows up for people making plans, with a link to your own ticket page."
-  />
+    lead="Tell us what's on. We check it, and once Plansy is open it shows up for people making plans, with a link to your own ticket page."
+  >
+    <p class="lead" data-opens>Plansy is not open yet. {OPENS} An event dated before we open will not be shown to anyone.</p>
+  </PageIntro>
   <TwoCol>
     <Fragment slot="info">
       <div>
@@ -23,7 +26,7 @@ import { AREAS, CATEGORIES } from '../../lib/forms/schema.ts';
         <ol class="steps-small">
           <li><span>Send the details. It takes about two minutes.</span></li>
           <li><span>A person on our team checks the date, place, price and link.</span></li>
-          <li><span>It goes live, marked with where the details came from and when we checked them.</span></li>
+          <li><span>Once Plansy is open, it goes live, marked with where the details came from and when we checked them.</span></li>
         </ol>
       </div>
       <div>
@@ -58,7 +61,8 @@ import { AREAS, CATEGORIES } from '../../lib/forms/schema.ts';
       <Fragment slot="success">
         <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1">Thanks, your event is in the queue.</h3>
-        <p>We'll check it and let you know when it's live. Got another one? Reload this page to send it.</p>
+        <p>Plansy is not open yet. {OPENS} If your event is dated before we open, it will not be shown to anyone. For a later date, we'll check it and let you know when it's live.</p>
+        <p>Got another one? Reload this page to send it.</p>
         <a class="btn btn-outline" href="/">Back to Plansy</a>
       </Fragment>
     </FormShell>

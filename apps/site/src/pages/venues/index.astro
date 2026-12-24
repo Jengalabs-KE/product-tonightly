@@ -8,17 +8,20 @@ import Field from '../../components/forms/Field.astro';
 import Select from '../../components/forms/Select.astro';
 import Check from '../../components/forms/Check.astro';
 import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
+import { OPENS } from '../../lib/company.ts';
 ---
 <Base title="Claim your venue on Plansy" description="Claim your venue's page on Plansy for free. Keep your hours, menu and allergy info right, and get group booking requests on WhatsApp.">
   <PageIntro
     overline="For venues"
     title="Claim your venue. It's free."
-    lead="Groups use Plansy to pick where to go. Claim your page to keep it right, and get their booking requests on WhatsApp."
-  />
+    lead="Plansy is for groups picking where to go. Claim your page to keep it right, and get their booking requests on WhatsApp once we open."
+  >
+    <p class="lead" data-opens>Plansy is not open yet. {OPENS} You can send your claim now.</p>
+  </PageIntro>
   <TwoCol>
     <Fragment slot="info">
       <div>
-        <h2>What you get</h2>
+        <h2>What you get once we open</h2>
         <ul class="check-list">
           <li><Icon name="check-circle" /><span>Fix your hours, menu, photos, prices and allergy info. Changes go live at once.</span></li>
           <li><Icon name="check-circle" /><span>Booking requests from groups on WhatsApp. Reply yes, no or another time. No new app.</span></li>
@@ -53,7 +56,8 @@ import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
       <Fragment slot="success">
         <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1">Thanks, we've got your claim.</h3>
-        <p>We'll contact you soon to check the venue is yours. Then your page is yours to edit.</p>
+        <p>Plansy is not open yet. {OPENS}</p>
+        <p>We'll contact you to check the venue is yours. Once Plansy is open, your page is yours to edit.</p>
         <a class="btn btn-outline" href="/">Back to Plansy</a>
       </Fragment>
     </FormShell>

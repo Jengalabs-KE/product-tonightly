@@ -29,7 +29,7 @@ import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
 // The web build serves the API from its own address, so only the privacy notice address counts there.
 const missing = MISSING_RELEASE_SETTINGS.filter((k) => PLATFORM !== "web" || k !== "EXPO_PUBLIC_API_URL");
 if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
-  console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
+  console.error(`Release build is missing ${missing.join(", ")}. Without the API address it calls localhost; without the privacy address it shows no legal links.`);
 }
 import { AfterSaveHost } from "@/src/features/suggest/afterSave";
 import { FeedbackButton } from "@/src/features/feedback/FeedbackButton";

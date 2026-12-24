@@ -1,0 +1,73 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Prose from '../../components/Prose.astro';
+// The words of docs/legal/04-community-rules.md, unchanged, gaps in [brackets] included; only the part that document shows
+// to users. tests/legal-docs.test.ts fails when the two differ. Written out, so a build cannot change the text.
+/** The text is not approved by an advocate. Set to false only when the document has no open marks left. */
+const draft = true;
+---
+<Base title="Plansy community rules" description="What you can and cannot post on Plansy.">
+  <PageIntro overline="Community" title="Plansy community rules" />
+
+  <Prose>
+    {draft && (
+      <div class="draft" role="note" data-draft-notice>
+        <p><strong>Draft.</strong> A lawyer has not approved this text yet. Parts in [square brackets] are not filled in.</p>
+      </div>
+    )}
+
+    <p><b>Version:</b> [CR-1].</p>
+    <p>Plansy works because people share honest views about real nights out. These rules keep it useful and safe.</p>
+
+    <h2>Be honest</h2>
+    <ul>
+      <li>Review places and events you actually went to.</li>
+      <li>Say what happened. Negative reviews are welcome when they are true.</li>
+      <li>Do not post reviews you were paid, given free things or pressured to write. Venue owners and staff must not review their own venue or a competitor.</li>
+      <li>If you got something free (for example, an invited tasting), say so in the review.</li>
+      <li>A review written in return for money, a gift, a free meal or a discount, or to get a better score for a venue, is removed. Paying Plansy never keeps a review up or takes one down.</li>
+    </ul>
+
+    <h2>Be fair to people</h2>
+    <ul>
+      <li>Talk about the place, the food, the service, not people's looks, tribe, religion, gender or other personal traits.</li>
+      <li>No hate speech, threats, harassment or bullying.</li>
+      <li><b>No doxxing:</b> do not post anyone's phone number, home address, number plate, or a photo that shows a person's face without their agreement. Staff may be named by first name only if they are wearing a name badge, and only for praise or plain facts.</li>
+      <li>No sexual content. Anything involving a child is removed at once and reported to the authorities.</li>
+    </ul>
+
+    <h2>Keep it legal and safe</h2>
+    <ul>
+      <li>No content that encourages violence, crime or drink-spiking.</li>
+      <li>No selling drugs, weapons or fake tickets.</li>
+      <li>No ticket touting above face value through Plansy.</li>
+      <li>Safety reports ("no lighting in the car park", "bouncers were rough") are welcome. We check them fast.</li>
+    </ul>
+
+    <h2>Respect other people's work</h2>
+    <ul>
+      <li>Post photos you took. Do not copy other people's photos, posters or reviews.</li>
+      <li><b>People in your photos.</b> If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised. When you add a photo, you tell us who is in it; a photo without that answer is shown only to you. <b>(From P2 step 2.4; not live yet: today nobody is asked who is in a photo.)</b></li>
+      <li>If you are in someone's photo and did not agree, use <b>Report</b>. We hide the photo at once and decide within 24 hours. <b>(From P2 step 2.4; not live yet: today a report can only target a whole Take, and a personal_data report hides it only when its text holds a phone number.)</b></li>
+      <li>Event posters may be shared by the promoter or venue, or forwarded to us so we can list the event; we store them only with the owner's agreement.</li>
+    </ul>
+
+    <h2>Parties and plans</h2>
+    <ul>
+      <li>Private party addresses are for invited guests only. Do not share them.</li>
+      <li>Do not add people to plans or crews to spam them.</li>
+    </ul>
+
+    <h2>What happens if rules are broken</h2>
+    <ul>
+      <li>Our AI tools flag possible problems; <b>people decide</b> on removals. Three things are hidden automatically until a person checks: phone numbers in posts, clear spam, and abusive or sexual words (slurs, explicit sexual words and direct abuse) in Takes and comments.</li>
+      <li>If we remove your content or limit your account, we tell you which rule and why. <b>You can appeal once</b>, and a different person reviews it.</li>
+      <li>Serious or repeated breaks can lead to account suspension or closure.</li>
+      <li>Every 6 months we publish how many items we removed and why.</li>
+    </ul>
+
+    <h2>Report something</h2>
+    <p>Use <b>Report</b> on any review, photo, profile, plan, party or event. For legal notices (copyright, defamation, privacy), see the <a href="/takedown-policy/">takedown policy [link]</a>.</p>
+  </Prose>
+</Base>

@@ -151,6 +151,14 @@ test('it claims nothing the app does not do, and the page keeps the site rules',
   }
 });
 
+test('keep times and who sees what say what the database and the plan link do', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(text(read('privacy/index.html')), /contact details go 12 months after we close them\. We keep the request and what we did for 7 years/);
+  assert.match(app, /how many people are in, and the organiser's first name/);
+  assert.match(app, /yes to "Did you go\?", or a booking check-in\): the place or event and the date 24 months/);
+  assert.ok(!/history of where you have been/.test(app) && !/Words and times only/.test(app), 'the page denies the visits it keeps');
+});
+
 // The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.
 const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
   ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],
@@ -215,4 +223,17 @@ test('every page the terms link to is on the site, and the contact email is the 
   for (const h of hrefs.filter((h) => !h.startsWith('mailto:'))) assert.ok(existsSync(join(out, h, 'index.html')), `${h} is not on the site`);
   // A build setting must not be able to change the words people accept.
   assert.ok(!/CONTACT_EMAIL/.test(readFileSync(join(site, 'src/pages/terms/index.astro'), 'utf8')));
+});
+
+test('the venue and organiser pages say when Plansy opens, at the top and in the sent message', () => {
+  for (const page of ['venues', 'organisers']) {
+    const html = read(`${page}/index.html`);
+    const t = text(html);
+    assert.equal(t.split('We open in Nairobi first, in 2027').length - 1, 2, `${page}: the opening date is not said twice`);
+    assert.ok(html.indexOf('data-opens') < html.indexOf('<form'), `${page}: the date must come before the form`);
+    const sent = html.slice(html.indexOf('data-success'));
+    assert.match(text(sent), /Plansy is not open yet/, `${page}: the sent message does not say it`);
+  }
+  assert.match(text(read('organisers/index.html')), /dated before we open, it will not be shown/);
+  assert.match(text(read('index.html')), /We open in Nairobi first, in 2027/);
 });

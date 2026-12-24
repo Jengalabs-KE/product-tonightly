@@ -282,7 +282,7 @@ const RENDER: Record<string, Renderer> = {
       case "desk_confirmed": return fit("You're booked", `Our desk got a yes from ${venue}. See the booking.`, url);
       case "desk_declined": return fit("Not confirmed", `${venue} can't take you. Try another time or place.`, url);
       case "desk_expired": return fit("Not confirmed in time", `${venue} didn't confirm the table. Call them, or walk in.`, url);
-      case "desk_expired_yes": return fit("Check your table", `${venue} replied yes, but our desk did not confirm it in time. Call them before you go.`, url);
+      case "desk_expired_yes": return fit("Check your table", `${venue} replied yes, but our desk did not confirm it in time, so we let the table go. Still want it? Call them before you go.`, url);
       case "desk_venue_stop": return fit("Not confirmed", `${venue} takes no messages from us, so nothing is booked. Call them, or pick another place.`, url);
       case "plan_moved_yes": return fit("Not booked", `${venue} said yes, but your plan changed after we asked. Nothing is booked. See the booking.`, url);
       case "plan_moved_reply": return fit("The venue replied", `${venue} replied, but your plan changed after we asked. Nothing is booked. See the booking.`, url);

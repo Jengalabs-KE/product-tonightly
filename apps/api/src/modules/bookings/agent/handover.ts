@@ -8,6 +8,7 @@
  */
 import type { Tx } from "../../../lib/db";
 import { tellOrganiser } from "../handoff";
+import { sameTable } from "./plan-moved";
 import { loadAgentBooking, runAgentEvent } from "./store";
 
 /** States after which nothing more can happen at the venue. */
@@ -66,5 +67,24 @@ export async function bookingsLeftBehind(tx: Tx, planId: string): Promise<void> 
   for (const b of open) {
     const row = await loadAgentBooking(tx, planId, b.id, true);
     await runAgentEvent(tx, row, { type: "withdraw", reason: "plan_moved_on" }, { cause: "agent", by: null });
+  }
+}
+
+/**
+ * The organiser books a table themselves: the agent's open request makes way, and its venue is told in the same transaction.
+ * A request with no answer yet is told too, but stays as it is: the desk may still have it. A venue where the
+ * organiser's own table is that same night hears nothing: "no longer needed" would be untrue. Call with the plan row locked.
+ */
+export async function bookingsMakeWay(tx: Tx, planId: string, own: { placeId: string; slot: Date }, by: string): Promise<void> {
+  const open = await tx<{ id: string; state: string; placeId: string; slot: Date }[]>`
+    select id, state, place_id, requested_slot as slot from public.bookings
+     where plan_id = ${planId} and agent_memory is not null and state <> all(${[...OVER, "confirmed", "send_failed"]}::text[])
+     order by id for update`;
+  for (const b of open) {
+    const row = await loadAgentBooking(tx, planId, b.id, true);
+    const same = sameTable(b, own);
+    if (b.state !== "no_reply")
+      await runAgentEvent(tx, row, { type: "withdraw", reason: "organiser", ...(same ? { tellVenue: false as const } : {}) }, { cause: "user", by });
+    else if (!same) await runAgentEvent(tx, row, { type: "own_table_booked" }, { cause: "user", by });
   }
 }

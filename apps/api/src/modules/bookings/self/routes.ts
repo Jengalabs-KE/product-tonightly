@@ -24,6 +24,7 @@ import { requireMadeUp } from "../../../lib/venue-guard";
 import { mayBook } from "@tonightly/huddle-engine";
 import { checkStanding } from "../../approvals/standing";
 import type { PlanRow } from "../../plans/engine";
+import { bookingsMakeWay } from "../agent/handover";
 import { confirmNameTold, handoffView } from "../handoff";
 import { markHappened } from "../../plans/happened";
 import { membership } from "../../plans/read";
@@ -266,8 +267,13 @@ export const selfBookingHandlers: SelfHandlers = {
       if (live) {
         if (isSelfRoute(live.route))
           throw new ApiError(409, "conflict", "There is already a booking on the go. Answer \"Did they say yes?\" or cancel it first.");
-        await changeBooking(tx, live, { state: "withdrawn" }, "withdrawn_for_self_route");
         withdrewBookingId = live.id;
+      }
+      // The booking agent closes its own request, so the venue it asked is told. An attempt it does not run is only marked.
+      await bookingsMakeWay(tx, plan.id, { placeId: place.id, slot }, user.userId);
+      if (live) {
+        const [left] = await tx`select 1 from public.bookings where id = ${live.id} and state <> 'withdrawn'`;
+        if (left) await changeBooking(tx, live, { state: "withdrawn" }, "withdrawn_for_self_route");
       }
 
       const yes = body.route === "walk_in" || body.saidYes;

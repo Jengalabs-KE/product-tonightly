@@ -24,7 +24,7 @@ import type { Tx } from "../../../lib/db";
 import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
 import { askDeskFor, holdOf, tellOrganiser } from "../handoff";
-import { movedLine } from "./plan-moved";
+import { ownTableHere, planMoved, yesKept } from "./plan-moved";
 import { AGENT_ENDED_STATES, contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
 
 const str = (v: unknown): string => {
@@ -92,24 +92,27 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   }
   const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
   // At the hard stop: a yes that was kept (the plan had moved, or the desk had the booking) and never acted on.
-  const moved = held.kind === "hard_stop" ? await movedLine(tx, row) : null;
-  const keptYes = held.kind === "hard_stop" && (withDesk || (await replyWaits(tx, row.id)) ? await repliedYes(tx, row.id) : Boolean(moved?.saidYes));
+  const hardStop = held.kind === "hard_stop";
+  const why = hardStop ? await planMoved(tx, row.id) : null;
+  const keptYes = hardStop && (withDesk || (await replyWaits(tx, row.id)) ? await repliedYes(tx, row.id) : await yesKept(tx, row.id));
+  // Every venue that has the request is told it is over, whatever it answered, unless the organiser booked their own table there.
+  const ownTable = hardStop && (await ownTableHere(tx, row));
   let state: string;
   let action: string;
   if (withDesk && row.state === "send_failed") {
     await expireFailed(tx, row);
     [state, action] = ["expired", "moved"];
   } else {
-    const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId, ctx: await contextFor(tx, row), keptYes }, { cause: "timer", by: null, now });
+    const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId, ctx: await contextFor(tx, row), ...(hardStop ? { keptYes, tellVenue: !ownTable } : {}) }, { cause: "timer", by: null, now });
     [state, action] = [r.row.state, r.first.outcome];
   }
   // The desk ran out of time: the organiser hears it, so they can call or walk in. A venue that replied
   // yes is never reported as not confirming. The same when a kept yes waited for the desk and the plan wants that
-  // table again. If the plan went elsewhere, they were told of the yes when it came.
-  if (state === "expired" && (withDesk || (keptYes && !moved?.why)))
+  // table again. If the plan went elsewhere, they were told of the yes when it came. Nor when they have their own table there.
+  if (state === "expired" && !ownTable && (withDesk || (keptYes && !why)))
     await tellOrganiser(tx, row.planId, row, keptYes ? "desk_expired_yes" : "desk_expired");
   // The request never left: the pause was not lifted in time, or when it was the request could no longer go.
-  else if (!row.agentMemory.requestKey && !moved && (state === "expired" || (state === "send_failed" && payload.held === true))) await tellOrganiser(tx, row.planId, row, "not_sent");
+  else if (!row.agentMemory.requestKey && !why && (state === "expired" || (state === "send_failed" && payload.held === true))) await tellOrganiser(tx, row.planId, row, "not_sent");
   return { action, state };
 }
 

@@ -7,6 +7,7 @@ import { Button, Chip, Notice, space, Text, TextField, Toggle } from "../me/kit"
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
+import { accountClient } from "@/src/shell/api";
 import { accountKeys } from "@/src/shell/prefs";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -40,6 +41,8 @@ export function AccountPage() {
   const nameOk = !!form.firstName.trim() || !me.firstName;
   const save = async () => {
     if (!nameOk || !handleOk) return;
+    // Both parts of the save belong to the account that tapped it.
+    const mine = accountClient(store, api, me.id);
     setBusy(true);
     setNote(null);
     try {
@@ -47,11 +50,11 @@ export function AccountPage() {
       if (form.firstName.trim() && form.firstName.trim() !== (me.firstName ?? "")) meBody.firstName = form.firstName.trim();
       if (form.handle && form.handle !== (me.handle ?? "")) meBody.handle = form.handle;
       // The session keeps the name the app shows: give it the updated account.
-      if (Object.keys(meBody).length) await store.setUser(await api.call("updateMe", { body: meBody }));
+      if (Object.keys(meBody).length) await store.setUser(await mine.call("updateMe", { body: meBody }));
       const bio = form.bio.trim() || null;
       const food = form.food.trim() || null;
       if (bio !== profile.data?.bio || food !== profile.data?.favouriteCuisine) {
-        await api.call("updateMyProfile", { body: { bio, favouriteCuisine: food } });
+        await mine.call("updateMyProfile", { body: { bio, favouriteCuisine: food } });
         await profile.reload();
       }
       setNote({ tone: "success", text: "Saved." });
@@ -98,7 +101,7 @@ export function AccountPage() {
  */
 export function InterestsPage() {
   const api = useApi();
-  const { kv } = useShell();
+  const { kv, session: store } = useShell();
   const session = useSession();
   const userId = session.status === "signedIn" ? session.user.id : "";
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
@@ -122,17 +125,19 @@ export function InterestsPage() {
   }
 
   const save = async () => {
+    // Each part of the save belongs to the account that tapped it.
+    const mine = accountClient(store, api, userId);
     setBusy(true);
     setNote(null);
     try {
-      if (persona !== profile.data?.persona) await api.call("updateMyProfile", { body: { persona: (persona ?? null) as never } });
+      if (persona !== profile.data?.persona) await mine.call("updateMyProfile", { body: { persona: (persona ?? null) as never } });
       await kv.set(accountKeys.localAnswers(userId), JSON.stringify(answers));
       // The picks are also the starting taste the suggestion engine reads (pb2: PUT /me/taste).
       // Picks this page does not offer go along unchanged.
       const held = taste.data?.tiles ?? [];
       const tiles = answers.tastes.filter((t) => TASTES.some((x) => x.key === t) || held.includes(t));
       if (!sameKeys(tiles, held)) {
-        const r = await api.call("putMyTaste", { body: { tiles } });
+        const r = await mine.call("putMyTaste", { body: { tiles } });
         if (r.saved) taste.setData(() => ({ tiles }));
       }
       setNote({ tone: "success", text: "Saved." });

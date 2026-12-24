@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import * as Notifications from "expo-notifications";
+import { accountClient } from "@/src/shell/api";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import type { ConsentWords } from "@/src/shell/consents";
 import { PLATFORM } from "@/src/shell/config";
@@ -46,6 +47,7 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
     let live = true;
+    const userId = session.accountId();
     api
       .call("listConsents")
       .then(async (r) => {
@@ -54,7 +56,7 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
         if (live) setShow(!answered);
         if (!live || !answered?.granted) return;
         const token = await push.request();
-        if (token) await registerPush(api, kv, session.accountId(), token);
+        if (token && userId) await registerPush(accountClient(session, api, userId), kv, userId, token);
       })
       .catch(() => undefined);
     return () => {
@@ -63,15 +65,19 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
   }, [api, kv, session, push]);
   if (!show) return null;
   const onAnswer = async (yes: boolean) => {
+    // The answer and this phone's place on the list belong to the account that tapped.
+    const userId = session.accountId();
+    if (!userId) return;
+    const mine = accountClient(session, api, userId);
     setBusy(true);
     try {
-      await api.call("recordConsent", { body: { type: "notifications", granted: yes, wordingVersion: C_NOT.version, surface: `${PLATFORM}.${surface}` } });
+      await mine.call("recordConsent", { body: { type: "notifications", granted: yes, wordingVersion: C_NOT.version, surface: `${PLATFORM}.${surface}` } });
       analytics.track(yes ? "consent_given" : "consent_declined", { type: "notifications" });
       setAnswer(yes);
       if (yes) {
         const token = await push.request();
         if (token) {
-          await registerPush(api, kv, session.accountId(), token).catch(() => undefined);
+          await registerPush(mine, kv, userId, token).catch(() => undefined);
           setNote({ text: "Plan updates are on. Change it any time in Settings.", ok: true });
         } else {
           setNote({ text: "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false });

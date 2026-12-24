@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
+import { accountClient } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
@@ -116,14 +117,15 @@ export function PermissionsPage({ push = phonePushSwitch }: { push?: PushSwitch 
   };
   const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask] : undefined;
-    if (!words) return;
+    const userId = session.accountId();
+    if (!words || !userId) return;
     const wasNo = latest.get(words.type)?.granted === false;
     setBusy(words.type);
     setAskNote(null);
     try {
-      await recordAnswer({ api, analytics }, words, yes, "settings");
+      await recordAnswer({ api: accountClient(session, api, userId), analytics }, words, yes, "settings");
       // The yes is nothing without the phone's own: ask it now, after ours (docs/legal/07 rule 6).
-      if (yes && words.type === "notifications") await turnOnPush({ api, kv, userId: session.accountId() }, push);
+      if (yes && words.type === "notifications") await turnOnPush({ api, session, kv, userId }, push);
       await consents.reload();
       // After a No, say what still works (rule 4); after a Yes, close.
       if (yes && wasNo) setAgain(ON_AGAIN[words.type] ?? null);
@@ -184,6 +186,7 @@ export function FoodOnPage() {
 /** Allergies, diet and faith (C-SEN): edit with the separate tick, or delete everything at once. */
 export function FoodPage({ start }: { start?: "edit" } = {}) {
   const api = useApi();
+  const { session } = useShell();
   const analytics = useAnalytics();
   const sen = plansy(C_SEN);
   const sensitive = useLoad(() => api.call("getMySensitive"), "sensitive");
@@ -202,12 +205,15 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   const label = (k: string) => DIETS.find((d) => d.key === k)?.label ?? ALLERGENS.find((a) => a.key === k)?.label ?? k.replace(/_/g, " ");
 
   const save = () => once(async () => {
-    if (!edit) return;
+    const userId = session.accountId();
+    if (!edit || !userId) return;
+    // The yes and the details belong to the account that tapped Save.
+    const mine = accountClient(session, api, userId);
     setBusy(true);
     setNote(null);
     try {
-      if (!agreed) await answerConsent({ api, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
-      await api.call("putMySensitive", { body: sensitiveBody(edit) });
+      if (!agreed) await answerConsent({ api: mine, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
+      await mine.call("putMySensitive", { body: sensitiveBody(edit) });
       setEdit(null);
       setTick(false);
       await Promise.all([sensitive.reload(), consents.reload()]);

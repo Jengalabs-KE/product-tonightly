@@ -97,7 +97,7 @@ describe("the app against the real API", () => {
     await saveNeeds(d, { ...EMPTY_DRAFT, sensitiveConsent: false, spendCap: "1000", avoid: AVOID_AREAS.map((a) => a.slug) });
     const [limits] = await db.service(null, (tx) => tx`select max_spend_minor::int as cap, currency, cardinality(cant_travel_areas) as areas, allergies from public.user_sensitive where user_id = ${s.user.id}`);
     expect(limits).toEqual({ cap: 100_000, currency: "KES", areas: AVOID_AREAS.length, allergies: [] });
-    expect(await readSaved(d)).toEqual({ needs: null, other: { diet: [], allergies: [] }, limits: { spendCap: "1000", avoid: AVOID_AREAS.map((a) => a.slug) } });
+    expect(await readSaved(d)).toEqual({ needs: null, other: { diet: [], allergies: [] }, consent: false, limits: { spendCap: "1000", avoid: AVOID_AREAS.map((a) => a.slug) } });
   });
 
   it("refreshes, survives a restart, and signs out for real", async () => {

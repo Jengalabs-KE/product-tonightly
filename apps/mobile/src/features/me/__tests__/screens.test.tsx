@@ -16,6 +16,7 @@ import { SettingsPageView as SettingsScreen } from "../../settings";
 import { stopHomeSafeRetries } from "../../night/data/homeSafeTell";
 import { loadHomeSafe, saveHomeSafe } from "../../night/data/store";
 import { DataPage } from "../../settings/Data";
+import { phonePushSwitch } from "../../settings/pushSwitch";
 import { removeExportFiles } from "../../settings/rights";
 import { resetLowData, setLowData } from "../../settings/lowData";
 import { Composer } from "../../takes/Composer";
@@ -663,6 +664,8 @@ describe("Settings and privacy", () => {
   it("off then on brings WhatsApp back too, for one type and for all", async () => {
     const h = await b17Harness();
     await h.deps.api.call("recordConsent", { body: { type: "notifications", granted: true, wordingVersion: "c-not-1", surface: "ios.plan" } });
+    // A phone with a push address: without one the page says Off and shows no switches.
+    vi.spyOn(phonePushSwitch, "request").mockResolvedValue("ExponentPushToken[made-up-0004]");
     render(h.wrap(<SettingsScreen page="notifications" />));
     press(await screen.findByLabelText("Invites to a plan"));
     await waitFor(() => expect(h.world.settings.types[0]).toMatchObject({ push: false, whatsapp: false }));

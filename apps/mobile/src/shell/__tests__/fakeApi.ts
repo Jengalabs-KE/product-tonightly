@@ -124,6 +124,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       refresh.clear();
       return json(200, { ok: true });
     }
+    if (path === "/me/devices" && method === "POST") return json(201, { device: { id: "7d1e2f3a-0000-4000-8000-000000000001", platform: body.platform } });
+    if (path.startsWith("/me/devices/") && method === "DELETE") return json(200, { ok: true });
     if (path === "/me/consents" && method === "GET") return json(200, { consents: [...consents.values()] });
     if (path === "/me/consents") {
       const c = { ...body, at: new Date(now()).toISOString() };

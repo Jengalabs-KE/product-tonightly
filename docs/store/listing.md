@@ -91,7 +91,7 @@ What are we doing tonight? Plansy helps your group decide.
 Start a plan, share one link with your friends, and let everyone suggest a place. Then vote together, by list or by swiping. When the votes are in, you have a plan.
 
 PLAN TOGETHER
-- Start a plan for dinner, drinks, an event or a night out.
+- Start a plan for dinner, brunch, an event or a day out.
 - Share a link so friends can join and say what time suits them.
 - Suggest places and events. Everyone votes.
 - Chat inside the plan.
@@ -103,7 +103,7 @@ FIND SOMETHING GOOD
 - Read Takes: short reviews from people on Plansy. A Visited mark shows who checked in.
 
 ASK TILLY
-Tilly is our AI helper. Type what you want, like "rooftop for six on Friday, halal", and Tilly suggests places and events. Tilly is an AI and can be wrong, so check details such as prices, times and age limits with the venue before you go. What you type to Tilly is sent to a third-party AI service to get an answer.
+Tilly is our AI helper. Type what you want, like "dinner for six on Friday, halal", and Tilly suggests places and events. Tilly is an AI and can be wrong, so check details such as prices, times and age limits with the venue before you go. What you type to Tilly is sent to a third-party AI service to get an answer.
 
 ON THE NIGHT
 - Tap "We're here" so your group knows you arrived.
@@ -124,7 +124,7 @@ GOOD TO KNOW
 #### [apple.keywords]
 
 ```
-nightlife,restaurants,bars,events,group plans,vote,going out,Nairobi,dinner,friends,tonight
+restaurants,things to do,events,family,outdoors,group plans,vote,Nairobi,dinner,friends,tonight
 ```
 
 #### [apple.whatsnew]
@@ -189,7 +189,7 @@ What are we doing tonight? Plansy helps your group decide.
 Start a plan, share one link with your friends, and let everyone suggest a place. Then vote together, by list or by swiping. When the votes are in, you have a plan.
 
 PLAN TOGETHER
-- Start a plan for dinner, drinks, an event or a night out.
+- Start a plan for dinner, brunch, an event or a day out.
 - Share a link so friends can join and say what time suits them.
 - Suggest places and events. Everyone votes.
 - Chat inside the plan.
@@ -201,7 +201,7 @@ FIND SOMETHING GOOD
 - Read Takes: short reviews from people on Plansy. A Visited mark shows who checked in.
 
 ASK TILLY
-Tilly is our AI helper. Type what you want, like "rooftop for six on Friday, halal", and Tilly suggests places and events. Tilly is an AI and can be wrong, so check details such as prices, times and age limits with the venue before you go. What you type to Tilly is sent to a third-party AI service to get an answer.
+Tilly is our AI helper. Type what you want, like "dinner for six on Friday, halal", and Tilly suggests places and events. Tilly is an AI and can be wrong, so check details such as prices, times and age limits with the venue before you go. What you type to Tilly is sent to a third-party AI service to get an answer.
 
 ON THE NIGHT
 - Tap "We're here" so your group knows you arrived.
@@ -259,64 +259,9 @@ The page is built (`apps/site/src/pages/delete-account/`). It names Plansy and N
 
 ## 5. Age rating answers
 
-The aim is a 12+ or 13+ rating in both stores, earned by the content (decision 60). **Never give a wrong answer to get it.** The app lists bars and nightlife, so the stores may calculate a higher rating. If they do, that rating stands until the content changes. The terms say 13 or over, and under 18 with a parent's or guardian's permission (`docs/legal/02-terms-of-use.md`).
+The true answers for both stores, the screens they rest on and the Google target audience (13 and over) are in one place: `docs/product/27-store-age-rating.md`. Answer from that file. Never give a lower answer by leaving something out; if a store works out a higher rating, it stands.
 
-How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings values and definitions" was fetched. It names the topics in the Apple table below and the global ratings 4+, 9+, 13+, 16+, 18+. That reading was a summary of the page; the answer choices were not visible, and the page did not say how to choose a higher rating than the calculated one. Google's content rating help page (3 Dec 2026) names the rating bodies but not the questionnaire questions. **The exact questionnaire wording for both stores is unverified.** Open each console's questionnaire and confirm every row before you answer.
-
-### Age rating: App Store
-
-| Topic (Apple's name) | Answer | Why |
-| --- | --- | --- |
-| Parental controls | None | The app has no parental controls. |
-| Age assurance | None | Nobody is asked their age. The privacy notice says the same. |
-| Unrestricted web access | None | Venue links open in the phone's browser. The app has no browser of its own. Confirm in the questionnaire. |
-| User-generated content | Yes | Takes, comments and plan chat. |
-| Social media | Yes | People can follow others and read their Takes. Answer Yes to be safe. |
-| Messaging and chat | Yes | Plan chat between plan members. |
-| Shared location | Yes | "We're here" tells the plan group. Location is asked at first use and no history is kept. |
-| Advertising | None | The app shows no ads. |
-| Profanity or crude humor | Infrequent | Comes only from what users write. |
-| Horror or fear themes | None | Not in the app. |
-| Alcohol, tobacco or drug use or references | Answer from what the app shows on the day | The app lists bars and clubs among many other places. Say Frequent if that is what a reviewer sees. This answer is likely to decide the rating. |
-| Dating and relationships | None | Not a dating app. |
-| Medical or treatment information | None | Not in the app. |
-| Health or wellness topics | None | Diet and allergy answers are private preferences, not health content. |
-| Mature or suggestive themes | None | None written by us. Users can write what they like, which the report tools cover. |
-| Sexual content or nudity | None | None. |
-| Graphic sexual content and nudity | None | None. |
-| Cartoon or fantasy violence | None | None. |
-| Realistic violence | None | None. |
-| Prolonged graphic or sadistic realistic violence | None | None. |
-| Guns or other weapons | None | None. |
-| Gambling | None | None. |
-| Simulated gambling | None | None. |
-| Contests | None | None. |
-| Loot boxes | None | None. |
-| AI chat | Yes (say so in review notes) | Ask Tilly is built to send typed text to Groq, Cerebras or Google (Gemini API), in the USA. Today no model key is set, so nothing is sent. Apple has no row for it on the definitions page read. State it in review notes. The in-app consent screen (wording `c-ai-1`, Apple 5.1.2(i)) is being added (checklist 5). |
-| In-app purchases | None | `apps/mobile` has no purchase code (searched `purchase`, `billing`, `storekit`, `stripe`, `revenuecat`). |
-
-Calculated rating will likely be 16+ or 18+ because of frequent alcohol references and user content.
-
-**Rating to aim for: 13+** (Apple's step nearest to 12+/13+). How: in App Store Connect open App Information, then Age Rating, and answer the questionnaire truthfully. Accept the rating it calculates; do not change an answer to lower it. Icon and screenshots must still suit all ages: no alcohol or party pictures on the icon or first screenshots.
-
-### Age rating: Google Play
-
-| Topic | Answer | Why |
-| --- | --- | --- |
-| App category in the questionnaire | A non-game category (not a game) | Plansy is not a game. Pick the closest non-game option the console offers. Confirm in the console. |
-| Violence | No | None. |
-| Sexual content and nudity | No | None written by us. |
-| Language (profanity) | No from us; user posts only | Users can write what they like. Report tools cover it. |
-| Controlled substances: alcohol, tobacco, drugs | Yes: references to alcohol | Bars and nightlife are listed. The app does not sell or serve alcohol. |
-| Gambling and simulated gambling | No | None. |
-| User interaction: users can communicate | Yes | Plan chat, Take comments. |
-| Users can share content | Yes | Takes. |
-| Shares the user's location with others | Yes | "We're here" tells the plan group. |
-| Digital purchases | No | No purchase code in `apps/mobile`. |
-| AI-generated content | Yes (declare if asked) | Ask Tilly writes answers. Google says AI output must not be offensive or deceptive. |
-| Target audience | 13 to 15, 16 to 17, and 18 and over | Terms say 13 or over. Do not pick any group under 13. |
-
-**Rating to aim for: 12+.** How: Google's questionnaire (IARC) calculates the rating from the answers above, and Google says the shown rating may differ. Accept what it gives. A target audience that includes under-18s brings Google's rules for apps used by teens: read them in the console before you submit. The questionnaire's wording is unverified (see above).
+**Warning: the rating may well be 16+ or 18+, not 13+.** Bars and clubs are in the app, and people write their own posts. On Apple, "Frequent" alcohol gives 18+. On Google, some countries may give 16 or 18. Nilay has one choice to make first: see "The choice for Nilay" in that file.
 
 ## 6. Reviewer notes
 

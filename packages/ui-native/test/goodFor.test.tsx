@@ -55,7 +55,7 @@ describe("stories", () => {
     expect(on()).toEqual(["Dates"]);
     r.unmount();
     r = show("GoodFor-several");
-    expect(on()).toEqual(["Dates", "Sundowners", "On a budget"]);
+    expect(on()).toEqual(["Dates", "Sunsets", "On a budget"]);
     r.unmount();
     r = show("GoodFor-groups-sheet");
     expect(dialog()).toBeTruthy();
@@ -78,7 +78,7 @@ describe("eight occasions", () => {
   it("the row shows the label and the 8 occasions in order, from GOOD_FOR", () => {
     expect(GOOD_FOR.map((o) => [o.id, o.label])).toEqual([
       ["dates", "Dates"], ["groups", "Groups"], ["kids", "Kids"], ["after-work", "After work"],
-      ["sundowners", "Sundowners"], ["birthdays", "Birthdays"], ["outdoors", "Outdoors"], ["budget", "On a budget"],
+      ["sundowners", "Sunsets"], ["birthdays", "Birthdays"], ["outdoors", "Outdoors"], ["budget", "On a budget"],
     ]);
     render(<GoodForChips value={[]} onChange={() => undefined} />);
     const group = screen.getByRole("group", { name: "Good for" });

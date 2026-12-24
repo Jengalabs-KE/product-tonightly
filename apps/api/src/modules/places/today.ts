@@ -78,7 +78,7 @@ const factLines = (reasons: { signal: string; count: number }[]): string[] =>
   reasons.filter((r) => r.count > 0).slice(0, 3).map((r) => (SIGNAL_LINE[r.signal] ?? (() => ""))(r.count)).filter(Boolean);
 
 const EMPTY: Record<TodayRowKey, string> = {
-  right_now: "Nothing we know is open right now. Check back soon, or try Tonight.",
+  right_now: "Nothing to show here right now. Check back soon, or look in Explore.",
   trending_near: "Nothing is trending yet. When people here start saving and planning somewhere, it shows up here.",
   social: "We have no social media numbers for this city yet, so there is nothing to show.",
   whats_on: "No events listed for this time yet.",

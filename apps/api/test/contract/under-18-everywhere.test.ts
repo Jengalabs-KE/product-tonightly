@@ -122,7 +122,8 @@ describe("lists and pages", () => {
     const slug = `test-u18-${randomUUID().slice(0, 8)}`;
     const [c] = await env.admin.sql<{ id: string }[]>`insert into public.cities (slug, name, country, time_zone, currency) values (${slug}, 'Test Age City', 'KE', 'Africa/Nairobi', 'KES') returning id`;
     const { open, adult } = await pair();
-    await env.admin.sql`update public.places set city_id = ${c!.id} where id = any(${[open, adult]}::uuid[])`;
+    // Filed under food: a bar would be left out for everybody (bars are not a default suggestion).
+    await env.admin.sql`update public.places set city_id = ${c!.id}, category = 'food' where id = any(${[open, adult]}::uuid[])`;
     const atBar = await seedEvent(env, adult);
     const free = await seedEvent(env, open);
     await env.admin.sql`update public.events set city_id = ${c!.id} where id = any(${[atBar, free]}::uuid[])`;

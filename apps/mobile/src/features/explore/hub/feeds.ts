@@ -10,6 +10,9 @@ import { fromContractEvent, fromContractPlace, fromRanking, withDistance, type H
 import type { FeedName } from "./routes";
 import { addDays, cityParts, cityTime, nightOf } from "./time";
 
+/** Event kinds that show when asked for, never in a list nobody filtered (founder, 23 Dec 2026). */
+export const BAR_NIGHTS: readonly string[] = ["drinks", "nightlife"];
+
 /** Nairobi city centre, for the basic feeds when there is no location (packages/geo NAIROBI_CENTER). */
 export const CITY_CENTRE = { lat: -1.282, lng: 36.8 };
 
@@ -223,7 +226,7 @@ export async function search(s: HubSource, q: string, f: Filters, where: Where, 
   const needle = text.toLowerCase();
   const items: HubItem[] = [
     ...places.places.map((p) => withDistance(fromContractPlace(p, now), p.distanceM)),
-    ...events.events.filter((e) => e.status !== "cancelled" && (browseEvents || e.title.toLowerCase().includes(needle) || (e.venueText ?? "").toLowerCase().includes(needle))).map((e) => fromContractEvent(e, now)),
+    ...events.events.filter((e) => e.status !== "cancelled" && ((browseEvents && !BAR_NIGHTS.includes(e.category)) || e.title.toLowerCase().includes(needle) || (e.venueText ?? "").toLowerCase().includes(needle))).map((e) => fromContractEvent(e, now)),
   ];
   return { items, hasMore: false, mode: "basic" };
 }

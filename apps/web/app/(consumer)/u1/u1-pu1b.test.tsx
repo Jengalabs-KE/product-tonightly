@@ -28,7 +28,7 @@ describe("place page (U1)", () => {
   it("place: open status with checked date, credited photo, rating with source, hours with today, menu, events here, the table alert", async () => {
     const html = await place("u1-mlima");
     for (const t of ["Mlima Rooftop", "Rooftop bar · Westlands · 1.2 km", "Open till 1am", "Checked 8 Dec", "1 of 6", "Photo: the venue&#x27;s own site", "4.4", "1,200+ ratings",
-      "From Google Maps public page · checked 8 Dec", "Add to plan", "Book with Tilly", "KES 650", "About KES 1,800 a person", "Prices can change", "What&#x27;s on here", "Sundowner set",
+      "From Google Maps public page · checked 8 Dec", "Add to plan", "Book with Tilly", "KES 650", "About KES 1,800 a person", "Prices can change", "What&#x27;s on here", "Sunset set",
       "Where this comes from", "Something wrong?", "Tell me if a table frees up"]) expect(html).toContain(t);
     expect(html).toMatch(/aria-current="date"[^>]*>[\s\S]*?Fri/);
     await expect(html).toMatchFileSnapshot(saved("place"));

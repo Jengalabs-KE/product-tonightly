@@ -85,7 +85,7 @@ def test_classify(primary, hierarchy, basic, expected):
         ("getaways", "national_park", ["sports_and_recreation", "park", "national_park"], None, (), "outside"),
         ("family", "farmers_market", ["shopping", "farmers_market"], None, (), "outside"),
         ("culture", "movie_theater", ["arts_and_entertainment", "movie_theater"], None, (), "outside"),
-        ("nightlife", "casino", ["arts_and_entertainment", "casino"], None, (), "outside"),
+        ("nightlife", "casino", ["arts_and_entertainment", "casino"], None, (), "everyday"),  # kept out of the app
         # OSM (the importer turns tags into these subcategories first)
         ("drinks", "pub", [], {"amenity": "pub"}, (), "bar"),
         ("nightlife", "dance_club", [], {"amenity": "nightclub"}, (), "club"),

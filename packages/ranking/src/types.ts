@@ -188,6 +188,8 @@ export interface FeedRequest extends Where {
   /** Collections: one collection, or every place for an occasion tag. */
   collectionId?: Uuid;
   occasion?: string;
+  /** True: bars and clubs are wanted. Otherwise the feeds we fill ourselves leave them out (engine/nightlife.ts). */
+  nightlife?: boolean;
   /** One area of the city (ps25); an area of another city gives an empty feed. Missing: every area. */
   areaId?: Uuid;
 }

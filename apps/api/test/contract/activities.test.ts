@@ -122,6 +122,19 @@ describe("things to do: search and filters", () => {
     expect(await found({ q: word() })).toEqual([]);
   });
 
+  it("leaves out a thing to do at a bar, until its words or its kind are asked for", async () => {
+    const [cafe, bar] = await seedPlaces(env, 2);
+    await env.admin.sql`update public.places set category = 'drinks' where id = ${bar!}`;
+    const [mark, at] = [word(), { lat: -3.21, lng: 38.77 }];
+    const atCafe = await thing(mark, at, { placeId: cafe! });
+    const atBar = await thing(mark, at, { placeId: bar! });
+    const alone = await thing(mark, at);
+    const near = { lat: at.lat, lng: at.lng, radiusKm: 1 };
+    expect(await found(near)).toEqual(these(atCafe, alone));
+    expect(await found({ ...near, categories: "outdoors" })).toEqual(these(atCafe, atBar, alone));
+    expect(await found({ q: mark })).toEqual(these(atCafe, atBar, alone));
+  });
+
   it("never finds a hidden, removed, unsourced, hidden-venue or not-yet-timed one", async () => {
     const mark = word();
     const [venue] = await seedPlaces(env, 1);

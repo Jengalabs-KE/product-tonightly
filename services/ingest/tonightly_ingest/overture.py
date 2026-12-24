@@ -16,7 +16,7 @@ from pathlib import Path
 import duckdb
 
 from .areas import BBox
-from .categories import classify_overture
+from .categories import classify_overture, is_kept_out
 
 BUCKET_HTTP = "https://overturemaps-us-west-2.s3.amazonaws.com"
 S3_PLACES = "s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
@@ -128,7 +128,7 @@ def _attribution(datasets: list[str]) -> str:
 
 
 def transform(con: duckdb.DuckDBPyConnection, bbox: BBox, release: str) -> list[PlaceRow]:
-    """Shape every row in relation `src` for loading. Rows without a name are dropped."""
+    """Shape every row in relation `src` for loading. Rows without a name, and kinds the app keeps out, are dropped."""
     cur = con.execute(
         TRANSFORM_SQL, [bbox.min_lng, bbox.max_lng, bbox.min_lat, bbox.max_lat]
     )
@@ -136,6 +136,9 @@ def transform(con: duckdb.DuckDBPyConnection, bbox: BBox, release: str) -> list[
     rows: list[PlaceRow] = []
     for values in cur.fetchall():
         r = dict(zip(cols, values, strict=True))
+        # Casinos, betting shops and strip clubs are not in the app.
+        if is_kept_out(r["tax_primary"], r["basic_category"], *(r["tax_hierarchy"] or [])):
+            continue
         category, subcategory = classify_overture(
             r["tax_primary"], r["tax_hierarchy"], r["basic_category"]
         )

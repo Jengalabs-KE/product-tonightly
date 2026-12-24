@@ -124,6 +124,9 @@ describe("each state says the right thing", () => {
   });
   it("New plan", () => {
     const t = words("new-plan");
+    // Food and days out first; drinks and a night out come after them, but a group can still pick them.
+    expect(t.indexOf("Dinner")).toBeLessThan(t.indexOf("Night out"));
+    expect(t).toContain("Drinks");
     for (const w of ["New plan", "Pick a time, add your places, then your crew picks one.", "What for?", "Dinner", "Which day?", "Tonight", "Tomorrow", "Another day", "Name it (optional)", "Friday crew (6)", "Ask me before someone joins", "When voting closes", "How do we decide?", "Simply decide", "More options", "Vote together", "Start the plan"]) expect(t).toContain(w);
     expect(words("new-plan-from-place")).toContain("Starting with Saffron Yard as the first pitch. You can add 2 more.");
   });

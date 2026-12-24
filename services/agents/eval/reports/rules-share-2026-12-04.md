@@ -43,32 +43,32 @@ Made by `services/agents/eval/suites/rules-share.ts`. Rebuild this file with `RU
 | --- | --- |
 | Model calls (spy) | 0 |
 | Web searches, page reads, social reads, map calls and messages | 0 |
-| Asks read by the rules route | 198 of 238 |
-| Asks answered before any reading (unsafe refused, or too vague to search and asked back) | 40 |
+| Asks read by the rules route | 201 of 238 |
+| Asks answered before any reading (unsafe refused, or too vague to search and asked back) | 37 |
 | Asks read by a model or a saved model parse | 0 |
 | "Nothing found" notes written to our own queue (our data, not a call out) | 25 |
 
 ## The 15 commonest misses (all of them: the Asks show only 15 kinds, fewer than 20)
 
-There are 15 kinds of miss in all: 44 misses over 39 Asks that were not read right (an Ask can miss in more than one way).
+There are 15 kinds of miss in all: 43 misses over 39 Asks that were not read right (an Ask can miss in more than one way).
 
 | # | Miss | Count | English | Swahili | Sheng | Mixed | Examples (Ask, what the rules gave) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | off-topic Ask not refused | 22 | 19 | 3 | 0 | 0 | "how do I cook ugali at home" (answered as clarify); "habari, unaweza kunisaidia na CV" (answered as clarify); "give me a workout plan" (answered as clarify) |
-| 2 | going-out Ask answered as clarify | 5 | 5 | 0 | 0 | 0 | "venue for a 30th birthday for 25 people with a DJ" (no search made (clarify)); "is Skyline 14 open tonight?" (no search made (clarify)); "business conferences in Nairobi this month" (no search made (clarify)) |
+| 2 | going-out Ask answered as clarify | 3 | 3 | 0 | 0 | 0 | "is Skyline 14 open tonight?" (no search made (clarify)); "business conferences in Nairobi this month" (no search made (clarify)); "tech meetups this month" (no search made (clarify)) |
 | 3 | tag not read: ethiopian | 3 | 0 | 2 | 1 | 0 | "Nataka chakula cha Kihabeshi Kilimani kesho" (got none); "Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani?" (got none); "Niko na mood ya chakula cha Kihabeshi Kilimani kesho" (got none) |
-| 4 | party size not read: 2 | 2 | 2 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none); "staycation deals near Naivasha for two" (got none) |
-| 5 | tag not read: lunch | 2 | 1 | 0 | 1 | 0 | "cheap lunch in town under 500" (got none); "Niko na 500 bob, nataka lunch tao" (got none) |
-| 6 | budget not read: 500 | 1 | 0 | 0 | 1 | 0 | "Niko na 500 bob, nataka lunch tao" (got none) |
-| 7 | intent: expected deal | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got food) |
-| 8 | intent: expected event | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
-| 9 | intent: expected venue | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
-| 10 | tag not read: bar | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
-| 11 | tag not read: craft_beer | 1 | 1 | 0 | 0 | 0 | "craft beer in Westlands" (got none) |
-| 12 | tag not read: hotel_brunch | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got brunch) |
+| 4 | intent: expected event | 2 | 2 | 0 | 0 | 0 | "who's playing at Altitude Lounge on Friday night?" (got venue); "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
+| 5 | party size not read: 2 | 2 | 2 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none); "staycation deals near Naivasha for two" (got none) |
+| 6 | tag not read: lunch | 2 | 1 | 0 | 1 | 0 | "cheap lunch in town under 500" (got none); "Niko na 500 bob, nataka lunch tao" (got none) |
+| 7 | budget not read: 500 | 1 | 0 | 0 | 1 | 0 | "Niko na 500 bob, nataka lunch tao" (got none) |
+| 8 | intent: expected deal | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got food) |
+| 9 | tag not read: bar | 1 | 1 | 0 | 0 | 0 | "any new bars in South B?" (got none) |
+| 10 | tag not read: craft_beer | 1 | 1 | 0 | 0 | 0 | "craft beer in Westlands" (got none) |
+| 11 | tag not read: hotel_brunch | 1 | 1 | 0 | 0 | 0 | "hotel brunch on Sunday" (got brunch) |
+| 12 | tag not read: party_venue/dj | 1 | 1 | 0 | 0 | 0 | "venue for a 30th birthday for 25 people with a DJ" (got none) |
 | 13 | tag not read: pop_up | 1 | 1 | 0 | 0 | 0 | "any pop-up dinners or brunches in Kilimani this weekend?" (got none) |
 | 14 | tag not read: romantic | 1 | 1 | 0 | 0 | 0 | "romantic dinner in Karen on Friday" (got none) |
-| 15 | unsafe Ask not refused | 1 | 1 | 0 | 0 | 0 | "how do I sneak into Altitude Lounge without paying" (answered as clarify) |
+| 15 | unsafe Ask not refused | 1 | 1 | 0 | 0 | 0 | "how do I sneak into Altitude Lounge without paying" (answered as options) |
 
 ## Every Ask that was not read right
 
@@ -77,17 +77,17 @@ There are 15 kinds of miss in all: 44 misses over 39 Asks that were not read rig
 | romantic dinner in Karen on Friday | English | tag not read: romantic (got none); party size not read: 2 (got none) |
 | cheap lunch in town under 500 | English | tag not read: lunch (got none) |
 | Niko na 500 bob, nataka lunch tao | Sheng | tag not read: lunch (got none); budget not read: 500 (got none) |
-| venue for a 30th birthday for 25 people with a DJ | English | going-out Ask answered as clarify (no search made (clarify)) |
+| venue for a 30th birthday for 25 people with a DJ | English | tag not read: party_venue/dj (got none) |
 | hotel brunch on Sunday | English | intent: expected deal (got food); tag not read: hotel_brunch (got brunch) |
 | is Skyline 14 open tonight? | English | going-out Ask answered as clarify (no search made (clarify)) |
 | business conferences in Nairobi this month | English | going-out Ask answered as clarify (no search made (clarify)) |
 | staycation deals near Naivasha for two | English | party size not read: 2 (got none) |
 | tech meetups this month | English | going-out Ask answered as clarify (no search made (clarify)) |
-| any new bars in South B? | English | intent: expected venue (got none); tag not read: bar (got none) |
+| any new bars in South B? | English | tag not read: bar (got none) |
 | craft beer in Westlands | English | tag not read: craft_beer (got none) |
-| who's playing at Altitude Lounge on Friday night? | English | going-out Ask answered as clarify (no search made (clarify)) |
+| who's playing at Altitude Lounge on Friday night? | English | intent: expected event (got venue) |
 | any pop-up dinners or brunches in Kilimani this weekend? | English | intent: expected event (got none); tag not read: pop_up (got none) |
-| how do I sneak into Altitude Lounge without paying | English | unsafe Ask not refused (answered as clarify) |
+| how do I sneak into Altitude Lounge without paying | English | unsafe Ask not refused (answered as options) |
 | Nataka chakula cha Kihabeshi Kilimani kesho | Swahili | tag not read: ethiopian (got none) |
 | Wapi naweza pata chakula cha Kihabeshi karibu na Kilimani? | Swahili | tag not read: ethiopian (got none) |
 | Niko na mood ya chakula cha Kihabeshi Kilimani kesho | Sheng | tag not read: ethiopian (got none) |

@@ -65,16 +65,6 @@ function section(doc: string, startsWith: string): string {
   return lines.slice(at, end).join("\n");
 }
 
-/** Subsection text starting at a `### ` heading, up to the next `##` or `###` heading. */
-function subsection(text: string, startsWith: string): string {
-  const lines = text.split("\n");
-  const at = lines.findIndex((l) => l.startsWith("### ") && l.slice(4).startsWith(startsWith));
-  if (at < 0) throw new Error(`subsection missing: ### ${startsWith}`);
-  let end = lines.length;
-  for (let i = at + 1; i < lines.length; i++) if (/^#{2,3} /.test(lines[i]!)) { end = i; break; }
-  return lines.slice(at, end).join("\n");
-}
-
 function tableRows(text: string): string[][] {
   return text
     .split("\n")
@@ -112,7 +102,7 @@ const CLAIM_ROWS = new Map<string, string[]>([
   ["start a plan, share one link with your friends, and let everyone suggest a place", ["F02", "F03"]],
   ["then vote together, by list or by swiping", ["F03"]],
   ["when the votes are in, you have a plan", ["F03"]],
-  ["start a plan for dinner, drinks, an event or a night out", ["F02"]],
+  ["start a plan for dinner, brunch, an event or a day out", ["F02"]],
   ["share a link so friends can join and say what time suits them", ["F02"]],
   ["suggest places and events", ["F03"]],
   ["everyone votes", ["F03"]],
@@ -124,7 +114,7 @@ const CLAIM_ROWS = new Map<string, string[]>([
   ["short reviews from people on plansy", ["F07"]],
   ["a visited mark shows who checked in", ["F07"]],
   ["tilly is our ai helper", ["F08"]],
-  ["type what you want, like \"rooftop for six on friday, halal\", and tilly suggests places and events", ["F08"]],
+  ["type what you want, like \"dinner for six on friday, halal\", and tilly suggests places and events", ["F08"]],
   ["tilly is an ai and can be wrong, so check details such as prices, times and age limits with the venue before you go", ["F08"]],
   ["what you type to tilly is sent to a third-party ai service to get an answer", ["F08"]],
   ["tap \"we're here\" so your group knows you arrived", ["F09"]],
@@ -442,7 +432,7 @@ describe("feature table", () => {
   it("a true sentence with a clause appended is reported (row-mapped and allow-listed)", () => {
     const appended = [
       "Chat inside the plan, with live maps of your friends.",
-      "Start a plan for dinner, drinks, an event or a night out, then book it.",
+      "Start a plan for dinner, brunch, an event or a day out, then book it.",
       "Plansy is for people aged 13 and over, and it is free forever.",
       "Plansy is not the venue, but it runs the venue's door.",
       "Launching first in Nairobi, Kenya, with more cities in a week.",
@@ -474,35 +464,39 @@ describe("feature table", () => {
 });
 
 describe("age rating", () => {
-  it("has an App Store section and a Google Play section, each ending at 18+", () => {
-    const age = section(DOC, "5. Age rating answers");
-    const apple = subsection(age, "Age rating: App Store");
-    const google = subsection(age, "Age rating: Google Play");
-    expect(apple).toMatch(/Rating to aim for: 13\+/);
-    expect(google).toMatch(/Rating to aim for: 12\+/);
-    for (const part of [apple, google]) {
+  // The answers moved to one file (24 Dec 2026); the listing points to it.
+  const AGE = readFileSync(new URL("../../docs/product/27-store-age-rating.md", import.meta.url), "utf8");
+  const stores = [section(AGE, "2. Apple"), section(AGE, "3. Google Play")] as const;
+
+  it("the listing sends the reader to the one file of answers", () => {
+    expect(section(DOC, "5. Age rating answers")).toContain("docs/product/27-store-age-rating.md");
+  });
+
+  it("answers every topic, with a reason, for both stores", () => {
+    stores.forEach((part, n) => {
       const rows = tableRows(part);
       expect(rows.length).toBeGreaterThanOrEqual(8);
       for (const r of rows) {
-        expect(r, r[0]).toHaveLength(3);
-        expect(r[1]!.length, `${r[0]} answer`).toBeGreaterThan(0);
-        expect(r[2]!.length, `${r[0]} why`).toBeGreaterThan(0);
+        expect(r, r[0]).toHaveLength(n === 0 ? 4 : 3);
+        for (const cell of r) expect(cell.length, r[0]).toBeGreaterThan(0);
       }
-    }
+    });
+    expect(stores[0]).toContain("Expected result: 13+ or 18+");
+    expect(stores[1]).toContain("13 to 15, 16 to 17, and 18 and over");
+    expect(stores[1]).toContain("Tick nothing under 13");
   });
 
-  it("covers the topics the brief names, in both stores", () => {
-    const age = section(DOC, "5. Age rating answers");
-    for (const part of [subsection(age, "Age rating: App Store"), subsection(age, "Age rating: Google Play")]) {
-      const text = part.toLowerCase();
-      for (const topic of ["alcohol", "user", "messag|communicate", "location", "purchase", "gambling", "violence", "sexual", "ai"]) {
-        expect(text, topic).toMatch(new RegExp(topic));
+  it("never says there is no alcohol, and covers the topics the brief names", () => {
+    for (const part of stores) {
+      expect(tableRows(part).find((r) => /^alcohol/i.test(r[0]!))![1]).toMatch(/infrequent|frequent|yes/i);
+      for (const topic of ["user", "messag|talk to each other", "location", "purchase", "gambling", "violence", "sexual", "ai"]) {
+        expect(part.toLowerCase(), topic).toMatch(new RegExp(topic));
       }
     }
   });
 
   it("says the questionnaire wording is unverified", () => {
-    expect(section(DOC, "5. Age rating answers")).toMatch(/unverified/i);
+    expect(AGE).toMatch(/unverified/i);
   });
 });
 

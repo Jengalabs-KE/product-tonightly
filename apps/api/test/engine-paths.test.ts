@@ -26,7 +26,7 @@ function row(i: number, over: Record<string, unknown> = {}): RankedRowLike & { r
     mix: {},
     display: {
       name: `Made-up place ${i}`,
-      category: ["food", "drinks", "nightlife"][i % 3],
+      category: ["food", "family", "culture"][i % 3],
       area: AREAS[i % 4],
       lat: -1.28 + i * 0.003,
       lng: 36.8 - i * 0.002,
@@ -73,6 +73,17 @@ describe("one engine, four paths", () => {
     expect(Math.max(...perArea.values())).toBeLessThanOrEqual(2);
     // Tilly pick: the first.
     expect(p.pick).toEqual([p.feed[0]]);
+  });
+
+  it("leaves a bar out on every path, until the group's plan asks for it", () => {
+    const bar = row(0, { category: "drinks", name: "Made-up bar" });
+    const rows = [bar, ...ROWS];
+    const p = fourPaths(rows);
+    for (const ids of [p.feed, p.pitch, p.tillyOrder, p.suggest, p.pick]) expect(ids).not.toContain(bar.id);
+    expect(p.feed).toEqual(fourPaths(ROWS).feed);
+    const ask = { at: AT, window: WINDOW, nightlife: true };
+    expect(tillyCandidates(rows, rows.map(ok), ask, noFlags).find((c) => c.id === bar.id)?.eligible).toBe(true);
+    expect(pitchIdeasFrom([bar, ROWS[0]!], ask, []).ideas.map((x) => x.id)).toContain(bar.id);
   });
 
   it("the same rows in another order give the same answer on every path", () => {
@@ -164,7 +175,7 @@ describe("one engine, four paths", () => {
 });
 
 describe("Tilly's chat finder orders through the engine (ps39 fix1)", () => {
-  const place = (id: string, area: string) => thingPlaceItem({ id, name: id, category: "drinks", tags: [], area, avgSpendKes: 1000, hours: [{}], rating: 4 }, true);
+  const place = (id: string, area: string) => thingPlaceItem({ id, name: id, category: "food", tags: [], area, avgSpendKes: 1000, hours: [{}], rating: 4 }, true);
   const gig = (id: string, start: string, end: string) => thingEventItem({ id, title: id, category: "events", tags: [], area: "Westlands", start, end, status: "scheduled" });
 
   it("drops a started event, keeps a coming one, and puts events first tonight", () => {

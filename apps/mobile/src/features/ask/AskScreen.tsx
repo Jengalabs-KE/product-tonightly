@@ -315,7 +315,7 @@ export function AskScreen() {
         contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space[2], paddingBottom: space[6], gap: space[5] }} keyboardShouldPersistTaps="handled">
         {thread.turns.length === 0 ? (
           <View style={{ gap: space[4] }} testID="ask-empty">
-            <TillyBubble>Ask me for anything: food, drinks, events, nights out or getaways. I look in our places first, then the web, and tell you how sure I am.</TillyBubble>
+            <TillyBubble>Ask me for anything: food, things to do, events, family days or getaways. I look in our places first, then the web, and tell you how sure I am.</TillyBubble>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginLeft: INDENT }} role="group" aria-label="Try one">
               {(params.chat === "1" ? CHAT_STARTERS : EXAMPLES).map((t) => <Chip key={t} tilly onPress={() => void ask({ text: t })}>{t}</Chip>)}
             </View>

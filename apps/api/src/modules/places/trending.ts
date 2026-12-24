@@ -8,12 +8,14 @@ import { handler } from "../../lib/http";
 import type { JobHandler } from "../../worker/handlers";
 // B25's package, read from source (as discovery.ts does).
 import { readTrendingFeed, runTrendingHourly } from "../../../../../packages/ranking/src/trendingJob";
+import { isNightlife } from "../../../../../packages/ranking/src/index";
 import { rankingDb } from "./discovery";
 
 /**
  * Trending now (pltrend). The feed shows only items a person published from the admin queue (or the
  * confidence rule in app_config, off by default), and only while they are still on this hour's list.
  * The cards are read as the caller, so a listing that is no longer live drops out here too.
+ * Bars and clubs are left out: these lists fill Today and Explore's first screen (engine/nightlife.ts).
  */
 
 interface PlaceRow {
@@ -36,6 +38,7 @@ interface EventRow {
   id: string;
   title: string;
   category: string;
+  subcategories: string[] | null;
   startsAt: Date;
   endsAt: Date | null;
   placeId: string | null;
@@ -67,7 +70,7 @@ async function placeCards(tx: Tx, ids: string[]) {
 
 async function eventCards(tx: Tx, ids: string[]) {
   const rows = await tx<EventRow[]>`
-    select e.id, e.title, e.category, e.starts_at, e.ends_at, e.place_id, e.venue_text, e.price_from_minor, e.currency,
+    select e.id, e.title, e.category, e.subcategories, e.starts_at, e.ends_at, e.place_id, e.venue_text, e.price_from_minor, e.currency,
            e.status, e.label, e.last_checked
       from public.events e where e.id = any(${ids}::uuid[])`;
   return new Map(rows.map((r) => [r.id, { ...r, startsAt: isoReq(r.startsAt), endsAt: iso(r.endsAt), lastChecked: iso(r.lastChecked) }]));
@@ -103,10 +106,11 @@ interface QueueRow {
 }
 
 export async function trendingFeed(deps: Deps, viewer: string | null, cityId: string, kind: "place" | "event", limit: number, young: boolean) {
-  let rows = await readTrendingFeed(rankingDb(deps), cityId, kind, young ? 50 : limit);
+  // Read wide: what is left out below must not leave the list short.
+  let rows = await readTrendingFeed(rankingDb(deps), cityId, kind, 50);
   if (young && rows.length) {
     const adult = await deps.db.service(null, (tx) => adultIds(tx, rows.map((r) => r.id)));
-    rows = rows.filter((r) => !adult.has(r.id)).slice(0, limit);
+    rows = rows.filter((r) => !adult.has(r.id));
   }
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
@@ -114,14 +118,16 @@ export async function trendingFeed(deps: Deps, viewer: string | null, cityId: st
     const cards = await deps.db.asCaller(viewer, (tx) => placeCards(tx, ids));
     return rows.flatMap((r) => {
       const place = cards.get(r.id);
-      return place ? [{ kind: r.kind, rank: r.rank, reasons: r.reasons, isNew: r.isNew, place, event: null }] : [];
-    });
+      return place && !isNightlife(place) ? [{ kind: r.kind, rank: r.rank, reasons: r.reasons, isNew: r.isNew, place, event: null }] : [];
+    }).slice(0, limit);
   }
   const cards = await deps.db.asCaller(viewer, (tx) => eventCards(tx, ids));
   return rows.flatMap((r) => {
     const event = cards.get(r.id);
-    return event ? [{ kind: r.kind, rank: r.rank, reasons: r.reasons, isNew: r.isNew, place: null, event }] : [];
-  });
+    if (!event) return [];
+    const { subcategories, ...shown } = event;
+    return isNightlife({ kind: "event", category: event.category, tags: subcategories }) ? [] : [{ kind: r.kind, rank: r.rank, reasons: r.reasons, isNew: r.isNew, place: null, event: shown }];
+  }).slice(0, limit);
 }
 
 /**

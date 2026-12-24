@@ -5,4 +5,6 @@ export const ENTRIES = {
   worker: "src/worker.ts",
   // The command that makes, lists and cancels tester invite codes (docs/ops/TESTER-CODES.md).
   "tester-codes": "src/tester-codes.ts",
+  // The one-time clean-up of older consent withdrawals (docs/ops/CONSENT-CLEANUP.md). Run by hand only.
+  "consent-cleanup": "src/consent-cleanup.ts",
 };

@@ -20,7 +20,7 @@ import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
-import { ASKS, latestConsents, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
+import { ASKS, latestConsents, ON_AGAIN, ON_ELSEWHERE, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
 import { CrewNotTold, useLeaving } from "./leaving";
 
 type Audience = "everyone" | "friends" | "only_me";
@@ -92,6 +92,7 @@ export function PermissionsPage() {
   const [askNote, setAskNote] = useState<{ tone: "plain" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [again, setAgain] = useState<string | null>(null);
   const latest = latestConsents(consents.data?.consents ?? []);
 
   const turnOff = async (type: ConsentType) => {
@@ -99,6 +100,7 @@ export function PermissionsPage() {
     if (!row) return;
     setBusy(type);
     setError(null);
+    setAgain(null);
     try {
       // A withdrawal is its own row, against the words that were agreed to (rule 7).
       await api.call("recordConsent", { body: { type, granted: false, wordingVersion: row.wordingVersion, surface: `${PLATFORM}.settings` } });
@@ -113,12 +115,14 @@ export function PermissionsPage() {
   const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask] : undefined;
     if (!words) return;
+    const wasNo = latest.get(words.type)?.granted === false;
     setBusy(words.type);
     setAskNote(null);
     try {
       await recordAnswer({ api, analytics }, words, yes, "settings");
       await consents.reload();
       // After a No, say what still works (rule 4); after a Yes, close.
+      if (yes && wasNo) setAgain(ON_AGAIN[words.type] ?? null);
       if (yes || !words.ifNo) setAsk(null);
       else setAskNote({ tone: "plain", text: words.ifNo });
     } catch (e) {
@@ -140,11 +144,11 @@ export function PermissionsPage() {
               const on = row?.granted === true;
               const canAsk = !!ASKS[l.type];
               return (
-                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
+                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : row && !on && !canAsk ? `${l.line} ${ON_ELSEWHERE}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
                   right={on ? (
                     <Button size="xs" variant="secondary" loading={busy === l.type} label={`Turn off ${l.label}`} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
                   ) : canAsk ? (
-                    <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
+                    <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAgain(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
                   ) : <Text variant="caption" color="muted">Off</Text>} />
               );
             })}
@@ -152,6 +156,7 @@ export function PermissionsPage() {
           <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>
             Your phone has its own switches for location, contacts, microphone and notifications too. If you turn one on here, the phone asks once.
           </Text>
+          {again ? <View style={{ marginTop: space[3] }} testID="perm-again"><Notice tone="plain">{again}</Notice></View> : null}
           {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
         </View>
       )}

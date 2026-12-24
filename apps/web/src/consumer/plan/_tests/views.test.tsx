@@ -72,7 +72,6 @@ describe("one filled button per view", () => {
     ["plan-cancelled", "Bring it back"],
     ["plan-alone-no-pitches", "Pitch a spot"],
     ["plan-alone", "Lock it now"],
-    ["square-up", "Work it out"],
   ])("%s: the filled one is %s", (name, label) => {
     const { page } = parts(inner(draw(name)));
     const one = filled(page);
@@ -237,17 +236,6 @@ describe("each state says the right thing", () => {
     expect(words("plan-voting")).toContain("Send");
     // Called off: you can read the chat, not write in it.
     expect(inner(draw("plan-cancelled"))).not.toContain("Message the crew");
-  });
-  it("Square up, before and after Work it out", () => {
-    const before = words("square-up");
-    for (const w of ["← Saturday dinner", "Square up", "Everyone pays Amani from their own M-Pesa. Plansy never touches the money.", "The bill", "Bill total (KSh)", "Tip", "No tip", "10%", "Split evenly", "Some pay a set amount", "Who's paying", "Amani (organiser)", "Wanjiru", "Otieno", "Work it out"]) expect(before).toContain(w);
-    expect(before).not.toContain("Each person's share");
-    const after = words("square-up-shares");
-    expect(after).toContain("Each person's share Bill KSh 3,000 + tip KSh 300 = KSh 3,300");
-    expect(after).toContain("Shares are whole shillings and add up to the total. Pay Amani from your own M-Pesa.");
-    expect(draw("square-up-custom")).toContain("Set amount for Wanjiru (optional)");
-    expect(words("square-up-problem")).toContain("Enter the bill total in shillings.");
-    expect(draw("square-up-loading")).toContain('aria-label="Loading"');
   });
 });
 

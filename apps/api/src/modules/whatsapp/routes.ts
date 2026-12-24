@@ -2,6 +2,7 @@ import type { Deps } from "../../deps";
 import { isoReq, iso, type Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { toE164 } from "../../lib/phone";
+import { lockConsent } from "../consents/switch";
 import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./adapters";
 import type { WhatsappConfig } from "./config";
 import type { whatsappRoutes } from "./contract";
@@ -266,7 +267,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const [stop] = await tx`
           select 1 where exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash})
              or (select granted = false and source = 'whatsapp_reply' from public.whatsapp_consent_log
-                  where phone_hash = ${hash} and kind = 'venue_booking_requests' order by at desc, seq desc limit 1)`;
+                  where phone_hash = ${hash} and kind = 'venue_booking_requests' order by seq desc limit 1)`;
         if (stop) throw conflict("conflict", "This venue sent STOP. Only the venue can turn booking requests back on: START from its WhatsApp.");
         await tx`
           insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
@@ -296,6 +297,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       await deps.db.service(user.userId, async (tx) => {
         const [u] = await tx<{ hasPhone: boolean }[]>`select phone_enc is not null as has_phone from public.users where id = ${user.userId}`;
         if (!u?.hasPhone) throw new ApiError(409, "consent_needed", "Sign in with your phone number first, so we know where to send updates.");
+        await lockConsent(tx, user.userId, "whatsapp_reminders");
+        await lockConsent(tx, user.userId, "marketing");
         await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
                  (${user.userId}, 'whatsapp_reminders', true, ${body.noticeVersion}, 'app'),
                  (${user.userId}, 'marketing', ${body.marketing}, ${body.noticeVersion}, 'app')`;
@@ -306,6 +309,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
 
     deleteMyWhatsapp: async ({ deps, user }) => {
       await deps.db.service(user.userId, async (tx) => {
+        await lockConsent(tx, user.userId, "whatsapp_reminders");
+        await lockConsent(tx, user.userId, "marketing");
         await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
                  (${user.userId}, 'whatsapp_reminders', false, 'wa-off-v1', 'app'),
                  (${user.userId}, 'marketing', false, 'wa-off-v1', 'app')`;
@@ -394,7 +399,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
 async function myWhatsapp(deps: Deps, userId: string, display: string) {
   const rows = await deps.db.service(userId, (tx) => tx<{ type: string; granted: boolean }[]>`
     select distinct on (type) type, granted from public.consents where user_id = ${userId} and type in ('whatsapp_reminders', 'marketing')
-     order by type, at desc, created_at desc`);
+     order by type, seq desc`);
   const on = (t: string) => rows.find((r) => r.type === t)?.granted ?? false;
   return { planUpdates: on("whatsapp_reminders"), marketing: on("whatsapp_reminders") && on("marketing"), chatLink: `https://wa.me/${display}` };
 }

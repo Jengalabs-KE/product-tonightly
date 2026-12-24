@@ -9,6 +9,31 @@ import { COPY } from "./model";
 
 type Found = ResponseOf<"searchPlaces">["places"][number];
 
+// What was typed and picked before signing in, kept in this tab only and never in an address. `from` is the
+// share the page was opened with, so a later share wins over what was kept.
+const KEPT = "tn.savelink";
+const KEPT_MS = 30 * 60_000;
+type Kept = { from: string; pasted: string; term: string; pick: Found | null; at: number };
+
+function readKept(initial: string): Kept | null {
+  try {
+    const k = JSON.parse(sessionStorage.getItem(KEPT) ?? "null") as Kept | null;
+    // Sign-in comes back without the share in the address, so an empty `initial` matches too.
+    return k && Date.now() - k.at < KEPT_MS && (initial === "" || initial === k.from) ? k : null;
+  } catch {
+    return null;
+  }
+}
+/** `null` forgets. A browser that refuses storage only loses the way back. */
+function writeKept(value: Kept | null) {
+  try {
+    if (value) sessionStorage.setItem(KEPT, JSON.stringify(value));
+    else sessionStorage.removeItem(KEPT);
+  } catch {
+    // Refused or full: sign-in still works, the page just comes back empty.
+  }
+}
+
 export function SaveLink({ initial }: { initial: string }) {
   const { state, api } = useSession();
   const router = useRouter();
@@ -25,6 +50,23 @@ export function SaveLink({ initial }: { initial: string }) {
   const link = read?.ok ? read.link : null;
   const member = state.status === "signed-in" && state.me.kind === "member";
 
+  // Read after mount (the server has no storage), and write only once that is done.
+  const [from, setFrom] = useState<string | null>(null);
+  useEffect(() => {
+    const k = readKept(initial);
+    if (k) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser has it; the server render cannot
+      setPasted(k.pasted);
+      setTerm(k.term);
+      setPick(k.pick);
+    }
+    setFrom(k ? k.from : initial);
+  }, [initial]);
+  // Kept while signed out, however the person gets to sign-in (the button below or the one in the header).
+  useEffect(() => {
+    if (from !== null && !member && !saved && link) writeKept({ from, pasted, term, pick, at: Date.now() });
+  }, [from, member, saved, link, pasted, term, pick]);
+
   useEffect(() => {
     const q = placeSearchFor(term);
     if (!link || !q) return;
@@ -37,6 +79,7 @@ export function SaveLink({ initial }: { initial: string }) {
   }, [api, link, term]);
 
   const onPaste = (value: string) => {
+    writeKept(null);
     setPasted(value);
     setPick(null);
     setFound(null);
@@ -46,11 +89,12 @@ export function SaveLink({ initial }: { initial: string }) {
 
   const save = async () => {
     if (!link || !pick) return;
-    if (!member) return router.push(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
+    if (!member) return router.push(`/sign-in?next=${encodeURIComponent("/save-link")}`);
     setBusy(true);
     setError(null);
     try {
       await api.call("createSave", { body: { placeId: pick.id, sourceLink: link } });
+      writeKept(null);
       setSaved(true);
     } catch (e) {
       setError(errorText(e) || COPY.failed);

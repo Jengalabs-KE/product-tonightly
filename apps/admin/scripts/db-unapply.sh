@@ -6,6 +6,8 @@ set -euo pipefail
 CONTAINER="${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}"
 docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
+-- pwfix-history: its view. Its function is admin_* and goes below.
+drop view if exists public.admin_place_trail;
 -- ps2011 (Data quality by area, the hand check): its views and tables. Its two functions are admin_* and go below.
 -- pu2 (Data quality by source): everything its migration (…_pu2_01_source_quality.sql) adds or changes.
 --   views: admin_source_quality, admin_source_quality_areas

@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import { serverApi } from "@/src/consumer/lib/server-api";
 import { loadSearch } from "../search/load";
-import { parse } from "../search/model";
+import { isBlank, parse } from "../search/model";
 import { SearchView } from "../search/SearchView";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +21,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   const s = parse(raw, "map");
   // A bare /map shows what is open right now rather than an empty map.
   const shown = Object.keys(raw).length ? s : { ...s, rightNow: true };
-  const data = await loadSearch(serverApi(60), shown);
+  // With nothing picked ("/map?all=1") the map shows every place: it is never just an invitation.
+  const data = await loadSearch(serverApi(60), isBlank(shown) ? { ...shown, kind: "place" } : shown);
   return <SearchView s={shown} data={data} base="/map" />;
 }

@@ -6,7 +6,7 @@ import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
 import { isLoop, isOpen, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
 import { requireSeen, sayItsOn } from "../plans/i-decide";
-import { isIDecide, requireTime } from "../plans/i-decide-state";
+import { isIDecide, requireToldTime } from "../plans/i-decide-state";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
 import { requireVoteOpen } from "../plans/flow";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
@@ -38,7 +38,7 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   const m = await requireMember(tx, row.id, userId);
   requireLoopOpen(row);
   // plan/25: the phone app's vote screen answers an "I decide" plan too, so it keeps the rules of setMyState.
-  requireTime(row, row.aEnd ?? row.wEnd);
+  await requireToldTime(tx, row);
   if (isIDecide(row)) requireSeen(row, rev);
   if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
   if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan has one place: just say you're in.");

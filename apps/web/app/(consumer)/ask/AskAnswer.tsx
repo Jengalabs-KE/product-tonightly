@@ -6,6 +6,7 @@
 // Tilly answers as for a visitor, and the page says on the answer that the saved allergies and diet were not used,
 // with "Sign in again" beside it. It must never leave that out.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { FAILED, askTilly, type AskAnswer as Answer, type TillyResult } from "@/src/consumer/lib/ask";
@@ -59,6 +60,7 @@ export type AskWho = "visitor" | "guest" | "member";
 export function AskAnswerView({ result, now, who, ended = false, avatar, onSignIn }: { avatar?: ReactNode; ended?: boolean; result: TillyResult | null; now: Date; who: AskWho; onSignIn?: () => void }) {
   const view = result?.status === "answer" ? shape(result.answer, now) : null;
   const [pick, ...rest] = view?.cards ?? [];
+  const needsUsed = result?.status === "answer" && result.answer.kind === "no_results" && !!result.answer.savedNeeds;
   return (
     <>
       <div className="c-narrow" role="status" style={{ marginTop: "1rem" }}>
@@ -72,6 +74,7 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
           </div>
         ) : null}
         {view ? <Bubble avatar={avatar}>{view.words}</Bubble> : null}
+        {needsUsed ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }} data-testid="change-food-needs">Change your food needs</Link> : null}
         {result?.status === "failed" ? <Notice tone="warning">{result.message}</Notice> : null}
       </div>
       {/* pb2b: Tilly says today's asks are used: the limit, and Plus offered here only. */}
@@ -105,7 +108,7 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         </div>
       ) : null}
 
-      {view && !pick ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
+      {view && !pick && !needsUsed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
     </>
   );
 }

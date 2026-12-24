@@ -192,6 +192,11 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   };
 
   const opened = lastOpened?.placeId === place.id ? lastOpened : null;
+  // Someone joined or dropped out since the table was asked for.
+  const nowComing = seatsOf(plan);
+  const resize = plan.myRole === "organiser" && phase !== "start" && booking && booking.partySize !== nowComing
+    ? <Notice tone="warning">{`${peopleText(nowComing)} ${nowComing === 1 ? "is" : "are"} coming now, and the table is for ${booking.partySize}. Tell them.`}</Notice>
+    : null;
   const seats = Number(size);
   const seatsOk = Number.isInteger(seats) && seats >= 1 && seats <= 40;
   const slotNow = slotFor(time);
@@ -258,7 +263,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
         <Heading level={1} variant="large-title">{phase === "ask" ? `Did ${venue} say yes?` : "Booking"}</Heading>
       </div>
       {/* Before the venue is asked, the buttons are far down the page: the reason shows beside them. */}
-      {err && phase !== "start" ? <Notice tone="error">{err}</Notice> : null}
+      {(err || resize) && phase !== "start" ? <>{err ? <Notice tone="error">{err}</Notice> : null}{resize}</> : null}
 
       {handoff ? (
         <>

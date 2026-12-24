@@ -146,6 +146,21 @@ describe("signed in", () => {
     expect(asks).toHaveLength(2);
   });
 
+  it("says a saved food need left nothing, with a way to change it, and nothing about trying fewer words", async () => {
+    const message = "I used your saved food need: Halal. Nothing on our list for food in Westlands is confirmed for it. Try another area or day, or change your saved food need.";
+    const nothing = { runId: RUN_ID, kind: "no_results", message, closest: [], notes: [], followUps: [] } as const;
+    replyAsk = () => ndjson(streamLines({ ...nothing, savedNeeds: ["Halal"] }));
+    await open("dinner in Westlands");
+    expect(box.textContent).toContain(message);
+    expect(box.querySelector('[data-testid="change-food-needs"]')?.getAttribute("href")).toBe("/me/privacy#consents");
+    expect(box.textContent).not.toContain("Nothing matches all of that");
+    await close();
+    replyAsk = () => ndjson(streamLines(nothing));
+    await open("dinner in Westlands");
+    expect(box.querySelector('[data-testid="change-food-needs"]')).toBeNull();
+    expect(box.textContent).toContain("Nothing matches all of that");
+  });
+
   it("renews an old sign-in first, then asks once with the new one", async () => {
     localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));

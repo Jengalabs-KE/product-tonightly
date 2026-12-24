@@ -1,4 +1,5 @@
 import type { Tx } from "../../lib/db";
+import { lockConsent } from "../consents/switch";
 import { type Change, emptySnapshot, type Snapshot, type SnapshotKind } from "./lib";
 
 /**
@@ -44,7 +45,7 @@ export async function loadSnapshot(tx: Tx): Promise<Snapshot> {
     s.optout.set(r.phoneHash, { since: isoOf(r.since) });
   }
   for (const r of await tx<{ id: string; phoneHash: string; kind: string; granted: boolean; source: string; noticeVersion: string; at: Date; recordedBy: string | null; evidenceRef: string | null }[]>`
-    select id, phone_hash, kind, granted, source, notice_version, at, recorded_by, evidence_ref from public.whatsapp_consent_log order by at, seq`) {
+    select id, phone_hash, kind, granted, source, notice_version, at, recorded_by, evidence_ref from public.whatsapp_consent_log order by seq`) {
     s.consent.set(
       r.id,
       compactRow({ subject: r.phoneHash, kind: r.kind, granted: r.granted, source: r.source, noticeVersion: r.noticeVersion, at: isoOf(r.at), recordedBy: r.recordedBy ?? undefined, evidenceRef: r.evidenceRef ?? undefined }),
@@ -174,14 +175,19 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       // the number is linked to an account. App settings write that row themselves.
       const type = v.kind === "wa_plan_updates" ? "whatsapp_reminders" : v.kind === "wa_marketing" ? "marketing" : null;
       if (inserted.length && type && v.source === "whatsapp_reply") {
-        await tx`
-          insert into public.consents (user_id, type, granted, wording_version, surface, at)
-          select u.user_id, ${type}, ${Boolean(v.granted)}, ${String(v.noticeVersion)}, 'whatsapp', ${String(v.at)}
+        const people = await tx<{ userId: string }[]>`
+          select u.user_id
             from (select user_id from public.whatsapp_contacts where phone_hash = ${String(v.subject)} and user_id is not null
                   union
                   select member_ref::uuid from public.whatsapp_member_links
                    where phone_hash = ${String(v.subject)} and member_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') u
-           where exists (select 1 from public.users x where x.id = u.user_id and x.deleted_at is null)`;
+           where exists (select 1 from public.users x where x.id = u.user_id and x.deleted_at is null)
+           order by 1`;
+        for (const { userId } of people) {
+          await lockConsent(tx, userId, type);
+          await tx`insert into public.consents (user_id, type, granted, wording_version, surface)
+                   values (${userId}, ${type}, ${Boolean(v.granted)}, ${String(v.noticeVersion)}, 'whatsapp')`;
+        }
       }
       return;
     }

@@ -5,7 +5,7 @@
 //
 // The card holds only what the person already sees on the Plan page: no member phone numbers, no
 // private needs, no location.
-import { comingGuests, comingOf, type ResponseOf } from "@tonightly/contracts";
+import { comingGuests, comingOf, placeShutWord, type ResponseOf } from "@tonightly/contracts";
 import { CITY_TZ, clock, dayLabel } from "@/src/consumer/lib/format";
 import { cityDate, wallToIso } from "@/src/consumer/lib/time";
 
@@ -55,11 +55,14 @@ export interface NightCard {
   /** Epoch ms; null until the plan has a time. */
   startMs: number | null;
   endMs: number | null;
-  timeFrom: "event" | "window" | null;
+  /** "booking" once a table is confirmed: the plan's time is then the table's. */
+  timeFrom: "booking" | "event" | "window" | null;
   venue: CardVenue | null;
   people: CardPerson[];
   /** The winning event's status, when the winner is an event. */
   eventStatus?: string | null;
+  /** The place's own status, when the winner is a place. Missing on a copy saved before this was kept. */
+  placeStatus?: string | null;
   /**
    * The server's count of who is coming, and the first names of guests who joined from the link. They
    * are kept out of `people`: they have no account, so no home-safe ask, and Square up adds them itself.
@@ -105,7 +108,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     timeFrom = "event";
   } else if (window) {
     startMs = Date.parse(window.start);
-    timeFrom = "window";
+    timeFrom = plan.status === "booked" ? "booking" : "window";
   }
   if (startMs !== null && Number.isNaN(startMs)) startMs = null;
   if (startMs !== null) {
@@ -145,6 +148,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     organiserName: organiser ? nameOf(organiser) : null,
     organiserId: plan.organiserId ?? organiser?.userId ?? null,
     eventStatus: winner?.eventId ? winner.target?.eventStatus ?? null : null,
+    placeStatus: winner?.placeId ? winner.target?.placeStatus ?? place?.status ?? null : null,
   };
 }
 
@@ -260,12 +264,18 @@ export function whenText(ms: number, tz = CITY_TZ): string {
   return `${dayLabel(ms, tz)} · ${clock(ms, tz)}`;
 }
 
+/** The night has been: whether the place is open now no longer matters. */
+export const isOver = (phase: NightPhase) => phase === "after" || phase === "morning" || phase === "past";
+
 /** An event that is off: telling someone to leave for it would send them out for nothing. */
 export const eventIsOff = (status: string | null | undefined) => status === "cancelled" || status === "postponed";
 
+/** Nobody should set off for it: the event is off, or the place is shut. */
+export const isOff = (card: Pick<NightCard, "eventStatus" | "placeStatus">) => eventIsOff(card.eventStatus) || placeShutWord(card.placeStatus) !== null;
+
 /** The one line that changes with the clock. */
 export function phaseLine(card: NightCard, phase: NightPhase, now: number, travelMin: number | null): { text: string; leaveNow?: boolean } | null {
-  if (phase !== "called_off" && eventIsOff(card.eventStatus)) return null;
+  if (phase !== "called_off" && isOff(card) && !(placeShutWord(card.placeStatus) && isOver(phase))) return null;
   switch (phase) {
     case "called_off":
       return { text: "This plan was called off." };

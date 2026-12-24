@@ -187,6 +187,26 @@ describe("\"I decide\" on a place that is closed", () => {
   });
 });
 
+describe("a place that closes after the decision (walk 4, M5)", () => {
+  it.each(["closed_temporarily", "closed_permanently"])("%s: the plan's own list says so", async (status) => {
+    const s = await plan([OPEN_LATE]);
+    expect(await s.locks()).toBe("locked");
+    const target = async () => (await s.org.client.call("listPitches", { params: s.params })).pitches.find((p) => p.id === s.pitch(0))!.target;
+    expect((await target())?.placeStatus).toBe("open");
+    await env.admin.sql`update public.places set status = ${status} where id = ${s.ids[0]!}`;
+    expect((await target())?.placeStatus).toBe(status);
+  });
+
+  it.each(["closed_temporarily", "closed_permanently"])("%s: the guest's card says so, to a guest and to the link alone", async (status) => {
+    const s = await plan([OPEN_LATE]);
+    expect(await s.locks()).toBe("locked");
+    expect((await s.guest.client.call("getGuestPlan", { params: s.link })).winner?.placeStatus).toBe("open");
+    await env.admin.sql`update public.places set status = ${status} where id = ${s.ids[0]!}`;
+    expect((await s.guest.client.call("getGuestPlan", { params: s.link })).winner?.placeStatus).toBe(status);
+    expect((await caller(env).client.call("getGuestPlan", { params: s.link })).winner?.placeStatus).toBe(status);
+  });
+});
+
 describe("a vote plan that was called off", () => {
   it("says so to a guest and to the link alone, with no places, counts or names; bringing it back opens it again", async () => {
     const s = await plan([OPEN_LATE]);

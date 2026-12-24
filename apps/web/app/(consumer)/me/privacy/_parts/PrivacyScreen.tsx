@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { Button, Notice, SegmentedControl, Text, Toggle } from "@tonightly/ui-web";
 import { Card } from "@/src/consumer/plan/PlanSections";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
+import { onAgainNote } from "@/src/consumer/me/consentFlow";
 import { DataRights } from "./DataRights";
 import { PrivacyConsents } from "./PrivacyConsents";
 
@@ -107,7 +108,7 @@ export function PrivacyScreen() {
       // A withdrawal is recorded against the words that were agreed to (docs/legal/07 rule 7).
       await api.call("recordConsent", { body: { type, granted: v, wordingVersion: v ? WORDING : versions[type] ?? WORDING, surface: "web.privacy" } });
       if (v) setVersions((x) => ({ ...x, [type]: WORDING }));
-      setSaved(v ? "Thanks. You can change this any time." : "Done. We've stopped.");
+      setSaved(v ? onAgainNote(type, before) ?? "Thanks. You can change this any time." : "Done. We've stopped.");
     } catch (e) {
       setGranted((g) => ({ ...g, [type]: before ?? false }));
       setError(errorText(e));

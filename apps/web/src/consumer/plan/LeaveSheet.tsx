@@ -21,7 +21,9 @@ export function LeaveSheet({ what, organiser, open, planId, meId, error, busy, o
       <Text variant="body" color="2" as="p">
         {what === "cancel"
           ? "Everyone in the plan is told it's off. You can undo it for a few seconds, or bring it back later, before it starts. A booking you cancel stays cancelled."
-          : organiser ? "The plan passes to the person who joined first. Your pitches and votes stop counting." : "Your pitches and votes stop counting. You can rejoin from the link while the plan is open."}
+          : organiser
+            ? open ? "The plan passes to the person who joined first. Your pitches and votes stop counting." : "The plan passes to the person who joined first, with any table saved for it."
+            : open ? "Your pitches and votes stop counting. You can rejoin from the link while the plan is open." : "You no longer count for the table."}
       </Text>
       {what === "leave" && !open ? <LeaveBillNote planId={planId} meId={meId} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}

@@ -5,6 +5,7 @@ import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow, type PlanState } from "./engine";
+import { bookedWindow } from "./booked-time";
 import { planComing } from "./card";
 import { shownRequest } from "./from-request";
 import { isIDecide } from "./i-decide-state";
@@ -125,6 +126,8 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
     const me = seen.find((m) => m.userId === userId);
     if (!me) throw notFound("No such Plan.");
     const allowance = isLoop(r) ? await loopAllowance(tx, state, userId) : pitchesLeft(state.pool, state.plan, userId);
+    // A confirmed table's own time is the plan's time from then on, for everyone.
+    const table = isOpen(r.status) ? null : await bookedWindow(tx, planId);
     // plan/25: nothing closes an "I decide" plan but the organiser.
     const deadline = isIDecide(r) ? null : isOpen(r.status) ? new Date(effectiveDeadline(state.plan)) : r.deadline;
     return {
@@ -139,7 +142,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         areaId: r.areaId,
         planDate: r.planDate,
         proposedWindow: range(r.wStart, r.wEnd),
-        agreedWindow: range(r.aStart, r.aEnd),
+        agreedWindow: table ? range(table.start, table.end) : range(r.aStart, r.aEnd),
         deadline: deadline ? isoReq(deadline) : null,
         extended: r.extended,
         settings: settingsOut(r.settings),

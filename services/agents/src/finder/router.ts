@@ -23,7 +23,7 @@ import { isNotOpenYet, type HardLimits, type Place, type SourceLink, type Tonigh
 import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
-import { freshnessLabel, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
+import { freshnessLabel, savedNeedsLine, savedNeedsNext, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { isEveryday } from './everyday.js';
@@ -147,6 +147,9 @@ interface LiveFind {
 interface ReqStats {
   leftOut: number;
   pagesRead: number;
+  /** The same limits without the asker's saved food needs, and whether a live find was left out only by those needs. */
+  withoutNeeds?: HardLimits;
+  needsHid?: boolean;
 }
 
 const SOURCE_RELIABILITY: Record<ExtractedPage['sourceType'], number> = {
@@ -311,6 +314,10 @@ export class Finder {
     query = withExploreWords(query, text);
     parsed = query;
     const limits = mergeLimits(user.limits, query, text);
+    // The asker's saved food needs, when this answer is theirs alone; without them the search might find more.
+    const withoutNeeds = mergeLimits({ ...user.limits, diet: [], allergies: [], noAlcohol: false }, query, text);
+    const savedNeeds = savedNeedsOf(user, withoutNeeds, opts);
+    if (savedNeeds.length) stats.withoutNeeds = withoutNeeds;
     const now = clock.now();
     // An Ask that can be said as the one Explore request is answered through find_things: it names a
     // time Explore has a window for, or it asks for things to do (then the request's default, now).
@@ -325,7 +332,7 @@ export class Finder {
     // Answer cache.
     // ps30: an answer made before an advisory was raised or lifted (or before its day began) is never served.
     const advisoryVersion = await this.advisoryVersion();
-    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion);
+    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, savedNeeds);
     const hit = this.answerCache.get(cacheKey);
     // ps30: whatever the answer came from (rules, model, parse cache), each saved option is checked again.
     const cachedAnswer = hit ? ({ ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer) : undefined;
@@ -447,12 +454,19 @@ export class Finder {
       const advisorySentence = areaHidden?.sentence ?? (exploreEmpty?.reason === 'area_advisory' ? exploreEmpty.sentence : undefined);
       if (areaHidden) closest = closest.map((o) => ({ ...o, why: `${areaHidden.reason} · ${o.why}` }));
       await this.d.tools.queue.insert({ kind: 'demand', query: redactPII(text), structured: query as unknown as Record<string, unknown>, foundBy: requestId });
+      // Is it the saved needs that left nothing? Our data is asked once more without them. Only yes or no is
+      // kept: what that search finds is never shown. An area staff left out is its own reason.
+      const needsWhy =
+        savedNeeds.length > 0 && !advisorySentence && (stats.needsHid || (await this.foundWithout(requestId, query, withoutNeeds, window, searchAreas, user, explore)))
+          ? savedNeeds
+          : undefined;
       const answer: FinderAnswer = {
         ...base(levelReached),
         kind: 'no_results',
         intent: query.intent,
-        message: advisorySentence ? advisoryMessage(advisorySentence, closest, this.tz) : noResultsMessage(query, window, closest, this.tz, explore !== undefined),
+        message: advisorySentence ? advisoryMessage(advisorySentence, closest, this.tz) : noResultsMessage(query, window, closest, this.tz, explore !== undefined, needsWhy),
         closest,
+        ...(needsWhy ? { savedNeeds: needsWhy } : {}),
         notes: notes.list(),
         offerAlert: true,
         feedback: COPY.feedback,
@@ -615,6 +629,13 @@ export class Finder {
       const c = this.placeCandidate(p, q, limits, w, areas, 1, stats);
       if (c) out.set(p.id, c);
     }
+  }
+
+  /** Whether our data has anything for this Ask under these looser limits. The finds themselves are thrown away. */
+  private async foundWithout(requestId: string, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], user: UserContext, run?: ExploreRun): Promise<boolean> {
+    const found = new Map<string, Candidate>();
+    await this.level1(q, limits, w, areas, user, found, new GroundingLedger(), undefined, run && { planId: run.planId, noSource: 0 }, requestId);
+    return found.size > 0;
   }
 
   /**
@@ -898,6 +919,7 @@ export class Finder {
           if (!out.has(known.id) && (await this.advisoryFor({ refId: known.id, origin: 'database', kind: 'place', area: known.area }, w)).allowed) {
             const c = this.placeCandidate(known, q, limits, w, areas, f.level, stats);
             if (c) out.set(known.id, c);
+            else if (stats.withoutNeeds && this.placeCandidate(known, q, stats.withoutNeeds, w, areas, f.level)) stats.needsHid = true;
           }
           continue;
         }
@@ -936,6 +958,7 @@ export class Finder {
       });
       const c = this.liveCandidate(f, venue, conf, q, limits, w, areas);
       if (c) out.set(c.option.refId, c);
+      else if (stats.withoutNeeds && this.liveCandidate(f, venue, conf, q, stats.withoutNeeds, w, areas)) stats.needsHid = true;
     }
   }
 
@@ -1185,9 +1208,11 @@ export class Finder {
     else a.closest = await recheck(a.closest);
   }
 
-  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun, advisories = ''): string {
+  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun, advisories = '', savedNeeds: string[] = []): string {
     return JSON.stringify([
       advisories,
+      // An answer that may name saved needs is never served to someone who typed them, or to a Plan.
+      savedNeeds,
       // The Explore words, and whose picks these are: a Plan's answer is never one person's.
       run ? [q.kinds ?? [], q.thingKinds ?? [], q.filters?.kids ?? false, q.filters?.setting ?? '', q.filters?.free ?? false, q.nearMe ?? false, run.planId ?? ''] : 0,
       user.city,
@@ -1256,6 +1281,20 @@ function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLi
     ageYears: [user.ageYears, q.ageYears].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
+}
+
+/**
+ * The food needs in the asker's profile that this Ask did not type itself, in plain words. Empty unless the
+ * answer goes to that person alone: a Plan's answer is read by the group, and a WhatsApp thread can be a group.
+ */
+function savedNeedsOf(user: UserContext, typed: HardLimits, opts: AskOptions): string[] {
+  if (!user.signedIn || opts.planId || (user.channel !== 'app' && user.channel !== 'web')) return [];
+  const needs = [
+    ...user.limits.diet.filter((d) => !typed.diet.includes(d)).map((d) => (d[0]!.toUpperCase() + d.slice(1)).replace(/_/g, '-')),
+    ...user.limits.allergies.filter((a) => !typed.allergies.includes(a)).map((a) => `No ${a.replace(/_/g, ' ')}`),
+  ];
+  if (user.limits.noAlcohol && !typed.noAlcohol) needs.push('No alcohol');
+  return needs;
 }
 
 /** Notes in the order they were added, each once. */
@@ -1382,16 +1421,16 @@ function advisoryMessage(sentence: string, closest: FinderOption[], tz: CityTime
 }
 
 /** `couldnt`: the Ask went through find_things and its reply was empty ("I couldn't find ..."). */
-function noResultsMessage(q: StructuredQuery, w: Window, closest: FinderOption[], tz: CityTime, couldnt = false): string {
+function noResultsMessage(q: StructuredQuery, w: Window, closest: FinderOption[], tz: CityTime, couldnt = false, savedNeeds?: string[]): string {
   const where = q.area ? ` in ${q.area}` : '';
   const when = w.label ? ` ${w.label}` : '';
-  let m = couldnt ? `I couldn't find ${subjectOf(q)}${where}${when}.${tonightInstead(w)}` : `Nothing on our list yet for ${subjectOf(q)}${where}${when}.`;
+  let m = savedNeeds ? `${savedNeedsLine(savedNeeds, ` for ${subjectOf(q)}${where}${when}`)}${tonightInstead(w)}` : couldnt ? `I couldn't find ${subjectOf(q)}${where}${when}.${tonightInstead(w)}` : `Nothing on our list yet for ${subjectOf(q)}${where}${when}.`;
   if (closest.length) {
     m += ` Closest on our list: ${closest
       .map((o) => `${o.title}${o.startsAt ? ` (${fmtLocal(o.startsAt, tz)}, ${o.area})` : o.area ? ` (${o.area})` : ''}`)
       .join(', or ')}.`;
   } else {
-    m += ' Try another area or day.';
+    m += savedNeeds ? ` ${savedNeedsNext(savedNeeds)}` : ' Try another area or day.';
   }
   return `${m} Want me to tell you if one shows up?`;
 }

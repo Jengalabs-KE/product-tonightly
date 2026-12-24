@@ -19,6 +19,7 @@ import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
+import { toldWindow } from "../plans/booked-time";
 import { closedIn, isOpen, lockPlanRow } from "../plans/engine";
 import { CLOSED_WORDS } from "@tonightly/huddle-engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
@@ -121,7 +122,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
-           coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
+           (${toldWindow(tx, "p")})::text as "window", p.deadline,
            u.first_name as organiser, p.organiser_id, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
@@ -199,9 +200,9 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   // A called-off vote says so and nothing else: no places, no counts, no names.
   if (p.status === "cancelled" && !isIDecide(p)) return offCard(p, g);
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
-  const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
+  const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null; placeStatus: string | null }[]>`
     select pi.id as pitch_id, coalesce(pi.place_id, pi.event_id, pi.activity_id) as target_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
-           ev.status as event_status
+           ev.status as event_status, pl.status as place_status
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
       left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
@@ -300,7 +301,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     organiser: hideOrganiser ? null : p.organiser,
     inCount: n!.n,
     options: cardOpts,
-    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null } : null,
+    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null, placeStatus: opts.find((o) => o.pitchId === win.pitchId)?.placeStatus ?? null } : null,
     you: g ? { firstName: g.firstName, state: g.state } : null,
     names,
     plusGuests: plus,
@@ -396,8 +397,8 @@ async function settingOf(tx: Tx, p: PlanRow): Promise<PlanSetting> {
              (select pl.locality from public.pitches pi join public.places pl on pl.id = pi.place_id
                where pi.plan_id = p.id and pi.status = 'active' and pl.locality is not null
                order by pi.created_at, pi.id limit 1)) as area,
-           lower(coalesce(p.agreed_window, p.proposed_window)) as start,
-           upper(coalesce(p.agreed_window, p.proposed_window)) as "end"
+           lower(${toldWindow(tx, "p")}) as start,
+           upper(${toldWindow(tx, "p")}) as "end"
       from public.plans p left join public.areas a on a.id = p.area_id
      where p.id = ${p.id}`;
   return { planId: p.id, area: s!.area, start: s!.start, end: s!.end, date: p.planDate };

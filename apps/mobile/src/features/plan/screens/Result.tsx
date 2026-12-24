@@ -2,7 +2,7 @@
  * The deciding moment (screen 29) and It's on (screen 30): the winner, the top reasons in words, the
  * time, runners-up (folded), booking status, and "Can't make it". No vote buttons here (2020 notes).
  */
-import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf } from "@tonightly/contracts";
+import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -120,7 +120,10 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const going = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
   const coming = comingOf(plan);
   const eventNews = eventStatusWord(winner?.target?.eventStatus);
-  const offTitle = eventOffHeadline(winner?.target?.eventStatus);
+  const placeStatus = !winner?.placeId || plan.status === "happened" ? null : winner.target?.placeStatus;
+  const host = plan.members.find((m) => m.role === "organiser");
+  const closed = placeShutNotice(winner?.target?.name ?? "The place", placeStatus, iOrganise ? undefined : host ? nameOf(host) : "the organiser");
+  const offTitle = eventOffHeadline(winner?.target?.eventStatus) ?? placeShutHeadline(placeStatus);
 
   const act = async (what: "confirm" | "other" | "reopen") => {
     setBusy(what);
@@ -180,6 +183,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? h.title}</Text>
 
           {eventNews ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="event-changed"><Notice tone="warning">{`${eventNews}. The event page says so now. Check before you go.`}</Notice></View> : null}
+          {closed ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="place-closed"><Notice tone="warning">{closed}</Notice></View> : null}
           {winner ? (
             <Card style={{ alignSelf: "stretch", marginTop: 20, overflow: "hidden" }}>
               <Illustration kind={artFor(winner.target?.category, winner.id).kind} variant={artFor(winner.target?.category, winner.id).variant} style={{ height: 110 }} />
@@ -252,7 +256,10 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : null}
               {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" ? (
                 <>
-                  {tillyBooks ? (
+                  {closed ? (
+                    // One booked by hand can still be saved, as on the web.
+                    <Button variant="white" full onPress={() => openBooking(true)} testID="book-self">Booked it? Save it here</Button>
+                  ) : tillyBooks ? (
                     <>
                       <TillyBubble showName={false}>{`Want me to ask ${winner.target?.name ?? "them"} for a table for ${people}${timeText ? ` in your ${timeText} window` : ""}? I'll show you every detail before anything is sent.`}</TillyBubble>
                       <Button variant="glow" full icon="sparkle" onPress={() => openBooking(false)} testID="book-tilly">Book it, Tilly</Button>

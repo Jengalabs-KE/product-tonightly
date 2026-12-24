@@ -3,7 +3,7 @@
 // "It's on" and the night. Private answers (budget, no-gos, who voted what) never show to others.
 import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { eventOffHeadline, ApiCallError, type ResponseOf } from "@tonightly/contracts";
+import { eventOffHeadline, placeShutHeadline, ApiCallError, type ResponseOf } from "@tonightly/contracts";
 import { UNDO_CALL_OFF_MS } from "../lib/optimistic";
 import { Button, LoadingState, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -19,7 +19,7 @@ import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
-import { canBringBack, isOpen } from "./words";
+import { canBringBack, isOpen, stillAhead } from "./words";
 
 // The header, the steps, your answer and the first card.
 const loading = <PageShape label="Loading the plan" blocks={[188, 56, 44, 320]} className="plw-page plw-wide" />;
@@ -74,6 +74,8 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const [restored, setRestored] = useState<Restored | null>(initial?.restored ?? null);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  // Calling off a saved table: the words the organiser sends the venue (Plansy sends nothing).
+  const [venue, setVenue] = useState<string[]>([]);
   const meId = state.status === "signed-in" ? state.me.id : "";
   // M8-10: "It's on" settles in only for someone who was watching while it was open.
   const [sawOpen, setSawOpen] = useState(false);
@@ -112,12 +114,13 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const open = isOpen(plan.status);
   const organiser = plan.myRole === "organiser";
   const decided = !open && data.result;
+  const won = data.pitches.find((p) => p.id === data.result?.winningPitchId)?.target;
 
   const leave = async () => {
     setBusy(true);
     setActionError(null);
     try {
-      if (confirmLeave === "cancel") await api.call("cancelPlan", { params: { planId: plan.id } });
+      if (confirmLeave === "cancel") setVenue(((await api.call("cancelPlan", { params: { planId: plan.id } })).toSend ?? []).map((t) => t.messageToSend));
       else await api.call("removeMember", { params: { planId: plan.id, userId: meId } });
       setConfirmLeave(null);
       if (confirmLeave === "leave") {
@@ -143,6 +146,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
     try {
       const r = await api.call("restorePlan", { params: { planId: plan.id } });
       setUndo(false);
+      setVenue([]);
       setRestored(r.restored);
       await reload();
     } catch (e) {
@@ -156,7 +160,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
 
   return (
     <div className="plw-page plw-wide">
-      <PlanHeader plan={plan} pitchCount={data.pitches.length} offTag={eventOffHeadline(data.pitches.find((p) => p.id === data.result?.winningPitchId)?.target?.eventStatus)} onChange={() => void reload()} />
+      <PlanHeader plan={plan} pitchCount={data.pitches.length} offTag={eventOffHeadline(won?.eventStatus) ?? placeShutHeadline(won?.placeStatus)} onChange={() => void reload()} />
       {cancelled && undo && comeBack ? (
         <div className="plw-row">
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>
@@ -174,7 +178,12 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
           </div>
         </section>
       ) : null}
-      {restoreError ? <Notice tone="error">{restoreError}</Notice> : null}
+      {venue.length || restoreError ? (
+        <>
+          {venue.map((words) => <Notice key={words} tone="warning">Plansy has not told the venue. Send them this, or say it on a call: <q>{words}</q></Notice>)}
+          {restoreError ? <Notice tone="error">{restoreError}</Notice> : null}
+        </>
+      ) : null}
       {restored && !cancelled ? (
         restored.bookingStaysCancelled
           ? <Notice tone="warning">It&apos;s back on, decided but not booked. The venue booking stays cancelled: book again if you still want the table.</Notice>
@@ -198,10 +207,11 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       {open && !organiser ? <Invite plan={plan} /> : null}
       <Chat plan={plan} meId={meId} tick={data.tick} initial={initial?.chat} />
 
-      {open || plan.status === "locked" ? (
+      {stillAhead(plan.status) ? (
         <div className="plw-row plw-center plw-pad">
           {organiser ? <ActionButton kind="plain" danger onClick={() => setConfirmLeave("cancel")}>Call the plan off</ActionButton> : null}
-          <Button kind="plain" onClick={() => setConfirmLeave("leave")}>Leave this plan</Button>
+          {/* Alone and decided, leaving would call it off without the words for the venue: "Call the plan off" gives them. */}
+          {organiser && !open && !plan.members.some((m) => m.joinApproved && m.userId !== meId) ? null : <Button kind="plain" onClick={() => setConfirmLeave("leave")}>Leave this plan</Button>}
         </div>
       ) : null}
 

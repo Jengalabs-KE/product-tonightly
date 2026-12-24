@@ -10,32 +10,31 @@ import Check from '../../components/forms/Check.astro';
 import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
 import { OPENS } from '../../lib/company.ts';
 ---
-<Base title="Claim your venue on Plansy" description="Claim your venue's page on Plansy for free. Fix your hours and details, reply to Takes, and get booking requests on WhatsApp.">
+<Base title="Claim your venue on Plansy" description="Claim your venue's page on Plansy for free. Fix your hours and details, and reply to Takes.">
   <PageIntro
     overline="For venues"
     title="Claim your venue. It's free."
-    lead="Plansy is for groups picking where to go. Claim your page to keep it right, and get their booking requests on WhatsApp once we open."
+    lead="Plansy is for groups picking where to go. Claim your page to keep it right."
   >
     <p class="lead" data-opens>Plansy is not open yet. {OPENS} You can send your claim now.</p>
   </PageIntro>
   <TwoCol>
     <Fragment slot="info">
       <div>
-        <h2>What you get once we open</h2>
+        <h2>What claiming your page gives you, once we open</h2>
         <ul class="check-list">
           <li><Icon name="check-circle" /><span>Fix your hours and details.</span></li>
           <li><Icon name="check-circle" /><span>Reply to Takes.</span></li>
-          <li><Icon name="check-circle" /><span>Booking requests from groups on WhatsApp. Reply yes, no or another time. No new app.</span></li>
           <li><Icon name="check-circle" /><span>A Claimed badge, so guests know the details come from you.</span></li>
         </ul>
-        <p>Menu, photos and the bookings list come later.</p>
+        <p>Menu, photos and the bookings list come later. So do booking requests on WhatsApp.</p>
       </div>
       <div>
         <h2>How claiming works</h2>
         <ol class="steps-small">
           <li><span>Send this form. It takes about a minute.</span></li>
-          <li><span>After you send the form, a person on our team checks the venue is yours. They may use a WhatsApp code sent from the number on your listing, a link from your website or Instagram, or your business permit.</span></li>
-          <li><span>Your page gets the Claimed badge, and you can fix your hours and details.</span></li>
+          <li><span>A person on our team checks your claim.</span></li>
+          <li><span>To edit your page, you will also need to claim it in Plansy. That opens once our venue terms are final.</span></li>
         </ol>
       </div>
       <p class="promise-note"><b>Our promise:</b> ads and payments never change reviews. Nobody can pay us for a better rating, and we never ask you to reward guests for reviews.</p>
@@ -47,7 +46,7 @@ import { OPENS } from '../../lib/company.ts';
       <Field form="vc" name="venue_link" label="Instagram, website or map link" type="url" inputmode="url" maxlength={500} placeholder="https://" hint="Helps us find the right listing." />
       <Field form="vc" name="claimant_name" label="Your name" required maxlength={80} autocomplete="name" />
       <Select form="vc" name="role" label="Your role" options={VENUE_ROLES} required />
-      <Field form="vc" name="contact" label="Phone or email" required maxlength={254} autocomplete="tel" placeholder="0712 345 678 or you@example.com" hint="We'll use it to check the claim and talk to you about the venue." />
+      <Field form="vc" name="contact" label="Phone or email" required maxlength={254} autocomplete="tel" placeholder="0712 345 678 or you@example.com" hint="We keep it with your claim." />
       <Check form="vc" name="whatsapp_bookings">
         Plansy may send booking requests for this venue to the phone number above on WhatsApp. You can stop them at any time.
       </Check>
@@ -58,7 +57,7 @@ import { OPENS } from '../../lib/company.ts';
         <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1">Thanks, we've got your claim.</h3>
         <p>Plansy is not open yet. {OPENS}</p>
-        <p>We'll contact you to check the venue is yours. Once Plansy is open, your page is yours to edit.</p>
+        <p>A person on our team checks your claim. To edit your page, you will also need to claim it in Plansy, once our venue terms are final.</p>
         <a class="btn btn-outline" href="/">Back to Plansy</a>
       </Fragment>
     </FormShell>

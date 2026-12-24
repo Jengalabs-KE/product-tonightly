@@ -1,4 +1,5 @@
 // The venue home promises only what works, and shows an owner how to get a wrong entry removed. Made-up data only.
+import { VENUE_TERMS } from "@tonightly/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount } from "./dom";
 
@@ -19,11 +20,24 @@ describe("the venue home", () => {
   it.each([true, false])("names no closed part as open (claims open: %s)", async (open) => {
     claimsOpen = open;
     page = await mount(<VenueHome />);
-    expect(intro()).toContain("Fix your hours and details");
+    expect(intro()).toMatch(/fix your hours and details/i);
     expect(intro()).toContain("reply to Takes");
-    expect(intro().includes("booking requests on WhatsApp")).toBe(open);
+    expect(intro().includes("So do booking requests on WhatsApp.")).toBe(open);
+    expect(intro()).not.toContain("Claim your listing");
+    expect(intro().includes("Claims cannot be sent yet")).toBe(open);
     expect(intro()).toContain(later);
-    expect(intro().replace(later, "")).not.toMatch(/menu|photo|price|allerg|bookings/i);
+    expect(intro().replace(later, "").replace("So do booking requests on WhatsApp.", "")).not.toMatch(/menu|photo|price|allerg|bookings/i);
+  });
+
+  it("invites a claim once the venue terms are final", async () => {
+    VENUE_TERMS.final = true;
+    try {
+      page = await mount(<VenueHome />);
+      expect(intro()).toContain("Claim your listing free.");
+      expect(intro()).not.toContain("cannot be sent");
+    } finally {
+      VENUE_TERMS.final = false;
+    }
   });
 
   it("shows the support address while the site has no address", async () => {

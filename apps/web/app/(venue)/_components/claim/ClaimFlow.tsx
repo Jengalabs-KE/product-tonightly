@@ -12,7 +12,7 @@ import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Not
 import { SUPPORT_EMAIL, landingPage } from "@/src/legal-links";
 import { placePageHref, VENUE_TERMS_VERSION } from "../../_lib/config";
 import { readDraft, writeDraft } from "../../_lib/draft";
-import { errorText, isNotOpen } from "../../_lib/errors";
+import { CLAIMS_WAIT, errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, untilText, words } from "../../_lib/format";
 import { onRadioKeys, radioTab } from "../../_lib/radios";
 import { useVenueSession } from "../../_lib/session";
@@ -54,7 +54,7 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
           {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
             <>
               <Intro place={place} />
-              <SignIn title="First, sign in" intro="Use your own phone number. Next you'll prove the venue is yours." />
+              <SignIn title="First, sign in" intro={VENUE_TERMS.final ? "Use your own phone number. Next you'll prove the venue is yours." : "Use your own phone number."} />
             </>
           ) : (
             <Steps place={place} onClaimed={onClaimed} />
@@ -110,7 +110,7 @@ function Intro({ place }: { place: ClaimPlace }) {
       <Text variant="overline" color="accent" as="p">Claim your listing</Text>
       <Text variant="display" as="h1">Is this your place?</Text>
       <Text variant="body-lg" color="text-2" as="p">
-        Claim {place.name} free to fix your hours and details, and to reply to Takes. Menu, photos and the bookings list come later.
+        {VENUE_TERMS.final ? `Claim ${place.name} free to fix your hours and details, and to reply to Takes.` : `${CLAIMS_WAIT} A claim is free, and will let you fix the hours and details of ${place.name} and reply to Takes.`} Menu, photos and the bookings list come later.
       </Text>
       <NotYours />
     </div>
@@ -259,7 +259,7 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
       setRejected(null);
       setPhase(r.claim.status === "verified" ? "done" : "waiting");
     } catch (e) {
-      setError(isNotOpen(e) ? "Document upload opens soon. Use the WhatsApp code or a link from your website for now." : errorText(e));
+      setError(isNotOpen(e) ? "Document upload comes later. Use the WhatsApp code or a link from your website for now." : errorText(e));
     } finally {
       setBusy(false);
     }
@@ -313,9 +313,9 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
   const order: Phase[] = ["method", "terms", "optin", "waiting"];
   const at = order.indexOf(phase === "start" ? "method" : phase === "done" ? "waiting" : phase);
   const steps: TrackerStep[] = [
-    { label: "How you'll prove it", detail: "WhatsApp code, website link or documents" },
+    { label: "How you'll prove it", detail: mockOn ? "WhatsApp code, website link or documents" : "WhatsApp code or website link" },
     { label: "Venue terms", detail: "Three promises, in plain words" },
-    method === "code" ? { label: "Booking requests", detail: "On WhatsApp, if you want them" } : { label: "Booking requests", detail: "Later, on your venue page" },
+    method === "code" ? { label: "Booking requests", detail: "Your choice now; they come later" } : { label: "Booking requests", detail: "Later, on your venue page" },
     { label: phase === "done" ? "Claimed" : "Prove it", detail: method === "code" ? "Send one message" : "Our team checks" },
   ].map((s, i) => ({ ...s, state: phase === "done" || i < at ? "done" : i === at ? "now" : "next" }));
 
@@ -328,10 +328,10 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
         <section className="v-card" aria-labelledby="v-start">
           <Text variant="overline" color="accent" as="p">Claim your listing</Text>
           <Text variant="title-1" as="h1" id="v-start">Is this your place?</Text>
-          <Text variant="body" color="text-2" as="p">Claim it free to fix your hours and details, and to reply to Takes. Menu, photos and the bookings list come later. It takes about 10 minutes.</Text>
+          <Text variant="body" color="text-2" as="p">{VENUE_TERMS.final ? "Claim it free to fix your hours and details, and to reply to Takes." : `${CLAIMS_WAIT} A claim is free, and will let you fix your hours and details, and reply to Takes.`} Menu, photos and the bookings list come later.{VENUE_TERMS.final ? " It takes about 10 minutes." : ""}</Text>
           {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again{mockOn ? ": documents work best" : " with a link from your website or Instagram"}.</Notice> : null}
           {place.isClaimed ? (
-            <Notice tone="warning">Someone has already claimed {place.name}. If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right.</Notice>
+            <Notice tone="warning">Someone has already claimed {place.name}.{VENUE_TERMS.final ? " If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right." : ""}</Notice>
           ) : null}
           <div className="v-actions">
             <Button onClick={() => setPhase("method")} iconRight="caret-right">Yes, it's mine</Button>
@@ -345,11 +345,11 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
           <Text variant="title-2" as="h1" id="v-method">How will you prove it&apos;s yours?</Text>
           <div className="v-options" role="radiogroup" aria-label="Way to prove it" onKeyDown={onRadioKeys}>
             <Option on={method === "code"} disabled={!place.whatsapp} onPick={() => setMethod("code")} icon="whatsapp-logo" title="A code by WhatsApp (fastest)"
-              body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : "There is no WhatsApp number on this listing. Use a link or documents."} />
+              body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : `There is no WhatsApp number on this listing. Use a link${mockOn ? " or documents" : ""}.`} />
             <Option on={method === "site_link"} onPick={() => setMethod("site_link")} icon="link" title="A link from your website or Instagram"
               body="A page on your own site or your Instagram bio that links to your Plansy page. Our team checks it, usually within 1 working day." />
             <Option on={method === "documents"} disabled={!mockOn} onPick={() => setMethod("documents")} icon="storefront" title="Documents"
-              body={mockOn ? "A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." : "Document upload opens soon. Use the WhatsApp code or a link for now."} />
+              body={mockOn ? "A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." : "Document upload comes later. Use the WhatsApp code or a link for now."} />
           </div>
           {method === "site_link" ? (
             <TextField label="Link to the page" type="url" inputMode="url" placeholder="https://saffronyard.co.ke/about" value={siteLink} outline
@@ -478,7 +478,7 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
           <Text variant="title-1" as="h1" id="v-done">{place.name} is yours</Text>
           <Text variant="body" color="text-2" as="p">
             {mockOn ? "Next: check your hours, how guests book, photos and your menu. About 10 minutes." : "Next: fix your hours and details, and reply to Takes. Menu, photos and the bookings list come later."}
-            {claim.whatsappBookings && VENUE_TERMS.final ? " Booking requests on WhatsApp are on." : ""}
+            {claim.whatsappBookings && VENUE_TERMS.final ? " You said yes to booking requests on WhatsApp. They come later." : ""}
           </Text>
           <ButtonLink href={`/venues/${place.id}`} full>Go to your venue page</ButtonLink>
         </section>

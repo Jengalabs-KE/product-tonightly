@@ -5,6 +5,9 @@ export const OFFLINE = "We can't reach the internet. Check your connection and t
 export const BROKE = "That didn't work on our side. Try again in a moment.";
 export const GUEST_ACCOUNT = "This number has a guest account from a plan link. Get the Plansy app and sign in once to make it a full account, then come back.";
 export const WORKS_NOW = "You can fix your hours and details, and reply to Takes, now.";
+/** Said on the first screen of a claim while the venue terms are a draft: nothing can be sent. */
+export const CLAIMS_WAIT = "Claims cannot be sent yet, because our venue terms are not final.";
+
 export const NOT_OPEN = `This part of the venue page comes later. ${WORKS_NOW}`;
 
 /** "The bookings list comes later.", "Menu upload and allergens come later." */

@@ -2,8 +2,9 @@
 /** /venues: sign in, your venues, claims waiting, and "find your venue" to start a claim. */
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { VENUE_TERMS } from "@tonightly/contracts";
 import { Badge, Button, Icon, Notice, Text, TextField, TrustLabel } from "@tonightly/ui-web";
-import { errorText, isNotOpen } from "../_lib/errors";
+import { CLAIMS_WAIT, errorText, isNotOpen } from "../_lib/errors";
 import { CATEGORY_LABEL, ago } from "../_lib/format";
 import { useVenueSession } from "../_lib/session";
 import type { MyVenue, VenueClaim } from "../_lib/types";
@@ -24,12 +25,12 @@ export function VenueHome() {
           <Text variant="overline" color="accent" as="p">Plansy for venues</Text>
           <Text variant="display" as="h1">Keep your page right</Text>
           <Text variant="body-lg" color="text-2" as="p">
-            {claimsOpen ? "Claim your listing free. Fix your hours and details, reply to Takes, and get booking requests on WhatsApp." : "Fix your hours and details, and reply to Takes."} Menu, photos and the bookings list come later.
+            {claimsOpen && VENUE_TERMS.final ? "Claim your listing free. Fix your hours and details, and reply to Takes." : `${claimsOpen ? `${CLAIMS_WAIT} ` : ""}If you are already on a venue's team, you can fix your hours and details, and reply to Takes.`} Menu, photos and the bookings list come later.{claimsOpen ? " So do booking requests on WhatsApp." : ""}
           </Text>
           <Text variant="body" color="text-2" as="p">Is your venue&apos;s entry wrong, or should it come down? <RemovalContact />.</Text>
         </div>
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
-          <SignIn title="Sign in to start" intro={claimsOpen ? "Use your own phone. You'll prove the venue is yours in the next step." : "Use your own phone."} />
+          <SignIn title="Sign in to start" intro={claimsOpen && VENUE_TERMS.final ? "Use your own phone. You'll prove the venue is yours in the next step." : "Use your own phone."} />
         ) : (
           <SignedInHome />
         )}
@@ -114,7 +115,7 @@ function SignedInHome() {
       ) : null}
       {ended.length > 0 ? (
         <Notice tone="plain">
-          {ended.length === 1 ? `Your claim for ${ended[0]!.placeName} was not approved.` : `${ended.length} claims were not approved.`} If that's a mistake, claim again with a link from your website or Instagram, or with documents.
+          {ended.length === 1 ? `Your claim for ${ended[0]!.placeName} was not approved.` : `${ended.length} claims were not approved.`} If that's a mistake, claim again with a link from your website or Instagram.
         </Notice>
       ) : null}
       {claimsOpen ? <FindVenue /> : venues?.length === 0 ? <Text variant="body" color="text-2" as="p">There is no venue on this account yet.</Text> : null}

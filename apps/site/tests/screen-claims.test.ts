@@ -31,4 +31,13 @@ test('venues are told only what they can change today (U61)', () => {
   assert.doesNotMatch(venues, /menu, photos(, prices)? and allergy info\. Changes go live/);
   assert.match(venues, /Menu, photos and the bookings list come later\./);
   assert.doesNotMatch(venues, /bookings that came from Plansy|prices and details/);
+  assert.match(venues, /So do booking requests on WhatsApp\./);
+  assert.doesNotMatch(venues, /get (group |their )?booking requests|Booking requests from groups/i);
+});
+
+test('the venue form promises only what follows from it', () => {
+  assert.match(venues, /A person on our team checks your claim\./);
+  assert.match(venues, /claim it in Plansy, once our venue terms are final/);
+  assert.doesNotMatch(venues, /We'll contact you|yours to edit|WhatsApp code|Your page gets the Claimed badge/);
+  assert.doesNotMatch(faq, /can claim their listing and fix it themselves/);
 });

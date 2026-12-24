@@ -4,10 +4,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Pressable, Share, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
-import { ConsentCard } from "@/src/shell/ConsentCard";
-import { answerConsent } from "@/src/shell/consent";
-import { C_CON } from "@/src/shell/consents";
-import { PLATFORM } from "@/src/shell/config";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
@@ -17,7 +13,8 @@ import { inviteMessage, planLink, voteIsOpen, voteReminderMessage, whatsappShare
 import { isOpen } from "../logic/rules";
 import { markRemindSheetSeen, remindSheetSeen } from "../data/remindSheet";
 import { usePlan } from "../data/usePlan";
-import { candidates, matchContacts, type Candidate, type MatchOutcome } from "../data/people";
+import { candidates, type Candidate } from "../data/people";
+import { OPENS_SOON } from "../../settings/consents";
 import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
@@ -55,20 +52,18 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [contactsOpen, setContactsOpen] = useState(false);
-  const [conAnswer, setConAnswer] = useState<boolean | null>(null);
-  const [match, setMatch] = useState<MatchOutcome | null>(null);
   const inPlan = useMemo(() => new Set(plan.members.map((m) => m.userId)), [plan.members]);
-  // Crews and recents, then any contacts matched on this visit, without duplicates.
+  // Crews and recents, without duplicates.
   const listed = useMemo(() => {
     const seen = new Set<string>();
     const out: Candidate[] = [];
-    for (const p of [...(people ?? []), ...(match?.kind === "matched" ? match.people : [])]) {
+    for (const p of people ?? []) {
       if (seen.has(p.userId) || inPlan.has(p.userId)) continue;
       seen.add(p.userId);
       out.push(p);
     }
     return out;
-  }, [people, match, inPlan]);
+  }, [people, inPlan]);
 
   useEffect(() => {
     if (!addOpen || people || !q.myId) return;
@@ -143,32 +138,6 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     }
   };
 
-  const onContactsAnswer = async (yes: boolean) => {
-    setConAnswer(yes);
-    try {
-      await answerConsent({ api, analytics, surface: `${PLATFORM}.plan_invite` }, C_CON, yes);
-    } catch (e) {
-      setErr(messageFor(e));
-      return;
-    }
-    if (!yes) return;
-    // Only after our ask and a yes: the phone's own pop-up, then hashing on the phone.
-    const r = await matchContacts(api).catch(() => ({ kind: "denied" }) as const);
-    setMatch(r);
-  };
-
-  const openContacts = async () => {
-    setContactsOpen(true);
-    // Already said yes before (onboarding or an earlier plan): go straight to the phone's ask.
-    const r = await api.call("listConsents").catch(() => null);
-    const prior = r?.consents.find((x) => x.type === "contacts");
-    if (prior?.granted) {
-      setConAnswer(true);
-      const m = await matchContacts(api).catch(() => ({ kind: "denied" }) as const);
-      setMatch(m);
-    }
-  };
-
   const toggle = (id: string) => setPicked((s) => {
     const n = new Set(s);
     if (n.has(id)) n.delete(id);
@@ -231,7 +200,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
         <Row left={<IconTile icon="users-three" />} title="Add from crews and recent plans" detail="People you've planned with before" onPress={() => { setErr(null); setAddOpen(true); }} testID="add-people" right={<Icon name="caret-right" size={18} />} />
       ) : null}
       {open && iOrganise ? (
-        <Row left={<IconTile icon="device-mobile" />} title="Add from contacts" detail="Asks first. Only matched friends are kept." onPress={() => void openContacts()} testID="add-contacts" right={<Icon name="caret-right" size={18} />} />
+        <Row left={<IconTile icon="device-mobile" />} title="Add from contacts" detail="Opens soon" onPress={() => setContactsOpen(true)} testID="add-contacts" right={<Icon name="caret-right" size={18} />} />
       ) : null}
       <SeatsCard plan={plan} onChanged={() => void q.refresh()} />
       <HideVotesToggle plan={plan} onChanged={() => void q.refresh()} />
@@ -262,15 +231,10 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
 
       <Sheet open={contactsOpen} title="Add from contacts" onClose={() => setContactsOpen(false)}>
         <View style={{ gap: 12 }}>
-          {conAnswer === null || conAnswer === false ? <ConsentCard words={C_CON} icon="device-mobile" answer={conAnswer} onAnswer={(y) => void onContactsAnswer(y)} /> : null}
-          {match?.kind === "denied" ? <Notice tone="plain">Your phone didn't allow contacts. You can still share the link on WhatsApp.</Notice> : null}
-          {match?.kind === "not_ready" ? (
-            <View testID="contacts-not-ready">
-              <Notice tone="dusk">{`Matching friends from contacts opens soon. ${match.hashed} numbers were scrambled on your phone and nothing was sent. Share the link for now.`}</Notice>
-            </View>
-          ) : null}
-          {match?.kind === "matched" ? <Text variant="body">{match.people.length ? `${match.people.length} of your contacts use Plansy. Add them from the list.` : "None of your contacts use Plansy yet. Share the link instead."}</Text> : null}
-          {match?.kind === "matched" && match.people.length ? <Button full onPress={() => { setContactsOpen(false); setAddOpen(true); }}>See who</Button> : null}
+          {/* No contact matching yet: no yes is asked and nothing is read. */}
+          <View testID="contacts-not-ready">
+            <Notice tone="dusk">{`${OPENS_SOON.contacts} Share the link for now.`}</Notice>
+          </View>
           <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void shareWhatsApp()}>Share on WhatsApp</Button>
         </View>
       </Sheet>

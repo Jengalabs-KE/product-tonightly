@@ -7,6 +7,7 @@
 import type { ConsentWords } from "@/src/shell/consents";
 import { C_CON, C_LOC, C_PER } from "@/src/shell/consents";
 import { C_AI } from "../ask/aiConsent";
+import { C_NOT } from "../plan/ui/cNot";
 
 export type ConsentType = "location" | "contacts" | "microphone" | "notifications" | "sensitive_profile" | "personalisation" | "marketing" | "whatsapp_reminders" | "ai_assistant";
 
@@ -38,6 +39,16 @@ export const ASKS: Partial<Record<ConsentType, AskWords>> = {
   personalisation: plansy(C_PER),
   microphone: C_MIC,
   ai_assistant: { ...C_AI },
+  notifications: { ...C_NOT },
+};
+
+/**
+ * Things the app cannot do yet: no screen asks for a yes to them. A yes already on record can still be
+ * withdrawn. Plain status words, not consent words. Remove an entry when the thing works.
+ */
+export const OPENS_SOON: Partial<Record<ConsentType, string>> = {
+  contacts: "Finding friends from contacts opens soon.",
+  microphone: "Voice notes open soon.",
 };
 
 /** One Settings line per consent (docs/legal/07 "Settings line"), in the order Settings lists them. */

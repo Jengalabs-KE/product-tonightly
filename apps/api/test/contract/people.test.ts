@@ -83,6 +83,21 @@ describe("you", () => {
     await expectApiError(caller(env).client.call("putMyTaste", { body: { tiles: [] } }), 401, "unauthorised");
   });
 
+  it("the taste picks can be read back, by their owner only; none after a no to personalisation", async () => {
+    const a = await signIn(env);
+    const b = await signIn(env);
+    expect(await a.client.call("getMyTaste")).toEqual({ tiles: null });
+    await a.client.call("putMyTaste", { body: { tiles: ["rooftops", "brunch", "late-nights"] } });
+    expect((await a.client.call("getMyTaste")).tiles!.sort()).toEqual(["brunch", "late-nights", "rooftops"]);
+    expect(await b.client.call("getMyTaste")).toEqual({ tiles: null });
+    // Picked nothing, on purpose: known, and empty.
+    await b.client.call("putMyTaste", { body: { tiles: [] } });
+    expect(await b.client.call("getMyTaste")).toEqual({ tiles: [] });
+    await a.client.call("recordConsent", { body: { type: "personalisation", granted: false, wordingVersion: "c-per-1", surface: "ios.settings" } });
+    expect(await a.client.call("getMyTaste")).toEqual({ tiles: null });
+    await expectApiError(caller(env).client.call("getMyTaste"), 401, "unauthorised");
+  });
+
   it("withdrawing location clears start points in your Plans", async () => {
     const a = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "lunch", planDate: "2099-01-01", proposedWindow: { start: "2099-01-01T09:00:00Z", end: "2099-01-01T11:00:00Z" } } });

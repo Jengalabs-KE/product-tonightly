@@ -15,7 +15,8 @@ import { PageHeader, Row, Section } from "../me/ui";
 import { CrewNotTold, useLeaving } from "./leaving";
 import { setLowData, useLowData } from "./lowData";
 
-export function SettingsHome() {
+/** `stillDeleting`: the session ended on the delete page and the account is still set to be deleted on this day. */
+export function SettingsHome({ stillDeleting }: { stillDeleting?: string } = {}) {
   const router = useRouter();
   const session = useSession();
   const { session: store } = useShell();
@@ -74,6 +75,11 @@ export function SettingsHome() {
         </>
       ) : (
         <>
+          {stillDeleting ? (
+            <View style={{ marginBottom: space[4] }} testID="still-deleting" role="alert">
+              <Notice tone="error">{`You were signed out. Your account is still set to be deleted on ${stillDeleting}. Sign in to keep it.`}</Notice>
+            </View>
+          ) : null}
           <Section title="App">
             <View style={{ paddingVertical: space[2] }}>
               <Toggle checked={lowData} onChange={(v) => void setLowData(v)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />

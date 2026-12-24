@@ -66,7 +66,8 @@ export function callerIp(c: Context, trustProxy: boolean, guestGatewaySecret?: s
   return incoming?.socket?.remoteAddress ?? "unknown";
 }
 
-async function resolveAuth(deps: Deps, c: Context): Promise<AuthInfo | null> {
+/** `leaving`: the call is a sign-out, which also works for an account waiting to be deleted. */
+async function resolveAuth(deps: Deps, c: Context, leaving = false): Promise<AuthInfo | null> {
   const h = c.req.header("authorization");
   if (!h) return null;
   const m = /^Bearer\s+(\S+)$/i.exec(h);
@@ -77,7 +78,7 @@ async function resolveAuth(deps: Deps, c: Context): Promise<AuthInfo | null> {
   const [row] = await deps.db.service(null, (tx) => tx<{ kind: "member" | "guest"; status: string }[]>`
     select u.kind, u.status from public.api_sessions s join public.users u on u.id = s.user_id
      where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null
-       and s.expires_at > now() and u.deleted_at is null`);
+       and s.expires_at > now() and (u.deleted_at is null or ${leaving})`);
   if (!row) throw new ApiError(401, "session_ended", "You were signed out. Sign in again.");
   if (row.status === "suspended") throw forbidden("This account is suspended.");
   return { userId: claims.sub, sessionId: claims.sid, kind: row.kind };
@@ -106,7 +107,7 @@ export function mountRoutes(app: Hono, deps: Deps, handlers: Handlers): void {
     const def = routes[name] as Routes[RouteName];
     const fn = handlers[name] as Handler<RouteName>;
     app.on(def.method, def.path, async (c) => {
-      const auth = await resolveAuth(deps, c);
+      const auth = await resolveAuth(deps, c, name === "signOut");
       const ip = callerIp(c, deps.config.trustProxy, deps.config.guestGatewaySecret);
       const deviceId = c.req.header("x-device-id")?.slice(0, 128) ?? null;
 

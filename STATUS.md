@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the phone app makes room for Android's keyboard (stack-o), tested, not yet landed
+
+On Android the keyboard covered the bottom of a page or a sheet, such as the Ask box and "Send code". Pages and sheets now leave room for it. Seen on an emulator on the pages; most sheets are not seen on a phone yet (`docs/OPEN-ITEMS.md`). No database step, no switch changed. Needs a new phone build; web and API stay as they are. Counts: `.handover/stack-o.md`.
+
 ## 24 Dec 2026: two checked pieces put together (stack-n), tested, not yet landed
 
 The server keeps who agreed to which terms, and vote totals stay closed to someone who never voted on a plan that ended with no decision. Main with stack-m is merged in. Two new database steps, in this order: `20261224090000`, `20261224090100`. Database first, then API, web and phone. No switch changed. Clashes, counts and limits: `.handover/stack-n.md`.

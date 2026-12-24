@@ -57,6 +57,15 @@ Type checks: clean for ranking, notify, agents, API, web and phone. Lint: clean 
 - `/plans/{id}` on the web is 1.7 KB under the 300 KB limit.
 - `packages/ranking` database tests needed `scripts/db-create.sh` run first; `scripts/db-start.sh` failed on this fresh machine. Not changed.
 
+## For the merge session
+
+`main` moved to stack-g (`1c6f4ed8b`) while this ran. Checked with a dry merge; not merged here. Two files clash:
+
+- `STATUS.md`: keep both entries.
+- `apps/web/app/(consumer)/events/page.tsx`: take main's `serverApi()` and `sharedServerApi()` lines, and keep this branch's filter: `value.events.filter((e) => (category ? e.category === category : !BAR_NIGHTS.includes(e.category)))`.
+
+The store-age list needs no change for stack-g. Run the web events tests and the first-screen check on the result.
+
 ## What is left
 
 For Nilay:

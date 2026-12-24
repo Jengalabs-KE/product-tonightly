@@ -1,9 +1,9 @@
 /**
- * New plan (screen 21): who, occasion, day, time window, when the Huddle closes, Tilly's picks. With no account
+ * New plan (screen 21): who, occasion, day, time window, when the Huddle closes. With no account
  * the plan is kept on this phone instead (plan/24 row PF27): nothing is sent, so there is nobody to invite and no
  * closing time yet.
  */
-import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -13,6 +13,7 @@ import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { keepPhonePlan } from "../../onboarding/phonePlans";
 import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
 import { addDays, dayChoices, dayOf, dayText, deadlineText, isoAt, minutesOf, rangeText, relativeDay } from "../logic/time";
+import { nightOf } from "../../explore/hub/time";
 import type { Crew, CrewSummary } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
@@ -23,7 +24,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The window to suggest: the occasion's usual time, moved later if tonight's has already started. */
 export function suggestWindow(o: Occasion, day: string, now: Date): [number, number] {
   const { min, max, suggest } = sliderFor(o);
-  if (day !== dayOf(now)) return suggest;
+  if (day !== nightOf(now)) return suggest;
   const nowMin = minutesOf(now.toISOString(), day);
   const earliest = Math.ceil((nowMin + 45) / 15) * 15;
   if (suggest[0] >= earliest) return suggest;
@@ -88,8 +89,11 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const cards = one ? [one] : cardList(params.cards);
   const [item, setItem] = useState<Item | null>(null);
   const [now] = useState(() => nowProp ?? new Date());
+  // `tonight` is the night in progress; a new plan starts on the calendar day, which after midnight
+  // is the chip that says "Tomorrow" (nothing is left of tonight to plan by default).
+  const tonight = nightOf(now);
   const today = dayOf(now);
-  const days = useMemo(() => dayChoices(today), [today]);
+  const days = useMemo(() => dayChoices(now), [now]);
 
   const [crewId, setCrewId] = useState<string | null>(!keep && params.crewId && UUID.test(params.crewId) ? params.crewId : null);
   const [loadedCrew, setCrew] = useState<Crew | null>(null);
@@ -100,7 +104,6 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const [day, setDay] = useState(today);
   const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
   const [deadlineChoice, setDeadlineChoice] = useState<"default" | "1h" | "before1h">("default");
-  const [tilly, setTilly] = useState(true);
   // How the group decides, and how long people join and pitch before the vote opens (F12, F20).
   const [decide, setDecide] = useState<"open" | "simple">("open");
   const [pitchFor, setPitchFor] = useState<0 | 1 | 3>(0);
@@ -123,7 +126,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       setItem({ title: activity.title, window });
       if (!window) return;
       // Today's has already started: offer tomorrow's instead.
-      const d = new Date(isoAt(today, window[0])).getTime() < now.getTime() + 45 * 60_000 ? dayChoices(today)[1]!.day : today;
+      const d = new Date(isoAt(today, window[0])).getTime() < now.getTime() + 45 * 60_000 ? addDays(today, 1) : today;
       setDay(d);
       setWin(window);
     }).catch((e) => setErr(messageFor(e)));
@@ -180,9 +183,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   // A long event offers only the days it runs.
   const run = item?.run;
   const dayList = run
-    ? Array.from({ length: 6 }, (_, i) => addDays(run[0] > today ? run[0] : today, i))
+    ? Array.from({ length: 6 }, (_, i) => addDays(run[0] > tonight ? run[0] : tonight, i))
         .filter((d) => d <= run[1])
-        .map((d) => ({ day: d, label: relativeDay(d, today) }))
+        .map((d) => ({ day: d, label: relativeDay(d, now) }))
     : days;
   const deadline = useMemo(() => {
     const start = new Date(startIso).getTime();
@@ -191,7 +194,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     const q = (ms: number) => new Date(Math.floor(ms / 900_000) * 900_000);
     if (deadlineChoice === "1h") return q(Math.min(now.getTime() + 3600_000, start - 15 * 60_000));
     if (deadlineChoice === "before1h") return q(start - 3600_000);
-    return q(def.getTime());
+    // Never round a short-notice suggestion back to a time that is too soon.
+    const quarter = q(def.getTime());
+    return quarter.getTime() > now.getTime() + 10 * 60_000 ? quarter : def;
   }, [deadlineChoice, startIso, now]);
   const startsTooSoon = new Date(startIso).getTime() < now.getTime() + 30 * 60_000;
   const deadlineBad = deadline.getTime() <= now.getTime() + 10 * 60_000;
@@ -218,7 +223,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       targetName: item?.title.slice(0, 80),
       occasion,
       mode: decide,
-      tillyPicks: tilly,
+      // Nothing adds Tilly's picks yet, so none are promised: off, as the web has it.
+      tillyPicks: false,
       planDate: day,
       window: { start: startIso, end: endIso },
       cards,
@@ -246,7 +252,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards } }
             : { planDate: day, proposedWindow: { start: startIso, end: endIso } }),
           deadline: deadline.toISOString(),
-          settings: { tillyPicks: tilly },
+          settings: { tillyPicks: false },
           ...(memberIds.length ? { memberIds } : {}),
         },
       });
@@ -376,9 +382,6 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             {notTonight.map((t) => <Chip key={t} size="sm" selected onPress={() => setNotTonight(notTonight.filter((x) => x !== t))}>{`${t}  x`}</Chip>)}
           </View>
         </View>}
-        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 4 }}>
-          <Toggle checked={tilly} onChange={setTilly} label="Tilly adds picks" description="Up to 3, from your crew's taste" />
-        </View>
       </Card>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
 
@@ -395,7 +398,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
               onPress={() => setExtraIds(extraIds.includes(p.userId) ? extraIds.filter((x) => x !== p.userId) : [...extraIds, p.userId])}
               right={extraIds.includes(p.userId) ? <Icon name="check" size={18} weight="bold" /> : null} />
           ))}
-          {crews && crews.length === 0 ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>No crews yet. You can save this group as a crew later.</Text> : null}
+          {crews && crews.length === 0 ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>No crews yet. Invite friends on the next screen.</Text> : null}
         </View>
       </Sheet>
     </Screen>

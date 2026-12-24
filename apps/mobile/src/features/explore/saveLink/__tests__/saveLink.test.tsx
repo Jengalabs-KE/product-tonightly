@@ -67,6 +67,17 @@ describe("the screen", () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it("a search that did not run says so, not 'No match', and can be tried again", async () => {
+    const search = vi.fn<() => Promise<FoundPlace[]>>().mockRejectedValueOnce(new Error("down")).mockResolvedValue([PLACE]);
+    show({ search });
+    expect(await screen.findByText("The search didn't work.")).toBeTruthy();
+    expect(screen.queryByText("No match. Try the name of the place.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("radio", { name: "Made Up Garden" })).toBeTruthy();
+    expect(screen.queryByText("The search didn't work.")).toBeNull();
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
   it("signed out asks for sign-in and has no save button", () => {
     const onSignIn = vi.fn();
     show({ signedIn: false, onSignIn });

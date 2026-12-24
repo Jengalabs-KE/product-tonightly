@@ -11,7 +11,7 @@
  */
 import {
   ApiCallError, ErrorBody, fillPath, selfBookingRoutes, tillyBookingRoutes,
-  type Client, type TillyBookingRouteName, type TillyBookingT,
+  type Client, type SelfBookingRouteName, type TillyBookingRouteName, type TillyBookingT,
 } from "@tonightly/contracts";
 import { DEFAULT_TZ, isoAt, minutesOf } from "../logic/time";
 import type { BookingDetails } from "../logic/invite";
@@ -20,12 +20,14 @@ import type { Booking, BookingPort, BookingState } from "./booking";
 type Req = { params?: Record<string, string>; body?: unknown };
 /** Calls one route of `tillyBookingRoutes` (or the name-change tap, which every booking shares) and returns its parsed answer. */
 export type TillyCall = (name: TillyBookingRouteName | "tellNameChange", req?: Req) => Promise<unknown>;
+/** The same, for the plan's shared booking routes too (`selfBookingRoutes`, serverBookings.ts). */
+export type BookingCall = (name: TillyBookingRouteName | SelfBookingRouteName, req?: Req) => Promise<unknown>;
 
-/** A caller for the pb5 route table, with the same token, device header and errors as the app's client. */
-export function tillyCaller(opts: { baseUrl: string; getToken: () => string | null | Promise<string | null>; deviceId: string; fetch?: typeof fetch }): TillyCall {
+/** A caller for the two booking route tables, with the same token, device header and errors as the app's client. */
+export function tillyCaller(opts: { baseUrl: string; getToken: () => string | null | Promise<string | null>; deviceId: string; fetch?: typeof fetch }): BookingCall {
   const f = opts.fetch ?? fetch;
   return async (name, req = {}) => {
-    const def = name === "tellNameChange" ? selfBookingRoutes.tellNameChange : tillyBookingRoutes[name];
+    const def = name in selfBookingRoutes ? selfBookingRoutes[name as SelfBookingRouteName] : tillyBookingRoutes[name as TillyBookingRouteName];
     const headers: Record<string, string> = { accept: "application/json", "x-device-id": opts.deviceId };
     const token = await opts.getToken();
     if (token) headers.authorization = `Bearer ${token}`;

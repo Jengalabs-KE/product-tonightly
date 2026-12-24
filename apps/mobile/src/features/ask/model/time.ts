@@ -1,4 +1,5 @@
 /** Nairobi time (UTC+3 all year, no daylight saving) and the windows an Ask can mean. */
+import { nightOf, nightWord } from "../../explore/hub/time";
 import type { When } from "./parse";
 
 export const EAT_MS = 3 * 3_600_000;
@@ -69,9 +70,11 @@ export function clock(t: number): string {
 /** "Tonight · 8pm", "Tomorrow · 7:30pm", "Sat 14 Feb · 9pm". */
 export function whenLabel(iso: string, now: number): string {
   const t = Date.parse(iso);
-  const days = Math.round((localMidnight(t) - localMidnight(now)) / DAY);
-  const d = new Date(t + EAT_MS);
-  const day = days === 0 ? (d.getUTCHours() >= 17 ? "Tonight" : "Today") : days === 1 ? "Tomorrow" : `${WD[localWeekday(t)]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+  const hour = new Date(t + EAT_MS).getUTCHours();
+  const night = nightOf(new Date(t));
+  const noon = Date.parse(`${night}T12:00:00+03:00`);
+  const d = new Date(noon + EAT_MS);
+  const day = nightWord(night, new Date(now), undefined, hour >= 17 || hour < 5 ? "Tonight" : "Today") ?? `${WD[localWeekday(noon)]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
   return `${day} · ${clock(t)}`;
 }
 

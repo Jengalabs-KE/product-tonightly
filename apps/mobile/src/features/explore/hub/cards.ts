@@ -332,7 +332,7 @@ export function fromContractEvent(e: ContractEvent, now: Date = new Date(), venu
     display: {
       title: e.title, category: e.category, starts_at: e.startsAt, ends_at: e.endsAt, venue: venueName ?? e.venueText,
       place_id: e.placeId, price_from_minor: e.priceFromMinor, currency: e.currency, status: e.status, label: e.label,
-      checked_at: e.lastChecked,
+      checked_at: e.lastChecked, organiser: e.organiserName,
     },
   }, now);
 }

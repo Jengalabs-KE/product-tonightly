@@ -46,6 +46,7 @@ async function main() {
   await c.connect();
   try {
     await c.query("begin");
+    await c.query("select private.refuse_if_testers()"); // pt3: never beside, or over, testers' data
     if (remove) await removeAll(c);
     else await seed(c);
     await c.query("commit");

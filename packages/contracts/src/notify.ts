@@ -87,8 +87,8 @@ export const UpdateNotificationSettingBody = z.strictObject({
 });
 
 export const ActivityQuery = z.strictObject({
-  /** The `nextBefore` of the previous page. */
-  before: z.string().max(80).optional(),
+  /** The `nextBefore` of the previous page. The server's is about 90 characters (services/notify, listActivity). */
+  before: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 

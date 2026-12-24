@@ -12,6 +12,7 @@ import type { Deps } from "../../deps";
 import { bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { mayRemind } from "../../lib/venue-guard";
+import { partiesAreOn } from "../parties/off";
 import type { JobHandler } from "../../worker/handlers";
 import { whatsappNotifyOutbox } from "../whatsapp/jobs";
 import {
@@ -38,12 +39,12 @@ const asBad = (e: unknown): never => {
 };
 
 export const notifyHandlers: Handlers = {
-  getNotificationSettings: handler("getNotificationSettings", ({ deps, user }) => settings(getSettings(deps.db, user.userId))),
+  getNotificationSettings: handler("getNotificationSettings", ({ deps, user }) => settings(getSettings(deps.db, user.userId, { parties: partiesAreOn(deps) }))),
 
   updateNotificationSetting: handler("updateNotificationSetting", ({ deps, user, params, body }) =>
-    settings(updateSetting(deps.db, user.userId, params.type, body).catch(asBad))),
+    settings(updateSetting(deps.db, user.userId, params.type, body, { parties: partiesAreOn(deps) }).catch(asBad))),
 
-  listActivity: handler("listActivity", ({ deps, user, query }) => listActivity(deps.db, user.userId, query).catch(asBad)),
+  listActivity: handler("listActivity", ({ deps, user, query }) => listActivity(deps.db, user.userId, { ...query, parties: partiesAreOn(deps) }).catch(asBad)),
 
   markNotificationOpened: handler("markNotificationOpened", async ({ deps, user, params }) => {
     if (!(await markOpened(deps.db, user.userId, params.notificationId))) throw notFound("No such notification.");
@@ -58,7 +59,7 @@ export const notifyHandlers: Handlers = {
     await deps.db.service(user.userId, (tx) => tx`
       select private.log('notify.dry_run', 'users', ${query.userId}, ${tx.json({ reason: query.reason })})`);
     const config = await new Notifier({ db: deps.db, push: new MockPush() }).config();
-    return dryRunWeek(deps.db, query.userId, { from: query.from ? new Date(query.from) : undefined, days: query.days, config });
+    return dryRunWeek(deps.db, query.userId, { from: query.from ? new Date(query.from) : undefined, days: query.days, config, parties: partiesAreOn(deps) });
   }),
 };
 
@@ -71,13 +72,14 @@ export function workerNotifier(deps: Deps, push?: PushProvider): Notifier {
     db: deps.db,
     push: push ?? new ExpoPush({ fetch, accessToken: process.env.EXPO_ACCESS_TOKEN ?? null }),
     whatsappOutbox: whatsappNotifyOutbox,
-    mayGo: (tx, row) => mayRemind(deps, tx, row), // pt4
+    // pt4; and no party notice goes out while parties are off.
+    mayGo: async (tx, row) => (partiesAreOn(deps) || !row.type.startsWith("party_")) && mayRemind(deps, tx, row),
     log: deps.log,
   });
 }
 
 /** `notify.drain`, `notify.receipts`, `notify.reminders` and the other notify jobs, in the worker's shape. */
 export function notifyJobHandlers(deps: Deps, push?: PushProvider): Record<string, JobHandler> {
-  const jobs = createNotifyJobs({ db: deps.db, notifier: workerNotifier(deps, push) });
+  const jobs = createNotifyJobs({ db: deps.db, notifier: workerNotifier(deps, push), parties: partiesAreOn(deps) });
   return Object.fromEntries(Object.entries(jobs).map(([kind, fn]) => [kind, (_d: Deps, job) => fn(_d, job)]));
 }

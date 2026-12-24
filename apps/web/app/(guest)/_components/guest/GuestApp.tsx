@@ -202,7 +202,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
   if (self) return <AsSelf code={code} choice={self} notMe={notMe} onBack={() => { setSelf(null); void reread(); }} />;
-  if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} joined={joined(card)} />;
+  if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} by={card.organiser} joined={joined(card)} />;
 
   const decided = isDecidedStatus(card.status);
   const rsvpOnly = card.shape === "rsvp" || decided;

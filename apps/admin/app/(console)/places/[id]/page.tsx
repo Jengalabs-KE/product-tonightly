@@ -203,7 +203,8 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
 
           <div className="panel">
             <h3>Listing</h3>
-            <ActionForm action="listing.status" fixed={{ table: "places", id }} submit="Change listing" inline>
+            <ActionForm action="listing.status" fixed={{ table: "places", id }} submit="Change listing" inline
+              confirmWhen={{ field: "status", is: "removed", ask: "Remove this place? Only the founder can bring it back." }}>
               <div className="field">
                 <select name="status" aria-label="Listing" defaultValue={p.listing_status === "live" ? "hidden" : "live"}>
                   <option value="live">Live</option>

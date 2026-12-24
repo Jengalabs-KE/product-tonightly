@@ -216,3 +216,23 @@ export function suggestionsFrom(d: TakeDraftState): { overall: number | null; ta
     tags: s.tags.filter((t) => !d.tags.includes(t)).slice(0, 5),
   };
 }
+
+// Who sees a Take follows the person's own setting. The web says the same words
+// (apps/web/app/(consumer)/takes/_lib/compose.ts): change both together.
+export type Audience = "everyone" | "friends" | "only_me";
+
+/** Before posting. `null`: the setting has not been read, so only the default is named. */
+export function whoSeesLine(a: Audience | null, kind: "place" | "event"): string {
+  const stars = kind === "place" ? " Its stars still count in the place's rating, without your name." : "";
+  if (a === "friends") return `Only friends can see this Take, with your name and photos: people you follow who follow you back.${stars}`;
+  if (a === "only_me") return `Only you can see this Take, photos included.${stars}`;
+  return `${a ? "Anyone" : "Unless you changed it, anyone"} can see this Take, with your name and photos.`;
+}
+
+/** After posting. `held`: our automatic check hid it until a person looks. */
+export function postedLine(a: Audience | null, held: boolean): string {
+  if (held) return "Your Take is saved. Our team checks it first. Only you see it until then.";
+  if (a === "friends") return "Your Take is up. Only friends can see it.";
+  if (a === "only_me") return "Your Take is saved. Only you can see it.";
+  return `Your Take is up. ${a ? "Anyone" : "Unless you changed it, anyone"} can see it.`;
+}

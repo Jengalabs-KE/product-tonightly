@@ -8,6 +8,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
+import { accountClient } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
@@ -20,8 +21,9 @@ import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
-import { ASKS, latestConsents, ON_AGAIN, ON_ELSEWHERE, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
+import { ASKS, latestConsents, ON_AGAIN, ON_ELSEWHERE, OPENS_SOON, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
 import { CrewNotTold, useLeaving } from "./leaving";
+import { phonePushSwitch, turnOnPush, type PushSwitch } from "./pushSwitch";
 
 type Audience = "everyone" | "friends" | "only_me";
 const AUDIENCE: Array<{ value: Audience; label: string }> = [
@@ -83,8 +85,9 @@ export function PrivacyPage() {
   );
 }
 
-export function PermissionsPage() {
+export function PermissionsPage({ push = phonePushSwitch }: { push?: PushSwitch } = {}) {
   const api = useApi();
+  const { kv, session } = useShell();
   const analytics = useAnalytics();
   const consents = useLoad(() => api.call("listConsents"), "consents");
   const [ask, setAsk] = useState<ConsentType | null>(null);
@@ -114,12 +117,15 @@ export function PermissionsPage() {
   };
   const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask] : undefined;
-    if (!words) return;
+    const userId = session.accountId();
+    if (!words || !userId) return;
     const wasNo = latest.get(words.type)?.granted === false;
     setBusy(words.type);
     setAskNote(null);
     try {
-      await recordAnswer({ api, analytics }, words, yes, "settings");
+      await recordAnswer({ api: accountClient(session, api, userId), analytics }, words, yes, "settings");
+      // The yes is nothing without the phone's own: ask it now, after ours (docs/legal/07 rule 6).
+      if (yes && words.type === "notifications") await turnOnPush({ api, session, kv, userId }, push);
       await consents.reload();
       // After a No, say what still works (rule 4); after a Yes, close.
       if (yes && wasNo) setAgain(ON_AGAIN[words.type] ?? null);
@@ -142,14 +148,15 @@ export function PermissionsPage() {
             {SETTINGS_LINES.map((l, i) => {
               const row = latest.get(l.type);
               const on = row?.granted === true;
-              const canAsk = !!ASKS[l.type];
+              const soon = on ? undefined : OPENS_SOON[l.type];
+              const canAsk = !!ASKS[l.type] && !soon;
               return (
-                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : row && !on && !canAsk ? `${l.line} ${ON_ELSEWHERE}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
+                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : soon ? `${l.line} ${soon}` : row && !on && !canAsk ? `${l.line} ${ON_ELSEWHERE}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
                   right={on ? (
                     <Button size="xs" variant="secondary" loading={busy === l.type} label={`Turn off ${l.label}`} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
                   ) : canAsk ? (
                     <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAgain(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
-                  ) : <Text variant="caption" color="muted">Off</Text>} />
+                  ) : <Text variant="caption" color="muted">{soon ? "Opens soon" : "Off"}</Text>} />
               );
             })}
           </Section>
@@ -162,15 +169,15 @@ export function PermissionsPage() {
       )}
       <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
         {askNote ? <View style={{ marginBottom: space[3] }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
-        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "notifications" ? "bell" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
   );
 }
 
 /**
- * Turning health facts back on from Privacy and consents (pb6): the form opens at once, with nothing ticked,
- * behind the C-SEN words and their separate tick. Nothing is saved until Save.
+ * Turning health facts back on from Privacy and consents (pb6): the form opens at once, with whatever is
+ * still saved ticked (nothing, after a withdrawal), behind the C-SEN words and their separate tick. Nothing is saved until Save.
  */
 export function FoodOnPage() {
   return <FoodPage start="edit" />;
@@ -179,6 +186,7 @@ export function FoodOnPage() {
 /** Allergies, diet and faith (C-SEN): edit with the separate tick, or delete everything at once. */
 export function FoodPage({ start }: { start?: "edit" } = {}) {
   const api = useApi();
+  const { session } = useShell();
   const analytics = useAnalytics();
   const sen = plansy(C_SEN);
   const sensitive = useLoad(() => api.call("getMySensitive"), "sensitive");
@@ -197,12 +205,15 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   const label = (k: string) => DIETS.find((d) => d.key === k)?.label ?? ALLERGENS.find((a) => a.key === k)?.label ?? k.replace(/_/g, " ");
 
   const save = () => once(async () => {
-    if (!edit) return;
+    const userId = session.accountId();
+    if (!edit || !userId) return;
+    // The yes and the details belong to the account that tapped Save.
+    const mine = accountClient(session, api, userId);
     setBusy(true);
     setNote(null);
     try {
-      if (!agreed) await answerConsent({ api, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
-      await api.call("putMySensitive", { body: sensitiveBody(edit) });
+      if (!agreed) await answerConsent({ api: mine, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
+      await mine.call("putMySensitive", { body: sensitiveBody(edit) });
       setEdit(null);
       setTick(false);
       await Promise.all([sensitive.reload(), consents.reload()]);
@@ -233,11 +244,11 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   };
 
   const loading = sensitive.loading || consents.loading;
-  // Opened to turn health facts on: the form starts with nothing ticked, whatever is saved.
+  // Opened to turn health facts on: the form starts with what is saved, because Save replaces the lists.
   // Set during render, once, when both loads are in (React's "adjust state on a prop change" pattern).
   if (!started && !loading && !sensitive.error && !consents.error) {
     setStarted(true);
-    setEdit({ diet: [], allergies: [] });
+    setEdit(current);
   }
   return (
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>

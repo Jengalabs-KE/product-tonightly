@@ -60,7 +60,7 @@ describe("M1 and M2: takedowns hold their listings", () => {
   it("a removal is final for everyone but the founder", async () => {
     const t = await takedown();
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }] }));
-    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", reason: R }));
     expect(codeOf(await db.act("curator", "listing.status", { table: "places", id: db.world.place, status: "live", reason: R }))).toBe("forbidden");
     expectOk(await db.act("founder", "listing.status", { table: "places", id: db.world.place, status: "live", reason: "Wrong place removed" }));
   });
@@ -89,11 +89,12 @@ describe("M1 and M2: takedowns hold their listings", () => {
     expect(await status("places", db.world.place)).toBe("hidden");
   });
 
-  it("after a hide, listings can be added (and are hidden at once) but not dropped", async () => {
+  it("after a hide, listings can be added (and are hidden at once) and dropped", async () => {
     const t = await takedown();
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }] }));
     expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "hide" }));
-    expect(codeOf(await db.act("curator", "takedown.targets", { requestId: t, targets: [] }))).toBe("conflict");
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [] }));
+    expect(await status("places", db.world.place)).toBe("live");
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "places", id: db.world.place2 }] }));
     expect(await status("places", db.world.place2)).toBe("hidden");
     expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "reject", reason: "Not theirs" }));
@@ -111,7 +112,7 @@ describe("M3: the founder's requests", () => {
         expect(codeOf(await db.act("curator", "takedown.act", { requestId: t, action, reason: R })), action).toBe("forbidden");
       }
       expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "escalate", reason: "Founder today" }));
-      expectOk(await db.act("founder", "takedown.act", { requestId: t, action: "remove" }));
+      expectOk(await db.act("founder", "takedown.act", { requestId: t, action: "remove", reason: R }));
     });
   }
 });
@@ -124,7 +125,7 @@ describe("M4: remove does what plan/03 11.3 says", () => {
     await db.q(`insert into public.event_sources (event_id, source_id, url) values ($1, $2, 'https://x.example.test/e')`, [db.world.event, db.world.page]);
     const t = await takedown();
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "events", id: db.world.event }] }));
-    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", reason: R }));
     const left = await db.q<{ key: string }>(`select s.key from public.place_field_values v join public.sources s on s.id = v.source_id where v.place_id = $1`, [db.world.place]);
     expect(left.every((r) => r.key === "staff")).toBe(true);
     expect(left.length).toBeGreaterThan(0);
@@ -238,7 +239,7 @@ describe("review round 2", () => {
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }] }));
     expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "hide" }));
     expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "escalate", reason: "Founder today" }));
-    expect(codeOf(await db.act("curator", "takedown.targets", { requestId: t, targets: [] }))).toBe("conflict");
+    expect(codeOf(await db.act("curator", "takedown.targets", { requestId: t, targets: [] }))).toBe("forbidden");
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "places", id: db.world.place2 }] }));
     expect(await status("places", db.world.place2)).toBe("hidden");
     expect(codeOf(await db.act("curator", "listing.status", { table: "places", id: db.world.place, status: "live", reason: R }))).toBe("conflict");
@@ -266,7 +267,7 @@ describe("review round 2", () => {
     await db.q(`insert into public.place_external_ids (place_id, system, external_id) values ($1, 'osm', 'node/rm-1')`, [db.world.place]);
     const t = await takedown();
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "events", id: db.world.event }] }));
-    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", reason: R }));
     expect(await db.q(`select 1 from public.places_history where row_id = $1`, [db.world.place])).toHaveLength(0);
     expect(await db.q(`select 1 from public.events_history where row_id = $1`, [db.world.event])).toHaveLength(0);
     expect(await db.q(`select 1 from public.place_external_ids where place_id = $1`, [db.world.place])).toHaveLength(1);
@@ -326,7 +327,7 @@ describe("review round 3", () => {
     await db.q(`select set_config('tonightly.source', '', true)`);
     const t = await takedown();
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: p.id }] }));
-    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", reason: R }));
     // The Overture loader's upsert (services/ingest load.py), same key.
     await db.q(`select set_config('tonightly.source', 'overture', true)`);
     await db.q(`insert into public.places (name, category, location, source_ids, phone)
@@ -378,7 +379,7 @@ describe("round 3 check", () => {
   it("a bulk load cannot add raw facts, values or sightings to a removed listing", async () => {
     const t = await takedown();
     expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "events", id: db.world.event }] }));
-    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", reason: R }));
     await db.q(`insert into public.place_sources (place_id, source, source_id, licence, raw_facts) values ($1, 'overture', 'b21-rm-x', 'CDLA', '{"y": 2}')`, [db.world.place]);
     await db.q(`insert into public.place_field_values (place_id, field, value, source_id, licence_class) values ($1, 'phone', '"+254700000999"', $2, 'vendor')`, [db.world.place, db.world.vendor]);
     await db.q(`insert into public.event_sources (event_id, source_id, url) values ($1, $2, 'https://again.example.test')`, [db.world.event, db.world.page]);

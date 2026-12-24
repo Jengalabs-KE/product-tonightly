@@ -1,5 +1,5 @@
 "use client";
-// Seen on the web (plan/13 V13): the feed of your people's Takes and nights out, Find friends from
+// Seen on the web (plan/13 V13): the feed of your people's Takes, Find friends from
 // your crews and plans, your invite link, and the page a friend's invite link opens.
 // Only people you follow or share a crew with show. No contacts are read here.
 import { pastDay } from "@/src/consumer/lib/format";
@@ -143,7 +143,7 @@ export function SeenFeedPage() {
       <header style={{ display: "flex", alignItems: "flex-end", gap: "1rem", justifyContent: "space-between" }}>
         <div>
           <Text variant="title-1" as="h1">Seen</Text>
-          <Text variant="body" color="text-2" as="p">Where your people have been</Text>
+          <Text variant="body" color="text-2" as="p">Takes from your people</Text>
         </div>
         <ButtonLink href="/seen/find" variant="secondary" size="sm" icon="users">Find friends</ButtonLink>
       </header>
@@ -168,12 +168,32 @@ export function SeenFeedPage() {
 
 type Planned = { userId: string; handle: string | null; firstName: string | null; photoPath: string | null; sharedCrews: number; sharedPlans: number; following: boolean };
 
-/** Find friends: people from your crews and plans, and your invite link. */
+type Person = Pick<Planned, "userId" | "handle" | "firstName" | "following">;
+
+/** One person, with Follow or Unfollow. */
+function PersonRow({ p, note, busy, onFollow }: { p: Person; note?: string; busy: boolean; onFollow: (userId: string, on: boolean) => void }) {
+  return (
+    <li data-testid={`friend-${p.userId}`} style={{ display: "flex", gap: "0.75rem", alignItems: "center", padding: "0.5rem 0" }}>
+      <Avatar name={nameOf(p)} size={32} decorative />
+      <div style={{ flex: 1 }}>
+        <Text variant="body">{nameOf(p)}</Text>
+        <Text variant="caption" color="muted">{note || (p.handle ? `@${p.handle}` : "")}</Text>
+      </div>
+      <Button size="xs" variant={p.following ? "secondary" : "primary"} loading={busy} aria-label={`${p.following ? "Unfollow" : "Follow"} ${nameOf(p)}`} onClick={() => onFollow(p.userId, !p.following)}>{p.following ? "Unfollow" : "Follow"}</Button>
+    </li>
+  );
+}
+const PEOPLE = { listStyle: "none", padding: 0, margin: "0.75rem 0 0" } as const;
+
+/** Find friends: people from your crews and plans, everyone else you follow, and your invite link. */
 export function FindFriendsPage() {
   const { api } = useSession();
   const seen = useSeenApi();
   const [people, setPeople] = useState<Planned[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // People you follow, by an invite link for one. Someone unfollowed here stays, with Follow, until the page is left.
+  const [followed, setFollowed] = useState<Person[] | null>(null);
+  const [followedError, setFollowedError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [link, setLink] = useState<InviteLink | null>(null);
@@ -184,15 +204,17 @@ export function FindFriendsPage() {
   useEffect(() => {
     let gone = false;
     api.call("plannedWith").then((r) => { if (!gone) { setPeople(r.people); setLoadError(null); } }, (e) => !gone && setLoadError(errorText(e)));
+    api.call("listFollowing").then((r) => { if (!gone) { setFollowed(r.users.map((u) => ({ userId: u.id, handle: u.handle, firstName: u.firstName, following: true }))); setFollowedError(null); } }, (e) => !gone && setFollowedError(errorText(e)));
     return () => { gone = true; };
   }, [api, attempt]);
 
-  const follow = async (userId: string) => {
+  const setFollow = async (userId: string, on: boolean) => {
     setBusy(userId);
     setError(null);
     try {
-      await api.call("follow", { params: { userId } });
-      setPeople((ps) => ps?.map((p) => (p.userId === userId ? { ...p, following: true } : p)) ?? ps);
+      const { following } = await api.call(on ? "follow" : "unfollow", { params: { userId } });
+      setPeople((ps) => ps?.map((p) => (p.userId === userId ? { ...p, following } : p)) ?? ps);
+      setFollowed((ps) => ps?.map((p) => (p.userId === userId ? { ...p, following } : p)) ?? ps);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -213,6 +235,8 @@ export function FindFriendsPage() {
   };
 
   const list = listState(people, loadError);
+  // Each person shows once: those you plan with are in the list above.
+  const others = listState(followed && (people || loadError) ? followed.filter((f) => !people?.some((p) => p.userId === f.userId)) : null, followedError);
   const url = link ? `${typeof window === "undefined" ? "" : window.location.origin}${link.path}` : "";
   const copy = async () => {
     try {
@@ -234,19 +258,21 @@ export function FindFriendsPage() {
         {list.kind === "loading" ? <PeopleSkeleton /> : list.kind === "error" ? <Failed message={list.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : list.kind === "empty" ? (
           <EmptyState kind="quiet-feed" title="No crew-mates yet." body="Start a plan or a crew: the people in it show up here to follow." />
         ) : (
-          <ul style={{ listStyle: "none", padding: 0, margin: "0.75rem 0 0" }}>
-            {list.items.map((p) => (              <li key={p.userId} data-testid={`friend-${p.userId}`} style={{ display: "flex", gap: "0.75rem", alignItems: "center", padding: "0.5rem 0" }}>
-                <Avatar name={nameOf(p)} size={32} decorative />
-                <div style={{ flex: 1 }}>
-                  <Text variant="body">{nameOf(p)}</Text>
-                  <Text variant="caption" color="muted">{sharedLine(p) || (p.handle ? `@${p.handle}` : "")}</Text>
-                </div>
-                {p.following ? <Text variant="caption" color="muted">Following</Text> : <Button size="xs" loading={busy === p.userId} onClick={() => void follow(p.userId)}>Follow</Button>}
-              </li>
-            ))}
+          <ul style={PEOPLE}>
+            {list.items.map((p) => <PersonRow key={p.userId} p={p} note={sharedLine(p)} busy={busy === p.userId} onFollow={(id, on) => void setFollow(id, on)} />)}
           </ul>
         )}
       </section>
+      {others.kind === "empty" ? null : (
+        <section className="c-panel-flat" aria-labelledby="ff-following" data-testid="following-list">
+          <Text variant="title-3" as="h2" id="ff-following">Others you follow</Text>
+          {others.kind === "loading" ? <PeopleSkeleton /> : others.kind === "error" ? <Failed message={others.message} onRetry={() => { setFollowedError(null); setAttempt((n) => n + 1); }} /> : (
+            <ul style={PEOPLE}>
+              {others.items.map((p) => <PersonRow key={p.userId} p={p} busy={busy === p.userId} onFollow={(id, on) => void setFollow(id, on)} />)}
+            </ul>
+          )}
+        </section>
+      )}
       <section className="c-panel-flat" aria-labelledby="ff-link">
         <Text variant="title-3" as="h2" id="ff-link">Your invite link</Text>
         <Text variant="caption" color="muted" as="p">Anyone with the link can follow you for 30 days. Plansy never reads your contacts.</Text>
@@ -268,7 +294,7 @@ export function FindFriendsPage() {
 
 /** The page a friend's invite link opens: who sent it, and Follow. Readable signed out. */
 export function InvitePage({ token: raw }: { token: string }) {
-  const { state } = useSession();
+  const { state, api } = useSession();
   const seen = useSeenApi();
   const token = tokenFrom(raw);
   const [invite, setInvite] = useState<InvitePreview | null>(null);
@@ -296,12 +322,14 @@ export function InvitePage({ token: raw }: { token: string }) {
     );
   }
 
-  const accept = async () => {
+  const setFollow = async (on: boolean) => {
+    if (!invite) return;
     setBusy(true);
     setError(null);
     try {
-      await seen.acceptInvite(token);
-      setInvite((d) => (d ? { ...d, following: true } : d));
+      if (on) await seen.acceptInvite(token);
+      else await api.call("unfollow", { params: { userId: invite.inviter.id } });
+      setInvite((d) => (d ? { ...d, following: on } : d));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -323,6 +351,7 @@ export function InvitePage({ token: raw }: { token: string }) {
             <>
               <Text variant="body" color="text-2" as="p">{`You follow ${name}. Their Takes show in Seen.`}</Text>
               <ButtonLink href="/seen">Open Seen</ButtonLink>
+              <Button variant="ghost" size="sm" loading={busy} onClick={() => void setFollow(false)}>Unfollow</Button>
             </>
           ) : view.kind === "sign-in" ? (
             <ButtonLink href={`/sign-in?next=${encodeURIComponent(here)}`}>Sign in to follow</ButtonLink>
@@ -330,8 +359,8 @@ export function InvitePage({ token: raw }: { token: string }) {
             <ButtonLink href="/get-the-app">Get the app to follow friends</ButtonLink>
           ) : (
             <>
-              <Text variant="body" color="text-2" as="p">{`Follow ${name} to see their Takes and the places they go in Seen.`}</Text>
-              <Button loading={busy} onClick={() => void accept()}>{`Follow ${name}`}</Button>
+              <Text variant="body" color="text-2" as="p">{`Follow ${name} to see their Takes in Seen.`}</Text>
+              <Button loading={busy} onClick={() => void setFollow(true)}>{`Follow ${name}`}</Button>
             </>
           )}
         </>

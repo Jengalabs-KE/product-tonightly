@@ -5,7 +5,8 @@
  * - Only an approved member of the Plan (the member routes) or a guest of that Plan with their own
  *   guest token (the guest routes, header `x-guest-token`). The link code alone reads nothing.
  * - Only once the Plan has happened. Any other status answers 409 `conflict` ("The album opens once
- *   the night has happened."); a guest link of a cancelled or expired plan stays 404 `link_gone`.
+ *   the night has happened."); a guest link of a cancelled plan answers 409 `plan_closed`, and of an expired
+ *   one 404 `link_gone`.
  * - Adding is three calls: ask for an upload link (with the consent tick), PUT the file to it, then
  *   say it is done. "Done" makes the API fetch the file, check it is the image it says, and take out
  *   location and camera data (`stripImageMeta`) before anyone can see it. The apps strip it first too.

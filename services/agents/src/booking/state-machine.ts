@@ -25,6 +25,7 @@ import {
   type ApprovalFailure,
   type CheckResult,
   checkBeforeSend,
+  checkTiming,
   checkContext,
   checkOnePerPlan,
   inDeskHours,
@@ -1706,7 +1707,8 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
     case 'queued_send': {
       if (!ev.ctx) return refuse(b, 'queued send needs fresh 8.1 facts');
       const c = checkContext(b.id, ev.ctx);
-      const late = now.getTime() > new Date(b.details.slot).getTime() - LIMITS.hardStopBeforeMs;
+      const when = checkTiming(now, new Date(b.details.slot), b.utcOffsetMinutes, cfg);
+      const late = !when.ok;
       if (!c.ok || late) {
         const reason = c.ok ? 'too_close' : c.reason;
         s.cancel('all');
@@ -1715,6 +1717,11 @@ function onTimer(b: Booking, ev: { timerId: string; ctx?: SendContext; keptYes?:
         if (!c.ok && c.fallback.includes('desk')) s.actions.push({ type: 'hand_to_desk', reason });
         s.notify('send_failed', ['call_yourself', 'message_yourself', 'replan']);
         return result(s, b, 'send_failed');
+      }
+      // Handled later than it was due (a pause lifted at night): it waits for the next sending hours.
+      if (when.ok && when.sendAt === 'queued') {
+        s.schedule('queued_send', when.at);
+        return result(s, b, 'approved', 'stayed');
       }
       s.send('request', b.approvalId, requestCover(b));
       return result(s, b, 'approved');

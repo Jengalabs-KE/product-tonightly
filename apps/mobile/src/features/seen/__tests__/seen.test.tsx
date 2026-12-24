@@ -104,6 +104,13 @@ describe("Seen feed", () => {
     expect(router.push).toHaveBeenCalledWith("/seen?view=find");
   });
 
+  it("the header promises Takes, not where friends have been", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SeenFeedScreen />));
+    expect(await screen.findByText("Takes from your people")).toBeTruthy();
+    expect(screen.queryByText("Where your people have been")).toBeNull();
+  });
+
   it("empty: following people who posted nothing yet says so", async () => {
     const h = await b17Harness();
     serve(h, { "GET /me/seen": () => ok({ items: [], coldStart: false, nextPage: null }) });
@@ -209,6 +216,8 @@ describe("Opening an invite link", () => {
     const calls = serve(h, { [`GET /seen/invites/${TOKEN}`]: () => preview(), [`POST /seen/invites/${TOKEN}/accept`]: () => ok({ following: true, user: { id: OTHER, handle: "zawadi", firstName: "Zawadi", photoPath: null } }) });
     render(h.wrap(<InviteScreen token={TOKEN} />));
     expect(await screen.findByText("Zawadi invited you to Plansy")).toBeTruthy();
+    // Takes are what a follow shows; friends' nights out are not shared yet.
+    expect(screen.getByText("Follow Zawadi to see their Takes in Seen.")).toBeTruthy();
     fireEvent.click(screen.getByTestId("invite-follow"));
     expect(await screen.findByTestId("invite-following")).toBeTruthy();
     expect(calls).toContain(`POST /seen/invites/${TOKEN}/accept`);

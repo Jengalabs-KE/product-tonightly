@@ -4,7 +4,7 @@ import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { loadMe, loadMeTx } from "../auth/accounts";
-import { tasteFromOnboarding } from "../../../../../packages/ranking/src/taste";
+import { tasteFromOnboarding, tilesFromTags } from "../../../../../packages/ranking/src/taste";
 import { latestConsent } from "../consents/routes";
 import { lockPersonalisation, personalisationCopy, readConsent, refuseAfterNo, syncPersonalisationCopy } from "../consents/switch";
 
@@ -146,6 +146,16 @@ export const userHandlers: Handlers = {
       }),
     };
   }),
+
+  // Read back for Interests on a new sign-in: a save there replaces the whole pick, so the app must know it first.
+  getMyTaste: handler("getMyTaste", ({ deps, user }) =>
+    deps.db.service(user.userId, async (tx) => {
+      // After a no the profile is on its way out (consents/cleanup.ts): it is not read any more.
+      if ((await readConsent(tx, user.userId, "personalisation"))?.granted === false) return { tiles: null };
+      const [t] = await tx<{ tags: string[] }[]>`select top_tags as tags from public.taste_profiles where user_id = ${user.userId}`;
+      return { tiles: t ? tilesFromTags(t.tags) : null };
+    }),
+  ),
 
   // The sign-up taste pick (pb2). Stored through ranking.set_onboarding_taste, which never replaces a
   // learned profile. The profile's personalisation copy then follows the person's latest C-PER answer

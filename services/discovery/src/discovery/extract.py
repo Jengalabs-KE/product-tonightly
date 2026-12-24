@@ -522,19 +522,24 @@ def needs_second_pass(events: list[dict[str, Any]], unexpected: bool) -> bool:
 # ------------------------------------------------------------------ the queue
 
 
+PAUSED = "staff paused the reader (console, Agents): the rest wait until the pause is lifted"
+
+
 class Extractor:
     """Queues texts rules could not read; turns finished readings into raw items on the next read."""
 
     def __init__(self, store, provider: ModelProvider | None, company=None, max_per_source: int = 50,
                  max_cost_micro_usd: int | None = None, source_room: Callable[[str], int] | None = None,
-                 local_budget: LocalReaderBudget | None = None):
+                 local_budget: LocalReaderBudget | None = None, city: str | None = None):
         """`provider` None: no model key yet. Requests wait (pending) and nothing is sent.
         `max_cost_micro_usd`: the per-source nightly model budget (plan/03 section 7).
         `source_room(source_id)`: what that source may still spend (its nightly budget and monthly cap,
         B26b-lite); a source with no room queues nothing new and has nothing sent.
         `local_budget`: tonight's page allowance, used only when `provider` is the reader on our own
         server. That reader costs nothing, so the money caps above do not hold it; this allowance does,
-        and without one it sends nothing."""
+        and without one it sends nothing.
+        `city`: the city's slug, so a staff pause on that city holds the reader too."""
+        self.city = city
         self.max_cost = max_cost_micro_usd
         self.source_room = source_room
         self.local_budget = local_budget
@@ -550,6 +555,14 @@ class Extractor:
     def _count(self, source_id: str, what: str) -> None:
         c = self.counts.setdefault(source_id, {"filtered": 0, "queued": 0, "read": 0, "no_reading": 0})
         c[what] = c.get(what, 0) + 1
+
+    def paused(self) -> bool:
+        """Staff paused extraction, everything or this city (the console's Agents page). Asked before each
+        page is sent; nothing is cached. An offline store (SQLite) has no console and no pauses."""
+        if not self.db.is_pg:
+            return False
+        row = self.db.execute("select agent or city from private.agent_pauses_on('extraction', null::uuid, ?::text)", (self.city,)).fetchone()
+        return bool(row[0])
 
     def read_page(self, source, url: str, html: str, now: datetime) -> list[RawItem]:
         return self.read_text(source, url, main_text(html), now)
@@ -574,8 +587,8 @@ class Extractor:
             self._count(source.id, "queued")
             self.waiting_urls.add(url)
             return []
-        if row["status"] in ("pending", "submitted"):
-            self.waiting_urls.add(url)
+        if row["status"] in ("pending", "submitted") or self.paused():
+            self.waiting_urls.add(url)  # paused: a finished reading is not used either; the page is read again next time
             return []
         if row["status"] != "done" or not row["result"]:
             self.waiting_urls.add(url)  # failed: it expires and is asked again; until then the page is not "read"
@@ -674,6 +687,10 @@ class Extractor:
         no_answer_pages: dict[str, tuple[int, str]] = {}
         why = None
         for r in pending:
+            if self.paused():
+                why = PAUSED
+                out["paused"] = 1
+                break
             again = r["key"] in counted
             if budget is None:
                 why = "no page allowance was set for the reader: nothing is sent"
@@ -749,6 +766,11 @@ class Extractor:
         """Send what is waiting as one batch (if today's budget allows) and collect finished batches."""
         out = {"submitted": 0, "done": 0, "second_pass": 0, "no_reading": 0, "held_by_budget": 0, "waiting_for_key": 0,
                "expired": 0}
+        if self.paused():
+            # Nothing is sent, collected or given up: it all waits as it is until the pause is lifted.
+            out["paused"] = 1
+            out["paused_waiting"] = self.db.execute("select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
+            return out
         cutoff = (now - timedelta(days=14)).isoformat()
         out["expired"] = self.db.execute(
             "delete from discovery_extractions where status in ('pending', 'failed') and created_at < ?", (cutoff,)).rowcount

@@ -9,7 +9,7 @@ import { delivered } from "./notify-delivery";
 
 let env: TestEnv;
 beforeAll(async () => {
-  env = await testEnv();
+  env = await testEnv({ parties: true });
 });
 afterAll(async () => env.close());
 

@@ -9,7 +9,7 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { listedLine, thingArt, thingPrice } from "@/src/consumer/lib/things";
 
 export async function thingsToDo(): Promise<ActivityCard[]> {
-  const { value } = await orUnavailable(serverApi(300).call("listActivities", { query: { city: DEFAULT_CITY.slug, limit: 8 } }), { activities: [] });
+  const { value } = await orUnavailable(serverApi().call("listActivities", { query: { city: DEFAULT_CITY.slug, limit: 8 } }), { activities: [] });
   return value.activities;
 }
 

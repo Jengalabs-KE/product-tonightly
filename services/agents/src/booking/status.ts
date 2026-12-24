@@ -142,13 +142,13 @@ export function bookingStatus(b: Booking): BookingStatus {
       break;
     case 'expired':
       tone = 'ended';
-      headline = 'Too close to the time to keep asking';
-      detail = 'Call the venue, or walk in.';
+      headline = b.requestKey ? 'Too close to the time to keep asking' : 'Your request did not go out in time';
+      detail = b.requestKey ? 'Call the venue, or walk in.' : 'The venue never got it. Call them, or walk in.';
       actions.push('call_yourself', 'replan');
       break;
     case 'send_failed':
       tone = 'ended';
-      headline = 'We couldn’t reach the venue';
+      headline = b.requestKey ? 'We couldn’t reach the venue' : 'Your request was not sent';
       detail = 'Call them yourself, or pick another place.';
       actions.push('call_yourself', 'replan');
       break;

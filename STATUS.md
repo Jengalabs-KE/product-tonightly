@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the check's two majors and one phone minor fixed (pwfix-chkm-fix1), with main merged in
+
+The API party tests are ready for parties being off. The phone's Take page now says who really sees a Take, before and after posting, and its Seen and invite pages promise no friends' nights out. Hand-over: `.handover/pwfix-chkm-fix1.md`.
+
 ## 24 Dec 2026: follows can be undone and Takes for friends open on the web (pwfix-seentakes), built, waiting for its check
 
 Unfollow on Find friends and the invite page; a Take for friends opens for its writer and friends, with its photo; Seen no longer promises friends' nights out; one privacy fix, details held back. Hand-over: `.handover/pwfix-seentakes.md`.

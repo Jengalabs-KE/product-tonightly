@@ -4,7 +4,7 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import type { Kv } from "@/src/shell/kv";
 import { accountKeys } from "@/src/shell/prefs";
-import { ALLERGENS, capMinor, foodFacts, needsToSensitive, NO_FOOD, otherFood, sameKeys, sensitiveBody, sensitiveToNeeds, SPEND_CAPS, type BudgetKey, type Draft, type FoodFacts, type SpendCapKey } from "./model";
+import { capMinor, FOOD_NEEDS, foodFacts, needsToSensitive, NO_FOOD, sameKeys, sensitiveBody, sensitiveToNeeds, SPEND_CAPS, type BudgetKey, type Draft, type FoodFacts, type SpendCapKey } from "./model";
 
 export interface SaveDeps {
   api: Client;
@@ -59,17 +59,25 @@ export async function answerFoodNeeds(d: SaveDeps, granted: boolean): Promise<vo
   await answerConsent(d, C_SEN, granted);
 }
 
-/** The whole food lists for these needs: what no food need stands for stays, and `was` says what the save is based on. */
-const foodBody = (d: Pick<Draft, "needs" | "under">, held: FoodFacts) => {
-  const n = needsToSensitive(d.needs);
-  const other = otherFood(held);
-  // A need taken off gives back what was there before it was put on.
-  const back = Object.entries(d.under).filter(([k]) => !d.needs.includes(k)).flatMap(([, facts]) => facts);
-  const isAllergy = (k: string) => ALLERGENS.some((a) => a.key === k);
+type FoodAnswers = Pick<Draft, "needs" | "tapped" | "under">;
+
+/**
+ * The food lists as they become: what the account holds, with only what the person did. A ticked need is added. Only a
+ * need that was tapped off here is taken away, and what was there before it was put on stays. `was` says what the save
+ * is based on.
+ */
+const foodBody = (d: FoodAnswers, held: FoodFacts) => {
+  const add = needsToSensitive(d.needs);
+  const have = [...held.allergies, ...held.diet, ...held.faithRules];
+  const gone = new Set(FOOD_NEEDS.filter((n) => d.tapped.includes(n.key) && !d.needs.includes(n.key)).flatMap((n) => {
+    const all = [...(n.diet ?? []), ...(n.allergies ?? [])];
+    return all.every((k) => have.includes(k)) ? all.filter((k) => !(d.under[n.key] ?? []).includes(k)) : [];
+  }));
+  const stay = (list: string[]) => list.filter((k) => !gone.has(k));
   return {
     ...sensitiveBody({
-      diet: [...new Set([...n.diet, ...other.diet, ...back.filter((k) => !isAllergy(k))])],
-      allergies: [...new Set([...n.allergies, ...other.allergies, ...back.filter(isAllergy)])],
+      diet: [...new Set([...add.diet, ...stay(held.diet), ...stay(held.faithRules)])],
+      allergies: [...new Set([...add.allergies, ...stay(held.allergies)])],
     }),
     was: held,
   };
@@ -79,7 +87,7 @@ const foodBody = (d: Pick<Draft, "needs" | "under">, held: FoodFacts) => {
  * The food needs alone, after the C-SEN yes: sent at each tap, so the account always holds what the page shows. A save
  * replaces the lists, so it needs what the account holds (`held`). Gives what it holds now.
  */
-export async function saveFoodNeeds(d: Pick<SaveDeps, "api">, draft: Pick<Draft, "needs" | "under">, held: FoodFacts): Promise<FoodFacts> {
+export async function saveFoodNeeds(d: Pick<SaveDeps, "api">, draft: FoodAnswers, held: FoodFacts): Promise<FoodFacts> {
   return foodFacts((await d.api.call("putMySensitive", { body: foodBody(draft, held) })).sensitive);
 }
 
@@ -105,7 +113,7 @@ async function areaIds(api: Client, slugs: string[]): Promise<string[]> {
  */
 export async function saveNeeds(
   d: SaveDeps,
-  draft: Pick<Draft, "held" | "under" | "needs" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid" | "limitsSaved">,
+  draft: FoodAnswers & Pick<Draft, "held" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid" | "limitsSaved">,
 ): Promise<FoodFacts | null> {
   const food = draft.sensitiveConsent === true && !(draft.savedNeeds && sameKeys(draft.savedNeeds, draft.needs));
   const cap = capMinor(draft.spendCap);

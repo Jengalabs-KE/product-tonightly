@@ -32,6 +32,13 @@ function privacyIn(cur: DbPrivacy, p: Partial<PrivacyT>): DbPrivacy {
 const sameFacts = (a: string[], b: string[]) => new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
 const sameFood = (a: FoodFactsT, b: FoodFactsT) => sameFacts(a.allergies, b.allergies) && sameFacts(a.diet, b.diet) && sameFacts(a.faithRules, b.faithRules);
 
+/** The allergies that the sign-up page of app builds before `was` shows as one tick: only whole groups. */
+const SIGN_UP_ALLERGIES = [["peanut", "tree_nut"], ["gluten"]];
+const notInSignUp = (saved: string[]) => {
+  const shown = new Set(SIGN_UP_ALLERGIES.filter((g) => g.every((a) => saved.includes(a))).flat());
+  return saved.filter((a) => !shown.has(a));
+};
+
 /** Fields of the sensitive profile's row that are plain limits. The rest needs the sensitive_profile consent. */
 const NOT_SENSITIVE: ReadonlySet<string> = new Set<keyof SensitiveT>(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
 
@@ -143,6 +150,9 @@ export const userHandlers: Handlers = {
         };
         if (was && !sameFood(was, cur)) throw conflict("conflict", "Your food needs changed somewhere else. Look at them again, then save.");
         const n = { ...cur, ...fields };
+        // An older app build does not say what its list is based on, and its sign-up page cannot show every allergy:
+        // what that page cannot show is never taken away. Turning food needs off still deletes everything.
+        if (!was && fields.allergies) n.allergies = [...new Set([...fields.allergies, ...notInSignUp(cur.allergies)])];
         await tx`insert into public.user_sensitive (user_id, allergies, intolerances, diet, faith_rules, date_of_birth,
                                                     usual_start_areas, usual_spend_minor, currency, max_spend_minor, cant_travel_areas)
                  values (${user.userId}, ${n.allergies}, ${n.intolerances}, ${n.diet}, ${n.faithRules}, ${n.dateOfBirth},

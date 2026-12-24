@@ -58,8 +58,8 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
           const needs = [...new Set([...(sensitive ? sensitiveToNeeds(sensitive) : []), ...draft.needs, ...(draft.pendingNeed ? [draft.pendingNeed] : [])])];
           const under = underOf({ needs, under: draft.under }, foodFacts(sensitive));
           update({ under });
-          const held = await saveFoodNeeds(saveDeps, { needs, under }, foodFacts(sensitive));
-          update({ held, sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null, foodUnsure: false });
+          const held = await saveFoodNeeds(saveDeps, { needs, tapped: [], under }, foodFacts(sensitive));
+          update({ held, sensitiveConsent: true, needs, tapped: [], savedNeeds: needs, pendingNeed: null, foodUnsure: false });
         } else {
           update({ held: NO_FOOD, tapped: [], under: {}, sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null, foodUnsure: false });
         }

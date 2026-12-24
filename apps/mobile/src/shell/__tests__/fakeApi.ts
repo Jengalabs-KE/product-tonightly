@@ -215,6 +215,11 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     loseRefreshAnswer: () => void (loseRefresh = true),
     liveTokens: () => live.size,
     savedSensitive: () => sensitive,
+    /** An allergy added on another phone, whatever this phone's connection does. */
+    addAllergy: (key: string) => {
+      const cur = { ...NOTHING_SAVED, ...(sensitive ?? {}) } as Record<string, unknown>;
+      sensitive = { ...cur, allergies: [...new Set([...(cur.allergies as string[]), key])] };
+    },
     savedTastes: () => tastes,
     /** What the account already holds (picked on another phone, or before signing out). */
     keepTastes: (t: string[] | null) => void (tastes = t),

@@ -8,6 +8,10 @@ What: saved food needs stay in the account, wherever they are changed. Branch ma
 - Phone and web, Me, Privacy: saves carry `was`.
 - A tap on the phone's food page starts from what the page shows at that moment.
 
+- Phone sign-up builds a save from what the account holds, with only what the person did: a ticked need is added, and only a need tapped off is taken away.
+- Older app builds (no `was`): the server never takes away an allergy that their sign-up page cannot show. The Privacy page of such a build cannot take off, say, shellfish: it stays, and is still shown. Turning food needs off deletes everything, as before.
+- needsAnyOrder.test.tsx: 120 orders of reads, failures, taps, late and lost answers, leaving and coming back, and changes on another phone.
+
 ## Where food facts are written
 Only `PUT /me/sensitive`, and deleting them when the yes is taken back. The callers: phone sign-up (2 pages), phone Privacy, phone Limits (limits only), web sign-up, web Privacy. Tilly, plans and the rest only read them.
 
@@ -26,7 +30,7 @@ Only `PUT /me/sensitive`, and deleting them when the yes is taken back. The call
 - Tests for each, and for a refused save on the web.
 
 ## Known limits
-- A build from before `was` can still send whole lists.
+- A build from before `was` can still take off nut allergy or gluten-free without having read the account.
 - The API must be updated before the apps: an older API refuses the new field.
 
 Tests: not run on the Mac. They run in the cloud.

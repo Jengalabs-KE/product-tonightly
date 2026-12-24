@@ -31,7 +31,7 @@ Its details were never seen, so nobody can say from here that this is the same f
 The server may have saved the answer although the app saw an error. If the person then changes their mind, the app can decide there is nothing to send. The account then keeps a food need, a spending limit or an area that the person took off or backed out of. For a food need the phone page can also say "Saved, with your yes" while the account holds more than the page shows. This is health or faith information, so it counts as major, although it needs a bad connection.
 Fix: after any failed save, treat what the account holds as unknown. Read it again, or always send the full answer at the next save and at Done. Back on the health page after a failed Save must also check what was saved.
 Where: `apps/mobile/src/features/onboarding/screens/Needs.tsx:70` and `:100`, `screens/FoodConsent.tsx:47` and `:66`, `save.ts:96-98`; `apps/web/src/consumer/session/SignIn.tsx:241`.
-The false "Saved" line on the phone came with this piece of work. The Back case and the web are older.
+On the phone, the rule that decides what counts as saved, and so what is sent again, came with this piece of work. The "Saved" line itself, the Back case and the web are older.
 
 **2. The web has the fault that the phone fix closed.** Older than this work.
 Work begun for one person can finish for the next person in the same browser: saved places, taste picks, and the account name shown.

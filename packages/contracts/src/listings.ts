@@ -67,6 +67,14 @@ export const ListingReportResponse = z.object({ received: z.literal(true), repea
 export const VENUE_TERMS_VERSION = "VT-1";
 
 /**
+ * The one switch. While the full venue terms have blanks, `final` is false: the terms show as a
+ * draft and nobody can accept them, on any screen or on the server. Set it to true once the final
+ * text is in. (An object, so tests of the claim flows can open it.)
+ */
+export const VENUE_TERMS: { final: boolean } = { final: false };
+export const VENUE_TERMS_NOT_FINAL = "Our venue terms are not final yet; we will write to you";
+
+/**
  * A plain web address we are willing to open or show: http or https, a real host name (with a dot,
  * not a bare IP address or localhost) and no user name or password in it. Returns the address, or null.
  */

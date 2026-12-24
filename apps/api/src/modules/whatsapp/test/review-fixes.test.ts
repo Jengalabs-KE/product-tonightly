@@ -3,6 +3,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
 import { enqueueWhatsapp } from "../jobs";
 import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
+import { VENUE_TERMS } from "@tonightly/contracts";
+
+// The claim flows as they run once the venue terms are final (venue-terms.test.ts holds them closed).
+VENUE_TERMS.final = true;
 
 let e: WaEnv;
 beforeAll(async () => {

@@ -30,10 +30,13 @@ async function nextPerson(h: H) {
   });
 }
 
-/** The consent page while a food need waits for its answer, then the needs page. */
+/**
+ * The consent page while a food need waits for its answer, then the needs page. The button asks about a need at any
+ * moment: the needs page itself shows no food needs while it checks the account.
+ */
 function Steps() {
-  const { draft } = useOnboarding();
-  return <><NeedsScreen />{draft.pendingNeed !== null ? <FoodConsentScreen /> : null}</>;
+  const { draft, update } = useOnboarding();
+  return <><button data-testid="ask" onClick={() => update({ pendingNeed: "halal" })} /><NeedsScreen />{draft.pendingNeed !== null ? <FoodConsentScreen /> : null}</>;
 }
 
 beforeEach(() => {
@@ -157,7 +160,9 @@ describe("one person who changes their answer", () => {
     fireEvent.click(byTestId("consent-save"));
     await quiet();
     fireEvent.click(screen.getAllByLabelText("Back").at(-1)!);
-    fireEvent.click(screen.getByText("Halal"));
+    expect(screen.getByText("Checking your food needs…")).toBeTruthy();
+    expect(screen.queryByText("Halal")).toBeNull();
+    fireEvent.click(byTestId("ask"));
     fireEvent.click(await screen.findByTestId("consent-skip"));
     await quiet();
     open();
@@ -174,7 +179,8 @@ describe("one person who changes their answer", () => {
     const open = h.api.hold("GET /me/sensitive");
     render(h.wrap(<Steps />));
     await asked(h, "GET /me/sensitive");
-    fireEvent.click(screen.getByText("Halal"));
+    expect(screen.queryByText("Halal")).toBeNull();
+    fireEvent.click(byTestId("ask"));
     fireEvent.click(await screen.findByTestId("consent-skip"));
     await quiet();
     open();

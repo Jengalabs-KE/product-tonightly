@@ -14,7 +14,7 @@ import { AuditLog } from '../audit/log.js';
 import { areaWithNeighbours } from '../fixtures/areas.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { GroundingLedger } from '../guardrails/grounding.js';
-import { AREA_NOT_CONFIRMED, checkEvent, checkPlace } from '../guardrails/hard-limits.js';
+import { AREA_NOT_CONFIRMED, checkEvent, checkPlace, foodName } from '../guardrails/hard-limits.js';
 import { redactPII } from '../guardrails/pii.js';
 import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
@@ -453,7 +453,7 @@ export class Finder {
     }
     const picked = pool.slice(0, max).map((c) => c.option);
     const searched = searchedLine(levelReached, stats.pagesRead);
-    const leftOut = stats.leftOut > 0 ? `Left out ${stats.leftOut} ${stats.leftOut === 1 ? 'place' : 'places'} that ${stats.leftOut === 1 ? "doesn't" : "don't"} fit your needs.` : undefined;
+    const leftOut = leftOutLine(stats.leftOut, limits);
 
     if (picked.length === 0) {
       // find_things came back empty: its closest things, and "I couldn't find ...".
@@ -1150,7 +1150,7 @@ export class Finder {
       const t = new Date(it.start).getTime();
       if (Number.isNaN(t) || t < w.from.getTime() - 4 * HOUR || t > w.to.getTime()) return undefined;
     }
-    for (const a of limits.allergies) cautions.push(`Allergen info for ${a} not confirmed. Tell the venue before you order.`);
+    for (const a of limits.allergies) cautions.push(`Allergen info for ${foodName(a)} not confirmed. Tell the venue before you order.`);
     for (const n of f.notices ?? []) cautions.push(n);
 
     const trust = liveTrust(f);
@@ -1347,6 +1347,18 @@ function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLi
   };
 }
 
+/** Why places were left out: a budget is called a budget, and "needs" only when some are saved or typed. */
+function leftOutLine(n: number, l: HardLimits): string | undefined {
+  if (n <= 0) return undefined;
+  const needs = l.diet.length + l.allergies.length + (l.cantTravelAreaIds?.length ?? 0) > 0 || l.noAlcohol === true || (l.ageYears !== undefined && l.ageYears < 18);
+  const budget = l.budgetMaxKes !== undefined;
+  const one = n === 1;
+  const why = budget
+    ? needs ? `that ${one ? "doesn't" : "don't"} fit your budget or needs` : `that ${one ? 'is' : 'are'} over your budget`
+    : needs ? `that ${one ? "doesn't" : "don't"} fit your needs` : `that ${one ? "doesn't" : "don't"} fit this Ask`;
+  return `Left out ${n} ${one ? 'place' : 'places'} ${why}.`;
+}
+
 /**
  * The food needs in the asker's profile that this Ask did not type itself, in plain words. Empty unless the
  * answer goes to that person alone: a Plan's answer is read by the group, and a WhatsApp thread can be a group.
@@ -1355,7 +1367,7 @@ function savedNeedsOf(user: UserContext, typed: HardLimits, opts: AskOptions): s
   if (!user.signedIn || opts.planId || (user.channel !== 'app' && user.channel !== 'web')) return [];
   const needs = [
     ...user.limits.diet.filter((d) => !typed.diet.includes(d)).map((d) => (d[0]!.toUpperCase() + d.slice(1)).replace(/_/g, '-')),
-    ...user.limits.allergies.filter((a) => !typed.allergies.includes(a)).map((a) => `No ${a.replace(/_/g, ' ')}`),
+    ...user.limits.allergies.filter((a) => !typed.allergies.includes(a)).map((a) => `No ${foodName(a)}`),
   ];
   if (user.limits.noAlcohol && !typed.noAlcohol) needs.push('No alcohol');
   return needs;
@@ -1365,7 +1377,7 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "halal", "free of nuts": the food needs of an Ask as words after "confirmed". */
 function needWords(l: HardLimits): string[] {
-  return [...l.diet.map((d) => d.replace('_', '-')), ...l.allergies.map((a) => `free of ${a.replace(/_/g, ' ')}`)];
+  return [...l.diet.map((d) => d.replace('_', '-')), ...l.allergies.map((a) => `free of ${foodName(a)}`)];
 }
 
 /** An option as it is named in a sentence: "Title (Area)", with its start time for an event. */
@@ -1417,7 +1429,8 @@ function followUpsFor(q: StructuredQuery, kind: 'options' | 'no_results'): strin
 /** A follow-up chip, applied in code to the earlier query (no model call). Undefined when the text is not a chip. */
 export function refine(prev: StructuredQuery, text: string): StructuredQuery | undefined {
   const t = text.trim().toLowerCase();
-  if (t === FOLLOW_UPS.cheaper.toLowerCase()) {
+  // The chip, or the same thing said as a sentence.
+  if (/^((something|anything|somewhere) )?cheaper( please)?[.!?]*$/.test(t)) {
     const budget = prev.budgetMaxKes !== undefined ? Math.max(300, Math.round((prev.budgetMaxKes * 0.7) / 100) * 100) : 1500;
     return { ...prev, budgetMaxKes: budget, clarify: undefined };
   }
@@ -1508,7 +1521,7 @@ function advisoryMessage(sentence: string, closest: FinderOption[], tz: CityTime
   const list = closest.length
     ? ` Closest on our list: ${closest.map((o) => `${o.title}${o.startsAt ? ` (${fmtLocal(o.startsAt, tz)}, ${o.area})` : o.area ? ` (${o.area})` : ''}`).join(', or ')}.`
     : '';
-  return `${sentence}${list} Want me to tell you if one shows up?`;
+  return `${sentence}${list}`;
 }
 
 /** `couldnt`: the Ask went through find_things and its reply was empty ("I couldn't find ..."). */
@@ -1523,7 +1536,7 @@ function noResultsMessage(q: StructuredQuery, w: Window, closest: FinderOption[]
   } else {
     m += savedNeeds ? ` ${savedNeedsNext(savedNeeds)}` : ' Try another area or day.';
   }
-  return `${m} Want me to tell you if one shows up?`;
+  return m;
 }
 
 function webQuery(q: StructuredQuery, city: string): string {

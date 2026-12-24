@@ -392,11 +392,11 @@ describe('Ask level 1 with no model key', () => {
       const c = { ...base(), refId: '' , title: 'Ghost Bar', area: 'Karen' };
       const a: FinderAnswer = {
         requestId: 'r', cost: { totalUsd: 0, lines: [] }, levelReached: 1, cached: false, kind: 'no_results', closest: [b, c],
-        message: 'Nothing on our list yet for sushi. Closest on our list: Skyline 14 (Westlands), or Ghost Bar (Karen). Want me to tell you if one shows up?',
+        message: 'Nothing on our list yet for sushi. Closest on our list: Skyline 14 (Westlands), or Ghost Bar (Karen).',
         notes: [], offerAlert: true, feedback: 'f', followUps: [],
       } as FinderAnswer;
       const out = verifyCards(a).answer;
-      expect(out.kind === 'no_results' && out.message).toBe('Nothing on our list yet for sushi. Closest on our list: Skyline 14 (Westlands). Want me to tell you if one shows up?');
+      expect(out.kind === 'no_results' && out.message).toBe('Nothing on our list yet for sushi. Closest on our list: Skyline 14 (Westlands).');
     });
 
     it('going-out words win over an off-topic pattern (finding 5)', () => {

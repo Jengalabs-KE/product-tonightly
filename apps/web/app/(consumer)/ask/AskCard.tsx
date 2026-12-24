@@ -14,7 +14,7 @@ export function AskCard({ card }: { card: CardView }) {
       {card.meta || card.price ? <Text variant="caption" color="muted" as="p">{[card.meta, card.price].filter(Boolean).join(" · ")}</Text> : null}
       <span className="c-wrap-row" style={{ gap: 6 }}>
         <TrustLabel kind={card.trust} />
-        {card.cautions.map((c) => <Badge key={c} tone="warning" icon="warning">{c}</Badge>)}
+        {card.cautions.map((c) => <Badge key={c} tone="warning" icon="warning" className="tn-badge-wrap">{c}</Badge>)}
       </span>
       <Text variant="caption" color="muted" as="p">{card.checked ?? "Not checked"}</Text>
       {card.why ?<Text variant="body" color="text-2" as="p">{card.why}</Text> : null}

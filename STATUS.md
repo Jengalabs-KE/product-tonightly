@@ -1,5 +1,13 @@
 # Status
 
+## 24 Dec 2026: six more checked pieces put together (stack-f), tested, not yet landed
+
+Venue page and draft venue terms, sign-up privacy, testers kept apart from demo people, a Take after Undo and the shared bill, staying signed in after a lost answer, and the old red ranking tests. Three new database steps: `20261224070000`, `070100`, `070200`. Database first, then API, then web and phone. Clashes, counts and limits: `.handover/stack-f.md`.
+
+## 24 Dec 2026: testers kept apart from demo data (pt3), ready to land with stack-f
+
+Testers and made-up people carry a lasting mark. Made-up people are named "(demo)" everywhere. A new demo reset clears demo people and plans and undoes any step that would change someone else's row. One database step: 20261224070000. See `.handover/pt3.md`.
+
 ## 24 Dec 2026: sixteen checked pieces put together (stack-e), tested, not yet landed
 
 Web, phone, server, console and site fixes from the walks, with the new-organiser, under-18, WhatsApp-off and screen-claims work. Three new database steps. Clashes, counts and what was left out: `.handover/stack-e.md`.

@@ -27,7 +27,15 @@ insert into pseudo.pseudonym_keys (user_id, pseudo_id) values (pg_temp.uid('bob'
 insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, confirmed_by, requested_slot, party_size, table_name, notes, code)
 values (null, pg_temp.id('P1'), pg_temp.uid('bob'), 1, 'call_self', 'confirmed', 'user_reported', now() - interval '5 days', 2, 'Test Bob',
         'It is my wife''s birthday', 'TNL-BOB1');
-insert into public.venue_claims (place_id, user_id, method, terms_version, status) values (pg_temp.id('P2'), pg_temp.uid('bob'), 'code', 'v1', 'verified');
+insert into public.venue_claims (place_id, user_id, method, terms_version, status, role, venue_link)
+values (pg_temp.id('P2'), pg_temp.uid('bob'), 'site_link', 'v1', 'verified', 'owner', 'https://hidden-bar.example');
+-- A claim sent with the website's form: it has a name, and no account.
+insert into public.venue_claims (channel, venue_name, area, claimant_name, role, contact_type, consent_version)
+values ('site', 'Test Grill', 'Westlands', 'Test Bob', 'owner', 'email', 'v1');
+-- What he approved for the booking above, as it was shown to him.
+insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at)
+select pg_temp.uid('bob'), 'booking_send', 'bookings', id, jsonb_build_object('partySize', 2, 'tableName', table_name, 'notes', notes), 'x', now() + interval '5 minutes'
+  from public.bookings where code = 'TNL-BOB1';
 insert into public.plans (id, organiser_id, title, plan_date) values ('00000000-0000-4000-8000-000000000a21', pg_temp.uid('bob'), 'Bob alone', current_date + 2);
 insert into public.crews (id, name, created_by) values ('00000000-0000-4000-8000-00000000cee2', 'Bob only crew', pg_temp.uid('bob'));
 insert into public.data_requests (user_id, type, detail) values (pg_temp.uid('bob'), 'delete', '{"keep_takes": false}');
@@ -83,6 +91,19 @@ select is((select submitter_contact_enc from public.event_submissions where id =
           'a kept event submission no longer holds their contact');
 select is((select status || ':' || (ended_at is not null)::text from public.venue_claims where user_id = pg_temp.uid('bob')), 'ended:true',
           'their venue claim is ended, so its 7-year clock starts');
+-- The next two hold the delete-account page to what stays ("What we keep, and for how long"). If one fails, change
+-- the words too: apps/site/src/pages/delete-account, privacy/app.astro and the web app's delete-account page.
+select results_eq(
+  $$select channel, status, user_id, claimant_name, role, venue_link, ended_at is not null from public.venue_claims
+     where user_id = pg_temp.uid('bob') or claimant_name = 'Test Bob' order by channel$$,
+  $$values ('app', 'ended', pg_temp.uid('bob'), null::text, 'owner', 'https://hidden-bar.example', true),
+           ('site', 'pending', null::uuid, 'Test Bob', 'owner', null::text, false)$$,
+  'a claim made in the account keeps the role, link and account ID, no name; a website claim is not touched');
+select results_eq(
+  $$select a.user_id, a.details ->> 'tableName', a.details ->> 'notes', b.table_name, b.notes
+      from public.user_approvals a join public.bookings b on b.id = a.target_id where b.code = 'TNL-BOB1'$$,
+  $$values (pg_temp.uid('bob'), 'Test Bob', 'It is my wife''s birthday', null::text, null::text)$$,
+  'what they approved stays as it was shown, name and notes included, though the booking has neither');
 select is((select count(*)::int from public.plans where id = '00000000-0000-4000-8000-000000000a21'), 0, 'a Plan with nobody left in it is removed');
 select is((select count(*)::int from public.crews where id = '00000000-0000-4000-8000-00000000cee2'), 0, 'a Crew with nobody left in it is removed');
 select is((select count(*)::int from public.plans where id = pg_temp.id('plan')), 1, 'a Plan other people are in stays');

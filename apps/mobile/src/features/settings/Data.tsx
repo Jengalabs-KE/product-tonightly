@@ -21,7 +21,14 @@ import type { DeletionStatus } from "../me/data/types";
 import { nav } from "../me/nav";
 import { LoadError, PageHeader } from "../me/ui";
 import { downloadMyData, type RightsDevice } from "./rights";
+import { partiesInApp } from "../party/on";
 import { CrewNotTold, useLeaving } from "./leaving";
+
+/** What stays after deletion, in the web's words (app/(consumer)/me/privacy/_parts/DataRights.tsx). */
+const STAYS = "Your part of a shared bill stays for the others, without your name. Things you typed for others, such as a note on a suggestion or a friend's name, can stay in their plans. We also keep some records, such as booking and payment records, proof of your consents, and reports of abuse.";
+/** A plan nobody else may run (plans/organiser-gone.ts), and a host's party (private.party_host_gone). */
+const CALLED_OFF = "If none of the others can take it over, it is called off when your account is deleted.";
+const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.";
 
 /** "Mon 14 Dec" from "2026-12-14". */
 export function dayLabel(iso: string): string {
@@ -164,7 +171,7 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
         <View style={{ marginTop: space[16], gap: space[3] }}>
           <Text variant="title-1" heading>{`Your account will be deleted on ${dayLabel(st.deleteAt)}.`}</Text>
           <Text variant="body" color="text-2">{`You're signed out on your other phones. Changed your mind? Tap Keep my account. Until ${dayLabel(st.deleteAt)} you can also sign in again with your number and keep it.${st.keepTakes ? " Your Takes stay public as “Former user”, with no name or profile photo. Photos you put in them stay too." : " Your Takes will be deleted too."}`}</Text>
-          <Text variant="body" color="text-2">Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.</Text>
+          <Text variant="body" color="text-2">{STAYS}</Text>
           <Button full loading={busy} onPress={() => void keep()} style={{ marginTop: space[3] }} testID="deletion-keep">Keep my account</Button>
           {out.asking ? <CrewNotTold onStay={out.stay} onLeave={() => void out.leave()} busy={busy} /> : (
             <Button variant="ghost" full disabled={busy || out.checking} onPress={() => void out.leave()} testID="deletion-leave">Sign me out</Button>
@@ -183,7 +190,7 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
       {status.error ? <LoadError message={status.error} onRetry={() => void status.reload()} /> : (
         <View style={{ gap: space[4] }}>
           <Text variant="body" color="text-2">
-            We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone else in it takes over now and everyone in it is told; you don't get it back if you keep your account. Plans where everyone else only used the link are deleted. Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse. Until then you can sign in again and keep your account.
+            {`We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone else in it takes over now and everyone in it is told; you don't get it back if you keep your account. ${CALLED_OFF} Plans where everyone else only used the link are deleted.${partiesInApp() ? ` ${PARTY}` : ""} ${STAYS} Until then you can sign in again and keep your account.`}
           </Text>
           <Notice tone="plain" icon="info">Want a copy first? Download your data before you delete.</Notice>
           <Button variant="ghost" size="sm" onPress={() => router.push(nav.settings("data") as never)} style={{ alignSelf: "flex-start" }}>Download my data</Button>

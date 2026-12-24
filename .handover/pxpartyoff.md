@@ -56,7 +56,7 @@ New tests: `apps/api/test/parties/off.test.ts` (one case for each server route),
 - One setting, default off: yes. The phone's copy has the `EXPO_PUBLIC_` name.
 - No way in from web, phone, website or tester's page: yes. A test on web and phone fails if a page outside the party pages links to one.
 - A typed party address gets the ordinary page on web and phone: yes, tested and seen in a browser.
-- The server refuses every party route, a test for each: yes. A new party route fails the test until it is listed.
+- The server refuses every party route, a test for each: yes. A party route added later is tested the same way without anyone listing it.
 - With the setting on, as today: yes, the existing party tests run with it on.
 - Nothing deleted: yes.
 - No words that promise parties: yes, with the two lines under "Known limits".

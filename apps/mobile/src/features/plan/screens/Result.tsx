@@ -4,14 +4,15 @@
  */
 import { comingGuests, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
-import { Pressable } from "@tonightly/ui-native/v2";
+import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Animated, Easing, Linking, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Linking, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
+import { Appear } from "@/src/ui/motion";
 import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
 import { artFor, pitchMeta } from "../logic/huddle";
 import { loopResultOf } from "../logic/flow";
@@ -33,25 +34,21 @@ export function PlanResultScreen() {
   );
 }
 
-/** Under 2 seconds (docs/product/04 step 8). With Reduce Motion it is a plain fade. */
-export const DECIDING_MS = 1600;
-
-function Deciding() {
-  const theme = useTheme();
-  const [pulse] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (theme.reduceMotion) return;
-    const a = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
-    a.start();
-    return () => a.stop();
-  }, [pulse, theme.reduceMotion]);
-  // The mark fades, it never turns: the tail of the p always points down and to the left (LOGO.md).
-  const opacity = pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.4, 1] });
+/** Only while the result is on its way (M8-03): no pulse, no forced wait, and always a way out. */
+function Deciding({ onClose, offline }: { onClose: () => void; offline: boolean }) {
+  const insets = useSafeAreaInsets();
+  const white = { color: "#FFFFFF" };
   return (
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
-      <Animated.View style={{ opacity }}><Mark size={96} dark label={null} /></Animated.View>
-      <Text variant="title-2" heading color="inherit" style={{ color: "#FFFFFF" }}>Deciding…</Text>
-      <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
+    <View style={{ flex: 1, paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }}>
+      <View style={{ flexDirection: "row" }}>
+        <IconButton icon="x" label="Close" variant="glass" onPress={onClose} />
+      </View>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
+        <Mark size={96} dark label={null} />
+        <Text variant="title-2" heading color="inherit" style={white}>Deciding…</Text>
+        <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
+        {offline ? <Text variant="caption" color="inherit" style={white} testID="deciding-offline">{"You're offline. The result shows when you're back."}</Text> : null}
+      </View>
     </View>
   );
 }
@@ -67,12 +64,10 @@ function headline(r: Result | null, winner: Pitch | null): { over: string; title
 function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolean }) {
   const api = useApi();
   const router = useRouter();
-  const theme = useTheme();
-  const c = theme.colors;
+  const c = useTheme().colors;
   const insets = useSafeAreaInsets();
   const back = useBack(`/plan/${d.plan.id}`);
   const plan = d.plan;
-  const [showDeciding, setShowDeciding] = useState(deciding);
   const [changed, setResult] = useState<Result | null>(null);
   // Open again (a quick re-vote after the venue said no): the old result no longer stands. Just
   // after a lock the copy on screen can still say "voting" until the first refresh lands.
@@ -86,23 +81,14 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const port = useBookings();
   // Without Tilly's live route a release build can't have her ask a venue: offer only "book it myself".
   const tillyBooks = port.live || (port as LocalBookings).testMode;
-  const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
-  useEffect(() => {
-    if (!showDeciding) return;
-    const t = setTimeout(() => setShowDeciding(false), DECIDING_MS);
-    return () => clearTimeout(t);
-  }, [showDeciding]);
+  // Straight from the lock: the deciding words stay only until the result is known.
+  const waiting = deciding && !result && !reopened && (isOpen(plan.status) || isDecided(plan.status));
   // The result can lag the lock by a moment: ask again until it's there.
   useEffect(() => {
-    if (result || !isDecided(plan.status)) return;
+    if (!waiting && (result || !isDecided(plan.status))) return;
     const t = setInterval(() => void q.refresh(), 2000);
     return () => clearInterval(t);
-  }, [result, plan.status, q]);
-  // The moon rises once (900 ms, bounce), unless Reduce Motion is on.
-  useEffect(() => {
-    if (showDeciding || theme.reduceMotion) return;
-    Animated.timing(rise, { toValue: 0, duration: 900, easing: Easing.bezier(...(tokens.motion.easing.bounce as unknown as [number, number, number, number])), useNativeDriver: true }).start();
-  }, [showDeciding, rise, theme.reduceMotion]);
+  }, [waiting, result, plan.status, q]);
 
   const byId = new Map(d.pitches.map((p) => [p.id, p]));
   const winner = result?.winningPitchId ? byId.get(result.winningPitchId) ?? null : null;
@@ -194,7 +180,18 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     openBookingSheet(item);
   };
 
+  // The reveal: one success tap, once, as the winner lands in front of the people who were waiting for it.
+  const play = useHaptics();
+  const felt = useRef(false);
+  const revealed = deciding && !reopened && result?.status === "decided" && !!winner && !offTitle && plan.status !== "cancelled";
+  useEffect(() => {
+    if (!revealed || felt.current) return;
+    felt.current = true;
+    play("success");
+  }, [revealed, play]);
+
   const white = { color: "#FFFFFF" };
+  const column = { alignSelf: "stretch", alignItems: "center" } as const;
   // Called off: whatever was decided no longer stands, and the server refuses to open it again.
   if (plan.status === "cancelled") {
     return (
@@ -214,17 +211,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
       </View>
     );
   }
-  return (
-    <View style={{ flex: 1 }} testID="plan-result">
-      <GradientFill name="night" />
-      {showDeciding ? <Deciding /> : (
-        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
-          <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
-            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
-          </View>
-          <Animated.View style={{ marginTop: 4, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
-            <Mark size={150} dark label={null} />
-          </Animated.View>
+  const page = (
+    <>
+          <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? h.title}</Text>
           {everyonePicked && !offTitle ? <Text variant="body" color="inherit" style={[white, { marginTop: 4 }]} testID="all-picked">Everyone picked the same place.</Text> : null}
@@ -340,6 +329,17 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             </View>
           ) : null}
           <CantMakeIt plan={plan} light onChanged={() => void q.refresh()} />
+    </>
+  );
+  return (
+    <View style={{ flex: 1 }} testID="plan-result">
+      <GradientFill name="night" />
+      {waiting ? <Deciding onClose={back} offline={q.offline} /> : (
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
+          <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
+            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
+          </View>
+          {deciding ? <Appear rise={24} style={column} testID="reveal">{page}</Appear> : <View style={column}>{page}</View>}
         </ScrollView>
       )}
       <BookingSheetHost />

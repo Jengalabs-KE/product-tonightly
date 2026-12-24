@@ -217,3 +217,46 @@ describe("M7-04: the deck, and the moment everyone picks one place", () => {
     expect(agreedPitch({ ...base, totals: [{ ...totals[0]!, in: 0, love: 1, total: 1 }], voters: 1, expected: 1 })).toBeNull();
   });
 });
+
+describe("M8-03: the result shows as soon as it is known", () => {
+  /** A plan the organiser locked, everyone having voted for one place. */
+  async function locked(h: H) {
+    const planId = await seedPlan(h);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    for (const who of [WANJIRU, OTIENO, ME]) h.api.as(who).vote(planId, p, "in");
+    await h.client.call("lockPlan", { params: { planId } });
+    return planId;
+  }
+
+  it("shows the winner with no forced wait, one success tap and no loop", async () => {
+    const h = await planHarness();
+    env.params = { planId: await locked(h), deciding: "1" };
+    const started = Date.now();
+    show(h, <PlanResultScreen />);
+    expect((await find("winner")).textContent).toBe(PLACES[0]!.name);
+    // The old screen held the result back for 1600 ms.
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(id("reveal")).toBeTruthy();
+    expect(screen.queryByTestId("deciding")).toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(felt.mock.calls.filter((c) => c[0] === "success")).toHaveLength(1);
+  });
+
+  it("says when everyone picked the same place, also for those the lock took past the vote screen", async () => {
+    const h = await planHarness();
+    const planId = await locked(h);
+    h.api.plans.get(planId)!.result!.lockedHow = "all_voted";
+    env.params = { planId };
+    show(h, <PlanResultScreen />);
+    expect((await find("all-picked")).textContent).toBe("Everyone picked the same place.");
+  });
+
+  it("an old result opened later is just there: no settle, no buzz", async () => {
+    const h = await planHarness();
+    env.params = { planId: await locked(h) };
+    show(h, <PlanResultScreen />);
+    await find("winner");
+    expect(screen.queryByTestId("reveal")).toBeNull();
+    expect(felt).not.toHaveBeenCalled();
+  });
+});

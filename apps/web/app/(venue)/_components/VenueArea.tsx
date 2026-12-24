@@ -5,8 +5,9 @@
  * and a way to claim it. The API decides who is on the team; this page only follows its answer.
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { VENUE_TERMS } from "@tonightly/contracts";
 import { Button, Notice, Text } from "@tonightly/ui-web";
-import { errorStatus, errorText, isNotOpen, isNotStaff } from "../_lib/errors";
+import { CLAIMS_WAIT, errorStatus, errorText, isNotOpen, isNotStaff } from "../_lib/errors";
 import { useVenueSession } from "../_lib/session";
 import type { Listing, StaffRole, VenueClaim } from "../_lib/types";
 import { TopBar, VenueShell } from "./Shell";
@@ -156,9 +157,9 @@ function NotStaff({ placeId, claim }: { placeId: string; claim: VenueClaim | nul
       {claim?.status === "pending" ? (
         <Text variant="body" color="text-2" as="p">Your claim for {claim.placeName} is still waiting. Finish it, and this page opens.</Text>
       ) : claim?.status === "rejected" ? (
-        <Text variant="body" color="text-2" as="p">Your claim for {claim.placeName} was not approved. If you run it, claim it again with a link from your website or Instagram, or with documents.</Text>
+        <Text variant="body" color="text-2" as="p">Your claim for {claim.placeName} was not approved. If you run it, claim it again with a link from your website or Instagram.</Text>
       ) : (
-        <Text variant="body" color="text-2" as="p">You&apos;re signed in, but not as part of this venue&apos;s team. If you run it, claim it first. It&apos;s free.</Text>
+        <Text variant="body" color="text-2" as="p">You&apos;re signed in, but not as part of this venue&apos;s team. If you run it, claim it first. It&apos;s free.{VENUE_TERMS.final ? "" : ` ${CLAIMS_WAIT}`}</Text>
       )}
       <div className="v-actions">
         <ButtonLink href={`/venues/claim/${placeId}`}>{claim?.status === "pending" ? (claim.method === "code" ? "Finish my claim" : "See my claim") : "Claim this venue"}</ButtonLink>

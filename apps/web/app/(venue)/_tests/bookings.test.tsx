@@ -15,7 +15,7 @@ describe("the bookings page", () => {
   it("draws no switch while the list is not open", async () => {
     answer = async () => { throw new NotOpenYet("listVenueBookings"); };
     const page = await mount(<BookingsPage />);
-    await until(() => text().includes("The bookings list opens soon."));
+    await until(() => text().includes("The bookings list comes later."));
     expect(text()).not.toContain("Upcoming");
     expect(text()).not.toContain("Past");
     await page.unmount();

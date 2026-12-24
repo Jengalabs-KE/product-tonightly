@@ -13,19 +13,24 @@ export const KEEP_TAKES = `They stay as "former user", with no name, profile pho
 export const keptTakes = (keep: boolean) =>
   keep ? ` Your Takes stay public as "former user", with no name or profile photo. Photos you put in them stay too.` : " Your Takes will be deleted too.";
 
-/** What deletion does today (private.delete_account, plus the sign-outs the request itself makes). */
-export function DeleteScope() {
+/**
+ * What deletion does today: private.delete_account, the sign-outs the request makes, the hand-over of plans
+ * (plans/organiser-gone.ts) and a host's party (private.party_host_gone). `parties`: the PARTIES setting.
+ */
+export function DeleteScope({ parties = false }: { parties?: boolean }) {
   return (
     <Text variant="body" as="p">
       We sign you out on your other devices now. After 7 days we delete your account, profile, plans you alone are in, votes, messages,
       saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone
-      else in it takes over now and everyone in it is told; you don't get it back if you keep your account. Plans where everyone else only used the link are deleted. Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.
+      else in it takes over now and everyone in it is told; you don't get it back if you keep your account. If none of the others can take it over, it is called off when your account is deleted. Plans where everyone else only used the link are deleted.
+      {parties ? " A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told." : ""}{" "}
+      Your part of a shared bill stays for the others, without your name. Things you typed for others, such as a note on a suggestion or a friend's name, can stay in their plans. We also keep some records, such as booking and payment records, proof of your consents, and reports of abuse.
       Until then you can sign in again and keep your account.
     </Text>
   );
 }
 
-export function DataRights() {
+export function DataRights({ parties = false }: { parties?: boolean }) {
   const { api, signOut } = useSession();
   const router = useRouter();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
@@ -153,7 +158,7 @@ export function DataRights() {
           </div>
         ) : confirming ? (
           <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.75rem" }}>
-            <DeleteScope />
+            <DeleteScope parties={parties} />
             <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={KEEP_TAKES} />
             <TextField label="Type DELETE to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" maxLength={6} />
             {actionError ? <Notice tone="error">{actionError}</Notice> : null}

@@ -22,6 +22,13 @@ describe("venue terms still a draft", () => {
     expect(html).toContain(LINE);
   });
 
+  it("says on the first screen that no claim can be sent", async () => {
+    await mount(<ClaimFlow place={PLACE} />);
+    await until(() => text().includes("Yes, it's mine"), "the start");
+    expect(text()).toContain("Claims cannot be sent yet, because our venue terms are not final.");
+    expect(text()).not.toContain("It takes about 10 minutes.");
+  });
+
   it("closes the accept step of the claim", async () => {
     await mount(<ClaimFlow place={PLACE} />);
     await until(() => text().includes("Yes, it's mine"), "the start");

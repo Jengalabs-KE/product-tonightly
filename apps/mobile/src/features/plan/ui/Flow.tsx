@@ -3,6 +3,7 @@
  * and Simply decide, where the organiser gets a strong suggestion and a rejection brings up the
  * second best. Only the organiser confirms or picks; the group can only turn an option down.
  */
+import { DECIDES_AT_CLOSE_LINE, skipsConfirm } from "@tonightly/contracts";
 import { Button, Card, Notice, Text } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -47,6 +48,7 @@ export function FlowPanel({ q, d }: { q: UsePlan; d: PlanBundle }) {
   return (
     <View style={{ gap: 8 }} testID="flow-panel">
       {!simple && wait ? <Notice tone="plain" icon="clock">{wait}</Notice> : null}
+      {organiser && skipsConfirm(plan.loop) ? <View testID="decides-at-close"><Notice tone="plain" icon="clock">{DECIDES_AT_CLOSE_LINE}</Notice></View> : null}
       {simple && suggestion ? (
         <View testID="suggestion"><Card style={{ padding: 14, gap: 6 }}>
           <Text variant="overline" color="muted">{organiser ? "Our pick for you" : "The suggestion"}</Text>

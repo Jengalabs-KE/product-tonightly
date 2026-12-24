@@ -61,6 +61,7 @@ Nilay walked through these on 30 Nov 2026. Where he answered, his answer is reco
 | 55 | Company that owns the Plansy accounts (changes #2 and #22) | **Nucleus Cloud Limited** for the store, Meta and other accounts | Nilay, 22 Dec 2026 |
 | 56 | Repository visibility | **Stays public.** No keys, client data or real people's data may go in. Marketing drafts may sit in the public repository before approval ("Keep them public") | Nilay, 22 Dec 2026 |
 | 57 | May guests type a suggestion in "I decide"? (plan/25) | **Yes: "yes guest can suggest but i decide the user."** A guest from the link may type a short suggestion. Only the organiser makes the final choice; a suggestion is never a vote and never changes the plan by itself. Plain text, limited, deletable, never sent to a model or a venue. Joins from one link: **20 an hour**, his final answer ("we can do 20"), kept as one setting so it can be raised later | Nilay, 22 Dec 2026 |
+| 58 | What happens when voting closes near the plan's start (plan/12 K2) | **The plan is decided straight away; the organiser's 15 minutes to confirm is skipped.** "Near" means under 20 minutes before the start: waiting would leave the group under 5 minutes' notice, or lock after the start. The same in the app, on the web and on WhatsApp. With 20 minutes or more, the organiser still gets the 15 minutes. If no place can win, nothing is decided and the organiser is asked | Nilay, 23 Dec 2026 (the 20 minutes is the builder's reading, already on `main`) |
 
 ## Founder to-do (accounts and money; nothing is bought for him)
 

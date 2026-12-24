@@ -28,6 +28,7 @@ Friend    ── taps a spot (that is "I'm in" and the vote) or types an idea ("
 cutoff    ── Tilly counts (huddle rules). The organiser gets: "Saffron Yard won: 3 of 4. Book a table
              for 4 at 8pm?"   [Book] [Pick another] [We'll walk in]
              No answer for 15 minutes: the leader is locked (plan/12 K2).
+             Under 20 minutes to the start: no question, the leader is locked straight away.
 lock      ── "It's on: Saffron Yard, Fri 4 Dec 8pm, 4 going. Map: ..."  to everyone who is in, once
 Book      ── the plan goes to the booking flow as one hand-off; nothing is sent to a venue from here
 3 hours before ── one reminder to everyone who is in
@@ -120,6 +121,9 @@ await gw.tick();                          // every minute: ideas close, the cuto
 2. **"It's on" goes out at the lock, not at the cutoff.** At the cutoff the organiser is asked; if they answer
    (Book, Walk in, or a typed lock) it goes at once; if not, 15 minutes later (K2), so a friend is never told
    a place the organiser might change a minute later and would then have to be told again (the cap).
+   Under 20 minutes to the start there is no question and no wait (DECISIONS #58): the vote closes, the leader is
+   locked, and everyone hears "It's on". The organiser's copy says why, with Book and We'll walk in. A place the
+   organiser switches to that late is locked at once too. If nobody named a place, the organiser is still asked.
 3. **Friends who send JOIN count as in only after they say yes to the notice.**
 4. **Picking a place is also saying "I'm in"** (Simple mode: one tap is the RSVP and the vote). "Can't make it" is a row in the list.
 5. **A friend's idea is a vote for it.** At most 2 ideas a friend, 8 places in all; ideas close 30 minutes before the cutoff (K3); off unless the organiser asked for suggestions.

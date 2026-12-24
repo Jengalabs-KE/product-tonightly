@@ -6,6 +6,7 @@ export * from "./plans";
 export * from "./event-status";
 export * from "./place-status";
 export * from "./vote-totals";
+export * from "./vote-close"; // pxclosevote
 export * from "./places";
 export * from "./activities";
 export * from "./buzz";

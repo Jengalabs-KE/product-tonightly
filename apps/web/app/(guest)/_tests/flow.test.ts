@@ -58,6 +58,17 @@ describe("join and pitch", () => {
 });
 
 describe("the vote waits", () => {
+  it("tells the organiser, and only them, when they won't be asked to confirm", () => {
+    const near = (role: "organiser" | "member", lockAt: string) => {
+      const p = plan({ role });
+      Object.assign(p.loop!, { cutoff: "2027-02-05T18:00:00Z", lockAt });
+      return text(view(p));
+    };
+    const line = "decided straight away then. You won't be asked to confirm.";
+    expect(near("organiser", "2027-02-05T18:00:00Z")).toContain(line);
+    expect(near("member", "2027-02-05T18:00:00Z")).not.toContain(line);
+    expect(near("organiser", "2027-02-05T18:15:00Z")).not.toContain(line);
+  });
   it("shows a waiting line, and no confirm, until everyone voted or time ended", () => {
     const p = plan({ role: "organiser", ready: false });
     expect(waitingLine(p, NOW)).toMatch(/^Waiting for the rest to vote\./);

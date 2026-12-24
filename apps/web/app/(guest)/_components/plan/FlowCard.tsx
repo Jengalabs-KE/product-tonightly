@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DECIDES_AT_CLOSE_LINE, skipsConfirm } from "@tonightly/contracts";
 import { Button, Notice, Text } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
@@ -55,6 +56,7 @@ export function FlowView({ plan, pitches, busy, err, onAct, now }: {
     <section className="g-card" data-testid="flow-panel" aria-labelledby="g-flow-title">
       {simple ? <Text variant="overline" color="primary" as="p">{organiser ? "Our pick for you" : "The suggestion"}</Text> : <Text variant="overline" color="primary" as="p" id="g-flow-title">Deciding</Text>}
       {!simple && wait ? <div data-testid="waiting-line"><Text variant="caption" color="text-2" as="p">{wait}</Text></div> : null}
+      {organiser && skipsConfirm(plan.loop, now?.getTime()) ? <div data-testid="decides-at-close"><Text variant="caption" color="text-2" as="p">{DECIDES_AT_CLOSE_LINE}</Text></div> : null}
       {simple && pick ? (
         <div data-testid="suggestion">
           <div data-testid="suggestion-name"><Text variant="title-3" as="h2" id="g-flow-title">{pick.name}</Text></div>

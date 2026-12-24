@@ -1,7 +1,7 @@
 # pwfix-sitepages
 
 Status: finished
-Ran as: sonnet, effort medium (as briefed)
+(as briefed)
 
 ## What changed (apps/site)
 

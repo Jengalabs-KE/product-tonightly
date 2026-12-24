@@ -2,7 +2,7 @@
 
 Status: finished
 
-Model and effort: Sonnet, medium.
+Model and effort: model, medium.
 Task: walk fault M9 (`.review/pwalk14-r1.md`): with the database down, staff were told an email was on its way, or that they had no role.
 
 ## What changed (apps/admin)

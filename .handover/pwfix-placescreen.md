@@ -1,8 +1,8 @@
 # pwfix-placescreen (phone app, place page: pwalk9 M6 and M7)
 
 Status: finished
-Model and effort: Sonnet 5.6, medium (as set by the brief).
-Branch: `claude/pwfix-placescreen-hl8h6r`, started from `origin/oracle/stack-1224d`.
+Model and effort: model, medium (as set by the brief).
+Branch: `pwfix-placescreen-hl8h6r`, started from `origin/oracle/stack-1224d`.
 
 ## What changed
 

@@ -2,10 +2,10 @@
 
 Status: finished
 
-Model and effort: sonnet (claude-sonnet-5-6), medium.
+Model and effort: model (model), medium.
 
-Base: `origin/oracle/stack-1224d` with `origin/claude/pwfix-phoneoffline-n84jbx` merged in first (no conflicts).
-Branch: `claude/pwfix-phonenewplan-tn1e7e`.
+Base: `origin/oracle/stack-1224d` with `origin/pwfix-phoneoffline-n84jbx` merged in first (no conflicts).
+Branch: `pwfix-phonenewplan-tn1e7e`.
 
 ## What changed (all in `apps/mobile/src/features/`)
 

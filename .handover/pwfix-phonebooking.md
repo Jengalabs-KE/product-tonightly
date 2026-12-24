@@ -1,8 +1,8 @@
 # pwfix-phonebooking
 
 Status: finished
-Model and effort: opus, medium
-Branch: claude/pwfix-phonebooking-i6bvkl, from origin/oracle/stack-1224d with origin/claude/pwfix-phoneoffline-n84jbx merged in first
+Model and effort: model, medium
+Branch: pwfix-phonebooking-i6bvkl, from origin/oracle/stack-1224d with origin/pwfix-phoneoffline-n84jbx merged in first
 
 ## What changed (apps/mobile only, no server or database change)
 

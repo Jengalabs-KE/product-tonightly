@@ -1,7 +1,7 @@
 # pxwaoff: WhatsApp off in Settings reaches everyone we know on WhatsApp
 
 Status: finished
-Model: opus (Opus 5.6), effort medium
+
 Started from `oracle/pxcons2` (b4a3149e4) with `main` (d08d1609e) merged.
 
 ## Founder said

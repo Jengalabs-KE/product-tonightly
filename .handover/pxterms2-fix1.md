@@ -2,9 +2,9 @@
 
 Status: finished
 
-Ran as: model sonnet, effort medium, as the brief names. The session cannot confirm its own effort setting.
+Ran as: model model, effort medium, as the brief names. The session cannot confirm its own effort setting.
 Kind: fix. No `## Founder said`: nothing was typed in the session.
-Base: `claude/pxterms2-chk-x4x5y6` with `origin/main` merged in.
+Base: `pxterms2-chk-x4x5y6` with `origin/main` merged in.
 
 The check's report holds back what each line got wrong. It was read from the checking session's closing
 message and then confirmed against the code.

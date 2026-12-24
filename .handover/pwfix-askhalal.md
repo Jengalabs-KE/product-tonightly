@@ -2,7 +2,7 @@
 
 Status: finished
 
-Model: sonnet. Effort: medium. Started from `oracle/stack-1224d`.
+Started from `oracle/stack-1224d`.
 
 ## What pwfix-askneeds already covered
 

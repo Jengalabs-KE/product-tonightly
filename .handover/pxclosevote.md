@@ -2,7 +2,7 @@
 
 Status: finished
 Branch: `pxclosevote-build-test-s8ekyc`, from `main` at `dfcf13d55`.
-Ran as: Opus, effort as set by the session (the brief asks for medium).
+Ran as: model, effort as set by the session (the brief asks for medium).
 
 ## The rule
 

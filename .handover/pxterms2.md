@@ -2,7 +2,7 @@
 
 Status: finished
 
-Run as: sonnet, effort medium. Started from `origin/main` at `43482c62a`. No `## Founder said`: nothing was typed in the session.
+Started from `origin/main` at `43482c62a`. No `## Founder said`: nothing was typed in the session.
 
 ## What was checked on main first
 All items were still true: both sign-ins and the terms opened the website-forms notice (with a site address); a phone build with no address opened an address on the phone; `/child-safety` and `/delete-account` were 404 on the web; no `/terms` in the footer or web sitemap; the web terms test ignored bold and counted the version mark as a gap; no page showed the community rules or the takedown policy. Drafts exist: `docs/legal/04` and `05`.

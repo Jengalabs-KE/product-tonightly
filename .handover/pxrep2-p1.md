@@ -2,7 +2,7 @@
 
 Status: finished
 
-Model: Opus, effort medium.
+
 Base: main at `f58ce8595`. Branch `oracle/pxrep2-p1-a1`, not pushed.
 Source: `.review/pxrep-c2.md`, findings 1 to 6.
 

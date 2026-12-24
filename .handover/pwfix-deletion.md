@@ -2,7 +2,7 @@
 
 Status: finished
 
-Ran as: Sonnet, effort medium (as set by the brief).
+(as set by the brief).
 
 ## What changed
 

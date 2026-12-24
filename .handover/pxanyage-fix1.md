@@ -1,7 +1,7 @@
 # pxanyage-fix1
 
 Status: finished
-Model: opus. Effort: medium.
+
 
 Someone who said they are under 18 is no longer shown or offered 18+ and 21+ places. Nobody is asked an age, and no answer blocks nothing.
 

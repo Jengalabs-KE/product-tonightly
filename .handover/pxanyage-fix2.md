@@ -1,8 +1,8 @@
 # pxanyage-fix2
 
 Status: finished
-Model and effort: opus, medium
-Branch: `claude/pxanyage-fix2-6cel6w` (fix 1 merged with main at `43482c6`; main had not moved at the end)
+Model and effort: model, medium
+Branch: `pxanyage-fix2-6cel6w` (fix 1 merged with main at `43482c6`; main had not moved at the end)
 Fixes: the two majors and minors 1, 2 and 3 of `.review/pxanyage-chk2.md`
 
 Someone who told us they are under 18 no longer gets an 18+ place from an alert set earlier, and the phone clears 18+ places the moment they turn the switch on. Nobody is asked an age. A missing answer blocks nothing.

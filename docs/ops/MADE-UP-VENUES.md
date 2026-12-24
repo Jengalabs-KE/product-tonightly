@@ -60,14 +60,14 @@ A tunnel or port forward to another machine looks like `local`. Don't run it thr
 **Remove** touches only these 12.
 
 - A venue nothing points at is deleted.
-- A venue someone's plan, booking, save or Take points at is kept, hidden from lists and search, and off the booking list. Loading again brings it back.
+- A venue someone's plan, booking, save, Take or report points at is kept, hidden from lists and search, and off the booking list. Loading again brings it back.
 - Plans, votes, saves and Takes stay.
 
 What happens to bookings on them:
 
 | The booking | After remove |
 | --- | --- |
-| Confirmed table | Stays as it is. The plan still shows it, with "(demo)" in the name |
+| Confirmed table | Stays as it is. The booking and the plan's summary still show the name with "(demo)"; the plan's headline no longer names it |
 | Request to Tilly not yet confirmed, unanswered or failed ones included | Withdrawn. No scripted answer arrives after |
 | Table the organiser asked for themselves, no answer recorded | Withdrawn. The plan goes back to "decided" |
 | Open request to our desk | Dropped |

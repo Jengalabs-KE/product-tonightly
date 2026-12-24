@@ -1,7 +1,7 @@
 # pf24load: made-up venues for the friends' test
 
 Status: finished (code and tests only; nothing is loaded anywhere)
-Model and effort I ran as: the Sonnet tier the brief set (exact identifier left out of this pushed file, per the repo session rule), effort high
+Model and effort: not named here (repo rule 8), effort high
 
 ## Read before the friends' test
 

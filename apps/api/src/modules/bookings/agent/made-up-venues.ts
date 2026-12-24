@@ -41,9 +41,9 @@ export const MADE_UP_VENUES: readonly MadeUpVenue[] = [
   venue(4, "Pelloway Table", "kilimani", "food", "Restaurant", "confirms", -1.2905, 36.784),
   venue(5, "Marrowick Bar", "kilimani", "drinks", "Bar", "confirms", -1.2925, 36.787),
   venue(6, "Tovelle Cafe", "kilimani", "food", "Cafe", "full", -1.288, 36.782),
-  venue(7, "Jumbrik Choma Yard", "karen", "food", "Nyama choma", "confirms", -1.3197, 36.7073),
-  venue(8, "Orrisway Lounge", "karen", "drinks", "Lounge", "asks_name", -1.323, 36.71),
-  venue(9, "Fennoke House", "karen", "food", "Restaurant", "confirms", -1.317, 36.705),
+  venue(7, "Jumbrik Choma Yard", "karen", "food", "Nyama choma", "confirms", -1.325, 36.718),
+  venue(8, "Orrisway Lounge", "karen", "drinks", "Lounge", "asks_name", -1.3285, 36.7205),
+  venue(9, "Fennoke House", "karen", "food", "Restaurant", "confirms", -1.3235, 36.718),
   venue(10, "Dovetta Terrace", "cbd", "drinks", "Terrace bar", "confirms", -1.2864, 36.8172),
   venue(11, "Luvanto Eatery", "cbd", "food", "Restaurant", "unsure", -1.284, 36.82),
   venue(12, "Kipwelli Taproom", "cbd", "drinks", "Taproom", "silent", -1.2885, 36.8215),
@@ -174,7 +174,9 @@ async function somethingPointsAt(tx: Tx, placeId: string): Promise<boolean> {
     const [hit] = await tx`select 1 from ${tx.unsafe(r.table)} where ${tx.unsafe(r.column)} = ${placeId} limit 1`;
     if (hit) return true;
   }
-  return false;
+  // A report points at a venue without a foreign key, so the catalogue above does not see it.
+  const [report] = await tx`select 1 from public.reports where target_table = 'places' and target_id = ${placeId} limit 1`;
+  return Boolean(report);
 }
 
 export interface Removal {

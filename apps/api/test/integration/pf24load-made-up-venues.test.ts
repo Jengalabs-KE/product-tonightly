@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isMadeUpVenueName } from "@tonightly/contracts";
+import { haversineKm, matchAreaName } from "@tonightly/geo";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 // First: the app loads its modules in the order the servers do.
 import { nairobi, signIn, testEnv, TEST_DB_URL, tomorrowEvening, type TestEnv } from "../helpers";
@@ -143,6 +144,8 @@ describe("the target must be named", () => {
     refuses(local, "made_up_db");
     refuses(local, "local/other_db");
     refuses(local, "local/made_up_db", "production");
+    // A value nobody knows may be a misspelt "production".
+    for (const e of ["Production", "PRODUCTION", "prod"]) refuses(local, "local/made_up_db", e);
     refuses({ ...local, database: "app_production" }, "local/app_production");
     refuses({ ...local, hosts: ["127.0.0.1", "db-b.test"] }, "local/made_up_db", "staging");
   });
@@ -219,11 +222,15 @@ describe("loading the 12", () => {
     expect(new Set(rows.map((r) => r.name)).size).toBe(12);
     for (const r of rows) {
       expect(isMadeUpVenueName(r.name), r.name).toBe(true);
-      expect(r.name.length, r.name).toBeLessThanOrEqual(40); // short enough that no screen or message cuts the label off
+      expect(r.name.length, r.name).toBeLessThanOrEqual(40); // A one-line card can still cut the end off, so cards also say "Made-up venue" on its own line.
       expect([r.contacts, r.photos], r.name).toEqual([0, 0]);
     }
     const verdicts = await env.deps.db.service(null, (tx) => venueVerdicts(tx, IDS));
     expect(IDS.every((id) => verdicts.get(id) === true)).toBe(true);
+  });
+
+  it("stands each one within the 3 km the web's area filter reaches", async () => {
+    for (const r of await ours()) expect(haversineKm(r, matchAreaName(r.area)!.centre), r.name).toBeLessThanOrEqual(3);
   });
 
   it("carries the label wherever the API gives the name: place page, search, booking list, plan link and booking", async () => {
@@ -345,6 +352,16 @@ describe("taking them away", () => {
     expect(await others()).toEqual(before);
     expect(await remove()).toEqual({ deleted: 0, hidden: 0, requestsClosed: 0 });
     await env.admin.sql`delete from public.places where id = ${stranger}`;
+  });
+
+  it("keeps, hidden, a venue somebody reported, so the report still points at something", async () => {
+    await clear();
+    await load();
+    const v = MADE_UP_VENUES[2]!;
+    await env.admin.sql`insert into public.reports (target_table, target_id, reason) values ('places', ${v.id}, 'made-up test report')`;
+    expect(await remove()).toEqual({ deleted: 11, hidden: 1, requestsClosed: 0 });
+    expect((await ours()).map((x) => [x.id, x.status])).toEqual([[v.id, "hidden"]]);
+    await env.admin.sql`delete from public.reports where target_id = ${v.id}`;
   });
 
   it("after bookings: keeps them as records, closes the open ones, and hides only the venues they point at", async () => {

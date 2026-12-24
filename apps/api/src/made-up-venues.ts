@@ -48,6 +48,8 @@ export function checkTarget(c: Connection, named: string | undefined, env: strin
   if (!target) throw new MadeUpRefusal(`refusing: ${TARGET_SETTING} is not set. Name the database: <where>/<database>.`);
   const e = (env ?? "").trim();
   if (e === "production") throw new MadeUpRefusal("refusing: TONIGHTLY_ENV is production. Made-up venues never go there.");
+  // A value nobody knows may be a misspelt "production".
+  if (e && !["local", "test", "staging"].includes(e)) throw new MadeUpRefusal("refusing: TONIGHTLY_ENV is not a known value.");
   const { where, local } = whereOf(c);
   // The expected value is not printed: copying it from an error would not be naming the target.
   if (target !== `${where}/${c.database}`)

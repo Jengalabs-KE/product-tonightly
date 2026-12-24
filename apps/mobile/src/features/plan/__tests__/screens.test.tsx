@@ -101,7 +101,7 @@ describe("F-4: group plan with three members", () => {
     expect(await screen.findByText(/hasn't allowed notifications yet/)).toBeTruthy();
   });
 
-  it("answers the time, pitches with a private warning, votes, sees totals only from 3 voters, then It's on", async () => {
+  it("answers the time, pitches with a private warning, votes, sees totals after their own vote, then It's on", async () => {
     const h = await planHarness();
     const planId = await seedPlan(h);
     env.params = { planId };

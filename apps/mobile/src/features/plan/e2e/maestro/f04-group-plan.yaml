@@ -49,7 +49,7 @@ tags:
 - tapOn: "Pitch .*"
 - tapOn:
     id: "pitch-to-huddle"
-# Fewer than 3 voters: no totals, the small-Plan notice (founder decision 4).
+# Before your own vote: no totals, and the small-Plan notice (GD-10).
 - assertVisible:
     id: "small-plan-notice"
 - assertNotVisible: "Love"

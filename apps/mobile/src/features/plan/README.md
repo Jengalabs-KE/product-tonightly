@@ -27,8 +27,9 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 
 - **Three votes** in the app: In, Maybe, Pass (founder decision 17). A stored "love" (older client,
   WhatsApp) shows as In. Tapping your vote again takes it back.
-- **Live totals only from 3 voters or after the lock** (founder decision 4). Below that, a small-Plan
-  notice says why. Totals never name anyone; the app never calls `openVotes`.
+- **Totals after your own vote** (GD-10, `voteTotalsVisible`), or for everyone once the plan is
+  decided. Hidden votes stay hidden until the vote closes. A small-Plan notice says totals are not
+  anonymous. Totals never name anyone; the app never calls `openVotes`.
 - **No private answer on a shared screen.** Budget caps, "not tonight" items and start points live
   only in the private needs sheet, read for their owner. Hard-limit flags come from the API in words
   that name nobody. A test renders every shared screen with other people's needs and votes set and

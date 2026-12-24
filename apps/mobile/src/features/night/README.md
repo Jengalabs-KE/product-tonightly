@@ -167,6 +167,12 @@ person is asked before it is lost (`settings/leaving.tsx`).
 (`data/notTold.ts`): only whose it is, the plan and the time of the tap. Every screen then says the crew hasn't been told,
 and that a "Home safe?" check that was set is off. If the same person signs in again within 12 hours of the tap, it is
 sent. Later than that it is not sent, and the screen says the crew was never told. If anyone else signs in, it is deleted.
+If the phone will not read what was kept, it is left alone and read again at the next sign-in or start.
+
+**With the session still good**, the same words above every screen say when an "I'm home" won't go and no screen was there
+to say so: the plan refused a retry, the plan is closed to the person, or 12 hours have passed since the tap (no retry and
+no button sends it after that). "Got it" is remembered, so it is said once. Only our own API's 403, 404 or 409 is a refusal;
+a wifi log-in page is not, and the retries go on.
 
 ## Not done here
 

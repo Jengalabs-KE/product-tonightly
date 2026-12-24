@@ -14,8 +14,8 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import Link from "next/link";
 import { TODAY_CHIP_KEYS } from "@tonightly/contracts";
 
-// Rendered per visit so "tonight" and the date are never yesterday's; the API reads underneath are
-// cached for 5 minutes (the time ranges are rounded so they share a cache entry).
+// Rendered per visit so "tonight" and the date are never yesterday's; the listings are
+// read each time. Only the areas and the collections' titles are kept for a few minutes: they name no listing.
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
@@ -29,14 +29,14 @@ type Search = Promise<{ chip?: string; area?: string }>;
 export default async function HomePage({ searchParams }: { searchParams?: Search } = {}) {
   const now = new Date();
   const sp = (await searchParams) ?? {};
-  const api = serverApi(300);
+  const kept = serverApi(300);
   const chip = (TODAY_CHIP_KEYS as readonly string[]).includes(sp.chip ?? "") ? (sp.chip as (typeof TODAY_CHIP_KEYS)[number]) : undefined;
   const areaId = /^[0-9a-f-]{36}$/i.test(sp.area ?? "") ? sp.area : undefined;
   // One call: the rows, their order and every card's match come from the one suggestion engine.
   const [today, areas, tiles] = await Promise.all([
-    orUnavailable(api.call("getToday", { query: { city: "nairobi", ...(chip ? { chip } : {}), ...(areaId ? { areaId } : {}) } }), null),
-    orUnavailable(api.call("listAreas", { query: { city: "nairobi" } }), { areas: [] }),
-    homeTiles(api),
+    orUnavailable(serverApi().call("getToday", { query: { city: "nairobi", ...(chip ? { chip } : {}), ...(areaId ? { areaId } : {}) } }), null),
+    orUnavailable(kept.call("listAreas", { query: { city: "nairobi" } }), { areas: [] }),
+    homeTiles(kept),
   ]);
 
   return (

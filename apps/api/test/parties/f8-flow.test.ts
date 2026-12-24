@@ -16,7 +16,7 @@ import { caller, expectApiError, signIn, testEnv, type TestEnv } from "../helper
 
 let env: TestEnv;
 beforeAll(async () => {
-  env = await testEnv();
+  env = await testEnv({ parties: true });
 });
 afterAll(async () => env.close());
 

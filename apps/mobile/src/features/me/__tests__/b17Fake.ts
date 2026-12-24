@@ -58,6 +58,10 @@ export function b17World() {
   let deleted: Record<string, unknown> | null = null;
   /** The API's privacy routes (GET/POST/DELETE /me/account-deletion). */
   let deletion: { scheduled: boolean; deleteAt: string | null; keepTakes: boolean; dueBy: string | null } = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };
+  /** The delete routes refuse, as when the session has ended. */
+  let deletionRefused = false;
+  /** POST /me/account-deletion waits for this before answering. */
+  let deletionGate: Promise<void> | null = null;
   let signedOutEverywhere = 0;
   const notServed = new Set<string>();
   /** pb7 tests: the friends' feed answers with nothing. */
@@ -209,12 +213,15 @@ export function b17World() {
     }
     if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", plans: "friends", hideFromSearch: false, ...profilePrivacy } });
     if (method === "PATCH" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false, ...((body!.privacy as object) ?? {}) } });
+    if (path === "/me/account-deletion" && deletionRefused) return err(401, "session_ended", "You were signed out. Sign in again.");
     if (method === "GET" && path === "/me/account-deletion") return json(200, deletion);
     if (method === "POST" && path === "/me/account-deletion") {
       if (body!.confirm !== "DELETE") return err(400, "bad_request", "Check the body.");
       deleted = body!;
       if (!deletion.scheduled) deletion = { scheduled: true, deleteAt: "2026-12-15T09:00:00.000Z", keepTakes: body!.keepTakes === true, dueBy: "2026-12-16" };
-      return json(202, deletion);
+      const answer = deletion;
+      if (deletionGate) await deletionGate;
+      return json(202, answer);
     }
     if (method === "DELETE" && path === "/me/account-deletion") {
       deletion = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };
@@ -267,6 +274,9 @@ export function b17World() {
     get settings() { return settings; },
     get deleted() { return deleted; },
     get deletion() { return deletion; },
+    set deletion(v: typeof deletion) { deletion = v; },
+    set deletionRefused(v: boolean) { deletionRefused = v; },
+    set deletionGate(v: Promise<void> | null) { deletionGate = v; },
     get signedOutEverywhere() { return signedOutEverywhere; },
     get seenEmpty() { return seenEmpty; },
     set seenEmpty(v: boolean) { seenEmpty = v; },

@@ -226,8 +226,8 @@ describe("T31: tag a dish", () => {
 
 describe("just posted (pb7)", () => {
   it("the toast stands in for the form, so nothing can be typed that would then be lost", () => {
-    const html = draw({ posted: true, d: { ...VIEW.d, text: "Great nyama." } });
-    expect(html).toContain("Your Take is up. Friends see it in Takes.");
+    const html = draw({ posted: true, audience: "friends", d: { ...VIEW.d, text: "Great nyama." } });
+    expect(html).toContain("Your Take is up. Only friends can see it.");
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("Post Take");
     expect(draw()).toContain("Post Take");

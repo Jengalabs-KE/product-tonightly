@@ -5,12 +5,13 @@ import { EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { EventTile } from "@/src/consumer/components/cards";
 import { ChipLink } from "@/src/consumer/components/links";
 import { categoryName } from "@/src/consumer/lib/format";
-import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { orUnavailable, serverApi, sharedServerApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
 import { browseRange, cityDay } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 
-export const revalidate = 300;
+// Read on every visit: a hidden listing is gone at once.
+export const dynamic = "force-dynamic";
 
 const WHEN = { tonight: "Tonight", tomorrow: "Tomorrow", weekend: "This weekend", week: "Next 7 days" } as const;
 type When = keyof typeof WHEN;
@@ -30,12 +31,11 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const category = typeof sp.category === "string" && CATS.includes(sp.category) ? sp.category : undefined;
   const now = new Date();
   // Tonight, Tomorrow and This weekend are the shared windows; "Next 7 days" is a plain span of listings, not a window.
-  // A browse list sends no `from` at or before now: an event leaves it when it starts (ps25). A cached page can lag by up to 300 s.
+  // A browse list sends no `from` at or before now: an event leaves it when it starts (ps25).
   const range = when === "week" ? weekRange(now) : when === "tomorrow" ? browseRange("day", now, { date: cityDay(now, 1) }) : browseRange(when, now);
-  const api = serverApi(300);
-  const { value, failed } = await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
+  const { value, failed } = await orUnavailable(serverApi().call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
   const events = value.events.filter((e) => !category || e.category === category);
-  const wheres = await eventWheres(api, events.slice(0, 24));
+  const wheres = await eventWheres(sharedServerApi(), events.slice(0, 24));
   const link = (w: When | undefined, c: string | undefined) => {
     const qs = new URLSearchParams();
     if (w && w !== "tonight") qs.set("when", w);

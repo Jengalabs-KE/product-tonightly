@@ -15,6 +15,9 @@ export type PlanSection = (typeof PLAN_SECTIONS)[number];
 
 const PATTERNS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [new RegExp(`^plan/${ID}(?:/(${PLAN_SECTIONS.join("|")}))?$`), (m) => `/plan/${m[1]!.toLowerCase()}${m[2] ? `/${m[2]}` : ""}`],
+  // "We're here" is on the night screen (directions). Walk-in places and "help book" have no screen of their own yet: the plan.
+  [new RegExp(`^plan/${ID}/here$`), (m) => `/plan/${m[1]!.toLowerCase()}/directions`],
+  [new RegExp(`^plan/${ID}/(?:walk-in|help-book)$`), (m) => `/plan/${m[1]!.toLowerCase()}`],
   [new RegExp(`^crew/${ID}/new-plan$`), (m) => `/crew/${m[1]!.toLowerCase()}/new-plan`],
   [new RegExp(`^place/${ID}$`), (m) => `/place/${m[1]!.toLowerCase()}`],
   [new RegExp(`^event/${ID}$`), (m) => `/event/${m[1]!.toLowerCase()}`],

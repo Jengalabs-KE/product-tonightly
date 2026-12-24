@@ -33,6 +33,8 @@ export interface PeopleOptions {
   /** Plans one organiser may start in 30 days (decision 36, B-5: 4). */
   plansPerMonth?: number;
   store?: PeopleStore;
+  /** Staff paused Tilly's plans (the console's switches), read before each message and tick. Default: never. */
+  paused?: () => boolean;
   /** Random numbers in [0,1) for join codes (tests pass a fixed one). */
   random?: () => number;
 }
@@ -46,6 +48,8 @@ export function plainFirstName(profileName: string | undefined): string | undefi
   const first = profileName.trim().split(/\s+/)[0] ?? '';
   return /^[\p{L}][\p{L}'’-]{0,19}$/u.test(first) ? first : undefined;
 }
+
+export const TILLY_OFF = 'Tilly is off for now, so nothing in your plan has changed. Try again later, or carry on in the app:';
 
 export class PeopleService {
   readonly store: PeopleStore;
@@ -109,6 +113,11 @@ export class PeopleService {
     if (this.ctx.optOut.has(who)) return false; // after STOP only START is answered, by the gateway
     if (this.ctx.venues.byPhone(who)) return false; // venue numbers talk booking, not plans
     const c = ev.content;
+    if (this.o.paused?.() && !this.saysNo(who, ev)) {
+      if (!this.isOurs(who, ev)) return false;
+      await this.sendLoose(who, { type: 'text', body: `${TILLY_OFF} ${this.ctx.cfg.appLinkBase}` }, `off:${ev.messageId}`, ev.messageId);
+      return true;
+    }
     if (c.type === 'button' || c.type === 'list') {
       if (!isPeopleTap(c.id)) return false;
       const tap = decodePeopleTap(c.id);
@@ -120,6 +129,27 @@ export class PeopleService {
     }
     if (c.type === 'image' || c.type === 'document' || c.type === 'other') return false;
     return this.onText(who, c.text, ev);
+  }
+
+  /** A no to the chat notice is always taken, paused or not. */
+  private saysNo(who: PhoneHash, ev: MessageEvent): boolean {
+    const c = ev.content;
+    if (c.type === 'button' || c.type === 'list') return isPeopleTap(c.id) && decodePeopleTap(c.id)?.action === 'cn';
+    return c.type === 'text' && this.store.currentFor(who)?.participants[who]?.consent === 'pending' && readConsentAnswer(c.text) === 'no';
+  }
+
+  /** Whether this flow would act on the message: a tap in one of the person's plans, JOIN for one of ours, a plan start, or words inside a plan. */
+  private isOurs(who: PhoneHash, ev: MessageEvent): boolean {
+    const c = ev.content;
+    if (c.type === 'button' || c.type === 'list') {
+      const tap = isPeopleTap(c.id) ? decodePeopleTap(c.id) : undefined;
+      return Boolean(tap && this.store.get(tap.sessionId)?.participants[who]);
+    }
+    if (c.type !== 'text') return false;
+    const intent = classify(c);
+    if (intent.kind === 'join') return this.store.byCode(intent.code) !== undefined;
+    if (intent.kind === 'claim') return false;
+    return this.store.currentFor(who)?.participants[who]?.consent === 'yes' || readStart(c.text, this.ctx.clock.now(), this.ctx.cfg.timeZone).kind === 'start';
   }
 
   private async onText(who: PhoneHash, text: string, ev: MessageEvent): Promise<boolean> {
@@ -336,6 +366,7 @@ export class PeopleService {
 
   /** Timers: ideas close, the cutoff, the automatic lock, reminders, the end of the night. Safe to run every minute. */
   async tick(): Promise<void> {
+    if (this.o.paused?.()) return; // plans wait as they are; the next tick after the pause catches up
     for (const s of this.store.all()) {
       if (s.status === 'cancelled' || s.status === 'closed') continue;
       await this.run(s, { type: 'tick' });
@@ -354,6 +385,7 @@ export class PeopleService {
     const s = this.store.get(sessionId);
     if (!s) return { ok: false, reason: 'unknown_plan' };
     if (s.organiser !== by) return { ok: false, reason: 'not_organiser' };
+    if (this.o.paused?.() && action.kind !== 'cancel') return { ok: false, reason: 'paused' };
     const refused = await this.run(s, { type: 'organiser', from: by, action });
     return refused ? { ok: false, reason: refused } : { ok: true };
   }

@@ -6,8 +6,8 @@
  */
 import { ApiCallError } from "@tonightly/contracts";
 import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, Thumb, TillyAvatar, Toggle, useTheme } from "../me/kit";
-import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UNDO_MS, undoOpen } from "./Feed";
 import { AccessibilityInfo, Image, Keyboard, Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -18,19 +18,18 @@ import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
 import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
-import { ASKS, C_MIC, latestConsents } from "../settings/consents";
+import { ASKS, latestConsents, OPENS_SOON } from "../settings/consents";
 import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
   blocker, cleanDish, createBody, EMPTY, fromTake, markCleared, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, toggleDish, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
-  cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
+  cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, postedLine, whoSeesLine, type Audience, type Photo, type TakeDraftState,
 } from "./model";
 
 /** The clock, read in handlers and effects only. */
 const nowMs = () => Date.now();
 
-const POSTED_LINE = "Your Take is up. Friends see it in Takes.";
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
 
 export function Composer({ target, planId, editId }: { target: TakeTarget; planId?: string; editId?: string }) {
@@ -54,6 +53,16 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [discardAsk, setDiscardAsk] = useState(false);
   const started = useRef(false);
   const query = target.kind === "place" ? { placeId: target.id } : { eventId: target.id };
+
+  // The person's own "who sees my Takes" setting, read again on coming back to this screen and on posting, so
+  // the words never rest on an old answer. Null until read, or when it can't be.
+  const [audience, setAudience] = useState<Audience | null>(null);
+  const readAudience = useCallback(async () => {
+    const a = userId ? await api.call("getMyProfile").then((p) => p.privacy.takes, () => null) : null;
+    setAudience(a);
+    return a;
+  }, [api, userId]);
+  useFocusEffect(useCallback(() => { void readAudience(); }, [readAudience]));
 
   // What is being reviewed (name, art), the four details and the tag list; the Take itself when editing.
   const head = useLoad(async () => {
@@ -142,7 +151,6 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   // Voice -------------------------------------------------------------------------------------------
   const consents = useLoad(() => api.call("listConsents"), "consents", !!userId);
   const micAnswer = consents.data ? latestConsents(consents.data.consents).get("microphone")?.granted ?? null : null;
-  const [micAsk, setMicAsk] = useState(false);
   const [voiceOff, setVoiceOff] = useState<string | null>(null);
   const [drafting, setDrafting] = useState(false);
   // The text Tilly last put in the box (null: the box holds the person's own words), and a version
@@ -206,8 +214,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const startVoice = async () => {
     // Until we know the answer, ask nothing and record nothing (a quick tap must not re-ask).
     if (consents.loading || consents.error) return;
+    // Voice notes do not work yet, so no yes is asked for them.
     if (micAnswer !== true) {
-      setMicAsk(true);
+      setVoiceOff(`${OPENS_SOON.microphone} Type your Take for now.`);
       return;
     }
     // Our yes is on record; the phone's own permission may still be missing (new phone, reinstall,
@@ -262,18 +271,6 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       setAnswering(false);
     }
   };
-  const answerMic = (yes: boolean) => answerOnce(async () => {
-    try {
-      await recordAnswer({ api, analytics }, C_MIC, yes, "take");
-      await consents.reload();
-      setMicAsk(false);
-      if (yes && !(await media.micPermission())) setNote("Your phone said no. You can allow the microphone in its Settings, or type instead.");
-      else if (yes) setNote("Ready. Hold the microphone button while you talk, or tap it to start and stop.");
-    } catch (e) {
-      setNote(messageFor(e));
-    }
-  });
-
   // Visited badge (location check) --------------------------------------------------------------------
   const locAnswer = consents.data ? latestConsents(consents.data.consents).get("location")?.granted ?? null : null;
   const [locAsk, setLocAsk] = useState(false);
@@ -346,9 +343,10 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       // v3 `take-posted`: say it is up, with Undo for 10 seconds; then the Take opens (see the effect below).
       // The keyboard goes and the fields stop taking text: words typed now would be lost when the Take opens.
       Keyboard.dismiss();
-      setPosted({ id: take.id, at: nowMs() });
+      const held = take.status === "hidden_pending";
+      setPosted({ id: take.id, at: nowMs(), held });
       // VoiceOver and TalkBack do not read a live region that appears; say it (a no-op on web, where the region speaks).
-      AccessibilityInfo.announceForAccessibility?.(POSTED_LINE);
+      void readAudience().then((a) => AccessibilityInfo.announceForAccessibility?.(postedLine(a, held)));
     } catch (e) {
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
       if (e instanceof ApiCallError) setD((x) => markCleared(x, sent, e.issues));
@@ -360,7 +358,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   };
 
   // Posted: Undo stays open for UNDO_MS, then the Take opens. Undo deletes it and keeps every word in the form.
-  const [posted, setPosted] = useState<{ id: string; at: number } | null>(null);
+  const [posted, setPosted] = useState<{ id: string; at: number; held: boolean } | null>(null);
   const [undoing, setUndoing] = useState(false);
   useEffect(() => {
     // Paused while Undo is on its way: the page must not move on to a Take that is being deleted.
@@ -414,7 +412,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       bottom={
         posted ? (
           <View role="status" aria-live="polite" testID="take-posted" style={{ gap: space[2] }}>
-            <Text variant="body" style={{ textAlign: "center" }}>{POSTED_LINE}</Text>
+            <Text variant="body" style={{ textAlign: "center" }}>{postedLine(audience, posted.held)}</Text>
             {error ? <Notice tone="error">{error}</Notice> : null}
             <View style={{ flexDirection: "row", gap: space[2], justifyContent: "center" }}>
               <Button variant="secondary" size="sm" loading={undoing} onPress={() => void undo()} testID="take-undo">Undo</Button>
@@ -539,10 +537,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
             <Button size="sm" variant="secondary" onPress={() => void consents.reload()} style={{ alignSelf: "flex-start" }}>Try again</Button>
           </View>
         ) : null}
-        {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" busy={answering} onAnswer={(y) => void answerMic(y)} /> : null}
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
-        {!editId && !micAsk && !voiceOff && micAnswer !== false ? (
+        {!editId && !voiceOff && micAnswer !== false ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[3], borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, backgroundColor: c.card }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
@@ -642,6 +639,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         ) : null}
         <Toggle checked={d.isSafetyReport} onChange={(v) => change((x) => ({ ...x, isSafetyReport: v }))}
           label="This is a safety report" description="Food safety or harassment. Our team checks these first." />
+      </View>
+
+      <View style={{ marginTop: space[4], gap: space[1] }} testID="take-who-sees">
+        <Text variant="label">Who sees this</Text>
+        <Text variant="body" color="text-2">{whoSeesLine(audience, target.kind)}</Text>
       </View>
 
       {note ? <View style={{ marginTop: space[3] }}><Notice tone="plain">{note}</Notice></View> : null}

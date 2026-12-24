@@ -4,6 +4,7 @@
  * claims its page and opts in from its own WhatsApp, a booking sent only after the organiser's
  * tap, STOP, a poster, and a worker restart in the middle.
  */
+import { lift, pause } from "../../../../test/pause";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
@@ -129,6 +130,12 @@ describe("a whole Plan on WhatsApp", () => {
     expect(e.graph.to(saffron.digits).length).toBe(before);
     // The organiser's tap on exactly what is sent: the request goes from the venue number.
     const tap = await org.client.call("createApproval", { body: { action: "booking_send", targetTable: "bookings", targetId: b!.id, details } });
+    // Staff pause booking: nothing goes, and the tap is not spent. Lifted, the same tap sends it.
+    await pause(e, "venue", saffron.placeId);
+    await queue({ name: "booking_request", bookingId: b!.id, approvalId: tap.approval.id });
+    await e.drain();
+    expect(e.graph.to(saffron.digits).length).toBe(before);
+    await lift(e);
     await queue({ name: "booking_request", bookingId: b!.id, approvalId: tap.approval.id });
     await e.drain();
     const req = e.lastTo(saffron.digits)!;

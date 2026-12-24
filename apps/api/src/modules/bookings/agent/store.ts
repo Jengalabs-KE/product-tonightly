@@ -17,6 +17,7 @@ import { randomInt } from "node:crypto";
 import type { Tx } from "../../../lib/db";
 import { isoReq } from "../../../lib/db";
 import { ApiError, notFound } from "../../../lib/errors";
+import { anyPause, bookingOffLine, pausesOn } from "../../../lib/agent-pause";
 import { venueVerdicts } from "../../../lib/venue-guard";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
@@ -130,10 +131,10 @@ export interface RunOptions {
   freshApprovalId?: string;
 }
 
-/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list. */
+/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list, and the staff pauses as they are now. */
 async function demoFacts(tx: Tx, placeId: string): Promise<{ venue: TB.VenueOptIn; pauses: TB.Pauses }> {
   const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public.demo_venues where place_id = ${placeId}`;
-  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: { agent: false, venue: false, city: false } };
+  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: await pausesOn(tx, "booking", { placeId }) };
 }
 
 async function scriptOf(tx: Tx, placeId: string): Promise<TB.DemoScript | null> {
@@ -366,15 +367,23 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
   };
 }
 
-/** The booking as one person sees it, with any hand-off (desk or new organiser). */
-export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row));
+/** A request that waits for the sending hours while staff have paused booking: the pause's line, or null. */
+async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
+  if (row.state !== "approved" || !row.agentMemory.timers.some((t) => t.kind === "queued_send")) return null;
+  const p = await pausesOn(tx, "booking", { placeId: row.placeId });
+  return anyPause(p) ? bookingOffLine(p) : null;
 }
 
-export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null) {
+/** The booking as one person sees it, with any hand-off (desk or new organiser). */
+export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row), await heldByPause(tx, row));
+}
+
+export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null) {
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
   let status = TB.bookingStatus(m);
+  if (held) status = { ...status, headline: "Your request has not gone out yet", detail: `${held} If it is back on in time, your request goes then.`, actions: ["call_yourself", ...status.actions] };
   // With the desk, the agent's buttons are off: the organiser can call it off, and when the desk has a
   // question they can call the venue.
   const withDesk = handoff?.withDesk ?? false;

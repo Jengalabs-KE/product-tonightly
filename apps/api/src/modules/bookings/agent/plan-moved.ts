@@ -89,7 +89,9 @@ export async function movedLine(tx: Tx, b: { id: string; state: string; placeNam
     voting: "the group is choosing again",
     changed: "your plan’s place or time has changed since",
   }[why];
-  const [told] = await tx`select 1 from public.bookings where id = ${b.id} and (agent_memory ->> 'closedToVenue')::boolean`;
+  // Read from what went out: a note stopped by a staff pause was not told.
+  const [told] = await tx`select 1 from public.booking_messages where booking_id = ${b.id} and direction = 'outbound'
+    and split_part(dedupe_key, ':', 2) in ('closing', 'counter_release') limit 1`;
   const next = told ? "We told them you don’t need the table." : null;
   return saidYes
     ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there. ${next ?? "If you don’t need the table, withdraw the request and we tell them."}`, saidYes }

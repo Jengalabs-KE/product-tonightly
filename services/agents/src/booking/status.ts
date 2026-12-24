@@ -136,19 +136,19 @@ export function bookingStatus(b: Booking): BookingStatus {
     case 'no_reply':
       tone = 'action';
       headline = 'No answer from the venue yet';
-      detail = b.closedToVenue ? 'We told them not to keep a table. Try another place, or call them.' : 'Wait a little longer, try another place, or call them.';
+      detail = b.closedToVenue ? 'We no longer ask for a table there. Try another place, or call them.' : 'Wait a little longer, try another place, or call them.';
       if (!b.keptWaiting && !b.closedToVenue) actions.push('keep_waiting');
       actions.push('replan', 'call_yourself');
       break;
     case 'expired':
       tone = 'ended';
-      headline = 'Too close to the time to keep asking';
-      detail = 'Call the venue, or walk in.';
+      headline = b.requestKey ? 'Too close to the time to keep asking' : 'Your request did not go out in time';
+      detail = b.requestKey ? 'Call the venue, or walk in.' : 'The venue never got it. Call them, or walk in.';
       actions.push('call_yourself', 'replan');
       break;
     case 'send_failed':
       tone = 'ended';
-      headline = 'We couldn’t reach the venue';
+      headline = b.requestKey ? 'We couldn’t reach the venue' : 'Your request was not sent';
       detail = 'Call them yourself, or pick another place.';
       actions.push('call_yourself', 'replan');
       break;

@@ -26,7 +26,7 @@ select private.admin_takedown_targets(:'founder', :'req', jsonb_build_array(
   jsonb_build_object('table', 'places', 'id', :'gone'), jsonb_build_object('table', 'events', 'id', :'gone_night'),
   'item:photo:' || :'linked', 'item:photo:' || :'takephoto'));
 select private.admin_takedown_act(:'founder', :'req', 'hide');
-select private.admin_takedown_act(:'founder', :'req', 'remove');
+select private.admin_takedown_act(:'founder', :'req', 'remove', 'made-up drill: removal asked for');
 select private.admin_takedown_item(:'founder', :'req', 'photo', :'linked');
 select private.admin_takedown_item(:'founder', :'req', 'photo', :'takephoto');
 select id, state, received_at, hidden_at, due_at from takedown_requests where id = :'req';

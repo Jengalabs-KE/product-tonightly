@@ -37,6 +37,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
   let sensitive: Record<string, unknown> | null = null;
+  /** The taste picks on the account. Null: none kept. */
+  let tastes: string[] | null = null;
   let firstName: string | null = opts.firstName ?? null;
   let saidUnder18 = false;
   const saves = new Map<string, { id: string; placeId?: string; eventId?: string; activityId?: string }>();
@@ -132,12 +134,15 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       refresh.clear();
       return json(200, { ok: true });
     }
+    if (path === "/me/devices" && method === "POST") return json(201, { device: { id: "7d1e2f3a-0000-4000-8000-000000000001", platform: body.platform } });
+    if (path.startsWith("/me/devices/") && method === "DELETE") return json(200, { ok: true });
     if (path === "/me/consents" && method === "GET") return json(200, { consents: [...consents.values()] });
     if (path === "/me/consents") {
       const c = { ...body, at: new Date(now()).toISOString() };
       consents.set(body.type, c);
       // As the API: withdrawing sensitive_profile deletes the saved profile at once.
       if (body.type === "sensitive_profile" && !body.granted) sensitive = null;
+      if (body.type === "personalisation" && !body.granted) tastes = null;
       return json(201, { consent: c });
     }
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
@@ -147,9 +152,11 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       sensitive = { ...NOTHING_SAVED, ...(sensitive ?? {}), ...body };
       return json(200, { sensitive });
     }
+    if (path === "/me/taste" && method === "GET") return json(200, { tiles: tastes });
     if (path === "/me/taste") {
       const tiles = (body.tiles as string[]).filter((t) => ["rooftops", "nyama-choma", "live-music", "brunch", "gardens", "late-nights"].includes(t));
       const per = (consents.get("personalisation") as { granted?: boolean } | undefined)?.granted === true;
+      tastes = tiles;
       return json(200, { saved: true, categoryWeights: tiles.length ? { food: 0.8 } : {}, topTags: tiles, personalised: per });
     }
     if (path === "/me/saves" && method === "PUT") {
@@ -202,12 +209,16 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     loseRefreshAnswer: () => void (loseRefresh = true),
     liveTokens: () => live.size,
     savedSensitive: () => sensitive,
+    savedTastes: () => tastes,
+    /** What the account already holds (picked on another phone, or before signing out). */
+    keepTastes: (t: string[] | null) => void (tastes = t),
     /** The next sign-in is somebody else, with nothing in their account. */
     nextPerson() {
       userId = "8e5f8aeb-8ea3-417d-8507-ddcd8489f158";
       consents.clear();
       saves.clear();
       sensitive = null;
+      tastes = null;
       firstName = null;
       saidUnder18 = false;
     },

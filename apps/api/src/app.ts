@@ -28,6 +28,7 @@ import { guestDataHandlers } from "./modules/guests/my-data";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { listingHandlers } from "./modules/listings/routes";
 import { feedbackHandlers } from "./modules/feedback/routes";
+import { partiesOffGate } from "./modules/parties/off";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { activityHandlers } from "./modules/activities/routes";
@@ -152,6 +153,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   app.use("*", (c, next) => (c.req.path === "/feedback" ? withPicture : usual)(c, next));
   app.use("*", venueOutlet(deps)); // pt4: with testers on, no answer or redirect carries a real venue's contact
   app.use("*", markRotationSeen(deps)); // pxrefresh; before every route, whoever mounts it
+  partiesOffGate(app, deps); // PARTIES off: no party route, and no party through a plan route; before every mount
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)

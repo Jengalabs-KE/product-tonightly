@@ -9,6 +9,7 @@ import Select from '../../components/forms/Select.astro';
 import Check from '../../components/forms/Check.astro';
 import TextArea from '../../components/forms/TextArea.astro';
 import { AREAS, CATEGORIES } from '../../lib/forms/schema.ts';
+import { partiesOn } from '../../lib/parties.ts';
 import { OPENS } from '../../lib/company.ts';
 ---
 <Base title="List your event on Plansy" description="Tell us what's on. We check it, and once Plansy is open it shows up for people making plans, with a link to your own ticket page.">
@@ -34,7 +35,7 @@ import { OPENS } from '../../lib/company.ts';
         <ul class="check-list">
           <li><Icon name="check-circle" /><span>Basic listings are free.</span></li>
           <li><Icon name="check-circle" /><span>We link to your ticket page. You keep your buyers and your sales.</span></li>
-          <li><Icon name="check-circle" /><span>Public events only. We never show a private party's address to people who aren't invited.</span></li>
+          <li><Icon name="check-circle" /><span>{partiesOn(process.env) ? "Public events only. We never show a private party's address to people who aren't invited." : 'Public events only. We never list private ones.'}</span></li>
           <li><Icon name="check-circle" /><span>Your poster and words stay yours. <a href="/takedown/">Ask us to remove them</a> at any time.</span></li>
         </ul>
       </div>

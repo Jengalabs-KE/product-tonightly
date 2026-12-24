@@ -273,7 +273,7 @@ class Scheduler:
         provider = self.provider
         if self.city.zero_spend and not is_free_own_server(provider):
             provider = None
-        return Extractor(self.store, provider, company, source_room=self.source_room)
+        return Extractor(self.store, provider, company, source_room=self.source_room, city=self.city.id)
 
     def source_room(self, source_id: str) -> int:
         """What a source may still spend now (micro-USD): the smaller of tonight's model budget and the

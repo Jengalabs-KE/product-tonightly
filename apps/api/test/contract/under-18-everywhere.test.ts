@@ -16,7 +16,7 @@ let env: TestEnv;
 let young: Person;
 let quiet: Person;
 beforeAll(async () => {
-  env = await testEnv();
+  env = await testEnv({ parties: true }); // One group below is about parties, which are off unless switched on.
   young = await under18();
   quiet = await signIn(env);
 });

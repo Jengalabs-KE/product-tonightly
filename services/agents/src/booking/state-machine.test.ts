@@ -1296,6 +1296,15 @@ describe('every 8.3 timer fires at its time and not before', () => {
     expect(sends(r)).toEqual([expect.objectContaining({ step: 'request', approvalId: b.approvalId })]);
   });
 
+  it('queued send: handled late at night (a pause lifted at 23:00), it waits for the next 09:00', () => {
+    const b = approved({ ...fresh(), details: { ...fresh().details, slot: eat('2026-12-06T20:00').toISOString() } }, eat('2026-12-03T22:00'));
+    const night = eat('2026-12-04T23:00');
+    const r = next(b, { type: 'timer_fired', timerId: timerOf(b, 'queued_send').id, ctx: ctxOk() }, night);
+    expect(sends(r)).toEqual([]);
+    expect(r.booking.state).toBe('approved');
+    expect(timerOf(r.booking, 'queued_send').dueAt).toBe(eat('2026-12-05T09:00').toISOString());
+  });
+
   it('send retry: 10 s after the first temporary failure', () => {
     const b0 = sending();
     const b = ok(next(b0, { type: 'send_failed_temp', key: b0.requestKey! }, NOON));

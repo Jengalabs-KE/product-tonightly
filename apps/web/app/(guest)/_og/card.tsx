@@ -48,7 +48,7 @@ export type CardSpec = {
   pill?: string;
   /** A photo of the place or event, only when one exists. Never an illustration. */
   photo?: string | null;
-  /** Leaves out "Everyone's in.", for an event that is called off. */
+  /** Leaves out "Everyone's in.", for a plan or an event that is called off. */
   noFooter?: boolean;
 };
 

@@ -209,18 +209,16 @@ describe("Make a plan", () => {
 });
 
 describe("contacts are never read without consent", () => {
-  it("opening the contacts sheet asks first and reads nothing until Yes", async () => {
+  it("the contacts sheet says opens soon: no question, nothing read", async () => {
     const h = await planHarness();
-    const planId = await mk(h, "open");
+    await mk(h, "open");
     render(h.wrap(<PlanMembersScreen />));
     fireEvent.click(await find("add-contacts"));
-    await find("consent-contacts-yes");
-    expect(Contacts.getContactsAsync).not.toHaveBeenCalled();
+    await find("contacts-not-ready");
+    expect(screen.queryByTestId("consent-contacts-yes")).toBeNull();
+    expect(h.api.writes("/me/consents")).toHaveLength(0);
     expect(Contacts.requestPermissionsAsync).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId("consent-contacts-no"));
-    await new Promise((r) => setTimeout(r, 50));
     expect(Contacts.getContactsAsync).not.toHaveBeenCalled();
-    void planId;
   });
 });
 

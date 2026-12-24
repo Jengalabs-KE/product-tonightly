@@ -1,14 +1,13 @@
-// A Take on the web (public Takes only): stars, details, words, photos, tags and the venue's reply.
-// Anyone with a link can read one; writing one is at /takes/new.
-import { pastDay } from "@/src/consumer/lib/format";
+// A Take on the web: stars, details, words, photos, tags and the venue's reply. This page asks as a visitor, so it
+// draws public Takes only; ./not-found.tsx asks again as the person signed in. Writing one is at /takes/new.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ErrorState, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
 import { viewerHeaders } from "@/src/consumer/lib/server-api";
-import { composeHref } from "../_lib/compose";
-import { loadTake, takeView } from "../_lib/takes";
+import { TakeArticle, TakeImg } from "../_components/TakeArticle";
+import { loadTake } from "../_lib/takes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "A Take on Plansy", robots: { index: false } };
@@ -26,40 +25,6 @@ export default async function TakePage({ params }: { params: Promise<{ takeId: s
       </div>
     );
   }
-  const t = r.take;
-  const v = takeView(t);
-  return (
-    <article className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="take-page">
-      <div className="c-stack" style={{ gap: "0.25rem" }}>
-        <Text variant="caption" color="muted" as="p">{v.who} wrote a Take on {pastDay(t.createdAt)}{v.edited ? " · edited" : ""}</Text>
-        <Text variant="title-1" as="h1" aria-label={`${v.stars} stars`}>{"★".repeat(Math.floor(t.overall))}{t.overall % 1 ? "½" : ""} <span className="tn-t-label">{t.overall}/5</span></Text>
-        {v.badge ? <Text variant="label" color="text-2" as="p">{v.badge}</Text> : null}
-        {v.criteria ? <Text variant="body" color="text-2" as="p">{v.criteria}</Text> : null}
-      </div>
-      {t.text ? <Text variant="body" as="p" style={{ whiteSpace: "pre-wrap" }}>{t.text}</Text> : null}
-      {v.photos.length ? (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "0.5rem" }} data-testid="take-photos">
-          {v.photos.map((p) => (
-            <figure key={p.id} style={{ margin: 0 }}>
-              {/* A plain img: served by our own photo route, sized by the grid. */}
-              <img src={p.src} alt={p.alt} loading="lazy" style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: "var(--radius-md)", display: "block" }} />
-              {p.dishTag ? <figcaption className="tn-t-caption" style={{ marginTop: 4 }}>{p.dishTag}</figcaption> : null}
-            </figure>
-          ))}
-        </div>
-      ) : null}
-      {v.tags.length ? <Text variant="caption" color="muted" as="p">{v.tags.join(" · ")}</Text> : null}
-      {v.reactions ? <Text variant="caption" color="muted" as="p">{v.reactions} {v.reactions === 1 ? "reaction" : "reactions"}</Text> : null}
-      {t.reply ? (
-        <div className="c-soft">
-          <Text variant="label" as="p">The venue replied</Text>
-          <Text variant="body" color="text-2" as="p">{t.reply.body}</Text>
-        </div>
-      ) : null}
-      <div className="c-wrap-row">
-        <ButtonLink href={v.placeHref} variant="secondary" size="sm">See the {t.target.kind === "place" ? "place" : "event"}</ButtonLink>
-        <ButtonLink href={composeHref(t.target.kind === "place" ? { kind: "place", id: t.target.placeId } : { kind: "event", id: t.target.eventId })} variant="ghost" size="sm" icon="pencil-simple-line">Write a Take</ButtonLink>
-      </div>
-    </article>
-  );
+  // A plain img: served by our own photo route, sized by the grid.
+  return <TakeArticle take={r.take} photo={(p) => <TakeImg src={p.src} alt={p.alt} />} />;
 }

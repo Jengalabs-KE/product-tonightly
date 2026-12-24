@@ -423,6 +423,28 @@ describe("three quick taps and the health-facts yes (v3 `taste-needs`, `health-c
     expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: ["peanut", "tree_nut"] });
   });
 
+  it("sign-up picked up again after a restart: adding a need keeps the allergy saved before, and shows it ticked", async () => {
+    const h = await harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: C_SEN.version, surface: "ios.onboarding" } });
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut", "shellfish"] } });
+    function Flow() {
+      const { draft, update } = useOnboarding();
+      if (draft.pendingNeed === null && draft.sensitiveConsent === null) update({ pendingNeed: "halal" });
+      return draft.sensitiveConsent === null ? <FoodConsentScreen /> : <NeedsScreen />;
+    }
+    render(h.wrap(<Flow />));
+    fireEvent.click(await screen.findByTestId("consent-tick"));
+    fireEvent.click(byTestId("consent-save"));
+    await screen.findByTestId("needs");
+    expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: ["peanut", "tree_nut", "shellfish"] });
+    expect(screen.getByText("Nut allergy").closest('[role="button"]')!.getAttribute("aria-selected")).toBe("true");
+    // Unticked by the person: it goes, and only it.
+    fireEvent.click(screen.getByText("Nut allergy"));
+    fireEvent.click(byTestId("done"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/moved"));
+    expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: ["shellfish"] });
+  });
+
   it("Skip: records the no, clears the food needs, saves nothing, and sign-up goes on", async () => {
     const h = await harness();
     function Flow() {

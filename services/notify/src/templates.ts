@@ -287,6 +287,8 @@ const RENDER: Record<string, Renderer> = {
       case "plan_moved_yes": return fit("Not booked", `${venue} said yes, but your plan changed after we asked. Nothing is booked. See the booking.`, url);
       case "plan_moved_reply": return fit("The venue replied", `${venue} replied, but your plan changed after we asked. Nothing is booked. See the booking.`, url);
       case "plan_moved_unsent": return fit("Request not sent", `Your plan changed before we asked ${venue}, so we didn't send the request.`, url);
+      case "not_sent_yet": return fit("Request not sent yet", `Tilly is off for now, so your request to ${venue} has not gone out. See the booking.`, url);
+      case "not_sent": return fit("Request not sent", `${venue} never got your request. Call them, or walk in.`, url);
       default: return fit("You run this plan now", `The booking for ${occasion(c.plan)} is yours now. See what's left to do.`, url);
     }
   },

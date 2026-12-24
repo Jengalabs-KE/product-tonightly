@@ -117,6 +117,7 @@ describe("a member's plan limits", () => {
     await a.client.call("updateMe", { body: { saidUnder18: false } });
     expect(await age()).toBeUndefined();
   });
+
   it("a spending limit and areas saved with no yes to food needs count in every plan; food needs still need it", async () => {
     const { a, p } = await plan();
     const [area] = await env.admin.sql<{ id: string }[]>`select id from public.areas where slug = 'karen'`;

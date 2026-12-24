@@ -161,7 +161,7 @@ describe("Privacy and consents", () => {
     expect(h.api.calls.slice(before).some((c) => c.path === "/me/consents" && c.method === "POST")).toBe(false);
   });
 
-  it("contacts off says the matches are deleted; back on asks for the yes again", async () => {
+  it("contacts off says the matches are deleted; contacts cannot be turned on again yet", async () => {
     const h = await b17Harness();
     await consent(h, "contacts", true, "c-con-1");
     render(h.wrap(<SettingsPageView page="consents" />));
@@ -172,13 +172,12 @@ describe("Privacy and consents", () => {
     press(within(sheet).getByText("Turn off and delete"));
     expect(await screen.findByText(/Contacts are off/)).toBeTruthy();
     await waitFor(() => expect(tid("consent-contacts").getAttribute("aria-checked")).toBe("false"));
-    // Back on: the consent words come first, and nothing is recorded until Yes.
+    // No way back on while contact matching does not exist: no question, nothing recorded.
     const before = h.api.calls.length;
     press(tid("consent-contacts"));
-    expect(await screen.findByTestId("ask-contacts")).toBeTruthy();
+    expect(screen.queryByTestId("ask-contacts")).toBeNull();
+    expect(tid("consent-contacts").textContent).toContain("opens soon");
     expect(h.api.calls.slice(before).some((c) => c.path === "/me/consents" && c.method === "POST")).toBe(false);
-    press(tid("ask-contacts-yes"));
-    await waitFor(() => expect(tid("consent-contacts").getAttribute("aria-checked")).toBe("true"));
   });
 
   it("location off says distances stop; back on asks again, and No leaves it off", async () => {
@@ -213,5 +212,17 @@ describe("Privacy and consents", () => {
     expect(tid("food-save").getAttribute("aria-disabled")).toBe("true");
     expect(document.querySelectorAll('[aria-selected="true"]')).toHaveLength(0);
     expect(document.querySelectorAll('[aria-selected="false"]').length).toBeGreaterThan(0);
+  });
+
+  it("with a need still saved (turned on from another device), the form shows it ticked and adding one keeps it", async () => {
+    const h = await b17Harness();
+    await consent(h, "sensitive_profile", true, "c-sen-1");
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut"] } });
+    render(h.wrap(<SettingsPageView page="food-on" />));
+    await screen.findByTestId("food-save");
+    for (const n of ["Peanuts", "Tree nuts"]) expect(tid(`allergen-${n}`).getAttribute("aria-checked")).toBe("true");
+    press(screen.getByText("Halal"));
+    press(tid("food-save"));
+    await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"], faithRules: ["halal"] }));
   });
 });

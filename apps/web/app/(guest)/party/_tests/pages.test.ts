@@ -28,8 +28,15 @@ const open = (code: string) => GuestPartyPage({ params: Promise.resolve({ code }
 // React must be in scope for them (Next compiles them its own way).
 (globalThis as { React?: typeof React }).React = React;
 
-beforeEach(() => _clearPartyPreviewCache());
-afterEach(() => vi.unstubAllGlobals());
+// Everything here is with parties on; switched off, see off.test.ts.
+beforeEach(() => {
+  _clearPartyPreviewCache();
+  vi.stubEnv("PARTIES", "on");
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 describe("/party/<code>", () => {
   it("a live link opens the guest page with that party's preview (no address)", async () => {

@@ -3,6 +3,8 @@
 import { ApiCallError, createClient, type Client } from "@tonightly/contracts";
 import { API_URL_SERVER } from "./config";
 
+// serverApi(0) keeps nothing: every read of one listing by its ID asks the API, which says what is listed now.
+// (A kept answer is replaced only by another good answer, never by "not listed".)
 export function serverApi(revalidate = 300): Client {
   return createClient({
     baseUrl: API_URL_SERVER,

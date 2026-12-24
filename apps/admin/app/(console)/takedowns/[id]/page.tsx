@@ -6,6 +6,7 @@ import { listingSearch, takedownDetail } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { isClosedTakedown, parseTakedownRule } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
+import { TakedownActForm } from "./TakedownActForm.tsx";
 import { TargetPicker, type Pick } from "./TargetPicker.tsx";
 
 export const metadata = { title: "Takedown" };
@@ -83,7 +84,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
                 This venue has {d.atVenue.length} upcoming event{d.atVenue.length === 1 ? "" : "s"}. They stay listed, with its name, unless you tick them too.
               </p>
             ) : null}
-            <TargetPicker requestId={id} links={links} current={current} found={foundPicks} closed={closed} />
+            <TargetPicker requestId={id} links={links} current={current} found={foundPicks} merges={d.merges.map((m) => [m.kept_id, m.merged_id])} hidden={!!t.hidden_at} closed={closed} />
           </div>
           {d.optouts.length ? (
             <div className="panel">
@@ -101,37 +102,8 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             <>
               <div className="panel">
                 <h3>Act</h3>
-                <p className="small muted">Hide takes it out of feeds, search, Ask and share pages at once. Remove is final. Add &ldquo;never read me&rdquo; to stop future reads.</p>
-                <ActionForm action="takedown.act" fixed={{ requestId: id }} submit="Do it" testId="takedown-act">
-                  <div className="field">
-                    <label htmlFor="ta-action">Action</label>
-                    <select id="ta-action" name="action" defaultValue={t.state === "received" ? "hide" : "remove"}>
-                      {t.state === "received" || t.state === "escalated" ? <option value="hide">Hide now</option> : null}
-                      <option value="remove">Remove (final)</option>
-                      <option value="correct">Corrected (fixed in the editors)</option>
-                      <option value="reject">Reject, with a reason{t.legal_notice ? " (founder only)" : ""}</option>
-                      <option value="escalate">Escalate to the founder</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="ta-reason">Reason (needed to reject or escalate)</label>
-                    <input id="ta-reason" name="reason" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="ta-opt">Never read again (optional)</label>
-                    <input id="ta-opt" name="optoutPattern" placeholder="domain, handle, venue or link" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="ta-scope">Opt-out scope</label>
-                    <select id="ta-scope" name="optoutScope" defaultValue="">
-                      <option value="">—</option>
-                      <option value="domain">Domain</option>
-                      <option value="handle">Handle</option>
-                      <option value="venue">Venue</option>
-                      <option value="url">One link</option>
-                    </select>
-                  </div>
-                </ActionForm>
+                <p className="small muted">Hide takes it out of feeds, search, Ask and its own page at once; lists on the web follow within a few minutes. Remove is final. Add &ldquo;never read me&rdquo; to stop future reads.</p>
+                <TakedownActForm requestId={id} canHide={(t.state === "received" || t.state === "escalated") && !t.hidden_at} legalNotice={!!t.legal_notice} />
               </div>
               {isFounder ? (
                 <div className="panel">

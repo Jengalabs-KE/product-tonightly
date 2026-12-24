@@ -196,7 +196,7 @@ describe("takedowns (X6)", () => {
     expect(h).toMatchObject({ state: "hidden", listings_changed: 1 });
     expect((await db.one<{ listing_status: string }>(`select listing_status from public.events where id = $1`, [db.world.event])).listing_status).toBe("hidden");
     expect(codeOf(await db.act("curator", "takedown.replySent", { requestId: t }))).toBe("conflict");
-    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", optoutPattern: "Tickets.Example.Test", optoutScope: "domain" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove", reason: "The organiser asked", optoutPattern: "Tickets.Example.Test", optoutScope: "domain" }));
     const row = await db.one<{ state: string; hidden_at: string | null; decided_by: string }>(
       `select state, hidden_at, decided_by from public.takedown_requests where id = $1`, [t]);
     expect(row.state).toBe("removed");

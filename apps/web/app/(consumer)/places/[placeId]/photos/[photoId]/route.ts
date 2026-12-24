@@ -5,7 +5,7 @@ import { loadPlacePhoto, MAX_CARD_PHOTO_BYTES, MAX_PLACE_PHOTO_BYTES } from "../
 export async function GET(req: Request, { params }: { params: Promise<{ placeId: string; photoId: string }> }) {
   const { placeId, photoId } = await params;
   const r = await loadPlacePhoto(placeId, photoId, async (id) => {
-    const res = await orNotFound(serverApi(300).call("getPlace", { params: { placeId: id } }));
+    const res = await orNotFound(serverApi(0).call("getPlace", { params: { placeId: id } }));
     return res?.place.photos ?? null;
   }, fetch, new URL(req.url).searchParams.get("size") === "card" ? MAX_CARD_PHOTO_BYTES : MAX_PLACE_PHOTO_BYTES);
   // Over the card size: nothing to show, so the page draws the art stand-in.

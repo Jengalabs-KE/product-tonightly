@@ -3,16 +3,22 @@
  * top of our own 23:00 to 09:00, and one switch per type, grouped. A switch off means off on every
  * channel (B24's rule). Some messages can't be switched off on their own (sign-in codes, a venue
  * that needs your answer); B24 lists only the ones that can.
+ * The page says Off, with a button that asks, until the account has said yes (C-NOT) and this phone
+ * allows notifications: without both, no push is sent.
  */
-import { Chip, Notice, space, Text, Toggle } from "../me/kit";
+import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
-import { useApi } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
 import type { NotificationSettings, UpdateNotificationSettingBody } from "../me/data/types";
 import { LoadError, Loading, OpensSoon, PageHeader, Section } from "../me/ui";
+import { useOnce } from "../me/data/once";
+import { ConsentAsk, recordAnswer } from "./ConsentAsk";
+import { ASKS, latestConsents } from "./consents";
+import { phonePushSwitch, turnOnPush, type PushSwitch } from "./pushSwitch";
 
 const GROUPS: Array<{ key: NotificationSettings["types"][number]["group"]; title: string; note?: string }> = [
   { key: "plans", title: "Plans" },
@@ -31,9 +37,23 @@ export const QUIET: Array<{ label: string; value: { from: number; to: number } |
   { label: "From 8pm", value: { from: 20 * 60, to: 9 * 60 } },
 ];
 
-export function NotificationsPage() {
+const NOT_SAID_YES = "Off. You haven't said yes to plan updates, so this phone gets no plan updates, reminders or ideas.";
+const PHONE_NOT_ALLOWING = "Off. Your phone isn't letting Plansy send notifications.";
+const PHONE_STILL_NOT = "Your phone hasn't allowed notifications yet; you can turn them on in its settings.";
+
+export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitch } = {}) {
   const api = useApi();
+  const analytics = useAnalytics();
+  const { kv, session } = useShell();
   const s = useLoad(() => api.call("getNotificationSettings"), "notify-settings");
+  // "On" needs more than the switches: the account's yes and this phone's permission.
+  const consents = useLoad(() => api.call("listConsents"), "consents", true, { onFocus: true });
+  const allowed = useLoad(() => push.allowed(), "push-allowed", true, { onFocus: true });
+  const yes = latestConsents(consents.data?.consents ?? []).get("notifications")?.granted === true;
+  const gets = yes && allowed.data === true;
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const once = useOnce();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,18 +70,59 @@ export function NotificationsPage() {
     }
   };
 
+  /** Ask the phone, then show what it said. */
+  const askPhone = async () => {
+    await turnOnPush({ api, kv, userId: session.accountId() }, push);
+    if (!(await push.allowed())) setNote(PHONE_STILL_NOT);
+    // The person asked to have them on: a main switch left off would still send nothing.
+    else if (s.data && !s.data.all.push) await update("all", { push: true });
+    await allowed.reload();
+  };
+  const turnOn = () => {
+    setNote(null);
+    if (yes) void once(askPhone);
+    else setAsking(true);
+  };
+  const answer = (said: boolean) => once(async () => {
+    const words = ASKS.notifications!;
+    setBusy("ask");
+    try {
+      await recordAnswer({ api, analytics }, words, said, "settings");
+      await consents.reload();
+      setAsking(false);
+      if (said) await askPhone();
+    } catch (e) {
+      setAsking(false);
+      setError(messageFor(e));
+      await consents.reload();
+    } finally {
+      setBusy(null);
+    }
+  });
+
   const data = s.data;
+  const loading = s.loading || consents.loading || allowed.loading;
+  const failed = s.error || consents.error;
   return (
     <Screen testID="settings-notifications-page">
       <PageHeader title="Notifications" />
-      {s.loading ? <Loading /> : s.notServed ? <OpensSoon plural what="Notification settings" still="Your phone's own Settings can turn Plansy notifications off." /> : s.error || !data ? <LoadError message={s.error ?? ""} onRetry={() => void s.reload()} /> : (
+      {loading ? <Loading /> : s.notServed ? <OpensSoon plural what="Notification settings" still="Your phone's own Settings can turn Plansy notifications off." /> : failed || !data ? <LoadError message={failed ?? ""} onRetry={() => { void s.reload(); void consents.reload(); }} /> : (
         <View>
           <Section>
             <View style={{ paddingVertical: space[2] }}>
               {/* Off stops every channel (B24 also turns WhatsApp off); on turns both back on, as there is
                   no separate WhatsApp switch here (WhatsApp still needs its own consent per plan). */}
-              <Toggle checked={data.all.push} disabled={busy !== null} onChange={(v) => void update("all", v ? { push: true, whatsapp: true } : { push: false })}
-                label="Notifications" description={data.all.push ? "On. Choose below what you get." : "Off. We won't send you plan updates, reminders or ideas. Sign-in codes still come by text message."} />
+              {gets ? (
+                <Toggle checked={data.all.push} disabled={busy !== null} onChange={(v) => void update("all", v ? { push: true, whatsapp: true } : { push: false })}
+                  label="Notifications" description={data.all.push ? "On. Choose below what you get." : "Off. We won't send you plan updates, reminders or ideas. Sign-in codes still come by text message."} />
+              ) : (
+                <View style={{ gap: space[3] }} testID="notify-off">
+                  <Text variant="label">Notifications</Text>
+                  <Text variant="body" color="text-2">{yes ? PHONE_NOT_ALLOWING : NOT_SAID_YES}</Text>
+                  <Button size="sm" variant="secondary" disabled={busy !== null} onPress={turnOn} testID="notify-turn-on" style={{ alignSelf: "flex-start" }}>Turn on</Button>
+                  {note ? <Notice tone="plain">{note}</Notice> : null}
+                </View>
+              )}
             </View>
           </Section>
           <Section title="Quiet hours" footer="We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through.">
@@ -72,7 +133,7 @@ export function NotificationsPage() {
               })}
             </View>
           </Section>
-          {data.all.push ? GROUPS.map((g) => {
+          {gets && data.all.push ? GROUPS.map((g) => {
             const types = data.types.filter((t) => t.group === g.key);
             if (!types.length) return null;
             return (
@@ -89,6 +150,9 @@ export function NotificationsPage() {
           <Text variant="caption" color="muted" style={{ marginTop: space[4] }}>WhatsApp reminders go only to plans where you said yes to them.</Text>
         </View>
       )}
+      <Sheet open={asking} title="Turn on" onClose={() => setAsking(false)}>
+        {asking ? <ConsentAsk words={ASKS.notifications!} icon="bell" busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+      </Sheet>
     </Screen>
   );
 }

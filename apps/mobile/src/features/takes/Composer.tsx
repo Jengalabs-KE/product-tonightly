@@ -18,7 +18,7 @@ import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
 import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
-import { ASKS, C_MIC, latestConsents } from "../settings/consents";
+import { ASKS, latestConsents, OPENS_SOON } from "../settings/consents";
 import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
@@ -142,7 +142,6 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   // Voice -------------------------------------------------------------------------------------------
   const consents = useLoad(() => api.call("listConsents"), "consents", !!userId);
   const micAnswer = consents.data ? latestConsents(consents.data.consents).get("microphone")?.granted ?? null : null;
-  const [micAsk, setMicAsk] = useState(false);
   const [voiceOff, setVoiceOff] = useState<string | null>(null);
   const [drafting, setDrafting] = useState(false);
   // The text Tilly last put in the box (null: the box holds the person's own words), and a version
@@ -206,8 +205,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const startVoice = async () => {
     // Until we know the answer, ask nothing and record nothing (a quick tap must not re-ask).
     if (consents.loading || consents.error) return;
+    // Voice notes do not work yet, so no yes is asked for them.
     if (micAnswer !== true) {
-      setMicAsk(true);
+      setVoiceOff(`${OPENS_SOON.microphone} Type your Take for now.`);
       return;
     }
     // Our yes is on record; the phone's own permission may still be missing (new phone, reinstall,
@@ -262,18 +262,6 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       setAnswering(false);
     }
   };
-  const answerMic = (yes: boolean) => answerOnce(async () => {
-    try {
-      await recordAnswer({ api, analytics }, C_MIC, yes, "take");
-      await consents.reload();
-      setMicAsk(false);
-      if (yes && !(await media.micPermission())) setNote("Your phone said no. You can allow the microphone in its Settings, or type instead.");
-      else if (yes) setNote("Ready. Hold the microphone button while you talk, or tap it to start and stop.");
-    } catch (e) {
-      setNote(messageFor(e));
-    }
-  });
-
   // Visited badge (location check) --------------------------------------------------------------------
   const locAnswer = consents.data ? latestConsents(consents.data.consents).get("location")?.granted ?? null : null;
   const [locAsk, setLocAsk] = useState(false);
@@ -539,10 +527,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
             <Button size="sm" variant="secondary" onPress={() => void consents.reload()} style={{ alignSelf: "flex-start" }}>Try again</Button>
           </View>
         ) : null}
-        {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" busy={answering} onAnswer={(y) => void answerMic(y)} /> : null}
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
-        {!editId && !micAsk && !voiceOff && micAnswer !== false ? (
+        {!editId && !voiceOff && micAnswer !== false ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[3], borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, backgroundColor: c.card }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"

@@ -47,10 +47,21 @@ export function MeProfile() {
   const lowData = useLowData();
   const [view, setView] = useState<"takes" | "spots" | "lists" | null>(null);
 
-  // Real counts only: one that fails shows "–", never a made-up number (pb6).
-  const saveCount = countOf(useLoad(() => api.call("listSaves", { query: { things: "1" } }),"saves", !!me), (d) => [d.saves.length, false]);
-  const crewCount = countOf(useLoad(() => api.call("listCrews"), "crews", !!me), (d) => [d.crews.length, false]);
-  const takeCount = countOf(useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", !!me), (d) => [d.takes.length, d.nextBefore !== null]);
+  // Real counts only: one that fails shows "–", never a made-up number (pb6). Each is read again every
+  // time Me is shown, so a save, a Take or a Group made or removed elsewhere is counted.
+  const saves = useLoad(() => api.call("listSaves", { query: { things: "1" } }), "saves", !!me, { onFocus: true });
+  const crews = useLoad(() => api.call("listCrews"), "crews", !!me, { onFocus: true });
+  const myTakes = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", !!me, { onFocus: true });
+  const saveCount = countOf(saves, (d) => [d.saves.length, false]);
+  const crewCount = countOf(crews, (d) => [d.crews.length, false]);
+  const takeCount = countOf(myTakes, (d) => [d.takes.length, d.nextBefore !== null]);
+  /** Takes, Saved places and Lists sit inside Me, so coming back from one does not show the screen again. */
+  const back = () => {
+    setView(null);
+    void saves.reload();
+    void crews.reload();
+    void myTakes.reload();
+  };
 
   // No-account mode (pb2, prototype v3 `no-account-me`): what is kept on this phone, and the way in.
   if (!me) return <NoAccountMe />;
@@ -64,7 +75,7 @@ export function MeProfile() {
       <Screen testID={`me-${view}`}>
         <View style={{ marginTop: space[1], marginBottom: space[3] }}>
           <View style={{ flexDirection: "row", alignItems: "center", minHeight: TAP }}>
-            <IconButton icon="caret-left" label="Back to Me" onPress={() => setView(null)} />
+            <IconButton icon="caret-left" label="Back to Me" onPress={back} />
           </View>
           <Text variant="title-1" heading style={{ marginTop: space[1] }}>{VIEW_TITLE[view]}</Text>
         </View>
@@ -139,7 +150,8 @@ const SHARE_LINE = "I plan nights out with friends on Plansy.";
 
 /** A count for a row: the number (with "+" when there are more pages), "–" when it failed, nothing while loading. */
 export function countOf<T>(l: { data: T | null | undefined; error: string | null; notServed: boolean; loading: boolean }, n: (d: T) => [number, boolean]): { value: string | undefined } {
-  if (l.data) {
+  // A read that failed shows "–", not the number from before it.
+  if (l.data && !l.error) {
     const [count, more] = n(l.data);
     return { value: more ? `${count}+` : String(count) };
   }

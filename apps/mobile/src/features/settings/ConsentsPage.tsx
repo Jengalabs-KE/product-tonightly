@@ -3,7 +3,8 @@
  * Three switches: Contacts, Location and Health facts, each showing the real state from GET /me/consents.
  *   - Turning one off asks first (a sheet), then records the withdrawal against the words that were agreed to
  *     (docs/legal/07 rule 7). The API deletes what the note says: contact matches, and the saved food needs (B09).
- *   - Turning contacts or location back on shows the same consent words again; nothing is recorded until Yes.
+ *   - Turning location back on shows the same consent words again; nothing is recorded until Yes. Contacts
+ *     cannot be turned on while contact matching does not exist (OPENS_SOON): no question is asked.
  *   - Turning health facts back on opens the allergies, diet and faith form with nothing ticked, behind its own tick.
  * Kenya Data Protection Act 2019: consent can be withdrawn at any time.
  */
@@ -25,7 +26,7 @@ import { useOnce } from "../me/data/once";
 import { nav } from "../me/nav";
 import { LoadError, Loading } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
-import { ASKS, latestConsents, SETTINGS_LINES, type ConsentType } from "./consents";
+import { ASKS, latestConsents, OPENS_SOON, SETTINGS_LINES, type ConsentType } from "./consents";
 
 type Kind = "contacts" | "location" | "sensitive_profile";
 
@@ -64,7 +65,7 @@ export function ConsentsPage() {
   const consents = useLoad(() => api.call("listConsents"), "consents", true, { onFocus: true });
   const latest = latestConsents(consents.data?.consents ?? []);
   const [off, setOff] = useState<Kind | null>(null);
-  const [ask, setAsk] = useState<"contacts" | "location" | null>(null);
+  const [ask, setAsk] = useState<"location" | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "success" | "error" | "plain"; text: string } | null>(null);
   const once = useOnce();
@@ -75,7 +76,7 @@ export function ConsentsPage() {
     setNote(null);
     if (isOn(t)) setOff(t);
     else if (t === "sensitive_profile") router.push(nav.settings("food-on") as never);
-    else setAsk(t);
+    else if (t === "location") setAsk(t);
   };
 
   const turnOff = () => once(async () => {
@@ -133,10 +134,13 @@ export function ConsentsPage() {
           <View style={{ paddingHorizontal: space.gutter }}><LoadError message={consents.error} onRetry={() => void consents.reload()} /></View>
         ) : (
           <ListGroup lead footer="Turn any of these off in one tap. Saying no never stops the rest of the app working.">
-            {ROWS.map((r) => (
-              <ListRow key={r.type} testID={`consent-${r.id}`} title={r.title} subtitle={r.line} lead={<IconTile icon={r.icon} />}
-                toggle={{ checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy }} />
-            ))}
+            {ROWS.map((r) => {
+              const soon = isOn(r.type) ? undefined : OPENS_SOON[r.type];
+              return (
+                <ListRow key={r.type} testID={`consent-${r.id}`} title={r.title} subtitle={soon ? `${r.line} ${soon}` : r.line} lead={<IconTile icon={r.icon} />}
+                  toggle={{ checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || !!soon }} />
+              );
+            })}
           </ListGroup>
         )}
         {note ? <View style={{ paddingHorizontal: space.gutter }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
@@ -156,7 +160,7 @@ export function ConsentsPage() {
         ) : null}
       </Sheet>
       <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
-        {ask && ASKS[ask] ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : "users"} busy={busy} onAnswer={(y) => void answer(y)} /> : null}
+        {ask && ASKS[ask] ? <ConsentAsk words={ASKS[ask]!} icon="navigation-arrow" busy={busy} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
   );

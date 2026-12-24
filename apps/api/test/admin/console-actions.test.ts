@@ -190,6 +190,10 @@ describe("each action works through the API and is logged under the person who d
       values ('${own}', 'own', 'Test own pages', 'https://web.example.test#${own}', 'own_collected', 4, true, '{}') returning id`);
     await env.admin.sql.unsafe(`insert into public.own_sources (source_id, platform, kinds, credit_label) values ('${sourceId}', 'web', '{places}', 'Test web pages')`);
     await run("curator", "own.takedown", { sourceId, kind: "place", itemId: await place(), reason: R });
+    const email = `zuri-${short()}@staff.example.test`;
+    const added = await run("founder", "staff.add", { email, firstName: "Zuri", role: "curator" });
+    expect(await rows(`select u.first_name, a.email from public.users u join auth.users a on a.id = u.id where u.id = '${String(added.user_id)}'`)).toEqual([{ firstName: "Zuri", email }]);
+    await refusedBy("ops", "staff.add", { email: `not-${email}`, firstName: "Zuri", role: "curator" }, "forbidden");
     await run("founder", "staff.set", { userId: staff.member, role: "curator", grant: true }, "admin.staff.grant");
     await run("founder", "staff.set", { userId: staff.member, role: "curator", grant: false }, "admin.staff.revoke");
   });

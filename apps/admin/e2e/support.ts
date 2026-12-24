@@ -31,8 +31,8 @@ async function latestToken(email: string, since: number): Promise<string> {
  * Signs in through the real form: asks for the email, then follows the link from the email to
  * the console's own link route (what a staff member does when they click it).
  */
-export async function signIn(page: Page, who: Who): Promise<void> {
-  const email = STAFF[who];
+export async function signIn(page: Page, who: Who | { email: string }): Promise<void> {
+  const email = typeof who === "string" ? STAFF[who] : who.email;
   await page.context().clearCookies();
   await page.goto("/sign-in");
   await page.getByLabel("Work email").fill(email);

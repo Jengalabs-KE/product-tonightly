@@ -31,9 +31,10 @@ Checked: `origin/claude/pxsplit2-fix1-evnx9n` at `4509843e5`, merged locally wit
 
 ## The hidden organiser name
 
-It was not found anywhere a guest can look.
+It was not found in any guest answer that was read.
 
-- Seven guest answers were read as a guest with a part in the bill, a guest without one, and someone with only the link. This was done in ten plan states, from "bill open" to "payer and organiser both gone".
+- Four guest answers were read in full (the plan, the bill, the guest's own data, the album). Three more were tried and refused (link preview, limits, place search), so what they hold was not seen; the place search was refused because the check's request was incomplete. The fix changes only the bill's answer.
+- They were read as a guest with a part in the bill, a guest without one, and someone with only the link. This was done in ten plan states, from "bill open" to "payer and organiser both gone".
 - None held the organiser's name or account ID, or the payer's account ID.
 - The new answer is only yes or no. It is sent only when the person who paid is gone, and only to a guest with a part in the bill. A guest without a part gets nothing.
 - When the hidden organiser is the one who paid, the bill still gives no name.

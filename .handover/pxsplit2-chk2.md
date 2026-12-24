@@ -25,7 +25,7 @@ Nothing from Nilay in this session.
 ## Done when
 
 - The two majors are closed: yes.
-- The hidden organiser name cannot be learned: yes, not found in any of seven guest answers, in ten plan states.
+- The hidden organiser name cannot be learned: yes for what was read: four guest answers in ten plan states. Three others refused the request, so their content was not seen; the fix does not touch them.
 - Nothing broke: yes, in the changed files and their neighbours.
 - Tests and type checks run, sha of main given: yes.
 - Report only, with counts and "Tests" at the top: yes.

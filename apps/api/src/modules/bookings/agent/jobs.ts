@@ -108,8 +108,8 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   // table again. If the plan went elsewhere, they were told of the yes when it came.
   if (state === "expired" && (withDesk || (keptYes && !moved?.why)))
     await tellOrganiser(tx, row.planId, row, keptYes ? "desk_expired_yes" : "desk_expired");
-  // The request never left: the pause was not lifted in time, or it could no longer go when its turn came.
-  else if (!row.agentMemory.requestKey && !moved && (state === "expired" || state === "send_failed")) await tellOrganiser(tx, row.planId, row, "not_sent");
+  // The request never left: the pause was not lifted in time, or when it was the request could no longer go.
+  else if (!row.agentMemory.requestKey && !moved && (state === "expired" || (state === "send_failed" && payload.held === true))) await tellOrganiser(tx, row.planId, row, "not_sent");
   return { action, state };
 }
 

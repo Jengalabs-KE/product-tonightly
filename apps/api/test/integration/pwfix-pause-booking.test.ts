@@ -250,6 +250,20 @@ describe("a request waiting for 9am when the pause starts", () => {
     expect(await outbound(id)).toBe(1);
   });
 
+  it("lifted too late to ask: it ends as not sent, and the organiser is told", async () => {
+    const { c, id } = await waitingForNine();
+    await pause(env, "all");
+    await fireAt(9, 0, id, await nineAm(id));
+    await lift(env);
+    const hoursToTable = Math.floor((new Date(c.slot).getTime() - Date.now()) / 3600_000);
+    await fireAt(7 + hoursToTable - 1, 0, id, await nineAm(id));
+    const b = await get(c);
+    expect(b.state).toBe("send_failed");
+    expect(b.status.headline).toBe("Your request was not sent");
+    expect(await told(id)).toEqual(["not_sent_yet", "not_sent"]);
+    expect(await outbound(id)).toBe(0);
+  });
+
   it("never lifted: it ends two hours before the table, and nobody says the venue was asked", async () => {
     const { c, id } = await waitingForNine();
     await pause(env, "all");

@@ -14,6 +14,7 @@ import { cancelTesterCode, createTesterCode, endOpenDoorSessions, listTesterCode
 import { authHandlers } from "../../src/modules/auth/routes";
 import { jobHandlers as jobs } from "../../src/worker/handlers";
 import { APPLE_CLIENT, caller, expectApiError, fakePhone, GOOGLE_CLIENT, idToken, signIn, TEST_DB_URL, testEnv, type Caller, type TestEnv } from "../helpers";
+import { WA_TEST_KEYS } from "../wa-keys";
 
 const REAL = {
   SUPABASE_JWT_SECRET: "x".repeat(40),
@@ -315,7 +316,7 @@ describe("tester codes (API)", () => {
       const root = resolve(__dirname, "../..");
       const api = spawn(process.execPath, ["--import", "tsx", entry], {
         cwd: root,
-        env: { PATH: process.env.PATH, TONIGHTLY_ENV: "test", TESTER_CODES: "on", DATABASE_URL: TEST_DB_URL, API_PORT: "5187", NOTIFY_WORKER: "0" },
+        env: { PATH: process.env.PATH, TONIGHTLY_ENV: "test", TESTER_CODES: "on", DATABASE_URL: TEST_DB_URL, API_PORT: "5187", NOTIFY_WORKER: "0", ...WA_TEST_KEYS },
       });
       try {
         await new Promise<void>((ok, no) => {

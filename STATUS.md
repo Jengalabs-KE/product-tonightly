@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: closing-walk faults on the web (pwfix-lastweb), on its branch, not yet landed
+
+pwfix1, 2, 3, 4, 5, 7, 9 and 36 are fixed. One new database step: `20261224070600`. Only the tests of changed files and their neighbours ran. The live server still needs a check that `WA_WITH_API` is on. Details: `.handover/pwfix-lastweb.md`.
+
 ## 24 Dec 2026: four more checked pieces put together (stack-h), tested, not yet landed
 
 A command for 12 made-up venues for the friends' test, the founder adding staff by work email, booking requests that wait for the final venue terms, and a booking agent that always tells the venue it asked. One new database step: `20261224070500`. Database first, then API, worker, WhatsApp, notices and console, then web and phone. Nothing is loaded anywhere, and no switch changed. Counts and limits: `.handover/stack-h.md`.

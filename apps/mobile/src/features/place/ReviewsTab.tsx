@@ -9,7 +9,7 @@ import { isMissingRoute } from "../explore/hub/call";
 import type { PlaceRatings, PopularDishes, Take, TakeList } from "../explore/hub/routes";
 import { useB17 } from "../me/data/client";
 import { agoText } from "../explore/hub/time";
-import { useAsync, useHubSource } from "../explore/hub/useHub";
+import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 import { brandWords, ratingText } from "../explore/hub/words";
 
 const LEVEL: Record<string, string> = { v1: "Visited", v2: "Booked through Plansy", v3: "Receipt checked" };
@@ -174,7 +174,12 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
   const [view, setView] = useState<"all" | "network">("all");
   const [busy, setBusy] = useState(false);
   const signedIn = session.status === "signedIn";
-  const key = `${"placeId" in target ? target.placeId : target.eventId}:${view}:${signedIn}`;
+  const who = useWho();
+  const key = `${"placeId" in target ? target.placeId : target.eventId}:${view}:${who}`;
+  const keyNow = useRef(key);
+  useEffect(() => {
+    keyNow.current = key;
+  }, [key]);
   const list = useAsync(on ? key : null, async (): Promise<TakeList | null> => {
     try {
       const r = "placeId" in target
@@ -195,8 +200,10 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
       return [];
     }
   });
-  // Reactions given on this screen, by Take, from the server's answer.
-  const [reacted, setReacted] = useState<Record<string, Take["reactions"]>>({});
+  // Reactions this person gave on this screen, by Take, from the server's answer.
+  const [given, setGiven] = useState<{ who: string; by: Record<string, Take["reactions"]> }>({ who, by: {} });
+  if (given.who !== who) setGiven({ who, by: {} });
+  const reacted = given.by;
   const [reactError, setReactError] = useState<string | null>(null);
   const react = async (t: Take, kind: (typeof QUICK_REACTIONS)[number]["kind"]) => {
     if (!signedIn) return router.push("/welcome");
@@ -204,7 +211,7 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
     setReactError(null);
     try {
       const summary = await b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId: t.id, kind } });
-      setReacted((m) => ({ ...m, [t.id]: summary }));
+      setGiven((g) => (g.who === who ? { who, by: { ...g.by, [t.id]: summary } } : g));
     } catch (e) {
       setReactError(brandWords(messageFor(e)));
     }
@@ -230,6 +237,8 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
       const r = "placeId" in target
         ? await src.hub("listPlaceTakes", { params: { placeId: target.placeId }, query: { view, limit: 20, before: next } })
         : await src.hub("listEventTakes", { params: { eventId: target.eventId }, query: { view, limit: 20, before: next } });
+      // The person or the list changed meanwhile: this page belongs to the other one.
+      if (keyNow.current !== key) return;
       setOlder({ key, takes: [...page.takes, ...r.takes], next: r.nextBefore });
     } catch (e) {
       setMoreError(brandWords(messageFor(e)));

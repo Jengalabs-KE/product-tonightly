@@ -12,7 +12,10 @@ export interface Loaded<T> {
   /** The API has no such route yet: show "opens soon", not an error. */
   notServed: boolean;
   reload: () => Promise<void>;
-  /** Change the shown data after a write (an optimistic update or the write's answer). */
+  /**
+   * Change the shown data after a write (an optimistic update or the write's answer). It belongs to the account and key
+   * it was taken under: once either has changed, it does nothing.
+   */
   setData: (f: (d: T | null) => T | null) => void;
 }
 
@@ -28,15 +31,13 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
   const who = session.status === "signedIn" ? session.user.id : "-";
   const young = useSaidUnder18();
   const full = `${who}${young ? ":u18" : ""}:${key}:${enabled ? 1 : 0}`;
-  const [data, setDataState] = useState<T | null>(null);
+  const [held, setHeld] = useState<{ full: string; data: T | null }>({ full, data: null });
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
   const [notServed, setNotServed] = useState(false);
   // A changed key resets the state during render, so old data is never shown under the new key.
-  const [shownFor, setShownFor] = useState(full);
-  if (shownFor !== full) {
-    setShownFor(full);
-    setDataState(null);
+  if (held.full !== full) {
+    setHeld({ full, data: null });
     setError(null);
     setNotServed(false);
     setLoading(enabled);
@@ -52,7 +53,7 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
     try {
       const d = await fnRef.current();
       if (mine !== gen.current) return;
-      setDataState(d);
+      setHeld((h) => ({ ...h, data: d }));
       setNotServed(false);
       setError(null);
     } catch (e) {
@@ -93,6 +94,6 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
     }, [onFocus, enabled, settle]),
   );
 
-  const setData = useCallback((f: (d: T | null) => T | null) => setDataState((d) => f(d)), []);
-  return { data, loading: enabled && loading, error, notServed, reload, setData };
+  const setData = useCallback((f: (d: T | null) => T | null) => setHeld((h) => (h.full === full ? { full, data: f(h.data) } : h)), [full]);
+  return { data: held.data, loading: enabled && loading, error, notServed, reload, setData };
 }

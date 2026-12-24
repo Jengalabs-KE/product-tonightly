@@ -28,9 +28,10 @@ export function OnePerson({ children }: { children: ReactNode }) {
 
 /**
  * Not started afresh here: the two groups hold pages that each do (their own navigators use this layout too), and
- * settings starts each of its pages afresh itself, because one has something to say after the session has ended.
+ * settings starts each of its pages afresh itself, because one has something to say after the session has ended. The
+ * code page is still at work when the session changes: it moves what was kept on the phone, then opens the next page.
  */
-const OWN_WAY: ReadonlySet<string> = new Set(["(tabs)", "(onboarding)", "settings"]);
+const OWN_WAY: ReadonlySet<string> = new Set(["(tabs)", "(onboarding)", "settings", "code"]);
 
 /** The `screenLayout` of every navigator, so a new page is one person's without doing anything for it. */
 export function onePersonPage({ route, children }: { route: { name: string }; children: ReactElement }): ReactElement {

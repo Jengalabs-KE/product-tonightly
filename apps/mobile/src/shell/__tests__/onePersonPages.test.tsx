@@ -28,8 +28,9 @@ import { PLACE } from "@/src/features/me/__tests__/b17Fake";
 import { fakePartyApi, ME as PARTY_ME } from "@/src/features/party/__tests__/fakePartyApi";
 import { PartiesScreen } from "@/src/features/party/screens/Parties";
 import { PartyScreen } from "@/src/features/party/screens/Party";
-import { fakePlanApi, WANJIRU } from "@/src/features/plan/__tests__/fakePlanApi";
+import { CREW_ID, fakePlanApi, WANJIRU } from "@/src/features/plan/__tests__/fakePlanApi";
 import { addDays, dayOf, isoAt } from "@/src/features/plan/logic/time";
+import { NewPlanScreen } from "@/src/features/plan/screens/NewPlan";
 import { PlanScreen } from "@/src/features/plan/screens/PlanHome";
 import { PlansScreen } from "@/src/features/plan/screens/Plans";
 import { FindFriendsScreen } from "@/src/features/seen/FindFriends";
@@ -196,6 +197,18 @@ it("a plan read before signing out is read again after it, by the same person to
   await h.annAgain();
   page();
   expect(shown()).not.toContain(TITLE);
+});
+
+it("a plan being made: the people in it are not on the next person's page", async () => {
+  const h = await withPlan();
+  render(h.wrap(draw({ route: { name: "plan/new" }, children: <NewPlanScreen /> })));
+  fireEvent.click(await screen.findByTestId("pick-crew"));
+  fireEvent.click(await screen.findByTestId(`pick-${CREW_ID}`));
+  await waitFor(() => expect(shown()).toContain("Friday crew"));
+  h.api.hold();
+  await h.signOut();
+  await h.ben();
+  expect(shown()).not.toContain("Friday crew");
 });
 
 describe("Ask", () => {

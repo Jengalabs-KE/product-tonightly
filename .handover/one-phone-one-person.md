@@ -14,15 +14,18 @@ When a person leaves the phone (signs out, the session ends, the account is dele
 ## Done by hand in a few places
 
 - **Ask and "Save a link"** do not use a question or link in the address of a page that someone else opened.
+- **The code page** is not started afresh. It is still at work when the session changes: it moves what was kept on the phone, then opens the next page.
 - **Settings** starts its own pages afresh, as before: its delete page has something to say after the session has ended.
+- **Loaded pages** (`useLoad`) take an answer only for the account and key it was asked for.
 - **The hearts:** a late failure for one person no longer touches the next person's list.
 
 ## Tests
 
-- `onePersonPages.test.tsx` (18): plans, a plan, parties, a party, Ask, Find friends, a Take being written, a shared link.
+- `onePersonPages.test.tsx` (19): plans, a plan, a plan being made, parties, a party, Ask, Find friends, a Take being written, a shared link.
 - `onePersonStores.test.ts` (15): a list of everything kept in memory. **A new store that is not on the list turns it red,** and so does one that should go but does not say how, or a navigator without the page layout. It cannot see a plain object at the top of a file that code changes later.
+- `onePersonSignIn.test.tsx` (2): signing in runs to its end. A guard, not a failing test first.
 
-By reading, 25 of the 33 fail on the first commit (tests only).
+By reading, 25 of the 33 in the first commit fail there. The new-plan test came with the second round; it fails there too when added.
 
 ## Still to look at
 

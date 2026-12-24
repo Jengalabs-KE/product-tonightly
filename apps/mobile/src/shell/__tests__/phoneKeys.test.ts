@@ -55,7 +55,6 @@ const WRITERS = [
   "src/features/explore/saveLink/kept.ts: SAVE_LINK_KEY",
   "src/features/night/data/notTold.ts: KEY",
   "src/features/night/data/squareUp.ts: nightKeys.squareUp(owner, su.planId)",
-  "src/features/night/screens/SquareUp.tsx: key",
   "src/features/night/data/store.ts: nightKeys.card(card.myId, card.planId)",
   "src/features/night/data/store.ts: nightKeys.contact(userId)",
   "src/features/night/data/store.ts: nightKeys.homeSafe(userId, planId)",

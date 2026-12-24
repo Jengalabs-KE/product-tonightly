@@ -15,13 +15,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
 import { Appear, Pressable } from "@/src/ui";
 import { whatsappShareUrl } from "../../plan/logic/invite";
 import { isDecided } from "../../plan/logic/rules";
 import { loadLinkGuests, type LinkGuestsLoad } from "../data/liveSquareUp";
-import { keepForPlan, nightKeys } from "../data/store";
 import { guestsLeftOut, type NightCard } from "../logic/card";
 import {
   MAX_REMINDERS,
@@ -462,8 +461,6 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
     setPosting(false);
   };
   const owed = outstanding(su);
-  // A split kept on this phone carries no `settled`: every share paid or let off says the same.
-  const done = su.settled === true || su.shares.every((s) => s.state === "confirmed" || s.state === "waived");
   const leftOpen = su.settled ? null : leftNote(su.shares.map((s) => ({ left: su.leftIds?.includes(s.memberId) === true, state: s.state, due: s.amount })));
   const people = su.result.lines.length;
   const selected = su.shares.find((s) => s.memberId === row) ?? null;
@@ -515,14 +512,14 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
             );
           })}
         </View>
-        <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{done ? "Everyone is squared up." : `Pay to: ${payToText(su.payTo)}. Tap a name when their money arrives.`}</Text>
+        <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{su.settled ? "Everyone is squared up." : `Pay to: ${payToText(su.payTo)}. Tap a name when their money arrives.`}</Text>
         {su.postedAt === null ? (
           <View style={{ marginTop: 10, gap: 8 }} testID="not-posted">
             <Notice tone="warning">Your crew hasn't seen the split yet: it didn't reach the plan chat. Post it again, or share it on WhatsApp.</Notice>
             {postErr ? <Notice tone="error">{postErr}</Notice> : null}
             <Button variant="secondary" size="sm" loading={posting} onPress={() => void postAgain()} testID="post-again">Post in the plan chat</Button>
           </View>
-        ) : done ? null : !squareUps.live ? (
+        ) : !squareUps.live ? (
           <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="this-phone">Kept on this phone. Your crew sees the split in the plan chat; mark each payment here as it arrives.</Text>
         ) : (
           <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="ticks-note">{"When someone taps \"I've paid\", it shows here. Tap their name once the money is in your M-Pesa."}</Text>
@@ -653,33 +650,6 @@ function Payer({ card, n, su, sub, onBack, asking }: { card: NightCard; n: Retur
   );
 }
 
-/**
- * How the payer said they paid, when the same amount is back to owed: only the collector's "It hasn't arrived" does
- * that. The server keeps no record of it, so the phone that said "I've paid" remembers that it did.
- */
-function useRefused(myId: string, su: SquareUp, mine: SquareUp["shares"][number] | undefined): "mpesa" | "cash" | null {
-  const { kv } = useShell();
-  const [refused, setRefused] = useState<"mpesa" | "cash" | null>(null);
-  const state = mine?.state;
-  const due = mine?.amount;
-  const how = su.paidIn?.[myId] === "cash" ? "cash" : "mpesa";
-  useEffect(() => {
-    let live = true;
-    setRefused(null);
-    const key = nightKeys.squareUpSent(myId, su.planId);
-    if (state === "marked_paid") {
-      void keepForPlan(kv, myId, su.planId, key, JSON.stringify({ id: su.id, due, how })).catch(() => undefined);
-    } else if (state === "owed") {
-      void kv.get(key).then((raw) => {
-        const said = JSON.parse(raw ?? "null") as { id?: string; due?: number; how?: string } | null;
-        if (live && said && said.id === su.id && said.due === due) setRefused(said.how === "cash" ? "cash" : "mpesa");
-      }).catch(() => undefined);
-    }
-    return () => { live = false; };
-  }, [kv, myId, su.planId, su.id, state, due, how]);
-  return refused;
-}
-
 /** The payer's own amount, who gets it and what happens next, before any tap. */
 function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: Asking }) {
   const { device } = useNightPorts();
@@ -689,7 +659,6 @@ function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: A
   const sure = changed ? null : asked?.how ?? null;
   const [copied, setCopied] = useState<"number" | "amount" | null>(null);
   const mine = su.shares.find((s) => s.memberId === card.myId);
-  const refused = useRefused(card.myId, su, mine);
   if (!mine) return null;
   const amount = formatKsh(mine.amount);
   const ask = (how: Asked["how"]) => {
@@ -724,11 +693,6 @@ function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: A
         <Text variant="display" heading testID="pay-amount">{head.big}</Text>
         <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{head.line}</Text>
       </View>
-      {refused ? (
-        <View testID="not-arrived">
-          <Notice tone="warning">{`${su.collectorName} says it hasn't arrived. ${refused === "cash" ? "Check with them before you pay again." : "Check your M-Pesa message before you send it again."}`}</Notice>
-        </View>
-      ) : null}
       {mine.state === "owed" && mine.amount > 0 && su.payTo.number ? (
         <Card style={{ padding: 16 }}>
           <View style={{ gap: 8 }} testID="pay-organiser">

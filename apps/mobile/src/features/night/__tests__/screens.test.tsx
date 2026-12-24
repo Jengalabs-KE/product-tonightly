@@ -352,53 +352,6 @@ describe("Square up", () => {
 
 });
 
-describe("pwfix7: square up says why", () => {
-  const bill = async (h: Awaited<ReturnType<typeof decidedPlan>>["h"], planId: string, collector: string, others: string[]) => {
-    const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    await squareUps.create(planId, collector, [collector, ...others], {
-      collectorName: "Wanjiru", names: { [WANJIRU]: "Wanjiru", [ME]: "Amani" }, venue: "Saffron Yard",
-      payTo: { kind: "mpesa", number: "+254000000222" }, draft: { mode: "even", total: "9,000", tip: 0, members: [collector, ...others], fixed: {}, items: [] },
-    });
-    return squareUps;
-  };
-
-  it("after It hasn't arrived the payer is told why before they are asked to pay again", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = await bill(h, planId, WANJIRU, [ME]);
-    env.params = { planId };
-    const open = () => render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
-    const first = open();
-    fireEvent.click(await find("ive-paid"));
-    fireEvent.click(await find("ive-paid-confirm"));
-    await waitFor(() => expect(id("pay-over").textContent).toBe("Waiting for Wanjiru"));
-    first.unmount();
-    await squareUps.act(planId, WANJIRU, ME, "not_received");
-    open();
-    expect((await find("not-arrived")).textContent).toContain("Wanjiru says it hasn't arrived. Check your M-Pesa message before you send it again.");
-  });
-
-  it("someone who never said they paid is told nothing of the kind", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = await bill(h, planId, WANJIRU, [ME]);
-    env.params = { planId };
-    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
-    await find("pay-organiser");
-    expect(screen.queryByTestId("not-arrived")).toBeNull();
-  });
-
-  it("a settled bill has no waiting line", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = await bill(h, planId, ME, [WANJIRU]);
-    await squareUps.act(planId, WANJIRU, WANJIRU, "mark_paid");
-    await squareUps.act(planId, ME, WANJIRU, "confirm");
-    env.params = { planId };
-    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
-    expect(await screen.findByText("Everyone is squared up.")).toBeTruthy();
-    expect(screen.queryByTestId("ticks-note")).toBeNull();
-    expect(screen.queryByTestId("this-phone")).toBeNull();
-  });
-});
-
 describe("Square up: what can go wrong", () => {
   it("says so when the split didn't reach the plan chat, and posts it again", async () => {
     const { h, planId, start } = await decidedPlan();

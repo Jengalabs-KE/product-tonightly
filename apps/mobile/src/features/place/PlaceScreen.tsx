@@ -27,7 +27,7 @@ import type { MenuResponse, PlaceRatings, Take } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { agoText, shortDate } from "../explore/hub/time";
-import { useAsync, useHubSource } from "../explore/hub/useHub";
+import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
@@ -171,6 +171,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
   const signedIn = session.status === "signedIn";
+  const who = useWho();
 
   const ratings = useAsync(`ratings:${place.id}`, async (): Promise<PlaceRatings | null> => {
     try {
@@ -188,7 +189,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       throw e;
     }
   });
-  const friends = useAsync(`friends:${place.id}:${signedIn}`, async () => {
+  const friends = useAsync(`friends:${place.id}:${who}`, async () => {
     if (!signedIn) return [];
     try {
       return (await src.hub("listPlaceTakes", { params: { placeId: place.id }, query: { view: "network", limit: 5 } })).takes;
@@ -196,7 +197,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       return [];
     }
   });
-  const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
+  const plans = useAsync(`plans:${who}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const open = pitchablePlans(plans.data?.plans ?? []);
   const takes = useTakesTab({ target: { placeId: place.id }, ratings: ratings.data ?? null, where: place.name, on: tab === "reviews" });
   const fade = useTabFade(tab);

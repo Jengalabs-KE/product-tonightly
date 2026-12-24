@@ -20,7 +20,7 @@ import type { Take } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, DAY_SHORT, MONTH_SHORT, whenText } from "../explore/hub/time";
-import { useAsync } from "../explore/hub/useHub";
+import { useAsync, useWho } from "../explore/hub/useHub";
 import { brandWords, checked, eventPrice, humanise } from "../explore/hub/words";
 import { useTakesTab } from "../place/ReviewsTab";
 import { useTabFade } from "../place/tabFade";
@@ -126,13 +126,14 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const [tab, setTab] = useState<"about" | "takes">("about");
   const [notice, setNotice] = useState<string | null>(null);
   const signedIn = session.status === "signedIn";
+  const who = useWho();
   const takes = useTakesTab({ target: { eventId: event.id }, where: event.title, on: tab === "takes" });
   const fade = useTabFade(tab);
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   // Two lines of the venue's name and address, held before they are known, so nothing under them moves.
   const venueHeight = 2 * (typeStyle(theme, "body").lineHeight ?? 22) * fontScale;
-  const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
+  const plans = useAsync(`plans:${who}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const venue = useAsync(`venue:${event.placeId}`, () => (event.placeId ? api.call("getPlace", { params: { placeId: event.placeId } }).then((r) => r.place, () => null) : Promise.resolve(null)));
   const open = pitchablePlans(plans.data?.plans ?? []);
   const now = new Date();

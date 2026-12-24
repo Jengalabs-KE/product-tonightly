@@ -195,6 +195,7 @@ export function toRatings(v: unknown): RatingsCard | null {
 /** `viewer`: what this browser's person says about themselves (server-api.ts `viewerHeaders`; the page passes it, as this file is also used in the browser). */
 type Viewer = Record<string, string>;
 
+// Nothing is kept by default: a deleted or removed Take, and what it counted towards, must be gone on the next visit.
 async function getJson(path: string, viewer: Viewer, revalidate: number): Promise<unknown> {
   const res = await fetch(`${API_URL_SERVER}${path}`, { headers: viewer, next: { revalidate } } as RequestInit);
   if (!res.ok) throw new Error(`API ${res.status} on ${path}`);
@@ -202,7 +203,7 @@ async function getJson(path: string, viewer: Viewer, revalidate: number): Promis
 }
 
 /** The newest Takes on a place, or `failed` when the API cannot answer (the page says so). */
-export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
+export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidate = 0): Promise<{ takes: TakeCard[]; failed: boolean }> {
   try {
     const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, viewer, revalidate)) as { takes?: unknown };
     if (!Array.isArray(j.takes)) return { takes: [], failed: true };
@@ -213,7 +214,7 @@ export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidat
 }
 
 /** T31: "Popular here" for a place, or an empty list when the API cannot answer (the strip hides). */
-export async function placeDishes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<DishCard[]> {
+export async function placeDishes(placeId: string, viewer: Viewer = {}, revalidate = 0): Promise<DishCard[]> {
   try {
     return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, viewer, revalidate));
   } catch {
@@ -222,7 +223,7 @@ export async function placeDishes(placeId: string, viewer: Viewer = {}, revalida
 }
 
 /** The Plansy rating row (the page is public, so there is no Friends row: that needs a sign-in). */
-export async function placeRatings(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
+export async function placeRatings(placeId: string, viewer: Viewer = {}, revalidate = 0): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
   try {
     const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, viewer, revalidate));
     return { ratings: r, failed: r === null };

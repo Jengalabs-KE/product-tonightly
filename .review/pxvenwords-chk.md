@@ -16,7 +16,7 @@ Checker: a session that did not write the change. Report only, nothing fixed. Th
 
 | Thing | WhatsApp on (claims open) | WhatsApp off (claims closed) |
 | --- | --- | --- |
-| Claim a venue in the web app | **No.** The venue terms are a draft (`packages/contracts/src/listings.ts:81`, `final: false`), so the server refuses (`apps/api/src/modules/whatsapp/routes.ts:156`) | No, and no claim is offered |
+| Claim a venue in the web app | **No.** The venue terms are a draft (`packages/contracts/src/listings.ts:75`, `final: false`), so the server refuses (`apps/api/src/modules/whatsapp/routes.ts:156`) | No, and no claim is offered |
 | Turn on booking requests | **No.** Refused for the same reason (`routes.ts:241`) | No, and it is not offered |
 | Get a booking request from Plansy | **No.** See major 1 | No |
 | Fix hours and details | Yes, for someone already on the venue's team | The same |
@@ -32,7 +32,7 @@ Checker: a session that did not write the change. Report only, nothing fixed. Th
    - New sentences: `apps/web/app/(venue)/_components/VenueHome.tsx:27` (claims open) and the page description in `apps/site/src/pages/venues/index.astro:13`.
    - Older sentences left in place: `venues/index.astro:17` and `:28`, `apps/site/src/components/sections/ForBusiness.astro:18`.
    - Why, first: nobody can turn requests on while the terms are a draft.
-   - Why, second: final terms alone would not fix it. The worker can handle a `booking_request` job (`apps/api/src/modules/whatsapp/jobs.ts:327`), but only tests queue one. The booking agent that is wired in works with demo venues only (`apps/api/src/modules/bookings/agent/store.ts:134-143`).
+   - Why, second: final terms alone would not fix it. The worker can handle a `booking_request` job (`apps/api/src/modules/whatsapp/jobs.ts:327`), but only tests queue one. The booking agent that is wired in works with demo venues only (`apps/api/src/modules/bookings/agent/store.ts:134-138`).
    - This confirms the first known limit in the author's hand-over. The author followed the brief.
    - On `venues/index.astro`, lines 17 and 28 sit under "once we open", so they read as a plan. The description, `ForBusiness.astro:18` and the venue home have no such words.
    - `venue-home.test.tsx` checks that this promise is there when claims are open. It must change with the words.
@@ -46,7 +46,7 @@ Checker: a session that did not write the change. Report only, nothing fixed. Th
    - Smallest fix: say on the first screen that claims cannot be sent yet, or offer claims only when the terms are final.
 
 3. [major] **The website says its form leads to a WhatsApp code, a Claimed badge and an editable page. None of the three follows from that form.**
-   - Where: `apps/site/src/pages/venues/index.astro:37` and `:38` (both rewritten here), `:30` (the badge in "What you get"), and the older thank-you line "Once Plansy is open, your page is yours to edit."
+   - Where: `apps/site/src/pages/venues/index.astro:37` and `:38` (both rewritten here), `:29` (the badge in "What you get"), and the older thank-you line "Once Plansy is open, your page is yours to edit."
    - Code: a claim code is made only for a claim sent in the web app by a signed-in person (`routes.ts:138-147`, `:182`). Nothing makes one for a website claim.
    - Badge: a website claim has no account on it. Approving it sets the owner only when there is an account (`supabase/migrations/20261224060000_pwfix_claims_01_code_answer.sql:68-73`). The badge is on only when an owner is set (`20261130102000_b08_21_review_small_guards.sql:12`). So an approved website claim gets no badge.
    - Editing: the same step skips the team row, so nobody can edit.

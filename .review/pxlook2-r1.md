@@ -68,7 +68,7 @@ Reviewer: a fresh session that did not build this. No product code was changed.
 - A long suggestion stays inside the sheet. So does one very long word: it breaks across lines. The exception is a long app chip with an icon (finding 2).
 - Tilly chips get their 44 from 4 points of extra touch area on each side, as before. The "×" of the context chip is unchanged and keeps its 44.
 
-**2. Other places with the app's Chip.** 18 files use it. No row, grid or list sets a height of 36 around it. The one place that holds room for it is finding 7. The menu, filter, area, day, reaction and report rows all grow with it.
+**2. Other places with the app's Chip.** 18 files use it. No row, grid or list sets a height of 36 around it. The one place that holds room for it is finding 7. The menu, filter, area, day, reaction and place-report rows all grow with it. The report sheet for Takes and people uses the second chip (finding 1).
 
 **3. The bottom bar.** `bar-glass` is used in one place, the bottom bar. It is the theme's own glass colour at 97% in light and in dark. Every other glass part still uses the shared colour.
 

@@ -129,7 +129,7 @@ describe("two people in turn", () => {
     for (const placeId of PLACES) if ((await readPhoneSaves(h.kv)).some((s) => "placeId" in s.target && s.target.placeId === placeId)) await togglePhoneSave(h.kv, { placeId });
     await nextPerson(h);
     open();
-    expect(await moving).toEqual({ plans: [], saves: [] });
+    expect(await moving).toMatchObject({ plans: [], saves: [] });
     expect(h.api.savedTargets()).toEqual([]);
     expect(await readPhoneSaves(h.kv)).toEqual([]);
   });

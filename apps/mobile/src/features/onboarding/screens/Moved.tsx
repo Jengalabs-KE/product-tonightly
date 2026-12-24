@@ -1,4 +1,4 @@
-import { Button, Icon, radius, space, Text, useTheme } from "../../me/kit";
+import { Button, Icon, Notice, radius, space, Text, useTheme } from "../../me/kit";
 import { phoneKindName } from "../phoneKept";
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
@@ -7,6 +7,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
 import { keptTitle, keptWhen } from "../../plan/ui/kept";
 import { useFinish } from "../finish";
+import { anyNotMoved, type NotMoved } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
 import { useSignedInGuard } from "./useStep";
 
@@ -17,7 +18,7 @@ import { useSignedInGuard } from "./useStep";
 export function MovedScreen() {
   const c = useTheme().colors;
   const s = useSession();
-  const { moved, movedPlans } = useOnboarding();
+  const { moved, movedPlans, notMoved } = useOnboarding();
   // Plans first, as they moved first.
   const rows = [
     ...movedPlans.map((m) => ({ icon: "calendar-check" as const, title: keptTitle(m.plan), sub: m.pitchMissing ? `Plan · ${keptWhen(m.plan, new Date(0))} · its first pick is no longer listed` : `Plan · ${keptWhen(m.plan, new Date(0))}` })),
@@ -35,9 +36,11 @@ export function MovedScreen() {
   useSignedInGuard();
   const name = s.status === "signedIn" ? s.user.firstName : null;
   const title = back ? `Welcome back${name ? `, ${name}` : ""}.` : `You're set${name ? `, ${name}` : ""}.`;
-  const lead = rows.length > 0
-    ? `We moved what you had on this phone into your account.`
-    : "Your account is ready. Saves and plans now go with you to any phone.";
+  const lead = anyNotMoved(notMoved)
+    ? rows.length > 0 ? "We moved some of what you had on this phone into your account." : "Your account is ready."
+    : rows.length > 0
+      ? "We moved what you had on this phone into your account."
+      : "Your account is ready. Saves and plans now go with you to any phone.";
 
   return (
     <Screen testID="moved" bottom={
@@ -52,9 +55,15 @@ export function MovedScreen() {
         <View style={{ width: space[12] + space[2], height: space[12] + space[2], borderRadius: radius.pill, backgroundColor: c.success, alignItems: "center", justifyContent: "center" }}>
           <Icon name="check" size={28} weight="bold" color={c["on-primary"]} />
         </View>
-        <Text variant="display" heading style={{ marginTop: space[4], textAlign: "center" }}>{title}</Text>
+        {/* A long first name breaks over lines rather than running off both edges. */}
+        <Text variant="display" heading style={{ marginTop: space[4], textAlign: "center", alignSelf: "stretch", ...({ wordBreak: "break-word" } as object) }}>{title}</Text>
         <Text variant="body" color="text-2" style={{ marginTop: space[2], textAlign: "center" }}>{lead}</Text>
       </View>
+      {anyNotMoved(notMoved) ? (
+        <View style={{ marginTop: space[4], gap: space[2] }} testID="not-moved">
+          {notMovedLines(notMoved).map((line, i) => <Notice key={i} tone="warning">{line}</Notice>)}
+        </View>
+      ) : null}
       {rows.length > 0 ? (
         <View style={{ marginTop: space[6] }} testID="moved-list">
           <Text variant="footnote" color="muted" weight={600} style={{ marginBottom: space[2] }}>{`Moved · ${count}`}</Text>
@@ -75,4 +84,16 @@ export function MovedScreen() {
       ) : null}
     </Screen>
   );
+}
+
+/** One line for each thing that is not in the account. */
+function notMovedLines(n: NotMoved): string[] {
+  const count = (x: number, one: string) => (x > 0 ? `${x} ${one}${x === 1 ? "" : "s"}` : null);
+  const still = (x: number) => (x === 1 ? "It is still on this phone." : "They are still on this phone.");
+  const stayed = [count(n.plans, "plan"), count(n.saves, "save")].filter(Boolean).join(" and ");
+  return [
+    ...(stayed ? [`${stayed} didn't move. ${still(n.plans + n.saves)}`] : []),
+    ...(n.unsure ? [`We couldn't check that ${count(n.unsure, "plan")} moved. ${still(n.unsure)}`] : []),
+    ...n.dropped.map((d) => `${d.name ?? phoneKindName(d.target)} is no longer listed, so it wasn't saved.`),
+  ];
 }

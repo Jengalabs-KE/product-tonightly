@@ -6,6 +6,7 @@ import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { AVOID_AREAS, EMPTY_DRAFT, type Draft } from "./model";
 import { devicePermissions, type Permissions } from "./permissions";
+import { ALL_MOVED, type NotMoved } from "./moveIn";
 import type { PhoneSave } from "./phoneKept";
 import type { SaveDeps } from "./save";
 
@@ -45,6 +46,9 @@ interface OnboardingCtx {
   /** Plans kept on this phone that are now real plans in the account. */
   movedPlans: MovedPlan[];
   setMovedPlans(m: MovedPlan[]): void;
+  /** What stayed on the phone or was dropped, so the "Moved" page never says all moved when it did not. */
+  notMoved: NotMoved;
+  setNotMoved(n: NotMoved): void;
   /** Null while signed out (sign-in screens). */
   saveDeps: SaveDeps | null;
   /**
@@ -77,6 +81,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [invite, setInvite] = useState(false);
   const [moved, setMoved] = useState<PhoneSave[]>([]);
   const [movedPlans, setMovedPlans] = useState<MovedPlan[]>([]);
+  const [notMoved, setNotMoved] = useState<NotMoved>(ALL_MOVED);
   const [startedAt] = useState(() => Date.now());
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   // A different account (or none): start empty (React's "adjust state on change" pattern).
@@ -84,6 +89,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
     if (held.of !== null) {
       setMoved([]);
       setMovedPlans([]);
+      setNotMoved(ALL_MOVED);
       // Signing in over another session is still on the code screen, which needs its number.
       if (userId === null) {
         setPhone(null);
@@ -171,6 +177,8 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       setMoved,
       movedPlans,
       setMovedPlans,
+      notMoved,
+      setNotMoved,
       phone,
       setPhone,
       termsTickedAt,
@@ -184,7 +192,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, flow, codeSeconds, invite, moved, movedPlans, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, flow, codeSeconds, invite, moved, movedPlans, notMoved, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

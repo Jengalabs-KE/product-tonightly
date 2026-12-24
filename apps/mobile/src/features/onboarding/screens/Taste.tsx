@@ -18,7 +18,7 @@ import { perPerson, useSignedInGuard } from "./useStep";
  */
 export const TasteScreen = perPerson(function TasteScreen() {
   const router = useRouter();
-  const { draft, update, saveDeps } = useOnboarding();
+  const { draft, update, saveDeps, inOrder } = useOnboarding();
   const [per, setPer] = useState<boolean | null>(null);
   const [perBusy, setPerBusy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,8 @@ export const TasteScreen = perPerson(function TasteScreen() {
     setPerBusy(true);
     setError(null);
     try {
-      await answerConsent(saveDeps, C_PER, yes);
+      // In turn, also when the page was left and opened again: a slow yes never lands after the no that followed it.
+      await inOrder(() => answerConsent(saveDeps, C_PER, yes));
       setPer(yes);
     } catch (e) {
       setError(messageFor(e));

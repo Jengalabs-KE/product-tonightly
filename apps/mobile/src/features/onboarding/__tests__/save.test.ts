@@ -80,7 +80,7 @@ describe("saving the v3 sign-up answers", () => {
     expect(api.savedSensitive()).toMatchObject({ maxSpendMinor: 100_000, currency: "KES", cantTravelAreaIds: [fakeAreaId("karen"), fakeAreaId("south-b-c")], allergies: [], diet: [] });
     expect(await readLocalAnswers(kv, d.userId)).toBeNull();
     // Taken back on a second visit: gone from the account too.
-    await saveNeeds(d, draft({ sensitiveConsent: false, spendCap: "none" }), { limitsSaved: true });
+    await saveNeeds(d, draft({ sensitiveConsent: false, spendCap: "none", limitsSaved: true }));
     expect(api.savedSensitive()).toMatchObject({ maxSpendMinor: null, cantTravelAreaIds: [] });
   });
 

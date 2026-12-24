@@ -58,6 +58,8 @@ export interface Analytics {
   newSession(): string;
   /** Sends what is waiting. Resolves with the server's answer, or null if nothing was sent. */
   flush(): Promise<TrackBatchResponse | null>;
+  /** Drops what is waiting, unsent (when a session ends: it must not go out under the next person). */
+  discard(): void;
   /** Events waiting to be sent. */
   pending(): number;
   shutdown(): Promise<void>;
@@ -148,7 +150,8 @@ export function createAnalytics(opts: AnalyticsOptions): Analytics {
     } catch {
       return null; // keep the batch for the next try
     }
-    queue = queue.slice(batch.length);
+    // By event, not by count: the queue may have been emptied while this was on its way.
+    queue = queue.filter((e) => !batch.includes(e));
     persist();
     return res;
   };
@@ -218,6 +221,10 @@ export function createAnalytics(opts: AnalyticsOptions): Analytics {
       return sessionId;
     },
     flush,
+    discard() {
+      queue = [];
+      persist();
+    },
     pending: () => queue.length,
     async shutdown() {
       if (timer) clearInterval(timer);

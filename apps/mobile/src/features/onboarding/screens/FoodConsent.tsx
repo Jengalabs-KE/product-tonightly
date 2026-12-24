@@ -25,6 +25,8 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
   const [busy, setBusy] = useState<"save" | "skip" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
+  /** Back was tapped while the answer was on its way: it must not move the person a second time. */
+  const left = useRef(false);
   useSignedInGuard();
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace("/needs"));
@@ -40,16 +42,18 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
     setError(null);
     try {
       await inOrder(async () => {
+        // Until the answer is here the account may or may not hold this: after Back, the needs page looks (Needs.tsx).
+        update({ foodUnsure: true });
         await answerFoodNeeds(saveDeps, yes);
         if (yes) {
           const needs = draft.pendingNeed && !draft.needs.includes(draft.pendingNeed) ? [...draft.needs, draft.pendingNeed] : draft.needs;
           await saveFoodNeeds(saveDeps, needs);
-          update({ sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null });
+          update({ sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null, foodUnsure: false });
         } else {
-          update({ sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null });
+          update({ sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null, foodUnsure: false });
         }
       });
-      leave();
+      if (!left.current) leave();
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -64,6 +68,7 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
       title={C_SEN.title}
       onBack={() => {
         // Back is neither a yes nor a no: the tapped need stays unticked and nothing is recorded.
+        left.current = true;
         update({ pendingNeed: null });
         leave();
       }}

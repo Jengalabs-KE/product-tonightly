@@ -42,6 +42,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const gone = new Set<string>();
   /** Calls on a slow connection: the first match waits, before or after the API has done its part. */
   const slow: Array<{ call: string; when: "before" | "after"; gate: Promise<void> }> = [];
+  /** Calls the API carries out although the phone never gets the answer. */
+  const lost: string[] = [];
   let refreshGate: Promise<void> | null = null;
   let userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
   const LIMITS = new Set(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
@@ -74,6 +76,11 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     await waits(call, "before");
     const res = await answer(url, init);
     await waits(call, "after");
+    const i = lost.indexOf(call);
+    if (i >= 0) {
+      lost.splice(i, 1);
+      throw new TypeError("Network request failed");
+    }
     return res;
   }) as typeof fetch;
   const answer = (async (url: string, init?: RequestInit) => {
@@ -174,6 +181,9 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       slow.push({ call, when, gate: new Promise<void>((r) => (open = r)) });
       return open;
     },
+    /** The next `call` is carried out, and its answer never arrives. */
+    lose: (call: string) => void lost.push(call),
+    consent: (type: string) => (consents.get(type) as { granted: boolean } | undefined)?.granted ?? null,
     /** Holds every refresh until the returned function is called. */
     holdRefresh(): () => void {
       let open!: () => void;

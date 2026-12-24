@@ -59,7 +59,7 @@ export async function answerFoodNeeds(d: SaveDeps, granted: boolean): Promise<vo
   await answerConsent(d, C_SEN, granted);
 }
 
-type Food = { diet: string[]; allergies: string[] };
+export type Food = { diet: string[]; allergies: string[] };
 
 const foodBody = (needs: string[], other?: Food) => {
   const n = needsToSensitive(needs);
@@ -90,16 +90,16 @@ async function areaIds(api: Client, slugs: string[]): Promise<string[]> {
  */
 export async function saveNeeds(
   d: SaveDeps,
-  draft: Pick<Draft, "needs" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid">,
-  o: { limitsSaved?: boolean; other?: Food } = {},
+  draft: Pick<Draft, "needs" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid" | "limitsSaved">,
+  other?: Food,
 ): Promise<void> {
   const food = draft.sensitiveConsent === true && !(draft.savedNeeds && sameKeys(draft.savedNeeds, draft.needs));
   const cap = capMinor(draft.spendCap);
-  const limits = o.limitsSaved || cap !== null || draft.avoid.length > 0;
+  const limits = draft.limitsSaved || cap !== null || draft.avoid.length > 0;
   if (!food && !limits) return;
   await d.api.call("putMySensitive", {
     body: {
-      ...(food ? foodBody(draft.needs, o.other) : {}),
+      ...(food ? foodBody(draft.needs, other) : {}),
       ...(limits ? { maxSpendMinor: cap, ...(cap === null ? {} : { currency: "KES" }), cantTravelAreaIds: await areaIds(d.api, draft.avoid) } : {}),
     },
   });
@@ -107,6 +107,8 @@ export async function saveNeeds(
 
 /** What the account already holds for this page (sign-up closed half-way and opened again). */
 export interface SavedAnswers {
+  /** The C-SEN answer on the account. Null: never answered. */
+  consent: boolean | null;
   /** Null without a standing C-SEN yes. */
   needs: string[] | null;
   other: Food;
@@ -116,12 +118,30 @@ export interface SavedAnswers {
 
 export async function readSaved(d: Pick<SaveDeps, "api">): Promise<SavedAnswers> {
   const [{ sensitive: s }, { consents }] = await Promise.all([d.api.call("getMySensitive"), d.api.call("listConsents")]);
-  const yes = consents.find((c) => c.type === C_SEN.type)?.granted === true;
-  const out: SavedAnswers = { needs: s && yes ? sensitiveToNeeds(s) : null, other: s && yes ? otherFood(s) : { diet: [], allergies: [] }, limits: null };
+  const consent = consents.find((c) => c.type === C_SEN.type)?.granted ?? null;
+  const yes = consent === true;
+  const out: SavedAnswers = { consent, needs: s && yes ? sensitiveToNeeds(s) : null, other: s && yes ? otherFood(s) : { diet: [], allergies: [] }, limits: null };
   if (!s || (s.maxSpendMinor === null && s.cantTravelAreaIds.length === 0)) return out;
   const cap = s.maxSpendMinor === null ? null : SPEND_CAPS.find((x) => capMinor(x.key) === s.maxSpendMinor)?.key;
   const areas = s.cantTravelAreaIds.length ? (await d.api.call("listAreas", { query: { city: "nairobi" } })).areas : [];
   const avoid = s.cantTravelAreaIds.map((id) => areas.find((a) => a.id === id)?.slug);
   if (cap !== undefined && avoid.every((x): x is string => x !== undefined)) out.limits = { spendCap: cap, avoid };
   return out;
+}
+
+/** The page's answers once the account has been read: what the person changed here stands, unless the account says otherwise. */
+export function withSaved(cur: Draft, s: SavedAnswers): Partial<Draft> {
+  const limits: Partial<Draft> = {
+    ...(s.limits && cur.spendCap === null && cur.avoid.length === 0 && !cur.limitsSaved ? s.limits : {}),
+    limitsSaved: cur.limitsSaved || s.limits !== null,
+  };
+  // A question about food is open: its answer comes first.
+  if (cur.pendingNeed !== null) return limits;
+  // Turned off somewhere else (Me, Privacy). That deleted the limits too, so they are not put back.
+  if (cur.sensitiveConsent === true && s.consent === false)
+    return { needs: [], savedNeeds: null, sensitiveConsent: false, foodUnsure: false, spendCap: null, avoid: [], limitsSaved: false, ...(s.limits ? { ...s.limits, limitsSaved: true } : {}) };
+  if (cur.foodUnsure) return { ...limits, needs: s.needs ?? [], savedNeeds: s.consent ? (s.needs ?? []) : null, sensitiveConsent: s.consent, foodUnsure: false };
+  if (cur.sensitiveConsent === true) return { ...limits, savedNeeds: s.needs };
+  if (cur.sensitiveConsent === null && s.needs) return { ...limits, needs: s.needs, savedNeeds: s.needs, sensitiveConsent: true };
+  return limits;
 }

@@ -139,8 +139,12 @@ export function otherFood(s: { diet: string[]; faithRules: string[]; allergies: 
 export interface Draft {
   /** Food needs ticked (FOOD_NEEDS keys). Memory only, never stored on the phone. */
   needs: string[];
-  /** The food needs the account holds, as far as this page knows. Null: none sent. Memory only. */
+  /** The food needs the account holds. Null: none sent, or a save has had no answer yet, so it is not known. Memory only. */
   savedNeeds: string[] | null;
+  /** An answer on the health-facts screen was sent and nothing came back: the account may hold it. Memory only. */
+  foodUnsure: boolean;
+  /** The account holds a limit, or may (a save with no answer): the next save sends both, also when empty. Memory only. */
+  limitsSaved: boolean;
   /** C-SEN: null until the person answers the health-facts screen. Memory only. */
   sensitiveConsent: boolean | null;
   /** A food need tapped before the yes: ticked only if the person allows. */
@@ -156,6 +160,8 @@ export interface Draft {
 export const EMPTY_DRAFT: Draft = {
   needs: [],
   savedNeeds: null,
+  foodUnsure: false,
+  limitsSaved: false,
   sensitiveConsent: null,
   pendingNeed: null,
   budget: null,

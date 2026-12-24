@@ -1,11 +1,11 @@
 import { Button, Chip, ChipRow, Icon, Notice, SegmentedControl, space, Text, useTheme } from "../../me/kit";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { AVOID_AREAS, FOOD_NEEDS, sameKeys, SPEND_CAPS, toggle, type SpendCapKey } from "../model";
 import { useOnboarding } from "../Onboarding";
-import { readSaved, saveFoodNeeds, saveNeeds } from "../save";
+import { readSaved, saveFoodNeeds, saveNeeds, withSaved, type Food } from "../save";
 import { AuthPage, Label, TextLink } from "../v3";
 import { perPerson, useSignedInGuard } from "./useStep";
 
@@ -25,36 +25,43 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
   const inFlight = useRef(false);
   useSignedInGuard();
 
-  /** What the account already holds is read once per person; every save waits for it (`inOrder`). */
-  const known = useRef<{ limitsSaved: boolean; other: { diet: string[]; allergies: string[] } }>({ limitsSaved: false, other: { diet: [], allergies: [] } });
-  const api = saveDeps?.api;
-  const userId = saveDeps?.userId;
-  useEffect(() => {
-    known.current = { limitsSaved: false, other: { diet: [], allergies: [] } };
-    if (!api || !userId) return;
-    let live = true;
-    void inOrder(() => readSaved({ api }))
-      .then((s) => {
-        if (!live) return;
-        known.current = { limitsSaved: s.limits !== null, other: s.other };
-        update((cur) => ({
-          ...(s.needs && cur.sensitiveConsent === null && cur.pendingNeed === null ? { needs: s.needs, savedNeeds: s.needs, sensitiveConsent: true } : {}),
-          ...(s.limits && cur.spendCap === null && cur.avoid.length === 0 ? s.limits : {}),
-        }));
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [api, userId, update, inOrder]);
-
+  /** Saved food needs this page has no chip for (added in Me): sent back with every save. */
+  const other = useRef<Food>({ diet: [], allergies: [] });
   /** The answers as they are now: a save that waited its turn sends these, not the ones at the tap. */
   const latest = useRef(draft);
   useEffect(() => {
     latest.current = draft;
     // After a no nothing about food is kept here either, so a later yes cannot bring the old needs back.
-    if (draft.sensitiveConsent === false) known.current.other = { diet: [], allergies: [] };
+    if (draft.sensitiveConsent === false) other.current = { diet: [], allergies: [] };
   }, [draft]);
+
+  const api = saveDeps?.api;
+  /** What the account holds, read in turn with the saves. */
+  const read = useCallback(async (client: NonNullable<typeof api>) => {
+    const s = await readSaved({ api: client });
+    other.current = s.other;
+    update((cur) => withSaved(cur, s));
+    return s;
+  }, [update]);
+  // Each time the page is opened or come back to: an answer may have changed in Me meanwhile.
+  useFocusEffect(useCallback(() => {
+    if (api && !latest.current.foodUnsure) void inOrder(() => read(api)).catch(() => undefined);
+  }, [api, inOrder, read]));
+
+  /** Back from the health-facts screen after a Save or Skip with no answer: look what was kept. */
+  const unsure = draft.foodUnsure && draft.pendingNeed === null;
+  const [couldNotLook, setCouldNotLook] = useState(false);
+  useEffect(() => {
+    if (!api || !unsure) return;
+    let live = true;
+    void inOrder(() => read(api)).then(
+      () => { if (live) setCouldNotLook(false); },
+      () => { if (live) setCouldNotLook(true); },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, unsure, inOrder, read]);
 
   const [saving, setSaving] = useState(false);
   const last = useRef(0);
@@ -65,11 +72,13 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
     setSaving(true);
     void inOrder(async () => {
       if (mine !== last.current) return;
+      // Null until the answer is here: a save that seems to fail may have been kept.
+      update({ savedNeeds: null });
       try {
-        await saveFoodNeeds(saveDeps, needs, known.current.other);
+        await saveFoodNeeds(saveDeps, needs, other.current);
         update({ savedNeeds: needs });
       } catch {
-        // The page says it is not saved, and Done tries again.
+        // The page says it is not saved, and Done sends the full answer again.
       } finally {
         if (mine === last.current) setSaving(false);
       }
@@ -79,7 +88,7 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
   const tap = (key: string) => {
     if (draft.sensitiveConsent === true) {
       const needs = toggle(draft.needs, key);
-      update({ needs });
+      update({ needs, savedNeeds: null });
       return saveFood(needs);
     }
     // No yes yet: ask first; the need is ticked only if the person allows.
@@ -93,13 +102,24 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
     setBusy(true);
     setError(null);
     try {
-      await inOrder(async () => {
-        const d = latest.current;
-        await saveNeeds(saveDeps, d, known.current);
-        if (d.sensitiveConsent === true) update({ savedNeeds: d.needs });
-        known.current.limitsSaved ||= d.avoid.length > 0 || d.spendCap !== null;
+      const blind = draft.foodUnsure;
+      const on = await inOrder(async () => {
+        let d = latest.current;
+        if (blind || d.foodUnsure) {
+          const s = await read(saveDeps.api);
+          d = { ...d, ...withSaved(d, s) };
+          // The account holds a yes this page did not show: the person sees it before going on.
+          if (s.consent === true) return false;
+        }
+        const yes = d.sensitiveConsent === true;
+        const same = d.savedNeeds !== null && sameKeys(d.savedNeeds, d.needs);
+        // Before it is sent, as for a tap: with no answer, the next Done sends everything again.
+        update({ ...(yes && !same ? { savedNeeds: null } : {}), limitsSaved: d.limitsSaved || d.avoid.length > 0 || d.spendCap !== null });
+        await saveNeeds(saveDeps, d, other.current);
+        if (yes) update({ savedNeeds: d.needs });
+        return true;
       });
-      router.push("/moved");
+      if (on) router.push("/moved");
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -118,10 +138,16 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
       title="Three quick taps"
       lead="So we can filter places for you. Always tell the venue about an allergy."
       onBack={router.canGoBack() ? () => router.back() : undefined}
-      right={ticked || limited || (agreed && !saved) ? undefined : <TextLink testID="needs-skip" onPress={() => router.push("/moved?skipped=1")}>Skip</TextLink>}
+      right={ticked || limited || (agreed && !saved) || draft.foodUnsure || draft.limitsSaved ? undefined : <TextLink testID="needs-skip" onPress={() => router.push("/moved?skipped=1")}>Skip</TextLink>}
       bottom={<Button full loading={busy} disabled={busy} onPress={() => void done()} testID="done">Done</Button>}
     >
-      {saved && ticked ? (
+      {unsure ? (
+        couldNotLook ? (
+          <Notice tone="error">We couldn't check whether your food needs were saved. Tap Done to look again.</Notice>
+        ) : (
+          <Notice tone="plain" icon="lock-simple">Checking your food needs…</Notice>
+        )
+      ) : saved && ticked ? (
         <Notice tone="success" icon="check-circle">Saved, with your yes. Only used to filter. Turn it off any time in Me, Privacy.</Notice>
       ) : saved ? (
         <Notice tone="plain" icon="lock-simple">No food needs saved.</Notice>

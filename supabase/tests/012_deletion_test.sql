@@ -126,9 +126,10 @@ select is((select outcome from public.storage_deletions where path = pg_temp.uid
 
 -- Keeping Takes as "former user" keeps their photos.
 insert into public.take_media (take_id, storage_path) values (pg_temp.id('take_live'), 'takes/alice-kept.jpg');
-select is((private.delete_account(pg_temp.uid('alice'), true) -> 'storage_paths') ? 'takes/alice-kept.jpg', false,
-          'photos on Takes kept as "former user" are not deleted');
-select is(pg_temp.queued('takes/alice-kept.jpg'), 0, '...and not queued');
+select private.delete_account(pg_temp.uid('alice'), true);
+select is((select count(*)::int from public.take_media where take_id = pg_temp.id('take_live') and move_from = 'takes/alice-kept.jpg'), 1,
+          'photos on Takes kept as "former user" are not deleted: they move (pxeight)');
+select is((select count(*)::int from private.storage_deletions_due(1000) where path = 'takes/alice-kept.jpg'), 0, '...and the file is not handed out before it moved');
 select is((select count(*)::int from public.plans where id = pg_temp.id('party')), 1,
           'a party other people have answered is not removed when its host leaves');
 

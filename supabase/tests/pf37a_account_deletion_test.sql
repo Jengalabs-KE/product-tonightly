@@ -49,7 +49,7 @@ select ok((select not payer_gone from public.square_ups where id = pg_temp.g('90
 select is((select status || ':' || (created_by is null)::text from public.square_ups where id = pg_temp.g('904')), 'settled:true', 'a settled one stays, without them');
 select is((select count(*)::int from public.square_ups where draft::text like '%' || pg_temp.uid('alice') || '%'), 0, 'their ID is in no split');
 select is((select draft -> 'members' ->> 1 from public.square_ups where id = pg_temp.g('904')), pg_temp.uid('dave')::text, 'the others stay in the split');
-select is(pg_temp.queued(pg_temp.up('alice', '801')), 0, 'keep my reviews: a posted photo stays');
+select is((select count(*)::int from public.take_media where take_id = pg_temp.id('take_live')), 1, 'keep my reviews: a posted photo stays');   -- under a new name (pxeight)
 select is(pg_temp.queued(pg_temp.up('alice', '802')), 1, 'a photo never posted is queued');
 select is((select from_table from public.storage_deletions where path = pg_temp.up('alice', '802')), 'take_media', '...for the bucket of Take photos');
 select ok((select (r -> 'storage_paths') ? pg_temp.up('alice', '802') from gone), '...and named in the answer');

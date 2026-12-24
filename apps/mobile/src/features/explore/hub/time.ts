@@ -68,6 +68,24 @@ export function nightOf(at: Date, tz: string = CITY_TZ): string {
   return p.hh < 5 ? addDays(p.date, -1) : p.date;
 }
 
+/**
+ * The one rule for day words, used by every page. A night runs until 5am: "Tonight" is the night in
+ * progress and "Tomorrow" the one after it. Between midnight and 5am the date is written beside the
+ * word ("Tomorrow, Thu 24 Dec"). `night` is yyyy-mm-dd; null when neither word fits.
+ */
+export function nightWord(night: string, now: Date, tz: string = CITY_TZ, tonight = "Tonight"): string | null {
+  const current = nightOf(now, tz);
+  const word = night === current ? tonight : night === addDays(current, 1) ? "Tomorrow" : null;
+  if (!word || cityParts(now, tz).hh >= 5) return word;
+  return `${word}, ${datedDay(night)}`;
+}
+
+/** "Sat 6 Dec" for a yyyy-mm-dd date. */
+export function datedDay(date: string): string {
+  const p = cityParts(cityTime(date, 12));
+  return `${DAY_SHORT[p.dow]} ${shortDate(date)}`;
+}
+
 /** "Tonight · 8pm", "Tomorrow · 7:30pm", "Sat 6 Dec · 4pm", with an end time when given. */
 export function whenText(startsAt: string, endsAt: string | null | undefined, now: Date, tz: string = CITY_TZ): string {
   const s = new Date(startsAt);
@@ -86,12 +104,8 @@ export function whenText(startsAt: string, endsAt: string | null | undefined, no
 /** "Tonight", "Today", "Tomorrow", "Sat 6 Dec". */
 export function dayWord(at: Date, now: Date, tz: string = CITY_TZ): string {
   const night = nightOf(at, tz);
-  const today = nightOf(now, tz);
   const p = cityParts(at, tz);
-  if (night === today) return p.hh >= 17 || p.hh < 5 ? "Tonight" : "Today";
-  if (night === addDays(today, 1)) return "Tomorrow";
-  const d = cityParts(cityTime(night, 12, 0, tz), tz);
-  return `${DAY_SHORT[d.dow]} ${d.day} ${MONTH_SHORT[d.month - 1]}`;
+  return nightWord(night, now, tz, p.hh >= 17 || p.hh < 5 ? "Tonight" : "Today") ?? datedDay(night);
 }
 
 /** "Checked 2h ago", "Checked yesterday", "Checked 12 days ago". */
@@ -118,9 +132,5 @@ export function shortDate(date: string): string {
 
 /** "Tonight", "Tomorrow", "Fri 4 Dec". After midnight, tonight's plan is still tonight. */
 export function planDay(date: string, now: Date = new Date()): string {
-  const night = nightOf(now);
-  if (date === night) return "Tonight";
-  if (date === addDays(night, 1)) return "Tomorrow";
-  const p = cityParts(cityTime(date, 12));
-  return `${DAY_SHORT[p.dow]} ${p.day} ${MONTH_SHORT[p.month - 1]}`;
+  return nightWord(date, now) ?? datedDay(date);
 }

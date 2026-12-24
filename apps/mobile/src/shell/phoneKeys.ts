@@ -9,6 +9,7 @@
 import { askKeys } from "@/src/features/ask/model/caps";
 import { aiKey } from "@/src/features/ask/aiConsent";
 import { areaKey } from "@/src/features/explore/hub/location";
+import { SAVE_LINK_KEY } from "@/src/features/explore/saveLink/kept";
 import { forgetNightData, nightKeys } from "@/src/features/night/data/store";
 import { NOT_TOLD_KEY } from "@/src/features/night/data/notTold";
 import { PHONE_SAVES_KEY } from "@/src/features/onboarding/phoneKept";
@@ -74,6 +75,7 @@ export function phoneKeys(): PhoneKey[] {
     k("plan", "travel time", (u, p) => nightKeys.travel(u, p)),
     k("plan", "waiting votes", (u, p) => outboxKeys.votes(u, p)),
     ...PHONE_PLAN_KEYS.map((key) => k("shared", "a plan kept before there is an account", () => key)),
+    k("shared", "a link and picked place waiting for sign-in", () => SAVE_LINK_KEY),
     k("shared", "saves kept before there is an account", () => PHONE_SAVES_KEY),
     k("shared", "after-save tray on or off, signed out", () => afterSaveKeys.settings(DEVICE)),
     k("shared", "when the tray last showed, signed out", () => afterSaveKeys.lastTray(DEVICE)),

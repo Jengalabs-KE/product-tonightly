@@ -321,7 +321,7 @@ describe("posters", () => {
     await screen.findByTestId("poster-review");
     // Read from text: title and venue, no day yet.
     expect(screen.getByText("Still needed: day and time.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Tomorrow(,|$)/ }));
     fireEvent.change(screen.getByTestId("poster-time"), { target: { value: "07:30" } });
     const send = screen.getByTestId("poster-send");
     expect(send.getAttribute("aria-disabled")).toBe("true");

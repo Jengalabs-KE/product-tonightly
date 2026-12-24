@@ -51,7 +51,7 @@ function point(tx: Tx, p: { lat: number; lng: number }) {
 
 const EVENT_CARD = (tx: Tx) => tx`
   e.id, e.title, e.category, e.starts_at, e.ends_at, e.place_id, e.venue_text, e.price_from_minor, e.currency, e.status,
-  e.label, e.last_checked`;
+  e.label, e.last_checked, e.organiser_name`;
 
 interface EventRow {
   id: string;
@@ -66,6 +66,7 @@ interface EventRow {
   status: string;
   label: "verified" | "found" | "unconfirmed";
   lastChecked: Date | null;
+  organiserName: string | null;
 }
 const eventCard = (r: EventRow) => ({ ...r, startsAt: isoReq(r.startsAt), endsAt: iso(r.endsAt), lastChecked: iso(r.lastChecked) });
 
@@ -172,10 +173,10 @@ export const placeHandlers: Handlers = {
 
   getEvent: handler("getEvent", async ({ deps, auth, params }) => {
     const [e] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<(EventRow & {
-      description: string | null; ticketUrl: string | null; organiserName: string | null; performers: string[];
+      description: string | null; ticketUrl: string | null; performers: string[];
       ageLimit: number | null; dressCode: string | null; cityId: string | null; timeZone: string;
     })[]>`
-      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.organiser_name, e.performers, e.age_limit, e.dress_code,
+      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.performers, e.age_limit, e.dress_code,
              e.city_id, e.time_zone
         from public.events e where e.id = ${params.eventId}`);
     if (!e) throw notFound("That event isn't listed.");

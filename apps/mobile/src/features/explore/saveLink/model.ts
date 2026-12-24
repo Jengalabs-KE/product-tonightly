@@ -12,6 +12,7 @@ export const PASTE_LABEL = "Link";
 export const PASTE_PLACEHOLDER = "Paste a link";
 export const PICK_HEAD = "Which place is it?";
 export const NOTHING_FOUND = "No match. Try the name of the place.";
+export const SEARCH_FAILED = "The search didn't work.";
 export const SAVE_LABEL = "Save to Want to go";
 export const SAVED_LINE = "Saved to Want to go.";
 export const SIGN_IN_LINE = "Sign in to save places.";

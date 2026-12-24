@@ -1,7 +1,7 @@
 # Plan flow on the phone (B14)
 
 Status: built and checked in a phone-size browser against the real API; waiting for the Mac device
-check (Maestro F-4 and F-5 on simulators) and for B29's booking routes. Details in the root `STATUS.md`.
+check (Maestro F-4 and F-5 on simulators). Details in the root `STATUS.md`.
 
 The core loop: start a plan, invite the crew, agree a time, pitch, vote in the Huddle, It's on, book.
 Screens 21 to 32 of `docs/product/11`, drawn from `design/prototype` flows 4 and 5, with the UI kit
@@ -47,7 +47,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 | Plan bundle | `data/usePlan.ts` | Plan, pitches, my votes, totals, time answers, result. Shared between screens in memory for this run of the app. |
 | Live totals | `data/realtime.ts` | Joins the private topic `plan:<id>` (Phoenix channels over WebSocket, no extra package) with the API's access token; swaps in fresh tokens; reconnects with back-off. Set `EXPO_PUBLIC_REALTIME_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to switch it on. Without them, or while the socket is down, totals poll every 15 s (60 s when live). |
 | Offline votes | `data/outbox.ts` | Every vote goes through one ordered chain per plan and is written down before it is sent. No internet, a busy server or a request hanging past 15 s keeps it queued (latest tap per place wins) until it can send; a refusal for good (plan locked) is shown once. A lock sends queued votes first. `forgetPlanData()` clears an account's queue; `bootShell` (`shell/Shell.tsx`) calls it at sign-out. |
-| Booking | `data/booking.ts`, `data/bookingPort.tsx` | The port the screens need from B29, and a local stand-in until B29's routes exist. Dev and test builds (or `EXPO_PUBLIC_BOOKING_TEST_MODE=1`) play Tilly's WhatsApp route on the phone ("Test mode: nothing is sent"). A release build offers only "book it myself" (pre-written WhatsApp message or call script) and says plainly that the result shows only on this phone until the app closes, so the organiser tells the crew in the plan chat. |
+| Booking | `data/serverBookings.ts`, `data/tillyBookings.ts`, `data/booking.ts`, `data/bookingPort.tsx` | The plan's booking is the server's (`/plans/:id/bookings`, the routes the web uses), so everyone in the plan sees the same table, and a yes tapped on the phone stays. A yes from a place the plan is not on moves the plan there first (`updatePlan` with `repick`), and the server tells the friends. Tilly's own route is a stand-in on the phone in dev and test builds ("Test mode: nothing is sent"); a release build offers only "book it myself" (pre-written WhatsApp message or call script). |
 | People | `data/people.ts` | Crews and recent plans for "add people"; contact hashing and the match call (route requested from B09). |
 | Rules and words | `logic/` | Time windows in the city's zone, pitch limits, deadlines, totals rule, steps, member lines, invite and booking messages (Plansy), contact numbers. |
 
@@ -78,8 +78,7 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 
 ## Not done here
 
-- Booking goes through the local stand-in until B29 adds booking routes to `packages/contracts`
-  (with `createApproval` on Send request, plan/03 8.1). The screens call only the `BookingPort`.
+- The server does not give the name of the person who recorded a booking, so "Booked by" names the plan's organiser.
 - Contact matching needs B09's `matchContacts` route; until then the phone hashes and sends nothing.
 - Tilly's picks show when Tilly (B28) adds them to the pool; the "3 similar places" re-plan option
   waits for B28 too. Re-plan offers the runner-up, a 10-minute quick re-vote, or doing it yourself.

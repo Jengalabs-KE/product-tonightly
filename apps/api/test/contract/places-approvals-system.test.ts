@@ -63,8 +63,11 @@ describe("places and events", () => {
   it("events in a range, and one event", async () => {
     const [p1] = await seedPlaces(env, 1);
     const e1 = await seedEvent(env, p1!);
+    await env.admin.sql`update public.events set organiser_name = 'Made-up Events (fixture)' where id = ${e1}`;
     const list = await caller(env).client.call("listEvents", { query: { placeId: p1! } });
     expect(list.events.map((e) => e.id)).toEqual([e1]);
+    // pwalk9 M6: the list names the organiser, as the event page and search do.
+    expect(list.events[0]!.organiserName).toBe("Made-up Events (fixture)");
     const { event } = await caller(env).client.call("getEvent", { params: { eventId: e1 } });
     expect(event).toMatchObject({ id: e1, label: "verified", placeId: p1, timeZone: "Africa/Nairobi" });
     await expectApiError(caller(env).client.call("getEvent", { params: { eventId: p1! } }), 404);

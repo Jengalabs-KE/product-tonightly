@@ -5,6 +5,7 @@
  * cities work the same way.
  */
 import { formatClock } from "@tonightly/ui-native";
+import { nightOf, nightWord } from "../../explore/hub/time";
 
 export const DEFAULT_TZ = "Africa/Nairobi";
 /** Nairobi has no daylight saving; used only if the phone has no time-zone data. */
@@ -114,20 +115,18 @@ export function longDay(day: string): string {
   return LONG_DAY[weekday(day)]!;
 }
 
-/** "Tonight", "Tomorrow", then "Fri 5 Dec". */
-export function relativeDay(day: string, today: string): string {
-  if (day === today) return "Tonight";
-  if (day === addDays(today, 1)) return "Tomorrow";
-  return dayText(day);
+/** "Tonight", "Tomorrow", then "Fri 5 Dec" (the rule is `nightWord`). */
+export function relativeDay(day: string, now: Date): string {
+  return nightWord(day, now) ?? dayText(day);
 }
 
 /** The When chips on New plan: tonight, tomorrow, then the next four days ("Fri 5"). */
-export function dayChoices(today: string): Array<{ day: string; label: string }> {
+export function dayChoices(now: Date): Array<{ day: string; label: string }> {
+  const tonight = nightOf(now);
   return Array.from({ length: 6 }, (_, i) => {
-    const day = addDays(today, i);
+    const day = addDays(tonight, i);
     const d = new Date(`${day}T12:00:00Z`);
-    const label = i === 0 ? "Tonight" : i === 1 ? "Tomorrow" : `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()}`;
-    return { day, label };
+    return { day, label: nightWord(day, now) ?? `${DAY_NAMES[d.getUTCDay()]} ${d.getUTCDate()}` };
   });
 }
 
@@ -136,8 +135,9 @@ export function deadlineText(iso: string, now: Date, tz: string = DEFAULT_TZ): s
   const at = new Date(iso);
   const day = dayOf(at, tz);
   const m = minutesOf(iso, day, tz);
-  const today = dayOf(now, tz);
-  if (day === today) return clockShort(m);
-  if (day === addDays(today, 1)) return `Tomorrow, ${clockShort(m)}`;
+  const night = nightOf(at, tz);
+  const tonight = nightOf(now, tz);
+  if (night === tonight) return clockShort(m);
+  if (night === addDays(tonight, 1)) return `${nightWord(night, now, tz)}, ${clockShort(m)}`;
   return `${DAY_NAMES[weekday(day)]}, ${clockShort(m)}`;
 }

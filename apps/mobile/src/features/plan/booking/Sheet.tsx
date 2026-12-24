@@ -140,7 +140,6 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
   const { route, size, time, times, day, name } = f;
   const hasPlan = f.hasPlan;
   const venue = item.venue;
-  const today = dayOf(new Date());
   const refusal = hasPlan && route !== "whatsapp" && f.block ? blockWords(f.block, venue) : null;
   const how = route === "whatsapp"
     ? { title: `Tilly sends it on WhatsApp to ${venue}`, sub: "Our team confirmed their number by phone." }
@@ -166,7 +165,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
             <RowBox>
               <Text variant="body-lg">Day</Text>
               <ChipRow label="Day">
-                {dayChoices(today).map((o) => <Chip key={o.day} size="sm" selected={o.day === day} onPress={() => f.setDay(o.day)}>{o.label}</Chip>)}
+                {dayChoices(new Date()).map((o) => <Chip key={o.day} size="sm" selected={o.day === day} onPress={() => f.setDay(o.day)}>{o.label}</Chip>)}
               </ChipRow>
             </RowBox>
           ) : null}
@@ -222,7 +221,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
         <Notice tone="plain" icon="info">Nothing is charged. You can cancel any time before they confirm.</Notice>
         {f.offline ? <View testID="offline"><Notice tone="warning" icon="wifi-slash">You're offline. Nothing was sent.</Notice></View> : null}
         {f.err ? <Notice tone="error">{f.err}</Notice> : null}
-        {f.opened ? <Text variant="footnote" color="text-muted">{f.phoneOnly ? "When they answer, tap how it went. Plansy can't show it to your crew yet, so tell them in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
+        {f.opened ? <Text variant="footnote" color="text-muted">When they answer, tap how it went so your crew knows.</Text> : null}
       </View>
 
       <Dock item={item} f={f} onClose={onClose} />

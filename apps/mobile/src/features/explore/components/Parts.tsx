@@ -1,7 +1,8 @@
 import { useCallback, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
-import { Button, CardRow, EmptyCopy, ErrorState, ListRowSkeleton, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { useOffline } from "@/src/shell/OfflineBanner";
+import { Button, CardRow, EmptyCopy, ListRowSkeleton, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
 import { itemKey, type HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
 import { brandWords } from "../hub/words";
@@ -65,12 +66,16 @@ export function Loading({ label = "Loading", height = 120 }: { label?: string; h
   );
 }
 
-/** A failed load: offline gets the offline words, anything else says what happened, one action. */
+/**
+ * A failed load, one action. The offline words only when the phone is offline; when only we can't be reached, say the
+ * page did not load. Not the kit's network ErrorState: its words promise a saved vote, and nothing here votes.
+ */
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  if (isNetworkError(error)) return <ErrorState kind="network" actions={["Try again"]} onAction={onRetry} />;
+  const offline = useOffline();
+  const message = !isNetworkError(error) ? brandWords(messageFor(error)) : offline ? "You're offline. We can't reach the internet. Try again." : "We can't load this right now. Try again.";
   return (
     <View style={{ gap: space[3], paddingHorizontal: space.gutter }}>
-      <Notice tone="error" icon="warning-circle">{brandWords(messageFor(error))}</Notice>
+      <Notice tone="error" icon={offline && isNetworkError(error) ? "wifi-slash" : "warning-circle"}>{message}</Notice>
       <Button kind="tinted" size="sm" onPress={onRetry}>Try again</Button>
     </View>
   );

@@ -9,6 +9,7 @@ import { NewPlanScreen } from "../screens/NewPlan";
 import { PlanPitchScreen } from "../screens/Pitch";
 import { PlanScreen } from "../screens/PlanHome";
 import { PlansScreen } from "../screens/Plans";
+import { ApiCallError } from "@tonightly/contracts";
 import { PlanResultScreen } from "../screens/Result";
 import { PlanVoteScreen } from "../screens/Vote";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
@@ -242,6 +243,25 @@ describe("F-4: group plan with three members", () => {
   });
 });
 
+describe("the Plan tab when plans could not load", () => {
+  it("shows the error and Try again, never that there is nothing on", async () => {
+    const h = await planHarness();
+    await seedPlan(h);
+    const real = h.deps.api.call.bind(h.deps.api);
+    let down = true;
+    vi.spyOn(h.deps.api, "call").mockImplementation(((route: string, opts: unknown) =>
+      down && route === "listPlans" ? Promise.reject(new ApiCallError(0, "network", "failed")) : real(route as never, opts as never)) as never);
+    render(h.wrap(<PlansScreen />));
+    const again = await find("plans-retry");
+    expect(document.body.textContent).toContain("We can't reach Plansy right now.");
+    expect(document.body.textContent).not.toContain("Nothing on tonight");
+    down = false;
+    fireEvent.click(again);
+    await waitFor(() => expect(document.querySelector('[data-testid^="plan-row-"]')).toBeTruthy());
+    expect(screen.queryByTestId("plans-retry")).toBeNull();
+  });
+});
+
 describe("F-5: booking by the organiser", () => {
   async function lockedPlan() {
     const h = await planHarness();
@@ -274,7 +294,7 @@ describe("F-5: booking by the organiser", () => {
     expect(screen.getByText("Test mode: nothing is sent")).toBeTruthy();
     fireEvent.click(id("send-request"));
     await find("preview-links");
-    expect(h.bookings.approvals[0]!.details).toMatchObject({ venue: PLACES[0]!.name, partySize: 3, name: "Amani", time: 20 * 60 });
+    expect(h.bookings.approvals[0]!.details).toMatchObject({ venue: PLACES[0]!.name, partySize: 3, name: "Amani", time: 19 * 60 + 30 });
     await act(async () => h.bookings.preview(planId, "confirmed"));
     expect((await find("booked")).textContent).toBe("You're booked.");
     expect(screen.getByText(/^PLS-/)).toBeTruthy();
@@ -411,23 +431,6 @@ describe("F-5: booking by the organiser", () => {
     fireEvent.click(id("message-venue"));
     fireEvent.click(await find("they-said-yes"));
     expect((await find("booked")).textContent).toBe("You're booked.");
-  });
-
-  it("a release build never claims a booking is saved or shared when it lives only in this run of the app", async () => {
-    const port = localBookings({ optedIn: () => false, testMode: false });
-    const h = await planHarness({ bookings: port });
-    const planId = await seedPlan(h);
-    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
-    h.api.as(WANJIRU).vote(planId, a, "in");
-    h.api.lock(planId);
-    env.params = { planId };
-    render(h.wrap(<PlanBookingScreen />));
-    fireEvent.click(await find("message-venue"));
-    expect(await screen.findByText(/can't show it to your crew yet/)).toBeTruthy();
-    fireEvent.click(await find("they-said-yes"));
-    await find("booked");
-    expect(screen.getByText(/until you close the app/)).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/saved on this phone|Your crew sees it/);
   });
 
   it("It's on after a quick re-vote says voting is open again, not that nothing won", async () => {

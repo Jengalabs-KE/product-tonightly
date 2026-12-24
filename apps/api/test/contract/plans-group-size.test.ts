@@ -117,7 +117,8 @@ describe("the group is told when a place is too small", () => {
   it("a place out for someone's own need is not named", async () => {
     const g = await group(0);
     await env.admin.sql`update public.places set group_capacity = null, age_limit = 18 where id = ${g.places[0]!}`;
-    await g.org.client.call("updateMe", { body: { declared18Plus: true } });
+    // DECISIONS #60: only someone who says they are under 18 has an 18+ place kept away from them.
+    await g.friend.client.call("updateMe", { body: { saidUnder18: true } });
     await g.vote(g.org, g.small);
     await closeVote(g.planId);
     expect((await resultNow(g.org, g.planId)).reason).not.toContain(await nameOf(g.org, g.planId, g.small));

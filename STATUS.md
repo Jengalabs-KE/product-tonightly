@@ -1,6 +1,6 @@
 # Status
 
-## 24 Dec 2026: sixteen checked pieces put together (stack-e), being tested, not yet landed
+## 24 Dec 2026: sixteen checked pieces put together (stack-e), tested, not yet landed
 
 Web, phone, server, console and site fixes from the walks, with the new-organiser, under-18, WhatsApp-off and screen-claims work. Three new database steps. Clashes, counts and what was left out: `.handover/stack-e.md`.
 

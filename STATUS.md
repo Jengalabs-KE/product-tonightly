@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: takedowns, pause and console facts joined, and their check's faults fixed (pwfix-staff3-fix1), built, waiting for its check
+
+The three fixes are merged, with takedowns renumbered to `20261224080100` (J-B1). A hidden listing leaves lists at once and the sitemap within half a minute (T-M1). A booking caught by a pause waits for the lift, and the organiser is told the truth (P-M1). Eight minors are fixed too. Hand-over: `.handover/pwfix-staff3-fix1.md`.
+
 ## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
 
 The pause switches in the console showed "paused" while Ask, Tilly's picks and booking carried on (B1 of the product walk). Now each agent checks the switches where it works, stops, and tells people it is off for now. One new database step, `20261224080000`. Hand-over: `.handover/pwfix-pause.md`.

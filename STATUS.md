@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: food, activities and family first; bars only when asked for (pxanyage2), ready to land
+
+Bars and clubs no longer show in first-screen rows, unfiltered lists, ideas, Tilly's picks or notifications of our own choosing, unless the person or the group's plan asks for nightlife. No alcohol offers. Our words and pictures show no drinking. The true answers for both stores' age forms, and the screens they rest on, are in `docs/product/27-store-age-rating.md`; a test fails when a new screen starts to mention nightlife. No database step. Hand-over: `.handover/pxanyage2.md`.
+
 ## 24 Dec 2026: six more checked pieces put together (stack-f), tested, not yet landed
 
 Venue page and draft venue terms, sign-up privacy, testers kept apart from demo people, a Take after Undo and the shared bill, staying signed in after a lost answer, and the old red ranking tests. Three new database steps: `20261224070000`, `070100`, `070200`. Database first, then API, then web and phone. Clashes, counts and limits: `.handover/stack-f.md`.

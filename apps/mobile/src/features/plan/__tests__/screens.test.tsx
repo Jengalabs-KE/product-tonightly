@@ -63,6 +63,7 @@ describe("F-4: group plan with three members", () => {
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />));
     await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
     expect(id("pitch-rule").textContent).toContain("Everyone can suggest one");
+    fireEvent.click(screen.getByText("More occasions")); // drinks and a night out come after food and days out
     fireEvent.click(id("occasion-drinks"));
     fireEvent.click(id("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());

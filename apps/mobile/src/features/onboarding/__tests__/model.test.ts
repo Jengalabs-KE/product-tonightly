@@ -67,7 +67,7 @@ describe("choices match the API and the engine", () => {
 
   it("the six taste tiles are packages/ranking taste tiles, so the engine reads them", () => {
     const ranking = read("packages/ranking/src/taste.ts");
-    expect(TASTES.map((t) => t.label)).toEqual(["Rooftops", "Choma", "Live music", "Brunch", "Gardens", "Late nights"]);
+    expect(TASTES.map((t) => t.label)).toEqual(["Choma", "Brunch", "Gardens", "Live music", "Rooftops", "Late nights"]);
     for (const t of TASTES) expect(ranking).toContain(`id: "${t.key}"`);
   });
 

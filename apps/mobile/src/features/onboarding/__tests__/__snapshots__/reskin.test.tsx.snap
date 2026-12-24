@@ -321,18 +321,10 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   role=heading ink=rgb(243,244,246) "What's your kind of night?"
   ink=rgb(211,214,220) "Pick a few. Change it any time in Me."
   role=group name="What you like"
-    role=checkbox id=taste-rooftops name="Rooftops" checked=false bg=rgb(32,34,39)
-      bg=rgb(29,39,71)
-        id=phosphor-react-native-buildings-fill
-      ink=rgb(243,244,246) "Rooftops"
     role=checkbox id=taste-nyama-choma name="Choma" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-fire-fill
       ink=rgb(243,244,246) "Choma"
-    role=checkbox id=taste-live-music name="Live music" checked=false bg=rgb(32,34,39)
-      bg=rgb(29,39,71)
-        id=phosphor-react-native-music-notes-fill
-      ink=rgb(243,244,246) "Live music"
     role=checkbox id=taste-brunch name="Brunch" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-sun-horizon-fill
@@ -341,6 +333,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
       bg=rgb(29,39,71)
         id=phosphor-react-native-fork-knife-fill
       ink=rgb(243,244,246) "Gardens"
+    role=checkbox id=taste-live-music name="Live music" checked=false bg=rgb(32,34,39)
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-music-notes-fill
+      ink=rgb(243,244,246) "Live music"
+    role=checkbox id=taste-rooftops name="Rooftops" checked=false bg=rgb(32,34,39)
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-buildings-fill
+      ink=rgb(243,244,246) "Rooftops"
     role=checkbox id=taste-late-nights name="Late nights" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-moon-stars-fill
@@ -408,18 +408,10 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   role=heading ink=rgb(23,24,28) "What's your kind of night?"
   ink=rgb(71,74,81) "Pick a few. Change it any time in Me."
   role=group name="What you like"
-    role=checkbox id=taste-rooftops name="Rooftops" checked=false bg=rgb(255,255,255)
-      bg=rgb(223,232,255)
-        id=phosphor-react-native-buildings-fill
-      ink=rgb(23,24,28) "Rooftops"
     role=checkbox id=taste-nyama-choma name="Choma" checked=false bg=rgb(255,255,255)
       bg=rgb(223,232,255)
         id=phosphor-react-native-fire-fill
       ink=rgb(23,24,28) "Choma"
-    role=checkbox id=taste-live-music name="Live music" checked=false bg=rgb(255,255,255)
-      bg=rgb(223,232,255)
-        id=phosphor-react-native-music-notes-fill
-      ink=rgb(23,24,28) "Live music"
     role=checkbox id=taste-brunch name="Brunch" checked=false bg=rgb(255,255,255)
       bg=rgb(223,232,255)
         id=phosphor-react-native-sun-horizon-fill
@@ -428,6 +420,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
       bg=rgb(223,232,255)
         id=phosphor-react-native-fork-knife-fill
       ink=rgb(23,24,28) "Gardens"
+    role=checkbox id=taste-live-music name="Live music" checked=false bg=rgb(255,255,255)
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-music-notes-fill
+      ink=rgb(23,24,28) "Live music"
+    role=checkbox id=taste-rooftops name="Rooftops" checked=false bg=rgb(255,255,255)
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-buildings-fill
+      ink=rgb(23,24,28) "Rooftops"
     role=checkbox id=taste-late-nights name="Late nights" checked=false bg=rgb(255,255,255)
       bg=rgb(223,232,255)
         id=phosphor-react-native-moon-stars-fill

@@ -32,7 +32,7 @@ export const CREW = {
 /** Thursday 3 Dec 2026, 9:00 in Nairobi: "dinner Friday at 8" is tomorrow evening. */
 export const START = '2026-12-03T06:00:00Z';
 
-export function createPeopleDemo(opts: { cfg?: Partial<GatewayConfig>; start?: string; people?: Partial<PeopleConfig>; plansPerMonth?: number } = {}) {
+export function createPeopleDemo(opts: { cfg?: Partial<GatewayConfig>; start?: string; people?: Partial<PeopleConfig>; plansPerMonth?: number; paused?: () => boolean } = {}) {
   const cfg = testConfig(opts.cfg ?? {});
   const clock = new FakeClock(opts.start ?? START);
   const graph = new FakeGraph(cfg.venuePhoneNumberId ? [cfg.phoneNumberId, cfg.venuePhoneNumberId] : cfg.phoneNumberId);
@@ -54,7 +54,7 @@ export function createPeopleDemo(opts: { cfg?: Partial<GatewayConfig>; start?: s
     discovery: new MockDiscoveryQueue(),
     logger,
     random: () => 0,
-    people: { booking, suggestions, random, ...(opts.people ? { config: opts.people } : {}), ...(opts.plansPerMonth ? { plansPerMonth: opts.plansPerMonth } : {}) },
+    people: { booking, suggestions, random, ...(opts.people ? { config: opts.people } : {}), ...(opts.plansPerMonth ? { plansPerMonth: opts.plansPerMonth } : {}), ...(opts.paused ? { paused: opts.paused } : {}) },
   });
   const inbound = new InboundBuilder({ appSecret: cfg.appSecret, phoneNumberId: cfg.phoneNumberId, displayNumber: cfg.displayNumber, businessAccountId: cfg.businessAccountId });
   const hash = (phone: string) => gw.ctx.hasher.hash(phone);

@@ -13,12 +13,17 @@
  * pf25: once a person on the desk has taken the booking (put back or not), the agent does nothing with
  * it: only the hard stop still runs, and a venue's reply is kept for the desk to read, with one log row
  * (a STOP is obeyed at once).
+ *
+ * While staff have paused the agent, the venue or the city (console, Agents): no message leaves (the send
+ * guard), the follow-up waits, and a venue's reply is not read by a model or acted on. It is kept, the desk
+ * is asked to look, and the agent reads it once the pause is lifted. A STOP and the hard stop still count.
  */
 import type { Deps } from "../../../deps";
+import { anyPause, pausesOn } from "../../../lib/agent-pause";
 import type { Tx } from "../../../lib/db";
 import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
-import { holdOf, tellOrganiser } from "../handoff";
+import { askDeskFor, holdOf, tellOrganiser } from "../handoff";
 import { movedLine } from "./plan-moved";
 import { AGENT_ENDED_STATES, contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
 
@@ -51,6 +56,25 @@ async function timerPayload(tx: Tx, timerRowId: string): Promise<Record<string, 
   return t?.payload ?? null;
 }
 
+/** How long a paused step waits before it asks again whether the pause is over. */
+const PAUSED_RETRY_MS = 5 * 60_000;
+
+const agentPaused = async (tx: Tx, row: AgentRow) => anyPause(await pausesOn(tx, "booking", { placeId: row.placeId }));
+
+/** The step waits: the same timer again, a little later. */
+async function waitForLift(tx: Tx, bookingId: string, timerRowId: string, payload: Record<string, unknown>): Promise<void> {
+  await tx`insert into public.job_timers (kind, target_id, due_at, expected_version, payload)
+           select kind, ${bookingId}, ${new Date(Date.now() + PAUSED_RETRY_MS)}::timestamptz, expected_version, ${tx.json(payload as never)}
+             from public.job_timers where id = ${timerRowId}`;
+}
+
+/** A reply that came while the agent was paused still waits to be read. */
+async function replyWaits(tx: Tx, bookingId: string): Promise<boolean> {
+  const [t] = await tx`select 1 from public.job_timers where target_id = ${bookingId} and kind = 'demo_venue_delivery'
+    and fired_at is null and payload ->> 'held' = 'true' limit 1`;
+  return Boolean(t);
+}
+
 export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: string): Promise<Record<string, unknown>> {
   const payload = await timerPayload(tx, timerRowId);
   const row = await lockById(tx, bookingId);
@@ -60,10 +84,15 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   if (!held) return { action: "not_held" };
   const { withDesk } = await holdOf(tx, row.id);
   if (withDesk && held.kind !== "hard_stop") return { action: "with_desk" };
+  // The follow-up is a message, and the organiser is told it went: while paused it waits instead.
+  if (held.kind === "reply_window" && (await agentPaused(tx, row))) {
+    await waitForLift(tx, row.id, timerRowId, payload);
+    return { action: "paused" };
+  }
   const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
   // At the hard stop: a yes that was kept (the plan had moved, or the desk had the booking) and never acted on.
   const moved = held.kind === "hard_stop" ? await movedLine(tx, row) : null;
-  const keptYes = held.kind === "hard_stop" && (withDesk ? await repliedYes(tx, row.id) : Boolean(moved?.saidYes));
+  const keptYes = held.kind === "hard_stop" && (withDesk || (await replyWaits(tx, row.id)) ? await repliedYes(tx, row.id) : Boolean(moved?.saidYes));
   let state: string;
   let action: string;
   if (withDesk && row.state === "send_failed") {
@@ -105,6 +134,28 @@ async function repliedYes(tx: Tx, bookingId: string): Promise<boolean> {
   return last !== undefined && last.answer !== "no";
 }
 
+/**
+ * A venue's reply while the agent is paused. Only the fixed rules look at it, to obey a STOP (null: the
+ * caller goes on). Anything else is kept for the desk, once, and waits for the pause to be lifted.
+ */
+async function keepWhilePaused(tx: Tx, row: AgentRow, d: Extract<TB.DemoDelivery, { kind: "reply" }>, at: Date, timerRowId: string,
+  payload: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+  if (payload.held !== true) {
+    const { event } = await TB.readVenueReply(replyModel(), row.agentMemory, d.messageId, d.text, at, { mayCallModel: () => false });
+    if (event.answer === "STOP") return null;
+    await tx`update public.booking_messages set parsed_answer = ${event.answer.toLowerCase()}, parse_confidence = ${event.confidence},
+              updated_at = now() where wa_message_id = ${d.messageId}`;
+    await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
+             values (${row.id}, ${row.planId}, ${row.state}, ${row.state}, 'venue',
+                     jsonb_build_object('what', 'venue_reply_paused', 'messageId', ${d.messageId}::text))`;
+    await tx`update public.bookings set state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+    await askDeskFor(tx, row.id);
+  }
+  // A booking that is over has nothing left to act on.
+  if (!AGENT_ENDED_STATES.includes(row.state)) await waitForLift(tx, row.id, timerRowId, { ...payload, held: true });
+  return { action: "paused" };
+}
+
 export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string): Promise<Record<string, unknown>> {
   const payload = await timerPayload(tx, timerRowId);
   const row = await lockById(tx, bookingId);
@@ -120,10 +171,19 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
     const r = await runAgentEvent(tx, row, { type: "message_status", key: d.key, status: d.status }, { cause: "venue", by: null, now: at });
     return { action: r.first.outcome, state: r.row.state };
   }
-  // A reply: stored once by its message id (a repeat changes nothing), then read.
-  const stored = await tx`insert into public.booking_messages (booking_id, direction, wa_message_id, body)
-    values (${row.id}, 'inbound', ${d.messageId}, ${d.text}) on conflict (wa_message_id) do nothing returning id`;
-  if (!stored.length) return { action: "repeat" };
+  if (payload.held === true) {
+    // Kept while paused, and stored then. The desk may have taken the booking since: it has the words.
+    if (withDesk) return { action: "with_desk" };
+  } else {
+    // A reply: stored once by its message id (a repeat changes nothing), then read.
+    const stored = await tx`insert into public.booking_messages (booking_id, direction, wa_message_id, body)
+      values (${row.id}, 'inbound', ${d.messageId}, ${d.text}) on conflict (wa_message_id) do nothing returning id`;
+    if (!stored.length) return { action: "repeat" };
+  }
+  if (!withDesk && (await agentPaused(tx, row))) {
+    const kept = await keepWhilePaused(tx, row, d, at, timerRowId, payload);
+    if (kept) return kept;
+  }
   const { event, by } = await TB.readVenueReply(replyModel(), row.agentMemory, d.messageId, d.text, at);
   await tx`update public.booking_messages set parsed_answer = ${event.answer.toLowerCase()}, parse_confidence = ${event.confidence},
             updated_at = now() where wa_message_id = ${d.messageId}`;

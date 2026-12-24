@@ -17,6 +17,7 @@ import { randomInt } from "node:crypto";
 import type { Tx } from "../../../lib/db";
 import { isoReq } from "../../../lib/db";
 import { ApiError, notFound } from "../../../lib/errors";
+import { pausesOn } from "../../../lib/agent-pause";
 import { venueVerdicts } from "../../../lib/venue-guard";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
@@ -130,10 +131,10 @@ export interface RunOptions {
   freshApprovalId?: string;
 }
 
-/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list. */
+/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list, and the staff pauses as they are now. */
 async function demoFacts(tx: Tx, placeId: string): Promise<{ venue: TB.VenueOptIn; pauses: TB.Pauses }> {
   const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public.demo_venues where place_id = ${placeId}`;
-  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: { agent: false, venue: false, city: false } };
+  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: await pausesOn(tx, "booking", { placeId }) };
 }
 
 async function scriptOf(tx: Tx, placeId: string): Promise<TB.DemoScript | null> {

@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
+
+The pause switches in the console showed "paused" while Ask, Tilly's picks and booking carried on (B1 of the product walk). Now each agent checks the switches where it works, stops, and tells people it is off for now. One new database step, `20261224080000`. Hand-over: `.handover/pwfix-pause.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

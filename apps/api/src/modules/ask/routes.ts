@@ -3,6 +3,7 @@
  * Tilly's picks for a Plan. `POST /ask` itself streams (stream.ts).
  */
 import { randomUUID } from "node:crypto";
+import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
 import { bad, conflict, forbidden, notFound, unavailable } from "../../lib/errors";
 import { explorePicksPort } from "../pitches/candidates";
 import { refuseAfterNo } from "../consents/switch";
@@ -54,6 +55,8 @@ export const askHandlers: AskHandlers = {
   async startVoiceUpload({ deps, user, body }) {
     const rt = await askRuntime(deps);
     if (!rt.voice) throw unavailable("Voice isn't available right now. Type your Ask instead.");
+    // A note is for an Ask or a Take draft: with both paused there is nothing to upload it for.
+    if ((await agentOff(deps, "finder", ASK_CITY)) && (await agentOff(deps, "take_helper", ASK_CITY))) throw unavailable(OFF.voice);
     await deps.limiter.hit(UPLOAD_LIMIT, `user:${user.userId}`);
     const ext = VOICE_TYPES[body.contentType]!;
     const voicePath = `${user.userId}/${randomUUID()}.${ext}`;
@@ -67,6 +70,11 @@ export const askHandlers: AskHandlers = {
   },
 
   async takeDraft({ deps, auth, user, ip, deviceId, body }) {
+    if (await agentOff(deps, "take_helper", ASK_CITY)) {
+      // The note is not listened to, and not kept.
+      if (body.voicePath?.startsWith(`${user.userId}/`)) await (await askRuntime(deps)).voice?.remove(body.voicePath).catch(() => undefined);
+      throw unavailable(OFF.takeDraft);
+    }
     await deps.limiter.hit(DRAFT_LIMIT, `user:${user.userId}`);
     const [place] = await deps.db.service(user.userId, (tx) => tx<{ id: string }[]>`
       select id from public.places where id = ${body.placeId} and listing_status = 'live'`);
@@ -115,6 +123,7 @@ export const askHandlers: AskHandlers = {
   async tillyPicks({ deps, user, params, body }) {
     const plan = await planForPicks(deps, params.planId, user.userId);
     if (!plan.open) throw conflict("plan_closed", "This Plan is already decided.");
+    if (await agentOff(deps, "suggest", plan.citySlug)) return { kind: "off" as const, message: OFF.picks };
     const rt = await askRuntime(deps);
     const agent = new SuggestAgent({ ports: suggestPorts(deps, rt.catalog, user.userId), audit: rt.tilly.audit, explore: explorePicksPort(deps, rt.catalog, user.userId) });
     try {

@@ -5,7 +5,7 @@ import { SITE_URL } from "@/src/consumer/lib/config";
 import { Footer } from "@/src/consumer/components/Nav";
 import sitemap from "../sitemap";
 
-vi.mock("@/src/consumer/lib/server-api", () => ({ serverApi: () => ({ call: () => Promise.reject(new Error("no API in this test")) }) }));
+vi.mock("@/src/consumer/lib/server-api", () => ({ sharedServerApi: () => ({ call: () => Promise.reject(new Error("no API in this test")) }) }));
 vi.mock("@/src/consumer/lib/collections", () => ({ collectionHref: (id: string) => `/collections/${id}`, publishedCollections: async () => ({ list: [] }) }));
 vi.mock("@/src/consumer/components/LowDataSwitch", () => ({ LowDataSwitch: () => null }));
 

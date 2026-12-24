@@ -1,6 +1,7 @@
 // pt5: the name of the screen a tester is on. A name from the fixed list, never the route, which can
 // hold ids.
 import type { FeedbackScreen } from "@tonightly/contracts";
+import { partiesInApp } from "../party/on";
 
 const ID = "[^/]+";
 const at = (path: string) => new RegExp(`^${path}$`);
@@ -38,5 +39,7 @@ const SCREENS: ReadonlyArray<[RegExp, FeedbackScreen]> = [
 ];
 
 export function feedbackScreen(pathname: string): FeedbackScreen {
-  return SCREENS.find(([re]) => re.test(pathname))?.[1] ?? "other";
+  const screen = SCREENS.find(([re]) => re.test(pathname))?.[1] ?? "other";
+  // With parties off that address is the "not found" page, and the tester is told the screen's name.
+  return screen === "party" && !partiesInApp() ? "other" : screen;
 }

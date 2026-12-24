@@ -12,14 +12,14 @@ type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const view = await loadCollection(serverApi(300), id);
+  const view = await loadCollection(serverApi(), id);
   if (view.state !== "ok") return { title: "Collection", robots: { index: false } };
   return { title: `${view.title} in Nairobi`, description: view.blurb ?? `${view.title}: places and events on Plansy.`, alternates: { canonical: collectionHref(id) } };
 }
 
 export default async function CollectionPage({ params }: Props) {
   const { id } = await params;
-  const view = await loadCollection(serverApi(300), id);
+  const view = await loadCollection(serverApi(), id);
 
   return (
     <div className="c-wrap" style={{ paddingTop: "1.5rem", paddingBottom: "2rem" }}>

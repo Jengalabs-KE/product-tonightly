@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
+import { otherFood, sensitiveToNeeds } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
 import { answerFoodNeeds, saveFoodNeeds } from "../save";
@@ -51,8 +52,11 @@ export const FoodConsentScreen = perPerson(function FoodConsentScreen() {
         update({ foodUnsure: true });
         await answerFoodNeeds(saveDeps, yes);
         if (yes) {
-          const needs = draft.pendingNeed && !draft.needs.includes(draft.pendingNeed) ? [...draft.needs, draft.pendingNeed] : draft.needs;
-          await saveFoodNeeds(saveDeps, needs);
+          // Sign-up picked up after a restart has no ticks in memory: what was saved before comes back ticked, and
+          // what this page has no chip for is kept.
+          const { sensitive } = await saveDeps.api.call("getMySensitive");
+          const needs = [...new Set([...(sensitive ? sensitiveToNeeds(sensitive) : []), ...draft.needs, ...(draft.pendingNeed ? [draft.pendingNeed] : [])])];
+          await saveFoodNeeds(saveDeps, needs, sensitive ? otherFood(sensitive) : undefined);
           update({ sensitiveConsent: true, needs, savedNeeds: needs, pendingNeed: null, foodUnsure: false });
         } else {
           update({ sensitiveConsent: false, needs: [], savedNeeds: null, pendingNeed: null, foodUnsure: false });

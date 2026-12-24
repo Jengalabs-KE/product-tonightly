@@ -8,7 +8,7 @@ import { caller, nairobi, seedPlaces, signIn, testEnv, type TestEnv } from "../h
 
 let env: TestEnv;
 beforeAll(async () => {
-  env = await testEnv();
+  env = await testEnv({ parties: true });
 });
 afterAll(async () => env.close());
 

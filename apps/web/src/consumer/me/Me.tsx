@@ -1,5 +1,5 @@
 "use client";
-// Me (prototype v3 `me` and `me-theme`, pb6; screens 40, 44 basics): the profile row, real counts, Appearance,
+// Me (prototype v3 `me` and `me-theme`, pb6; screens 40, 44 basics): the profile row, the Want to go count, Appearance,
 // Low data, Privacy and consents, then name and handle, "I'm under 18", signed-in devices and sign out.
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -55,12 +55,12 @@ export function Me() {
   const [firstName, setFirstName] = useState(me?.firstName ?? "");
   const [handle, setHandle] = useState(me?.handle ?? "");
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ tone: "success" | "error" | "dusk"; text: string } | null>(null);
+  const [blank, setBlank] = useState<{ firstName?: string; handle?: string }>({});
   // Me renders only in the browser (after the session loads), so reading storage here is safe.
   const [theme, setTheme] = useState<Theme>(() => (typeof window === "undefined" ? "system" : readTheme()));
   const [sessions, setSessions] = useState<Sess[] | null>(null);
   const [saves, setSaves] = useState<{ n?: number; failed?: boolean }>({});
-  const [crews, setCrews] = useState<{ n?: number; failed?: boolean }>({});
   const router = useRouter();
   const lowData = useLowData();
 
@@ -69,7 +69,6 @@ export function Me() {
     api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => !gone && setSessions([]));
     // Saves are members only: a guest gets no Want to go row, rather than a "–" that looks like an error.
     if (me?.kind === "member") api.call("listSaves", { query: { things: "1" } }).then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
-    api.call("listCrews").then((r) => !gone && setCrews({ n: r.crews.length }), () => !gone && setCrews({ failed: true }));
     return () => { gone = true; };
   }, [api, me?.kind]);
   const setLow = (v: boolean) => {
@@ -79,13 +78,21 @@ export function Me() {
   if (!me) return null;
 
   const save = async () => {
-    setSaving(true);
     setMsg(null);
+    // Neither can be taken off once set (the API has no way to), so say so instead of a "Saved." that isn't.
+    const empty = {
+      ...(me.firstName && !firstName.trim() ? { firstName: "Your first name can't be empty." } : {}),
+      ...(me.handle && !handle.trim() ? { handle: "Your handle can't be empty. You can change it to another one." } : {}),
+    };
+    setBlank(empty);
+    if (Object.keys(empty).length) return;
+    setSaving(true);
     try {
       const body: { firstName?: string; handle?: string } = {};
       if (firstName.trim() && firstName.trim() !== me.firstName) body.firstName = firstName.trim();
       if (handle.trim() && handle.trim() !== me.handle) body.handle = handle.trim().toLowerCase();
-      if (Object.keys(body).length) setMe(await api.call("updateMe", { body }));
+      if (Object.keys(body).length === 0) return setMsg({ tone: "dusk", text: "Nothing to save: you haven't changed anything." });
+      setMe(await api.call("updateMe", { body }));
       setMsg({ tone: "success", text: "Saved." });
     } catch (e) {
       setMsg({ tone: "error", text: errorText(e) });
@@ -122,11 +129,10 @@ export function Me() {
         </div>
       </ListGroup>
       <ListGroup lead>
-        {me.kind === "member" ? <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} /> : null}
-        <ListRow title="Groups" value={countText(crews)} lead={<IconTile icon="users-three" color="switch-on" />} />
+        {me.kind === "member" ? <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} accessory="chevron" onClick={() => router.push("/me/want-to-go")} /> : null}
         <ListRow title="Plans" lead={<IconTile icon="calendar-check" color="warning" />} accessory="chevron" onClick={() => router.push("/plans")} />
         <ListRow title="Takes" subtitle="What friends said, and your own" lead={<IconTile icon="chat-circle-text" color="accent" />} accessory="chevron" onClick={() => router.push("/takes")} />
-        <ListRow title="Seen" subtitle="Your friends' Takes" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
+        <ListRow title="Seen" subtitle="New Takes from your people" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
         <ListRow title="Save a place from a link" subtitle="Saw it on TikTok or Instagram? Paste the link." lead={<IconTile icon="export" color="accent" />} accessory="chevron" onClick={() => router.push("/save-link")} />
       </ListGroup>
       <ListGroup header="Appearance" footer="System follows this device's own light or dark setting. Dark is grey, never black.">
@@ -142,8 +148,8 @@ export function Me() {
       {me.kind === "member" ? <PlanRow /> : null}
       <Card id="profile" title="Your profile">
         <form className="c-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <TextField label="First name" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={40} autoComplete="given-name" />
-          {me.kind === "member" ? <TextField label="Handle" hint="3 to 30 letters, numbers, dots or underscores." value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} maxLength={30} pattern="[a-z0-9_.]{3,30}" /> : null}
+          <TextField label="First name" error={blank.firstName} value={firstName} onChange={(e) => { setFirstName(e.target.value); setMsg(null); setBlank((b) => ({ ...b, firstName: undefined })); }} maxLength={40} autoComplete="given-name" />
+          {me.kind === "member" ? <TextField label="Handle" hint="3 to 30 letters, numbers, dots or underscores." error={blank.handle} value={handle} onChange={(e) => { setHandle(e.target.value.toLowerCase()); setMsg(null); setBlank((b) => ({ ...b, handle: undefined })); }} maxLength={30} pattern="[a-z0-9_.]{3,30}" /> : null}
           <Toggle checked={me.saidUnder18 ?? false} onChange={(v) => void setUnder18(v)} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
           <div className="c-wrap-row"><Button type="submit" size="sm" loading={saving}>Save</Button></div>
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}

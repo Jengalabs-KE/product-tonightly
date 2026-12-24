@@ -274,10 +274,10 @@ describe("guests on a decided plan", () => {
       () => g.call("answerGuestPlan", { params, body: { state: "out" } }),
       () => g.call("renameGuest", { params, body: { firstName: "Zuri" } }),
     ];
-    await setStatus(plan.id, "happened");
-    for (const change of changes()) await expectApiError(change(), 409, "plan_closed");
-    await setStatus(plan.id, "cancelled");
-    for (const change of changes()) await expectApiError(change(), 409, "plan_closed");
+    for (const status of ["happened", "cancelled"]) {
+      await setStatus(plan.id, status);
+      for (const change of changes()) await expectApiError(change(), 409, "plan_closed");
+    }
     await setStatus(plan.id, "expired");
     for (const change of changes()) await expectApiError(change(), 404, "link_gone");
   });

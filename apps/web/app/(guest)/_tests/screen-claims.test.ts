@@ -8,6 +8,7 @@ import { join } from "node:path";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ItsOn } from "../_components/plan/ItsOn";
+import { Message } from "../_components/guest/Message";
 import { ItsOn as LinkItsOn } from "../_components/guest/GuestApp";
 
 const id = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -42,6 +43,13 @@ describe("It's on, for a guest", () => {
 
   it("counts only people who said they are in; a maybe is apart (U17)", () => {
     expect(draw("locked")).toMatch(/2 going · 1 maybe/);
+  });
+
+  it("a called-off plan says who called it off, or only that it is off when the link may not name them", () => {
+    const html = (by: string | null) => renderToStaticMarkup(React.createElement(Message, { kind: "called_off", code: "FRIDINNER", by }));
+    expect(html("Zawadi")).toContain("Zawadi called it off. There&#x27;s nothing left to answer.");
+    expect(html(null)).toContain("This plan was called off");
+    expect(html(null)).not.toMatch(/called it off|expired/);
   });
 
   it("a plan called off never says that nothing is booked (U16)", () => {

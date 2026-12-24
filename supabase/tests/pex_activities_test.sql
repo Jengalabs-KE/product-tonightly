@@ -435,20 +435,20 @@ select is(pg_temp.act('mo', 1, 'hide'), '42501', 'a moderator is refused');
 select is(pg_temp.act('sam', 1, 'hide'), 'ok', 'a curator hides the thing to do');
 select is((select listing_status || ':' || review_reason from public.activities where id = pg_temp.n(20)), 'hidden:takedown', 'it is hidden');
 select is(pg_temp.rows('anon', format($$select 1 from public.activities where id = %L$$, pg_temp.n(20))), 0::bigint, 'and not read');
-select is(pg_temp.act('sam', 1, 'remove'), 'ok', 'then removes it');
+select is(pg_temp.act('sam', 1, 'remove', $$, 'made-up reason'$$), 'ok', 'then removes it');
 select is((select listing_status from public.activities where id = pg_temp.n(20)), 'removed', 'it is removed');
 select is((select count(*)::int from public.activity_sources where activity_id = pg_temp.n(20)), 0, 'with its links gone');
 
 select is(pg_temp.tg('sam', 3, format('["dom3.example", {"table":"activities","id":"%s"}]', pg_temp.n(24))), 'ok', 'a domain request: a domain and a thing to do');
 select is(pg_temp.act('sam', 3, 'remove'), '42501', 'a curator cannot close a domain request');
-select is(pg_temp.act('fran', 3, 'remove'), 'ok', 'the founder removes it');
+select is(pg_temp.act('fran', 3, 'remove', $$, 'made-up reason'$$), 'ok', 'the founder removes it');
 select is((select count(*)::int from public.activity_sources where url ilike '%dom3.example%'), 0, 'every activity link on the domain is gone');
 select is((select listing_status from public.activities where id = pg_temp.n(21)), 'hidden', 'a card that had only that link is hidden');
 select is((select listing_status from public.activities where id = pg_temp.n(24)), 'removed', 'and the named card is removed');
 select is((select count(*)::int from public.source_optouts where pattern = 'dom3.example'), 1, 'the domain is on the opt-out list');
 
 select is(pg_temp.tg('sam', 4, format('[{"table":"activities","id":"%s"}]', pg_temp.n(22))), 'ok', 'an item request for another card');
-select is(pg_temp.act('sam', 4, 'remove', $$, null, 'dom4.example', 'domain'$$), 'ok', 'removed with a domain opt-out');
+select is(pg_temp.act('sam', 4, 'remove', $$, 'made-up reason', 'dom4.example', 'domain'$$), 'ok', 'removed with a domain opt-out');
 -- Round 2 finding 4: a curator's opt-out no longer deletes the domain's links (it blocks new ones); only the founder's remove does.
 select is((select paused from public.sources where key = 'f2_b'), false, 'a curator''s opt-out pauses no source (links on the domain are only blocked: section 17)');
 select is((select count(*)::int from public.source_optouts where pattern = 'dom4.example'), 1, 'and is on the list');
@@ -464,7 +464,7 @@ insert into public.places (id, name, category, location, listing_status, source_
 select is(pg_temp.tg('sam', 6, '[{"table":"places","id":"00000000-0000-4000-8000-0000000ca003"}]'), 'ok', 'a venue target is still taken');
 select is(pg_temp.act('sam', 6, 'hide'), 'ok', 'a venue is still hidden');
 select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000ca003'), 'hidden', 'the place is hidden');
-select is(pg_temp.act('sam', 6, 'remove'), 'ok', 'and removed');
+select is(pg_temp.act('sam', 6, 'remove', $$, 'made-up reason'$$), 'ok', 'and removed');
 select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000ca003'), 'removed', 'the place is removed');
 
 -- 16. A hidden card is not shown again on facts a purge, pause or opt-out took (round 2 findings 1, 2) --
@@ -604,12 +604,12 @@ select is(pg_temp.act('sam', 12, 'correct', $$, null, 'atkdom9.example', 'domain
 select is((select count(*)::int from public.activity_sources where url ilike '%atkdom9.example%'), 3, '17: still no link deleted');
 select is((select paused from public.sources where key = 'g4_dom'), false, '17: still no source paused');
 select is(pg_temp.tgt('sam', 13, 42), 'ok', '17: a request for the third card');
-select is(pg_temp.act('sam', 13, 'remove', $$, null, 'atkdom9.example', 'domain'$$), 'ok', '17: a curator removes the card with the opt-out');
+select is(pg_temp.act('sam', 13, 'remove', $$, 'made-up reason', 'atkdom9.example', 'domain'$$), 'ok', '17: a curator removes the card with the opt-out');
 select is((select listing_status from public.activities where id = pg_temp.n(42)), 'removed', '17: the card is removed');
 select is((select count(*)::int from public.activity_sources where url ilike '%atkdom9.example%' and activity_id <> pg_temp.n(42)), 2,
           '17: but other cards keep their links on the domain (only the founder removes a domain)');
 select is(pg_temp.tgt('fran', 14, 43), 'ok', '17: a request for the fourth card');
-select is(pg_temp.act('fran', 14, 'remove', $$, null, 'atkdom7.example', 'domain'$$), 'ok', '17: the founder removes with a domain opt-out');
+select is(pg_temp.act('fran', 14, 'remove', $$, 'made-up reason', 'atkdom7.example', 'domain'$$), 'ok', '17: the founder removes with a domain opt-out');
 select is((select count(*)::int from public.activity_sources where url ilike '%atkdom7.example%'), 0, '17: the founder''s removal deletes the domain''s links');
 select is((select paused from public.sources where key = 'g4_fdom'), true, '17: and pauses its source');
 

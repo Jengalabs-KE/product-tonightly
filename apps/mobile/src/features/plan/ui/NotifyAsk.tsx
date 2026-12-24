@@ -2,28 +2,20 @@
  * C-NOT, asked when someone creates or joins a Plan (docs/legal/07; B12 left it to B14). Our ask
  * comes first; the phone's own pop-up only after a yes. Asked once per account: if an answer is
  * already recorded, nothing shows. If that answer is yes, the phone registers its push token again
- * without asking: turning notifications off deletes the token, and they can be turned on again on the web.
+ * without asking: turning notifications off deletes the token, and they can be turned on again in Settings.
  */
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import * as Notifications from "expo-notifications";
+import { accountClient } from "@/src/shell/api";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import type { ConsentWords } from "@/src/shell/consents";
 import { PLATFORM } from "@/src/shell/config";
 import { registerPush } from "@/src/shell/push";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
+import { C_NOT } from "./cNot";
 
-/** docs/legal/07 C-NOT v1, word for word; "[3]" is the cap the founder kept (decision 11). */
-export const C_NOT = {
-  id: "C-NOT",
-  type: "notifications",
-  version: "c-not-1",
-  title: "Get plan updates?",
-  body: "We'll tell you when friends vote, when the plan is locked, and before you head out. You choose what you get in Settings. No more than 3 a day unless your plan is tonight.",
-  yes: "Turn on",
-  no: "Not now",
-  ifNo: "",
-} as const;
+export { C_NOT };
 
 /** Asks the phone and returns a push token, or null (no permission, web, or no build project yet). */
 export interface PushPermission {
@@ -55,6 +47,7 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   useEffect(() => {
     let live = true;
+    const userId = session.accountId();
     api
       .call("listConsents")
       .then(async (r) => {
@@ -63,7 +56,7 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
         if (live) setShow(!answered);
         if (!live || !answered?.granted) return;
         const token = await push.request();
-        if (token) await registerPush(api, kv, session.accountId(), token);
+        if (token && userId) await registerPush(accountClient(session, api, userId), kv, userId, token);
       })
       .catch(() => undefined);
     return () => {
@@ -72,15 +65,19 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
   }, [api, kv, session, push]);
   if (!show) return null;
   const onAnswer = async (yes: boolean) => {
+    // The answer and this phone's place on the list belong to the account that tapped.
+    const userId = session.accountId();
+    if (!userId) return;
+    const mine = accountClient(session, api, userId);
     setBusy(true);
     try {
-      await api.call("recordConsent", { body: { type: "notifications", granted: yes, wordingVersion: C_NOT.version, surface: `${PLATFORM}.${surface}` } });
+      await mine.call("recordConsent", { body: { type: "notifications", granted: yes, wordingVersion: C_NOT.version, surface: `${PLATFORM}.${surface}` } });
       analytics.track(yes ? "consent_given" : "consent_declined", { type: "notifications" });
       setAnswer(yes);
       if (yes) {
         const token = await push.request();
         if (token) {
-          await registerPush(api, kv, session.accountId(), token).catch(() => undefined);
+          await registerPush(mine, kv, userId, token).catch(() => undefined);
           setNote({ text: "Plan updates are on. Change it any time in Settings.", ok: true });
         } else {
           setNote({ text: "Saved. Your phone hasn't allowed notifications yet; you can turn them on in its settings.", ok: false });

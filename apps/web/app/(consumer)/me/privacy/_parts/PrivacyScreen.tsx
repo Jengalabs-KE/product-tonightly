@@ -4,15 +4,16 @@
 // pb6: contacts, location and health facts moved to PrivacyConsents (v3, asks before off, words before on).
 // Copied from src/consumer/me/Privacy.tsx (B18), which this part may not edit; that file is now
 // unused and can be deleted by its owner.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ResponseOf } from "@tonightly/contracts";
 import { useRouter } from "next/navigation";
 import { Button, Notice, SegmentedControl, Text, Toggle } from "@tonightly/ui-web";
 import { Card } from "@/src/consumer/plan/PlanSections";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
-import { onAgainNote } from "@/src/consumer/me/consentFlow";
+import { latestConsents, onAgainNote } from "@/src/consumer/me/consentFlow";
 import { DataRights } from "./DataRights";
-import { PrivacyConsents } from "./PrivacyConsents";
+import { AnswersFailed, PrivacyConsents } from "./PrivacyConsents";
+import { useAnswers } from "./useAnswers";
 
 type Profile = ResponseOf<"getMyProfile">;
 type ConsentType = ResponseOf<"listConsents">["consents"][number]["type"];
@@ -65,23 +66,20 @@ export function PrivacyScreen() {
   const { state, api } = useSession();
   const member = state.status === "signed-in" && state.me.kind === "member";
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [granted, setGranted] = useState<Partial<Record<ConsentType, boolean>>>({});
-  const [versions, setVersions] = useState<Partial<Record<ConsentType, string>>>({});
+  const [profileFailed, setProfileFailed] = useState(false);
+  const answers = useAnswers();
+  const latest = latestConsents(answers.rows);
+  // A switch moves at the tap; what it says is dropped again once the answer is recorded, or refused.
+  const [tapped, setTapped] = useState<Partial<Record<ConsentType, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadProfile = useCallback(() => {
     let gone = false;
-    api.call("getMyProfile").then((p) => !gone && setProfile(p), () => undefined);
-    api.call("listConsents").then((r) => {
-      if (gone) return;
-      // Newest answer per type wins (rows are append-only).
-      const latest = [...r.consents].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-      setGranted(Object.fromEntries(latest.map((c) => [c.type, c.granted])));
-      setVersions(Object.fromEntries(latest.map((c) => [c.type, c.wordingVersion])));
-    }, () => undefined);
+    api.call("getMyProfile").then((p) => !gone && setProfile(p), () => !gone && setProfileFailed(true));
     return () => { gone = true; };
   }, [api]);
+  useEffect(loadProfile, [loadProfile]);
 
   const setAudience = async (key: "visits" | "takes" | "plans", v: Audience) => {
     setError(null);
@@ -102,16 +100,19 @@ export function PrivacyScreen() {
   };
   const setConsent = async (type: ConsentType, v: boolean) => {
     setError(null);
-    const before = granted[type];
-    setGranted((g) => ({ ...g, [type]: v }));
+    setSaved(null);
+    const before = latest.get(type)?.granted;
+    setTapped((t) => ({ ...t, [type]: v }));
     try {
       // A withdrawal is recorded against the words that were agreed to (docs/legal/07 rule 7).
-      await api.call("recordConsent", { body: { type, granted: v, wordingVersion: v ? WORDING : versions[type] ?? WORDING, surface: "web.privacy" } });
-      if (v) setVersions((x) => ({ ...x, [type]: WORDING }));
+      await answers.record({ type, granted: v, wordingVersion: v ? WORDING : latest.get(type)?.wordingVersion ?? WORDING, surface: "web.privacy" });
       setSaved(v ? onAgainNote(type, before) ?? "Thanks. You can change this any time." : "Done. We've stopped.");
     } catch (e) {
-      setGranted((g) => ({ ...g, [type]: before ?? false }));
       setError(errorText(e));
+      // The answer may be on record even if the reply was lost: ask, so the switch shows the truth.
+      await answers.reload();
+    } finally {
+      setTapped((t) => ({ ...t, [type]: undefined }));
     }
   };
   const opts = [{ value: "everyone", label: "Everyone" }, { value: "friends", label: "Friends" }, { value: "only_me", label: "Only me" }];
@@ -135,12 +136,30 @@ export function PrivacyScreen() {
             <Toggle checked={profile.privacy.hideFromSearch} onChange={(v) => void setHidden(v)} label="Hide me from search" description="People can still add you with your plan link or code." />
           </div>
         </Card>
+      ) : member && !(state.status === "signed-in" && state.me.deleteAt) ? (
+        <Card id="who" title="Who sees what">
+          {profileFailed ? (
+            <div className="c-stack" style={{ gap: "0.625rem" }}>
+              <Notice tone="error">We couldn&apos;t load who sees what.</Notice>
+              <div><Button variant="secondary" size="sm" onClick={() => { setProfileFailed(false); loadProfile(); }}>Try again</Button></div>
+            </div>
+          ) : <div role="status"><Text variant="body" color="muted" as="p">Loading your choices…</Text></div>}
+        </Card>
       ) : null}
-      <PrivacyConsents />
+      <PrivacyConsents answers={answers} />
       <Card id="allow" title="What else you allow" note="Each one is separate. Saying no never stops you using Plansy.">
-        <div className="c-stack">
-          {CONSENTS.map((c) => <Toggle key={c.type} checked={!!granted[c.type]} onChange={(v) => void setConsent(c.type, v)} label={c.label} description={c.description} />)}
-        </div>
+        {answers.status === "failed" ? <AnswersFailed answers={answers} /> : (
+          <div className="c-stack">
+            {CONSENTS.map((c) => answers.status === "ready" ? (
+              <Toggle key={c.type} checked={tapped[c.type] ?? latest.get(c.type)?.granted === true} onChange={(v) => void setConsent(c.type, v)} label={c.label} description={c.description} />
+            ) : (
+              <div key={c.type}>
+                <Text variant="label" as="p">{c.label}</Text>
+                <Text variant="caption" color="muted" as="p">{c.description}</Text>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
       {state.status === "signed-in" && !state.me.deleteAt ? (
         <Card id="devices" title="Signed-in devices">

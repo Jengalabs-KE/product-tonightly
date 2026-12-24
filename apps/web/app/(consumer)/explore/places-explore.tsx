@@ -66,12 +66,12 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
   const { value, failed } = chipped
     // A chip on: the server filters every place (GET /search), not just this page of results.
     ? await orUnavailable(
-      serverApi(300).call("search", { query: chipQuery({ chips, q, category, centre, areaPicked: !!area, city: DEFAULT_CITY.slug }) })
+      serverApi().call("search", { query: chipQuery({ chips, q, category, centre, areaPicked: !!area, city: DEFAULT_CITY.slug }) })
         .then((r) => ({ places: r.results.map(fromRanked).filter((p): p is ChipPlace => p !== null) })),
       { places: [] as ChipPlace[] },
     )
     : await orUnavailable(
-      serverApi(300).call("searchPlaces", {
+      serverApi().call("searchPlaces", {
         // The server returns going-out places unless category is "other" (Everyday).
         query: { q: q.length >= 2 ? q : undefined, category, near: `${centre.lat},${centre.lng}`, radiusM: area ? 3000 : q ? 50_000 : 12_000, limit: 48 },
       }),
@@ -149,8 +149,8 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
   );
 }
 
-/** Trending now: published items only, refreshed every few minutes (the lists change hourly). */
+/** Trending now: published items only, read on each visit. */
 async function Trending({ kind, hrefFor }: { kind: TrendKind; hrefFor: (k: TrendKind) => string }) {
-  const data = await loadTrending(serverApi(300), DEFAULT_CITY.slug, kind);
+  const data = await loadTrending(serverApi(), DEFAULT_CITY.slug, kind);
   return <TrendingSection data={data} hrefFor={hrefFor} />;
 }

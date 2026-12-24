@@ -1,16 +1,20 @@
 "use client";
 // pb6 web: Privacy and consents (prototype v3 `privacy`, Journey 27). Contacts, location and health facts, each with
 // its real state. Off asks first, then records the withdrawal (the API deletes matches and food needs). On shows the
-// consent words and records only a Yes; health facts go through the food-needs form, nothing ticked, with its own tick.
+// consent words and records only a Yes; health facts go through the food-needs form, which opens with what is saved ticked, with its own tick for the yes.
 // The rules live in src/consumer/me/consentFlow.ts (tested there).
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Chip, Notice, Text } from "@tonightly/ui-web";
 import { IconTile, ListGroup, ListRow } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
-import { C_SEN, FOOD_NEEDS, sensitiveFromNeeds, toggle } from "@/src/consumer/session/onboarding";
-import { ASK, CONSENT_ROWS, OFF, SURFACE, latestConsents, onAnswer, tapConsent, withdrawalBody, type ConsentKind, type ConsentRow } from "@/src/consumer/me/consentFlow";
+import { C_SEN, foodChanges, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
+import { ASK, CONSENT_ROWS, OFF, SURFACE, latestConsents, onAnswer, tapConsent, withdrawalBody, type ConsentKind } from "@/src/consumer/me/consentFlow";
+import type { Answers } from "./useAnswers";
 
 type Panel = { mode: "off"; type: ConsentKind } | { mode: "ask"; type: "contacts" | "location" } | { mode: "food" } | null;
+
+/** The food form: the chips and what was ticked when it opened, or why there is no form yet. */
+type Food = { status: "loading" | "failed" } | { status: "ready"; chips: FoodChip[]; before: string[] };
 
 const TILE = { contacts: "users-three", location: "navigation-arrow", sensitive_profile: "fork-knife" } as const;
 
@@ -39,31 +43,31 @@ function Panel({ title, testId, onClose, children, form }: { title: string; test
   return form ? <form {...props} onSubmit={(e) => { e.preventDefault(); form(); }}>{body}</form> : <div {...props}>{body}</div>;
 }
 
-export function PrivacyConsents() {
+/** Said in place of the switches when the answers could not be loaded: never a switch with a guessed answer. */
+export function AnswersFailed({ answers }: { answers: Answers }) {
+  const { state } = useSession();
+  const leaving = state.status === "signed-in" && !!state.me.deleteAt;
+  return (
+    <div className="c-stack" style={{ gap: "0.625rem" }}>
+      <Notice tone="error">{leaving ? "We can't show your answers while your account waits to be deleted. If you keep it, tap Try again." : "We couldn't load your answers, so we can't show what is on or off."}</Notice>
+      <div><Button variant="secondary" size="sm" onClick={answers.retry}>Try again</Button></div>
+    </div>
+  );
+}
+
+export function PrivacyConsents({ answers }: { answers: Answers }) {
   const { api } = useSession();
-  const [rows, setRows] = useState<ConsentRow[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const { status, rows, reload, record } = answers;
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "success" | "error" | "dusk"; text: string } | null>(null);
+  const [food, setFood] = useState<Food>({ status: "loading" });
   const [needs, setNeeds] = useState<string[]>([]);
+  // Only the newest opening of the food form may fill it.
+  const opening = useRef(0);
   const [tick, setTick] = useState(false);
 
-  const reload = useCallback(async () => {
-    try {
-      setRows((await api.call("listConsents")).consents);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    }
-  }, [api]);
-  useEffect(() => {
-    let gone = false;
-    api.call("listConsents").then((r) => !gone && setRows(r.consents), () => !gone && setLoadError(true));
-    return () => { gone = true; };
-  }, [api]);
-
-  const latest = latestConsents(rows ?? []);
+  const latest = latestConsents(rows);
   const isOn = (t: ConsentKind) => latest.get(t)?.granted === true;
 
   const tap = (t: ConsentKind) => {
@@ -92,7 +96,7 @@ export function PrivacyConsents() {
   };
 
   const turnOff = (t: ConsentKind) => run(async () => {
-    await api.call("recordConsent", { body: withdrawalBody(t, latest) });
+    await record(withdrawalBody(t, latest));
     return OFF[t].done;
   });
   const answer = (t: "contacts" | "location", yes: boolean) => {
@@ -103,24 +107,32 @@ export function PrivacyConsents() {
       return;
     }
     void run(async () => {
-      await api.call("recordConsent", { body });
+      await record(body);
       return null;
     });
   };
   /**
    * Health facts on, or food needs edited: the yes is recorded first (only if not already on), then the needs.
    * If the needs fail to save, the panel stays open with the error, and Save tries again without a second yes.
+   * The server replaces the lists it is sent, so what is saved is read again and only this person's changes are applied.
    */
   const saveFood = async () => {
-    if (busy) return;
+    if (busy || food.status !== "ready") return;
     setBusy(true);
     try {
       if (!isOn("sensitive_profile")) {
-        await api.call("recordConsent", { body: { type: C_SEN.type, granted: true, wordingVersion: C_SEN.version, surface: SURFACE } });
+        await record({ type: C_SEN.type, granted: true, wordingVersion: C_SEN.version, surface: SURFACE });
       }
-      if (needs.length) await api.call("putMySensitive", { body: sensitiveFromNeeds(needs) });
+      let changed = false;
+      if (foodChanges(null, food.chips, food.before, needs)) {
+        const body = foodChanges((await api.call("getMySensitive")).sensitive, food.chips, food.before, needs);
+        if (body) await api.call("putMySensitive", { body });
+        changed = true;
+      }
       setPanel(null);
-      setNote({ tone: "success", text: "Saved, with your yes." });
+      setNote(changed ? { tone: "success", text: "Saved, with your yes." }
+        : healthOn ? { tone: "dusk", text: "Nothing changed. Your food needs are as they were." }
+          : { tone: "success", text: "Health facts are on. You haven't added a food need yet." });
     } catch (e) {
       setNote({ tone: "error", text: errorText(e) });
     } finally {
@@ -129,17 +141,30 @@ export function PrivacyConsents() {
     }
   };
   const healthOn = isOn("sensitive_profile");
-  const openFood = () => { setNote(null); setNeeds([]); setTick(false); setPanel({ mode: "food" }); };
+  const loadFood = () => {
+    const mine = ++opening.current;
+    setFood({ status: "loading" });
+    api.call("getMySensitive").then(
+      (r) => {
+        if (mine !== opening.current) return;
+        const { chips, on } = foodForm(r.sensitive);
+        setFood({ status: "ready", chips, before: on });
+        setNeeds(on);
+      },
+      () => { if (mine === opening.current) setFood({ status: "failed" }); },
+    );
+  };
+  const openFood = () => { setNote(null); setTick(false); setPanel({ mode: "food" }); loadFood(); };
 
   return (
     <section id="consents" className="c-stack" aria-label="Privacy and consents" data-testid="privacy-consents">
-      {loadError && !rows ? <Notice tone="error">We couldn't load your consents. Reload the page to try again.</Notice> : (
+      {status === "failed" ? <AnswersFailed answers={answers} /> : (
         <ListGroup header="Privacy and consents" footer="Turn any of these off in one tap. Saying no never stops the rest of Plansy working." lead>
           {CONSENT_ROWS.map((r) => (
             <ListRow key={r.type} title={r.title} subtitle={r.line} lead={<IconTile icon={TILE[r.type]} />}
-              toggle={{ checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || !rows }} />
+              toggle={status === "ready" ? { checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy } : undefined} />
           ))}
-          {healthOn ? <ListRow title="Food needs" subtitle="Add or change what you saved" accessory="chevron" onClick={openFood} /> : null}
+          {status === "ready" && healthOn ? <ListRow title="Food needs" subtitle="Add or change what you saved" accessory="chevron" onClick={openFood} /> : null}
         </ListGroup>
       )}
       {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
@@ -167,9 +192,16 @@ export function PrivacyConsents() {
       {panel?.mode === "food" ? (
         <Panel title={C_SEN.title} testId="health-on" onClose={() => setPanel(null)} form={() => { if (healthOn || tick) void saveFood(); }}>
           <Text variant="body" color="text-2" as="p">{C_SEN.body}</Text>
-          <div className="c-wrap-row" role="group" aria-label="Food needs" style={{ gap: "0.5rem" }}>
-            {FOOD_NEEDS.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} onClick={() => setNeeds(toggle(needs, n.key))}>{n.label}</Chip>)}
-          </div>
+          {food.status === "ready" ? (
+            <div className="c-wrap-row" role="group" aria-label="Food needs" style={{ gap: "0.5rem" }}>
+              {food.chips.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} onClick={() => setNeeds(toggle(needs, n.key))}>{n.label}</Chip>)}
+            </div>
+          ) : food.status === "loading" ? <div role="status"><Text variant="body" color="muted" as="p">Loading what you saved…</Text></div> : (
+            <>
+              <Notice tone="error">We couldn't load what you saved, so you can't change it yet. Nothing is lost.</Notice>
+              <div><Button variant="secondary" size="sm" type="button" onClick={loadFood}>Try again</Button></div>
+            </>
+          )}
           {/* The separate C-SEN tick, only while health facts are off: once agreed, editing needs no second yes. */}
           {!healthOn ? (
             <label className="c-wrap-row" style={{ gap: "0.5rem", minHeight: 44, alignItems: "center" }}>
@@ -177,7 +209,7 @@ export function PrivacyConsents() {
             </label>
           ) : null}
           <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
-            <Button type="submit" size="sm" disabled={!healthOn && !tick} loading={busy}>{C_SEN.yes}</Button>
+            <Button type="submit" size="sm" disabled={food.status !== "ready" || (!healthOn && !tick)} loading={busy}>{C_SEN.yes}</Button>
             <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={() => { setPanel(null); if (!healthOn) setNote({ tone: "dusk", text: C_SEN.ifNo }); }}>{healthOn ? "Cancel" : C_SEN.no}</Button>
           </div>
         </Panel>

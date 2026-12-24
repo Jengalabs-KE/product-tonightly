@@ -72,7 +72,7 @@ export function InviteScreen({ token: raw }: { token: string }) {
             <Text variant="body" color="text-2" style={{ textAlign: "center" }}>Get the app to follow friends.</Text>
           ) : (
             <View style={{ gap: space[3], alignItems: "center" }}>
-              <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{`Follow ${who} to see their Takes and the places they go in Seen.`}</Text>
+              <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{`Follow ${who} to see their Takes in Seen.`}</Text>
               <Button loading={busy} onPress={() => void accept()} testID="invite-follow">{`Follow ${who}`}</Button>
             </View>
           )}

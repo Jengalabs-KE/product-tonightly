@@ -144,7 +144,7 @@ export const consoleActions = {
         optoutPattern: z.string().trim().min(3).max(300).optional(),
         optoutScope: z.enum(OPTOUT_SCOPES).optional(),
       })
-      .refine((v) => !["reject", "escalate"].includes(v.action) || v.reason !== undefined, { message: "Reject and escalate need a reason.", path: ["reason"] })
+      .refine((v) => !["remove", "reject", "escalate"].includes(v.action) || v.reason !== undefined, { message: "Remove, reject and escalate need a reason.", path: ["reason"] })
       .refine((v) => (v.optoutPattern === undefined) === (v.optoutScope === undefined), {
         message: "Give the opt-out pattern and its scope together.",
         path: ["optoutScope"],

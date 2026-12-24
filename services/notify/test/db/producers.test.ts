@@ -114,6 +114,18 @@ describe("reminders: the day before, 2 hours before, leave now", () => {
     expect((await rows(g.grace.id))[0]!.payload.planId).toBe(ahead.id);
   });
 
+  it("parties switched off: no party reminder is written, and a plan still reminds", async () => {
+    const host = await person("Kevin");
+    const p = await plan(host, { kind: "party", start: at("20:00", "2027-02-06"), status: "gathering" });
+    const dinner = await plan(host, { start: at("20:00", "2027-02-06"), status: "booked" });
+    const off = (now: Date) => run((e) => (tx) => produceReminders(tx, e), { now, onlyUserId: host.id, parties: false });
+    await off(at("18:00"));
+    await off(at("17:00", "2027-02-06"));
+    const sent = await rows(host.id);
+    expect(sent.map((r) => r.payload.planId)).not.toContain(p.id);
+    expect(sent.map((r) => r.payload.planId)).toContain(dinner.id);
+  });
+
   it("parties: the day before and 3 hours before, to accepted guests who are going", async () => {
     const host = await person("Kevin");
     const zawadi = await person("Zawadi");

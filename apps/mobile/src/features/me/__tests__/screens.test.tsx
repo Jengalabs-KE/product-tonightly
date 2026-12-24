@@ -16,6 +16,7 @@ import { SettingsPageView as SettingsScreen } from "../../settings";
 import { stopHomeSafeRetries } from "../../night/data/homeSafeTell";
 import { loadHomeSafe, saveHomeSafe } from "../../night/data/store";
 import { DataPage } from "../../settings/Data";
+import { phonePushSwitch } from "../../settings/pushSwitch";
 import { removeExportFiles } from "../../settings/rights";
 import { resetLowData, setLowData } from "../../settings/lowData";
 import { Composer } from "../../takes/Composer";
@@ -39,6 +40,8 @@ vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: vi.fn(async () =>
 vi.mock("expo-image-manipulator", () => ({ ImageManipulator: {}, SaveFormat: { JPEG: "jpeg" } }));
 vi.mock("expo-file-system/legacy", () => ({ cacheDirectory: "file:///cache/", deleteAsync: vi.fn(async () => undefined) }));
 vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
+// This phone allows notifications (the web build, which jsdom loads, never does).
+vi.mock("@/src/shell/notifications", async (real) => ({ ...(await real<typeof import("@/src/shell/notifications")>()), pushAllowed: async () => true }));
 
 // Whole-screen flows on a shared, busy machine can run past vitest's default 5 s.
 vi.setConfig({ testTimeout: 20_000 });
@@ -78,32 +81,29 @@ describe("Take composer", () => {
     expect(await h.events()).toContainEqual(["review_started", { mode: "text" }]);
   });
 
-  it("asks C-MIC before the phone's microphone pop-up; Type instead never triggers it", async () => {
+  it("voice notes open soon: no C-MIC question, no yes recorded, no phone pop-up", async () => {
     const h = await b17Harness();
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
-    await waitFor(() => expect(h.api.calls.some((c) => c.path === "/me/consents" && c.method === "GET")).toBe(true));
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
     press(tid("voice"));
-    expect(await screen.findByTestId("ask-microphone")).toBeTruthy();
-    expect(byText("Use your microphone?")).toBeTruthy();
-    press(tid("ask-microphone-no"));
-    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "microphone", granted: false, wordingVersion: "c-mic-1", surface: "web.take" }]));
+    expect(await screen.findByText(/Voice notes open soon/)).toBeTruthy();
+    expect(screen.queryByTestId("ask-microphone")).toBeNull();
+    expect(h.api.callsTo("/me/consents")).toHaveLength(0);
     expect(h.media.micPermission).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByTestId("voice")).toBeNull());
   });
 
   it("a voice note becomes Tilly's draft beside the transcript; her stars are offered, not applied", async () => {
     const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "ios.take" } });
+    h.api.calls.length = 0;
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
-    press(tid("voice"));
-    press(await screen.findByTestId("ask-microphone-yes"));
-    await waitFor(() => expect(h.media.micPermission).toHaveBeenCalled());
-    // Our ask was recorded before the phone's pop-up was shown.
-    expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "web.take" }]);
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
     let t = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(await screen.findByTestId("voice")));
+    expect(h.media.micPermission).toHaveBeenCalled();
     expect(await screen.findByText(/Recording/, undefined, { timeout: 10000 })).toBeTruthy();
     t += 3000;
     await act(async () => press(tid("voice")));
@@ -171,11 +171,11 @@ describe("Take composer", () => {
     const h = await b17Harness();
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
-    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
-    press(tid("voice"));
-    press(await screen.findByTestId("ask-microphone-yes"));
-    press(tid("ask-microphone-no"));
-    await waitFor(() => expect(h.media.micPermission).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(disabled(tid("check-here"))).toBe(false));
+    press(tid("check-here"));
+    press(await screen.findByTestId("ask-location-yes"));
+    press(tid("ask-location-no"));
+    await waitFor(() => expect(h.media.locationPermission).toHaveBeenCalledTimes(1));
     expect(h.api.callsTo("/me/consents").map((c) => (c.body as { granted: boolean }).granted)).toEqual([true]);
   });
 
@@ -563,19 +563,19 @@ describe("Settings and privacy", () => {
   it("turning a consent back on shows its full words first", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="permissions" />));
-    press(await screen.findByTestId("perm-contacts-on"));
-    expect(await screen.findByText(/already use Plansy/)).toBeTruthy();
-    press(tid("ask-contacts-yes"));
-    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "contacts", granted: true, wordingVersion: "c-con-1", surface: "web.settings" }]));
+    press(await screen.findByTestId("perm-location-on"));
+    expect(await screen.findByText(/while the app is open/)).toBeTruthy();
+    press(tid("ask-location-yes"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "location", granted: true, wordingVersion: "c-loc-1", surface: "web.settings" }]));
   });
 
   it("on again after a no says what must be set again; a first yes does not", async () => {
     const h = await b17Harness();
     await h.deps.api.call("recordConsent", { body: { type: "personalisation", granted: false, wordingVersion: "c-per-1", surface: "ios.settings" } });
     render(h.wrap(<SettingsScreen page="permissions" />));
-    press(await screen.findByTestId("perm-microphone-on"));
-    press(await screen.findByTestId("ask-microphone-yes"));
-    expect(await screen.findByTestId("perm-microphone-off")).toBeTruthy();
+    press(await screen.findByTestId("perm-location-on"));
+    press(await screen.findByTestId("ask-location-yes"));
+    expect(await screen.findByTestId("perm-location-off")).toBeTruthy();
     expect(screen.queryByTestId("perm-again")).toBeNull();
     press(tid("perm-personalisation-on"));
     press(await screen.findByTestId("ask-personalisation-yes"));
@@ -584,7 +584,7 @@ describe("Settings and privacy", () => {
 
   it("a permission this page cannot turn on again says where to do it", async () => {
     const h = await b17Harness();
-    await h.deps.api.call("recordConsent", { body: { type: "notifications", granted: false, wordingVersion: "c-not-1", surface: "ios.plan" } });
+    await h.deps.api.call("recordConsent", { body: { type: "marketing", granted: false, wordingVersion: "c-mkt-1", surface: "ios.plan" } });
     render(h.wrap(<SettingsScreen page="permissions" />));
     expect(await screen.findAllByText(/To turn it on again, sign in on the Plansy website/)).toHaveLength(1);
   });
@@ -663,6 +663,9 @@ describe("Settings and privacy", () => {
 
   it("off then on brings WhatsApp back too, for one type and for all", async () => {
     const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "notifications", granted: true, wordingVersion: "c-not-1", surface: "ios.plan" } });
+    // A phone with a push address: without one the page says Off and shows no switches.
+    vi.spyOn(phonePushSwitch, "request").mockResolvedValue("ExponentPushToken[made-up-0004]");
     render(h.wrap(<SettingsScreen page="notifications" />));
     press(await screen.findByLabelText("Invites to a plan"));
     await waitFor(() => expect(h.world.settings.types[0]).toMatchObject({ push: false, whatsapp: false }));

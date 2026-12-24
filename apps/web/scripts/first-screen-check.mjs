@@ -101,6 +101,8 @@ const env = {
   TONIGHTLY_EXPLORE: "",
   // plan/25: on, so /plans/ask and the "Ask the group" buttons are measured as people will get them.
   I_DECIDE: "on",
+  // Off for people today: on here, so the party pages are measured as people will get them.
+  PARTIES: "on",
 };
 
 // Not spawnSync: the stand-in API runs in this process and must answer while the build asks it.

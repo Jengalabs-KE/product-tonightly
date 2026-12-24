@@ -3,7 +3,8 @@
  * because apps/web has no zod; `_tests/takes.test.ts` parses them with the real schemas), the calls,
  * and the words. No React here, so node tests can use it.
  *
- * - `GET /takes/:takeId` is public: the Take page renders on the server.
+ * - `GET /takes/:takeId` is public: the Take page renders on the server. With a sign-in it also answers with a Take
+ *   for friends, to those who may see it.
  * - `GET /me/did-you-go` and `POST /me/did-you-go/:planId/seen` need the signed-in person's token.
  *   They are B30's routes, not in the shared client's table yet, so this file calls them itself.
  */
@@ -52,18 +53,24 @@ export const takePageRoutes = {
 
 type Fetch = typeof fetch;
 
-export type TakeLoad = { kind: "ok"; take: Take } | { kind: "not_found" } | { kind: "error" };
+/** `refused`: the API did not take the sign-in that was sent. */
+export type TakeLoad = { kind: "ok"; take: Take } | { kind: "not_found" } | { kind: "error"; refused?: true };
 
-/** One Take for the page. A 404 is "not found"; anything else that fails is "error" (the page says try again). */
-export async function loadTake(takeId: string, base: string, f: Fetch = fetch, viewer: Record<string, string> = {}): Promise<TakeLoad> {
+/**
+ * One Take for the page, asked for as a visitor or as a person. `headers` is what goes with the call: the sign-in
+ * (`authorization`) and what the browser's person says about themselves (server-api.ts `viewerHeaders`). A 404
+ * is "not found"; anything else that fails is "error" (the page says try again).
+ */
+export async function loadTake(takeId: string, base: string, f: Fetch = fetch, headers: Record<string, string> = {}): Promise<TakeLoad> {
   if (!UUID.test(takeId)) return { kind: "not_found" };
   let res: Response;
   try {
-    res = await f(`${base.replace(/\/$/, "")}/takes/${takeId}`, { headers: { accept: "application/json", ...viewer }, cache: "no-store" });
+    res = await f(`${base.replace(/\/$/, "")}/takes/${takeId}`, { headers: { accept: "application/json", ...headers }, cache: "no-store" });
   } catch {
     return { kind: "error" };
   }
   if (res.status === 404) return { kind: "not_found" };
+  if (res.status === 401 && headers.authorization) return { kind: "error", refused: true };
   if (!res.ok) return { kind: "error" };
   try {
     const body = (await res.json()) as { take?: Take };
@@ -72,6 +79,28 @@ export async function loadTake(takeId: string, base: string, f: Fetch = fetch, v
   } catch {
     return { kind: "error" };
   }
+}
+
+type GetToken = (refused?: string) => Promise<string | null>;
+
+/** One Take as the person signed in. A refused sign-in is renewed once. */
+export async function loadTakeAs(takeId: string, base: string, getToken: GetToken, f: Fetch = fetch): Promise<TakeLoad> {
+  const token = await getToken();
+  if (!token) return { kind: "not_found" };
+  const r = await loadTake(takeId, base, f, { authorization: `Bearer ${token}` });
+  if (r.kind !== "error" || !r.refused) return r;
+  const next = await getToken(token);
+  if (!next) return { kind: "not_found" };
+  return next === token ? r : loadTake(takeId, base, f, { authorization: `Bearer ${next}` });
+}
+
+/** A Take's photo from this site's photo route, asked for as the person signed in. */
+export async function fetchPhotoAs(src: string, getToken: GetToken, f: Fetch = fetch): Promise<Blob> {
+  const token = await getToken();
+  if (!token) throw new CallError(401, "Sign in first.");
+  const res = await f(src, { headers: { authorization: `Bearer ${token}` }, cache: "no-store" });
+  if (!res.ok) throw new CallError(res.status, `photo failed (${res.status})`);
+  return res.blob();
 }
 
 export class CallError extends Error {
@@ -140,12 +169,13 @@ export type PhotoLoad = { kind: "ok"; body: ArrayBuffer; contentType: string } |
 
 /**
  * One photo of a Take, fetched on the server from its short-lived signed link. Only a photo of a Take
- * the API shows to everyone, only an image type the bucket takes, and never more than the bucket's limit.
+ * the API shows to whoever asks (a visitor without a sign-in in `headers`), only an image type the bucket takes,
+ * and never more than the bucket's limit. The sign-in goes to our API only, never to the file store.
  */
-export async function loadPhoto(takeId: string, photoId: string, base: string, f: Fetch = fetch, viewer: Record<string, string> = {}): Promise<PhotoLoad> {
+export async function loadPhoto(takeId: string, photoId: string, base: string, f: Fetch = fetch, headers: Record<string, string> = {}): Promise<PhotoLoad> {
   if (!UUID.test(photoId)) return { kind: "not_found" };
-  const t = await loadTake(takeId, base, f, viewer);
-  if (t.kind !== "ok") return t;
+  const t = await loadTake(takeId, base, f, headers);
+  if (t.kind !== "ok") return { kind: t.kind };
   const p = t.take.photos.find((x) => x.id === photoId);
   if (!p?.url || !/^https?:\/\//.test(p.url)) return { kind: "not_found" };
   let res: Response;

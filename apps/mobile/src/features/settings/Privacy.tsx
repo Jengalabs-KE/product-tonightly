@@ -20,8 +20,9 @@ import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
-import { ASKS, latestConsents, ON_AGAIN, ON_ELSEWHERE, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
+import { ASKS, latestConsents, ON_AGAIN, ON_ELSEWHERE, OPENS_SOON, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
 import { CrewNotTold, useLeaving } from "./leaving";
+import { phonePushSwitch, turnOnPush, type PushSwitch } from "./pushSwitch";
 
 type Audience = "everyone" | "friends" | "only_me";
 const AUDIENCE: Array<{ value: Audience; label: string }> = [
@@ -83,8 +84,9 @@ export function PrivacyPage() {
   );
 }
 
-export function PermissionsPage() {
+export function PermissionsPage({ push = phonePushSwitch }: { push?: PushSwitch } = {}) {
   const api = useApi();
+  const { kv, session } = useShell();
   const analytics = useAnalytics();
   const consents = useLoad(() => api.call("listConsents"), "consents");
   const [ask, setAsk] = useState<ConsentType | null>(null);
@@ -120,6 +122,8 @@ export function PermissionsPage() {
     setAskNote(null);
     try {
       await recordAnswer({ api, analytics }, words, yes, "settings");
+      // The yes is nothing without the phone's own: ask it now, after ours (docs/legal/07 rule 6).
+      if (yes && words.type === "notifications") await turnOnPush({ api, kv, userId: session.accountId() }, push);
       await consents.reload();
       // After a No, say what still works (rule 4); after a Yes, close.
       if (yes && wasNo) setAgain(ON_AGAIN[words.type] ?? null);
@@ -142,14 +146,15 @@ export function PermissionsPage() {
             {SETTINGS_LINES.map((l, i) => {
               const row = latest.get(l.type);
               const on = row?.granted === true;
-              const canAsk = !!ASKS[l.type];
+              const soon = on ? undefined : OPENS_SOON[l.type];
+              const canAsk = !!ASKS[l.type] && !soon;
               return (
-                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : row && !on && !canAsk ? `${l.line} ${ON_ELSEWHERE}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
+                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : soon ? `${l.line} ${soon}` : row && !on && !canAsk ? `${l.line} ${ON_ELSEWHERE}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
                   right={on ? (
                     <Button size="xs" variant="secondary" loading={busy === l.type} label={`Turn off ${l.label}`} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
                   ) : canAsk ? (
                     <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAgain(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
-                  ) : <Text variant="caption" color="muted">Off</Text>} />
+                  ) : <Text variant="caption" color="muted">{soon ? "Opens soon" : "Off"}</Text>} />
               );
             })}
           </Section>
@@ -162,7 +167,7 @@ export function PermissionsPage() {
       )}
       <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
         {askNote ? <View style={{ marginBottom: space[3] }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
-        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "notifications" ? "bell" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
   );

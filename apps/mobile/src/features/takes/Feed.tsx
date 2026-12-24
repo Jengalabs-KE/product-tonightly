@@ -86,14 +86,22 @@ const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "yours", label: "Yours" },
 ];
 
+/** Shown over a list that could not be read again (the same words as the web). */
+export const STALE = "We couldn't refresh this. It's what was here before.";
+
+/** One feed per account: when it changes, the tab, an open menu or question, and any late answer go with the old one. */
 export function TakesFeed() {
+  const session = useSession();
+  return <AccountFeed key={session.status === "signedIn" ? session.user.id : "-"} />;
+}
+
+function AccountFeed() {
   const router = useRouter();
   const b17 = useB17();
   const analytics = useAnalytics();
   const follows = useFollows();
   const session = useSession();
   const signedIn = session.status === "signedIn";
-  const who = session.status === "signedIn" ? session.user.id : "-";
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,12 +114,24 @@ export function TakesFeed() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
-  // How far this account had read the friends' feed, for reading it again.
-  const reach = useRef<{ who: string; next: number | null } | null>(null);
-  const friends = useLoad(() => readSeenAgain(seenPage, () => (reach.current?.who === who ? reach.current.next : undefined)), "seen", signedIn && seg === "friends", { onFocus: true });
+  // How far the friends' feed had been read, for reading it again.
+  const reach = useRef<{ next: number | null } | null>(null);
+  // The reactions answered since each read still running began. That read may have asked for the Take before.
+  const reading = useRef(new Set<Map<string, Take["reactions"]>>());
+  const readFriends = async () => {
+    const given = new Map<string, Take["reactions"]>();
+    reading.current.add(given);
+    try {
+      const got = await readSeenAgain(seenPage, () => reach.current?.next);
+      return { ...got, items: got.items.map((i) => (i.kind === "take" && given.has(i.id) ? { ...i, take: { ...i.take, reactions: given.get(i.id)! } } : i)) };
+    } finally {
+      reading.current.delete(given);
+    }
+  };
+  const friends = useLoad(readFriends, "seen", signedIn && seg === "friends", { onFocus: true });
   useEffect(() => {
-    if (friends.data) reach.current = { who, next: friends.data.nextPage };
-  }, [who, friends.data]);
+    if (friends.data) reach.current = { next: friends.data.nextPage };
+  }, [friends.data]);
   const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
@@ -125,6 +145,7 @@ export function TakesFeed() {
   const react = async (take: Take, kind: ReactionKind, on: boolean) => {
     try {
       const summary = await b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId: take.id, kind } });
+      for (const given of reading.current) given.set(take.id, summary);
       const swap = (t: Take) => (t.id === take.id ? { ...t, reactions: summary } : t);
       friends.setData((d) => (d ? { ...d, items: d.items.map((i) => (i.kind === "take" ? { ...i, take: swap(i.take) } : i)) } : d));
       if (on) analytics.track("reaction", { kind });
@@ -141,13 +162,20 @@ export function TakesFeed() {
     setMoreBusy(true);
     setError(null);
     try {
-      const have = friends.data ?? null;
-      const merged = await readSeenPages(seenPage, next, have);
-      // Added under what is on screen now, so a reaction given (or a list read again) while they loaded stays.
+      const read: NonNullable<typeof friends.data>["items"] = [];
+      const page = async (n: number) => {
+        const got = await seenPage(n);
+        read.push(...got.items);
+        return got;
+      };
+      const { nextPage } = await readSeenPages(page, next, friends.data);
+      // Only what these pages held is added, under what is on screen now: a reaction given while they loaded stays, and
+      // a Take that a newer read left out does not come back.
       friends.setData((d) => {
         if (!d) return d;
         const ids = new Set(d.items.map((i) => i.id));
-        return { ...merged, items: [...d.items, ...merged.items.filter((i) => !ids.has(i.id))] };
+        const fresh = read.filter((i) => !ids.has(i.id) && !!ids.add(i.id));
+        return { ...d, nextPage, items: [...d.items, ...fresh] };
       });
     } catch (e) {
       setError(messageFor(e));
@@ -178,6 +206,12 @@ export function TakesFeed() {
   const closeDelete = () => {
     if (!deleting) setDeleteAsk(null);
   };
+  // Another tab starts the friends' feed at its first page again, so coming back to it is quick.
+  const pick = (v: string) => {
+    if (v !== seg) reach.current = null;
+    setSeg(v as Seg);
+    setVibe(null);
+  };
   const nameFor = (take: Take) => {
     const where = rows.find((r) => r.take.id === take.id)?.where;
     return `your Take${where ? ` at ${where}` : ""}`;
@@ -188,14 +222,15 @@ export function TakesFeed() {
       <NavBar title="Takes" onBack={() => (router.canGoBack() ? router.back() : router.replace("/me"))}
         right={<IconButton icon="plus" label="Leave a Take" onPress={leave} />} />
       <View style={{ paddingHorizontal: space.gutter, gap: space[3], marginTop: space[2] }}>
-        <SegmentedControl label="Whose Takes" value={seg} options={SEGS} onChange={(v) => { setSeg(v as Seg); setVibe(null); }} />
+        <SegmentedControl label="Whose Takes" value={seg} options={SEGS} onChange={pick} />
         {vibes.length ? (
           <View role="group" aria-label="Vibes" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[2] }}>
             {vibes.map((v) => <Chip key={v} size="sm" selected={vibe === v} onPress={() => setVibe(vibe === v ? null : v)}>{label(v)}</Chip>)}
           </View>
         ) : null}
+        {seg !== "near" && list.error && list.data ? <Notice tone="dusk">{STALE}</Notice> : null}
         {seg === "near" ? <OpensSoon plural what="Takes near you" still="Friends' Takes and your own are here now." /> :
-          list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
+          list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error && !list.data ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
           rows.length === 0 ? (
             <View style={{ gap: space[4] }}>
               <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}

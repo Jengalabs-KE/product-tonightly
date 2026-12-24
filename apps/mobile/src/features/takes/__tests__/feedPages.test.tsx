@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { b17Harness } from "../../me/__tests__/harness";
 import { MY_TAKE } from "../../me/__tests__/b17Fake";
-import { TakesFeed } from "../Feed";
+import { STALE, TakesFeed } from "../Feed";
 
 // The screen's "come back into view" runs, kept so a test can show the screen again.
 const onFocus = vi.hoisted(() => new Set<() => void>());
@@ -33,6 +33,8 @@ afterEach(() => {
 const T = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
 const card = (n: number) => screen.queryByTestId(`takes-card-${T(n)}`);
 const more = () => fireEvent.click(screen.getByText("More Takes"));
+/** Lets answers land and the screen settle. */
+const calm = () => act(async () => void (await new Promise((r) => setTimeout(r, 100))));
 const comeBack = () => act(async () => {
   for (const f of [...onFocus]) f();
   await new Promise((r) => setTimeout(r, 100));
@@ -69,6 +71,7 @@ describe("older friends' Takes", () => {
     const { h } = await setup();
     more();
     await screen.findByTestId(`takes-card-${T(2)}`);
+    await calm();
     h.world.calls.length = 0;
     await comeBack();
     expect(card(1)).toBeTruthy();
@@ -104,7 +107,88 @@ describe("older friends' Takes", () => {
   });
 });
 
+describe("reading the feed again", () => {
+  const two = async () => {
+    const s = await setup();
+    more();
+    await screen.findByTestId(`takes-card-${T(2)}`);
+    await calm();
+    return s;
+  };
+
+  it("keeps a reaction given while it reads", async () => {
+    const { hold } = await two();
+    const letPage = hold("page 1");
+    await comeBack();
+    const yummy = () => within(card(1)!).getByRole("button", { name: /Yummy/ });
+    fireEvent.click(yummy());
+    await calm();
+    expect(yummy().textContent).toContain("3");
+    await letPage();
+    expect(card(2)).toBeTruthy();
+    expect(yummy().textContent).toContain("3");
+    expect(yummy().getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the list, and says so, when a page fails; the next read clears the line", async () => {
+    const { h } = await two();
+    h.world.failing.add("GET /me/seen?page=1");
+    await comeBack();
+    expect(card(1)).toBeTruthy();
+    expect(card(2)).toBeTruthy();
+    expect(screen.getByText(STALE)).toBeTruthy();
+    h.world.failing.clear();
+    await comeBack();
+    expect(card(2)).toBeTruthy();
+    expect(screen.queryByText(STALE)).toBeNull();
+  });
+
+  it("starts at the first page after another tab", async () => {
+    await two();
+    fireEvent.click(screen.getByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    fireEvent.click(screen.getByText("Friends"));
+    await screen.findByTestId(`takes-card-${T(1)}`);
+    await calm();
+    expect(card(2)).toBeNull();
+  });
+
+  it("does not bring back a Take it left out when an older page lands late", async () => {
+    const { h, hold } = await setup();
+    const letPage = hold("page 1");
+    more();
+    h.world.seenScript = [[["take", T(4)]], [["take", T(2)]]];
+    await comeBack();
+    expect(card(1)).toBeNull();
+    await letPage();
+    expect(card(4)).toBeTruthy();
+    expect(card(2)).toBeTruthy();
+    expect(card(1)).toBeNull();
+  });
+});
+
 describe("a delete that fails", () => {
+  it("does not leave its question open for the next person to sign in", async () => {
+    const { h } = await setup();
+    h.world.failing.add("DELETE /takes/:id");
+    fireEvent.click(screen.getByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    fireEvent.click(screen.getByLabelText("More for your Take at Saffron Yard"));
+    fireEvent.click(await screen.findByTestId("your-take-delete"));
+    fireEvent.click(await screen.findByTestId("your-take-delete-confirm"));
+    await screen.findByText(/went wrong|try again|couldn/i);
+    const { session } = h.deps;
+    await act(async () => session.signOut());
+    await waitFor(() => expect(screen.queryByTestId("your-take-delete-confirm")).toBeNull());
+    await act(async () => {
+      h.api.nextPerson();
+      await session.startPhone(h.api.phone);
+      await session.verifyPhone(h.api.phone, "123456");
+    });
+    await screen.findByTestId(`takes-card-${T(1)}`);
+    expect(screen.queryByTestId("your-take-delete-confirm")).toBeNull();
+  });
+
   it("says so in the sheet that asked, where the person is looking, and the next try can work", async () => {
     const { h } = await setup();
     h.world.failing.add("DELETE /takes/:id");

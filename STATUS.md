@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: 12 made-up venues for the friends' test (pf24load), ready to land
+
+One command puts 12 made-up venues on the test site (3 each in Westlands, Kilimani, Karen and the CBD) and takes exactly those away. Nothing is loaded yet. On the web the venues' scripted answers can't be seen, because the web has no Tilly booking screen. How to run it: `docs/ops/MADE-UP-VENUES.md`. No database step. See `.handover/pf24load.md`. Checked (`.review/pf24load-chk.md`); the cut-off made-up label it found is fixed on web home and phone cards, with three small fixes (`.handover/pf24load-fix1.md`).
+
 ## 24 Dec 2026: five more checked pieces put together (stack-g), tested, not yet landed
 
 Me pages, follows and Takes, activity links, parties off by default, two phone repairs, staff pages (takedowns, pause, console facts), a place page that reads Takes fresh, and called-off plans. Two new database steps: `20261224070300`, `20261224070400`. Database first, then API and console, then web and phone. Clashes, counts and limits: `.handover/stack-g.md`.

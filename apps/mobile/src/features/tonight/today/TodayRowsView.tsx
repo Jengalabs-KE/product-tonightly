@@ -3,7 +3,7 @@
  * a row's own empty line, and PF21's stale, paused, error and quiet states (buildTodayStates). Kit parts only.
  * `todayBlocks` gives the same page as separate blocks, one per row, so the screen can draw it as a list (M5-03).
  */
-import { buildTodayStates, failedRowTitle } from "@tonightly/contracts";
+import { buildTodayStates, failedRowTitle, isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { Button, CardRow, CardRowSkeleton, EmptyState, ExploreCard, Photo, SectionHeader, Tag, Text, tokens } from "@tonightly/ui-native/v2";
 import { useCallback, type ReactElement } from "react";
 import { View } from "react-native";
@@ -61,6 +61,7 @@ function CardCell({ c, data, onOpen }: { c: TodayCard; data: TodayData; onOpen?:
           </View>
         ) : null}
       </View>
+      {isMadeUpVenueName(c.name) ? <Text variant="footnote" color="text-2">{MADE_UP_VENUE}</Text> : null}
       <Text variant="footnote" color="text-2">{careLine(c, new Date(data.at))}</Text>
       {matchLine(c) ? <Text variant="footnote" color="text-2">{matchLine(c)}</Text> : null}
       {c.facts.length ? <Text variant="footnote" color="text-muted">{c.facts.join(" · ")}</Text> : null}

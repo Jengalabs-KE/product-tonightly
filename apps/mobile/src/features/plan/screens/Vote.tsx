@@ -54,6 +54,10 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const open = isOpen(plan.status);
   // Before your own vote the API sends no counts, so 0 on an open Plan is not "nobody voted" (GD-10).
   const countsKnown = !open || voters > 0;
+  // My vote on a listed place with no voter counted: these totals are from before I voted. A vote
+  // still waiting to send, or a failed read, has its own words on screen.
+  const stale = open && voters === 0 && pool.some((p) => d.votes.has(p.id));
+  const counts = !d.totals || (stale && (q.offline || q.queued > 0)) ? "none" : stale ? "loading" : "here";
   const totalsBy = useMemo(() => new Map((d.totals?.pitches ?? []).map((t) => [t.pitchId, t])), [d.totals]);
   const names = useMemo(() => new Map(plan.members.map((m) => [m.userId, nameOf(m)])), [plan.members]);
 
@@ -189,7 +193,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                     <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
                     <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
                     {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-                    <TotalsLine t={totalsBy.get(p.id)} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
+                    <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
                   </View>
                 </View>
                 {open && p.target && !joining ? (

@@ -88,12 +88,12 @@
     },
     {
       "id": "P8", "slug": "p08-hide-the-votes", "week": 3, "slot": "Wed 12:30", "language_check": "not needed",
-      "caption": "The organiser can hide the counts from the crew until the vote closes. The organiser still sees them.",
+      "caption": "The organiser can hide the counts from the crew until the vote closes. The organiser sees them after voting.",
       "cards": [
-        { "template": "panel", "ground": "cobalt", "headline": "No following the crowd.", "panel": "hideVotes", "alt": "Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You still see them." }
+        { "template": "panel", "ground": "cobalt", "headline": "No following the crowd.", "panel": "hideVotes", "alt": "Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You see them once you've voted." }
       ],
       "app_words": {
-        "apps/mobile/src/features/plan/ui/Seats.tsx": ["Hide votes until the vote closes", "The crew sees no counts until the vote closes. You still see them."],
+        "apps/mobile/src/features/plan/ui/Seats.tsx": ["Hide votes until the vote closes", "The crew sees no counts until the vote closes. You see them once you've voted."],
         "apps/mobile/src/features/plan/screens/Members.tsx": ["Who's coming"]
       }
     },

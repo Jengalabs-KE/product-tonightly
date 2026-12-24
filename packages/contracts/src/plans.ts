@@ -900,10 +900,10 @@ export const PitchTotals = z.object({
   total: z.number().int(),
 });
 /**
- * Totals for the caller. While the plan is open and the caller has no vote, `pitches` is empty and
- * `voters` is 0 (GD-10). The Realtime event "totals" on the Plan's topic reaches everyone, so while
- * the plan is open it carries only `planId` (and `hidden`): ask `planTotals` again. Once the vote
- * closes it carries this whole shape.
+ * Totals for the caller. Until the plan is decided (also when it was cancelled or expired with no
+ * decision) a caller with no vote gets an empty `pitches` and `voters` 0 (GD-10). The Realtime event
+ * "totals" on the Plan's topic reaches everyone, so until the decision it carries only `planId` (and
+ * `hidden`): ask `planTotals` again. Once decided it carries this whole shape.
  */
 export const PlanTotals = z.object({
   planId: Uuid,

@@ -421,7 +421,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (sub === "votes/me") return json(200, { votes: [...(p.votes.get(me) ?? new Map()).entries()].map(([pitchId, value]) => ({ pitchId, value, via: "list", castAt: iso() })) });
     if (sub === "votes") return err(403, "votes_are_private", "Votes in this Plan are private. You can see the totals.");
-    if (sub === "totals") return json(200, { totals: totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
+    if (sub === "totals") return json(200, { totals: ["draft", "gathering", "voting"].includes(p.status) && !p.votes.get(ME)?.size ? { planId: p.id, pitches: [], voters: 0 } : totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
     if (sub === "lock") {
       if (totals(p).voters === 0 && p.mode !== "simple") return err(409, "quorum_not_met", "Not enough votes yet to lock.");
       decide(p, "organiser");
@@ -483,6 +483,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     return err(404, "not_found", `No route ${method} ${path} in the plan fake.`);
   }
 
+  let totalsHeld: Promise<void> | null = null;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
     const path = u.pathname.replace(/^\/api/, "");
@@ -493,6 +494,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     calls.push({ method, path, body, as: ME });
     // Saves are the shell fake's: one list for the signed-in person.
     if (path === "/me" || path.startsWith("/me/saves")) return auth.fetch(url, init);
+    if (path.endsWith("/totals")) await totalsHeld;
     // As the API: an "I decide" answer made on an older version of the plan is refused.
     const seen = (body as { rev?: number } | undefined)?.rev;
     const asked = plans.get(path.split("/")[2] ?? "")?.iDecide;
@@ -533,6 +535,12 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   return {
     auth,
     fetch: fetchImpl,
+    /** Totals answers wait until the returned function is called. */
+    holdTotals() {
+      let release = () => {};
+      totalsHeld = new Promise<void>((r) => (release = r));
+      return release;
+    },
     calls,
     plans,
     as,

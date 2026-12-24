@@ -112,7 +112,7 @@ export function HideVotesToggle({ plan, onChanged }: { plan: Plan; onChanged: ()
   return (
     <View style={{ marginTop: 12 }} testID="hide-votes">
       <Toggle checked={on} disabled={busy} onChange={(v) => void flip(v)} label="Hide votes until the vote closes"
-        description={on ? "The crew sees no counts until the vote closes. You still see them." : "Everyone sees the counts as votes come in."} />
+        description={on ? "The crew sees no counts until the vote closes. You see them once you've voted." : "People see the counts once they've voted."} />
       {err ? <Notice tone="error">{err}</Notice> : null}
     </View>
   );

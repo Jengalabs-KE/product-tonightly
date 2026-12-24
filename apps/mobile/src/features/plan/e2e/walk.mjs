@@ -173,7 +173,7 @@ async function run(scheme, idx) {
   await page.waitForTimeout(600);
   await shot("huddle-small-plan");
 
-  // The others vote on everything: totals show from 3 voters.
+  // The others vote on everything: totals show after your own vote.
   // The organiser's pitch (a venue that takes WhatsApp bookings) wins, so Tilly's route shows.
   const pitches = (await api(`/plans/${planId}/pitches`, { token: w.token })).pitches;
   const others = { [w.id]: ["maybe", "pass"], [o.id]: ["pass", "maybe"] };

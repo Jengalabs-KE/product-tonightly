@@ -114,8 +114,10 @@ type TotalsGate = { voted: boolean; status: PlanStatus; hidden?: boolean };
 const gate = ({ voted, status, hidden }: TotalsGate) => voteTotalsVisible({ voted, decided: isDecided(status), hidden: !!hidden });
 
 /** Live totals for one place, once the one rule (voteTotalsVisible) lets this person see them. */
-export function TotalsLine({ t, ...g }: TotalsGate & { t: PitchTotals | undefined }) {
-  if (!gate(g)) return null;
+export function TotalsLine({ t, counts, ...g }: TotalsGate & { t: PitchTotals | undefined; counts: "here" | "loading" | "none" }) {
+  if (!gate(g) || counts === "none") return null;
+  // Never a row of zeros for counts that have not arrived.
+  if (counts === "loading") return <Text variant="caption" color="muted" testID="tally-loading">Loading the totals…</Text>;
   const tally = t ?? { love: 0, in: 0, maybe: 0, pass: 0 };
   return <Text variant="caption" color="muted" testID="tally">{tallyText(tally)}</Text>;
 }

@@ -76,11 +76,11 @@ Alternative text, card 1: Words: Totals, not names. Below, the app's vote screen
 
 ## P8. Week 3, Wed 12:30
 
-**Caption:** The organiser can hide the counts from the crew until the vote closes. The organiser still sees them.
+**Caption:** The organiser can hide the counts from the crew until the vote closes. The organiser sees them after voting.
 
-<img src="p08-hide-the-votes/post-1.jpg" width="260" alt="Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You still see them."> <img src="p08-hide-the-votes/story-1.jpg" width="195" alt="The same card, story size">
+<img src="p08-hide-the-votes/post-1.jpg" width="260" alt="Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You see them once you've voted."> <img src="p08-hide-the-votes/story-1.jpg" width="195" alt="The same card, story size">
 
-Alternative text, card 1: Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You still see them.
+Alternative text, card 1: Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You see them once you've voted.
 
 ## P9. Week 3, Fri 16:00
 

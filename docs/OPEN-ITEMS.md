@@ -109,3 +109,4 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxagreed check, #4 | `.review/pxagreed-chk.md`; apps/web/app/(guest)/_components/SignIn.tsx | A full account that signs in on a plan link is not asked about the terms there. | minor |
 | pxagreed check, #5 | `.review/pxagreed-chk.md`; apps/api/src/modules/auth/sessions.ts (`startSession`) | A failed read of the terms records stops every sign-in, so the database step must go out before the API. | minor |
 | pxagreed check, #6 | `.review/pxagreed-chk.md`; web page size (/plans/…) | The biggest web page was at 299.3 KB of 300 at the check: 0.7 KB left. | minor |
+| pfgapm check, #1 | `.review/pfgapm-chk.md`; apps/mobile/src/features/plan/screens/Vote.tsx (`countsKnown`) | On a cancelled or expired plan the phone tells someone who did not vote "0 of 3 voted", though people did vote. The API sends that person no counts, and the screen reads this as nobody voted. | minor |

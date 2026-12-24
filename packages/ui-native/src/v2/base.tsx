@@ -120,11 +120,12 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
       style={{ alignSelf: full ? "stretch" : "flex-start", minHeight: 44, justifyContent: "center" }}
     >
       <View style={{
-        height, borderRadius: tokens.radius.pill, paddingHorizontal: kind === "plain" ? 8 : size === "sm" ? 16 : 20,
+        // A lowest height: with large text the words wrap and the button grows.
+        minHeight: height, paddingVertical: 6, borderRadius: height / 2, paddingHorizontal: kind === "plain" ? 8 : size === "sm" ? 16 : 20,
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: bg,
       }}>
         {spinner ? <ActivityIndicator size="small" color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 16 : 20} color={fg} /> : null}
-        <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
+        <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg, flexShrink: 1 }}>{children}</Text>
       </View>
     </Pressable>
   );

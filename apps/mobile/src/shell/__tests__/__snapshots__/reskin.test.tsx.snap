@@ -121,7 +121,7 @@ exports[`each shell part renders in light and dark > Screen with header: a snaps
   role=heading ink=rgb(243,244,246) "Plans"
   "Body"
   id=screen-header
-    bg=rgba(32,34,39,0.8)
+    bg=rgba(32,34,39,0.97)
     ink=rgb(243,244,246) "Plans"
     role=button name="New plan" bg=rgba(32,34,39,0.8)
       id=phosphor-react-native-plus-regular
@@ -134,7 +134,7 @@ exports[`each shell part renders in light and dark > Screen with header: a snaps
   role=heading ink=rgb(23,24,28) "Plans"
   "Body"
   id=screen-header
-    bg=rgba(255,255,255,0.78)
+    bg=rgba(255,255,255,0.97)
     ink=rgb(23,24,28) "Plans"
     role=button name="New plan" bg=rgba(255,255,255,0.78)
       id=phosphor-react-native-plus-regular

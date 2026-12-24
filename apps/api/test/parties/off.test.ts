@@ -146,6 +146,10 @@ describe("notices about parties", () => {
     expect(await partyJobHandlers["party.reminder"]!(off.deps, job)).toEqual({ skipped: true });
     expect(await reminders()).toBe(before);
 
+    // The sender takes the oldest waiting notices first, a set number at a time. Other test files leave
+    // theirs in the shared test database, so put them off, or this one may not be reached.
+    await on.admin.sql`update public.notifications set deliver_after = now() + interval '1 day' where state = 'queued'`;
+    await on.admin.sql`update public.notifications set claimed_at = now() where state = 'sending'`;
     const [w] = await on.admin.sql<{ id: string }[]>`
       insert into public.notifications (user_id, type, payload) values (${host.userId}, 'party_reminder', ${on.admin.sql.json({ planId, which: "three_hours" })}) returning id`;
     const push = { send: async () => { throw new Error("nothing about a party may be sent"); }, receipts: async () => [] } as never;

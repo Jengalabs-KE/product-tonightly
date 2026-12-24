@@ -199,7 +199,7 @@ describe("posting with Undo", () => {
     fireEvent.change(tid("take-text"), { target: { value: "Great nyama." } });
     press(tid("post-take"));
     const toast = await screen.findByTestId("take-posted");
-    expect(within(toast).getByText("Your Take is up. Friends see it in Takes.")).toBeTruthy();
+    expect(await within(toast).findByText("Your Take is up. Anyone can see it.")).toBeTruthy();
     press(within(toast).getByText("See your Take"));
     expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=/));
   });
@@ -245,7 +245,7 @@ describe("posting with Undo", () => {
     press(tid("star-4"));
     press(tid("post-take"));
     await screen.findByTestId("take-posted");
-    expect(say).toHaveBeenCalledWith("Your Take is up. Friends see it in Takes.");
+    await waitFor(() => expect(say).toHaveBeenCalledWith("Your Take is up. Anyone can see it."));
     expect(tid("take-text").closest('[aria-hidden="true"]')).toBeTruthy();
     expect((tid("take-text") as HTMLTextAreaElement).readOnly).toBe(true);
     press(within(tid("take-posted")).getByText("Undo"));
@@ -262,5 +262,38 @@ describe("posting with Undo", () => {
     press(tid("post-take"));
     await screen.findByTestId("take-posted");
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/)), { timeout: UNDO_MS + 3_000 });
+  });
+});
+
+// Who sees a new Take follows the person's own setting, in the web's words (takes/_lib/compose.ts).
+describe("who sees a new Take", () => {
+  const stars = " Its stars still count in the place's rating, without your name.";
+  it.each([
+    ["everyone", "Anyone can see this Take, with your name and photos.", "Your Take is up. Anyone can see it."],
+    ["friends", `Only friends can see this Take, with your name and photos: people you follow who follow you back.${stars}`, "Your Take is up. Only friends can see it."],
+    ["only_me", `Only you can see this Take, photos included.${stars}`, "Your Take is saved. Only you can see it."],
+  ] as const)("set to %s: says so before posting and after", async (takes, before, after) => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    say.mockClear();
+    const h = await b17Harness();
+    h.world.profilePrivacy.takes = takes;
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    expect(await within(tid("take-who-sees")).findByText(before)).toBeTruthy();
+    press(tid("star-4"));
+    press(tid("post-take"));
+    expect(await within(await screen.findByTestId("take-posted")).findByText(after)).toBeTruthy();
+    await waitFor(() => expect(say).toHaveBeenCalledWith(after));
+  });
+
+  it("promises nothing it does not know while the setting can't be read", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("GET /me/profile");
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    expect(within(tid("take-who-sees")).getByText("Unless you changed it, anyone can see this Take, with your name and photos.")).toBeTruthy();
+    press(tid("star-4"));
+    press(tid("post-take"));
+    expect(await within(await screen.findByTestId("take-posted")).findByText("Your Take is up. Unless you changed it, anyone can see it.")).toBeTruthy();
   });
 });

@@ -77,7 +77,7 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Invite:
     bg=rgb(42,44,50)
       ink=rgb(211,214,220) "Z"
     role=heading ink=rgb(243,244,246) "Zawadi invited you to Plansy"
-    ink=rgb(211,214,220) "Follow Zawadi to see their Takes and the places they go in Seen."
+    ink=rgb(211,214,220) "Follow Zawadi to see their Takes in Seen."
     role=button id=invite-follow name="Follow Zawadi" bg=rgb(147,178,255)
       ink=rgb(23,24,28) "Follow Zawadi""
 `;
@@ -91,7 +91,7 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Invite:
     bg=rgb(236,237,241)
       ink=rgb(71,74,81) "Z"
     role=heading ink=rgb(23,24,28) "Zawadi invited you to Plansy"
-    ink=rgb(71,74,81) "Follow Zawadi to see their Takes and the places they go in Seen."
+    ink=rgb(71,74,81) "Follow Zawadi to see their Takes in Seen."
     role=button id=invite-follow name="Follow Zawadi" bg=rgb(36,87,245)
       ink=rgb(255,255,255) "Follow Zawadi""
 `;

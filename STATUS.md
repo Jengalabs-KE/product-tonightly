@@ -15,6 +15,9 @@ With the API on, 39 console actions answered "Unknown action." and Trending said
 ## 24 Dec 2026: the failures that also happen on plain main, sorted (pxmainreds), ready to land
 
 One was only a date and is fixed: the resting-host test in nairobi_listings now runs on a fixed clock (69 passed). Still failing, each a real fault for its own task: the WhatsApp service build (`pnpm build` fails; the staging web and API build commands pass), the visible-name test, the ranking database and SQL tests, the warehouse rebuild and its pytest, and one meetup test. See `.handover/pxmainreds.md`.
+## 23 Dec 2026: the console says when something of ours is down (pwfix-signin), built, not yet checked
+
+Fixes walk fault M9 (pwalk14). Details and limits: `.handover/pwfix-signin.md`.
 
 ## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
 

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/src/server/env.ts";
+import { OUTAGE_PATH, isUnanswered } from "@/src/server/outage.ts";
 import { authClient } from "@/src/server/supabase.ts";
 import { SESSION_COOKIE, cookieOptions, encodeSession } from "@/src/server/session-cookie.ts";
 
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
   const back = (path: string) => new NextResponse(null, { status: 303, headers: { Location: path } });
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(tokenHash)) return back("/sign-in");
   const { data, error } = await authClient().auth.verifyOtp({ token_hash: tokenHash, type });
+  if (isUnanswered(error)) return back(OUTAGE_PATH);
   if (error || !data.session) return back("/sign-in?expired=1");
   // The link was opened from an email (another site), so a redirect would arrive without the
   // SameSite=Strict cookie. A tiny page that moves on by itself starts a same-site visit instead.

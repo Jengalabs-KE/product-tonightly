@@ -297,7 +297,7 @@ export class Finder {
           return done({ ...base(0), kind: 'off_topic', message: offTopicCopy(user.channel) });
         }
         if (!searchable(r)) {
-          return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: ['Food', 'Drinks', 'Party', 'Event'] });
+          return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: ['Food', 'Something to do', 'Outdoors', 'Event'] });
         }
         query = r;
         parsedBy = 'rules';

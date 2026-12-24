@@ -23,10 +23,10 @@ export function looksUnsafe(text: string): boolean {
 }
 
 export const COPY = {
-  offTopic: "I help with going out: food, drinks, events, nights out and getaways. Try 'brunch this Sunday'.",
+  offTopic: "I help with going out: food, things to do, events, family days and getaways. Try 'brunch this Sunday'.",
   offTopicWhatsApp:
-    "I can help with plans, bookings and going out in Nairobi. Try 'rooftop bar tonight' or 'start a plan'. For anything else, the Plansy app has more.",
-  unsafe: "Sorry, I can't help with that. I can help you find a good night out instead.",
+    "I can help with plans, bookings and going out in Nairobi. Try 'nyama choma tonight' or 'start a plan'. For anything else, the Plansy app has more.",
+  unsafe: "Sorry, I can't help with that. I can help you find something good to do instead.",
   rateLimited: 'You’ve used today’s 20 Asks. Come back tomorrow, or browse what’s on tonight.',
   budgetBreaker: 'Live search is busy right now; here is what we already know.',
   monthlyLimitReached: 'You have used this month’s live searches, so these come from what we already know.',

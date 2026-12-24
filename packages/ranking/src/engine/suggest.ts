@@ -15,6 +15,9 @@
  * already chose its items: `keepOtherAreas`). Asked words (tags)
  * pull the order; when anything matches one, only matches are picked.
  *
+ * Bars and clubs are left out unless the ask is for them (`nightlife`, or a drinks or nightlife
+ * category): food, activities, outdoors and family places come first (engine/nightlife.ts).
+ *
  * Surfaces share the order. The only surface rules (documented, tested):
  * - `tilly_suggest` and `tilly_pick` never pick a paid placement (G6);
  * - `tilly_suggest` keeps at most 2 picks from one area, so the group sees a real choice;
@@ -24,6 +27,7 @@
  * Pure and deterministic: no clock, no database, no network. The same ask and items in any order
  * give the same picks.
  */
+import { NIGHTLIFE_CATEGORIES, isNightlife } from "./nightlife.js";
 import { cityClock, km, openAtInstant, openForWindow, trendingOf, TRENDING_DEFAULTS } from "./signals.js";
 import type {
   Advisory,
@@ -176,6 +180,7 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
     const eventFits = item.kind === "event" && (c.cats.has("events") || (item.tags ?? []).some((t) => c.tags.includes(t)));
     if (!c.cats.has(cat) && !eventFits) return "category";
   } else if (!GOING_OUT.includes(cat)) return "not_going_out";
+  if (a.nightlife !== true && !NIGHTLIFE_CATEGORIES.some((x) => c.cats.has(x)) && isNightlife(item)) return "nightlife";
   if ((a.surface === "tilly_suggest" || a.surface === "tilly_pick") && item.promoted) return "promoted";
   // Events: dropped once started (T25), and must start inside the window.
   if (item.kind === "event") {

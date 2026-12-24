@@ -15,6 +15,7 @@ import { suggestionsCloseAt } from "../plans/timers";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
 import type { DbCatalog } from "./catalog";
 import { advisePlanPlaces } from "../advisory/apply";
+import { FIRST_CATEGORIES, planAsksNightlife } from "../../../../../packages/ranking/src/index";
 import { tillyCandidates } from "../places/picks";
 
 export class PlanNotOpen extends Error {}
@@ -62,10 +63,13 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       // failing closed places and flagging unknown ones.
       const city = row.citySlug ?? "nairobi";
       const openAt = row.aStart && row.aEnd ? row.aStart : row.wStart && row.wEnd ? row.wStart : undefined;
+      // Bars and clubs only when the Plan is for drinks or a night out.
+      const nightlife = planAsksNightlife(row.occasion);
+      const kinds = nightlife ? {} : { categories: [...FIRST_CATEGORIES] };
       let rows = await searchOpenFirst(
         catalog,
         byUserId,
-        { city, planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined }, limit: 30 },
+        { city, planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined, ...kinds }, limit: 30 },
         openAt,
       );
       /** The engine's score of these places for this group and the Plan's window. */
@@ -78,7 +82,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       let scores = await score(rows.map((r) => r.id));
       // Widen when fewer than 5 of the area's places could be open then (closed ones do not count).
       if (row.areaId && scores.filter((s) => !s.failures.some((f) => f.kind === "hours")).length < 5) {
-        const wider = await searchOpenFirst(catalog, byUserId, { city, planId, kinds: ["place"], limit: 30 }, openAt);
+        const wider = await searchOpenFirst(catalog, byUserId, { city, planId, kinds: ["place"], filters: kinds, limit: 30 }, openAt);
         const inArea = new Set(rows.map((r) => r.id));
         const more = await advisePlanPlaces(deps, "suggest", wider.filter((r) => !inArea.has(r.id)), outing);
         rows = [...rows, ...more.rows];
@@ -91,7 +95,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
       const now = new Date();
       const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
-      const candidates = tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {});
+      const candidates = tillyCandidates(rows, scores, { at: now, nightlife, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {});
       return candidates.map((c) => (warned.has(c.id) ? { ...c, publicFlags: [...c.publicFlags, warned.get(c.id)!] } : c));
     },
 

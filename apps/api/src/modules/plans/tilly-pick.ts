@@ -31,6 +31,7 @@ import { advisePlanPlaces, hiddenAreas, placeHiddenAt } from "../advisory/apply"
 import { choosePicks, type RankedCandidate } from "../ask/agents";
 import { askRuntime } from "../ask/runtime";
 import { searchOpenFirst } from "../ask/suggest";
+import { FIRST_CATEGORIES, planAsksNightlife } from "../../../../../packages/ranking/src/index";
 import { tillyCandidates } from "../places/picks";
 import { flagsOf, loadPlanState } from "./engine";
 import { readPlanView } from "./read";
@@ -140,10 +141,12 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
   // ps30: the chosen area hidden on the plan's day: say why and offer other areas.
   const hidden = req.areaId ? await hiddenAreas(deps, "tilly_pick", [req.areaId], outing) : undefined;
   if (hidden) return { kind: "nothing", message: hidden.sentence };
+  // Bars and clubs only when the plan is for drinks or a night out.
+  const nightlife = planAsksNightlife(req.occasion);
   const searched = await searchOpenFirst(
     rt.catalog,
     userId,
-    { city, kinds: ["place"], filters: { areaIds: req.areaId ? [req.areaId] : undefined }, limit: 30 },
+    { city, kinds: ["place"], filters: { areaIds: req.areaId ? [req.areaId] : undefined, ...(nightlife ? {} : { categories: [...FIRST_CATEGORIES] }) }, limit: 30 },
     new Date(req.proposedWindow.start),
   );
   // ps30: other hidden areas' places go; a warned place's message goes with Tilly's words.
@@ -179,7 +182,7 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
       const candidates: RankedCandidate[] = tillyCandidates(
         found,
         scored.scores,
-        { at: now, ...(win.end > now ? { window: { start: win.start > now ? win.start : now, end: win.end } } : {}), ...(area ? { areas: [area.name] } : {}) },
+        { at: now, nightlife, ...(win.end > now ? { window: { start: win.start > now ? win.start : now, end: win.end } } : {}), ...(area ? { areas: [area.name] } : {}) },
         flagsOf,
       );
       const [pick] = choosePicks(candidates, new Set(), Math.max(1, (state.profiles ?? []).length), 1);

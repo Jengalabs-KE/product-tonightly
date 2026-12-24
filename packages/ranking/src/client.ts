@@ -2,6 +2,7 @@ import { DEFAULT_FACTORS, timeBand } from "@tonightly/geo";
 import { readBuzzLabels, readBuzzSources, type BuzzLabel, type BuzzSource } from "./buzz.js";
 import type { Queryable } from "./db.js";
 import type { EmbeddingProvider } from "./embeddings/provider.js";
+import { isDrinksOffer, isNightlifeRow } from "./engine/nightlife.js";
 import { applyMixPages, soldOutLast, type MixRules } from "./mix.js";
 import { parseQuery, type Vocabulary } from "./query.js";
 import type {
@@ -47,6 +48,11 @@ export interface RankingSettings {
 const MIXED: Partial<Record<FeedName, true>> = { for_you: true, friends: true, nearby: true, this_weekend: true };
 // Ordered in the database: Opening soon (by date), Deals (soonest expiry), Right Now (known-open first).
 const ORDERED_IN_DB: Partial<Record<FeedName, true>> = { opening_soon: true, deals: true, right_now: true };
+
+/** The feeds we fill ourselves. Friends, a team's collection and Business show what people chose. */
+const OUR_FEEDS = new Set<FeedName>(["for_you", "nearby", "trending", "right_now", "events_tonight", "new_this_week", "opening_soon", "this_weekend"]);
+
+const textOf = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -270,7 +276,12 @@ export function createRanking(opts: RankingOptions) {
       // "taste": null when personalisation is off.
       .map((r) => ({ ...r, parts: Object.fromEntries(Object.entries(r.parts ?? {}).filter(([, v]) => v !== null)) }));
     const curated = name === "collections" && req.collectionId ? await curatedOrder(req.collectionId) : null;
-    let items = ORDERED_IN_DB[name] ? rows : [...rows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+    // Bars and clubs are not a default suggestion, and we show no offers on alcohol (engine/nightlife.ts).
+    // Before the pages are cut, so a page is not short.
+    const shownRows = rows.filter((r) => (r.kind === "deal"
+      ? !isDrinksOffer({ category: textOf(r.display.category), title: textOf(r.display.deal_title), terms: textOf(r.display.terms) })
+      : req.nightlife === true || !OUR_FEEDS.has(name) || !isNightlifeRow(r)));
+    let items = ORDERED_IN_DB[name] ? shownRows : [...shownRows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     // A team collection reads in the order the curator built it (the console's preview), not by score.
     if (curated) items.sort((a, b) => (curated.get(a.id) ?? curated.size) - (curated.get(b.id) ?? curated.size));
     const mix = s.mix ?? {};

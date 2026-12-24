@@ -16,6 +16,7 @@ import { DEFAULT_TAGS } from "../../../../../services/agents/src/finder/rules";
 import { NAIROBI, type CityTime } from "../../../../../services/agents/src/util/clock";
 import {
   cityClock,
+  NIGHTLIFE_CATEGORIES,
   suggest,
   type Advisory,
   type EngineAsk,
@@ -37,6 +38,14 @@ const PART_BOUNDS: Record<string, [number, number]> = {
 
 /** The tags whose category the rules add on their own. */
 const TAG_CATEGORY = new Map(DEFAULT_TAGS.map((t) => [t.tag, t.category as string]));
+
+/** Words that name a night out, a show or a match: a bar that has it is an answer, not a default. */
+const NIGHT_WORDS = new Set<string>([...NIGHTLIFE_CATEGORIES, "views_and_sundowners", ...DEFAULT_TAGS.filter((t) => ["drinks", "nightlife", "events"].includes(t.category)).map((t) => t.tag)]);
+
+/** Did the Ask's own words (categories, tags, thing kinds) ask for bars, clubs or something they put on? */
+export function asksNightlife(words: readonly string[]): boolean {
+  return words.some((w) => NIGHT_WORDS.has(w));
+}
 
 export interface AskContext {
   surface: Surface;
@@ -99,6 +108,7 @@ export function toEngineAsk(q: StructuredQuery, ctx: AskContext): EngineAsk {
   else if (q.area && ctx.centres?.[q.area]) ask.origin = { ...ctx.centres[q.area]!, kind: "area" };
   if (q.budgetMaxKes !== undefined) ask.budgetMax = q.budgetMaxKes;
   if (q.partySize !== undefined) ask.groupSize = q.partySize;
+  if (asksNightlife([...q.categories, ...q.tags, ...(q.thingKinds ?? [])])) ask.nightlife = true;
   const fromTags = new Set(q.tags.map((t) => TAG_CATEGORY.get(t)).filter((c): c is string => !!c));
   const hard = q.categories.filter((c) => !fromTags.has(c));
   if (hard.length) ask.categories = hard;

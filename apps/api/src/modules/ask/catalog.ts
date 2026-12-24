@@ -17,10 +17,10 @@ import { rankingDb } from "../places/discovery";
 import { advisoryVersion, adviseTilly, adviseTillyEvents, hiddenAreas, optionAdvice, type OptionTarget } from "../advisory/apply";
 import type { When } from "../advisory/rules";
 import { isEventCurrent, suggestFrom } from "../freshness/rules";
-import { orderThings, thingEventItem, thingPlaceItem } from "./engine";
+import { asksNightlife, orderThings, thingEventItem, thingPlaceItem } from "./engine";
 import { NON_PUBLIC_SOURCE } from "../places/public-sources";
 import { checkEvent, checkPlace } from "../../../../../services/agents/src/guardrails/hard-limits";
-import { createRanking, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
+import { createRanking, FIRST_CATEGORIES, planAsksNightlife, type EngineItem, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
   NAIROBI,
@@ -544,6 +544,18 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     return reply;
   }
 
+  /**
+   * Bars and clubs come only when asked for (packages/ranking engine/nightlife.ts): by the request's
+   * own words, or by what the Plan it is for is about.
+   */
+  private async wantsNightlife(req: ExploreRequest): Promise<boolean> {
+    if (asksNightlife(req.categories)) return true;
+    const plan = typeof req.for === "object" && "plan" in req.for ? req.for.plan : null;
+    if (!plan || !/^[0-9a-f-]{36}$/i.test(plan)) return false;
+    const [row] = await this.deps.db.service(null, (tx) => tx<{ occasion: string | null }[]>`select occasion from public.plans where id = ${plan}`);
+    return planAsksNightlife(row?.occasion);
+  }
+
   /** Places and events for one pass, as cards. A card with no source is counted and left out. */
   private async things(req: ExploreRequest, city: string, tz: CityTime, w: ThingsPass, opts: FindThingsOptions, leftOut: Record<string, number>): Promise<ExploreCard[]> {
     const f = req.filters;
@@ -586,13 +598,14 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     const wanted = tags.map((t) => words(t).toLowerCase());
     const hasWords = (hay: string[]) => !wanted.length || wanted.some((x) => hay.join(" ").toLowerCase().includes(x));
 
+    const nightlife = await this.wantsNightlife(req);
     const engineItems: EngineItem[] = [];
     const places: ExploreCard[] = [];
     if (req.kinds.includes("place")) {
       const seen = new Set<string>();
       const found: Place[] = [];
       for (const pass of passes()) {
-        for (const p of (await this.search({ city, ...pass, areas: w.areas, limits, limit: 40 }, w.at ?? { from: w.from, to: w.to })).data) {
+        for (const p of (await this.search({ city, ...pass, ...(nightlife || pass.categories ? {} : { categories: [...FIRST_CATEGORIES] as Category[] }), areas: w.areas, limits, limit: 40 }, w.at ?? { from: w.from, to: w.to })).data) {
           if (!seen.has(p.id) && hasWords([p.name, p.subcategory ?? "", ...p.tags.map(words)])) {
             seen.add(p.id);
             found.push(p);
@@ -662,6 +675,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         surface: "explore",
         at: this.now(),
         window: { start: w.from, end: w.to },
+        nightlife,
         ...(w.areas?.length ? { areas: w.areas } : {}),
       },
       engineItems,

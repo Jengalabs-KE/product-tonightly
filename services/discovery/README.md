@@ -44,6 +44,8 @@ per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) â”€â–
 3. `bash deploy/install-cron.sh nairobi` (every 15 minutes; `--remove` takes it out; `--print` shows it).
 4. After a week: `discovery report --nights 7`. Anytime: `discovery health` (exit 1 when the schedule stopped or a critical alert is open), `discovery alerts`, `discovery pii-scan`.
 
+Staff can pause the model reader in the console (Agents: extraction, the city, or everything). It then sends nothing and uses no reading; waiting pages stay in the queue until the pause is lifted. Fetching and the rules go on. It needs migration `20261224080000`.
+
 The database role: the writer runs as `tonightly_discovery` (migration `b26_01`): it can write the discovery store, listings, sightings, candidates and the queue, and it cannot read users, Plans, bookings, payments or messages. Deployment gives the role a login, or the service connection runs `set role tonightly_discovery` (the writer does this itself when the role exists).
 
 ### Tests

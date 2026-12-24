@@ -1,5 +1,21 @@
 # Status
 
+## 24 Dec 2026: takedowns, pause and console facts joined, and their check's faults fixed (pwfix-staff3-fix1), built, waiting for its check
+
+The three fixes are merged, with takedowns renumbered to `20261224080100` (J-B1). A hidden listing leaves lists at once and the sitemap within half a minute (T-M1). A booking caught by a pause waits for the lift, and the organiser is told the truth (P-M1). Eight minors are fixed too. Hand-over: `.handover/pwfix-staff3-fix1.md`.
+
+## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
+
+The pause switches in the console showed "paused" while Ask, Tilly's picks and booking carried on (B1 of the product walk). Now each agent checks the switches where it works, stops, and tells people it is off for now. One new database step, `20261224080000`. Hand-over: `.handover/pwfix-pause.md`.
+
+## 23 Dec 2026: the console stops claiming alerts, and the cost total holds all recorded spend (pwfix-consolefacts), built, waiting for its check
+
+No alert is sent by the app, so the takedown clock now says "tell the founder" instead of "founder alerted" (M3). The 14-day total comes from the daily budget and says what it leaves out (M5). Hand-over: `.handover/pwfix-consolefacts.md`.
+
+## 23 Dec 2026: takedown pages (pwfix-takedowns), built, waiting for its check
+
+Remove needs a choice, a yes and a reason (M1). A wrong listing can be swapped while the request stays open (M2). B2: privacy fault, details held back. One database step, `20261224080100`. Hand-over: `.handover/pwfix-takedowns.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

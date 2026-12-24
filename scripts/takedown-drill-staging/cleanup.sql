@@ -19,6 +19,6 @@ select id as open_cafe from places where id = :'cafe' and name = 'Drill Cafe' an
 insert into takedown_requests (channel, scope, targets) values ('email', 'venue', '[]') returning id as req \gset
 select private.admin_takedown_targets(:'founder', :'req', jsonb_build_array(jsonb_build_object('table', 'places', 'id', :'open_cafe')));
 select private.admin_takedown_act(:'founder', :'req', 'hide');
-select private.admin_takedown_act(:'founder', :'req', 'remove');
+select private.admin_takedown_act(:'founder', :'req', 'remove', 'made-up drill: removal asked for');
 select name, listing_status from places where id = :'open_cafe';
 commit;

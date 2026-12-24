@@ -18,6 +18,6 @@ export const metadata: Metadata = {
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<RawSP> }) {
   const s = parse(await searchParams);
-  const data = await loadSearch(serverApi(60), s);
+  const data = await loadSearch(serverApi(), s);
   return <SearchView s={s} data={data} base="/search" />;
 }

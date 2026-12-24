@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Countdown } from "@/src/components/Countdown.tsx";
 import { takedownList } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
-import { parseTakedownRule } from "@/src/lib/countdown.ts";
+import { parseTakedownRule, takedownState } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
 
 export const metadata = { title: "Takedowns" };
@@ -15,8 +15,8 @@ export default async function Takedowns() {
     <>
       <h1>Takedowns</h1>
       <p className="muted">
-        Every request is done within 24 hours. Hide first when the requester is verified or it is a legal notice; otherwise read it within 4 hours. Alerts at {r.alerts_h.join(", ")} hours; the founder at{" "}
-        {r.founder_alert_h}. Legal notices and platform requests go to the founder the same day.
+        Every request is done within 24 hours. Hide first when the requester is verified or it is a legal notice; otherwise read it within 4 hours. The clock is marked from {Math.min(...r.alerts_h)} hours. The app sends no alert: at{" "}
+        {r.founder_alert_h} hours, tell the founder yourself. Tell them about legal notices and platform requests the same day.
       </p>
       <table data-testid="takedown-table">
         <thead>
@@ -47,7 +47,7 @@ export default async function Takedowns() {
                 <td className="small">
                   {show(t.request_type ?? t.scope)} · via {show(t.channel)}
                 </td>
-                <td>{show(t.state)}</td>
+                <td>{takedownState(t)}</td>
                 <td className="small">{formatTime(t.received_at as string)}</td>
               </tr>
             ))

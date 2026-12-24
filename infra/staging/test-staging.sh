@@ -294,8 +294,7 @@ t17 "the real backups folder is unchanged" test "$(backups_state)" = "$backups_b
 if [ "$BUILD" = 1 ]; then
   for app in api web; do
     if docker build --progress=plain -f "$HERE/$app.Dockerfile" -t "plansy-staging-$app:test" \
-      --build-arg PUBLIC_API_URL=http://127.0.0.1:5188/_api \
-      --build-arg PUBLIC_SITE_URL=http://127.0.0.1:5188 "$ROOT"; then
+      "$ROOT"; then
       echo "ok   [r2-1] $app image builds"
     else
       echo "FAIL [r2-1] $app image does not build"; fail=1

@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the web app works from whatever address opens it (pxwebaddr), ready to land
+
+The staging web build no longer holds a site address. The browser calls `/_api` on the address the page came from, and share links and link cards use that address too. Checked by signing in through two addresses on one build. The phone app's address is still fixed at build time. Details: `.handover/pxwebaddr.md`.
+
 ## 24 Dec 2026: four checked pieces put together (stack-j), tested, not yet landed
 
 Takes lists belong to one account on the phone; food, activities and family first, with bars only when asked for and casinos, betting and strip clubs kept out; a night card test that waits for the right text; and the "I decide" fixes. One new database step: `20261224080000`. Database first, then API and notices, then web, website and phone. No switch changed. Clashes, counts and limits: `.handover/stack-j.md`.

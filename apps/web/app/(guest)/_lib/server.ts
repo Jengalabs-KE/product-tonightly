@@ -4,6 +4,8 @@
  */
 import { cache } from "react";
 import { ApiCallError, createClient, type ResponseOf } from "@tonightly/contracts";
+import { fullAddress } from "../../../src/public-address";
+import { siteOrigin } from "../../../src/site-origin";
 import { siteHeaders } from "./guest/backend";
 
 export type PlanPreview = ResponseOf<"planPreview">;
@@ -18,12 +20,12 @@ export function isLinkCode(code: string): boolean {
 }
 
 function serverApiBase(): string {
-  return process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5185";
+  return process.env.API_URL || fullAddress(process.env.NEXT_PUBLIC_API_URL) || "http://127.0.0.1:5185";
 }
 
 /** The public address of this site, for absolute links in the link card. */
-export function siteUrl(): URL {
-  return new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://127.0.0.1:5180");
+export async function siteUrl(): Promise<URL> {
+  return new URL(await siteOrigin());
 }
 
 /** With whose browser this is for, as on guest calls: the API counts wrong codes per address. */

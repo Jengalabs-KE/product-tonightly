@@ -3,6 +3,7 @@
  * and its picture. Runs in the Next.js server, never in the browser. Never the address or the venue:
  * the route itself leaves them out.
  */
+import { fullAddress } from "../../../../src/public-address";
 import { cache } from "react";
 import { ApiCallError, createClient, type ResponseOf } from "@tonightly/contracts";
 import { siteHeaders } from "../../_lib/guest/backend";
@@ -13,7 +14,7 @@ export type PartyPreviewResult = { ok: true; preview: PartyPreview } | { ok: fal
 const LINK_CODE = /^[A-Za-z0-9_-]{6,16}$/;
 export const isPartyCode = (code: string): boolean => LINK_CODE.test(code);
 
-const serverApiBase = () => process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:5185";
+const serverApiBase = () => process.env.API_URL || fullAddress(process.env.NEXT_PUBLIC_API_URL) || "http://127.0.0.1:5185";
 const noStore: typeof fetch = async (input, init) =>
   fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(await siteHeaders()) }, cache: "no-store", signal: AbortSignal.timeout(5000) });
 

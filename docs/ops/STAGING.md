@@ -78,7 +78,7 @@ Git ignores this file. It never leaves the server.
 
 | Variable | What to put (by name; values stay on the server) |
 | --- | --- |
-| `STAGING_PUBLIC_URL` | The address people open. Leave the default for SSH-tunnel use. After step 7, the tunnel's link |
+| `STAGING_PUBLIC_URL` | The address people open. The web app is not built with it. Leave the default, except for the fixed link (step 8) |
 | `STAGING_LANDING_URL` | Empty until the landing site has an address. Then that `https://` address, and rebuild the web app |
 | `STAGING_PORT` | Front-door port on the server, 5180–5189. Default 5188 |
 | `STAGING_FIXED_HOST`, `STAGING_FIXED_BIND` | Empty. Only step 8 fills them |
@@ -144,12 +144,9 @@ COMPOSE_PROFILES=public docker compose -p plansy-staging --env-file infra/stagin
 docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
 ```
 
-Then rebuild the web app for that link, because the browser needs the API's public address:
+The web app needs no rebuild for the link: the browser calls `/_api` on the address it was opened from, and shared links use that address too.
 
-1. Put the link into `STAGING_PUBLIC_URL` in `.env.staging`.
-2. Run `COMPOSE_PROFILES=public bash infra/staging/deploy.sh deploy --apply`.
-
-Send Nilay the link. If the tunnel container restarts, the link changes; repeat this step. Step 8 gives a link that does not change.
+Send Nilay the link. If the tunnel container restarts, the link changes; send the new one. Step 8 gives a link that does not change.
 
 **Optional: places on staging.** The place import (`services/ingest`) loads into the database named in `INGEST_DATABASE_URL`. **Without `INGEST_DATABASE_URL` it writes to the server's LOCAL `postgres` database, not to staging.** Point it at `tonightly_staging` only after the data plan (`docs/product/08-places-data-plan.md`) allows that source on staging. OpenStreetMap is one of its lawful sources.
 
@@ -310,7 +307,7 @@ Staging must already be up (steps 1 to 5). Run the command without `--apply` fir
 COMPOSE_PROFILES=fixed-link bash infra/staging/deploy.sh deploy --apply
 ```
 
-It rebuilds the web app for the new link, once, and starts the link. Then open `https://<your name>.sslip.io/_api/health` on a phone using mobile data. The first start can take a minute while the certificate is made.
+It starts the link. Then open `https://<your name>.sslip.io/_api/health` on a phone using mobile data. The first start can take a minute while the certificate is made.
 
 The same checks apply to `rollback --apply`, and to `COMPOSE_PROFILES='*'`, which switches on every profile.
 

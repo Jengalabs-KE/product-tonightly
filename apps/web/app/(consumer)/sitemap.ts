@@ -5,23 +5,24 @@
 import type { MetadataRoute } from "next";
 import { launchAreas } from "@/src/consumer/lib/areas";
 import { collectionHref, publishedCollections } from "@/src/consumer/lib/collections";
-import { SITE_URL } from "@/src/consumer/lib/config";
 import { eventHref, placeHref } from "@/src/consumer/lib/format";
 import { sharedServerApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
+import { siteOrigin } from "@/src/site-origin";
 
 export const dynamic = "force-dynamic";
 
 const KINDS = ["food", "family", "culture", "hospitality", "wellness", "business", "events", "drinks", "nightlife"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const site = await siteOrigin();
   const api = sharedServerApi({ forViewer: false });
   const out: MetadataRoute.Sitemap = [
-    { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
-    { url: `${SITE_URL}/explore`, changeFrequency: "daily", priority: 0.8 },
-    { url: `${SITE_URL}/events`, changeFrequency: "hourly", priority: 0.8 },
+    { url: `${site}/`, changeFrequency: "hourly", priority: 1 },
+    { url: `${site}/explore`, changeFrequency: "daily", priority: 0.8 },
+    { url: `${site}/events`, changeFrequency: "hourly", priority: 0.8 },
     ...["/privacy", "/terms", "/community-rules", "/takedown-policy", "/child-safety", "/delete-account"].map(
-      (path) => ({ url: `${SITE_URL}${path}`, changeFrequency: "monthly" as const, priority: 0.2 }),
+      (path) => ({ url: `${site}${path}`, changeFrequency: "monthly" as const, priority: 0.2 }),
     ),
   ];
   const seen = new Set<string>();
@@ -34,11 +35,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const p of lists.flat()) {
       if (seen.has(p.id) || p.status === "closed_permanently") continue;
       seen.add(p.id);
-      out.push({ url: SITE_URL + placeHref(p), changeFrequency: "weekly", priority: 0.6 });
+      out.push({ url: site + placeHref(p), changeFrequency: "weekly", priority: 0.6 });
     }
   }
-  for (const c of (await publishedCollections(api)).list) out.push({ url: SITE_URL + collectionHref(c.id), changeFrequency: "weekly", priority: 0.6 });
+  for (const c of (await publishedCollections(api)).list) out.push({ url: site + collectionHref(c.id), changeFrequency: "weekly", priority: 0.6 });
   const events = await api.call("listEvents", { query: { ...weekRange(new Date()), limit: 100 } }).then((r) => r.events, () => []);
-  for (const e of events) if (e.status !== "cancelled") out.push({ url: SITE_URL + eventHref(e), changeFrequency: "daily", priority: 0.5 });
+  for (const e of events) if (e.status !== "cancelled") out.push({ url: site + eventHref(e), changeFrequency: "daily", priority: 0.5 });
   return out;
 }

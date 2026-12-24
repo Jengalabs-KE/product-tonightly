@@ -65,7 +65,6 @@ const click = async (el: HTMLElement) => {
   await act(async () => { el.focus(); el.click(); });
   await settle();
 };
-const words = () => document.body.textContent ?? "";
 async function open(page = <TakesFeed />) {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root!.render(page));

@@ -1,5 +1,17 @@
 # Status
 
+## 24 Dec 2026: two checked wording pieces put together (stack-k), tested, not yet landed
+
+Venue pages promise only what works, and the delete-account words say what really stays. No database step and no switch changed. Web, website and phone can go out in any order. Clashes, counts and limits: `.handover/stack-k.md`.
+
+## 24 Dec 2026: delete-account words say what is really kept (pxdel, fix 1), checked, ready to land
+
+Web, phone and website now say when a shared plan is called off, what stays and for how long, approvals and venue claims included. Two database tests check it against the real nightly job. Words and tests only. **For Nilay:** an approval still keeps the name and notes for 7 years; clearing them needs a database step. The draft privacy notice needs the advocate. Three minors are open: `.review/pxdel-chk2.md`.
+
+## 24 Dec 2026: venue pages promise only what works (pxvenwords, fix 1), checked, ready to land
+
+Booking requests, menu, photos and the bookings list "come later". While the venue terms are a draft, the claim pages say claims cannot be sent yet. The website form promises only that a person checks the claim. Words only. The website does not read the terms switch: change its words by hand when the terms are final. Seven minors are open: `.review/pxvenwords-chk2.md`.
+
 ## 24 Dec 2026: four checked pieces put together (stack-j), tested, not yet landed
 
 Takes lists belong to one account on the phone; food, activities and family first, with bars only when asked for and casinos, betting and strip clubs kept out; a night card test that waits for the right text; and the "I decide" fixes. One new database step: `20261224080000`. Database first, then API and notices, then web, website and phone. No switch changed. Clashes, counts and limits: `.handover/stack-j.md`.

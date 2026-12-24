@@ -115,6 +115,8 @@ function answer(text: string, values: unknown[], o: FakeOpts): unknown[] {
       bookingMethod: null, groupCapacity: null, ageLimit: null, description: null, opensOn: null, lastVerified: null, lastSeen: null }];
   }
   if (/from public\.place_sources/.test(text)) return [];
+  // No staff pause. The real function always returns one row.
+  if (/from private\.agent_pauses_on\(/.test(text)) return [{ agent: false, venue: false, city: false }];
   if (/select city_id from public\.users/.test(text)) return [{ cityId: CITY }];
   if (/select slug from public\.cities/.test(text)) return [{ slug: "nairobi" }];
   if (/select id from public\.places where id = any/.test(text)) return ((values[0] as string[]) ?? []).map((id) => ({ id }));

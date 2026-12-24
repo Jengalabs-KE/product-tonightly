@@ -177,7 +177,7 @@ export function CrewsList() {
     <Screen testID="crews">
       <PageHeader title="Crews" sub="The groups you go out with" />
       {crews.loading ? <Loading /> : crews.error ? <LoadError message={crews.error} onRetry={() => void crews.reload()} /> : list.length === 0 ? (
-        <EmptyState kind="no-plans" title="No crews yet." body="A crew forms when you plan with the same friends. Start a plan and invite them." onAction={() => router.push("/plans")} />
+        <EmptyState kind="no-plans" title="No crews yet." body="You can start a plan without one and invite your friends." onAction={() => router.push("/plans")} />
       ) : (
         <Card flat style={{ paddingHorizontal: space[4] }}>
           {list.map((cr, i) => (

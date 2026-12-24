@@ -200,7 +200,7 @@ export function PlansScreen() {
         <>
           <SectionLabel>Your crews</SectionLabel>
           {crews && crews.length === 0 ? (
-            <Text variant="body" color="text-2">No crews yet. Start a plan with a few friends and save them as a crew later.</Text>
+            <Text variant="body" color="text-2">No crews yet. Start a plan and invite your friends by link.</Text>
           ) : null}
           {(crews ?? []).map((c) => (
             <Row key={c.id} left={<IconTile icon="users-three" />} title={c.name} detail={`${c.memberCount} ${c.memberCount === 1 ? "person" : "people"}`}

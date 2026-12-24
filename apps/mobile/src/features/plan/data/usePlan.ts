@@ -15,6 +15,7 @@ import { messageFor } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useSession, useShell } from "@/src/shell/Shell";
 import type { Kv } from "@/src/shell/kv";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { signedInAs } from "@/src/shell/session";
 import { voteMap, type AppVote } from "../logic/huddle";
 import { isDecided } from "../logic/rules";
@@ -42,6 +43,7 @@ const memKey = (userId: string, planId: string) => `${userId}:${planId}`;
 export function forgetPlanMemory(): void {
   memory.clear();
 }
+forgetWithPerson(forgetPlanMemory);
 
 export async function loadBundle(api: Client, kv: Kv, userId: string, planId: string): Promise<PlanBundle> {
   const params = { planId };

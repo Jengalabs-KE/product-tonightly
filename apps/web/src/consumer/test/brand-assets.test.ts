@@ -258,7 +258,10 @@ describe("no Tonightly or 'Tonight, sorted' in what this part owns", () => {
   it("the metadata blocks carry no old name (code names such as @tonightly/* are not metadata)", () => {
     for (const f of [["app", "layout.tsx"], ["app", "(consumer)", "page.tsx"], ["app", "(consumer)", "get-the-app", "page.tsx"], ["app", "(venue)", "layout.tsx"]]) {
       const s = read(...f);
-      const block = s.slice(s.indexOf("export const metadata"), s.indexOf("};", s.indexOf("export const metadata")) + 2);
+      // The root layout keeps its words in METADATA and adds the address in generateMetadata.
+      const start = s.indexOf(f.join("/") === "app/layout.tsx" ? "const METADATA" : "export const metadata");
+      expect(start, f.join("/")).toBeGreaterThanOrEqual(0);
+      const block = s.slice(start, s.indexOf("};", start) + 2);
       expect(block.length, f.join("/")).toBeGreaterThan(40);
       expect(block, f.join("/")).not.toMatch(/tonightly|tonight, sorted/i);
     }

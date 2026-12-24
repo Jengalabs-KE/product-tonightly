@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   notFoundWhenPartiesOff();
   const { code } = await params;
   const r = await getPartyPreview(code);
-  const base = siteUrl();
+  const base = await siteUrl();
   if (!r.ok) return { metadataBase: base, title: "Plansy", description: r.reason === "expired" ? "This link has expired. Ask whoever sent it for a new one." : "Party invite." };
   const p = r.preview;
   const title = inviteTitle(p.title);

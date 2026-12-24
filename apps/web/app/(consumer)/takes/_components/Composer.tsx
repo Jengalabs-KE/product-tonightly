@@ -258,8 +258,16 @@ export type ComposerActions = {
 
 /** v3 `take-posted`: the Take is up and who sees it; Undo for ten seconds, or go and see it. Announced politely. */
 export function PostedToast({ line, undoing, onUndo, onSee }: { line: string; undoing: boolean; onUndo: () => void; onSee: () => void }) {
+  // Undo is off while it runs, which drops its focus: if it fails, Undo gets it back, unless the person has moved on.
+  const toast = useRef<HTMLDivElement>(null);
+  const wasUndoing = useRef(false);
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (wasUndoing.current && !undoing && lost) toast.current?.querySelector<HTMLElement>('[data-testid="take-undo"]')?.focus();
+    wasUndoing.current = undoing;
+  }, [undoing]);
   return (
-    <div role="status" className="c-panel-flat" data-testid="take-posted" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+    <div ref={toast} role="status" className="c-panel-flat" data-testid="take-posted" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
       <Text variant="body" as="p" id="take-posted-line" style={{ flex: "1 1 14rem" }}>{line}</Text>
       {/* The form has gone, so focus lands on Undo rather than falling back to the page. */}
       <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo" aria-describedby="take-posted-line" autoFocus>Undo</Button>
@@ -271,6 +279,13 @@ export function PostedToast({ line, undoing, onUndo, onSee }: { line: string; un
 /** The whole form, drawn from plain values (tests render it). */
 export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewState; on: ComposerActions; fileInput?: React.ReactNode }) {
   const { d } = v;
+  // Back from Undo, the toast that held focus is gone: the form's question takes it, so it does not fall to the page.
+  const question = useRef<HTMLDivElement>(null);
+  const wasPosted = useRef(false);
+  useEffect(() => {
+    if (wasPosted.current && !v.posted) question.current?.focus();
+    wasPosted.current = !!v.posted;
+  }, [v.posted]);
   if (v.posted) {
     // Posted: the toast stands in for the form, so nothing typed now is lost when the page moves on. Undo brings the
     // form back with every word in it.
@@ -303,7 +318,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         </Notice>
       ) : null}
 
-      <div>
+      <div ref={question} tabIndex={-1}>
         <Text variant="title-3" as="h2">{`How was ${v.name}?`}</Text>
         <Text variant="caption" color="muted" as="p">{v.from}</Text>
       </div>

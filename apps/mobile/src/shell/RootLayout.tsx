@@ -42,6 +42,7 @@ import { useNameGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { NotToldBanner, useNotTold } from "./NotToldBanner";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
+import { OnePerson, onePersonPage } from "./onePerson";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
 import { loadAppearance, useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
@@ -129,7 +130,7 @@ function AppStack() {
       <NotToldBanner top={strip.shown ? 0 : insets.top} />
       {/* A banner covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={strip.shown || notTold ? { ...insets, top: 0 } : insets}>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
+        <Stack screenLayout={onePersonPage} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
           <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
@@ -137,12 +138,14 @@ function AppStack() {
           {PHOTO_PAGES.map((name) => <Stack.Screen key={name} name={name} options={photoPageMove(reduced)} />)}
         </Stack>
         {/* pt5: testers only; draws nothing for anyone else. */}
-        <FeedbackButton />
+        <OnePerson><FeedbackButton /></OnePerson>
         {/* The one after-save toast and tray, above every screen, pushed place and event pages too. */}
-        <AfterSaveHost
-          bottomOffset={Math.max(insets.bottom, 25) + 64 + 12}
-          onOpenItem={(i) => router.push((i.kind === "event" ? `/event/${i.id}` : `/place/${i.id}`) as never)}
-        />
+        <OnePerson>
+          <AfterSaveHost
+            bottomOffset={Math.max(insets.bottom, 25) + 64 + 12}
+            onOpenItem={(i) => router.push((i.kind === "event" ? `/event/${i.id}` : `/place/${i.id}`) as never)}
+          />
+        </OnePerson>
       </SafeAreaInsetsContext.Provider>
     </View>
   );

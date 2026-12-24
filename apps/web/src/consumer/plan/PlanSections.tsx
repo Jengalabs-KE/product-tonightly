@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ResponseOf } from "@tonightly/contracts";
 import { Button, GroupedList, Text } from "@tonightly/ui-web/v2";
-import { SITE_URL } from "../lib/config";
+import { useSiteUrl } from "../lib/useSiteUrl";
 import { clock, dayLabel } from "../lib/format";
 import { wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -31,6 +31,7 @@ export function voteReminderMessage(title: string, url: string): string {
 
 export function Invite({ plan }: { plan: Plan }) {
   const [copied, setCopied] = useState(false);
+  const site = useSiteUrl();
   if (!plan.linkCode || !plan.settings.anyoneWithLink) {
     return (
       <Card id="invite" title="Invite your crew">
@@ -38,7 +39,7 @@ export function Invite({ plan }: { plan: Plan }) {
       </Card>
     );
   }
-  const url = `${SITE_URL}${planLinkPath(plan.linkCode)}`;
+  const url = `${site}${planLinkPath(plan.linkCode)}`;
   // Simply decide: friends pick (or answer, with one place). They add no places and cast no vote.
   const ask = plan.loop?.mode !== "simple" ? "Pitch a spot and vote" : plan.loop.shape === "pick_place" ? "Pick the place that works for you" : "Say if you're in";
   const message = `${planTitle(plan)}, ${windowText(plan)}. ${ask}: ${url}`;

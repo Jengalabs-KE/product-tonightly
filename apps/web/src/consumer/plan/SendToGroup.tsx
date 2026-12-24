@@ -4,15 +4,15 @@
 import { useEffect, useState } from "react";
 import { iDecideMessage, iDecidePath, type IDecideFacts } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
-import { SITE_URL } from "../lib/config";
+import { browserSiteUrl, useSiteUrl } from "../lib/useSiteUrl";
 import { ActionButton, LinkButton, Notice, Sheet } from "./kit";
 import { waShareUrl } from "./PlanSections";
 
 export type SendHow = "ask" | "on" | "changed" | "off" | "back";
 
 /** The first ask uses the plan's own link. An update has its own, so the chat draws a new picture. */
-export const sendText = (linkCode: string, facts: IDecideFacts, how: SendHow): string =>
-  iDecideMessage(facts, `${SITE_URL}${iDecidePath(linkCode, how === "ask" && facts.changed === null ? undefined : facts.rev)}`, how);
+export const sendText = (linkCode: string, facts: IDecideFacts, how: SendHow, site: string = browserSiteUrl()): string =>
+  iDecideMessage(facts, `${site}${iDecidePath(linkCode, how === "ask" && facts.changed === null ? undefined : facts.rev)}`, how);
 
 /** What to send when the person opens the sheet again later: how the plan stands now. */
 export function sendNow(facts: IDecideFacts): SendHow {
@@ -24,12 +24,13 @@ export function sendNow(facts: IDecideFacts): SendHow {
 export function SendToGroup({ how, facts, linkCode, venue = [], onClose }: { how: SendHow | null; facts: IDecideFacts; linkCode: string; venue?: string[]; onClose: () => void }) {
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const [canShare, setCanShare] = useState(false);
+  const site = useSiteUrl();
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows; the server render cannot
     setCanShare(typeof navigator.share === "function");
   }, []);
   if (!how) return null;
-  const text = sendText(linkCode, facts, how);
+  const text = sendText(linkCode, facts, how, site);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);

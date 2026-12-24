@@ -3,7 +3,7 @@
 // link to share. Calls B31's createParty as the signed-in member (the consumer web session).
 import { useMemo, useState } from "react";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
-import { SITE_URL } from "@/src/consumer/lib/config";
+import { useSiteUrl } from "@/src/consumer/lib/useSiteUrl";
 import { cityDate } from "@/src/consumer/lib/time";
 import { RequireSignIn } from "@/src/consumer/session/RequireSignIn";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
@@ -24,7 +24,9 @@ export function HostParty() {
   );
 }
 
-export function NewParty({ site = SITE_URL }: { site?: string }) {
+export function NewParty({ site: given }: { site?: string }) {
+  const here = useSiteUrl();
+  const site = given ?? here;
   const { api } = useSession();
   const now = useMemo(() => new Date(), []);
   const [d, setD] = useState<PartyDraft>(() => newDraft(cityDate(now, 1)));

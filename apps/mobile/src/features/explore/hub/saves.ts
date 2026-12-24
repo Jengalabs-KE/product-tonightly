@@ -7,6 +7,7 @@ import type { Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { phoneKey, readPhoneSaves, togglePhoneSave, type PhoneTarget } from "@/src/features/onboarding/phoneKept";
 import type { Kv } from "@/src/shell/kv";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { notForMe } from "./notForMe";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 
@@ -68,7 +69,7 @@ class SaveStore {
         if (s.activityId) this.saved.set(`a:${s.activityId}`, s.id);
       }
     } catch {
-      this.loadedFor = null; // try again next time
+      if (this.loadedFor === userId) this.loadedFor = null; // try again next time
     }
     this.emit();
   }
@@ -83,6 +84,8 @@ class SaveStore {
     this.loadedFor = null;
     this.phone = null;
     this.saved.clear();
+    this.pending.clear();
+    this.error = null;
     this.emit();
   }
 
@@ -139,6 +142,7 @@ class SaveStore {
 }
 
 export const saveStore = new SaveStore();
+forgetWithPerson(() => saveStore.reset());
 
 /**
  * Told after a heart is turned ON (never off, never on a failure). The after-save toast and tray

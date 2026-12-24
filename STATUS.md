@@ -2,7 +2,23 @@
 
 ## 24 Dec 2026: the server keeps who agreed to which terms (pxterms), built, waiting for review
 
-The terms tick on web and phone now makes a record at the API, with the server's time. Accounts from before are asked once at their next sign-in. One database step: `20261224090000`. Database first, then API, web, phone. Four questions for Nilay (the privacy notice, the community rules, how long records stay, docs/legal/19): `.handover/pxterms.md`.
+The terms tick on web and phone now makes a record at the API, with the server's time. Accounts from before are asked once at their next sign-in. One database step: `20261224090000`. Database first, then API, web, phone. Four questions for Nilay (the privacy notice, the community rules, how long records stay, docs/legal/19): `.handover/pxagreed.md`.
+
+## 24 Dec 2026: three checked pieces put together (stack-l), tested, not yet landed
+
+What the phone keeps belongs to the person signed in; the Takes feed's open minors are fixed on phone and web; and the web app works from whatever address opens it. No database step and no switch changed. Web and phone can go out in any order. Clashes, counts and limits: `.handover/stack-l.md`.
+
+## 24 Dec 2026: the web app works from whatever address opens it (pxwebaddr, fix 1), checked, ready to land
+
+The staging web build no longer holds a site address. The browser calls `/_api` on the address the page came from, and share links and link cards use that address too. Checked by signing in through two addresses on one build. The phone app's address is still fixed at build time. **Settle before production:** nothing makes a production build name its own address; set `NEXT_PUBLIC_SITE_URL` there. Details: `.handover/pxwebaddr.md`, `.review/pxwebaddr-chk.md`.
+
+## 24 Dec 2026: the Takes feed's open minors fixed on phone and web (pftakem, fix 1), checked, ready to land
+
+Phone: older pages stay on return to the screen; a reaction given while the feed reads again stays; a page that cannot be read again keeps its list; a failed delete is said in its sheet. Web: focus is kept after Undo and delete, Escape closes one menu, and an ignored second reaction is said on the card. Both: the feed belongs to one account. Small chips left as they are (the tap area is already 44). No database step. Open: three new minors (n1 first: a page can be missing from the middle of the phone's feed after a late answer), no time limit on a delete (m3), and the second half of m10: `.review/pftakem-chk2.md`.
+
+## 24 Dec 2026: the phone app keeps things for one person at a time, checked, ready to land
+
+When a person leaves the phone, every page starts afresh, what the app kept in memory is thrown away, and answers still on their way are dropped. What belongs to the phone (light or dark, smaller photos) stays. Phone app only, no database step.
 
 ## 24 Dec 2026: two checked wording pieces put together (stack-k), tested, not yet landed
 

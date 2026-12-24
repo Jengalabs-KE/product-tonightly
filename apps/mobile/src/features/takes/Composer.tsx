@@ -319,6 +319,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   // Post -------------------------------------------------------------------------------------------
   const why = blocker(d);
   const postingRef = useRef(false);
+  // False once this page is gone: an answer that comes after that opens no other page.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const post = async () => {
     // A ref, not state: two taps in one frame must not post twice.
     if (why || postingRef.current) return;
@@ -350,7 +358,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     } catch (e) {
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
       if (e instanceof ApiCallError) setD((x) => markCleared(x, sent, e.issues));
-      if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
+      if (here.current && e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
     } finally {
       postingRef.current = false;
       setPosting(false);

@@ -3,6 +3,7 @@ import type { AppPlatform } from "./config";
 import { removeExportFiles } from "../features/settings/rights";
 import type { Kv } from "./kv";
 import { LeavingKv } from "./leaving";
+import { forgetPerson } from "./personMemory";
 
 export type SessionState =
   | { status: "loading" }
@@ -90,8 +91,19 @@ export class SessionStore {
     return this.stored?.user.id ?? null;
   }
 
+  private left = 0;
+
+  /** How many times a person has left this phone in this run. Changes together with the state. */
+  timesLeft = (): number => this.left;
+
   private set(next: SessionState) {
+    const was = this.state.status === "signedIn" ? this.state.user.id : null;
     this.state = next;
+    if (was !== null && (next.status !== "signedIn" || next.user.id !== was)) {
+      this.left++;
+      // Before anyone is told, so no page draws or uses what the last person left.
+      forgetPerson();
+    }
     for (const fn of this.listeners) fn();
   }
 

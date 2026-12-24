@@ -4,7 +4,7 @@ import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import "@tonightly/tokens/tokens.css";
 import "@tonightly/ui-web/styles.css";
 import "./globals.css";
-import { SITE_URL } from "@/src/consumer/lib/config";
+import { siteOrigin } from "@/src/site-origin";
 import { LOW_DATA_SCRIPT } from "@/src/consumer/lib/lowData";
 import { PageFade } from "@/src/consumer/lib/PageFade";
 
@@ -27,14 +27,17 @@ const body = Plus_Jakarta_Sans({
   adjustFontFallback: false,
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
+const METADATA: Metadata = {
   title: { default: "Plansy: plans with your people", template: "%s · Plansy" },
   description: "Find what's on in Nairobi tonight, then decide with your crew: suggest, vote, go.",
   applicationName: "Plansy",
   openGraph: { siteName: "Plansy", type: "website", locale: "en_KE", images: [{ url: "/cards/site", width: 1200, height: 630, alt: "Plansy" }] },
   twitter: { card: "summary_large_image", images: ["/cards/site"] },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { ...METADATA, metadataBase: new URL(await siteOrigin()) };
+}
 
 export const viewport: Viewport = {
   themeColor: [

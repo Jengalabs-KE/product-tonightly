@@ -96,6 +96,15 @@ export async function moreFriends(cur: FriendsState, fetchPage: (page: number) =
   }
 }
 
+/**
+ * Older rows go under what is on screen now, not under what was there when they were asked for: a reaction tapped, or a
+ * list read again, while they loaded stays.
+ */
+export function appendOlder(cur: FriendsState, older: FriendsState): FriendsState {
+  const ids = new Set(cur.rows.map((r) => r.take.id));
+  return { rows: [...cur.rows, ...older.rows.filter((r) => !ids.has(r.take.id))], next: older.next };
+}
+
 /** One call per Take at a time: a second run for the same id is refused while one is out, and the id frees after a failure too. */
 export function idLock() {
   const out = new Set<string>();

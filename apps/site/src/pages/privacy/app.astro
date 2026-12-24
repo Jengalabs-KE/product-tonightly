@@ -61,38 +61,38 @@ const draft = open.length > 0;
       <h2 id="permissions">What the app asks your phone for</h2>
       <p>Each one is optional. We ask in the app first, in our own words, and your phone asks only after you say yes.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="What the app asks your phone for">
-        <table>
-          <thead><tr><th scope="col">Permission</th><th scope="col">What we use it for</th><th scope="col">What leaves your phone</th><th scope="col">If you say no</th></tr></thead>
-          <tbody>
-            <tr>
-              <td>Contacts</td>
-              <td>To find friends who already use Plansy.</td>
-              <td>Nothing today. The app reads the numbers on your phone and scrambles each one on the phone. Matching them with Plansy users is not switched on yet. When it is, only the scrambled codes will be sent, and we will throw away every code that does not match a Plansy user. We never message anyone unless you pick them and tap Send.</td>
-              <td>Share a plan link instead.</td>
+        <table role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Permission</th><th scope="col" role="columnheader">What we use it for</th><th scope="col" role="columnheader">What leaves your phone</th><th scope="col" role="columnheader">If you say no</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row">
+              <td role="cell" data-label="Permission">Contacts</td>
+              <td role="cell" data-label="What we use it for">To find friends who already use Plansy.</td>
+              <td role="cell" data-label="What leaves your phone">Nothing today. The app reads the numbers on your phone and scrambles each one on the phone. Matching them with Plansy users is not switched on yet. When it is, only the scrambled codes will be sent, and we will throw away every code that does not match a Plansy user. We never message anyone unless you pick them and tap Send.</td>
+              <td role="cell" data-label="If you say no">Share a plan link instead.</td>
             </tr>
-            <tr>
-              <td>Location, while the app is open</td>
-              <td>To show what is near you, to find places that are fair for everyone in your plan, and to check you are at a place before you review it.</td>
-              <td>To show what is near you, your position goes with the request rounded to about 100 metres. For a visit check it goes as your phone gives it, with how exact your phone thinks it is. We do not keep the position and we never track you in the background. For a visit check we keep only that you were at that place, and when, for 7 days. A review posted after that check keeps that it passed. Separately, we keep the places you tell us you went to: see the table of how long we keep data.</td>
-              <td>Type an area instead, like "Westlands".</td>
+            <tr role="row">
+              <td role="cell" data-label="Permission">Location, while the app is open</td>
+              <td role="cell" data-label="What we use it for">To show what is near you, to find places that are fair for everyone in your plan, and to check you are at a place before you review it.</td>
+              <td role="cell" data-label="What leaves your phone">To show what is near you, your position goes with the request rounded to about 100 metres. For a visit check it goes as your phone gives it, with how exact your phone thinks it is. We do not keep the position and we never track you in the background. For a visit check we keep only that you were at that place, and when, for 7 days. A review posted after that check keeps that it passed. Separately, we keep the places you tell us you went to: see the table of how long we keep data.</td>
+              <td role="cell" data-label="If you say no">Type an area instead, like "Westlands".</td>
             </tr>
-            <tr>
-              <td>Microphone</td>
-              <td>For a voice note of up to 60 seconds: a spoken question to Tilly, or a spoken review.</td>
-              <td>Spoken questions to Tilly are switched off in this version of the app, and no speech-to-text provider receives any audio yet. When voice is switched on, a speech-to-text provider (<span class="tbc">[to be confirmed]</span>) will turn the recording into text. We delete it once your review is posted, or after 7 days at most if you don't post it. It is not used to train AI.</td>
-              <td>Type instead.</td>
+            <tr role="row">
+              <td role="cell" data-label="Permission">Microphone</td>
+              <td role="cell" data-label="What we use it for">For a voice note of up to 60 seconds: a spoken question to Tilly, or a spoken review.</td>
+              <td role="cell" data-label="What leaves your phone">Spoken questions to Tilly are switched off in this version of the app, and no speech-to-text provider receives any audio yet. When voice is switched on, a speech-to-text provider (<span class="tbc">[to be confirmed]</span>) will turn the recording into text. We delete it once your review is posted, or after 7 days at most if you don't post it. It is not used to train AI.</td>
+              <td role="cell" data-label="If you say no">Type instead.</td>
             </tr>
-            <tr>
-              <td>Photos</td>
-              <td>To add photos to your reviews and to a plan's shared album, to send us a poster of an event, and for testers to add a picture to feedback.</td>
-              <td>Only the pictures you choose. The app opens your photo library, never the camera. It redraws each review and album photo before sending, which removes the place and camera details hidden inside the file.</td>
-              <td>Post without photos.</td>
+            <tr role="row">
+              <td role="cell" data-label="Permission">Photos</td>
+              <td role="cell" data-label="What we use it for">To add photos to your reviews and to a plan's shared album, to send us a poster of an event, and for testers to add a picture to feedback.</td>
+              <td role="cell" data-label="What leaves your phone">Only the pictures you choose. The app opens your photo library, never the camera. It redraws each review and album photo before sending, which removes the place and camera details hidden inside the file.</td>
+              <td role="cell" data-label="If you say no">Post without photos.</td>
             </tr>
-            <tr>
-              <td>Notifications</td>
-              <td>To tell you when friends vote, when a plan is locked, and before you head out.</td>
-              <td>A push address for your phone, your phone type and the app version. Apple or Google, and Expo's push service, carry the message.</td>
-              <td>You still see everything in the app.</td>
+            <tr role="row">
+              <td role="cell" data-label="Permission">Notifications</td>
+              <td role="cell" data-label="What we use it for">To tell you when friends vote, when a plan is locked, and before you head out.</td>
+              <td role="cell" data-label="What leaves your phone">A push address for your phone, your phone type and the app version. Apple or Google, and Expo's push service, carry the message.</td>
+              <td role="cell" data-label="If you say no">You still see everything in the app.</td>
             </tr>
           </tbody>
         </table>
@@ -102,30 +102,30 @@ const draft = open.length > 0;
       <h2 id="collect">What we collect and why</h2>
       <p>Only what the features you use need.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="What we collect and why">
-        <table>
-          <thead><tr><th scope="col">What</th><th scope="col">Why we need it</th><th scope="col">Our reason under the Act</th><th scope="col">Can you say no?</th></tr></thead>
-          <tbody>
-            <tr><td>Phone number and sign-in codes</td><td>To create your account, send you a sign-in code by SMS and keep your account secure. We never show your number on your profile.</td><td>Our contract with you</td><td>You can look around as a guest. You need a number to join plans.</td></tr>
-            <tr><td>Profile: first name, photo (optional), home area, bio, favourite food, how you like to go out</td><td>So friends know who you are and so we can suggest places.</td><td>Our contract with you</td><td>Yes. Add only what you want to.</td></tr>
-            <tr><td>Who sees what</td><td>Your choices about who sees your reviews, visits and plans.</td><td>Our contract with you</td><td>You set them.</td></tr>
-            <tr><td>Allergies, diet and faith</td><td>To filter places and flag dishes. This can be sensitive information about health or beliefs.</td><td>Your explicit consent (a separate tick box)</td><td>Yes. Skip it and filter by hand each time.</td></tr>
-            <tr><td>Your crews and plans: availability, pitches, votes, plan chat, who is in</td><td>To run plans with your friends.</td><td>Our contract with you</td><td>Not if you use plans. You can leave a plan.</td></tr>
-            <tr><td>Private plan answers: budget, "not tonight" items, rough start area</td><td>To find a fair place for everyone without showing others your answer.</td><td>Our contract with you</td><td>Yes. Skip the question.</td></tr>
-            <tr><td>Reviews (Takes), photos, comments, reactions, saves and who you follow</td><td>To share your view and to rank places.</td><td>Our contract with you. You choose what to post.</td><td>Yes. You post only what you choose.</td></tr>
-            <tr><td>Photos in a plan's shared album</td><td>So the people who were on the plan can share pictures of the night. They see them.</td><td>Our contract with you</td><td>Yes. Add none, or remove yours.</td></tr>
-            <tr><td>Testers only: your invite code, and feedback you send (your words, the screen, the app version, your mood and a picture if you add them)</td><td>To let testers in and to fix the app.</td><td>Our contract with you</td><td>Yes. Send no feedback.</td></tr>
-            <tr><td>{parties ? 'Parties and event' : 'Event'} posters, links or messages you send us</td><td>{parties ? 'To list events and run parties you set up.' : 'To list events.'}</td><td>Our contract with you</td><td>Yes.</td></tr>
-            <tr><td>Questions to Tilly (text, or text from a voice note)</td><td>To find answers in our own places and events and, if needed, on the public web.</td><td>Our contract with you</td><td>Yes. Browse instead.</td></tr>
-            <tr><td>Your position, for near-me and visit checks</td><td>See the permissions table above.</td><td>Your consent</td><td>Yes.</td></tr>
-            <tr><td>"We're here", "I'm home safe" and "Did you go?" taps</td><td>So the people in your plan can see you got there and got home. No position from your phone is sent or kept. "We're here", or yes to "Did you go?", also saves the place or event and the date as a visit.</td><td>Our contract with you</td><td>Yes. Just don't tap.</td></tr>
-            <tr><td>Table bookings: the place, date and time, how many people, the first name for the table, any note you add, and what the venue answers</td><td>To book the table you ask for.</td><td>Our contract with you</td><td>Yes. Book with the venue yourself.</td></tr>
-            <tr><td>Bill split ("Square up"): amounts, who owes whom, paid marks, and the M-Pesa number of the person who paid</td><td>To work out shares. Plansy does not take or move any money. The payer's number is shown to the plan while the split is open and cleared once it is settled or dropped.</td><td>Our contract with you</td><td>Yes. Settle up outside the app.</td></tr>
-            <tr><td>Picks made for you: what you open, save, vote for and book</td><td>To personalise your feed and suggestions.</td><td>Your consent (its own screen)</td><td>Yes. You see popular picks instead.</td></tr>
-            <tr><td>Push address, phone type, app version</td><td>To send notifications.</td><td>Your consent</td><td>Yes.</td></tr>
-            <tr><td>Random device ID (kept scrambled) and your internet address</td><td>To keep the app working and stop fraud, spam and abuse. The device ID is random. It is not a hardware ID and says nothing about you.</td><td>Our legitimate interest in a safe, working service</td><td>No, while you use the app.</td></tr>
-            <tr><td>App use events: which screens and actions, with a random ID and the area you pick, never free text</td><td>To fix and improve the app. They go to our own servers only.</td><td>Our legitimate interest. Using them to build your profile needs your picks-made-for-you consent.</td><td>No for the basic count. Yes for your profile.</td></tr>
-            <tr><td>Reports you make, and people you block</td><td>To keep the community safe.</td><td>Our legitimate interest; legal duty</td><td>Yes.</td></tr>
-            <tr><td>Your consent answers (what you agreed to, which words, when)</td><td>To prove you agreed, or took it back.</td><td>Legal duty</td><td>No.</td></tr>
+        <table role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">What</th><th scope="col" role="columnheader">Why we need it</th><th scope="col" role="columnheader">Our reason under the Act</th><th scope="col" role="columnheader">Can you say no?</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><td role="cell" data-label="What">Phone number and sign-in codes</td><td role="cell" data-label="Why we need it">To create your account, send you a sign-in code by SMS and keep your account secure. We never show your number on your profile.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">You can look around as a guest. You need a number to join plans.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Profile: first name, photo (optional), home area, bio, favourite food, how you like to go out</td><td role="cell" data-label="Why we need it">So friends know who you are and so we can suggest places.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Add only what you want to.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Who sees what</td><td role="cell" data-label="Why we need it">Your choices about who sees your reviews, visits and plans.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">You set them.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Allergies, diet and faith</td><td role="cell" data-label="Why we need it">To filter places and flag dishes. This can be sensitive information about health or beliefs.</td><td role="cell" data-label="Our reason under the Act">Your explicit consent (a separate tick box)</td><td role="cell" data-label="Can you say no?">Yes. Skip it and filter by hand each time.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Your crews and plans: availability, pitches, votes, plan chat, who is in</td><td role="cell" data-label="Why we need it">To run plans with your friends.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Not if you use plans. You can leave a plan.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Private plan answers: budget, "not tonight" items, rough start area</td><td role="cell" data-label="Why we need it">To find a fair place for everyone without showing others your answer.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Skip the question.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Reviews (Takes), photos, comments, reactions, saves and who you follow</td><td role="cell" data-label="Why we need it">To share your view and to rank places.</td><td role="cell" data-label="Our reason under the Act">Our contract with you. You choose what to post.</td><td role="cell" data-label="Can you say no?">Yes. You post only what you choose.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Photos in a plan's shared album</td><td role="cell" data-label="Why we need it">So the people who were on the plan can share pictures of the night. They see them.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Add none, or remove yours.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Testers only: your invite code, and feedback you send (your words, the screen, the app version, your mood and a picture if you add them)</td><td role="cell" data-label="Why we need it">To let testers in and to fix the app.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Send no feedback.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">{parties ? 'Parties and event' : 'Event'} posters, links or messages you send us</td><td role="cell" data-label="Why we need it">{parties ? 'To list events and run parties you set up.' : 'To list events.'}</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Questions to Tilly (text, or text from a voice note)</td><td role="cell" data-label="Why we need it">To find answers in our own places and events and, if needed, on the public web.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Browse instead.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Your position, for near-me and visit checks</td><td role="cell" data-label="Why we need it">See the permissions table above.</td><td role="cell" data-label="Our reason under the Act">Your consent</td><td role="cell" data-label="Can you say no?">Yes.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">"We're here", "I'm home safe" and "Did you go?" taps</td><td role="cell" data-label="Why we need it">So the people in your plan can see you got there and got home. No position from your phone is sent or kept. "We're here", or yes to "Did you go?", also saves the place or event and the date as a visit.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Just don't tap.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Table bookings: the place, date and time, how many people, the first name for the table, any note you add, and what the venue answers</td><td role="cell" data-label="Why we need it">To book the table you ask for.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Book with the venue yourself.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Bill split ("Square up"): amounts, who owes whom, paid marks, and the M-Pesa number of the person who paid</td><td role="cell" data-label="Why we need it">To work out shares. Plansy does not take or move any money. The payer's number is shown to the plan while the split is open and cleared once it is settled or dropped.</td><td role="cell" data-label="Our reason under the Act">Our contract with you</td><td role="cell" data-label="Can you say no?">Yes. Settle up outside the app.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Picks made for you: what you open, save, vote for and book</td><td role="cell" data-label="Why we need it">To personalise your feed and suggestions.</td><td role="cell" data-label="Our reason under the Act">Your consent (its own screen)</td><td role="cell" data-label="Can you say no?">Yes. You see popular picks instead.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Push address, phone type, app version</td><td role="cell" data-label="Why we need it">To send notifications.</td><td role="cell" data-label="Our reason under the Act">Your consent</td><td role="cell" data-label="Can you say no?">Yes.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Random device ID (kept scrambled) and your internet address</td><td role="cell" data-label="Why we need it">To keep the app working and stop fraud, spam and abuse. The device ID is random. It is not a hardware ID and says nothing about you.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest in a safe, working service</td><td role="cell" data-label="Can you say no?">No, while you use the app.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">App use events: which screens and actions, with a random ID and the area you pick, never free text</td><td role="cell" data-label="Why we need it">To fix and improve the app. They go to our own servers only.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest. Using them to build your profile needs your picks-made-for-you consent.</td><td role="cell" data-label="Can you say no?">No for the basic count. Yes for your profile.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Reports you make, and people you block</td><td role="cell" data-label="Why we need it">To keep the community safe.</td><td role="cell" data-label="Our reason under the Act">Our legitimate interest; legal duty</td><td role="cell" data-label="Can you say no?">Yes.</td></tr>
+            <tr role="row"><td role="cell" data-label="What">Your consent answers (what you agreed to, which words, when)</td><td role="cell" data-label="Why we need it">To prove you agreed, or took it back.</td><td role="cell" data-label="Our reason under the Act">Legal duty</td><td role="cell" data-label="Can you say no?">No.</td></tr>
           </tbody>
         </table>
       </div>
@@ -170,20 +170,20 @@ const draft = open.length > 0;
 
       <h2 id="share">Who else gets your data</h2>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Who else gets your data">
-        <table>
-          <thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col">Why</th></tr></thead>
-          <tbody>
-            <tr><td>Friends in your plan</td><td>Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td>To plan together. You see the vote totals once you've voted, and everyone in the plan sees them once it is decided. The organiser can hide them from others until the vote closes. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
-            <tr><td>Anyone who has a plan's link</td><td>The plan's title, date, time, area and places, how many people are in, and the organiser's first name (on an "I decide" plan the organiser can keep it off). First names the organiser typed in may be listed, so those people can tap their own. After you say you're in, the first names of others who are in. Vote totals after you vote, unless the organiser hides them until the vote closes, and once it is decided.</td><td>So friends without the app can join. Share the link only with people you want there.</td></tr>
-            <tr><td>Other people signed in to Plansy who open your profile</td><td>Your name, photo, city, bio, favourite food and how you like to go out. Never your number.</td><td>So friends know who you are. Someone you block cannot open it. If you hide yourself from search, only people in your plans and crews can.</td></tr>
-            <tr><td>People who see your reviews</td><td>Your review, your name and the photos you posted</td><td>You choose who: everyone, friends or only you.</td></tr>
-            <tr><td>Database and file hosting</td><td>All app data</td><td>To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
-            <tr><td>SMS provider</td><td>Your phone number and the sign-in code</td><td>To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
-            <tr><td>AI model providers: Groq, Cerebras and Google (Gemini API), in the USA</td><td>Your question to Tilly and plan details such as area, time, budget and group size. Never your phone number, contacts or precise location.</td><td>To answer your questions, after you say yes. None of them receives anything yet.</td></tr>
-            <tr><td>Speech-to-text provider</td><td>Your voice note audio, once voice is switched on</td><td>To turn it into text. Provider: <span class="tbc">[to be confirmed]</span>. None receives audio in this version.</td></tr>
-            <tr><td>Brave Search</td><td>Search words only, when live web search is on</td><td>To answer questions we can't answer ourselves.</td></tr>
-            <tr><td>Expo, Apple and Google push services</td><td>Your push address and the notification</td><td>To deliver notifications.</td></tr>
-            <tr><td>Authorities</td><td>Only what the law requires</td><td>When a court order or the law requires it. We tell you unless the law forbids it.</td></tr>
+        <table role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Who</th><th scope="col" role="columnheader">What</th><th scope="col" role="columnheader">Why</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><td role="cell" data-label="Who">Friends in your plan</td><td role="cell" data-label="What">Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td role="cell" data-label="Why">To plan together. You see the vote totals once you've voted, and everyone in the plan sees them once it is decided. The organiser can hide them from others until the vote closes. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Anyone who has a plan's link</td><td role="cell" data-label="What">The plan's title, date, time, area and places, how many people are in, and the organiser's first name (on an "I decide" plan the organiser can keep it off). First names the organiser typed in may be listed, so those people can tap their own. After you say you're in, the first names of others who are in. Vote totals after you vote, unless the organiser hides them until the vote closes, and once it is decided.</td><td role="cell" data-label="Why">So friends without the app can join. Share the link only with people you want there.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Other people signed in to Plansy who open your profile</td><td role="cell" data-label="What">Your name, photo, city, bio, favourite food and how you like to go out. Never your number.</td><td role="cell" data-label="Why">So friends know who you are. Someone you block cannot open it. If you hide yourself from search, only people in your plans and crews can.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">People who see your reviews</td><td role="cell" data-label="What">Your review, your name and the photos you posted</td><td role="cell" data-label="Why">You choose who: everyone, friends or only you.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Database and file hosting</td><td role="cell" data-label="What">All app data</td><td role="cell" data-label="Why">To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">SMS provider</td><td role="cell" data-label="What">Your phone number and the sign-in code</td><td role="cell" data-label="Why">To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">AI model providers: Groq, Cerebras and Google (Gemini API), in the USA</td><td role="cell" data-label="What">Your question to Tilly and plan details such as area, time, budget and group size. Never your phone number, contacts or precise location.</td><td role="cell" data-label="Why">To answer your questions, after you say yes. None of them receives anything yet.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Speech-to-text provider</td><td role="cell" data-label="What">Your voice note audio, once voice is switched on</td><td role="cell" data-label="Why">To turn it into text. Provider: <span class="tbc">[to be confirmed]</span>. None receives audio in this version.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Brave Search</td><td role="cell" data-label="What">Search words only, when live web search is on</td><td role="cell" data-label="Why">To answer questions we can't answer ourselves.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Expo, Apple and Google push services</td><td role="cell" data-label="What">Your push address and the notification</td><td role="cell" data-label="Why">To deliver notifications.</td></tr>
+            <tr role="row"><td role="cell" data-label="Who">Authorities</td><td role="cell" data-label="What">Only what the law requires</td><td role="cell" data-label="Why">When a court order or the law requires it. We tell you unless the law forbids it.</td></tr>
           </tbody>
         </table>
       </div>
@@ -202,28 +202,28 @@ const draft = open.length > 0;
 
       <h2 id="keep">How long we keep data</h2>
       <div class="table-wrap" tabindex="0" role="region" aria-label="How long we keep data">
-        <table>
-          <thead><tr><th scope="col">Data</th><th scope="col">Kept for</th></tr></thead>
-          <tbody>
-            <tr><td>Account and profile</td><td>Until you delete your account</td></tr>
-            <tr><td>Allergies, diet and faith</td><td>Until you delete them or take back your consent. It is cleared at once.</td></tr>
-            <tr><td>Private plan answers</td><td>30 days after the plan date</td></tr>
-            <tr><td>Plans and plan chat</td><td>12 months after the plan date, unless you save the plan as a memory</td></tr>
-            <tr><td>Party guest answers</td><td>90 days after the party</td></tr>
-            <tr><td>Your position</td><td>Not kept</td></tr>
-            <tr><td>Visit checks (that you were at a place)</td><td>7 days. Only the place and the time.</td></tr>
-            <tr><td>Visits ("We're here", yes to "Did you go?", or a booking check-in): the place or event and the date</td><td>24 months</td></tr>
-            <tr><td>Voice note audio</td><td>Deleted once your review is posted, or after 7 days at most</td></tr>
-            <tr><td>Your questions to Tilly (the words)</td><td>90 days</td></tr>
-            <tr><td>Bill splits</td><td>24 months</td></tr>
-            <tr><td>Proof of your consents</td><td>7 years</td></tr>
-            <tr><td>Notifications</td><td>90 days</td></tr>
-            <tr><td>App use events</td><td>30 days in our main database, 24 months in our statistics store, then only totals</td></tr>
-            <tr><td>Device records</td><td>90 days after the device was last used</td></tr>
-            <tr><td>Reports</td><td>3 years</td></tr>
-            <tr><td>Blocks</td><td>Until you unblock the person or delete your account</td></tr>
-            <tr><td>Shared album photos</td><td>Until they are removed or the plan is deleted</td></tr>
-            <tr><td>Booking records</td><td>24 months</td></tr>
+        <table role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Data</th><th scope="col" role="columnheader">Kept for</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><td role="cell" data-label="Data">Account and profile</td><td role="cell" data-label="Kept for">Until you delete your account</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Allergies, diet and faith</td><td role="cell" data-label="Kept for">Until you delete them or take back your consent. It is cleared at once.</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Private plan answers</td><td role="cell" data-label="Kept for">30 days after the plan date</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Plans and plan chat</td><td role="cell" data-label="Kept for">12 months after the plan date, unless you save the plan as a memory</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Party guest answers</td><td role="cell" data-label="Kept for">90 days after the party</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Your position</td><td role="cell" data-label="Kept for">Not kept</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Visit checks (that you were at a place)</td><td role="cell" data-label="Kept for">7 days. Only the place and the time.</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Visits ("We're here", yes to "Did you go?", or a booking check-in): the place or event and the date</td><td role="cell" data-label="Kept for">24 months</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Voice note audio</td><td role="cell" data-label="Kept for">Deleted once your review is posted, or after 7 days at most</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Your questions to Tilly (the words)</td><td role="cell" data-label="Kept for">90 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Bill splits</td><td role="cell" data-label="Kept for">24 months</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Proof of your consents</td><td role="cell" data-label="Kept for">7 years</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Notifications</td><td role="cell" data-label="Kept for">90 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">App use events</td><td role="cell" data-label="Kept for">30 days in our main database, 24 months in our statistics store, then only totals</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Device records</td><td role="cell" data-label="Kept for">90 days after the device was last used</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Reports</td><td role="cell" data-label="Kept for">3 years</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Blocks</td><td role="cell" data-label="Kept for">Until you unblock the person or delete your account</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Shared album photos</td><td role="cell" data-label="Kept for">Until they are removed or the plan is deleted</td></tr>
+            <tr role="row"><td role="cell" data-label="Data">Booking records</td><td role="cell" data-label="Kept for">24 months</td></tr>
           </tbody>
         </table>
       </div>
@@ -231,19 +231,19 @@ const draft = open.length > 0;
       <h2 id="rights">Your rights</h2>
       <p>Kenya's Data Protection Act 2019 gives you these rights. We may ask you to prove who you are first. We don't charge for requests.</p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Your rights and how to use them">
-        <table>
-          <thead><tr><th scope="col">Your right</th><th scope="col">How</th><th scope="col">How fast</th></tr></thead>
-          <tbody>
-            <tr><td>Know what we hold and why</td><td>This notice</td><td>Now</td></tr>
-            <tr><td>Get a copy of your data</td><td>In the app, under Settings, "Download my data". Or email us.</td><td>Within 7 days</td></tr>
-            <tr><td>Move your data to another service</td><td>Email us</td><td>Within 30 days</td></tr>
-            <tr><td>Correct it</td><td>In the app, under Settings, "Correct my details". For anything else, email us.</td><td>Within 14 days for email requests</td></tr>
-            <tr><td>Delete your account</td><td>See the next section, or our <a href="/delete-account/">delete your account</a> page</td><td>Within 14 days</td></tr>
-            <tr><td>Restrict how we use it while a correction or complaint is checked</td><td>Email us</td><td>We pause that use while we check</td></tr>
-            <tr><td>Take back a consent</td><td>In the app, under Settings, "Permissions". Each switch turns one use off.</td><td>At once</td></tr>
-            <tr><td>Object to picks made for you</td><td>Turn off "Personalised picks" in Settings, "Permissions"</td><td>At once</td></tr>
-            <tr><td>Not be subject to a purely automated decision</td><td>Email us and a person will review it</td><td>Within 14 days</td></tr>
-            <tr><td>Complain</td><td>To us first. You can also complain to the Office of the Data Protection Commissioner (ODPC) at any time.</td><td>None set</td></tr>
+        <table role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Your right</th><th scope="col" role="columnheader">How</th><th scope="col" role="columnheader">How fast</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><td role="cell" data-label="Your right">Know what we hold and why</td><td role="cell" data-label="How">This notice</td><td role="cell" data-label="How fast">Now</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Get a copy of your data</td><td role="cell" data-label="How">In the app, under Settings, "Download my data". Or email us.</td><td role="cell" data-label="How fast">Within 7 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Move your data to another service</td><td role="cell" data-label="How">Email us</td><td role="cell" data-label="How fast">Within 30 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Correct it</td><td role="cell" data-label="How">In the app, under Settings, "Correct my details". For anything else, email us.</td><td role="cell" data-label="How fast">Within 14 days for email requests</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Delete your account</td><td role="cell" data-label="How">See the next section, or our <a href="/delete-account/">delete your account</a> page</td><td role="cell" data-label="How fast">Within 14 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Restrict how we use it while a correction or complaint is checked</td><td role="cell" data-label="How">Email us</td><td role="cell" data-label="How fast">We pause that use while we check</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Take back a consent</td><td role="cell" data-label="How">In the app, under Settings, "Permissions". Each switch turns one use off.</td><td role="cell" data-label="How fast">At once</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Object to picks made for you</td><td role="cell" data-label="How">Turn off "Personalised picks" in Settings, "Permissions"</td><td role="cell" data-label="How fast">At once</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Not be subject to a purely automated decision</td><td role="cell" data-label="How">Email us and a person will review it</td><td role="cell" data-label="How fast">Within 14 days</td></tr>
+            <tr role="row"><td role="cell" data-label="Your right">Complain</td><td role="cell" data-label="How">To us first. You can also complain to the Office of the Data Protection Commissioner (ODPC) at any time.</td><td role="cell" data-label="How fast">None set</td></tr>
           </tbody>
         </table>
       </div>
@@ -318,4 +318,18 @@ const draft = open.length > 0;
   th { background: var(--surface-2); font-weight: 700; }
   td:first-child { font-weight: 700; }
   td { color: var(--text-2); }
+  /* Phones: each row is a block with its first cell as the heading, so nothing sits off to the side. */
+  @media (max-width: 719.98px) {
+    table { min-width: 0; }
+    table, tbody, tr, td { display: block; }
+    /* The header row is hidden from sight only; screen readers still read it. */
+    thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    tbody tr { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    tbody tr:last-child { border-bottom: 0; }
+    td { padding: 0; border-bottom: 0; overflow-wrap: anywhere; }
+    td + td { margin-top: 10px; }
+    td:first-child { white-space: normal; color: var(--text); font-size: 1rem; }
+    /* The column's name above each cell. The empty alternative text stops it being read twice. */
+    td + td::before { content: attr(data-label); content: attr(data-label) / ""; display: block; font-size: 0.8125rem; font-weight: 700; color: var(--text); }
+  }
 </style>

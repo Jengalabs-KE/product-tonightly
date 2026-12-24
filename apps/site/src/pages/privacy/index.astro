@@ -37,13 +37,13 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
 
       <h2>What we collect and why</h2>
       <div class="table-wrap" tabindex="0" role="region" aria-label="What we collect and why">
-        <table>
-          <thead><tr><th scope="col">Form</th><th scope="col">What we keep</th><th scope="col">Why</th></tr></thead>
-          <tbody>
-            <tr><td>Waitlist</td><td>Phone or email, area, which group fits you, your name if you add it, your referral code and the code you joined with</td><td>To invite you, and to decide which areas to open first</td></tr>
-            <tr><td>Venue claim</td><td>Your name, role, phone or email, the venue's name, area and link, and whether you ticked the WhatsApp box</td><td>To check the venue is yours and to talk to you about it. If you ticked the box, to send you booking requests on WhatsApp, which WhatsApp's owner, Meta, carries.</td></tr>
-            <tr><td>Event</td><td>Your phone or email, the organiser's name and the event's details</td><td>To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
-            <tr><td>Removal or correction</td><td>Your phone or email, how you are connected to the item, and your request with any link you add</td><td>To act on it and tell you what we did</td></tr>
+        <table role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Form</th><th scope="col" role="columnheader">What we keep</th><th scope="col" role="columnheader">Why</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><td role="cell" data-label="Form">Waitlist</td><td role="cell" data-label="What we keep">Phone or email, area, which group fits you, your name if you add it, your referral code and the code you joined with</td><td role="cell" data-label="Why">To invite you, and to decide which areas to open first</td></tr>
+            <tr role="row"><td role="cell" data-label="Form">Venue claim</td><td role="cell" data-label="What we keep">Your name, role, phone or email, the venue's name, area and link, and whether you ticked the WhatsApp box</td><td role="cell" data-label="Why">To check the venue is yours and to talk to you about it. If you ticked the box, to send you booking requests on WhatsApp, which WhatsApp's owner, Meta, carries.</td></tr>
+            <tr role="row"><td role="cell" data-label="Form">Event</td><td role="cell" data-label="What we keep">Your phone or email, the organiser's name and the event's details</td><td role="cell" data-label="Why">To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
+            <tr role="row"><td role="cell" data-label="Form">Removal or correction</td><td role="cell" data-label="What we keep">Your phone or email, how you are connected to the item, and your request with any link you add</td><td role="cell" data-label="Why">To act on it and tell you what we did</td></tr>
           </tbody>
         </table>
       </div>
@@ -132,4 +132,18 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
   th { background: var(--surface-2); font-weight: 700; }
   td:first-child { font-weight: 700; white-space: nowrap; }
   td { color: var(--text-2); }
+  /* Phones: each row is a block with its first cell as the heading, so nothing sits off to the side. */
+  @media (max-width: 719.98px) {
+    table { min-width: 0; }
+    table, tbody, tr, td { display: block; }
+    /* The header row is hidden from sight only; screen readers still read it. */
+    thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    tbody tr { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    tbody tr:last-child { border-bottom: 0; }
+    td { padding: 0; border-bottom: 0; overflow-wrap: anywhere; }
+    td + td { margin-top: 10px; }
+    td:first-child { white-space: normal; color: var(--text); font-size: 1rem; }
+    /* The column's name above each cell. The empty alternative text stops it being read twice. */
+    td + td::before { content: attr(data-label); content: attr(data-label) / ""; display: block; font-size: 0.8125rem; font-weight: 700; color: var(--text); }
+  }
 </style>

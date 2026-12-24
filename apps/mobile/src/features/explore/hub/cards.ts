@@ -169,8 +169,21 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
     badges,
     flags: row.flags,
     source: sourceWords(str(d.source)),
-    checked: checked(str(d.checked_at), "place", now),
+    checked: placeCheck(d, now),
   };
+}
+
+/**
+ * U30: "Checked" only for a check by a person or the venue (`verified_at`). `checked_at` falls back to
+ * the last time an import saw the row, which is said as that.
+ */
+function placeCheck(d: Record<string, unknown>, now: Date): Checked {
+  const verified = str(d.verified_at);
+  if (verified) return checked(verified, "place", now);
+  const seen = str(d.checked_at);
+  if (!seen || Number.isNaN(Date.parse(seen))) return checked(null, "place", now);
+  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(seen));
+  return { text: `Not checked yet · seen in a source ${day}`, stale: true };
 }
 
 const LABEL_SOURCE = { verified: "Organiser not named", found: "A public page", unconfirmed: "Not confirmed yet" } as const;
@@ -332,7 +345,7 @@ export function fromContractEvent(e: ContractEvent, now: Date = new Date(), venu
     display: {
       title: e.title, category: e.category, starts_at: e.startsAt, ends_at: e.endsAt, venue: venueName ?? e.venueText,
       place_id: e.placeId, price_from_minor: e.priceFromMinor, currency: e.currency, status: e.status, label: e.label,
-      checked_at: e.lastChecked,
+      checked_at: e.lastChecked, organiser: e.organiserName,
     },
   }, now);
 }

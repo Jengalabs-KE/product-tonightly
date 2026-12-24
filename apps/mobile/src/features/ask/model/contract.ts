@@ -48,9 +48,9 @@ export interface AskOption {
   why: string;
   trust: TrustLabel;
   confidence: number;
-  freshness: { checkedAt: string; label: string };
+  freshness: { checkedAt: string; label: string; seenOnly?: boolean };
   sources: SourceLink[];
-  /** "Unconfirmed: check the link before you go", "18+". */
+  /** "Unconfirmed: check the link before you go", "18+, bring ID". */
   cautions: string[];
   actions: OptionAction[];
   level: 1 | 2 | 3;
@@ -89,7 +89,9 @@ export type AskAnswer =
     })
   | (Base & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[];
       /** This person's own saved food needs, when they are why nothing is left. Shown to them alone. */
-      savedNeeds?: string[] })
+      savedNeeds?: string[];
+      /** Places that may fit but do not list a diet asked for. Never shown as a fit. */
+      toCheck?: AskOption[] })
   | (Base & { kind: "clarify"; question: string; buttons: string[] })
   | (Base & { kind: "off_topic"; message: string })
   | (Base & { kind: "refused"; message: string })

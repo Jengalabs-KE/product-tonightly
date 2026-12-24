@@ -145,13 +145,11 @@ function describePage(root: HTMLElement): string {
 }
 
 const WORDS = { type: "location", title: "Use your location?", body: "Plansy shows what's near you.", yes: "Allow", no: "Not now", ifNo: "You can pick an area by hand." } as const;
-const SAVED = new Date(2026, 11, 4, 18, 12);
 
 const PARTS: Array<{ name: string; element: () => ReactNode }> = [
   { name: "Not found", element: () => <NotFoundScreen /> },
   { name: "Error", element: () => <ErrorScreen onTryAgain={() => undefined} onToday={() => undefined} /> },
-  { name: "Offline (saved time)", element: () => <OfflineBanner offline savedAt={SAVED} onRetry={() => undefined} /> },
-  { name: "Offline (no saved time)", element: () => <OfflineBanner offline onRetry={() => undefined} /> },
+  { name: "Offline", element: () => <OfflineBanner offline onRetry={() => undefined} /> },
   { name: "Consent (asking)", element: () => <ConsentCard words={WORDS as never} icon="map-pin" answer={null} onAnswer={() => undefined} /> },
   { name: "Consent (answered)", element: () => <ConsentCard words={WORDS as never} icon="device-mobile" answer onAnswer={() => undefined} /> },
   { name: "Stub", element: () => <StubScreen title="Plans" owner="made-up owner" body="Coming soon" back /> },
@@ -209,16 +207,13 @@ describe("error, not found and offline", () => {
     expect(router.replace).toHaveBeenCalledWith("/tonight");
   });
 
-  it("offline names the saved time, leaves it out when there is none, and Retry calls its handler", () => {
+  it("offline says the screen may be out of date, gives no time, and Retry calls its handler", () => {
     const retry = vi.fn();
-    render(wrap(<OfflineBanner offline savedAt={SAVED} onRetry={retry} />, "light"));
-    expect(screen.getByTestId("offline-banner").textContent).toContain("You're offline. Showing what was saved at 6:12pm.");
+    render(wrap(<OfflineBanner offline onRetry={retry} />, "light"));
+    expect(screen.getByTestId("offline-banner").textContent).toContain("You're offline. This may be out of date.");
+    expect(screen.getByTestId("offline-banner").textContent).not.toMatch(/\d:\d\d|saved/);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledTimes(1);
-    cleanup();
-    render(wrap(<OfflineBanner offline onRetry={retry} />, "light"));
-    expect(screen.getByTestId("offline-banner").textContent).toContain("You're offline. Showing what was saved.");
-    expect(screen.getByTestId("offline-banner").textContent).not.toMatch(/\d:\d\d/);
   });
 
   it("consent: Yes and No keep their test IDs and equal weight", () => {

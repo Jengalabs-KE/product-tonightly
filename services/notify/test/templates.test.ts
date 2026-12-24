@@ -89,6 +89,12 @@ describe("every type has words", () => {
 });
 
 describe("the brand samples", () => {
+  it("a new organiser is announced without a name, whoever has one: this text is kept, and either can delete their account", () => {
+    expect(render(ctx("plan_new_organiser")).body).toMatch(/^There's a new organiser for .+\. See the plan\.$/);
+    expect(render(ctx("plan_new_organiser", { recipientIsOrganiser: true }))).toMatchObject({ title: "You run this plan now" });
+    const named = { ...ctx("plan_new_organiser").plan!, organiserFirstName: "Zawadi" };
+    for (const recipientIsOrganiser of [true, false]) expect(JSON.stringify(render(ctx("plan_new_organiser", { plan: named, recipientIsOrganiser })))).not.toContain("Zawadi");
+  });
   it("It's on", () => {
     expect(render(ctx("plan_locked")).body).toBe("It's on: Tonight, 8pm at Saffron Yard. Table for 6.");
   });
@@ -102,6 +108,11 @@ describe("the brand samples", () => {
     expect(render(ctx("plan_rsvp_prompt")).body).toBe("5 are in. Give Saffron Yard the final number?");
     expect(render(ctx("plan_table_lost")).body).toBe("The table at Saffron Yard fell through. Walk-in places are on the plan.");
     expect(render(ctx("plan_checkin")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
+  });
+  it("time's up and nothing can win: asks nobody to confirm a pick there isn't", () => {
+    const said = render(ctx("plan_lock_prompt", { payload: { prompt: "cutoff", pitchId: null }, recipientIsOrganiser: true }));
+    expect(said).toMatchObject({ title: "No place can win yet", url: "tonightly://plan/00000000-0000-4000-8000-000000000001" });
+    expect(said.body).toBe("Time's up for dinner. Open the plan to see why and what to do.");
   });
   it("pf25: a venue that replied yes is never told as not confirming, and a venue's STOP is told", () => {
     const venue = { ...ctx("plan_booking_handoff").place, name: "Test Terrace" };
@@ -165,7 +176,7 @@ describe("the brand samples", () => {
   });
   it("Thursday ideas", () => {
     const r = render(ctx("thursday_plan", { payload: VARIANTS.thursday_plan![0] }));
-    expect(r.body).toBe("3 ideas for Saturday with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?");
+    expect(r.body).toBe("3 ideas for this weekend with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?");
     expect(r.url).toBe("tonightly://crew/00000000-0000-4000-8000-000000000004/new-plan");
   });
   it("an event at a place found from visit history does not name the place on the lock screen", () => {
@@ -219,7 +230,7 @@ describe("the brand samples", () => {
     });
   });
   it("new near you", () => {
-    expect(render(ctx("new_near_you"))).toMatchObject({ title: "New in Westlands", body: "Hornbill Taproom just opened. Take a look?" });
+    expect(render(ctx("new_near_you"))).toMatchObject({ title: "New in Westlands", body: "New on Plansy: Hornbill Taproom. Take a look?" });
   });
 });
 

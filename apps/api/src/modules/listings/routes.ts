@@ -10,8 +10,8 @@
  *   Claims:  `venue_claims` (the admin console's Venue claims page).
  *
  * Repeats: one open report per person per listing, and no new one for 24 hours after it was filed
- * (a safety concern is filed anyway, unless it repeats an open report or says nothing new after a
- * recent safety report). What is new in a repeat is kept on the open report. Ten new reports a person a day. One waiting claim per person per place, three requests a day, and a
+ * (a safety concern is filed anyway, unless it repeats an open report or the exact words of a recent
+ * safety report). What is new in a repeat is kept on the open report. Ten new reports a person a day. One waiting claim per person per place, three requests a day, and a
  * week's wait after we turn one down.
  */
 import {
@@ -45,8 +45,9 @@ type ReportBody = { kind: ListingKind; id: string; reason: ListingReportReason; 
 /**
  * The one report this person already has on this listing that stops a new one, if any: an open one,
  * or one filed in the last 24 hours. A safety concern is only a repeat of an open report or of a
- * recent safety report that already holds its words: a decision on something else, or on older words,
- * must never swallow it.
+ * recent safety report that already holds its words as whole lines (as `hasLines` compares them): a
+ * decision on something else, or on older words, must never swallow it. Without words nobody can tell
+ * that it is the same concern, so it is filed.
  *
  * The row stays locked, so staff can't decide it while words are added to it. When a decision got
  * there first, this waits for it and then reads the report as decided.
@@ -56,7 +57,7 @@ async function ownReport(tx: Tx, userId: string, table: string, id: string, urge
     select id, reason, note, status in ('open', 'reviewing') as open from public.reports
      where reporter_id = ${userId} and target_table = ${table} and target_id = ${id}
        and (status in ('open', 'reviewing')
-            or (created_at > now() - interval '24 hours' and (not ${urgent} or (reason = 'safety' and position(${words} in coalesce(note, '')) > 0))))
+            or (created_at > now() - interval '24 hours' and (not ${urgent} or (reason = 'safety' and ${words} <> '' and position(E'\\n' || ${words} || E'\\n' in E'\\n' || coalesce(note, '') || E'\\n') > 0))))
      order by open desc, created_at desc limit 1
        for update`;
   return r ?? null;

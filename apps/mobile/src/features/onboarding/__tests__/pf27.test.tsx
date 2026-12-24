@@ -93,7 +93,7 @@ describe("starting a plan with no account", () => {
     expect(await screen.findByText("No account yet: this plan stays on this phone. Make an account to invite friends and vote.")).toBeTruthy();
     for (const id of ["pick-crew", "new-plan-next", "deadline-text", "join-pitch-until", "not-tonight"]) expect(screen.queryByTestId(id)).toBeNull();
     // Tomorrow, so the start time is never already gone when this runs late at night.
-    fireEvent.click(screen.getByText("Tomorrow"));
+    fireEvent.click(screen.getByText(/^Tomorrow(,|$)/));
     fireEvent.click(screen.getByTestId("new-plan-keep"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/plans"));
     const plans = await readPhonePlans(h.kv);

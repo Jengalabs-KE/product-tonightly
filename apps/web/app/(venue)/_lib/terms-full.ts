@@ -69,7 +69,7 @@ export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
     "items": [
       "Promoted spots are clearly labelled \"Promoted\". They appear only in feed slots, never in reviews, ratings, group scoring, Trending or collections.",
       "Prices are fixed per slot or per tap; no bidding. Price list: [link].",
-      "Promotions for alcohol must follow the Alcoholic Drinks Control Act 2010 and county rules, include required warnings, and are shown only to users who have declared they are 18 or over."
+      "Promotions for alcohol must follow the Alcoholic Drinks Control Act 2010 and county rules, include required warnings, and are never shown to users who told us they are under 18."
     ]
   },
   {

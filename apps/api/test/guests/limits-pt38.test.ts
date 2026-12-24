@@ -108,4 +108,13 @@ describe("a member's plan limits", () => {
     await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "test" } });
     expect((await limitsOf(env.deps, a.userId)).limits.cantTravelAreaIds).toEqual([]);
   });
+  it("tell the Ask an age only when the person said it: under 18, or a date of birth", async () => {
+    const a = await signIn(env);
+    const age = async () => (await limitsOf(env.deps, a.userId)).limits.ageYears;
+    expect(await age()).toBeUndefined();
+    await a.client.call("updateMe", { body: { saidUnder18: true } });
+    expect(await age()).toBe(17);
+    await a.client.call("updateMe", { body: { saidUnder18: false } });
+    expect(await age()).toBeUndefined();
+  });
 });

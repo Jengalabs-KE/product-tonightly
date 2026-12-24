@@ -15,12 +15,14 @@ export const dynamic = "force-dynamic";
 const KINDS = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "events"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const api = sharedServerApi();
+  const api = sharedServerApi({ forViewer: false });
   const out: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
     { url: `${SITE_URL}/explore`, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/events`, changeFrequency: "hourly", priority: 0.8 },
-    { url: `${SITE_URL}/privacy`, changeFrequency: "monthly", priority: 0.2 },
+    ...["/privacy", "/terms", "/community-rules", "/takedown-policy", "/child-safety", "/delete-account"].map(
+      (path) => ({ url: `${SITE_URL}${path}`, changeFrequency: "monthly" as const, priority: 0.2 }),
+    ),
   ];
   const seen = new Set<string>();
   for (const area of launchAreas()) {

@@ -7,8 +7,9 @@ export function landingPage(path: string): string | null {
   return site ? `${site}${path}` : null;
 }
 
-/** The privacy notice: the landing site's, or this app's own page. */
-export const privacyHref = () => landingPage("/privacy") ?? "/privacy";
+/** The app's privacy notice: the landing site's, or this app's own summary. Never /privacy on the site, which
+ *  covers only the website's forms. */
+export const privacyHref = () => landingPage("/privacy/app/") ?? "/privacy";
 
 /** The contact in docs/legal/05-takedown-policy.md. */
 export const SUPPORT_EMAIL = "support@nucleus.business";

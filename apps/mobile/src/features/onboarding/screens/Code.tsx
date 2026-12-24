@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { ApiCallError, inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { nav } from "@/src/features/me/nav";
 import { messageFor } from "@/src/shell/api";
+import { goOn } from "@/src/shell/arrival";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
@@ -63,9 +64,6 @@ export function CodeScreen() {
         router.replace(nav.settings("delete") as never);
         return;
       }
-      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. A failed save never
-      // blocks sign-in: the name screen asks again, and an account that has a name is asked on its plans.
-      if (termsTickedAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then((me) => session.setUser(me)).catch(() => undefined);
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
       const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(api, kv, s.user.id);
@@ -75,7 +73,7 @@ export function CodeScreen() {
       if (router.canDismiss()) router.dismissAll();
       if (s.isNewAccount || !s.user.firstName) router.replace("/name");
       else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
-      else router.replace("/tonight");
+      else await goOn({ kv, signedIn: true, toToday: () => router.replace("/tonight"), push: (p) => router.push(p as never) });
     } catch (e) {
       setError(messageFor(e));
       if (!invite) setCode(""); // an invite code is long: keep it, to fix one letter

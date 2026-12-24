@@ -100,7 +100,7 @@ describe("the page shows Tilly's cards, each with its source", () => {
     answering(answerOf([ROOFTOP, GRILL, GIG]));
     const [rooftop, grill, gig] = cardsOf(await ask("rooftop tonight"));
     expect(rooftop).toContain("Verified");
-    expect(rooftop).toContain("From KSh 1,500");
+    expect(rooftop).toContain("about KSh 1,500 a head"); // U46: a place's figure is not its lowest price
     expect(grill).toContain("Found");
     expect(grill).toContain("Opening hours not confirmed.");
     expect(gig).toContain("Tonight");

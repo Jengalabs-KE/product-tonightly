@@ -177,8 +177,12 @@ describe("the line at the lock", () => {
   });
 
   // People voted, but the place they chose stopped fitting someone's limit before the lock.
-  const rulingOut = (pitchId: string) =>
-    env.admin.sql`update public.places set age_limit = 18 where id = (select place_id from public.pitches where id = ${pitchId})`;
+  // It turns 18+, and people in the plan have said they are under 18.
+  const rulingOut = async (pitchId: string) => {
+    await env.admin.sql`update public.places set age_limit = 18 where id = (select place_id from public.pitches where id = ${pitchId})`;
+    await env.admin.sql`update public.users set said_under_18 = true
+      where id in (select m.user_id from public.plan_members m join public.pitches p on p.plan_id = m.plan_id where p.id = ${pitchId})`;
+  };
   const noFitVotes = "No votes for a place still in the running, so this is Plansy's best fit for the group.";
 
   it("every vote was on a ruled-out place, locked by the organiser: it does not say nobody voted", async () => {

@@ -140,8 +140,8 @@ export function liveSquareUps(api: Client): SquareUpPort {
       if (!su) throw new SquareUpRefused("That didn't save. Try again.");
       return su;
     },
-    async act(planId, _viewerId, memberId, action: ShareAction) {
-      const { squareUp } = await api.call("squareUpShare", { params: { planId, userId: memberId }, body: { action } });
+    async act(planId, _viewerId, memberId, action: ShareAction, seen) {
+      const { squareUp } = await api.call("squareUpShare", { params: { planId, userId: memberId }, body: seen ? { action, seen } : { action } });
       const su = show(planId, squareUp);
       if (!su) throw new SquareUpRefused("There's no Square up for this plan any more.");
       return su;

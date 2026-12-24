@@ -83,7 +83,7 @@ describe("decisions, notices and one appeal", () => {
     const r2 = await env.person();
     const rep = (await r1.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
     await r2.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } });
-    const d = await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { version: await env.seen(rep.id), action: "remove", reason: "Same text from 4 new accounts", category: "fraud" } });
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { version: await env.seen(rep.id), alsoRead: await env.others(rep.id), action: "remove", reason: "Same text from 4 new accounts", category: "fraud" } });
     expect(d).toEqual({ reportId: rep.id, action: "remove", closedReports: 2 });
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
     expect((await author.api.call("listMyTakes")).takes[0]).toMatchObject({ id: take.id, status: "removed" });
@@ -293,7 +293,7 @@ describe("round 1 review: decisions settle only what they decide", () => {
     const spam = (await a.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
     await b.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "legal" } });
     await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "Call me on 0712 345 678" } });
-    const d = await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { version: await env.seen(spam.id), action: "dismiss", reason: "Not spam" } });
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { version: await env.seen(spam.id), alsoRead: await env.others(spam.id), action: "dismiss", reason: "Not spam" } });
     expect(d.closedReports).toBe(1);
     const open = await env.admin.sql<{ reason: string }[]>`
       select reason from public.reports where target_id = ${take.id} and status in ('open', 'reviewing') order by reason`;
@@ -308,7 +308,7 @@ describe("round 1 review: decisions settle only what they decide", () => {
     const b = await env.person();
     const fake = (await a.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
     await b.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } });
-    const d = await mo.api.call("staffDecideReport", { params: { reportId: fake.id }, body: { version: await env.seen(fake.id), action: "remove", reason: "Fake" } });
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: fake.id }, body: { version: await env.seen(fake.id), alsoRead: await env.others(fake.id), action: "remove", reason: "Fake" } });
     expect(d.closedReports).toBe(2);
     const open = await env.admin.sql<{ reason: string }[]>`select reason from public.reports where target_id = ${take.id} and status = 'open'`;
     expect(open.map((o) => o.reason)).toEqual(["safety_report"]);
@@ -464,7 +464,7 @@ describe("round 2 review", () => {
     const spam = (await a.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
     await b.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "legal" } });
     await author.api.call("deleteTake", { params: { takeId: take.id } });
-    expect((await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { version: await env.seen(spam.id), action: "dismiss", reason: "Gone" } })).closedReports).toBe(1);
+    expect((await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { version: await env.seen(spam.id), alsoRead: await env.others(spam.id), action: "dismiss", reason: "Gone" } })).closedReports).toBe(1);
     const open = await env.admin.sql<{ reason: string }[]>`select reason from public.reports where target_id = ${take.id} and status = 'open' order by reason`;
     expect(open.map((o) => o.reason)).toEqual(["legal", "safety_report"]);
   });
@@ -567,8 +567,13 @@ describe("pxrep: a decision only settles the words staff read", () => {
     who.api.call("createReport", { body: { targetType: "take", targetId: id, reason, ...(note ? { note } : {}) } });
   const state = (takeId: string) => env.admin.sql<{ reason: string; status: string; note: string | null }[]>`
     select reason, status, note from public.reports where target_id = ${takeId} order by created_at`;
-  const decide = (item: { reportId: string; version: string }, action: "dismiss" | "remove" | "hide") =>
-    mo.api.call("staffDecideReport", { params: { reportId: item.reportId }, body: { version: item.version, action, reason: "Read it" } });
+  type Shown = { reportId: string; version: string };
+  /** `others`: the other reports on the item that were on screen. */
+  const decide = (item: Shown, action: "dismiss" | "remove" | "hide", others: Shown[] = []) =>
+    mo.api.call("staffDecideReport", {
+      params: { reportId: item.reportId },
+      body: { version: item.version, action, reason: "Read it", alsoRead: others.map((o) => ({ reportId: o.reportId, version: o.version })) },
+    });
 
   it("refuses a decision when a safety concern was added after the queue was read", async () => {
     const { take } = await takeBy();
@@ -591,11 +596,67 @@ describe("pxrep: a decision only settles the words staff read", () => {
       const { take } = await takeBy();
       await report(await env.person(), take.id, "safety", "The stairs are broken");
       await report(await env.person(), take.id, "safety", "No light on the stairs");
-      const [item] = await queueItem(take.id);
+      const [item, ...others] = await queueItem(take.id);
       await report(await env.person(), take.id, "safety", "Drinks are being spiked");
-      expect((await decide(item!, action)).closedReports).toBe(2);
+      expect((await decide(item!, action, others)).closedReports).toBe(2);
       expect((await state(take.id)).map((x) => x.status === "open")).toEqual([false, false, true]);
     }
+  });
+
+  it("never settles another person's words that were still being saved when the queue was read", async () => {
+    for (const action of ["dismiss", "hide", "remove"] as const) {
+      const { take } = await takeBy();
+      await report(await env.person(), take.id, "safety", "The stairs are broken");
+      const { report: second } = await report(await env.person(), take.id, "safety", "No light on the stairs");
+      let items!: Awaited<ReturnType<typeof queueItem>>;
+      await env.admin.sql.begin(async (tx) => {
+        await tx`update public.reports set note = note || E'\nAlso: safety: Drinks are being spiked' where id = ${second.id}`;
+        await tx`insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by)
+                 values (${(await env.person()).userId}, 'takes', ${take.id}, 'safety', 'safety', 'user', 'A fight outside', now() + interval '24 hours')`;
+        items = await queueItem(take.id);
+      });
+      expect(items.map((i) => i.note)).toEqual(["The stairs are broken", "No light on the stairs"]);
+      expect((await decide(items[0]!, action, items.slice(1))).closedReports).toBe(action === "hide" ? 0 : 1);
+      const after = await env.admin.sql<{ note: string; status: string }[]>`select note, status from public.reports where target_id = ${take.id}`;
+      expect(Object.fromEntries(after.map((x) => [x.note.split("\n").at(-1), x.status])), action).toEqual({
+        "The stairs are broken": action === "dismiss" ? "dismissed" : action === "hide" ? "reviewing" : "actioned",
+        "Also: safety: Drinks are being spiked": "open",
+        "A fight outside": "open",
+      });
+    }
+  });
+
+  it("never settles a report that staff did not have on screen", async () => {
+    const { take } = await takeBy();
+    await report(await env.person(), take.id, "spam", "Same text everywhere");
+    await report(await env.person(), take.id, "safety", "Drinks are being spiked");
+    // The queue filtered to spam shows one of the two.
+    const q = await mo.api.call("staffModerationQueue", { query: { limit: 200, category: "spam" } });
+    const item = q.items.find((i) => i.targetId === take.id)!;
+    expect(item.openReports).toBe(2);
+    expect((await decide(item, "remove")).closedReports).toBe(1);
+    expect((await state(take.id)).map((x) => [x.reason, x.status])).toEqual([["spam", "actioned"], ["safety", "open"]]);
+  });
+
+  it("settles only listed reports on the same item", async () => {
+    const { take } = await takeBy();
+    const { take: other } = await takeBy();
+    await report(await env.person(), take.id, "spam");
+    await report(await env.person(), other.id, "spam");
+    const [item] = await queueItem(take.id);
+    expect((await decide(item!, "remove", await queueItem(other.id))).closedReports).toBe(1);
+    expect((await state(other.id))[0]!.status).toBe("open");
+  });
+
+  it("closes a gone item's reports only when they were on screen", async () => {
+    const { author, take } = await takeBy();
+    await report(await env.person(), take.id, "spam");
+    await report(await env.person(), take.id, "safety", "Drinks are being spiked");
+    await author.api.call("deleteTake", { params: { takeId: take.id } });
+    const items = await queueItem(take.id);
+    const spam = items.find((i) => i.reason === "spam")!;
+    expect((await decide(spam, "dismiss")).closedReports).toBe(1);
+    expect((await state(take.id)).map((x) => [x.reason, x.status])).toEqual([["spam", "dismissed"], ["safety", "open"]]);
   });
 });
 
@@ -807,6 +868,59 @@ describe("pxrep: nothing one person reports about a Take is lost", () => {
     });
     await sent;
     expect(await rows(take.id)).toMatchObject([{ reason: "spam", status: "dismissed", note: null }, { reason: "safety", status: "open", note: "Drinks are being spiked" }]);
+  });
+
+  it("takes a new threat on a full report, with its first look within the hour, up to a last limit", async () => {
+    for (const reason of ["threat", "legal"] as const) {
+      const { take } = await takeBy();
+      const r = await env.person();
+      await report(r, take.id, reason, "First message");
+      const fill = (n: number) => env.admin.sql`update public.reports set note = ${"x".repeat(n)}, first_look_by = null where target_id = ${take.id}`;
+      await fill(3_790);
+      await expectError(report(r, take.id, "spam", "Same text everywhere"), 409);
+      await report(r, take.id, "threat", "He has a knife");
+      expect(await rows(take.id), reason).toMatchObject([{ reason, note: `${"x".repeat(3_790)}\nAlso: threat: He has a knife`, first: 1 }]);
+      // The space kept for a report that moves up is never used up.
+      await fill(5_990);
+      await expectError(report(r, take.id, "threat", "He has a knife"), 409);
+    }
+  });
+
+  it("keeps words added while a hide is being decided, also when the author's appeal is won", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const calm = await env.person();
+    const { report: mine } = await report(r, take.id, "spam", "Same text everywhere");
+    await report(calm, take.id, "spam", "Seen it twice");
+    const items = await queueItem(take.id);
+    const item = items.find((i) => i.reportId === mine.id)!;
+    let sent!: ReturnType<typeof report>;
+    // The hide is saved first, but commits only once the safety concern is waiting for the same report.
+    await env.admin.sql.begin(async (tx) => {
+      const [ma] = await tx<{ id: string }[]>`
+        insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, category)
+        values ('takes', ${take.id}, 'hide', 'Looks like spam', ${mo.userId}, 'spam') returning id`;
+      await tx`update public.reports set status = 'reviewing', decided_by = ${mo.userId}, decision = 'hide', moderation_action_id = ${ma!.id}
+                where id in ${tx(items.map((i) => i.reportId))}`;
+      sent = report(r, take.id, "safety", "Drinks are being spiked");
+      await waitForLock();
+      await tx`update public.takes set status = 'hidden_pending' where id = ${take.id}`;
+    });
+    expect((await sent).report.id).toBe(item.reportId);
+    // Still held while the hide stands: the author cannot delete it.
+    await expectError(author.api.call("deleteTake", { params: { takeId: take.id } }), 409);
+
+    const n = (await author.api.call("listMyNotices")).notices[0]!;
+    await author.api.call("appealNotice", { params: { noticeId: n.id }, body: { text: "It is my own text" } });
+    await mo2.api.call("staffDecideAppeal", { params: { noticeId: n.id }, body: { outcome: "overturned", reason: "Not spam" } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+    // The new words stay in the queue; the report nobody changed is over.
+    const left = await queueItem(take.id);
+    expect(left).toMatchObject([{ reportId: mine.id, category: "safety", note: "Drinks are being spiked\nAlso: spam: Same text everywhere" }]);
+    expect((await rows(take.id)).map((x) => [x.reason, x.status]).sort()).toEqual([["safety", "open"], ["spam", "dismissed"]]);
+    // It is an ordinary open report again: staff can decide it.
+    await mo.api.call("staffDecideReport", { params: { reportId: mine.id }, body: { version: left[0]!.version, action: "dismiss", reason: "Checked with the venue" } });
+    expect(await queueItem(take.id)).toHaveLength(0);
   });
 
   async function waitForLock() {

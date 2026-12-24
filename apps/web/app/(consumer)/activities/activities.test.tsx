@@ -47,7 +47,8 @@ describe("a thing to do on the web", () => {
     expect(html).toContain(`data-save="activity:${ID}"`);
     expect(html).toContain("Price not stated");
     expect(html).not.toContain("Free");
-    expect(html).toContain("Checked 4 Dec");
+    expect(html).toContain("Listed in our sources, 4 Dec");
+    expect(html).not.toContain("Checked");
     expect(html).toContain("https://source.example/walk");
     expect(html).toContain("https://book.example/walk");
   });

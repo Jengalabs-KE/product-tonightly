@@ -155,19 +155,19 @@ describe("the link and RSVP", () => {
     await expectApiError(h.client.call("decidePartyGuest", { params: { planId, userId: h.userId }, body: { accept: true } }), 404);
   });
 
-  it("18+ parties need each coming guest to confirm their age; can't go needs nothing", async () => {
+  it("an 18+ party asks nobody their age; someone who said they are under 18 can only say they can't go", async () => {
     const { planId, code } = await host({ adultsOnly: true });
     const g = await signIn(env, { guest: "Juma" });
     const p = await caller(env).client.call("partyPreview", { params: { linkCode: code } });
     expect(p.adultsOnly).toBe(true);
-    await expectApiError(g.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } }), 400);
-    expect((await g.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "cant" } })).rsvp?.answer).toBe("cant");
-    await expectApiError(g.client.call("rsvpParty", { params: { planId }, body: { answer: "maybe" } }), 400);
-    await g.client.call("rsvpParty", { params: { planId }, body: { answer: "going", confirmed18Plus: true } });
-    // Once confirmed, a later change needs no new tick.
-    await g.client.call("rsvpParty", { params: { planId }, body: { answer: "maybe" } });
-    const [r] = await env.admin.sql<{ at: Date | null }[]>`select confirmed_18_plus_at as at from public.party_rsvps where plan_id = ${planId} and user_id = ${g.userId}`;
-    expect(r!.at).not.toBeNull();
+    expect((await g.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } })).rsvp?.answer).toBe("going");
+    const young = await signIn(env, { guest: "Tumaini" });
+    await young.client.call("updateMe", { body: { saidUnder18: true } });
+    // An older page's tick does not get past what they said themselves.
+    const e = await expectApiError(young.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", confirmed18Plus: true } }), 403);
+    expect(e.message).toBe("This party is 18+, and you told us you're under 18.");
+    expect((await young.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "cant" } })).rsvp?.answer).toBe("cant");
+    await expectApiError(young.client.call("rsvpParty", { params: { planId }, body: { answer: "maybe" } }), 403);
   });
 
   it("a full party takes no more going guests; a deadline or the start closes answers", async () => {
@@ -370,6 +370,34 @@ describe("pxrep: a report that grows", () => {
     expect((await rows())[0]!.first).toBeNull();
     await send("harassment", "The host threatens people");
     expect(await rows()).toMatchObject([{ category: "safety", first: 1 }]);
+  });
+
+  it("keeps a reason without words although an earlier message mentions it", async () => {
+    const a = await sender();
+    await a.send("harassment", "He ignores safety");
+    await a.send("safety");
+    await a.send("safety");
+    expect(await a.rows()).toMatchObject([{ reason: "harassment: He ignores safety", note: "Also: safety", category: "harm" }]);
+
+    const b = await sender();
+    await b.send("safety", "harassment by the door staff");
+    await b.send("harassment");
+    await b.send("harassment");
+    expect(await b.rows()).toMatchObject([{ reason: "safety: harassment by the door staff", note: "Also: harassment", first: 1 }]);
+
+    // The same report sent again adds nothing.
+    await b.send("safety", "harassment by the door staff");
+    expect((await b.rows())[0]!.note).toBe("Also: harassment");
+  });
+
+  it("takes harassment on a full safety report, with its first look within the hour", async () => {
+    const { send, rows } = await sender();
+    for (let i = 1; i <= 8; i++) await send("safety", `${i}`.repeat(500));
+    await expectApiError(send("safety", "9".repeat(500)), 409);
+    await send("harassment", "h".repeat(500));
+    const [row] = await rows();
+    expect(row).toMatchObject({ category: "safety", first: 1 });
+    expect(row!.note).toContain(`Also: harassment: ${"h".repeat(500)}`);
   });
 
   it("never makes a report due later when it moves up, and keeps long words whole", async () => {

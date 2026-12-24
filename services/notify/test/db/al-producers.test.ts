@@ -169,6 +169,20 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
     expect(r.map((x) => [x.type, x.payload.eventId, x.dedupeKey])).toEqual([["favourite_place_event", soonest, `saved_place:${venue}:2027-02-04`]]);
   });
 
+  it("an event cancelled while its alert waits is not sent", async () => {
+    const amani = await person("Amani");
+    const venue = await place("Hornbill Taproom");
+    await save(amani, venue);
+    const eventId = await event(venue, at("08:00"), at("21:00", "2027-02-06"));
+    expect((await saved(ALERTS, amani)).queued).toBe(1);
+    await owner()`update public.events set status = 'cancelled' where id = ${eventId}`;
+    const push = new MockPush();
+    const n = new Notifier({ db: service(), push, whatsapp: null, clock: () => ALERTS, config: DEFAULT_CONFIG });
+    await n.drain(100, { userId: amani.id });
+    expect((await rows(amani.id))[0]).toMatchObject({ state: "suppressed", suppressionReason: "stale" });
+    expect(push.sent).toEqual([]);
+  });
+
   it("a visited, unsaved place with a new event: one alert with via visits, through the job; a single visit gives nothing", async () => {
     const often = await person("Amani");
     const once = await person("Otieno");

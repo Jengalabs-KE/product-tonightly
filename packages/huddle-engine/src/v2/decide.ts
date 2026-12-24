@@ -340,12 +340,14 @@ function longestTrip(o: Option, known: PersonId[]): number | undefined {
 function compareOpen(
   a: PlaceTally,
   b: PlaceTally,
-  ctx: { option: Map<PlaceId, Option>; known: PersonId[] },
+  ctx: { option: Map<PlaceId, Option>; known: PersonId[]; all: PlaceTally[] },
 ): { d: number; step?: Step } {
   if (a.in !== b.in) return { d: b.in - a.in, step: "most_in" };
   if (a.pass !== b.pass) return { d: a.pass - b.pass, step: "fewest_pass" };
   if (a.maybe !== b.maybe) return { d: b.maybe - a.maybe, step: "most_maybe" };
-  if (ctx.known.length >= 2) {
+  // Only when every place in the tie has a trip: with one missing, the winner would depend on the list order.
+  const tied = ctx.all.filter((t) => t.in === a.in && t.pass === a.pass && t.maybe === a.maybe);
+  if (tied.every((t) => longestTrip(ctx.option.get(t.placeId)!, ctx.known) !== undefined)) {
     const ta = longestTrip(ctx.option.get(a.placeId)!, ctx.known);
     const tb = longestTrip(ctx.option.get(b.placeId)!, ctx.known);
     if (ta !== undefined && tb !== undefined && ta !== tb) return { d: ta - tb, step: "shorter_trip" };
@@ -390,8 +392,8 @@ export function decideOpen(input: OpenInput): Decision {
   const option = new Map(list.map((o) => [o.placeId, o]));
   const index = new Map(list.map((o, i) => [o.placeId, i]));
   const known = voters(input.people).filter((p) => p.hasStartArea).map((p) => p.id);
-  const ctx = { option, known };
   const all = [...tallies.values()];
+  const ctx = { option, known, all };
   const byRule = (a: PlaceTally, b: PlaceTally) =>
     compareOpen(a, b, ctx).d || (index.get(a.placeId) ?? 0) - (index.get(b.placeId) ?? 0);
 

@@ -150,6 +150,11 @@ export const PlanLoop = z.object({
   cutoff: IsoTime.nullable(),
   /** K2: the Plan locks on the leader at this time. Null on shape D. */
   lockAt: IsoTime.nullable(),
+  /**
+   * The lock time has passed and no place can win: why, place by place, and what to do, as the caller
+   * may read it. Null otherwise. Nothing locks until a place can win.
+   */
+  noWinner: z.string().nullable().optional(),
   /** K4, shape D only: the prompt to give the venue the final number. */
   rsvpBy: IsoTime.nullable(),
   lockReason: LockReason.nullable(),
@@ -386,6 +391,8 @@ export const PlanList = z.object({ plans: z.array(PlanSummary) });
 export const PlanListQuery = z.strictObject({ status: PlanStatus.optional() });
 
 const CreatePlanFields = z.strictObject({
+  /** The sender's own id for this plan: sent again (a lost answer), it is the same plan, not a second. */
+  clientId: Uuid.optional(),
   title: z.string().trim().min(1).max(80).optional(),
   /** Needed unless the preset is `dinner` or `drinks`, or `repeatOfPlanId` brings it from the old Plan. */
   occasion: Occasion.optional(),
@@ -818,6 +825,10 @@ export const Pitch = z.object({
       eventStatus: z.string().nullable().optional(),
       /** A place's own status now ("open", "closed_temporarily"…). Null for an event or a thing to do. */
       placeStatus: z.string().nullable().optional(),
+      /** The age limit at the door, the stricter of an event's and its venue's. Say it with `ageLabel`. */
+      ageLimit: z.number().int().nullable().optional(),
+      /** When the place or event was last checked; null never. Missing for a thing to do. */
+      checkedAt: IsoTime.nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */
@@ -980,7 +991,11 @@ export const PlanMessage = z.object({
   createdAt: IsoTime,
 });
 export const PlanMessageList = z.object({ messages: z.array(PlanMessage) });
-export const PostMessageBody = z.strictObject({ body: z.string().trim().min(1).max(2000) });
+export const PostMessageBody = z.strictObject({
+  body: z.string().trim().min(1).max(2000),
+  /** The sender's own id for this message: sent again (a lost answer), it is the same message, not a second. */
+  clientId: Uuid.optional(),
+});
 export const PlanMessageResponse = z.object({ message: PlanMessage });
 
 // "Ask for another place" after the lock (G3, plg3s2b; plan/12 1.8) ---------------------------

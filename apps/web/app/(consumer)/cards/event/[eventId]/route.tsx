@@ -5,10 +5,10 @@ import { shareCard, siteShareCard } from "@/src/consumer/lib/share-card";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
-  const r = /^[0-9a-f-]{36}$/i.test(eventId) ? await orNotFound(serverApi(0).call("getEvent", { params: { eventId } })).catch(() => null) : null;
+  const r = /^[0-9a-f-]{36}$/i.test(eventId) ? await orNotFound(serverApi(0, { forViewer: false }).call("getEvent", { params: { eventId } })).catch(() => null) : null;
   if (!r) return siteShareCard();
   const e = r.event;
-  const venue = e.placeId ? (await orNotFound(serverApi(0).call("getPlace", { params: { placeId: e.placeId } })).catch(() => null))?.place.name : null;
+  const venue = e.placeId ? (await orNotFound(serverApi(0, { forViewer: false }).call("getPlace", { params: { placeId: e.placeId } })).catch(() => null))?.place.name : null;
   const off = calledOffWord(e.status);
   const day = dayLabel(e.startsAt);
   return shareCard({ over: joinMeta([off, off ? `was ${day}` : day, clock(e.startsAt)]), title: off ? `${off}: ${e.title}` : e.title, line: venue ?? e.venueText ?? "In Nairobi", noFooter: !!off });

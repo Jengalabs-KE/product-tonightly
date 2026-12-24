@@ -92,11 +92,11 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
   const [p] = await tx<{
     status: string; stateVersion: number; settings: Record<string, unknown>; organiserId: string | null; coOrganiserId: string | null; maxMembers: number;
     start: Date | null; end: Date | null; now: Date; timeZone: string | null; cityId: string | null;
-    pitchId: string | null; placeId: string | null; placeStatus: string | null; eventId: string | null; name: string | null; category: string | null; subcategory: string | null; area: string | null;
+    pitchId: string | null; placeId: string | null; placeStatus: string | null; eventId: string | null; eventStatus: string | null; name: string | null; category: string | null; subcategory: string | null; area: string | null;
   }[]>`
     select p.status, p.state_version, p.settings, p.organiser_id, p.co_organiser_id, p.max_members, p.city_id, c.time_zone, now() as now,
            lower(${toldWindow(tx, "p")}) as start, upper(${toldWindow(tx, "p")}) as "end",
-           x.id as pitch_id, x.place_id, pl.status as place_status, x.event_id, coalesce(pl.name, ev.title) as name, coalesce(pl.category, ev.category) as category,
+           x.id as pitch_id, x.place_id, pl.status as place_status, x.event_id, ev.status as event_status, coalesce(pl.name, ev.title) as name, coalesce(pl.category, ev.category) as category,
            pl.subcategory, coalesce(pl.locality, evp.locality) as area
       from public.plans p
       left join public.cities c on c.id = p.city_id
@@ -166,6 +166,7 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
       inBeforeChange: people.filter((x) => x.state === "in" && x.beforeChange).length,
       changed: mark.changed?.what ?? null,
       ...(closed ? { closed } : {}),
+      ...((phase === "asking" || phase === "on") && p.eventStatus === "cancelled" ? { calledOff: true } : {}),
     },
   };
 }

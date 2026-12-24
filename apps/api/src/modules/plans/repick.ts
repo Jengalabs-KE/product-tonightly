@@ -19,6 +19,7 @@
  */
 import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { RepickAsk, RepickAskGroup, RepickReason } from "@tonightly/contracts";
+import { refuseAdultTarget } from "../../lib/age";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -221,6 +222,7 @@ export async function createAsk(
   if (body.placeId) {
     const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId} and private.place_is_live(id)`;
     if (!place) throw notFound("No such place.");
+    await refuseAdultTarget(tx, userId, { placeId: body.placeId });
   }
 
   const [made] = await tx<{ id: string; createdAt: Date }[]>`

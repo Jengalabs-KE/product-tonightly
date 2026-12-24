@@ -8,7 +8,7 @@ import { OPEN_LATE, caller, seedEvent, seedPlaces, signIn, testEnv, tomorrowEven
 import { HOURS_CHECK_MS as ENGINE_LIMIT } from "../../../../packages/ranking/src/engine/suggest";
 import { HOURS_CHECK_MS as TILLY_LIMIT } from "../../../../services/agents/src/finder/explore";
 import { hoursFrom } from "../../src/modules/ask/catalog";
-import { openingAround } from "../../src/modules/plans/engine";
+import { loadPlanState, openingAround } from "../../src/modules/plans/engine";
 import { jobHandlers } from "../../src/worker/handlers";
 import { Worker } from "../../src/worker/worker";
 
@@ -166,4 +166,27 @@ it("visit checks older than 7 days are deleted by the worker's own nightly run (
   const r = await new Worker(env.deps).tick();
   expect(r.jobs.find((j) => j.kind === "takes.nightly")?.outcome).toBe("done");
   expect(await env.admin.sql`select 1 from public.take_location_checks where user_id = ${me.userId}`).toHaveLength(1);
+});
+
+describe("easy to book, budgets and prices on a plan (U38, U39, U40)", () => {
+  it("counts an event as easy to book only when it is on and has a ticket link", async () => {
+    const eventId = await seedEvent(env, (await seedPlaces(env, 1))[0]!);
+    const p = await planWith({ eventId });
+    const bookability = async () =>
+      (await env.deps.db.service(null, (tx) => loadPlanState(tx, p.plan.id, { placesFor: [eventId] }))).places!.find((x) => x.id === eventId)!.bookability;
+    expect(await bookability()).toBe("unknown");
+    await env.admin.sql`update public.events set ticket_url = ${`https://tickets.example/${eventId}`} where id = ${eventId}`;
+    expect(await bookability()).toBe("instant");
+    await env.admin.sql`update public.events set status = 'sold_out' where id = ${eventId}`;
+    expect(await bookability()).toBe("unknown");
+  });
+
+  it("sends the date the suggestion's event was checked, so the card can say it", async () => {
+    const eventId = await seedEvent(env, (await seedPlaces(env, 1))[0]!);
+    const p = await planWith({ eventId });
+    await env.admin.sql`update public.events set last_checked = null where id = ${eventId}`;
+    expect((await p.read()).target?.checkedAt).toBeNull();
+    await env.admin.sql`update public.events set last_checked = '2026-12-03T09:00:00Z' where id = ${eventId}`;
+    expect((await p.read()).target?.checkedAt).toBe("2026-12-03T09:00:00.000Z");
+  });
 });

@@ -6,7 +6,7 @@
  */
 import { Button, Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
@@ -19,7 +19,7 @@ import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, crewAs
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
-import { homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, refusalOf, refusedText, signedInAs, tellCrewOutcome, type Refusal } from "../data/homeSafeTell";
+import { homeSafeRefusal, homeSafeWaiting, onHomeSafeSettled, onHomeSafeTold, refusalOf, refusedText, sayUnseen, signedInAs, tellCrewOutcome, type Refusal, type TellOutcome } from "../data/homeSafeTell";
 import { keepLateTap } from "../data/notTold";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
@@ -115,6 +115,21 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     await store({ ...HOME_SAFE_OFF, on: true, at });
   };
 
+  // False once the person has left this screen.
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => void (onScreen.current = false);
+  }, []);
+  /** What a try leaves to do, whether or not the person is still on this screen. `at`: when they tapped "I'm home". */
+  const afterTry = async (outcome: TellOutcome, at: number | null) => {
+    // The server ended the session around this tap, so it may not have been kept.
+    if (outcome === "waiting" && at !== null && session.accountId() === null) await keepLateTap(kv, card.myId, card.planId, at);
+    // Only "couldn't reach Plansy" retries; a refusal (not on, left) would get the same answer again.
+    if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+    if (refusalOf(outcome) && !onScreen.current) await sayUnseen(kv, card.myId, card.planId);
+  };
+
   const imHome = async () => {
     setBusy(true);
     setNote(null);
@@ -127,10 +142,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
       analytics.track("home_safe_confirmed", {}, { planId: card.planId });
       const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
       setS(await loadHomeSafe(kv, card.myId, card.planId));
-      // The server ended the session around this tap, so it may not have been saved.
-      if (outcome === "waiting" && session.accountId() === null) await keepLateTap(kv, card.myId, card.planId, home.homeAt);
-      // Only "couldn't reach Plansy" retries; a refusal (not on, left) would get the same answer again.
-      if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+      await afterTry(outcome, home.homeAt);
       // The success tap comes only once the server has it.
       if (outcome === "told") play("success");
       setRefusal(refusalOf(outcome));
@@ -153,6 +165,14 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     [kv, card.myId, card.planId],
   );
 
+  // Refused, or too old, while a retry was trying: say so here too, not "we'll keep trying".
+  useEffect(
+    () => onHomeSafeSettled((userId, planId) => {
+      if (userId === card.myId && planId === card.planId) setRefusal(homeSafeRefusal(userId, planId));
+    }),
+    [card.myId, card.planId],
+  );
+
   /**
    * "Try again now", and "Check again" after a refusal: only the post (no second "confirmed" event,
    * no settings rewrite). One route call per tap. A refusal starts no background retry; only "couldn't
@@ -164,7 +184,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     try {
       const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
       setS(await loadHomeSafe(kv, card.myId, card.planId));
-      if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+      await afterTry(outcome, s?.homeAt ?? null);
       if (outcome === "told") play("success");
       setRefusal(refusalOf(outcome));
       setNote(outcome === "told"
@@ -230,8 +250,8 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
             <View style={{ gap: 6 }} testID="home-done">
               <Text variant="title-2" heading>You're home.</Text>
               <Text variant="body" color="text-2" testID="home-done-line" aria-live={liveOnWeb()}>{doneLine}</Text>
-              {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. */}
-              {s?.told || busy ? null : refusal
+              {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. None once it is too late to send. */}
+              {s?.told || busy || refusal === "late" ? null : refusal
                 ? <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID="check-again">Check again</Button>
                 : <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID="tell-again">Try again now</Button>}
             </View>

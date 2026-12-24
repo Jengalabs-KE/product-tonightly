@@ -8,7 +8,7 @@ import type { RequestOf, ResponseOf } from "@tonightly/contracts";
 
 export type PartyView = ResponseOf<"getMyParty">;
 export type RsvpAnswer = RequestOf<"rsvpParty">["body"]["answer"];
-export type RsvpInput = { answer: RsvpAnswer; answers: Record<string, string>; plusOnes: number; confirmed18Plus: boolean };
+export type RsvpInput = { answer: RsvpAnswer; answers: Record<string, string>; plusOnes: number };
 
 /** The guest client's call, or a stand-in in tests. */
 export type GuestCall = <N extends "getMyParty" | "rsvpParty">(name: N, req: RequestOf<N>) => Promise<ResponseOf<N>>;

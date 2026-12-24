@@ -9,6 +9,7 @@
 import { askKeys } from "@/src/features/ask/model/caps";
 import { aiKey } from "@/src/features/ask/aiConsent";
 import { areaKey } from "@/src/features/explore/hub/location";
+import { SAVE_LINK_KEY } from "@/src/features/explore/saveLink/kept";
 import { forgetNightData, nightKeys } from "@/src/features/night/data/store";
 import { NOT_TOLD_KEY } from "@/src/features/night/data/notTold";
 import { PHONE_SAVES_KEY } from "@/src/features/onboarding/phoneKept";
@@ -22,7 +23,7 @@ import { afterSaveKeys } from "@/src/features/suggest/afterSave/controller";
 import { DEVICE_ID_KEY } from "./device";
 import { removeKeys, type Kv } from "./kv";
 import { LEAVING_KEY, type PhoneData } from "./leaving";
-import { accountKeys, FIRST_OPEN_KEY, PENDING_KEY } from "./prefs";
+import { accountKeys, FIRST_OPEN_KEY, PENDING_KEY, RETURN_KEY } from "./prefs";
 import { PUSH_KEY, PUSH_STOP_KEY } from "./push";
 import { SESSION_KEY } from "./session";
 
@@ -56,7 +57,7 @@ export function phoneKeys(): PhoneKey[] {
     k("told", "an \"I'm home\" the crew never had: the plan and the time", () => NOT_TOLD_KEY),
     k("account", "sign-up answers so far", (u) => accountKeys.onboardingDraft(u)),
     k("account", "answers kept on this phone", (u) => accountKeys.localAnswers(u)),
-    k("account", "when they said Not now to the age question", (u) => accountKeys.ageLater(u)),
+    k("account", "when they said Not now to the old age question (asked no more; kept so an old value is cleared)", (u) => accountKeys.ageLater(u)),
     k("account", "the terms they accepted", (u) => termsKey(u)),
     k("account", "after-save tray on or off", (u) => afterSaveKeys.settings(u)),
     k("account", "when the after-save tray last showed", (u) => afterSaveKeys.lastTray(u)),
@@ -74,7 +75,9 @@ export function phoneKeys(): PhoneKey[] {
     k("plan", "travel time", (u, p) => nightKeys.travel(u, p)),
     k("plan", "waiting votes", (u, p) => outboxKeys.votes(u, p)),
     ...PHONE_PLAN_KEYS.map((key) => k("shared", "a plan kept before there is an account", () => key)),
+    k("shared", "a link and picked place waiting for sign-in", () => SAVE_LINK_KEY),
     k("shared", "saves kept before there is an account", () => PHONE_SAVES_KEY),
+    k("shared", "a link waiting for sign-in: its path and when", () => RETURN_KEY),
     k("shared", "after-save tray on or off, signed out", () => afterSaveKeys.settings(DEVICE)),
     k("shared", "when the tray last showed, signed out", () => afterSaveKeys.lastTray(DEVICE)),
     k("shared", "microphone answer, signed out", () => askKeys.mic(DEVICE)),

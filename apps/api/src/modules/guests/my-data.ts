@@ -14,6 +14,7 @@ import { lockPlanRow } from "../plans/engine";
 import { typedBy } from "../plans/i-decide-words";
 import { offerResizeAfterOut } from "../plans/night";
 import { settleSeats } from "../plans/seats";
+import { current } from "../squareup/routes";
 import { guardLinkMisses, loadGuest, loadPlan, type GuestRow, type PlanRow } from "./routes";
 
 type OwnPlan = Pick<PlanRow, "id" | "title" | "status" | "linkResetAt">;
@@ -67,8 +68,11 @@ async function myData(tx: Tx, p: OwnPlan, g: GuestRow): Promise<GuestMyData> {
                                                    then p.settings #> '{i_decide,suggestions}' else '[]'::jsonb end) s
       left join public.places pl on pl.id = (s ->> 'place_id')::uuid and private.place_is_live(pl.id)
      where p.id = ${p.id} and s ->> 'guest_id' = ${g.id}`;
-  const bills = await tx<{ amountMinor: string | number; currency: string; state: GuestMyData["bills"][number]["state"] }[]>`
-    select h.amount_minor, s.currency, h.state from public.square_up_guest_shares h join public.square_ups s on s.id = h.square_up_id
+  // One whose payer is gone is cancelled too, but stands (and may be owed) until a new one takes its place.
+  const stands = (await current(tx, p.id))?.id ?? null;
+  const bills = await tx<{ cancelled: boolean; amountMinor: string | number; currency: string; state: GuestMyData["bills"][number]["state"] }[]>`
+    select h.amount_minor, s.currency, h.state, s.status = 'cancelled' and s.id is distinct from ${stands}::uuid as cancelled
+      from public.square_up_guest_shares h join public.square_ups s on s.id = h.square_up_id
      where h.guest_id = ${g.id} order by h.created_at`;
   const [rest] = await tx<{ iDecide: boolean; still: GuestMyData["stillComing"]; waiting: boolean; asked: boolean; photos: number }[]>`
     select (select settings ? 'i_decide' from public.plans where id = ${p.id}) as i_decide,
@@ -93,7 +97,7 @@ async function myData(tx: Tx, p: OwnPlan, g: GuestRow): Promise<GuestMyData> {
     typed: await typedBy(tx, g.id),
     askedForAnotherPlace: rest!.asked,
     photos: rest!.photos,
-    bills: bills.map((b) => ({ amountMinor: Number(b.amountMinor), currency: b.currency as never, state: b.state })),
+    bills: bills.map((b) => ({ amountMinor: Number(b.amountMinor), currency: b.currency as never, state: b.state, ...(b.cancelled ? { cancelled: true } : {}) })),
   };
 }
 

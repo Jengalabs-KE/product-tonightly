@@ -1,5 +1,12 @@
 # Open items
 
+## Before launch: for the lawyer (decision 60, 23 Dec 2026)
+
+- **People under 18 using Plansy.** The terms say from 13, and under 18 with a parent's or guardian's permission. Is that line enough? Check Kenya Data Protection Act s.33 (a parent's consent for a child's data) and the data commissioner's children guidance note of Nov 2025.
+- **Showing places that serve alcohol** in an app that under-18s may use. They carry the label "18+, bring ID", and are left out for anyone who told us they are under 18.
+
+## Review findings
+
 Review findings left open when their work merged (decision 144: minors do not block). One row per finding. Delete a row when it is fixed.
 
 The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` at commit 170037e7.
@@ -83,3 +90,6 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, major M2 | A wrong listing on a takedown request cannot be swapped. Before the public. | major |
 | walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, major M4 | In the activity log, ops sees ids instead of staff names. Before the public. | major |
 | pwfix-nightfacts read, 24 Dec 2026 | apps/web/app/(guest)/_components/guest/GuestApp.tsx | On a past plan, a called-off event now shows in place of 'That was the night'. | minor |
+| pwfix-chk-h and pwfix-chk-k, 24 Dec 2026 | apps/mobile/src/features/plan/data/serverBookings.ts | A booking request that was drafted but never went out is shown on the phone as sent. Only with Tilly's live booking switched on; no build switches it on today. Fix before it is. | major |
+| pxwaoff-chk, 24 Dec 2026, #2 | apps/api/src/worker/worker.ts | A "WhatsApp off" job that fails 6 times (about 5 minutes) is dropped: the app says off, and the person keeps getting messages until the clean-up is run by hand (docs/ops/CONSENT-CLEANUP.md). Older than that work. Fix: keep trying it until it works, with one alarm. | major |
+| pxwaoff-chk, 24 Dec 2026, #3 | apps/api/src/modules/whatsapp/jobs.ts (`refsOf`) | WhatsApp off in Settings does not reach people who came in only by a 1:1 plan on WhatsApp, and the clean-up does not count them. That flow is switched off in staging and production. Fix before `WA_PEOPLE_FLOW=1`. | major |

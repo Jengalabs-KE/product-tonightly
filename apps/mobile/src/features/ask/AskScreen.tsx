@@ -4,7 +4,7 @@ import { AccessibilityInfo, Platform, ScrollView, View } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSaidUnder18, useSession, useShell } from "@/src/shell/Shell";
 import { Appear, Chip, Icon, IconButton, Notice, Pressable, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { CrossFade } from "./components/CrossFade";
@@ -99,6 +99,24 @@ export function AskScreen() {
 
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
+  // "I'm under 18" was switched while this chat was open: its cards may be 18+ places, so it starts again, empty.
+  const young = useSaidUnder18();
+  const [threadFor, setThreadFor] = useState(young);
+  if (threadFor !== young) {
+    setThreadFor(young);
+    dispatch({ type: "reset" });
+    setOpenedWith(null);
+    setFeedbackFor(null);
+  }
+  const askedAs = useRef(young);
+  useEffect(() => {
+    if (askedAs.current === young) return;
+    askedAs.current = young;
+    conversationId.current = uuid();
+    inflight.current?.ctrl.abort();
+    inflight.current = null;
+  }, [young]);
+
   const runAsk = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
     // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
     if (inflight.current) {
@@ -138,7 +156,7 @@ export function AskScreen() {
       }
       if (e.type === "run" && UUID.test(e.runId)) analytics.track("ask_submitted", { mode, run_id: e.runId });
       if (e.type === "answer" && UUID.test(e.answer.runId) && (e.answer.kind === "options" || e.answer.kind === "no_results")) {
-        const count = e.answer.kind === "options" ? e.answer.options.length : e.answer.closest.length;
+        const count = e.answer.kind === "options" ? e.answer.options.length : e.answer.closest.length + (e.answer.toCheck?.length ?? 0);
         analytics.track("ask_results_shown", { run_id: e.answer.runId, count, level: e.answer.levelReached });
       }
     };

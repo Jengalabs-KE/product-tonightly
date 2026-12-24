@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSession, useShell } from "@/src/shell/Shell";
+import { useSaidUnder18, useSession, useShell } from "@/src/shell/Shell";
 
-/** Who is asking: the account ID, or "out". Part of every personal list's key. */
+/**
+ * Who is asking: the account ID (and whether they say they are under 18), or "out". Part of every personal list's key.
+ * For what is on screen only: never file anything on the phone under it, because it changes with the answer.
+ */
 export function useWho(): string {
   const s = useSession();
-  return s.status === "signedIn" ? s.user.id : s.status;
+  const young = useSaidUnder18();
+  return s.status === "signedIn" ? `${s.user.id}${young ? ":u18" : ""}` : s.status;
 }
 import { makeHubCaller } from "./call";
 import { useRefresh } from "./refresh";
@@ -37,11 +41,14 @@ type Held<T> = { key: string | null; tick: number; s: Async<T>; refreshError?: u
  * Runs `load` whenever `key` changes (null: not yet, stays loading). Data belongs to its key: while
  * a new key loads, nothing from the old one is shown (a list for Westlands never sits under a
  * "Kilimani" chip), and answers for an old key are dropped. `load` may read the latest props.
+ * Whether the person says they are under 18 is part of every key, so each list loads again when that changes.
  *
  * Under a `RefreshProvider`, a pull loads again in place: what is on screen stays until the new answer
  * arrives, and if the new load fails the old data stays with `refreshError` set (the screen says so).
  */
-export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T> & { reload: () => void; refreshError?: unknown } {
+export function useAsync<T>(name: string | null, load: () => Promise<T>): Async<T> & { reload: () => void; refreshError?: unknown } {
+  const young = useSaidUnder18();
+  const key = name !== null && young ? `${name}:u18` : name;
   const pull = useRefresh();
   const epoch = pull?.epoch ?? 0;
   const [held, setHeld] = useState<Held<T>>({ key: null, tick: -1, s: { status: "loading" } });

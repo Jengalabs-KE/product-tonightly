@@ -11,12 +11,13 @@ import type { Client } from "@tonightly/contracts";
 import { AppState } from "react-native";
 import type { Kv } from "@/src/shell/kv";
 import { signedInAs } from "@/src/shell/session";
+import { tooLate } from "../logic/homeSafe";
 import { loadHomeSafe, nightKeys, saveHomeSafe } from "./store";
 
 export { signedInAs };
 
-/** Why the route refused: the plan isn't on right now, or the person is no longer on it. */
-export type Refusal = "not-on" | "left";
+/** Why it won't go: the plan isn't on right now, the person is no longer on it, or the tap is over 12 hours old (never sent). */
+export type Refusal = "not-on" | "left" | "late";
 
 /** How one try ended. "waiting" is the only one that retries: Plansy couldn't be reached. */
 export type TellOutcome = "told" | "waiting" | Refusal;
@@ -29,11 +30,12 @@ export type TellOutcome = "told" | "waiting" | Refusal;
 export const HOME_SAFE_REFUSED_TEXT: Record<Refusal, string> = {
   "not-on": "This plan isn't on right now.",
   left: "You're no longer on this plan.",
+  late: "It's been more than 12 hours, so your \"I'm home\" wasn't sent.",
 };
 
 /** The refusal in an outcome, or null when it isn't one. */
 export function refusalOf(o: TellOutcome): Refusal | null {
-  return o === "not-on" || o === "left" ? o : null;
+  return o === "not-on" || o === "left" || o === "late" ? o : null;
 }
 
 /** The words to show for a refusal, or null when the outcome isn't one. */
@@ -45,11 +47,13 @@ export function refusedText(o: TellOutcome): string | null {
 /**
  * The route's own answers, read from the HTTP status: 409 = the plan isn't decided right now (called
  * off, expired or opened again), 403 or 404 = the person is no longer on it. Everything else (no
- * connection, 5xx, 429, 401) is "couldn't reach", so it retries. Reads `status` by shape, so it works
- * whichever copy of the client class threw it.
+ * connection, 5xx, 429, 401) is "couldn't reach", so it retries. So is any answer our API did not write, such as a
+ * wifi log-in page: the client gives those the code "unavailable" (not JSON) or "internal" (someone else's JSON).
+ * Reads the error by shape, so it works whichever copy of the client class threw it.
  */
 export function outcomeOfError(e: unknown): TellOutcome {
-  const status = typeof e === "object" && e !== null ? (e as { status?: unknown }).status : undefined;
+  const { status, code } = (typeof e === "object" && e !== null ? e : {}) as { status?: unknown; code?: unknown };
+  if (code === "unavailable" || code === "internal") return "waiting";
   if (status === 409) return "not-on";
   if (status === 403 || status === 404) return "left";
   return "waiting";
@@ -75,6 +79,7 @@ const refused = new Map<string, Refusal>();
 const tells = new Map<string, number>();
 const listeners = new Set<() => void>();
 const settled = new Set<(userId: string, planId: string) => void>();
+const unseen = new Set<(userId: string, planId: string, at: number) => void>();
 
 /** Screens listen so they show "told" the moment a retry gets through. */
 export function onHomeSafeTold(fn: () => void): () => void {
@@ -88,6 +93,24 @@ export function onHomeSafeSettled(fn: (userId: string, planId: string) => void):
   return () => settled.delete(fn);
 }
 
+/** Runs when an "I'm home" won't go and no screen is there to say so. `at`: when they tapped. */
+export function onHomeSafeUnseen(fn: (userId: string, planId: string, at: number) => void): () => void {
+  unseen.add(fn);
+  return () => unseen.delete(fn);
+}
+
+/** It won't go, and the screen it was tapped on is not there to say so. Said once: not when they have read it already. */
+export async function sayUnseen(kv: Kv, userId: string, planId: string): Promise<void> {
+  const s = await loadHomeSafe(kv, userId, planId);
+  if (s.homeAt !== null && !s.told && !s.said) unseen.forEach((fn) => fn(userId, planId, s.homeAt!));
+}
+
+/** The plan is closed to this person, as the plan's own route said: an "I'm home" still waiting won't be taken. */
+export async function planClosed(kv: Kv, userId: string, planId: string): Promise<void> {
+  refused.set(`${userId}:${planId}`, "left");
+  await sayUnseen(kv, userId, planId);
+}
+
 /** Why the route refused this plan earlier in this run, or null. */
 export function homeSafeRefusal(userId: string, planId: string): Refusal | null {
   return refused.get(`${userId}:${planId}`) ?? null;
@@ -95,7 +118,7 @@ export function homeSafeRefusal(userId: string, planId: string): Refusal | null 
 
 /**
  * Sends "I'm home safe." for one plan if it is waiting, and says how it ended: "told", "waiting"
- * (couldn't reach Plansy: retries), or "not-on" / "left" (the route refused: no retry, show
+ * (couldn't reach Plansy: retries), or "not-on" / "left" / "late" (refused, or too old to send: no retry, show
  * `refusedText`). The route call goes out once per plan (one guard, and `told` is kept), and the route
  * itself keeps the first tap. `isCurrent` says whether `userId` is still the account signed in: the API
  * client always speaks for whoever is signed in now, so nothing is ever sent for one account under
@@ -112,6 +135,12 @@ export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: str
     if (s.homeAt === null) return "waiting";
     if (s.told) return "told";
     if (!isCurrent()) return "waiting";
+    // The one place it is sent from, so no button and no retry sends it late: the crew would read the wrong time.
+    if (tooLate(s.homeAt)) {
+      refused.set(key, "late");
+      settled.forEach((fn) => fn(userId, planId));
+      return "late";
+    }
     try {
       await api.call("nightHomeSafe", { params: { planId } });
     } catch (e) {
@@ -160,8 +189,8 @@ export async function tellCrew(api: Client, kv: Kv, userId: string, planId: stri
   return (await tellCrewOutcome(api, kv, userId, planId, isCurrent)) === "told";
 }
 
-/** The plans whose "I'm home" is still waiting to go. */
-export async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
+/** Every "I'm home" the crew has not had, also when it was refused or is too old. `said`: the person has read that. */
+export async function untoldHomes(kv: Kv, userId: string): Promise<Array<{ planId: string; at: number; said: boolean }>> {
   let ids: string[] = [];
   try {
     const v = JSON.parse((await kv.get(nightKeys.index(userId))) ?? "[]") as unknown;
@@ -169,35 +198,44 @@ export async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
   } catch {
     return [];
   }
-  const out: string[] = [];
-  for (const id of ids) {
-    const s = await loadHomeSafe(kv, userId, id);
-    // A plan the route refused is not waiting for a connection: asking again would get the same answer.
-    if (s.homeAt !== null && !s.told && !refused.has(`${userId}:${id}`)) out.push(id);
+  const out: Array<{ planId: string; at: number; said: boolean }> = [];
+  for (const planId of ids) {
+    const s = await loadHomeSafe(kv, userId, planId);
+    if (s.homeAt !== null && !s.told) out.push({ planId, at: s.homeAt, said: s.said === true });
   }
   return out;
 }
 
-/** Tries every waiting "I'm home" for this account. True when nothing is left to retry (refused plans don't retry). */
+/** The plans whose "I'm home" is still waiting to go. Not one that was refused (it would get the same answer) or is too old. */
+export async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
+  return (await untoldHomes(kv, userId)).filter((h) => !homeSafeRefusal(userId, h.planId) && !tooLate(h.at)).map((h) => h.planId);
+}
+
+/**
+ * Tries every waiting "I'm home" for this account. True when nothing is left to retry (refused plans don't retry). One
+ * that is refused here, or became too old, has no screen to say so: `onHomeSafeUnseen` does.
+ */
 export async function retryHomeSafe(api: Client, kv: Kv, userId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
   if (!isCurrent()) return true;
-  const ids = await waitingPlans(kv, userId);
-  const done = await Promise.all(ids.map((id) => tellCrewOutcome(api, kv, userId, id, isCurrent)));
+  const open = (await untoldHomes(kv, userId)).filter((h) => !homeSafeRefusal(userId, h.planId));
+  const done = await Promise.all(open.map((h) => tellCrewOutcome(api, kv, userId, h.planId, isCurrent)));
+  for (const [i, h] of open.entries()) if (refusalOf(done[i]!) && isCurrent()) await sayUnseen(kv, userId, h.planId);
   return done.every((o) => o !== "waiting");
 }
 
 /**
  * Before signing out, which deletes an "I'm home" that has not gone: one more try, for a few seconds. True when a crew
- * still hasn't been told, so the person can be asked first.
+ * still hasn't been told, also because this try was refused, so the person can be asked first.
  */
 export async function crewNotToldYet(api: Client, kv: Kv, userId: string, isCurrent: () => boolean, waitMs = LAST_TRY_MS): Promise<boolean> {
-  if (!(await waitingPlans(kv, userId)).length) return false;
+  const before = await waitingPlans(kv, userId);
+  if (!before.length) return false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(false), waitMs);
   });
-  const done = await Promise.race([retryHomeSafe(api, kv, userId, isCurrent).catch(() => false), waited]).finally(() => clearTimeout(timer));
-  return !done && (await waitingPlans(kv, userId)).length > 0;
+  await Promise.race([retryHomeSafe(api, kv, userId, isCurrent).catch(() => false), waited]).finally(() => clearTimeout(timer));
+  return (await untoldHomes(kv, userId)).some((h) => before.includes(h.planId));
 }
 
 let started: { userId: string; isCurrent: () => boolean; stop: () => void } | null = null;

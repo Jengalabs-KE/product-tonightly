@@ -1,7 +1,7 @@
 import { ApiCallError, type Client } from "@tonightly/contracts";
 import type { ArtKind } from "@tonightly/ui-native";
 import { useEffect, useSyncExternalStore } from "react";
-import { useApi } from "@/src/shell/Shell";
+import { useApi, useSaidUnder18 } from "@/src/shell/Shell";
 import { thingArt } from "../../thing/words";
 import { artFor } from "../ui";
 
@@ -12,7 +12,8 @@ export type TargetInfo = { name: string; art: ArtKind; meta: string | null };
  * Names of places, events and things to do (Takes and saves carry only IDs), shared by every screen for the app
  * session. A lookup is started once and never cancelled by one screen leaving; every screen showing
  * that name updates when it arrives. Only a place that is really gone (404) is remembered as gone;
- * a network failure is tried again next time.
+ * a network failure is tried again next time. Names are kept apart for someone who says they are under 18:
+ * the API gives them no 18+ place.
  */
 const cache = new Map<string, TargetInfo | null>();
 const inFlight = new Set<string>();
@@ -22,10 +23,11 @@ const changed = () => {
   version++;
   listeners.forEach((l) => l());
 };
-const key = (t: TargetRef) => `${t.kind}:${t.id}`;
+const YOUNG = "u18:";
+const key = (t: TargetRef, young: boolean) => `${young ? YOUNG : ""}${t.kind}:${t.id}`;
 
 async function lookUp(api: Client, k: string): Promise<void> {
-  const [kind, id] = k.split(":") as [TargetRef["kind"], string];
+  const [kind, id] = k.replace(YOUNG, "").split(":") as [TargetRef["kind"], string];
   try {
     if (kind === "place") {
       const { place } = await api.call("getPlace", { params: { placeId: id } });
@@ -56,7 +58,8 @@ function want(api: Client, keys: string[]): void {
 
 export function useTargetNames(targets: TargetRef[]): Map<string, TargetInfo | null> {
   const api = useApi();
-  const keys = [...new Set(targets.map(key))];
+  const young = useSaidUnder18();
+  const keys = [...new Set(targets.map((t) => key(t, young)))];
   const joined = keys.join(",");
   useSyncExternalStore(
     (l) => {
@@ -69,7 +72,7 @@ export function useTargetNames(targets: TargetRef[]): Map<string, TargetInfo | n
   useEffect(() => {
     if (joined) want(api, joined.split(","));
   }, [joined, api]);
-  return new Map(targets.map((t) => [key(t), cache.get(key(t)) ?? null]));
+  return new Map(targets.map((t) => [`${t.kind}:${t.id}`, cache.get(key(t, young)) ?? null]));
 }
 
 export function targetOf(t: { target: { kind: "place"; placeId: string } | { kind: "event"; eventId: string } }): TargetRef {

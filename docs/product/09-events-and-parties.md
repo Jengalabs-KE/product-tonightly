@@ -75,7 +75,7 @@ Cake, drinks delivery, decor and DJ partners, offered to hosts with clear labels
 ### Privacy and safety for parties
 - Private parties never appear in feeds, search, the finder or the warehouse demand data.
 - Guest lists are personal data; only hosts and co-hosts see the full list; guests see who else is going only if the host allows it.
-- Age gate (J10): parties marked 18+ ask each guest to confirm age; the host is responsible at the door.
+- 18+ parties (J10): the invite says "18+, bring ID". Guests are not asked their age; the host is responsible at the door. Someone who told us they are under 18 cannot join.
 - Report a party (spam, safety concern).
 - After the party, the guest list is deleted after 90 days unless the host saves it as a crew.
 

@@ -24,7 +24,7 @@ import { askLimitChecks } from "./list";
 import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
 import { iDecideOf, isIDecide, noVoteHere, requireToldTime } from "./i-decide-state";
 import { toldWindow } from "./booked-time";
-import { ageMissingFor, cantPick, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_AGE_MISSING, repickLoop, settleLoop } from "./loop";
+import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, ruledOutWords, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
@@ -138,6 +138,23 @@ const sayCant = (tx: Tx, planId: string, userId: string) => tx`
   insert into public.plan_availability (plan_id, user_id, answer) values (${planId}, ${userId}, 'cant')
   on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;
 
+/**
+ * Makes a plan in one transaction, once for each id its maker gave it: sent again (the answer was
+ * lost), it is the plan already made. The lock holds a second send back until the first is in or out.
+ * With no id (older clients) every call makes a plan.
+ */
+const makeOnce = (deps: Deps, userId: string, clientId: string | undefined) => (make: (tx: Tx) => Promise<string>) =>
+  deps.db.service(userId, async (tx) => {
+    if (clientId === undefined) return make(tx);
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`plan:${userId}:${clientId}`}, 0))`;
+    const [before] = await tx<{ id: string }[]>`
+      select id from public.plans where organiser_id = ${userId} and client_id = ${clientId}`;
+    if (before) return before.id;
+    const id = await make(tx);
+    await tx`update public.plans set client_id = ${clientId} where id = ${id}`;
+    return id;
+  });
+
 export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
@@ -149,16 +166,17 @@ export const planHandlers: Handlers = {
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
+    const once = makeOnce(deps, user.userId, body.clientId);
     // pbp62: a plan made from an Ask keeps the request and offers the cards as pitches.
     if (body.request) {
       const request = body.request;
-      const id = await deps.db.service(user.userId, (tx) => createLoopPlan(tx, user.userId, flattenRequest(body), undefined, request));
+      const id = await once((tx) => createLoopPlan(tx, user.userId, flattenRequest(body), undefined, request));
       return readPlanView(deps, id, user.userId);
     }
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
       body.slots !== undefined || body.headCount !== undefined || body.repeatOfPlanId !== undefined;
     if (loop) {
-      const id = await deps.db.service(user.userId, (tx) => createLoopPlan(tx, user.userId, body));
+      const id = await once((tx) => createLoopPlan(tx, user.userId, body));
       return readPlanView(deps, id, user.userId);
     }
     // The older flow always has an occasion (the contract needs one unless a preset or a repeat fills it).
@@ -168,7 +186,7 @@ export const planHandlers: Handlers = {
     const planDate = body.planDate;
     const proposedWindow = body.proposedWindow;
     if (!planDate || !proposedWindow) throw bad("Say the day and the time window.");
-    const planId = await deps.db.service(user.userId, async (tx) => {
+    const planId = await once(async (tx) => {
       const now = await dbNow(tx);
       checkWindow(proposedWindow, now);
       if (body.deadline && Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
@@ -375,7 +393,7 @@ export const planHandlers: Handlers = {
     const [p] = await deps.db.service(null, (tx) => tx<
       { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
     >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
-             lower(${toldWindow(tx, "p")}) as w_start, upper(${toldWindow(tx, "p")}) as w_end, p.status, p.settings, p.max_members, u.first_name as organiser_first_name,
+             lower(${toldWindow(tx, "p")}) as w_start, upper(${toldWindow(tx, "p")}) as w_end, p.status, p.settings, p.max_members, case when u.deleted_at is null then u.first_name end as organiser_first_name,
              (select count(*)::int from public.plan_members m where m.plan_id = p.id) as member_count
         from public.plans p left join public.users u on u.id = p.organiser_id
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
@@ -913,12 +931,7 @@ export async function createLoopPlan(
     const at = v2.stateAtShare(shape);
     if (place.placeId === undefined || !at.lockReason) throw bad("An RSVP plan needs its one place.");
     const only = loop.input.options[0];
-    if (only?.breaksLimit) {
-      const words = loop.limitWords.get(only.placeId) ?? [];
-      // A closed place is said to be closed, as when it is picked.
-      const why = words.some((w) => w.startsWith("closed")) ? cantPick(words) : "That place doesn't fit everyone's needs.";
-      throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_AGE_MISSING : why);
-    }
+    if (only?.breaksLimit) throw new ApiError(409, "conflict", ruledOutWords(loop, only.placeId, userId));
     if (concierge) {
       // T1 with `concierge_pick`: "Plansy's pick, confirmed by <first name>."
       const name = loop.input.people.find((p) => p.id === userId)?.name ?? "The organiser";

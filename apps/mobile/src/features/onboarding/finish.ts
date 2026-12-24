@@ -1,12 +1,13 @@
 import { useRouter } from "expo-router";
 import { useCallback } from "react";
+import { goOn } from "@/src/shell/arrival";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "./Onboarding";
 
-/** Ends sign-up: tracks it, clears the pending flag and the draft, and opens Tonight. */
+/** Ends sign-up: tracks it, clears the pending flag and the draft, and opens Tonight, then any link that waited. */
 export function useFinish() {
   const router = useRouter();
-  const { prefs, analytics } = useShell();
+  const { prefs, analytics, kv } = useShell();
   const { reset, startedAt } = useOnboarding();
   return useCallback(
     async (opts: { skipped?: number } = {}) => {
@@ -16,8 +17,8 @@ export function useFinish() {
       await prefs.markFirstOpenSeen();
       await reset();
       // Back to the Tonight tab already in the history (signed in from Me), or replace with it.
-      router.dismissTo("/tonight");
+      await goOn({ kv, signedIn: true, toToday: () => router.dismissTo("/tonight"), push: (p) => router.push(p as never) });
     },
-    [analytics, prefs, reset, router, startedAt],
+    [analytics, kv, prefs, reset, router, startedAt],
   );
 }

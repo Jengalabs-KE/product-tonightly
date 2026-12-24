@@ -57,11 +57,11 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-seen name="Seen, Where friends went" bg=rgba(243,244,246,0)
+      role=button id=open-seen name="Seen, Your friends' Takes" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(243,244,246) "Seen"
-        ink=rgb(158,162,170) "Where friends went"
+        ink=rgb(158,162,170) "Your friends' Takes"
         id=phosphor-react-native-caret-right-regular
   ink=rgb(158,162,170) "Settings"
   role=list bg=rgb(32,34,39)
@@ -199,11 +199,11 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-seen name="Seen, Where friends went" bg=rgba(23,24,28,0)
+      role=button id=open-seen name="Seen, Your friends' Takes" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(23,24,28) "Seen"
-        ink=rgb(103,106,114) "Where friends went"
+        ink=rgb(103,106,114) "Your friends' Takes"
         id=phosphor-react-native-caret-right-regular
   ink=rgb(103,106,114) "Settings"
   role=list bg=rgb(255,255,255)
@@ -594,9 +594,9 @@ exports[`each B2 screen renders in light and dark > plus-not-open: a snapshot in
     id=phosphor-react-native-caret-left-regular
   id=phosphor-react-native-clock-regular
   role=heading ink=rgb(243,244,246) "Payment is not open yet"
-  ink=rgb(158,162,170) "Plus isn't on sale yet. Nothing has been charged. We can tell you in the app when it opens."
-  role=button id=notify-when-open name="Tell me when it opens" bg=rgb(147,178,255)
-    ink=rgb(23,24,28) "Tell me when it opens"
+  ink=rgb(158,162,170) "Plus isn't on sale yet. Nothing has been charged. You can tell us you're interested."
+  role=button id=notify-when-open name="I'm interested" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "I'm interested"
   role=button id=back-to-plansy name="Back to Plansy" bg=rgba(0,0,0,0)
     ink=rgb(147,178,255) "Back to Plansy""
 `;
@@ -607,9 +607,9 @@ exports[`each B2 screen renders in light and dark > plus-not-open: a snapshot in
     id=phosphor-react-native-caret-left-regular
   id=phosphor-react-native-clock-regular
   role=heading ink=rgb(23,24,28) "Payment is not open yet"
-  ink=rgb(103,106,114) "Plus isn't on sale yet. Nothing has been charged. We can tell you in the app when it opens."
-  role=button id=notify-when-open name="Tell me when it opens" bg=rgb(36,87,245)
-    ink=rgb(255,255,255) "Tell me when it opens"
+  ink=rgb(103,106,114) "Plus isn't on sale yet. Nothing has been charged. You can tell us you're interested."
+  role=button id=notify-when-open name="I'm interested" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "I'm interested"
   role=button id=back-to-plansy name="Back to Plansy" bg=rgba(0,0,0,0)
     ink=rgb(27,70,209) "Back to Plansy""
 `;
@@ -636,7 +636,7 @@ exports[`each B2 screen renders in light and dark > plus-upgrade (monthly): a sn
     ink=rgb(243,244,246) "60 Tilly asks a day"
     id=phosphor-react-native-users-three-regular
     ink=rgb(243,244,246) "Tilly reminds up to 40 people in a plan"
-  ink=rgb(158,162,170) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  ink=rgb(158,162,170) "You can stay on Free and keep every plan."
   role=button id=plus-continue name="Continue" bg=rgb(147,178,255)
     ink=rgb(23,24,28) "Continue""
 `;
@@ -663,7 +663,7 @@ exports[`each B2 screen renders in light and dark > plus-upgrade (monthly): a sn
     ink=rgb(23,24,28) "60 Tilly asks a day"
     id=phosphor-react-native-users-three-regular
     ink=rgb(23,24,28) "Tilly reminds up to 40 people in a plan"
-  ink=rgb(103,106,114) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  ink=rgb(103,106,114) "You can stay on Free and keep every plan."
   role=button id=plus-continue name="Continue" bg=rgb(36,87,245)
     ink=rgb(255,255,255) "Continue""
 `;
@@ -690,7 +690,7 @@ exports[`each B2 screen renders in light and dark > plus-upgrade (yearly): a sna
     ink=rgb(243,244,246) "60 Tilly asks a day"
     id=phosphor-react-native-users-three-regular
     ink=rgb(243,244,246) "Tilly reminds up to 40 people in a plan"
-  ink=rgb(158,162,170) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  ink=rgb(158,162,170) "You can stay on Free and keep every plan."
   role=button id=plus-continue name="Continue" bg=rgb(147,178,255)
     ink=rgb(23,24,28) "Continue""
 `;
@@ -717,7 +717,7 @@ exports[`each B2 screen renders in light and dark > plus-upgrade (yearly): a sna
     ink=rgb(23,24,28) "60 Tilly asks a day"
     id=phosphor-react-native-users-three-regular
     ink=rgb(23,24,28) "Tilly reminds up to 40 people in a plan"
-  ink=rgb(103,106,114) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  ink=rgb(103,106,114) "You can stay on Free and keep every plan."
   role=button id=plus-continue name="Continue" bg=rgb(36,87,245)
     ink=rgb(255,255,255) "Continue""
 `;
@@ -736,8 +736,6 @@ role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(32,34,39)
     bg=rgba(243,244,246,0.09)
       ink=rgb(255,181,71) "Example"
     ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
-    role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(147,178,255)
-      ink=rgb(23,24,28) "Get 60 asks a day with Plus"
     role=button name="Back to my plan" bg=rgba(0,0,0,0)
       ink=rgb(147,178,255) "Back to my plan"
   bg=rgb(32,34,39)
@@ -758,8 +756,6 @@ role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(245,246,248)
     bg=rgba(23,24,28,0.07)
       ink=rgb(168,87,0) "Example"
     ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
-    role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(36,87,245)
-      ink=rgb(255,255,255) "Get 60 asks a day with Plus"
     role=button name="Back to my plan" bg=rgba(0,0,0,0)
       ink=rgb(27,70,209) "Back to my plan"
   bg=rgb(245,246,248)

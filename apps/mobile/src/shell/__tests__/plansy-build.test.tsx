@@ -11,7 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { messageFor } from "../api";
 import { APP_NAME, PlansyWordmark } from "../brand";
 import { webUrlFrom, LOCAL_WEB_URL } from "@/src/features/plan/logic/invite";
-import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom, termsUrlFrom } from "../config";
+import { apiUrlFrom, LOCAL_API_URL, missingReleaseSettings, privacyUrlFrom, termsUrlFrom } from "../config";
 import { pathFromLink, safeSystemPath, SCHEME } from "../links";
 
 const ROOT = process.cwd(); // apps/mobile, where the package tests run
@@ -140,17 +140,26 @@ describe("the API address comes from the build's environment", () => {
     expect(missingReleaseSettings(ok)).toEqual([]);
   });
 
-  it("a blank privacy address falls back to the local one, not an empty link", () => {
-    for (const v of [undefined, "", "   "]) expect(privacyUrlFrom(v)).toBe(LOCAL_PRIVACY_URL);
+  it("a blank privacy address gives no link, never one that points at the phone itself", () => {
+    for (const v of [undefined, "", "   "]) expect(privacyUrlFrom(v)).toBeNull();
     expect(privacyUrlFrom(" https://example.invalid/privacy ")).toBe("https://example.invalid/privacy");
   });
 
   it("the terms address is the privacy address's site plus /terms, with no new build setting", () => {
     expect(termsUrlFrom("https://plansy.example.invalid/privacy")).toBe("https://plansy.example.invalid/terms");
     expect(termsUrlFrom(" https://plansy.example.invalid:8443/some/where/privacy?x=1#y ")).toBe("https://plansy.example.invalid:8443/terms");
-    expect(termsUrlFrom(LOCAL_PRIVACY_URL)).toBe("http://127.0.0.1:5184/terms");
-    expect(termsUrlFrom("not a link")).toBe("http://127.0.0.1:5184/terms");
+    expect(termsUrlFrom("https://plansy.example.invalid/privacy/app/")).toBe("https://plansy.example.invalid/terms");
+    expect(termsUrlFrom(null)).toBeNull();
+    expect(termsUrlFrom("not a link")).toBeNull();
     expect(missingReleaseSettings({})).not.toContain("EXPO_PUBLIC_TERMS_URL");
+  });
+
+  it("the build steps name the app's privacy notice, not the one for the website's forms", () => {
+    for (const file of ["README.md", "../../docs/store/eas-release.md"]) {
+      const text = readFileSync(join(ROOT, file), "utf8");
+      expect(text, file).toContain("https://<site>/privacy/app/");
+      expect(text, file).not.toMatch(/https:\/\/<site>\/privacy(?!\/app\/)/);
+    }
   });
 
   it("the README tells testers to set the web address in the Mac and EAS commands", () => {

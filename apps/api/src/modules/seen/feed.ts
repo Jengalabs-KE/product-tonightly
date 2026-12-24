@@ -11,6 +11,7 @@
  * that is mutual follows). Only visits the person marked `shared` show, and never a visit from a
  * party (who went to a party stays private, B31). A visit names how many others went, never who.
  */
+import { saidUnder18 } from "../../lib/age";
 import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { readTake } from "../takes/views";
@@ -79,6 +80,7 @@ export async function seenFeed(deps: Deps, viewer: string, page: number): Promis
   const ids = circle.map((m) => m.id);
   const byId = new Map(circle.map((m) => [m.id, m]));
 
+  const young = await deps.db.service(viewer, (tx) => saidUnder18(tx, viewer));
   // Listed as the viewer: row-level security and each author's audience setting decide what shows.
   const rows = await deps.db.asUser(viewer, (tx) => tx<Row[]>`
     select x.kind, x.id from (
@@ -104,6 +106,12 @@ export async function seenFeed(deps: Deps, viewer: string, page: number): Promis
                         and (le.place_id is null
                              or exists (select 1 from public.places lv where lv.id = le.place_id and lv.listing_status = 'live'))))
     ) x
+    ${young ? tx`where not exists (
+      select 1 from (select k.place_id, k.event_id from public.takes k where x.kind = 'take' and k.id = x.id
+                     union all select v.place_id, v.event_id from public.visits v where x.kind = 'visit' and v.id = x.id) t
+        left join public.events te on te.id = t.event_id
+        left join public.places tp on tp.id = coalesce(t.place_id, te.place_id)
+       where greatest(te.age_limit, tp.age_limit) >= 18)` : tx``}
     order by x.at desc, x.id desc
     limit ${SEEN_PAGE + 1} offset ${page * SEEN_PAGE}`);
   const more = rows.length > SEEN_PAGE;

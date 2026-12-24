@@ -152,7 +152,7 @@ def test_robots_alone_stops_it(said_yes, open_cfg, store, optout, web):
 
 
 def test_purge_source_before_the_first_run_stops_it(said_yes, open_cfg, tmp_path, optout, web):
-    """Major 2: discovery's own `purge-source` on an empty store writes no source row, only a takedown row."""
+    """Major 2: discovery's own `purge-source` on an empty store stops the job's first run."""
     from discovery.cli import main as discovery_main
     from discovery.store import Store
 
@@ -160,7 +160,7 @@ def test_purge_source_before_the_first_run_stops_it(said_yes, open_cfg, tmp_path
     assert discovery_main(["purge-source", "--source", "scrape:meetup", "--reason", "test", "--db", str(db)]) == 0
     store = Store(str(db))
     try:
-        assert store.purged_sources() == set()  # the old check sees nothing
+        assert store.purged_sources() == {"scrape:meetup"}  # the purge makes the row and marks it
         rep = go(open_cfg, store, optout, web, dry_run=False)
         assert not rep.ran and web.calls == []
         assert rep.gate.reasons == ["scrape:meetup is purged by the kill switch (discovery purge-source)"]
@@ -168,6 +168,16 @@ def test_purge_source_before_the_first_run_stops_it(said_yes, open_cfg, tmp_path
         assert store.db.execute("select count(*) from discovery_item_sources").fetchone()[0] == 0
     finally:
         store.close()
+
+
+def test_takedown_row_alone_stops_it(said_yes, open_cfg, store, optout, web):
+    """The gate also reads the takedown row, so a purge still holds where the source has no row."""
+    store.purge_source("scrape:meetup", NOW, "test")
+    store.db.execute("delete from discovery_sources where id = 'scrape:meetup'")
+    assert store.purged_sources() == set()
+    rep = go(open_cfg, store, optout, web)
+    assert not rep.ran and web.calls == []
+    assert rep.gate.reasons == ["scrape:meetup is purged by the kill switch (discovery purge-source)"]
 
 
 # ------------------------------------------------------------------ Meetup is opened for this job alone (major 1)

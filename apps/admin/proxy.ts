@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { NextResponse, type NextRequest } from "next/server";
+import { isUnanswered } from "./src/server/outage.ts";
 import { SESSION_COOKIE, cookieOptions, decodeSession, encodeSession, needsRefresh } from "./src/server/session-cookie.ts";
 
 /**
@@ -57,6 +58,8 @@ export async function proxy(request: NextRequest) {
       cache: "no-store",
     });
     if (!res.ok) {
+      // The service failed rather than refused: keep the session. Every page still checks the token.
+      if (isUnanswered(res)) return NextResponse.next();
       const out = NextResponse.next();
       out.cookies.delete(SESSION_COOKIE);
       return out;

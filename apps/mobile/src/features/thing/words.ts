@@ -32,9 +32,12 @@ export function thingArt(kind: string): ArtKind {
   return "rooftop";
 }
 
-export function checkedLine(at: string | null): string | null {
+/** The date of the map file or import that listed it. Nobody checked it, so it is not called a check. */
+export function listedLine(at: string | null, now: Date = new Date()): string | null {
   if (!at) return null;
-  return `Checked ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(at))}`;
+  const year = (d: Date) => new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "Africa/Nairobi" }).format(d);
+  const then = new Date(at);
+  return `Listed in our sources, ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...(year(then) === year(now) ? {} : { year: "numeric" }), timeZone: "Africa/Nairobi" }).format(then)}`;
 }
 
 export const DAY_PART_WORDS: Record<Activity["dayParts"][number], string> = {

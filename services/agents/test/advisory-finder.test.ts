@@ -175,6 +175,25 @@ describe('live web and advisories', () => {
   });
 });
 
+describe('when a web find says it was checked (U44)', () => {
+  it('is when its page was read, not when the saved copy of the page is used again', async () => {
+    const { s, hooks } = staff();
+    const { finder, tools, clock } = setup(hooks);
+    const checkedAt = async () => {
+      const a = await finder.ask(user(), 'sushi in Westlands');
+      return (a as Extract<FinderAnswer, { kind: 'options' }>).options.filter((o) => o.origin === 'live').map((o) => o.freshness.checkedAt);
+    };
+    const first = await checkedAt();
+    expect(first.length).toBeGreaterThan(0);
+    const reads = tools.pages.calls.length;
+    clock.advanceMinutes(120);
+    s.version = 'v1'; // the saved answer is dropped, the saved page is not
+    const again = await checkedAt();
+    expect(tools.pages.calls).toHaveLength(reads);
+    expect(again).toEqual(first);
+  });
+});
+
 describe('what Tilly says for a hidden area', () => {
   it('the older path: the reason and other areas come first, and it is the answer\'s message', async () => {
     const { s, hooks } = staff();

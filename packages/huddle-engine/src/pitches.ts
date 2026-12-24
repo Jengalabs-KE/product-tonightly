@@ -64,7 +64,7 @@ export interface AddPitchContext {
  * What the suggester is told, privately. One rule for every personal limit, age included:
  * - it is named to the suggester when they are one of the people it is about;
  * - "it doesn't fit everyone's needs" is added, once and last, when anyone else is one of them too.
- * So another person's missing 18 or older answer reads exactly like any other limit of theirs.
+ * So another person saying they are under 18 reads exactly like any other limit of theirs.
  * Facts about the place come first, as they are. The suggester's own limits are sorted by their words:
  * the filter's order follows who has which limit, and must not show.
  */

@@ -242,7 +242,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     audience: 'member',
     needs: 'wa_marketing',
     essential: false,
-    body: 'Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.',
+    body: 'Ideas for this weekend with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.',
     params: ['crew name', 'idea names', 'ideas link'],
     example: ['Friday Crew', 'Hornbill Taproom, Salsa night, Saffron Yard', 'https://plansy.example/app/crew/abc/new-plan'],
     footer: 'Reply STOP to opt out.',

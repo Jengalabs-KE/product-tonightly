@@ -29,11 +29,12 @@ import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
 // The web build serves the API from its own address, so only the privacy notice address counts there.
 const missing = MISSING_RELEASE_SETTINGS.filter((k) => PLATFORM !== "web" || k !== "EXPO_PUBLIC_API_URL");
 if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
-  console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
+  console.error(`Release build is missing ${missing.join(", ")}. Without the API address it calls localhost; without the privacy address it shows no legal links.`);
 }
 import { AfterSaveHost } from "@/src/features/suggest/afterSave";
 import { FeedbackButton } from "@/src/features/feedback/FeedbackButton";
 import { hasRoute } from "./api";
+import { useArrivals } from "./arrival";
 import { playHaptic } from "./haptics";
 import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -41,7 +42,6 @@ import { useNameGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { NotToldBanner, useNotTold } from "./NotToldBanner";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
-import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
 import { loadAppearance, useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
@@ -113,7 +113,6 @@ function AppStack() {
   const { offline, retry } = useOfflineWithRetry();
   // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
   const strip = useLeaving(offline || null);
-  const savedAt = useSavedAt();
   const notTold = useNotTold() !== null;
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -126,7 +125,7 @@ function AppStack() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
-      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} savedAt={savedAt} onRetry={retry} />
+      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
       <NotToldBanner top={strip.shown ? 0 : insets.top} />
       {/* A banner covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={strip.shown || notTold ? { ...insets, top: 0 } : insets}>
@@ -176,8 +175,9 @@ function useNotificationRouting() {
   const router = useRouter();
   const { api } = useShell();
   const session = useSession();
+  const arrive = useArrivals();
   useNotificationTaps(({ path, notificationId }) => {
-    if (path) router.push(path as never);
+    if (path) void arrive(path).then((to) => to && router.push(to as never));
     // markNotificationOpened is in packages/contracts/src/notify.ts but not in the route table yet
     // (B24's request to B09). It starts working as soon as it is added.
     if (notificationId && session.status === "signedIn" && hasRoute("markNotificationOpened")) {

@@ -77,6 +77,17 @@ describe("what the page says", () => {
     expect(renderToStaticMarkup(React.createElement(DeletedNote, { nameStays: true }))).toContain("still on their list");
     expect(renderToStaticMarkup(React.createElement(DeletedNote, { nameStays: false }))).not.toContain("still on their list");
   });
+  it("a cancelled bill is listed as cancelled, never as money owed (pwfix M2)", () => {
+    const bill = (amountMinor: number, state: "owed" | "marked_paid" | "confirmed" | "waived", cancelled = true) => ({ amountMinor, currency: "KES" as const, state, ...(cancelled ? { cancelled } : {}) });
+    const html = view(bare({ bills: [bill(275_100, "owed"), bill(500_000, "marked_paid"), bill(75_000, "owed", false)] }));
+    expect(html).toContain("KSh 2,751, cancelled, nothing to pay");
+    expect(html).toContain("KSh 5,000, cancelled, you said you paid");
+    expect(html).toContain("KSh 750, not paid yet");
+    expect(html).toContain("If you still owe it");
+    const old = view(bare({ bills: [bill(275_100, "owed"), bill(500_000, "marked_paid")] }));
+    expect(old).not.toContain("not paid yet");
+    expect(old).not.toContain("If you still owe it");
+  });
   it("the bill: a guest's own part goes, a name the organiser typed keeps it, and neither page says the other thing", () => {
     const owed = full().bills;
     const paid = [{ ...owed[0]!, state: "confirmed" as const }];

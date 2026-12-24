@@ -127,7 +127,7 @@ export const routes = {
   // You ------------------------------------------------------------------------------------------
   getMe: r({ method: "GET", path: "/me", access: "user", limit: "read", response: A.Me, status: 200, summary: "Your account." }),
   updateMe: r({ method: "PATCH", path: "/me", access: "user", limit: "write", body: P.UpdateMeBody, response: A.Me,
-    status: 200, summary: "Change your name, handle, city, language, photo or 18+ answer." }),
+    status: 200, summary: "Change your name, handle, city, language, photo or \"I'm under 18\"." }),
   getMyProfile: r({ method: "GET", path: "/me/profile", access: "user", limit: "read", response: P.Profile, status: 200,
     summary: "Your public profile and privacy settings." }),
   updateMyProfile: r({ method: "PATCH", path: "/me/profile", access: "member", limit: "write",

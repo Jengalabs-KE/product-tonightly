@@ -26,7 +26,6 @@ import { ExploreRequestSchema, cityDateOf, dayPartsBetween, type ExploreCard, ty
 import type { ThingsSearch } from '../tools/interfaces.js';
 import type { HardLimits } from '../types.js';
 import type { CityTime } from '../util/clock.js';
-import { formatKes } from '../util/text.js';
 
 export type SuggestTrigger = 'picks' | 'more_ideas' | 'replan';
 
@@ -49,7 +48,7 @@ export interface RankedCandidate {
   score: number;
   /** Group-level flags ("needs not confirmed for everyone", "hours not confirmed"). */
   publicFlags: string[];
-  /** Every member's budget fits comfortably. */
+  /** Someone gave a budget, and the price sits comfortably for each who did. */
   fitsEveryBudget?: boolean;
   /** Longest travel time in minutes for the members who are in. */
   longestTravelMin?: number;
@@ -188,15 +187,19 @@ export const SUGGEST_COPY = {
   off: 'Tilly picks are switched off for this Plan.',
 };
 
-/** "Fits everyone's needs · Westlands · about KSh 1,500 a head · everyone within 30 min". Built from record fields. */
+/** Parts of the engine's line that go out of date: opening hours, a start time, a price. */
+const CHANGES = /^(usually )?open\b|^starts\b|^from |a head$|^free( entry)?$/i;
+
+/** "Fits everyone's needs · Westlands · everyone within 30 min". Built from record fields. */
 export function pickReason(c: RankedCandidate, groupSize: number): string {
   const bits: string[] = [];
   bits.push(c.publicFlags.length === 0 ? (groupSize > 1 ? "Fits everyone's needs" : 'Fits your needs') : 'Worth a look');
   // The engine's line, when there is one: the same reason Today and Explore show.
-  if (c.reason) return [...bits, c.reason].join(' · ').slice(0, 140);
+  // This line is saved on the pitch for good, so hours, times and prices are left out of it (U42):
+  // the plan card draws them live.
+  if (c.reason) return [...bits, ...c.reason.split(' · ').filter((b) => !CHANGES.test(b))].join(' · ').slice(0, 140);
   if (c.area) bits.push(c.area);
-  if (c.priceFromKes !== undefined) bits.push(c.kind === 'event' ? (c.priceFromKes === 0 ? 'free entry' : `from ${formatKes(c.priceFromKes)}`) : `about ${formatKes(c.priceFromKes)} a head`);
-  if (c.fitsEveryBudget && groupSize > 1) bits.push("fits everyone's budget");
+  if (c.fitsEveryBudget && groupSize > 1) bits.push("fits the budgets given");
   // A travel time in a small group hints where someone starts, so it is said for 4 or more (as the Plan summary does).
   if (groupSize >= 4 && c.longestTravelMin !== undefined && Number.isFinite(c.longestTravelMin)) {
     bits.push(`everyone within ${Math.max(5, Math.ceil(c.longestTravelMin / 5) * 5)} min`);

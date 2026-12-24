@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The "I am 18 or older" tick reaches the account at sign-up, never without a tick; people who signed up
-// before are asked on their plans, and only they see it. The API is a stub; all data is made up.
+// Nobody is asked their age: not at sign-up, not on a plan. An account that never said an age works like any
+// other. Someone can say they are under 18 themselves, in Me. The API is a stub; all data is made up.
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,9 +14,7 @@ vi.mock("next/navigation", () => {
 const { SessionProvider } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { RequireSignIn } = await import("../session/RequireSignIn");
-const Plan = () => <RequireSignIn askAge><p>the plan</p></RequireSignIn>;
-// The pages load it on demand; read once here so no test waits for the file.
-await import("../session/AgeAsk");
+const Plan = () => <RequireSignIn><p>the plan</p></RequireSignIn>;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,7 +31,6 @@ const session = (u = user()) => ({
 /** The made-up account the stub API keeps, and every change sent to it. */
 let account: ReturnType<typeof user>;
 let sent: Record<string, unknown>[];
-let failSaves: number;
 let gets: number;
 function stubFetch() {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
@@ -48,7 +45,6 @@ function stubFetch() {
     }
     if (key === "PATCH /me") {
       sent.push(body);
-      if (failSaves-- > 0) return reply({ error: { code: "internal", message: "Try again." } }, 500);
       account = { ...account, ...body };
       return reply(account);
     }
@@ -58,7 +54,6 @@ function stubFetch() {
 
 let root: Root | null = null;
 let box: HTMLElement;
-const waitFor = (f: () => void) => act(() => vi.waitFor(f));
 const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); });
 async function mount(node: ReactElement) {
   box = document.body.appendChild(document.createElement("div"));
@@ -71,7 +66,6 @@ const click = async (el: Element | null | undefined) => {
   await act(async () => (el as HTMLElement).click());
   await settle();
 };
-const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name);
 async function type(selector: string, value: string) {
   const el = box.querySelector(selector) as HTMLInputElement;
   expect(el).toBeTruthy();
@@ -100,7 +94,6 @@ beforeEach(() => {
   localStorage.clear();
   account = user();
   sent = [];
-  failSaves = 0;
   gets = 0;
   stubFetch();
 });
@@ -112,121 +105,54 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-describe("the 18 or older tick at sign-up", () => {
-  it("Create account: the tick is on the account by the time the name is saved", async () => {
-    await throughCode("create");
-    await type("input[name=firstName]", "Amani");
-    await submit();
-    expect(account).toMatchObject({ firstName: "Amani", declared18Plus: true });
-  });
+/** Any question or statement about the person's own age. */
+const AGE = /\b18\b|\bolder\b|\bhow old\b|\byour age\b|\bbirth/i;
 
-  it("Create account with a failed save: the name step sends the tick again", async () => {
-    failSaves = 1;
+describe("sign-up asks no age", () => {
+  it("Create account: the box is the terms only, and no age goes to the account", async () => {
+    nav.search = "mode=create";
+    await mount(<SignIn />);
+    expect(box.querySelector("[data-testid=terms]")?.textContent?.trim()).toBe("I agree to the terms of use.");
+    expect(box.textContent).not.toMatch(AGE);
+    await act(async () => root!.unmount());
+    document.body.innerHTML = "";
     await throughCode("create");
-    expect(account.declared18Plus).toBe(false);
-    await type("input[name=firstName]", "Amani");
-    await submit();
-    expect(account.declared18Plus).toBe(true);
-  });
-
-  it("Create account with a number that already has an account saves the tick too", async () => {
-    account = user({ firstName: "Amani" });
-    await throughCode("create");
-    expect(account.declared18Plus).toBe(true);
-  });
-
-  it("a new number from Sign in: nothing is said for the person until they tick at the name step", async () => {
-    await throughCode("signin");
     expect(sent).toEqual([]);
+    expect(box.textContent).not.toMatch(AGE);
     await type("input[name=firstName]", "Amani");
+    await submit();
+    expect(sent).toEqual([{ firstName: "Amani" }]);
+  });
+
+  it("a new number from Sign in: the name step asks for the terms, not an age", async () => {
+    await throughCode("signin");
+    await type("input[name=firstName]", "Amani");
+    expect(box.querySelector("[data-testid=terms]")?.textContent?.trim()).toBe("I agree to the terms of use.");
+    expect(box.textContent).not.toMatch(AGE);
     await submit();
     expect(sent).toEqual([]);
     await tick();
     await submit();
-    expect(account).toMatchObject({ firstName: "Amani", declared18Plus: true });
+    expect(sent).toEqual([{ firstName: "Amani" }]);
   });
 
-  it("someone who signs in with an account, with no tick shown, is never declared", async () => {
-    account = user({ firstName: "Amani" });
-    await throughCode("signin");
-    expect(sent).toEqual([]);
-    expect(account.declared18Plus).toBe(false);
-  });
-
-  it("back at the name step with old terms kept here but no 18+ answer on the account: the box is asked again", async () => {
+  it("back at the name step with the terms accepted: no age on the account is not a reason to ask again", async () => {
     localStorage.setItem(SESSION_KEY, JSON.stringify(session()));
     localStorage.setItem("tonightly.terms.u-made-up", "{}");
     await mount(<SignIn />);
-    expect(box.querySelector<HTMLInputElement>("[data-testid=terms] input")?.checked).toBe(false);
+    expect(box.querySelector("[data-testid=terms]")).toBeNull();
     await type("input[name=firstName]", "Amani");
     await submit();
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([{ firstName: "Amani" }]);
   });
 });
 
-describe("the ask for people who signed up before", () => {
-  // Each test uses its own account: "Not now" is remembered per account.
-  const open = async (id: string, over: Record<string, unknown> = {}) => {
-    account = user({ id, firstName: "Amani", ...over });
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ ...account, declared18Plus: false })));
-    await mount(<Plan />);
-  };
-  const ask = () => box.querySelector("[data-testid=age-ask]");
-
-  it("asks the person who has not answered, and saves only a yes", async () => {
-    await open("u-1");
-    await waitFor(() => expect(ask()?.textContent).toContain("Are you 18 or older?"));
-    expect(ask()!.textContent).toContain("Only you see this.");
-    // True for someone who turned it off on purpose too, so it never says they have not answered.
-    expect(ask()!.textContent).toContain("Your account doesn't say you're 18 or older.");
-    expect(sent).toEqual([]);
-    await click(button("I'm 18 or older"));
-    expect(sent).toEqual([{ declared18Plus: true }]);
-    expect(ask()).toBeNull();
-  });
-
-  it("Not now saves nothing and is quiet for the rest of the visit", async () => {
-    await open("u-2");
-    await waitFor(() => expect(ask()).toBeTruthy());
-    await click(button("Not now"));
-    expect(ask()).toBeNull();
-    expect(sent).toEqual([]);
-    await act(async () => root!.unmount());
-    await mount(<Plan />);
-    expect(ask()).toBeNull();
-  });
-
-  it("Not now from an earlier visit keeps it quiet for 30 days, then it asks again", async () => {
-    const DAY = 86_400_000;
-    localStorage.setItem("plansy.age-later.u-5", String(Date.now() - 29 * DAY));
-    await open("u-5");
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
-    expect(ask()).toBeNull();
-    await act(async () => root!.unmount());
-    localStorage.setItem("plansy.age-later.u-5", String(Date.now() - 31 * DAY));
-    await mount(<Plan />);
-    await waitFor(() => expect(ask()).toBeTruthy());
-  });
-
-  it("a failed save says so and keeps asking", async () => {
-    await open("u-3");
-    failSaves = 1;
-    await waitFor(() => expect(ask()).toBeTruthy());
-    await click(button("I'm 18 or older"));
-    expect(ask()!.textContent).toContain("That didn't save. Try again.");
-    expect(account.declared18Plus).toBe(false);
-  });
-
-  it("someone who answered on another device is not asked again", async () => {
-    await open("u-4", { declared18Plus: true });
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).user.declared18Plus).toBe(true));
-    expect(ask()).toBeNull();
-  });
-
-  it("someone who has answered sees and fetches nothing", async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session(user({ firstName: "Amani", declared18Plus: true }))));
+describe("a plan asks no age", () => {
+  it("an account with no age answer sees its plan and nothing else, and nothing is fetched for it", async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session(user({ firstName: "Amani" }))));
     await mount(<Plan />);
     expect(box.innerHTML).toBe("<p>the plan</p>");
     expect(gets).toBe(0);
+    expect(sent).toEqual([]);
   });
 });

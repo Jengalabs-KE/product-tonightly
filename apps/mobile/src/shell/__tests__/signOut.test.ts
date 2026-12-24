@@ -231,7 +231,7 @@ it("the small flags load nothing of the phone's own packages, so the API tests t
 describe("a message is only ever sent as the person who sent it", () => {
   it("a slow 'I'm home' whose sign-in has ended is not sent again as the next person, nor recorded as told", async () => {
     const { api, deps, session, kv, keptFor } = await phone();
-    await saveHomeSafe(kv, A.id, PLAN, HOME);
+    await saveHomeSafe(kv, A.id, PLAN, { ...HOME, homeAt: Date.now() });
     const open = api.hold(/home-safe/);
     const told = tellCrewOutcome(deps.api, kv, A.id, PLAN, signedInAs(session, A.id));
     await vi.waitFor(() => expect(api.got).toHaveLength(1));

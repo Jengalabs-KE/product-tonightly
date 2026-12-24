@@ -117,6 +117,21 @@ export const ShareAction = z.enum(["mark_paid", "confirm", "not_received", "waiv
 /** How a share was paid back: by M-Pesa to the collector, or in cash. Plansy never holds the money. */
 export const PaidIn = z.enum(["mpesa", "cash"]);
 
+/**
+ * pwfix M1: the bill and the amount on the payer's screen when they said "I've paid". If either has changed, the
+ * API saves nothing and answers 409 with `billChangedWords`. Left out by phone builds from before it: their tap is
+ * saved for the open bill, as it always was.
+ */
+export const SeenShare = z.strictObject({ squareUpId: Uuid, due: z.number().int().nonnegative() });
+export type SeenShare = z.infer<typeof SeenShare>;
+
+/** What the API, the web and the phone say when the bill changed under someone. `dueNow`: their part now, null for none. */
+export function billChangedWords(seen: Pick<SeenShare, "due">, dueNow: number | null): string {
+  if (dueNow === null) return "That bill was taken back, so nothing is saved. Ask the person who paid it what you owe now.";
+  const amount = `KSh ${String(dueNow).replace(/\B(?=(\d{3})+$)/g, ",")}`;
+  return `The bill changed. Your part is ${dueNow === seen.due ? "still" : "now"} ${amount}. Have a look, then answer.`;
+}
+
 export const SquareUpLine = z.object({
   userId: Uuid,
   /** Whole shillings: their part of the bill and tip. */
@@ -178,7 +193,7 @@ export type GuestSquareUpView = z.infer<typeof GuestSquareUpView>;
 export const GuestSquareUpResponse = z.object({ squareUp: GuestSquareUpView.nullable() });
 
 /** ps34 T40: a guest marks their own share paid from the plan link, by M-Pesa or in cash. */
-export const GuestPaidBody = z.strictObject({ paidIn: PaidIn });
+export const GuestPaidBody = z.strictObject({ paidIn: PaidIn, seen: SeenShare.optional() });
 const SquareUpLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 
 // Upload links ---------------------------------------------------------------------------------------
@@ -237,7 +252,7 @@ export const squareUpRoutes = {
     body: CreateSquareUpBody, response: SquareUpResponse, status: 201,
     summary: "You paid the bill: share each person's amount (B23's maths) and your M-Pesa number with the Plan." }),
   squareUpShare: r({ method: "POST", path: "/plans/:planId/square-up/shares/:userId", access: "user", limit: "write",
-    params: z.strictObject({ planId: Uuid, userId: Uuid }), body: z.strictObject({ action: ShareAction }),
+    params: z.strictObject({ planId: Uuid, userId: Uuid }), body: z.strictObject({ action: ShareAction, seen: SeenShare.optional() }),
     response: SquareUpResponse, status: 200,
     summary: "The payer marks their own share paid; the collector confirms, says not received, lets someone off or notes a reminder." }),
   squareUpPosted: r({ method: "POST", path: "/plans/:planId/square-up/posted", access: "user", limit: "write", params: PlanParams,

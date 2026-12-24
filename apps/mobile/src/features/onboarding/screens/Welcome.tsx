@@ -6,6 +6,7 @@ import { Redirect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { goOn } from "@/src/shell/arrival";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { readPhoneSaves } from "../phoneKept";
 import { onPhoneLine, readPhonePlans } from "../phonePlans";
@@ -67,7 +68,7 @@ export function WelcomeScreen() {
               <Button full variant="ghost" testID="look-around"
                 onPress={async () => {
                   await prefs.markFirstOpenSeen();
-                  router.replace("/tonight");
+                  await goOn({ kv, signedIn: false, toToday: () => router.replace("/tonight"), push: (p) => router.push(p as never) });
                 }}>
                 Look around first, no account
               </Button>

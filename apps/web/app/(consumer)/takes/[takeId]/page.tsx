@@ -1,10 +1,12 @@
 // A Take on the web (public Takes only): stars, details, words, photos, tags and the venue's reply.
 // Anyone with a link can read one; writing one is at /takes/new.
+import { pastDay } from "@/src/consumer/lib/format";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ErrorState, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { viewerHeaders } from "@/src/consumer/lib/server-api";
 import { composeHref } from "../_lib/compose";
 import { loadTake, takeView } from "../_lib/takes";
 
@@ -13,7 +15,7 @@ export const metadata: Metadata = { title: "A Take on Plansy", robots: { index: 
 
 export default async function TakePage({ params }: { params: Promise<{ takeId: string }> }) {
   const { takeId } = await params;
-  const r = await loadTake(takeId, API_URL_SERVER);
+  const r = await loadTake(takeId, API_URL_SERVER, fetch, await viewerHeaders());
   if (r.kind === "not_found") notFound();
   if (r.kind === "error") {
     return (
@@ -29,7 +31,7 @@ export default async function TakePage({ params }: { params: Promise<{ takeId: s
   return (
     <article className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="take-page">
       <div className="c-stack" style={{ gap: "0.25rem" }}>
-        <Text variant="caption" color="muted" as="p">{v.who} wrote a Take{v.edited ? " · edited" : ""}</Text>
+        <Text variant="caption" color="muted" as="p">{v.who} wrote a Take on {pastDay(t.createdAt)}{v.edited ? " · edited" : ""}</Text>
         <Text variant="title-1" as="h1" aria-label={`${v.stars} stars`}>{"★".repeat(Math.floor(t.overall))}{t.overall % 1 ? "½" : ""} <span className="tn-t-label">{t.overall}/5</span></Text>
         {v.badge ? <Text variant="label" color="text-2" as="p">{v.badge}</Text> : null}
         {v.criteria ? <Text variant="body" color="text-2" as="p">{v.criteria}</Text> : null}

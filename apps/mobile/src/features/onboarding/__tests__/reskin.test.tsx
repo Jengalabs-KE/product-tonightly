@@ -21,6 +21,11 @@ import { recordTerms } from "../terms";
 import { WelcomeScreen } from "../screens/Welcome";
 import { harness } from "./harness";
 
+// Drawn as a build with its privacy address set; no-legal-address.test.tsx covers one without.
+vi.hoisted(() => {
+  process.env.EXPO_PUBLIC_PRIVACY_URL = "https://site.example.invalid/privacy/app/";
+});
+
 vi.setConfig({ testTimeout: 30_000 });
 type Theme = "light" | "dark";
 const THEMES: Theme[] = ["light", "dark"];
@@ -60,7 +65,7 @@ describe("each onboarding screen renders in light and dark", () => {
     it(`${s.name}: a snapshot in each theme, and the two differ`, async () => {
       const pages: Record<string, string> = {};
       for (const theme of THEMES) {
-        const h = await harness({ signedIn: s.signedIn, newAccount: s.newAccount, declared18Plus: s.name === "Name", theme });
+        const h = await harness({ signedIn: s.signedIn, newAccount: s.newAccount, theme });
         if (s.signedIn === false && s.name === "Code") await h.deps.session.startPhone(h.api.phone);
         // The name screen as Create account shows it: the terms were accepted before the code.
         if (s.name === "Name") await recordTerms(h.kv, (h.deps.session.getState() as { user: { id: string } }).user.id, { version: "made-up", acceptedAt: "2026-12-08T09:00:00.000Z" });

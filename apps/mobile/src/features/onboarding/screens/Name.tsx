@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, View } from "react-native";
 import { Pressable } from "@/src/ui";
 import { messageFor } from "@/src/shell/api";
+import { keepReturn, readReturn } from "@/src/shell/arrival";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { moveIn } from "../moveIn";
@@ -17,18 +18,18 @@ import { useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
- * With no acceptance kept for this account (the number was new but came in through Sign in), or no 18 or older answer on it, the same
- * unticked box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
+ * With no acceptance kept for this account (the number was new but came in through Sign in), the same unticked
+ * box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
  */
 export function NameScreen() {
   const router = useRouter();
+  const termsUrl = TERMS_URL;
   const { api, session, kv } = useShell();
   const s = useSession();
   const me = s.status === "signedIn" ? s.user : null;
   // Null until read: Next waits for it.
   const [accepted, setAccepted] = useState<boolean | null>(null);
-  // Asked too when the account has no 18 or older answer: the box says both.
-  const needsTerms = accepted === false || (accepted !== null && me?.declared18Plus === false);
+  const needsTerms = accepted === false;
   const userId = me?.id;
   useEffect(() => {
     if (!userId) return;
@@ -65,7 +66,7 @@ export function NameScreen() {
     setError(null);
     try {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
-      const updated = await api.call("updateMe", { body: { firstName: name.trim(), ...(needsTerms && agreedAt ? { declared18Plus: true } : {}) } });
+      const updated = await api.call("updateMe", { body: { firstName: name.trim() } });
       await session.setUser(updated);
       // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
       // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.
@@ -98,7 +99,10 @@ export function NameScreen() {
       setTermsTickedAt(null);
       setMoved([]);
       setMovedPlans([]);
+      // Signing out clears what is kept here; an invite that brought them still waits for the other number.
+      const waiting = await readReturn(kv);
       await session.signOut();
+      if (waiting) await keepReturn(kv, waiting);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -128,9 +132,13 @@ export function NameScreen() {
           <View style={{ gap: space[1] }} testID="terms-line">
             <Text variant="footnote" color="text-2">This number is new to Plansy, so this makes your account.</Text>
             <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label={TERMS_BOX} testID="terms-agree" />
-            <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
-              <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
-            </Pressable>
+            {termsUrl ? (
+              <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(termsUrl).catch(() => undefined)}>
+                <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
+              </Pressable>
+            ) : (
+              <Text variant="caption" color="text-2">The Terms of use are not linked in this build.</Text>
+            )}
           </View>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}

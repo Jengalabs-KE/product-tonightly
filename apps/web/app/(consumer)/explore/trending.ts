@@ -8,7 +8,7 @@ export type TrendingItem = ResponseOf<"getTrending">["items"][number];
 type Reason = TrendingItem["reasons"][number];
 
 export type TrendingState =
-  | { state: "ready"; kind: TrendKind; items: TrendingItem[] }
+  | { state: "ready"; kind: TrendKind; items: TrendingItem[]; countedAt?: string | null }
   | { state: "error"; kind: TrendKind }
   /** The API does not serve the route yet: show nothing. */
   | { state: "off"; kind: TrendKind };
@@ -39,7 +39,7 @@ export async function loadTrending(api: Client, city: string, kind: TrendKind): 
     const items = [...res.items]
       .filter((i) => (kind === "place" ? i.place !== null : i.event !== null))
       .sort((a, b) => a.rank - b.rank);
-    return { state: "ready", kind, items };
+    return { state: "ready", kind, items, countedAt: res.countedAt ?? null };
   } catch (e) {
     const err = e as { status?: number; code?: string; message?: string };
     if (err?.status === 404 && /endpoint/i.test(err.message ?? "")) return { state: "off", kind };

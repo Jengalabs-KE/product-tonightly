@@ -86,7 +86,8 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
       {children}
     </>
   );
-  // iOS does not resize for the keyboard: lift the page so the sticky action stays above it.
+  // iOS does not resize for the keyboard: lift the page so the sticky action stays above it. On Android the root layout
+  // makes the room for every page (useKeyboardRoom).
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.bg }} testID={testID}>
       {tilly ? (

@@ -3,6 +3,7 @@ import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useKeyboardRoom } from "./keyboardRoom";
 import { fade, rubber, spring } from "./move";
 import { TouchTakenProvider, useTouchTaken } from "./press";
 import { sheetRest } from "./settle";
@@ -82,6 +83,8 @@ export function SheetFrame(props: SheetFrameProps) {
 
 function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
   const win = useWindowDimensions();
+  // A modal is its own window: the room the app makes for the keyboard does not reach it.
+  const keys = useKeyboardRoom();
   const [tall, setTall] = useState(size === "large");
   const [more, setMore] = useState(false);
   const H = useRef(win.height);
@@ -238,12 +241,12 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const shade = useAnimatedStyle(() => ({
     opacity: shown.value * interpolate(y.value, [Math.min(rest.value < 0 ? 0 : rest.value, full.value - 1), full.value], [1, 0], "clamp"),
   }), [shown, y, rest, full]);
-  const height: ViewStyle = size === "fit" ? { maxHeight: "90%" } : tall ? { height: `${(1 - TOP) * 100}%` } : { minHeight: "50%", maxHeight: "55%" };
+  const height: ViewStyle = size === "fit" ? { maxHeight: "90%" } : tall ? { height: `${(1 - TOP) * 100}%` } : { minHeight: "50%", maxHeight: keys.room ? "94%" : "55%" };
 
   return (
     <Modal visible transparent animationType={MODAL_MOVE} onRequestClose={onClose} statusBarTranslucent>
       {/* A modal is its own window on Android, so gestures need their own root in it. */}
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView onLayout={keys.onLayout} style={keys.room ? { flex: 1, paddingBottom: keys.room } : { flex: 1 }}>
         <View style={{ flex: 1, overflow: "hidden" }} onLayout={onRoot} pointerEvents={open ? "auto" : "none"} aria-hidden={open ? undefined : true}>
           <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dim }, shade]} />
           <Pressable style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} aria-label="Close" role="button" />

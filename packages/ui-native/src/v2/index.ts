@@ -32,6 +32,7 @@ export {
 } from "./playSample";
 // touch, sheets and lists that move with the finger (plan/23, M3 to M9)
 export { Pressable, type PressableProps } from "./press";
+export { useKeyboardRoom } from "./keyboardRoom";
 export { SegmentThumb, SwitchTrack, useTrack, type SwitchTrackProps } from "./slide";
 export { Roll } from "./roll";
 export { CardRow, List, type ListProps, type ListRef } from "./list";

@@ -485,7 +485,7 @@ def test_takedown_the_way_admin_does(db):
     db.execute("select private.admin_takedown_targets(%s, %s, %s::jsonb)",
                (FOUNDER, req, json.dumps([{"table": "places", "id": p}, {"table": "events", "id": e}])))
     db.execute("select private.admin_takedown_act(%s, %s, 'hide')", (FOUNDER, req))
-    db.execute("select private.admin_takedown_act(%s, %s, 'remove')", (FOUNDER, req))
+    db.execute("select private.admin_takedown_act(%s, %s, 'remove', 'made-up drill: removal asked for')", (FOUNDER, req))
     state, due, hidden = one(db, "select state, due_at, hidden_at from takedown_requests where id = %s", req)
     assert state == "removed"
     assert hidden <= due, "acted on within the 24-hour clock"

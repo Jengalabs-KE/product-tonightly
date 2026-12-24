@@ -11,14 +11,17 @@ export default async function Cost() {
   const isFounder = staff.roles.includes("founder");
   const today = nairobiToday();
   const todays = d.budgets.filter((b) => b.day === today);
-  const byDay = new Map<string, number>();
-  for (const s of d.spend) byDay.set(String(s.day), (byDay.get(String(s.day)) ?? 0) + Number(s.cost_micro_usd ?? 0));
+  // The total comes from the daily budget, which holds every metered service. The run log below does not (no WhatsApp).
+  const since = new Date(Date.parse(today) - 13 * 86_400_000).toISOString().slice(0, 10);
+  const budgets = d.budgets.filter((b) => String(b.day) >= since);
+  const spend = d.spend.filter((s) => String(s.day) >= since);
+  const total = budgets.reduce((sum, b) => sum + Number(b.spend_micro_usd ?? 0), 0);
   const breaker = (d.breaker ?? {}) as { warn?: number; trip?: number; never_cut?: string[] };
   return (
     <>
       <h1>Cost</h1>
       <p className="muted">
-        Daily spend per service against its cap (stage: {show(d.stage)}). At {Math.round((breaker.warn ?? 0.7) * 100)}% the founder and ops are alerted; at {Math.round((breaker.trip ?? 1) * 100)}% the
+        Daily spend per service against its cap (stage: {show(d.stage)}). At {Math.round((breaker.warn ?? 0.7) * 100)}% the service is marked here, but the app sends no message to the founder or ops; at {Math.round((breaker.trip ?? 1) * 100)}% the
         breaker trips: answers come from our data and cache, extraction pauses except for events in the next 48 hours.{" "}
         {breaker.never_cut?.length ? `Never cut: ${breaker.never_cut.join(", ").replaceAll("_", " ")}.` : ""}
       </p>
@@ -68,6 +71,11 @@ export default async function Cost() {
       </table>
 
       <h2>Last 14 days</h2>
+      <p>Total in the last 14 days: {usd(total)}.</p>
+      <p className="small muted">
+        This adds up every service in the daily budget. It leaves out bills the app does not record, such as hosting, sign-in text messages and the model that reads venue replies (off unless switched on).
+      </p>
+      <p className="small muted">The table below lists agent, finder and discovery source runs only. WhatsApp spend is not in it.</p>
       <table>
         <thead>
           <tr>
@@ -79,12 +87,12 @@ export default async function Cost() {
           </tr>
         </thead>
         <tbody>
-          {d.spend.length === 0 ? (
+          {spend.length === 0 ? (
             <tr>
               <td colSpan={5} className="muted">No paid calls recorded.</td>
             </tr>
           ) : (
-            d.spend.map((s, i) => (
+            spend.map((s, i) => (
               <tr key={i}>
                 <td>{formatDay(String(s.day))}</td>
                 <td>{String(s.service)}</td>
@@ -99,7 +107,7 @@ export default async function Cost() {
       <h2>Breaker history</h2>
       <table className="small">
         <tbody>
-          {d.budgets
+          {budgets
             .filter((b) => b.breaker_state !== "ok")
             .map((b, i) => (
               <tr key={i}>
@@ -113,7 +121,6 @@ export default async function Cost() {
             ))}
         </tbody>
       </table>
-      <p className="small muted">Total in the last 14 days: {usd([...byDay.values()].reduce((a, b) => a + b, 0))}.</p>
     </>
   );
 }

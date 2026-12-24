@@ -41,7 +41,7 @@ export async function askDeskFor(tx: Tx, bookingId: string): Promise<void> {
 }
 
 export type HandoffNotice = "desk" | "desk_expired" | "desk_expired_yes" | "desk_venue_stop" | "plan_moved_yes" | "plan_moved_reply"
-  | "plan_moved_unsent" | "you_organise";
+  | "plan_moved_unsent" | "not_sent_yet" | "not_sent" | "you_organise";
 
 /** A row in the organiser's Activity. None on a plan that is called off or over. */
 export async function tellOrganiser(tx: Tx, planId: string, booking: { id: string; placeId: string }, what: HandoffNotice): Promise<void> {

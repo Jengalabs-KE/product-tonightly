@@ -16,7 +16,7 @@ export async function GET() {
     const rows = await createApi({ url, anonKey }).placePinRows(NAIROBI_BBOX);
     return Response.json(
       { area: "nairobi", rows },
-      { headers: { "Cache-Control": "public, max-age=300" } },
+      { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

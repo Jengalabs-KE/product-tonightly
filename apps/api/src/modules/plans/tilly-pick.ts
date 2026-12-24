@@ -23,6 +23,7 @@ import { CONCIERGE, checkPlace, inMemberIds, scoreAll, type Pitch as EnginePitch
 import { TillyPickBody, TillyPickProposal, Uuid, type CreatePlanBody } from "@tonightly/contracts";
 import { z } from "zod";
 import type { Deps } from "../../deps";
+import { agentOff, OFF } from "../../lib/agent-pause";
 import { hmac, safeEqual } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, forbidden } from "../../lib/errors";
@@ -130,8 +131,10 @@ async function citySlugFor(deps: Deps, userId: string, cityId: string | undefine
  */
 export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequest, createPlan: CreateLoopPlan): Promise<Proposal | Nothing> {
   if (req.settings?.tillyPicks === false) throw bad("Tilly picks are switched off for this plan.");
-  const rt = await askRuntime(deps);
   const city = await citySlugFor(deps, userId, req.cityId);
+  // Staff paused Tilly's picks (console, Agents).
+  if (await agentOff(deps, "suggest", city)) return { kind: "nothing", message: OFF.picks };
+  const rt = await askRuntime(deps);
 
   // Searched with and without `openAt` (the window's start): known-open places however far down
   // they rank, and places with unknown hours. The engine checks the whole window below, failing
@@ -266,6 +269,8 @@ export function tillyPickHandlers(createPlan: CreateLoopPlan): Handlers {
       if (claims.u !== user.userId) throw forbidden("That pick was made for someone else.");
       const fresh = () => proposeTillyPick(deps, user.userId, claims.b, createPlan);
       if (claims.exp <= Date.now()) return fresh();
+      // Paused since the proposal: `fresh` says so, and no plan is made.
+      if (await agentOff(deps, "suggest", await citySlugFor(deps, user.userId, claims.b.cityId))) return fresh();
       // ps30: an advisory raised since the proposal counts at once: a hidden area's place is not confirmed.
       if (await placeHiddenAt(deps, "tilly_pick:confirm", claims.p, new Date(claims.b.proposedWindow.start))) return fresh();
       const [used] = await deps.db.service(user.userId, (tx) => tx<{ id: string }[]>`select id from public.plans where id = ${claims.id}`);

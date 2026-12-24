@@ -10,11 +10,13 @@
  *   addresses only), and only when the reader is switched on (TILLY_READER=own); otherwise links are
  *   not fetched and the submitter fills the form.
  * - Posters need the vision tier (B47's adapter carries images); until then a poster reads nothing.
+ * - While staff have paused extraction (console, Agents), nothing is read.
  * - The tier S breaker is checked first; when it is tripped nothing is read.
  * Whatever comes back is untrusted: B31 checks every field against the contract and a person
  * decides every submission.
  */
 import type { Deps } from "../../deps";
+import { agentOff, ASK_CITY } from "../../lib/agent-pause";
 import type { ReadInput, ReadResult, SubmissionReader } from "../submissions/reader";
 import { extractFromText, redactPII, type ExtractedItem } from "./agents";
 import { paidStep } from "./paid";
@@ -25,6 +27,8 @@ export class TillySubmissionReader implements SubmissionReader {
   constructor(private readonly deps: Deps) {}
 
   async read(input: ReadInput): Promise<ReadResult | null> {
+    // Staff paused reading: the person fills the form in, as with no reader.
+    if (await agentOff(this.deps, "extraction", ASK_CITY)) return null;
     const rt = await askRuntime(this.deps);
     let text = input.text?.trim() ?? "";
     let readFrom: ReadResult["readFrom"] = "text";

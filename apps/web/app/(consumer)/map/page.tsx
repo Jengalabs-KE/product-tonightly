@@ -22,6 +22,6 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
   // A bare /map shows what is open right now rather than an empty map.
   const shown = Object.keys(raw).length ? s : { ...s, rightNow: true };
   // With nothing picked ("/map?all=1") the map shows every place: it is never just an invitation.
-  const data = await loadSearch(serverApi(60), isBlank(shown) ? { ...shown, kind: "place" } : shown);
+  const data = await loadSearch(serverApi(), isBlank(shown) ? { ...shown, kind: "place" } : shown);
   return <SearchView s={shown} data={data} base="/map" />;
 }

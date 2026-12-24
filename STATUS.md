@@ -16,6 +16,22 @@ The API party tests are ready for parties being off. The phone's Take page now s
 
 Unfollow on Find friends and the invite page; a Take for friends opens for its writer and friends, with its photo; Seen no longer promises friends' nights out; one privacy fix, details held back. Hand-over: `.handover/pwfix-seentakes.md`.
 
+## 24 Dec 2026: takedowns, pause and console facts joined, and their check's faults fixed (pwfix-staff3-fix1), checked and ready to land
+
+The three fixes are merged, with takedowns renumbered to `20261224070400` (J-B1). A hidden listing leaves lists at once and the sitemap within half a minute (T-M1). A booking caught by a pause waits for the lift, and the organiser is told the truth (P-M1). Eight minors are fixed too. Hand-over: `.handover/pwfix-staff3-fix1.md`. Last check (`.review/pwfix-staff3-chk2.md`): no blockers, no majors from this work, five minors. Land `pwfix-staff3-chk2-6mebf0`, which has main at `d81b4a092` merged in. Next: a small fix for a fault already on main, where a deleted Take can still show on the place page (TK-M1).
+
+## 24 Dec 2026: pausing Tilly really stops Tilly (pwfix-pause), built, waiting for its check
+
+The pause switches in the console showed "paused" while Ask, Tilly's picks and booking carried on (B1 of the product walk). Now each agent checks the switches where it works, stops, and tells people it is off for now. One new database step, `20261224070300`. Hand-over: `.handover/pwfix-pause.md`.
+
+## 23 Dec 2026: the console stops claiming alerts, and the cost total holds all recorded spend (pwfix-consolefacts), built, waiting for its check
+
+No alert is sent by the app, so the takedown clock now says "tell the founder" instead of "founder alerted" (M3). The 14-day total comes from the daily budget and says what it leaves out (M5). Hand-over: `.handover/pwfix-consolefacts.md`.
+
+## 23 Dec 2026: takedown pages (pwfix-takedowns), built, waiting for its check
+
+Remove needs a choice, a yes and a reason (M1). A wrong listing can be swapped while the request stays open (M2). B2: privacy fault, details held back. One database step, `20261224070400`. Hand-over: `.handover/pwfix-takedowns.md`.
+
 ## 24 Dec 2026: sixteen checked pieces put together (stack-e), tested, not yet landed
 
 Web, phone, server, console and site fixes from the walks, with the new-organiser, under-18, WhatsApp-off and screen-claims work. Three new database steps. Clashes, counts and what was left out: `.handover/stack-e.md`.

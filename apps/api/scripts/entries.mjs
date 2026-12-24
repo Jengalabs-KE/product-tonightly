@@ -7,4 +7,6 @@ export const ENTRIES = {
   "tester-codes": "src/tester-codes.ts",
   // The one-time clean-up of older consent withdrawals (docs/ops/CONSENT-CLEANUP.md). Run by hand only.
   "consent-cleanup": "src/consent-cleanup.ts",
+  // Loads or takes away the 12 made-up venues (docs/ops/MADE-UP-VENUES.md). Run by hand only.
+  "made-up-venues": "src/made-up-venues.ts",
 };

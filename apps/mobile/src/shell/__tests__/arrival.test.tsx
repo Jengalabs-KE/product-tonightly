@@ -58,11 +58,11 @@ type H = Awaited<ReturnType<typeof harness>>;
 /** A phone in one of the five states. */
 async function phoneOf(who: Who): Promise<H> {
   if (who === "signed-out" || who === "first-open") {
-    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani", declared18Plus: true });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     if (who === "signed-out") await h.deps.prefs.markFirstOpenSeen();
     return h;
   }
-  const h = await harness({ firstName: who === "name" ? undefined : "Amani", declared18Plus: true });
+  const h = await harness({ firstName: who === "name" ? undefined : "Amani" });
   const s = h.deps.session.getState();
   if (who === "taste" && s.status === "signedIn") await h.deps.prefs.setOnboardingPending(s.user.id);
   return h;

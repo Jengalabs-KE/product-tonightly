@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: sixteen checked pieces put together (stack-e), being tested, not yet landed
+
+Web, phone, server, console and site fixes from the walks, with the new-organiser, under-18, WhatsApp-off and screen-claims work. Three new database steps. Clashes, counts and what was left out: `.handover/stack-e.md`.
+
 ## 23 Dec 2026: nobody is asked their age (pxanyage, fix 1 and fix 2), second review fixed, waiting for the re-check
 
 No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks nothing. 18+ and 21+ places say "18+, bring ID" or "21+, bring ID". People who told us they are under 18 stay protected, from the new "I'm under 18" switch on. Database step 20261224060600 goes in before the API. They are not shown or offered 18+ and 21+ places anywhere: web pages, search, events, things to do, Trending, Today, saves, plans, "I decide", booking and Tilly's booking list. Fix 2 adds alerts and ideas already waiting, older ones in Activity, saving and suggesting, reviews, place search on a plan link, and lists already open on the phone. Two questions wait for the lawyer (`docs/OPEN-ITEMS.md`). See `.handover/pxanyage-fix2.md`.
@@ -19,6 +23,7 @@ With the API on, 39 console actions answered "Unknown action." and Trending said
 ## 24 Dec 2026: the failures that also happen on plain main, sorted (pxmainreds), ready to land
 
 One was only a date and is fixed: the resting-host test in nairobi_listings now runs on a fixed clock (69 passed). Still failing, each a real fault for its own task: the WhatsApp service build (`pnpm build` fails; the staging web and API build commands pass), the visible-name test, the ranking database and SQL tests, the warehouse rebuild and its pytest, and one meetup test. See `.handover/pxmainreds.md`.
+
 ## 23 Dec 2026: the console says when something of ours is down (pwfix-signin), built, not yet checked
 
 Fixes walk fault M9 (pwalk14). Details and limits: `.handover/pwfix-signin.md`.

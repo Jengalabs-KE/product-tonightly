@@ -58,6 +58,8 @@ export const statusText = (p: { status: Plan["status"]; iDecide?: boolean }) => 
 
 export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
 export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting";
+/** The night is still to come and the plan is on: a person can change their answer, leave or call it off (D7). */
+export const stillAhead = (s: Plan["status"]) => isOpen(s) || s === "locked" || s === "booking" || s === "booked";
 /** A decision was made. A cancelled or expired plan is closed, not decided. */
 export const isDecided = (s: Plan["status"]) => s === "locked" || s === "booking" || s === "booked" || s === "happened";
 

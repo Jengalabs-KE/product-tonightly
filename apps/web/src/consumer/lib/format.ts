@@ -198,3 +198,8 @@ export function slugify(s: string): string {
 
 export const placeHref = (p: { id: string; name: string }) => `/places/${p.id}/${slugify(p.name) || "place"}`;
 export const eventHref = (e: { id: string; title: string }) => `/events/${e.id}/${slugify(e.title) || "event"}`;
+
+/** "Cancelled" or "Postponed" for a called-off event, else null. A shared preview puts it first. */
+export function calledOffWord(status: string): "Cancelled" | "Postponed" | null {
+  return status === "cancelled" ? "Cancelled" : status === "postponed" ? "Postponed" : null;
+}

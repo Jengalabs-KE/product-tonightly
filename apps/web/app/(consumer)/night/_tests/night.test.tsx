@@ -43,7 +43,7 @@ describe("the night page shows the plan from the real route", () => {
   });
 
   it("a real venue in the friends' test says it can't be booked, in place of asking you to call it", async () => {
-    const { card: c, world } = await card();
+    const { card: c, world } = await card({ status: "locked" });
     expect(text(html(<NightView {...props(c, START - 3 * 3600_000)} />))).toContain("message or call the venue yourself");
     // The API sends the note with the place or the event, and no number.
     const base = world.api(ME);
@@ -60,6 +60,12 @@ describe("the night page shows the plan from the real route", () => {
       const t = text(html(<NightView {...props(r.card, START - 3 * 3600_000)} />));
       expect(t, kind).toContain(TEST_NO_BOOKING);
       expect(t, kind).not.toMatch(/call the venue|message the venue/i);
+      // A clash settled by hand: the note stays beside the booking words, and goes when the plan is off.
+      const booked = text(html(<NightView {...props({ ...r.card, status: "booked" }, START - 3 * 3600_000)} />));
+      expect(booked, kind).toContain("The table is booked");
+      expect(booked, kind).toContain(TEST_NO_BOOKING);
+      const off = text(html(<NightView {...props(r.card, START - 3 * 3600_000, { phase: "called_off" })} />));
+      expect(off, kind).not.toContain(TEST_NO_BOOKING);
     }
   });
 
@@ -490,5 +496,45 @@ describe("pf20-fix2: an event that is off, and guests in the count", () => {
     const c = buildCard({ plan: { ...plan, coming: { count: 9, maybe: 0, setByHand: false, names: [] } }, winner, place: null, myId: ME });
     expect(c.eventStatus).toBe("cancelled");
     expect(whoLine(c)).toContain("9 going");
+  });
+});
+
+describe("walk 4: the table's time, and a place that closes after the decision", () => {
+  const at = START - 40 * 60_000;
+
+  it("a booked plan gives the table's time and says it is booked, with no word about booking it yourself", async () => {
+    const { card: c } = await card({ status: "booked" });
+    expect(c.timeFrom).toBe("booking");
+    const page = html(<NightView {...props(c, at)} />);
+    expect(text(page)).toContain("Booked for");
+    expect(text(page)).toContain("The table is booked for 7pm.");
+    expect(text(page)).not.toMatch(/From 7pm|To book from here/);
+    expect(page).toContain(`href="/plans/${PLAN}/booking"`);
+  });
+
+  it("a plan still being booked says no table is confirmed yet; one with no booking says how", async () => {
+    const asked = text(html(<NightView {...props((await card({ status: "booking" })).card, at)} />));
+    expect(asked).toContain("No table is confirmed yet.");
+    expect(asked).toContain("From 7pm");
+    expect(text(html(<NightView {...props((await card({ status: "locked" })).card, at)} />))).toContain("No table is booked.");
+  });
+
+  it("a closed place is said in words, and nobody is told to leave for it", async () => {
+    for (const [placeStatus, word] of [["closed_temporarily", "closed for now"], ["closed_permanently", "closed for good"]] as const) {
+      const { card: c } = await card({ placeStatus });
+      expect(c.placeStatus).toBe(placeStatus);
+      const out = text(html(<NightView {...props(c, at)} />));
+      expect(out).toContain(`We have Saffron Yard as ${word}.`);
+      expect(out).not.toMatch(/Leave now|Leave in about|How long to get there|Uber to/);
+    }
+    const open = text(html(<NightView {...props((await card()).card, at)} />));
+    expect(open).not.toMatch(/closed for/);
+    expect(open).toContain("Leave now");
+  });
+
+  it("the closed word stays when the place page can't be read, and goes once the night is over", async () => {
+    const { card: c } = await card({ placeStatus: "closed_permanently", placeFails: true });
+    expect(text(html(<NightView {...props(c, at)} />))).toContain("closed for good");
+    expect(text(html(<NightView {...props(c, END + 60_000)} />))).not.toContain("closed for good");
   });
 });

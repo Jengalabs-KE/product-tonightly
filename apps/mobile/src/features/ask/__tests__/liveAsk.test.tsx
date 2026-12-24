@@ -216,6 +216,18 @@ describe("each state has its own screen", () => {
     expect(screen.queryByTestId("closest-label")).toBeNull();
   });
 
+  it("a saved food need left nothing: says so, and opens the food needs page", async () => {
+    params.q = "dinner in Westlands";
+    const answer: AskAnswer = { kind: "no_results", runId: RUN, levelReached: 1, cached: false, message: "I used your saved food need: Halal. Nothing on our list for food in Westlands is confirmed for it.", closest: [], notes: [], offerAlert: true, feedback: "Wrong or missing? Tell us", followUps: [], savedNeeds: ["Halal"] };
+    route.handler = replying([{ type: "run", runId: RUN, quota: QUOTA }, { type: "answer", answer, quota: QUOTA }]);
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("turn-done");
+    expect(screen.getByTestId("state-nothing-found").textContent).toContain("I used your saved food need: Halal.");
+    fireEvent.click(screen.getByTestId("change-food-needs"));
+    expect(router.push).toHaveBeenCalledWith("/settings?page=food");
+  });
+
   it("cap reached (the answer says so): the cap line, Browse buttons, and the bar says no Asks left", async () => {
     params.q = "brunch on Sunday";
     const answer: AskAnswer = { kind: "rate_limited", runId: RUN, levelReached: 0, cached: false, message: "You have reached today’s limit of finder requests. Come back tomorrow, or browse the feeds." };

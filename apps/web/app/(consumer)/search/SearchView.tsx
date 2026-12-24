@@ -17,8 +17,15 @@ export type Loaded =
   | { status: "ready"; cards: Card[]; things: Card[]; hasMore: boolean; understood: string[]; wordsNotMatched: boolean }
   | { status: "failed" };
 
+/** The map with nothing picked: every place (see the map page). */
+const ALL_ON_MAP = "/map?all=1";
+
 export function SearchView({ s, data, base = "/search" }: { s: SearchState; data: Loaded; base?: "/search" | "/map" }) {
-  const go = (change: Partial<SearchState>) => href(s, change, base);
+  // A bare /map turns Right Now on, so a link that means "nothing picked" says so in the address.
+  const go = (change: Partial<SearchState>) => {
+    const to = href(s, change, base);
+    return to === "/map" ? ALL_ON_MAP : to;
+  };
   const count = filterCount(s);
   const doing = s.kind === "activity";
   return (
@@ -105,28 +112,39 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
           </div>
           <nav className="c-view" aria-label="View">
             <Link href={href(s, { view: "list" }, "/search")} aria-current={s.view === "list" ? "page" : undefined}>List</Link>
-            <Link href={href(s, { view: "map" }, base === "/map" ? "/map" : "/search")} aria-current={s.view === "map" ? "page" : undefined}>Map</Link>
+            <Link href={base === "/map" ? go({ view: "map" }) : href(s, { view: "map" }, "/search")} aria-current={s.view === "map" ? "page" : undefined}>Map</Link>
           </nav>
         </div>
       </div>
 
       <div style={{ marginTop: "1rem" }}>
         <h2 className="tn-sr">Results</h2>
-        <Results s={s} data={data} reset={base} />
+        <Results s={s} data={data} base={base} seeAll={go({ rightNow: false })} />
       </div>
     </div>
   );
 }
 
-function Results({ s, data, reset }: { s: SearchState; data: Loaded; reset: string }) {
+function Results({ s, data, base, seeAll }: { s: SearchState; data: Loaded; base: "/search" | "/map"; seeAll: string }) {
   if (data.status === "blank") {
     return <EmptyState kind="quiet-feed" title="What are you after?" body="Type a place, a dish or a vibe, or pick Right Now or a chip." />;
   }
   if (data.status === "failed") {
-    return <div data-testid="search-error"><Notice tone="warning">We can&apos;t reach search right now. Try again in a moment.</Notice><p><Link href={href(s, {}, reset)}>Try again</Link></p></div>;
+    return <div data-testid="search-error"><Notice tone="warning">We can&apos;t reach search right now. Try again in a moment.</Notice><p><Link href={href(s, {}, base)}>Try again</Link></p></div>;
   }
   if (!data.cards.length && !data.things.length) {
-    return <div data-testid="search-empty"><EmptyState kind="no-results" body="Try fewer chips or filters, or other words." /><p><Link href={reset}>Clear all</Link></p></div>;
+    // Late in the day nothing may be open. With only Right Now on, the map stays and says so.
+    const onlyRightNow = s.rightNow && !s.q && !s.categories.length && !s.tags.length && !s.openNow && !s.maxPriceBand && !s.minRating && !s.bookable;
+    if (base === "/map" && onlyRightNow) {
+      return (
+        <div data-testid="map-nothing-open">
+          <Notice tone="plain">Nothing we know is open right now.</Notice>
+          <p><Link href={seeAll}>See all places</Link></p>
+          <ResultsMap s={s} cards={[]} />
+        </div>
+      );
+    }
+    return <div data-testid="search-empty"><EmptyState kind="no-results" body="Try fewer chips or filters, or other words." /><p><Link href={base === "/map" ? ALL_ON_MAP : base}>Clear all</Link></p></div>;
   }
   return (
     <>
@@ -191,7 +209,7 @@ function ThingFilters({ s }: { s: SearchState }) {
 /** The map view: the same results as the list, as pins; anything with no exact spot is listed under it. */
 export function ResultsMap({ s, cards }: { s: SearchState; cards: Card[] }) {
   const { pinned, offMap } = splitForMap(cards);
-  const pins = pinned.map((c) => ({ id: c.id, name: c.title, href: c.href, meta: c.meta, lat: c.lat, lng: c.lng }));
+  const pins = pinned.map((c) => ({ id: c.id, name: c.title, href: c.href, meta: c.meta, lat: c.lat, lng: c.lng, kind: c.kind === "event" ? ("event" as const) : ("place" as const) }));
   return (
     <div data-testid="results-map">
       <ExploreMapLoader pins={pins} centre={centreFor(s)} />

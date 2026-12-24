@@ -11,7 +11,7 @@ import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
 import { isMadeUpVenueName, MADE_UP_VENUE, ticketAlertOffered, webLink } from "@tonightly/contracts";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
-import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
+import { artFor, artVariant, calledOffWord, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
 import { eventJsonLd } from "@/src/consumer/lib/structured";
 
@@ -34,13 +34,17 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   if (!d) return { title: "Event not found", robots: { index: false } };
   const { event: e, venue } = d;
   const where = venue?.name ?? e.venueText ?? "Nairobi";
-  const description = `${dayLabel(e.startsAt)}, ${clock(e.startsAt)} at ${where}.${e.description ? ` ${e.description}` : ""}`;
+  const when = `${dayLabel(e.startsAt)}, ${clock(e.startsAt)} at ${where}.`;
+  // A called-off event says so first, and drops the organiser's text, which may still sell tickets.
+  const off = calledOffWord(e.status);
+  const heading = off ? `${off}: ${e.title}` : e.title;
+  const description = off ? `${off}. It was set for ${when}` : `${when}${e.description ? ` ${e.description}` : ""}`;
   return {
-    title: `${e.title}, ${dayLabel(e.startsAt)}`,
+    title: `${heading}, ${dayLabel(e.startsAt)}`,
     description: description.slice(0, 300),
     alternates: { canonical: eventHref(e) },
     robots: Date.parse(e.endsAt ?? e.startsAt) < Date.now() - 86_400_000 ? { index: false, follow: true } : undefined,
-    openGraph: { title: e.title, description, url: eventHref(e), type: "website", images: [{ url: `/cards/event/${e.id}`, width: 1200, height: 630, alt: e.title }] },
+    openGraph: { title: heading, description, url: eventHref(e), type: "website", images: [{ url: `/cards/event/${e.id}`, width: 1200, height: 630, alt: heading }] },
     twitter: { card: "summary_large_image", images: [`/cards/event/${e.id}`] },
   };
 }

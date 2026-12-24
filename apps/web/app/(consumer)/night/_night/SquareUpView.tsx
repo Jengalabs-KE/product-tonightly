@@ -101,6 +101,8 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
   const guestsIn = guests.some((g) => members.includes(g.id));
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
+  // A custom split keeps its rows, and so its amount boxes, while the sums are wrong: the box to correct is one of them.
+  const rows: Array<{ memberId: string; share: number | null }> = answer.ok ? answer.result.lines : mode === "custom" ? members.map((memberId) => ({ memberId, share: null })) : [];
   const payTo = normalisePhone(number);
   const leftOut = guestsLeftOut(card, paidBy);
   const removed = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
@@ -195,27 +197,29 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
 
         <div className="nt-col nt-sticky">
           <Section id={`${uid}-who`} title="Who pays what">
-            {answer.ok ? (
+            {rows.length ? (
               <div className="c-stack" data-testid="split-lines">
                 <ul className="nt-list">
-                  {answer.result.lines.map((l) => (
+                  {rows.map((l) => (
                     <li key={l.memberId} className="nt-row" data-testid={`line-${l.memberId}`}>
                       <Text variant="label" as="span">{l.memberId === paidBy ? `${names[l.memberId]} (paid the bill)` : names[l.memberId] ?? "Friend"}</Text>
                       <span className="c-wrap-row">
                         {mode === "custom" && l.memberId !== paidBy ? (
-                          <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel placeholder={String(l.share)} inputMode="numeric" outline value={fixed[l.memberId] ?? ""} maxLength={10} style={{ width: "7.5rem" }}
+                          <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel placeholder={l.share === null ? "Amount" : String(l.share)} inputMode="numeric" outline value={fixed[l.memberId] ?? ""} maxLength={10} style={{ width: "7.5rem" }}
                             onChange={(e) => setFixed((f) => ({ ...f, [l.memberId]: e.target.value }))} />
                         ) : null}
-                        <Text variant="label" as="span" className="nt-num">{formatKsh(l.share)}</Text>
+                        {l.share !== null ? <Text variant="label" as="span" className="nt-num">{formatKsh(l.share)}</Text> : null}
                       </span>
                     </li>
                   ))}
                 </ul>
-                <div data-testid="split-total">
-                  <Text variant="caption" color="muted" as="p">
-                    Total {formatKsh(answer.result.totalShillings)}{answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.
-                  </Text>
-                </div>
+                {answer.ok ? (
+                  <div data-testid="split-total">
+                    <Text variant="caption" color="muted" as="p">
+                      Total {formatKsh(answer.result.totalShillings)}{answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.
+                    </Text>
+                  </div>
+                ) : null}
                 {mode === "custom" ? <Text variant="caption" color="muted" as="p">Leave an amount blank and that person shares what&apos;s left evenly.</Text> : null}
                 {!iPaid && myLine ? (
                   <div className="c-soft c-center" data-testid="my-share">
@@ -224,8 +228,9 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
                   </div>
                 ) : null}
               </div>
-            ) : (
-              <div data-testid="split-problem"><Text variant="body" color={answer.empty ? "muted" : "error"} as="p">{answer.message}</Text></div>
+            ) : null}
+            {answer.ok ? null : (
+              <div data-testid="split-problem" style={rows.length ? { marginTop: "0.75rem" } : undefined}><Text variant="body" color={answer.empty ? "muted" : "error"} as="p">{answer.message}</Text></div>
             )}
           </Section>
 

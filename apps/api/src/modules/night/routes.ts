@@ -15,6 +15,7 @@ import { HOME_SAFE_ASK_EVERY_MIN } from "@tonightly/contracts";
 import { iso, type Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { toldWindow } from "../plans/booked-time";
 import { markHappened } from "../plans/happened";
 import { requireMember } from "../plans/read";
 
@@ -27,8 +28,8 @@ const DECIDED = ["locked", "booking", "booked", "happened"];
 async function decidedPlan(tx: Tx, planId: string, userId: string, forUpdate = false) {
   await requireMember(tx, planId, userId);
   const [p] = await tx<{ status: string; started: boolean }[]>`
-    select status, coalesce(lower(coalesce(agreed_window, proposed_window)) <= now(), true) as started
-      from public.plans where id = ${planId} ${forUpdate ? tx`for update` : tx``}`;
+    select p.status, coalesce(lower(${toldWindow(tx, "p")}) <= now(), true) as started
+      from public.plans p where p.id = ${planId} ${forUpdate ? tx`for update of p` : tx``}`;
   if (!p || !DECIDED.includes(p.status)) throw new ApiError(409, "conflict", "This Plan isn't decided yet. The night starts once it is.");
   return p;
 }

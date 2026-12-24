@@ -71,3 +71,15 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, web after the decision | `.review/pwalk4-r1.md` | 20 minor findings. | minor |
 | pxtworeds read | apps/api/test/contract/plans-late-close.test.ts:455 | `olderPlan` reads the clock twice, so 'the closing time is at the start' can fail by chance. | minor |
 | pxcons2 round 1 | apps/api/src/modules/whatsapp/jobs.ts | For a person who joined by WhatsApp, turning WhatsApp off in Settings does not reach the gateway. Task pxwaoff. WhatsApp must not go live before it is on main; do not run the consent clean-up with --delete before then. | major |
+| walk, web plans | `.review/pwalk3-r1.md` | 21 minor findings. | minor |
+| walk, web guest | `.review/pwalk5-r1.md` | 16 minor findings. | minor |
+| walk, phone sign-up | `.review/pwalk8-r1.md` | 10 minor findings. | minor |
+| walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
+| walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
+| walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
+| walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |
+| walk, website | `.review/pwalk16-r1.md` | 18 minor findings. | minor |
+| walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, blocker B3 | No way to add a staff member by work email. Before the public; repaired right after the list for the friends' test. | major |
+| walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, major M2 | A wrong listing on a takedown request cannot be swapped. Before the public. | major |
+| walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, major M4 | In the activity log, ops sees ids instead of staff names. Before the public. | major |
+| pwfix-nightfacts read, 24 Dec 2026 | apps/web/app/(guest)/_components/guest/GuestApp.tsx | On a past plan, a called-off event now shows in place of 'That was the night'. | minor |

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { Appear, Button, Chip, ChipRow, Icon, MyBubble, Notice, Pressable, TAP, Tag, Text, TillyBubble, space, useTheme } from "@/src/ui";
+import { nav } from "@/src/features/me/nav";
 import type { AskOption, AskQuota } from "../model/contract";
 import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
@@ -106,6 +107,11 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {a && a.kind !== "options" ? (
         <View testID={`state-${a.kind === "no_results" ? "nothing-found" : a.kind === "rate_limited" ? "cap-reached" : a.kind}`}>
           <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
+        </View>
+      ) : null}
+      {a?.kind === "no_results" && a.savedNeeds?.length ? (
+        <View style={{ marginLeft: INDENT, alignItems: "flex-start" }}>
+          <Button size="sm" kind="tinted" onPress={() => h.onNav(nav.settings("food"))} testID="change-food-needs">Change your food needs</Button>
         </View>
       ) : null}
       {a?.kind === "options" && a.searched ? (

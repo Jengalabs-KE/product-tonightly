@@ -39,6 +39,7 @@ interface PitchRow {
   tStartsAt: Date | null;
   tLabel: "verified" | "found" | "unconfirmed" | null;
   tEventStatus: string | null;
+  tPlaceStatus: string | null;
 }
 
 const toPitch = (r: PitchRow, mine: Set<string>) => ({
@@ -63,6 +64,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
         startsAt: r.tStartsAt ? isoReq(r.tStartsAt) : null,
         label: r.tLabel,
         eventStatus: r.tEventStatus,
+        placeStatus: r.tPlaceStatus,
       }
     : null,
   pitchedBy: r.pitchedBy,
@@ -81,7 +83,7 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
            x.guest_first_name, x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
-           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status
+           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status, p.status as t_place_status
       from public.plan_pitches x
       left join public.places p on p.id = x.place_id
       left join public.events e on e.id = x.event_id
@@ -136,7 +138,7 @@ async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitc
     const a = byPitch.get(p.id);
     if (!a) return p;
     const target = listed.has(a.activityId)
-      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, eventStatus: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
+      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, eventStatus: null, placeStatus: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
       : null;
     return { ...p, activityId: a.activityId, target };
   });

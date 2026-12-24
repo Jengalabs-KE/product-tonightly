@@ -117,9 +117,8 @@ export class ConsentLog {
       const r = raw as Omit<ConsentRecord, 'at'> & { at: string };
       return { ...r, id, at: new Date(r.at) } as ConsentRecord;
     });
-    // Order matters: the latest row for a subject and kind wins. The rows come in the order they
-    // were recorded; the sort is stable, so rows at the same time keep that order.
-    rows.sort((a, b) => a.at.getTime() - b.at.getTime());
+    // Order matters: the latest row for a subject and kind wins. The rows come in the order they were
+    // recorded, and stay in it: by time, a clock that stepped back would bring an older answer back.
     this.rows.push(...rows);
     for (const [subject, raw] of s.consentGone) this.goneAt.set(subject as PhoneHash, new Date((raw as { at: string }).at));
   }

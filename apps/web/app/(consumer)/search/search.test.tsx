@@ -302,3 +302,60 @@ describe("things to do in search", () => {
     expect(only.html).toContain('data-testid="search-error"');
   });
 });
+
+describe("the map when nothing is open", () => {
+  // Late at night: the search answers every "open now" call with nothing, and everything else as usual.
+  async function map(address: Record<string, string>) {
+    vi.resetModules();
+    const { api } = fakeApi();
+    const late: Pick<Client, "call"> = {
+      call: (async (name: string, req: { query: Record<string, unknown> }) => {
+        const r = (await api.call(name as "search", req as never)) as { results: unknown[] };
+        return req.query.openNow ? { ...r, results: [] } : r;
+      }) as unknown as Client["call"],
+    };
+    vi.doMock("@/src/consumer/lib/server-api", () => ({ serverApi: () => late }));
+    const { default: Map2 } = await import("../map/page");
+    const html = renderToStaticMarkup(await Map2({ searchParams: Promise.resolve(address) }));
+    vi.doUnmock("@/src/consumer/lib/server-api");
+    return html;
+  }
+  const linkTo = (html: string, words: string) => html.match(new RegExp(`<a[^>]*href="([^"]+)"[^>]*>(?:<[^>]+>)*${words}<`))?.[1]?.replace(/&amp;/g, "&");
+  const follow = (to: string) => map(Object.fromEntries(new URL(to, "http://x").searchParams));
+
+  it("still shows the map, says nothing is open and offers every place", async () => {
+    for (const address of [{}, { now: "1" }] as Array<Record<string, string>>) {
+      const html = await map(address);
+      expect(html).toContain('data-testid="results-map"');
+      expect(html).toContain("Nothing we know is open right now");
+      expect(html).not.toContain("Try fewer chips");
+      const all = await follow(linkTo(html, "See all places")!);
+      expect(ids(all, "data-pin")).toContain(id(1));
+      expect(ids(all, "data-pin")).toContain(id(3));
+    }
+  });
+
+  it("Clear all leads to every place, not back to the same empty page", async () => {
+    const html = await map({ now: "1", cat: "food" });
+    expect(html).toContain('data-testid="search-empty"');
+    const all = await follow(linkTo(html, "Clear all")!);
+    expect(ids(all, "data-pin")).toContain(id(1));
+  });
+
+  it("tapping the lit Right Now chip turns it off", async () => {
+    const html = await map({});
+    const off = await follow(linkTo(html, "Right Now")!);
+    expect(off).not.toContain('data-testid="right-now-note"');
+    expect(ids(off, "data-pin")).toContain(id(3));
+  });
+});
+
+describe("events on the map", () => {
+  it("pins an event that has a spot, as an event", () => {
+    const card = toCard({ kind: "event", id: id(30), score: 1, relevance: null, parts: {}, flags: [], display: { title: "Test Quiz", venue: "Test Venue", lat: -1.2641, lng: 36.8032 } } as never);
+    const html = renderToStaticMarkup(<SearchView s={s({ kind: "event", view: "map" })} data={{ status: "ready", cards: [card], things: [], hasMore: false, understood: [], wordsNotMatched: false }} base="/map" />);
+    expect(ids(html, "data-pin")).toEqual([id(30)]);
+    expect(html).not.toContain('data-testid="off-map"');
+    expect(mapPins.last).toMatchObject([{ id: id(30), kind: "event", lat: -1.2641, lng: 36.8032 }]);
+  });
+});

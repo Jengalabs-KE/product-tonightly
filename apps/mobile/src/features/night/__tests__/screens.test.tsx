@@ -289,6 +289,29 @@ describe("Square up", () => {
     expect(id(`line-${OTIENO}`).textContent).toBe("KSh 3,000");
   });
 
+  it("custom: an amount that is too high says so and keeps every amount box, so it can be put right (pwalk4 M3)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.change(await find("bill-total"), { target: { value: "1000" } });
+    fireEvent.click(screen.getByText("Custom"));
+    const box = (await find(`fixed-${WANJIRU}`)) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "1200" } });
+    expect((await find("split-problem")).textContent).toBe("The fixed amounts add up to more than the bill.");
+    // The very same box, still being typed in, and nobody's amount is shown while the sum is wrong.
+    expect(screen.queryByTestId(`fixed-${WANJIRU}`)).toBe(box);
+    expect(box.value).toBe("1200");
+    expect(screen.queryByTestId(`fixed-${OTIENO}`)).toBeTruthy();
+    expect(screen.queryByTestId(`line-${OTIENO}`)).toBeNull();
+
+    fireEvent.change(box, { target: { value: "120" } });
+    await waitFor(() => expect(screen.queryByTestId("split-problem")).toBeNull());
+    expect(id(`line-${WANJIRU}`).textContent).toBe("KSh 120");
+    expect(id(`line-${me}`).textContent).toBe("KSh 440");
+    expect(id(`line-${OTIENO}`).textContent).toBe("KSh 440");
+  });
+
   it("someone else paid: work out my share, nothing saved", async () => {
     const { h, planId, start } = await decidedPlan();
     const squareUps = localSquareUps({ kv: h.kv });
@@ -1728,5 +1751,39 @@ describe.each(["ios", "android"] as const)("spoken by the screen reader on %s", 
     fireEvent.click(await tappable("im-home"));
     await waitFor(() => expect(said().at(-1)).toContain("Your crew can see it"));
     expect(said().filter((x: string) => x.includes("Your crew can see it"))).toHaveLength(1);
+  });
+});
+
+describe("walk 4: a place that closes after the decision, and a booked time", () => {
+  const closing = (h: Harness, status: string) => {
+    const real = h.client;
+    const call = (async (n: string, req: unknown) => {
+      const r = await real.call(n as never, req as never);
+      if (n !== "listPitches") return r;
+      const { pitches } = r as { pitches: { target: object | null }[] };
+      return { pitches: pitches.map((p) => ({ ...p, target: { ...p.target, placeStatus: status } })) };
+    }) as typeof real.call;
+    h.client = { ...real, call };
+  };
+
+  it.each([["closed_temporarily", "closed for now"], ["closed_permanently", "closed for good"]])("%s: the card says so and nobody is told to leave", async (status, word) => {
+    const { h, planId, start, venue } = await decidedPlan();
+    closing(h, status);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 30 * 60_000 })(<PlanDirectionsScreen />));
+    expect((await find("place-closed")).textContent).toContain(`We have ${venue} as ${word}.`);
+    expect(screen.queryByTestId("phase-line")).toBeNull();
+    expect(screen.queryByTestId("travel")).toBeNull();
+    expect(screen.queryByTestId("act-ride")).toBeNull();
+  });
+
+  it("a friend whose phone holds no booking still sees the table's time", async () => {
+    const { h, planId, start, day } = await decidedPlan({ book: false });
+    h.api.plans.get(planId)!.agreedWindow = { start: isoAt(day, 20 * 60 + 30), end: isoAt(day, 22 * 60) };
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 5 * H })(<PlanDirectionsScreen />));
+    const when = (await find("night-when")).textContent!;
+    expect(when).toContain("8:30");
+    expect(when).not.toContain("From");
   });
 });

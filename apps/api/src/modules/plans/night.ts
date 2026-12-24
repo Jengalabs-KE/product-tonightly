@@ -137,7 +137,7 @@ export async function nudgeCount(tx: Tx, loop: Loop): Promise<number> {
 // T35: Going / Maybe / Can't, "Still coming?" and the resize offer
 // ---------------------------------------------------------------------------
 
-async function attendees(tx: Tx, planId: string): Promise<v2.Attendee[]> {
+export async function attendees(tx: Tx, planId: string): Promise<v2.Attendee[]> {
   const rows = await tx<{ id: string; state: string; stillComing: v2.StillComing | null }[]>`
     select m.user_id as id, m.state, s.answer as still_coming from public.plan_members m
       left join public.plan_still_coming s on s.plan_id = m.plan_id and s.user_id = m.user_id
@@ -287,6 +287,17 @@ export async function offerResizeAfterOut(tx: Tx, row: PlanRow, userId: string):
   const people = await attendees(tx, row.id);
   if (people.find((p) => p.id === userId)?.attendance !== "going") return;
   await offerResize(tx, row, people, userId, "no");
+}
+
+/**
+ * Someone left a decided Plan, or was taken off it: the same drop and offer as a "Can't". `before` is who
+ * was coming while they were still on it. The row is read again, so a new organiser is the one asked.
+ */
+export async function offerResizeAfterLeaving(tx: Tx, planId: string, before: v2.Attendee[], personId: string): Promise<void> {
+  const row = await lockPlanRow(tx, planId, false);
+  if (!isLoop(row) || !LIVE.includes(row.status)) return;
+  if (before.find((p) => p.id === personId)?.attendance !== "going") return;
+  await offerResize(tx, row, before, personId, "no");
 }
 
 async function answerStillComingAs(tx: Tx, planId: string, userId: string, answer: v2.StillComing) {

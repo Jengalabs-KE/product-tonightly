@@ -87,7 +87,9 @@ export type AskAnswer =
       followUps: string[];
       followUp?: { via: "push" | "whatsapp"; notice: string };
     })
-  | (Base & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[] })
+  | (Base & { kind: "no_results"; message: string; closest: AskOption[]; notes: string[]; offerAlert: true; feedback: string; followUps: string[];
+      /** This person's own saved food needs, when they are why nothing is left. Shown to them alone. */
+      savedNeeds?: string[] })
   | (Base & { kind: "clarify"; question: string; buttons: string[] })
   | (Base & { kind: "off_topic"; message: string })
   | (Base & { kind: "refused"; message: string })

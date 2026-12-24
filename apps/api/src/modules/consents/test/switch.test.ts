@@ -395,7 +395,7 @@ describe("viewerSwitches", () => {
     const { tx, calls } = fakeTx({ consentRows: [{ granted: true }] });
     const { db } = fakeDb(tx);
     expect(await viewerSwitches(db, ME)).toEqual({ location: true });
-    expect(calls[0]!.text).toMatch(/from public\.consents where user_id = \? and type = \? order by at desc, created_at desc limit 1/);
+    expect(calls[0]!.text).toMatch(/from public\.consents where user_id = \? and type = \? order by seq desc limit 1/);
     expect(calls[0]!.values).toEqual([ME, "location"]);
   });
 

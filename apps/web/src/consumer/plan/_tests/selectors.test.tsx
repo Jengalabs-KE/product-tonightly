@@ -163,27 +163,12 @@ describe("It's on", () => {
   });
 });
 
-describe("Square up", () => {
-  const html = view("square-up-shares");
-  it("heading level 1 Square up", () => expect(heading(html, 1, "Square up")).toHaveLength(1));
-  it("label Bill total (KSh)", () => expect(field(html, "Bill total (KSh)")).toMatch(/^<input /));
-  it("button Work it out submits", () => expect(attr(buttons(html, "Work it out")[0]!.open, "type")).toBe("submit"));
-  it("#shares-h's parent holds three KSh 1,100 and the = KSh 3,300 line", () => {
-    const parent = block(html, /<section [^>]*aria-labelledby="shares-h"/)!;
-    expect(parent).toMatch(/^<section class="plw-card" aria-labelledby="shares-h"><h2 id="shares-h"/);
-    const own = [...parent.matchAll(/>([^<>]+)</g)].map((m) => text(m[1]!));
-    expect(own.filter((t) => t.includes("KSh 1,100"))).toHaveLength(3);
-    expect(own.filter((t) => /= KSh 3,300/.test(t))).toHaveLength(1);
-  });
-});
-
 describe("section ids stay", () => {
   it.each([
     ["plan-voting", ["invite-h", "time-h", "needs-h", "pitches-h", "lock-h", "deadline-h", "chat-h"]],
     ["plan-waiting", ["waiting-h"]],
     ["plan-itson", ["itson-h", "night-h", "runners-h"]],
     ["plan-no-winner", ["nowin-h"]],
-    ["square-up-shares", ["bill-h", "shares-h"]],
   ])("%s", (name, ids) => {
     const html = view(name);
     for (const id of ids) {
@@ -199,7 +184,7 @@ describe("what is private stays private", () => {
     expect(field(html, "Most I want to spend a head (KSh)")).toContain('value="4321"');
     expect(text(html)).toContain("Only you see this.");
   });
-  it.each(["plan-voting", "plan-waiting", "plan-deciding", "plan-itson", "plan-itson-confirm", "plan-no-winner", "plan-call-off", "square-up-shares"])("the organiser's %s has no trace of it", (name) => {
+  it.each(["plan-voting", "plan-waiting", "plan-deciding", "plan-itson", "plan-itson-confirm", "plan-no-winner", "plan-call-off"])("the organiser's %s has no trace of it", (name) => {
     const html = draw(name);
     expect(html).not.toContain("4321");
     expect(html).not.toContain("4,321");

@@ -23,7 +23,7 @@ import { afterSaveKeys } from "@/src/features/suggest/afterSave/controller";
 import { DEVICE_ID_KEY } from "./device";
 import { removeKeys, type Kv } from "./kv";
 import { LEAVING_KEY, type PhoneData } from "./leaving";
-import { accountKeys, FIRST_OPEN_KEY, PENDING_KEY } from "./prefs";
+import { accountKeys, FIRST_OPEN_KEY, PENDING_KEY, RETURN_KEY } from "./prefs";
 import { PUSH_KEY, PUSH_STOP_KEY } from "./push";
 import { SESSION_KEY } from "./session";
 
@@ -77,6 +77,7 @@ export function phoneKeys(): PhoneKey[] {
     ...PHONE_PLAN_KEYS.map((key) => k("shared", "a plan kept before there is an account", () => key)),
     k("shared", "a link and picked place waiting for sign-in", () => SAVE_LINK_KEY),
     k("shared", "saves kept before there is an account", () => PHONE_SAVES_KEY),
+    k("shared", "a link waiting for sign-in: its path and when", () => RETURN_KEY),
     k("shared", "after-save tray on or off, signed out", () => afterSaveKeys.settings(DEVICE)),
     k("shared", "when the tray last showed, signed out", () => afterSaveKeys.lastTray(DEVICE)),
     k("shared", "microphone answer, signed out", () => askKeys.mic(DEVICE)),

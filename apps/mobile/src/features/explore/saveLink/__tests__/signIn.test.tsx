@@ -7,6 +7,7 @@ import { harness } from "../../../onboarding/__tests__/harness";
 import { useFinish } from "../../../onboarding/finish";
 import { useOnboarding } from "../../../onboarding/Onboarding";
 import { CodeScreen } from "../../../onboarding/screens/Code";
+import { keepReturn } from "@/src/shell/arrival";
 import { keepLink } from "../kept";
 import { SaveLinkScreen } from "../SaveLinkScreen";
 
@@ -74,6 +75,23 @@ describe("signing in from Save from a link", () => {
     fireEvent.click(screen.getByRole("button", { name: "finish" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/save-link"));
     expect(router.dismissTo).toHaveBeenCalledWith("/tonight");
+  });
+
+  it.each([
+    ["the same share, kept as a waiting link too: opened once, with the picked place", `/save-link?url=${encodeURIComponent(LINK)}`, ["/save-link"]],
+    ["an invite that waits as well: its plan, with this page on top", "/plan/22222222-2222-4222-8222-222222222222", ["/plan/22222222-2222-4222-8222-222222222222", "/save-link"]],
+  ])("%s", async (_name, path, pushes) => {
+    const h = await harness();
+    await keepLink(h.kv, { pasted: LINK, term: "Made Up Garden", pick: PLACE as never });
+    await keepReturn(h.kv, path);
+    function Finish() {
+      const finish = useFinish();
+      return <button onClick={() => void finish()}>finish</button>;
+    }
+    render(h.wrap(<Finish />));
+    fireEvent.click(screen.getByRole("button", { name: "finish" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/save-link"));
+    expect(router.push.mock.calls.map((c) => c[0])).toEqual(pushes);
   });
 
   it("an old kept link is ignored", async () => {

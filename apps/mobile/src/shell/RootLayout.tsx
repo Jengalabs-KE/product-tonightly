@@ -34,6 +34,7 @@ if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
 import { AfterSaveHost } from "@/src/features/suggest/afterSave";
 import { FeedbackButton } from "@/src/features/feedback/FeedbackButton";
 import { hasRoute } from "./api";
+import { useArrivals } from "./arrival";
 import { playHaptic } from "./haptics";
 import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -176,8 +177,9 @@ function useNotificationRouting() {
   const router = useRouter();
   const { api } = useShell();
   const session = useSession();
+  const arrive = useArrivals();
   useNotificationTaps(({ path, notificationId }) => {
-    if (path) router.push(path as never);
+    if (path) void arrive(path).then((to) => to && router.push(to as never));
     // markNotificationOpened is in packages/contracts/src/notify.ts but not in the route table yet
     // (B24's request to B09). It starts working as soon as it is added.
     if (notificationId && session.status === "signedIn" && hasRoute("markNotificationOpened")) {

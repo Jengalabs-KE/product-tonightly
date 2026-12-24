@@ -2,6 +2,8 @@ import type { Kv } from "./kv";
 
 export const FIRST_OPEN_KEY = "tonightly.first-open-seen";
 export const PENDING_KEY = "tonightly.onboarding-pending";
+/** A link waiting for sign-in or sign-up to finish (arrival.ts). */
+export const RETURN_KEY = "plansy.return-to";
 
 /** Keys for answers kept on the phone, one set per account, so a second person never sees them. */
 export const accountKeys = {

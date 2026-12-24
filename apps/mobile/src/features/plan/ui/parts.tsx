@@ -1,11 +1,12 @@
 import { Avatar, Badge, Button, EmptyState, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
@@ -181,12 +182,18 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
 export function PlanFrame({ q, back, children, title, testID }: { q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string }) {
   const router = useRouter();
   const s = useSession();
+  const { kv } = useShell();
+  const path = usePathname();
   const goBack = useBack(back);
   if (s.status === "signedOut") {
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to join." action="Sign in" onAction={() => router.push("/welcome")} />
+        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to join." action="Sign in" onAction={() => {
+          // Signing in comes back here.
+          void keepReturn(kv, path);
+          router.push("/welcome");
+        }} />
       </Screen>
     );
   }

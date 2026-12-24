@@ -77,6 +77,7 @@ const WRITERS = [
   "src/features/settings/lowData.ts: KEY",
   "src/features/suggest/afterSave/controller.ts: afterSaveKeys.lastTray(this.o.who)",
   "src/features/suggest/afterSave/controller.ts: afterSaveKeys.settings(this.o.who)",
+  "src/shell/arrival.ts: RETURN_KEY",
   "src/shell/device.ts: KEY",
   "src/shell/leaving.ts: LEAVING_KEY",
   "src/shell/leaving.ts: key",

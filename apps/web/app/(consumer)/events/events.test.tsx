@@ -72,7 +72,7 @@ describe("events page on the shared windows", () => {
   });
 
   const started = (title: string, startsAt: string) => ({
-    id: "00000000-0000-4000-8000-000000000002", title, category: "nightlife", startsAt, endsAt: null,
+    id: "00000000-0000-4000-8000-000000000002", title, category: "events", startsAt, endsAt: null,
     placeId: null, venueText: "A made-up venue", priceFromMinor: 0, currency: "KES", status: "scheduled", label: "found", lastChecked: z(4, 9),
   });
 
@@ -81,6 +81,14 @@ describe("events page on the shared windows", () => {
     const html = (await page({}, at(4, 21))).html;
     expect(html).not.toContain("Made-up Gig On Now");
     expect(html).toContain("Made-up Late Gig");
+  });
+
+  it("shows a club night only when its kind is asked for", async () => {
+    api.events = [{ ...started("Made-up Club Night", z(4, 22)), category: "nightlife" }, started("Made-up Night Market", z(4, 21))];
+    const all = (await page({}, at(4, 12))).html;
+    expect(all).toContain("Made-up Night Market");
+    expect(all).not.toContain("Made-up Club Night");
+    expect((await page({ category: "nightlife" }, at(4, 12))).html).toContain("Made-up Club Night");
   });
 
   it("on Saturday at 15:00 This weekend does not show an event that started at 14:00", async () => {
@@ -126,7 +134,7 @@ describe("events page on the shared windows", () => {
 
   it("shows the events the route sends, and the empty and failing states", async () => {
     api.events = [{
-      id: "00000000-0000-4000-8000-000000000001", title: "Made-up Jazz Night", category: "nightlife", startsAt: z(4, 20), endsAt: null,
+      id: "00000000-0000-4000-8000-000000000001", title: "Made-up Jazz Night", category: "events", startsAt: z(4, 20), endsAt: null,
       placeId: null, venueText: "A made-up venue", priceFromMinor: 0, currency: "KES", status: "scheduled", label: "found", lastChecked: z(4, 9),
     }];
     const some = await page({}, at(4, 12));

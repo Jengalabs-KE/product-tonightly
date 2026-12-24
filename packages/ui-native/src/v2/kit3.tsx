@@ -24,7 +24,7 @@ export const ART_USE: Record<ArtName, string> = {
   brunch: "Cafés, chai, chapati",
   garden: "Garden restaurants",
   "dj-night": "Clubs, DJ sets, late night",
-  "cover-jacaranda": "Collection covers (sundowners, dates)",
+  "cover-jacaranda": "Collection covers (sunsets, dates)",
   "cover-late-night": "Collection covers (after 11pm)",
   "empty-plans": "Plans with nothing yet",
   "empty-search": "Search and map with nothing found",

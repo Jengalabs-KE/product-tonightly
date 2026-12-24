@@ -34,7 +34,7 @@ export const EXPLORE_KINDS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "wellness", label: "Wellness" },
   { id: "family-kids", label: "Family and kids" },
   { id: "shows-screens", label: "Shows and screens" },
-  { id: "views-sundowners", label: "Views and sundowners" },
+  { id: "views-sundowners", label: "Views and sunsets" },
 ];
 
 export type ExploreKind = { id: string; label: string };

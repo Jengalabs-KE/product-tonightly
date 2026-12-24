@@ -83,7 +83,7 @@ export function confirmedFields(read: EventFields, edit: { title: string; venue:
 
 /** The kinds of event the person can pick when the reader found none. */
 export const CATEGORIES: Array<[NonNullable<EventFields["category"]>, string]> = [
-  ["events", "Event"], ["nightlife", "Night out"], ["food", "Food"], ["drinks", "Drinks"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"],
+  ["events", "Event"], ["food", "Food"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"], ["drinks", "Drinks"], ["nightlife", "Night out"],
 ];
 
 /** The four fields `confirmSubmission` needs, and what is still missing from a set. */

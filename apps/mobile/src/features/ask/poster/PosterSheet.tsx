@@ -21,7 +21,7 @@ export const C_POS = {
 
 type Step = { s: "choose" } | { s: "paste" } | { s: "reading" } | { s: "review"; sub: Submission } | { s: "sent"; sub: Submission; organiser: boolean };
 
-const CATS: Array<[NonNullable<EventFields["category"]>, string]> = [["events", "Event"], ["nightlife", "Night out"], ["food", "Food"], ["drinks", "Drinks"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"]];
+const CATS: Array<[NonNullable<EventFields["category"]>, string]> = [["events", "Event"], ["food", "Food"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"], ["drinks", "Drinks"], ["nightlife", "Night out"]];
 
 type Props = { open: boolean; onClose: () => void; port: PosterPort; signedIn: boolean; onSignIn: () => void };
 

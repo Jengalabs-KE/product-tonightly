@@ -5,14 +5,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const s = vi.hoisted(() => ({ token: "tok-made-up" }));
-const api = { call: async () => { throw new Error("unavailable"); } };
+const s = vi.hoisted(() => ({ token: "tok-made-up", search: "" }));
+const api = { call: async (): Promise<never> => { throw new Error("unavailable"); } };
 const getToken = async () => s.token;
 vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: { status: "signed-in", me: { id: "u1", kind: "member", firstName: "Kip" } }, api, getToken }), deviceId: () => "web-test", errorText: () => "error" }));
 const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(), usePathname: () => "/takes" }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(s.search), usePathname: () => "/takes" }));
 
 const { TakesFeed } = await import("../_components/TakesFeed");
+const { Composer } = await import("../_components/Composer");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -47,6 +48,9 @@ async function answer(url: string, method: string): Promise<Response> {
     const n = u.searchParams.get("page") === "1" ? 2 : 1;
     return json(200, { items: [{ kind: "take", id: id(n), take: take(n), name: "Saffron Yard" }], nextPage: n === 1 ? 1 : null });
   }
+  if (path.endsWith("/tags")) return json(200, { groups: [] });
+  if (path.endsWith("/criteria") || path.endsWith("/dishes")) return json(503, {});
+  if (path === "/takes" && method === "POST") return json(201, { take: take(9, { mine: true }) });
   if (path.includes("/reactions/")) return json(200, { counts: { yummy: 3 }, mine: ["yummy"] });
   if (path === "/me/takes") return json(200, { takes: [take(7, { mine: true }), take(8, { mine: true })] });
   if (path.startsWith("/places/")) return json(200, { place: { name: "Saffron Yard" } });
@@ -62,9 +66,9 @@ const click = async (el: HTMLElement) => {
   await settle();
 };
 const words = () => document.body.textContent ?? "";
-async function open() {
+async function open(page = <TakesFeed />) {
   root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => root!.render(<TakesFeed />));
+  await act(async () => root!.render(page));
   await settle();
 }
 let signIn = 0;
@@ -113,5 +117,40 @@ describe("a second reaction while the first is still sending", () => {
     await click(button(card(1)!, /Helpful/));
     expect(card(1)!.textContent).not.toContain("still sending");
     expect(calls.filter((c) => c.includes("/reactions/helpful"))).toHaveLength(1);
+  });
+});
+
+describe("focus after Undo", () => {
+  it("lands on the form that came back, not on the page", async () => {
+    s.search = "placeId=8aae4e99-d26a-5382-8c56-7474b0ac7af4";
+    await open(<Composer />);
+    await click(document.querySelector<HTMLElement>('[data-testid="star-4"]')!);
+    await click(button(document, /Post Take/));
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="take-undo"]'));
+    await click(document.querySelector<HTMLElement>('[data-testid="take-undo"]')!);
+    expect(document.querySelector('[data-testid="take-posted"]')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.textContent).toContain("How was Saffron Yard?");
+    s.search = "";
+  });
+});
+
+const goAndDelete = async (n: number) => {
+  await click(button(card(n)!, /^More for/));
+  await click(button(card(n)!, /^Delete$/));
+  await click(button(card(n)!, /^Delete Take$/));
+};
+
+describe("focus after deleting from your Take's menu", () => {
+  it("moves to the next Take's menu button, and to the Yours tab when none is left", async () => {
+    await open();
+    await click(button(document, /^Yours$/));
+    await goAndDelete(7);
+    expect(card(7)).toBeNull();
+    expect(document.activeElement).toBe(button(card(8)!, /^More for/));
+    await goAndDelete(8);
+    expect(card(8)).toBeNull();
+    expect(document.activeElement?.getAttribute("role")).toBe("tab");
+    expect(document.activeElement?.textContent).toBe("Yours");
   });
 });

@@ -271,6 +271,13 @@ export function PostedToast({ line, undoing, onUndo, onSee }: { line: string; un
 /** The whole form, drawn from plain values (tests render it). */
 export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewState; on: ComposerActions; fileInput?: React.ReactNode }) {
   const { d } = v;
+  // Back from Undo, the toast that held focus is gone: the form's question takes it, so it does not fall to the page.
+  const question = useRef<HTMLDivElement>(null);
+  const wasPosted = useRef(false);
+  useEffect(() => {
+    if (wasPosted.current && !v.posted) question.current?.focus();
+    wasPosted.current = !!v.posted;
+  }, [v.posted]);
   if (v.posted) {
     // Posted: the toast stands in for the form, so nothing typed now is lost when the page moves on. Undo brings the
     // form back with every word in it.
@@ -303,7 +310,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         </Notice>
       ) : null}
 
-      <div>
+      <div ref={question} tabIndex={-1}>
         <Text variant="title-3" as="h2">{`How was ${v.name}?`}</Text>
         <Text variant="caption" color="muted" as="p">{v.from}</Text>
       </div>

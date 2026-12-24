@@ -92,8 +92,25 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
   const vibes = vibesIn(rows.map((r) => r.take));
   // A kept vibe that no Take carries any more filters nothing: there would be no chip to switch it off.
   const shown = byVibe(rows, vibe && vibes.includes(vibe) ? vibe : null);
+  // A deleted card takes its menu, and the focus in it, with it: move to the next Take's "…" (else the one before, else
+  // the chosen tab), so it does not fall to the page.
+  const box = useRef<HTMLDivElement>(null);
+  const [landing, setLanding] = useState<{ near: string | undefined } | null>(null);
+  useEffect(() => {
+    if (!landing || !box.current) return;
+    // Only when it was lost: someone who has moved on meanwhile stays where they are.
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const menu = landing.near ? box.current.querySelector<HTMLElement>(`[data-testid="takes-card-${landing.near}"] button[aria-expanded]`) : null;
+    (menu ?? box.current.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
+  }, [landing]);
+  const remove = onDelete && (async (take: Take) => {
+    const at = shown.findIndex((r) => r.take.id === take.id);
+    const near = (shown[at + 1] ?? shown[at - 1])?.take.id;
+    await onDelete(take);
+    setLanding({ near });
+  });
   return (
-    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1rem", maxWidth: 640 }} data-testid="takes">
+    <div ref={box} className="c-wrap c-narrow c-stack" style={{ paddingTop: "1rem", maxWidth: 640 }} data-testid="takes">
       <NavBar title="Takes" right={<Link href={LEAVE} className="tn-t-label" style={TAP}>Leave a Take</Link>} />
       <Segmented label="Whose Takes" value={seg} options={SEGS} onChange={(v) => onSeg(v)} />
       {vibes.length && seg !== "near" ? (
@@ -128,7 +145,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                     <Text variant="caption" color="muted" as="p">{pastDay(take.createdAt)}</Text>
                     {take.status !== "live" ? <Text variant="caption" color="muted" as="p">{take.status === "removed" ? "Removed" : "Hidden while we check it"}</Text> : null}
                   </div>
-                  {take.mine && onDelete ? <YourTakeMenu take={take} where={where} onDelete={onDelete} /> : null}
+                  {take.mine && remove ? <YourTakeMenu take={take} where={where} onDelete={remove} /> : null}
                 </div>
                 {take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{take.text}</Text> : null}
                 {take.tags.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.375rem" }}>{take.tags.map((t) => `#${vibeLabel(t).toLowerCase()}`).join(" ")}</Text> : null}

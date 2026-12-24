@@ -374,6 +374,25 @@ describe("collections of events", () => {
     });
   });
 
+  it("opens a collection in the order the curator built it", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const places = (await db.query<{ id: string }>(
+        "select id from public.places where listing_status = 'live' and status = 'open' and age_limit is null and private.is_going_out(category, subcategory) order by id limit 6")).rows.map((p) => p.id);
+      const scored = await collection("Made-up order probe", places.map((place_id) => ({ place_id })));
+      // Build the list against the ids' own order and reversed, so no score order can match both.
+      const open = async (ids: string[]) => {
+        const id = await collection("Made-up order", ids.map((place_id) => ({ place_id })));
+        return (await r.feed(null, "collections", { at: AT, collectionId: id })).items.map((i) => i.id);
+      };
+      const shown = (await r.feed(null, "collections", { at: AT, collectionId: scored })).items.map((i) => i.id);
+      expect(shown.length).toBeGreaterThan(1);
+      const asBuilt = places.filter((p) => shown.includes(p));
+      expect(shown).toEqual(asBuilt);
+      expect(await open([...places].reverse())).toEqual([...asBuilt].reverse());
+    });
+  });
+
   it("unpublished, empty and all-past event collections stay hidden", async () => {
     await inTx(db, async () => {
       const r = ranking(db);

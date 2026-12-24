@@ -396,7 +396,7 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
         ink=rgb(158,162,170) "· Plansy checks"
     id=press-menu
       bg=rgb(32,34,39)
-        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. about 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Not checked yet · seen in a source 2 Dec, may be out of date. Source: Plansy checks"
           bg=rgb(42,44,50)
           ink=rgb(243,244,246) "Ndizi Grill"
           ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · about 10 min walk"
@@ -498,7 +498,7 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
         ink=rgb(103,106,114) "· Plansy checks"
     id=press-menu
       bg=rgb(255,255,255)
-        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+        role=button id=feed-item-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. about 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Not checked yet · seen in a source 2 Dec, may be out of date. Source: Plansy checks"
           bg=rgb(236,237,241)
           ink=rgb(23,24,28) "Ndizi Grill"
           ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · about 10 min walk"
@@ -1268,7 +1268,7 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(158,162,170) "· Plansy checks"
       id=press-menu
         bg=rgb(32,34,39)
-          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. about 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Not checked yet · seen in a source 2 Dec, may be out of date. Source: Plansy checks"
             bg=rgb(42,44,50)
             ink=rgb(243,244,246) "Ndizi Grill"
             ink=rgb(158,162,170) "Restaurant · kilimani · KSh 1,800 a head · about 10 min walk"
@@ -1451,7 +1451,7 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
           ink=rgb(103,106,114) "· Plansy checks"
       id=press-menu
         bg=rgb(255,255,255)
-          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Checked 2 days ago. Source: Plansy checks"
+          role=button id=for-you-1 name="Ndizi Grill. Restaurant · kilimani · KSh 1,800 a head. about 10 min walk. Usually open now. 18+, bring ID. Hours not checked yet. Not checked yet · seen in a source 2 Dec, may be out of date. Source: Plansy checks"
             bg=rgb(236,237,241)
             ink=rgb(23,24,28) "Ndizi Grill"
             ink=rgb(103,106,114) "Restaurant · kilimani · KSh 1,800 a head · about 10 min walk"

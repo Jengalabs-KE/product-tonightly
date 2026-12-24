@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the phone app keeps things for one person at a time (mac/one-phone-one-person), not tested yet, not checked
+
+On top of `mac/takes-one-account`. When a person leaves the phone, every page starts afresh, what the app kept in memory is thrown away, and answers still on their way are dropped. What belongs to the phone (light or dark, smaller photos) stays. Phone app only, no database step. Hand-over: `.handover/one-phone-one-person.md`.
+
 ## 24 Dec 2026: photos on kept Takes, and words that say who sees what (pxeight-fix1), some tests not run yet, not checked
 
 When someone deletes their account and keeps their Takes, the photos stay under a random name of their own, and the old files go. The apps read only the parts of a Take they show. Web, website and the draft privacy notice now say what stays, who sees a profile and what vote totals show. One new database step: `20261224070800`. Database first, then API and worker together, then web, website and phone. No switch changed. Counts and what is open: `.handover/pxeight-fix1.md`.

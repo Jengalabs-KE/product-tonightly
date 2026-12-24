@@ -4,6 +4,7 @@
  */
 import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { useShell } from "@/src/shell/Shell";
 import { phoneDevice, type NightDevice } from "./device";
 import { liveSquareUps } from "./liveSquareUp";
@@ -20,7 +21,9 @@ export interface NightPorts {
 const Ctx = createContext<NightPorts>({});
 
 /** One live port per client, so every screen part that changes the Square up tells every part that shows it. */
-const liveByClient = new WeakMap<object, SquareUpPort>();
+let liveByClient = new WeakMap<object, SquareUpPort>();
+// A port knows the names of the people in the plans it showed.
+forgetWithPerson(() => { liveByClient = new WeakMap(); });
 function liveFor(api: Client): SquareUpPort {
   let port = liveByClient.get(api);
   if (!port) {

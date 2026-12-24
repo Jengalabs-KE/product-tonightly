@@ -39,6 +39,7 @@ const BUILD = "read once from the build";
  */
 const KEPT: Record<string, string> = {
   "src/features/ask/anywhere/shared/links.ts: NOT_AN_ACCOUNT": FIXED,
+  "src/features/ask/AskScreen.tsx: NOT_THEIRS": FIXED,
   "src/features/ask/model/liveTilly.ts: EVENT_TYPES": FIXED,
   "src/features/ask/poster/pick.ts: picker": PHONE,
   "src/features/ask/voice/recorder.ts: audio": PHONE,
@@ -52,6 +53,7 @@ const KEPT: Record<string, string> = {
   "src/features/explore/hub/saves.ts: savedListeners": LISTENERS,
   "src/features/explore/hub/saves.ts: unsavedListeners": LISTENERS,
   "src/features/explore/hub/useHub.ts: sources": "the app's client, and the routes this API does not have",
+  "src/features/explore/saveLink/SaveLinkScreen.tsx: NOT_THEIRS": FIXED,
   "src/features/me/data/names.ts: cache": GOES,
   "src/features/me/data/names.ts: inFlight": GOES,
   "src/features/me/data/names.ts: listeners": LISTENERS,

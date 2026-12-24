@@ -6,11 +6,14 @@
  */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { API_URL } from "@/src/shell/config";
+import { asOneAccount } from "@/src/shell/oneAccount";
+import { useTimesLeft } from "@/src/shell/onePerson";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { useShell } from "@/src/shell/Shell";
 import { isStoreBuild } from "@/src/shell/storeBuild";
 import { localBookings, type Booking, type BookingPort } from "./booking";
 import { serverBookings } from "./serverBookings";
-import { tillyBookings, tillyCaller } from "./tillyBookings";
+import { tillyBookings, tillyCaller, type BookingCall } from "./tillyBookings";
 
 // Dev and test builds play Tilly's WhatsApp route on the phone ("Test mode"). A release build without
 // the live port offers only the do-it-yourself routes: no venue counts as opted in.
@@ -21,10 +24,12 @@ import { tillyBookings, tillyCaller } from "./tillyBookings";
 export const bookingTestMode = (dev: boolean = typeof __DEV__ !== "undefined" && __DEV__, store: boolean = isStoreBuild()): boolean =>
   !store && (dev || process.env.EXPO_PUBLIC_BOOKING_TEST_MODE === "1");
 const dev = bookingTestMode();
-const shared = dev ? localBookings() : localBookings({ optedIn: () => false, testMode: false });
+const standIn = (): BookingPort => (dev ? localBookings() : localBookings({ optedIn: () => false, testMode: false }));
+let shared = standIn();
+forgetWithPerson(() => { shared = standIn(); });
 /** The live port is on only when the build says so (read at build time; never a secret). */
 export const TILLY_BOOKING_LIVE = process.env.EXPO_PUBLIC_TILLY_BOOKING === "1";
-const Ctx = createContext<BookingPort>(shared);
+const Ctx = createContext<BookingPort | null>(null);
 
 export function BookingPortProvider({ port, children }: { port: BookingPort; children: ReactNode }) {
   return <Ctx.Provider value={port}>{children}</Ctx.Provider>;
@@ -33,17 +38,23 @@ export function BookingPortProvider({ port, children }: { port: BookingPort; chi
 /** Inside the shell: the plan's booking on the server, around Tilly's live port when EXPO_PUBLIC_TILLY_BOOKING=1. */
 export function LiveBookingPort({ children, on = TILLY_BOOKING_LIVE }: { children: ReactNode; on?: boolean }) {
   const shell = useShell();
+  // The ports keep the bookings they showed: each person gets new ones.
+  const left = useTimesLeft();
   const outer = useBookings();
   const port = useMemo(() => {
-    const call = tillyCaller({ baseUrl: API_URL, getToken: () => shell.session.getAccessToken(), deviceId: shell.deviceId });
+    // Like every other call: for one account only, and an answer that comes after they left is dropped.
+    const call: BookingCall = (name, req) =>
+      asOneAccount(shell.session, (token) => tillyCaller({ baseUrl: API_URL, getToken: () => token, deviceId: shell.deviceId })(name, req));
     const base = on ? tillyBookings({ call, api: shell.api, fallback: localBookings({ optedIn: () => false, testMode: false }) }) : outer;
     return serverBookings({ call, api: shell.api, base });
-  }, [on, shell, outer]);
+    // `left` makes new ones.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, shell, outer, left]);
   return <BookingPortProvider port={port}>{children}</BookingPortProvider>;
 }
 
 export function useBookings(): BookingPort {
-  return useContext(Ctx);
+  return useContext(Ctx) ?? shared;
 }
 
 /** The Plan's booking, kept current. `undefined` while loading. */

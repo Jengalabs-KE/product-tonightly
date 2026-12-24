@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Com
 import { AccessibilityInfo, Platform, ScrollView, View } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
+import { useOwnPage } from "@/src/shell/onePerson";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSaidUnder18, useSession, useShell } from "@/src/shell/Shell";
 import { Appear, Chip, Icon, IconButton, Notice, Pressable, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
@@ -31,13 +32,18 @@ import { VoiceSheet } from "./voice/VoiceSheet";
 const TIME_LIMIT_MS = 25_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+type Address = { q?: string; voice?: string; poster?: string; chat?: string };
+/** A page someone else opened: their question is not asked again. */
+const NOT_THEIRS: Address = {};
+
 /**
  * Ask and Tilly chat (B15; screens "Ask results" and "Tilly chat" in design/prototype).
  * Route: /ask. Optional params: q (ask this at once), voice=1 (open the microphone), poster=1
  * (open "send us an event"), chat=1 (open as a chat with Tilly).
  */
 export function AskScreen() {
-  const params = useLocalSearchParams<{ q?: string; voice?: string; poster?: string; chat?: string }>();
+  const given = useLocalSearchParams<Address>();
+  const params = useOwnPage() ? given : NOT_THEIRS;
   const router = useRouter();
   const c = useTheme().colors;
   const { kv } = useShell();

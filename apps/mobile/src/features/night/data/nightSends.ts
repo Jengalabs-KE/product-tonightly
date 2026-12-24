@@ -1,5 +1,6 @@
 /** What has been sent from the night screens, per account and plan. Kept in memory only, and forgotten at sign-out. */
 import type { NightView } from "@tonightly/contracts";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 
 export interface Sent {
   hereBusy: boolean;
@@ -30,6 +31,7 @@ export function forgetNightSends(): void {
   forgotten++;
   sent.clear();
 }
+forgetWithPerson(forgetNightSends);
 /** Take one when a send starts: false once everything was forgotten, so an answer that comes later is not kept. */
 export function stillKept(): () => boolean {
   const at = forgotten;

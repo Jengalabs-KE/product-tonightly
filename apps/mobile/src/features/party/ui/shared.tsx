@@ -8,6 +8,7 @@ import { View } from "react-native";
 import Animated, { SharedTransition } from "react-native-reanimated";
 import { IconButton, Text } from "@tonightly/ui-native";
 import { MOTION, useReducedMotion } from "@tonightly/ui-native/v2";
+import { forgetWithPerson } from "@/src/shell/personMemory";
 import { sharedPhotoOn } from "@/src/ui/sharedPhoto";
 import type { MyParty } from "../logic/party";
 
@@ -23,6 +24,7 @@ export function SharedTitle({ planId, children }: { planId: string; children: Re
 
 /** The row last tapped, for the account that tapped it. In memory only. */
 let tapped: { by: string | null; row: MyParty } | null = null;
+forgetWithPerson(() => { tapped = null; });
 export const rememberRow = (by: string | null, row: MyParty): void => { tapped = { by, row }; };
 export const tappedRow = (by: string | null, planId: string | null): MyParty | null => (tapped && tapped.by === by && tapped.row.planId === planId ? tapped.row : null);
 

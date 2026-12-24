@@ -290,7 +290,20 @@ export function buildVenues(rng: Rng, clock: Clock): VenueWorld {
   };
 
   places.forEach((p, i) => addPlaceExtras(world, p, i, rng, clock));
+  dropRemovedMenus(world);
   return world;
+}
+
+/**
+ * The database keeps no menu for a removed place: the insert is dropped without an error, and its
+ * dishes then point at nothing. So the made-up world has none either. Done after every place has
+ * drawn its numbers, so no other made-up value moves.
+ */
+function dropRemovedMenus(w: VenueWorld): void {
+  const removed = new Set(w.places.filter((p) => p.listing_status === "removed").map((p) => p.id));
+  const dropped = new Set(w.menus.filter((m) => removed.has(m.place_id)).map((m) => m.id));
+  w.menus = w.menus.filter((m) => !dropped.has(m.id));
+  w.menu_items = w.menu_items.filter((i) => !dropped.has(i.menu_id));
 }
 
 function makePlace(category: CategorySlug, area: AreaSeed, index: number, rng: Rng, clock: Clock, used: Set<string>): PlaceRow {

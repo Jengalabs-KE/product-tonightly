@@ -109,8 +109,9 @@ copied into a record: the record is built from a fixed list of fields.
 
 `ranking.tiktok_trend_counts`: kind (place or event), item id, hashtag, country, day, posts,
 rank, page URL, source id, fetched time. One row per item, hashtag and day; a rerun updates the
-row, it never adds a second one. Service role only. Row-level security is on and `public`,
-`anon` and `authenticated` have no rights. A paused or opted-out source cannot write to it
+row, it never adds a second one. Row-level security is on. `public`, `anon`, `authenticated` and
+the service key have no direct rights: the service key takes down and purges through functions, and
+the job connects as the database owner. A paused or opted-out source cannot write to it
 (error 55000). A row for an opted-out item or hashtag is silently refused by a trigger.
 
 ## Takedown (within 24 hours)

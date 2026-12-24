@@ -172,5 +172,20 @@ select ok(not has_function_privilege('authenticated', 'ranking.tiktok_trend_take
 select ok((select relrowsecurity from pg_class where oid = 'ranking.tiktok_trend_counts'::regclass),
           'row-level security is on');
 
+-- The service key has no direct right on either table; it goes through the functions (pxrankreds).
+select ok(not has_table_privilege('service_role', 'ranking.tiktok_trend_counts', 'select, insert, update, delete')
+          and not has_table_privilege('service_role', 'ranking.tiktok_trend_optouts', 'select, insert, update, delete'),
+          'the service key has no direct right on either table');
+update public.sources set paused = false where id = (select id from s);
+select pg_temp.put('00000000-0000-4000-8000-0000000d7e01', 'event', 'testplaceservicekey', 5);
+grant select on s to service_role;
+set local role service_role;
+select throws_ok($$ select 1 from ranking.tiktok_trend_counts $$, '42501', null,
+                 'the service key cannot read trend counts directly');
+select is(ranking.tiktok_trend_takedown('hashtag', 'testplaceservicekey') ->> 'deleted', '1',
+          'the service key takes a hashtag down through the function');
+select lives_ok($$ select private.purge_source((select id from s)) $$, 'the service key can still purge the source');
+reset role;
+
 select * from finish();
 rollback;

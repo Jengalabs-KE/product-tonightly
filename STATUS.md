@@ -8,6 +8,10 @@ Web, phone, server, console and site fixes from the walks, with the new-organise
 
 No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks nothing. 18+ and 21+ places say "18+, bring ID" or "21+, bring ID". People who told us they are under 18 stay protected, from the new "I'm under 18" switch on. Database step 20261224060600 goes in before the API. They are not shown or offered 18+ and 21+ places anywhere: web pages, search, events, things to do, Trending, Today, saves, plans, "I decide", booking and Tilly's booking list. Fix 2 adds alerts and ideas already waiting, older ones in Activity, saving and suggesting, reviews, place search on a plan link, and lists already open on the phone. Two questions wait for the lawyer (`docs/OPEN-ITEMS.md`). See `.handover/pxanyage-fix2.md`.
 
+## 24 Dec 2026: the ranking faults on plain main, fixed (pxrankreds), ready to land
+
+The made-up Nairobi no longer gives a removed place a menu, so the ranking database tests (138 passed) and the warehouse rebuild and pytest (64 passed) run again. The ranking SQL checks pass (299): the service key lost its direct rights on the two trend-count tables, and the check's list of app-callable functions is level with the database tests' list. **One new migration** (`20261224070200`). Hand-over: `.handover/pxrankreds.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

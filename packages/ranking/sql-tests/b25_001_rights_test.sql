@@ -82,7 +82,12 @@ select set_eq(
         'plan_topic_member',  -- added by B09 (live Plan totals on Realtime); approved by Nilay 30 Nov 2026, DECISIONS.md #1
         -- ps209: the two row-rule helpers for own imported sources (market switch, review text switch).
         -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
-        'own_row_market_on', 'source_review_text_on'
+        'own_row_market_on', 'source_review_text_on',
+        -- Later read rules, each run as the reader; the same names as supabase/tests/001_coverage_test.sql,
+        -- which gives the whole list: activities (pex20), going out (ps13), hidden votes (pt39), source
+        -- quality, event kill switch and kept places (pu2), Takes of listed places and events (pf18).
+        'activity_has_source', 'is_going_out', 'plan_votes_hidden', 'source_quality_extra', 'event_source_live',
+        'plan_kept_place', 'take_listed'
       ],
   'B25 adds nothing the app roles can call in public or private');
 

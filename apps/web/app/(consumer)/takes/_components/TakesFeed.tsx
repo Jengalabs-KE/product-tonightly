@@ -75,7 +75,7 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
 }
 
 /** The feed, drawn from plain values (tests render it). */
-export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale, unreacted }: {
+export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale, unreacted, ignored }: {
   seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void; onRetry?: () => void;
   /** Older friends' Takes exist. */
   more?: { busy: boolean; waiting?: boolean; onMore: () => void };
@@ -83,6 +83,8 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
   stale?: boolean;
   /** The Take whose last reaction did not go through: said on that Take, where the person is looking. */
   unreacted?: string | null;
+  /** The Take tapped again while its last reaction was still sending: that tap did nothing, and the card says so. */
+  ignored?: string | null;
   onReact?: (take: Take, kind: string, on: boolean) => void;
   onDelete?: (take: Take) => Promise<void>;
   error?: string | null;
@@ -137,6 +139,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                     ))}
                   </ChipRow>
                 ) : null}
+                {!take.mine && onReact ? <div role="status">{ignored === take.id ? <Text variant="caption" color="muted" as="p">That tap didn&#x27;t count: your last reaction was still sending.</Text> : null}</div> : null}
                 {unreacted === take.id ? <Notice tone="error">That reaction didn't go through. Try again in a moment.</Notice> : null}
                 <Link href={`/takes/${take.id}`} aria-label={`Open ${who === "You" ? "your" : `${who}'s`} Take${where ? ` at ${where}` : ""}`} className="tn-t-label" style={TAP}>Open</Link>
               </article>
@@ -173,6 +176,7 @@ export function TakesFeed() {
   const [moreBusy, setMoreBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unreacted, setUnreacted] = useState<string | null>(null);
+  const [ignored, setIgnored] = useState<string | null>(null);
   const getToken = useMemo(() => tokenGetter(api), [api]);
   const seen = useMemo(() => makeSeenApi({ baseUrl: API_URL, deviceId: typeof window === "undefined" ? undefined : deviceId(), getToken }), [getToken]);
   const calls = useMemo(() => composeCalls(API_URL, getToken, deviceId()), [getToken]);
@@ -249,7 +253,8 @@ export function TakesFeed() {
   // One reaction call per Take at a time: a tap while one is out does nothing, so answers never cross.
   const lock = useRef(idLock()).current;
   const react = async (take: Take, kind: string, on: boolean) => {
-    if (lock.busy(take.id)) return;
+    if (lock.busy(take.id)) return setIgnored(take.id);
+    setIgnored(null);
     setError(null);
     setUnreacted(null);
     tapped.add(take.id);
@@ -264,8 +269,8 @@ export function TakesFeed() {
 
   const friendsNext = seg === "friends" && cur && cur !== "failed" ? cur.next : null;
   return (
-    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} unreacted={unreacted} stale={stale.has(seg)}
-      onSeg={(s) => { setSeg(s); setVibe(null); setError(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
+    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} unreacted={unreacted} ignored={ignored} stale={stale.has(seg)}
+      onSeg={(s) => { setSeg(s); setVibe(null); setError(null); setIgnored(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
       onRetry={() => setData((x) => { const next = { ...x }; delete next[seg]; return next; })}
       more={friendsNext !== null ? { busy: moreBusy, waiting: !read.has("friends"), onMore: () => void loadMore() } : undefined}
       onReact={(t, k, on) => void react(t, k, on)} onDelete={remove} />

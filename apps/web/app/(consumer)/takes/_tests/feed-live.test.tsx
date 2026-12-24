@@ -97,3 +97,21 @@ describe("older friends' Takes", () => {
     expect(button(card(1)!, /Yummy/).getAttribute("aria-pressed")).toBe("true");
   });
 });
+
+describe("a second reaction while the first is still sending", () => {
+  it("says on that Take that it did not count, and the next tap does", async () => {
+    await open();
+    const put = `PUT /takes/${id(1)}/reactions/yummy`;
+    const letFirst = hold(put);
+    await click(button(card(1)!, /Yummy/));
+    expect(card(1)!.textContent).not.toContain("still sending");
+    await click(button(card(1)!, /Helpful/));
+    expect(card(1)!.textContent).toContain("That tap didn't count: your last reaction was still sending.");
+    expect(card(1)!.querySelector('[role="status"]')?.textContent).toContain("didn't count");
+    expect(calls.filter((c) => c.includes("/reactions/helpful"))).toEqual([]);
+    await letFirst();
+    await click(button(card(1)!, /Helpful/));
+    expect(card(1)!.textContent).not.toContain("still sending");
+    expect(calls.filter((c) => c.includes("/reactions/helpful"))).toHaveLength(1);
+  });
+});

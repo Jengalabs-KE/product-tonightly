@@ -3,9 +3,10 @@
  * later than the answer, and a job that failed once runs again after newer ones. So the job must
  * look at the person's latest answer itself. All people and numbers are made up.
  */
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { api, signIn, waEnv, type WaEnv } from "./wa-helpers";
+import { tomorrowEvening } from "../../../../test/helpers";
+import { api, seedPlaces, signIn, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
 beforeAll(async () => {
@@ -233,4 +234,157 @@ describe("off, then on again", () => {
     await on(); // someone else: the new gateway reads everything from the database
     expect(held(m.userId)).toEqual({ ...ALL, marketing: false });
   });
+});
+
+/**
+ * People the gateway knows by their number, with no link from the app: they wrote to us on WhatsApp, or
+ * turned it off in Settings and then sent START. A no in Settings must reach the gateway for them too.
+ */
+describe("a person who came in by WhatsApp", () => {
+  interface Known {
+    m: Awaited<ReturnType<typeof signIn>>;
+    digits: string;
+    hash: string;
+    planId: string;
+  }
+
+  /** Someone's Plan, and a venue that takes booking requests on WhatsApp. */
+  async function world() {
+    const org = await signIn(e);
+    await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const [placeId] = await seedPlaces(e, 1);
+    return { org, plan, placeId: placeId!, venue: waNumber() };
+  }
+  type World = Awaited<ReturnType<typeof world>>;
+
+  const only = async (digits: string, m: Known["m"], planId: string): Promise<Known> => {
+    const hash = e.rt.gateway!.ctx.hasher.hash(digits);
+    const [c] = await e.admin.sql<{ userId: string }[]>`select user_id from public.whatsapp_contacts where phone_hash = ${hash}`;
+    expect(c!.userId).toBe(m.userId);
+    // Known by the number alone: no link from the app.
+    expect(e.rt.gateway!.ctx.contacts.resolve(m.userId)).toBeUndefined();
+    return { m, digits, hash, planId };
+  };
+
+  /** Joined by writing to us. Their account is the one with their number. */
+  async function wrote(w: World): Promise<Known> {
+    const m = await signIn(e);
+    const digits = await digitsOf(m.userId);
+    await e.say(digits, `JOIN ${w.plan.linkCode}`, { name: "Amani Demo" });
+    return only(digits, m, w.plan.id);
+  }
+
+  /** Off in Settings, then START on WhatsApp. */
+  async function started(w: World): Promise<Known> {
+    const m = await signIn(e);
+    const digits = await digitsOf(m.userId);
+    await api(m, "PUT", "/me/whatsapp", ON);
+    await e.drain();
+    await e.say(digits, `JOIN ${w.plan.linkCode}`, { name: "Brian Demo" });
+    await settings(m, "whatsapp_reminders", false);
+    await e.drain();
+    await e.say(digits, "START");
+    expect(await latest(m.userId, "whatsapp_reminders")).toBe(true);
+    return only(digits, m, w.plan.id);
+  }
+
+  async function digitsOf(userId: string): Promise<string> {
+    const [r] = await e.admin.sql<{ phone: string }[]>`select private.wa_user_phone(${userId}) as phone`;
+    return r!.phone.replace("+", "");
+  }
+
+  /** The venue answers no to a booking request for the Plan: everyone in it hears so, if they may. */
+  async function bookingChanges(w: World): Promise<void> {
+    const { start, end } = tomorrowEvening().proposedWindow;
+    const bookingId = randomUUID();
+    await e.rt.run(async (gw) => {
+      gw.registerVenueOptIn({ venueId: w.placeId, name: "Made-up Cafe", phone: w.venue, method: "phone_call", recordedBy: "test" });
+      const r = await gw.requestBooking({
+        bookingId, planId: w.plan.id, venueId: w.placeId, placeName: "Made-up Cafe", partySize: 3, slot: new Date(start), windowStart: new Date(start),
+        windowEnd: new Date(end), guestFirstName: "Wanjiru", organiserRef: w.org.userId, approvedAt: gw.ctx.clock.now(),
+      });
+      expect(r.route).toBe("whatsapp");
+    });
+    await e.tapTemplate(w.venue, `v1:bk:${bookingId}:no`, e.lastTo(w.venue)!.messageId, { venueLine: true });
+  }
+
+  const told = (k: Known) => e.graph.to(k.digits).filter((x) => (x.body as { template?: { name: string } }).template?.name === "booking_declined").length;
+  const has = (k: Known, kind: "wa_plan_updates" | "wa_marketing") => e.rt.gateway!.ctx.consent.has(k.hash as never, kind);
+
+  for (const [name, come] of [["wrote to us", wrote], ["off in Settings, then START", started]] as const) {
+    it(`${name}: a no in Settings and a booking changes, nothing is sent; yes again, it is sent`, async () => {
+      const w = await world();
+      const k = await come(w);
+      await bookingChanges(w);
+      expect(told(k)).toBe(1); // it does reach them while WhatsApp is on
+
+      await settings(k.m, "whatsapp_reminders", false);
+      await e.drain();
+      const before = e.graph.to(k.digits).length;
+      await bookingChanges(w);
+      expect(e.graph.to(k.digits)).toHaveLength(before);
+      expect(has(k, "wa_plan_updates")).toBe(false);
+
+      await settings(k.m, "whatsapp_reminders", true);
+      await e.drain();
+      expect(has(k, "wa_plan_updates")).toBe(true);
+      await bookingChanges(w);
+      expect(told(k)).toBe(2);
+    });
+  }
+
+  it("the app's own WhatsApp switch off reaches them too", async () => {
+    const w = await world();
+    const k = await wrote(w);
+    expect((await api(k.m, "DELETE", "/me/whatsapp")).status).toBe(200);
+    await e.drain();
+    await bookingChanges(w);
+    expect(told(k)).toBe(0);
+  });
+
+  it("news and offers off takes back that yes alone, and an old \"off\" job takes back nothing", async () => {
+    const w = await world();
+    const k = await wrote(w);
+    await e.rt.run(async (gw) => gw.recordConsent({ memberRef: `wa:${k.hash}`, kind: "wa_marketing", granted: true, noticeVersion: "v1" }));
+    await settings(k.m, "marketing", false);
+    await e.drain();
+    expect([has(k, "wa_plan_updates"), has(k, "wa_marketing")]).toEqual([true, false]);
+    // The no is followed by a yes before its job runs.
+    await settings(k.m, "whatsapp_reminders", false);
+    await settings(k.m, "whatsapp_reminders", true);
+    await e.drain();
+    expect([has(k, "wa_plan_updates"), has(k, "wa_marketing")]).toEqual([true, false]);
+  });
+
+  it("STOP stands: a yes in Settings sends nothing until START", async () => {
+    const w = await world();
+    const k = await wrote(w);
+    await settings(k.m, "whatsapp_reminders", false);
+    await e.drain();
+    await e.say(k.digits, "STOP");
+    await settings(k.m, "whatsapp_reminders", true);
+    await e.drain();
+    await bookingChanges(w);
+    expect(told(k)).toBe(0);
+  });
+});
+
+describe("the app's WhatsApp switch when the database breaks a deadlock", () => {
+  for (const [method, body] of [["PUT", ON], ["DELETE", undefined]] as const) {
+    it(`${method} /me/whatsapp is tried again, and the answer is saved once`, async () => {
+      const m = await signIn(e);
+      const key = (type: string) => `${type}:${m.userId}`;
+      let answer: ReturnType<typeof api>;
+      await e.admin.sql.begin(async (tx) => {
+        // The other way round: news and offers first. The request waits longest, so the database stops it.
+        await tx`select pg_advisory_xact_lock(hashtext(${key("marketing")}))`;
+        answer = api(m, method, "/me/whatsapp", body);
+        await new Promise((r) => setTimeout(r, 500));
+        await tx`select pg_advisory_xact_lock(hashtext(${key("whatsapp_reminders")}))`;
+      });
+      expect((await answer!).status).toBe(200);
+      expect(await e.admin.sql`select 1 from public.consents where user_id = ${m.userId} and type = 'whatsapp_reminders'`).toHaveLength(1);
+    });
+  }
 });

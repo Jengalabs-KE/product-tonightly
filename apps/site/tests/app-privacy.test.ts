@@ -276,3 +276,29 @@ test('the venue and organiser pages say when Plansy opens, at the top and in the
   assert.match(text(read('organisers/index.html')), /dated before we open, it will not be shown/);
   assert.match(text(read('index.html')), /We open in Nairobi first, in 2027/);
 });
+
+// Under 720 px each row shows as a block, and a cell is named by its data-label instead of the header row.
+test('on both notices every table cell has its column\'s name as its label, and the table keeps its roles', () => {
+  for (const [page, tables] of [['privacy/index.html', 1], ['privacy/app/index.html', 5]] as const) {
+    const found = [...read(page).matchAll(/<table([^>]*)>([\s\S]*?)<\/table>/g)];
+    assert.equal(found.length, tables, `${page}: number of tables`);
+    for (const [, attrs, inner] of found) {
+      assert.match(attrs!, /role="table"/);
+      const cols = [...inner!.matchAll(/<th\s([^>]*)>([\s\S]*?)<\/th>/g)].map((m) => {
+        assert.match(m[1]!, /role="columnheader"/);
+        return text(m[2]!).trim();
+      });
+      assert.ok(cols.length > 1);
+      const rows = [...inner!.matchAll(/<tr([^>]*)>([\s\S]*?)<\/tr>/g)];
+      for (const [, rowAttrs] of rows) assert.match(rowAttrs!, /role="row"/);
+      for (const [, , row] of rows.slice(1)) {
+        const cells = [...row!.matchAll(/<td([^>]*)>/g)].map((m) => m[1]!);
+        assert.equal(cells.length, cols.length, `${page}: ${text(row!)}`);
+        cells.forEach((c, i) => {
+          assert.match(c, /role="cell"/);
+          assert.equal(text(c.match(/data-label="([^"]*)"/)?.[1] ?? ''), cols[i], `${page}: ${text(row!)}`);
+        });
+      }
+    }
+  }
+});

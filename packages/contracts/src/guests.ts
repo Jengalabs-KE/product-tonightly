@@ -151,6 +151,8 @@ export const GuestCard = z.strictObject({
   stillComing: z.strictObject({ open: z.boolean(), answer: z.enum(["yes", "no", "late"]).nullable() }).optional(),
   /** T39: the organiser hides votes until the vote closes. Counts are null while it is true. */
   votesHidden: z.boolean().optional(),
+  /** The closing time has passed and, as the votes stand, no place can win. */
+  timeUpNoWinner: z.literal(true).optional(),
   /** The organiser this guest knew has gone and someone else runs the plan. `organiser` is the new one. */
   newOrganiser: z.literal(true).optional(),
   /**

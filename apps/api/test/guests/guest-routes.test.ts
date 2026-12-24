@@ -293,3 +293,60 @@ describe("guests on a decided plan", () => {
     await expectApiError(join(off.code), 404, "link_gone");
   });
 });
+
+describe("what the guest page is told (pwfix5)", () => {
+  const card = (code: string) => caller(env).client.call("getGuestPlan", { params: { linkCode: code } });
+
+  it("a plan past its closing time with no winner tells the guest page so", async () => {
+    const a = await signIn(env);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), mode: "open", shape: "pick_place" } });
+    const code = plan.linkCode!;
+    const pitched = [];
+    for (const placeId of await seedPlaces(env, 2)) pitched.push((await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId } })).pitch.id);
+    const joined = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} });
+    const g = caller(env, { headers: { "x-guest-token": joined.token } });
+    for (const pitchId of pitched) {
+      await g.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId, value: "pass" } });
+      await a.client.call("castVote", { params: { planId: plan.id, pitchId }, body: { value: "pass" } });
+    }
+    expect((await card(code)).timeUpNoWinner).toBeUndefined();
+    await env.admin.sql`update public.plans set deadline = now() - interval '1 minute', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    expect((await card(code)).timeUpNoWinner).toBe(true);
+  });
+
+  it("past the closing time with a place ahead, it does not say no place can win", async () => {
+    const { plan, code, pitched } = await simplePlan();
+    const joined = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: {} });
+    await caller(env, { headers: { "x-guest-token": joined.token } }).client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitched[0]!, value: "in" } });
+    await env.admin.sql`update public.plans set deadline = now() - interval '1 minute', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    expect((await card(code)).timeUpNoWinner).toBeUndefined();
+  });
+
+  it("the card title is the plan's own name when it has one", async () => {
+    const { plan, code } = await simplePlan();
+    expect((await card(code)).title).toBe("Dinner");
+    await env.admin.sql`update public.plans set title = 'Test birthday dinner' where id = ${plan.id}`;
+    expect((await card(code)).title).toBe("Test birthday dinner");
+  });
+
+  it("an I decide plan that is on gives the address and the point to a guest who said yes, and to nobody else", async () => {
+    const a = await signIn(env);
+    const [placeId] = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set address = '1 Made Up Road' where id = ${placeId!}`;
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const { plan } = await a.client.call("createIDecide", { body: { placeId: placeId!, when: { day, time: "19:00" }, showName: true } });
+    const code = plan.linkCode!;
+    const join = async (state: "in" | "out") => {
+      const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: { state, rev: (await card(code)).iDecide!.rev } });
+      return caller(env, { headers: { "x-guest-token": j.token } });
+    };
+    const yes = await join("in");
+    const no = await join("out");
+    const read = (g: typeof yes) => g.client.call("getGuestPlan", { params: { linkCode: code } });
+    expect((await read(yes)).iDecide!.where).toBeUndefined(); // still asking
+    await env.admin.sql`update public.plans p set status = 'locked', decided_pitch_id = (select id from public.pitches where plan_id = p.id limit 1) where id = ${plan.id}`;
+    expect((await read(yes)).iDecide!.where).toMatchObject({ address: "1 Made Up Road", lat: expect.any(Number), lng: expect.any(Number) });
+    expect((await read(no)).iDecide!.where).toBeUndefined();
+    expect((await card(code)).iDecide!.where).toBeUndefined();
+  });
+});

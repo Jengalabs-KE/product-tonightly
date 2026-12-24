@@ -6,6 +6,7 @@ Against: origin/main ec4f8a8b217f2c62dda6511df41451fef6282a85
 Blockers: 0
 Majors: 1 (older than this change, not made worse by it)
 Minors: 8
+Tests: pass (1377 in the kit; 2625 and 2 skipped in the phone app)
 
 Reviewer: a fresh session that did not build this. No product code was changed.
 
@@ -45,7 +46,10 @@ Reviewer: a fresh session that did not build this. No product code was changed.
    - The light and dark row points to `AppTheme.tsx`. Nothing in the app sets the colour of the strip under Android's buttons, so the cause is not in that file.
    Smallest fix: name the report in the rows, or say who looked.
    The other rows agree with the code. All are in neutral words, with no names or addresses.
-9. **[minor, test] "Spending and travel shows what the account holds" is a weak test.** Being run ten times; the result follows.
+9. **[minor, test] "Spending and travel shows what the account holds" is a weak test.** `apps/mobile/src/features/me/__tests__/screens.test.tsx:614-633`.
+   A chance fault, not caused by this change. The file ran ten times on this commit and ten times on main, four runs at a time: 20 of 20 passed, so the failure was not seen here. Main has the same test and the same page, and `.review/pwfix-needs-chk2.md` saw it fail once on older code, also on a busy machine.
+   By reading: the test sees "Saved." and presses Save again at once. The page ignores a second press until the first save has ended (`features/me/data/once.ts:10`), so on a slow machine that press is lost.
+   Smallest fix: wait until the Save button is no longer busy before the second press.
 
 ## The questions asked
 
@@ -82,11 +86,30 @@ So the bar's words now pass 4.5:1 whatever is behind; on main they did not. The 
 
 ## Tests
 
-Draft: types and lint pass in both packages, and the kit's tests pass (1377 of 1377). The phone suite is still running.
+On exactly the reviewed commit, in a clean copy, after `pnpm install --frozen-lockfile` and `npx turbo run build --filter='@tonightly/mobile^...'` (`Tasks: 4 successful, 4 total`). The two packages ran at the same time.
 
-## Verdict:
+| | Types | Lint |
+|---|---|---|
+| @tonightly/ui-native | exit 0 | exit 0 |
+| @tonightly/mobile | exit 0 | exit 0 |
 
-**Ready to land.** The change does what it says, and nothing in it makes a screen worse. The major is an older fault with the same cause, in a file this change does not touch. It needs its own small repair before the friends' phone build.
+@tonightly/ui-native, all tests:
+
+     Test Files  29 passed (29)
+          Tests  1377 passed (1377)
+
+@tonightly/mobile, all tests:
+
+     Test Files  173 passed (173)
+          Tests  2625 passed | 2 skipped (2627)
+
+The Me screens file, ten runs on this commit and ten on main, each time:
+
+          Tests  64 passed (64)
+
+## Verdict
+
+Verdict: ready to land. The change does what it says, and nothing in it makes a screen worse. The major is an older fault with the same cause, in a file this change does not touch. It needs its own small repair before the friends' phone build.
 
 ## Rows for docs/OPEN-ITEMS.md
 

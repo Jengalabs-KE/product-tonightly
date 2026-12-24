@@ -253,3 +253,27 @@ it("a need tapped after coming back, while the save of the page before is still 
   expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: expect.arrayContaining(["shellfish", "peanut", "tree_nut"]) });
   expect(page()).toMatch(/Saved, with your yes/);
 });
+
+it("a need taken off without an answer, then confirmed, does not take off what another phone adds later", async () => {
+  const h = await opened({ allergies: ["peanut", "tree_nut"], faithRules: ["halal"] });
+  h.api.lose(SAVE);
+  await tap(chip("Nut allergy"));
+  await tap(screen.getByTestId("done"));
+  await tap(screen.getByTestId("again"));
+  await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut"] } });
+  await tap(chip("Vegetarian"));
+  expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
+});
+
+it("the same after two refused taps that cancel out", async () => {
+  const h = await opened({ faithRules: ["halal"] });
+  h.api.failNext(503, "unavailable", "Try again.");
+  await tap(chip("Nut allergy"));
+  h.api.failNext(503, "unavailable", "Try again.");
+  await tap(chip("Nut allergy"));
+  await tap(screen.getByTestId("done"));
+  await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut", "tree_nut"] } });
+  await tap(screen.getByTestId("again"));
+  await tap(screen.getByTestId("done"));
+  expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
+});

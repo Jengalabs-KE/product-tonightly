@@ -42,7 +42,8 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
     // At once, not at the next render: a Done already waiting its turn sends what the account says now.
     update({
       ...patch, needs, held: s.held,
-      tapped: next.sensitiveConsent === true ? now.tapped : [],
+      // A tap the account agrees with by now is done: it must not undo a later change on another phone.
+      tapped: theirs ? now.tapped.filter((k) => needs.includes(k) !== theirs.includes(k)) : [],
       under: Object.fromEntries(Object.entries(now.under).filter(([k]) => theirs?.includes(k))),
     });
     setCouldNotLook(false);

@@ -664,8 +664,9 @@ describe("Settings and privacy", () => {
   it("food details changed on another device are shown before anything is saved over them; a save that was kept without an answer is called saved", async () => {
     const h = await b17Harness();
     await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "ios.onboarding" } });
-    // The form is open at once, with what is saved.
+    // The page opens on the list of what is saved; Edit opens the form.
     render(h.wrap(<SettingsScreen page="food" />));
+    press(await screen.findByTestId("food-edit"));
     press(await screen.findByText("Peanuts"));
     await h.deps.api.call("putMySensitive", { body: { allergies: ["shellfish"] } });
     press(tid("food-save"));

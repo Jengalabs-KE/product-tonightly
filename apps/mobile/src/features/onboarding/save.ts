@@ -4,7 +4,7 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import type { Kv } from "@/src/shell/kv";
 import { accountKeys } from "@/src/shell/prefs";
-import { capMinor, foodFacts, needsToSensitive, NO_FOOD, otherFood, sameKeys, sensitiveBody, sensitiveToNeeds, SPEND_CAPS, type BudgetKey, type Draft, type FoodFacts, type SpendCapKey } from "./model";
+import { ALLERGENS, capMinor, foodFacts, needsToSensitive, NO_FOOD, otherFood, sameKeys, sensitiveBody, sensitiveToNeeds, SPEND_CAPS, type BudgetKey, type Draft, type FoodFacts, type SpendCapKey } from "./model";
 
 export interface SaveDeps {
   api: Client;
@@ -60,18 +60,27 @@ export async function answerFoodNeeds(d: SaveDeps, granted: boolean): Promise<vo
 }
 
 /** The whole food lists for these needs: what no food need stands for stays, and `was` says what the save is based on. */
-const foodBody = (needs: string[], held: FoodFacts) => {
-  const n = needsToSensitive(needs);
+const foodBody = (d: Pick<Draft, "needs" | "under">, held: FoodFacts) => {
+  const n = needsToSensitive(d.needs);
   const other = otherFood(held);
-  return { ...sensitiveBody({ diet: [...n.diet, ...other.diet], allergies: [...n.allergies, ...other.allergies] }), was: held };
+  // A need taken off gives back what was there before it was put on.
+  const back = Object.entries(d.under).filter(([k]) => !d.needs.includes(k)).flatMap(([, facts]) => facts);
+  const isAllergy = (k: string) => ALLERGENS.some((a) => a.key === k);
+  return {
+    ...sensitiveBody({
+      diet: [...new Set([...n.diet, ...other.diet, ...back.filter((k) => !isAllergy(k))])],
+      allergies: [...new Set([...n.allergies, ...other.allergies, ...back.filter(isAllergy)])],
+    }),
+    was: held,
+  };
 };
 
 /**
  * The food needs alone, after the C-SEN yes: sent at each tap, so the account always holds what the page shows. A save
  * replaces the lists, so it needs what the account holds (`held`). Gives what it holds now.
  */
-export async function saveFoodNeeds(d: Pick<SaveDeps, "api">, needs: string[], held: FoodFacts): Promise<FoodFacts> {
-  return foodFacts((await d.api.call("putMySensitive", { body: foodBody(needs, held) })).sensitive);
+export async function saveFoodNeeds(d: Pick<SaveDeps, "api">, draft: Pick<Draft, "needs" | "under">, held: FoodFacts): Promise<FoodFacts> {
+  return foodFacts((await d.api.call("putMySensitive", { body: foodBody(draft, held) })).sensitive);
 }
 
 /** The account's food facts are not the ones this save was based on: read them again first. */
@@ -96,7 +105,7 @@ async function areaIds(api: Client, slugs: string[]): Promise<string[]> {
  */
 export async function saveNeeds(
   d: SaveDeps,
-  draft: Pick<Draft, "held" | "needs" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid" | "limitsSaved">,
+  draft: Pick<Draft, "held" | "under" | "needs" | "savedNeeds" | "sensitiveConsent" | "spendCap" | "avoid" | "limitsSaved">,
 ): Promise<FoodFacts | null> {
   const food = draft.sensitiveConsent === true && !(draft.savedNeeds && sameKeys(draft.savedNeeds, draft.needs));
   const cap = capMinor(draft.spendCap);
@@ -106,7 +115,7 @@ export async function saveNeeds(
   const held = food ? (draft.held ?? foodFacts((await d.api.call("getMySensitive")).sensitive)) : NO_FOOD;
   const { sensitive } = await d.api.call("putMySensitive", {
     body: {
-      ...(food ? foodBody(draft.needs, held) : {}),
+      ...(food ? foodBody(draft, held) : {}),
       ...(limits ? { maxSpendMinor: cap, ...(cap === null ? {} : { currency: "KES" }), cantTravelAreaIds: await areaIds(d.api, draft.avoid) } : {}),
     },
   });

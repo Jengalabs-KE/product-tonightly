@@ -1,4 +1,4 @@
-Status: built, not tested yet
+Status: repaired after the first check, full run and second check to come
 What: saved food needs stay in the account, wherever they are changed. Branch mac/food-needs-kept, from main.
 
 ## What holds now
@@ -15,6 +15,15 @@ Only `PUT /me/sensitive`, and deleting them when the yes is taken back. The call
 - lostAnswer: after a save with no answer the account is read before the next save, so one write fewer is sent.
 - screens, reskin: wait for the chips, which come after the read.
 - one-account, signed-out, privacy-food (web): the stand-in API holds the food facts; the save carries `was`.
+
+## After the first check (round 1: 0 blockers, 3 majors, 5 minors)
+- A need tapped and not saved is kept with the sign-up answers, so it is still there when the page is opened again.
+- A need put on and taken off again leaves what the account held before it.
+- Food needs turned off on another device: Done says so and stays; the next Done goes on.
+- The page no longer says "No food needs saved" when something without a chip is saved, and offers no Skip then.
+- Phone Privacy: a save that was kept although its answer was lost is called saved.
+- The sign-up answers have one current copy for all pages, so a save that is still running for a page that was left cannot undo a tap on the page opened after it.
+- Tests for each, and for a refused save on the web.
 
 ## Known limits
 - A build from before `was` can still send whole lists.

@@ -141,6 +141,27 @@ export type FoodFacts = { allergies: string[]; diet: string[]; faithRules: strin
 export const NO_FOOD: FoodFacts = { allergies: [], diet: [], faithRules: [] };
 export const foodFacts = (s: FoodFacts | null | undefined): FoodFacts => (s ? { allergies: s.allergies, diet: s.diet, faithRules: s.faithRules } : NO_FOOD);
 
+/** Whether two sets of food facts are the same, in any order. */
+export const sameFood = (a: FoodFacts, b: FoodFacts): boolean =>
+  sameKeys(a.allergies, b.allergies) && sameKeys(a.diet, b.diet) && sameKeys(a.faithRules, b.faithRules);
+
+/**
+ * What was on the account under each need before it was ticked here: with Peanuts saved, ticking Nut allergy adds the
+ * tree nuts, and taking it off again must leave the peanuts. Worked out before a save is sent.
+ */
+export function underOf(d: Pick<Draft, "needs" | "under">, held: FoodFacts): Record<string, string[]> {
+  const have = [...held.allergies, ...held.diet, ...held.faithRules];
+  const out = { ...d.under };
+  for (const n of FOOD_NEEDS.filter((x) => d.needs.includes(x.key))) {
+    const all = [...(n.diet ?? []), ...(n.allergies ?? [])];
+    const part = all.filter((k) => have.includes(k));
+    if (part.length === all.length) continue;
+    if (part.length > 0) out[n.key] = part;
+    else delete out[n.key];
+  }
+  return out;
+}
+
 /** What the account holds and no food need above stands for, in words. */
 export function otherFoodWords(held: FoodFacts): string[] {
   const o = otherFood(held);
@@ -151,6 +172,10 @@ export function otherFoodWords(held: FoodFacts): string[] {
 export interface Draft {
   /** The food facts the account holds, as last read or saved. Null: not known, so nothing is saved over them. Memory only. */
   held: FoodFacts | null;
+  /** Food needs tapped and not saved yet, kept when the page is left and opened again. Memory only. */
+  tapped: string[];
+  /** What the account held under a need before it was ticked here (`underOf`). Memory only. */
+  under: Record<string, string[]>;
   /** Food needs ticked (FOOD_NEEDS keys). Memory only, never stored on the phone. */
   needs: string[];
   /** The food needs the account holds. Null: none sent, or a save has had no answer yet, so it is not known. Memory only. */
@@ -173,6 +198,8 @@ export interface Draft {
 
 export const EMPTY_DRAFT: Draft = {
   held: null,
+  tapped: [],
+  under: {},
   needs: [],
   savedNeeds: null,
   foodUnsure: false,

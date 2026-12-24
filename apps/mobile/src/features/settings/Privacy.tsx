@@ -14,7 +14,7 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
-import { ALLERGENS, DIETS, foodFacts, sensitiveBody, toggle, type FoodFacts } from "../onboarding/model";
+import { ALLERGENS, DIETS, foodFacts, sameFood, sensitiveBody, toggle, type FoodFacts } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
 import { isFoodChanged } from "../onboarding/save";
 import { isNotServed, useB17 } from "../me/data/client";
@@ -225,7 +225,14 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
       if (isFoodChanged(e)) {
         // Changed on another device since this page read it: show that first, so nothing saved there is lost.
         setEdit(null);
+        const now = await mine.call("getMySensitive").catch(() => null);
         await sensitive.reload();
+        // The save before this one had no answer, and was kept.
+        if (now && sameFood(foodFacts(now.sensitive), sensitiveBody(edit))) {
+          setTick(false);
+          setNote({ tone: "success", text: "Saved. We'll filter places with this." });
+          return;
+        }
         setNote({ tone: "error", text: "Your food details changed somewhere else, so this wasn't saved. Here is what is saved now. Tap Edit to change it." });
         return;
       }

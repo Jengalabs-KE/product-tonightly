@@ -48,7 +48,10 @@ function stubFetch() {
     if (i >= 0) await held.splice(i, 1)[0]!.gate;
     if (key !== "GET /me") done.push({ key, who, body });
     if (key === "PUT /me/sensitive") {
-      const { was: _was, ...lists } = body;
+      const { was, ...lists } = body;
+      // As the API: refused when it is based on food facts the account no longer holds.
+      if (was && JSON.stringify(was) !== JSON.stringify(food ?? { allergies: [], diet: [], faithRules: [] }))
+        return reply({ error: { code: "conflict", message: "Your food needs changed somewhere else. Look at them again, then save." } }, 409);
       food = lists;
     }
     if (key === "POST /me/consents" && body.type === "sensitive_profile" && body.granted === false) food = null;
@@ -307,6 +310,20 @@ describe("what the account already holds", () => {
     await click(button("Try again"));
     expect(button("Shellfish allergy")).toBeTruthy();
     expect(sent(FOOD)).toEqual([]);
+  });
+
+  it("an allergy added on another device in the moment of the save: the page says so and stays, and Done again keeps both", async () => {
+    await withHalal();
+    const open = hold(FOOD);
+    await submit();
+    food = HELD;
+    await open();
+    expect(step()).toBe("needs");
+    expect(box.textContent).toContain("changed somewhere else");
+    expect(food).toEqual(HELD);
+    await submit();
+    expect(step()).toBe("done");
+    expect(food).toEqual({ ...HELD, faithRules: ["halal"] });
   });
 
   it("an allergy added on another device while the page was open stays", async () => {

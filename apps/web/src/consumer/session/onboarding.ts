@@ -103,8 +103,11 @@ export const foodFacts = (s: SavedFood | null | undefined): SavedFood => ({ alle
 export function foodSave(saved: SavedFood | null, chips: readonly FoodChip[], needs: readonly string[], tapped: readonly string[]): (SavedFood & { was: SavedFood }) | null {
   const now = foodForm(saved);
   const all = [...now.chips, ...chips.filter((c) => !now.chips.some((n) => n.key === c.key))];
-  const after = all.map((c) => c.key).filter((k) => (tapped.includes(k) ? needs : now.on).includes(k));
-  const next = foodChanges(saved, all, now.on, after);
+  // Every chip whose facts are all saved, also a single fact that a whole need covers by now: taking the need off leaves it.
+  const have = new Set(saved ? [...saved.allergies, ...saved.diet, ...saved.faithRules] : []);
+  const on = all.filter((c) => slugsOf(c).every((s) => have.has(s))).map((c) => c.key);
+  const after = all.map((c) => c.key).filter((k) => (tapped.includes(k) ? needs : on).includes(k));
+  const next = foodChanges(saved, all, on, after);
   return next ? { ...next, was: foodFacts(saved) } : null;
 }
 

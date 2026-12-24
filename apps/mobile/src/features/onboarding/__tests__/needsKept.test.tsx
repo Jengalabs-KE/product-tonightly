@@ -1,6 +1,6 @@
 /** What the account holds and the needs page has no chip for stays in the account, whatever the person taps and when. Made-up people only. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { C_SEN } from "@/src/shell/consents";
 import { router } from "@/src/shell/__tests__/setup";
@@ -152,4 +152,104 @@ it("an allergy added on another device while the page is open stays when a need 
   expect([...(h.api.savedSensitive()!.allergies as string[])].sort()).toEqual(["gluten", "peanut", "sesame", "shellfish", "tree_nut"]);
   expect(chip("Gluten-free").getAttribute("aria-selected")).toBe("true");
   expect(screen.getByTestId("needs-also").textContent).toContain("Sesame");
+});
+
+/** The page, left and opened again with the button. */
+function Again() {
+  const [n, setN] = useState(0);
+  return <><button data-testid="again" onClick={() => setN(n + 1)} /><NeedsScreen key={n} /></>;
+}
+const tap = async (el: HTMLElement) => { fireEvent.click(el); await quiet(); };
+const answer = (h: Awaited<ReturnType<typeof harness>>, granted: boolean) =>
+  h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted, wordingVersion: C_SEN.version, surface: "ios.onboarding" } });
+async function opened(body: Record<string, string[]>) {
+  const h = await harness();
+  await answer(h, true);
+  await h.deps.api.call("putMySensitive", { body });
+  render(h.wrap(<Again />));
+  await screen.findByText(/^Saved, with your yes/);
+  await quiet();
+  return h;
+}
+const page = () => screen.getByTestId("needs").textContent;
+
+it("a need tapped but not saved is still there after the page is left and opened again, and Done saves it", async () => {
+  const h = await opened({ faithRules: ["halal"] });
+  h.api.failNext(503, "unavailable", "Try again.");
+  await tap(chip("Nut allergy"));
+  await tap(screen.getByTestId("again"));
+  expect(chip("Nut allergy").getAttribute("aria-selected")).toBe("true");
+  expect(page()).toContain("isn't saved yet");
+  await tap(screen.getByTestId("done"));
+  expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: ["peanut", "tree_nut"] });
+});
+
+it("a need put on and taken off again leaves what was there before it", async () => {
+  const h = await opened({ allergies: ["peanut"] });
+  expect(screen.getByTestId("needs-also").textContent).toContain("Peanuts");
+  expect(page()).not.toContain("No food needs saved");
+  expect(screen.queryByTestId("needs-skip")).toBeNull();
+  await tap(chip("Nut allergy"));
+  expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
+  await tap(chip("Nut allergy"));
+  expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut"] });
+});
+
+it("the same when the save that put it on had no answer", async () => {
+  const h = await opened({ allergies: ["peanut"] });
+  h.api.lose(SAVE);
+  await tap(chip("Nut allergy"));
+  await tap(chip("Nut allergy"));
+  expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut"] });
+});
+
+it("what was there before is not put back once it was taken off somewhere else", async () => {
+  const h = await opened({ allergies: ["peanut"] });
+  await tap(chip("Nut allergy"));
+  await tap(chip("Nut allergy"));
+  await h.deps.api.call("putMySensitive", { body: { allergies: [] } });
+  await tap(chip("Halal"));
+  expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: [] });
+});
+
+it("food needs turned off somewhere else: Done says so and stays, and only the next Done goes on", async () => {
+  const h = await opened({ faithRules: ["halal"] });
+  await answer(h, false);
+  await tap(chip("Nut allergy"));
+  await tap(screen.getByTestId("done"));
+  expect(router.push).not.toHaveBeenCalledWith("/moved");
+  expect(page()).toContain("turned off somewhere else");
+  expect(h.api.savedSensitive()).toBeNull();
+  await tap(screen.getByTestId("done"));
+  expect(router.push).toHaveBeenCalledWith("/moved");
+  expect(h.api.savedSensitive()).toBeNull();
+});
+
+it("a removal that is refused is not called saved, and Done sends it again", async () => {
+  const h = await opened({ faithRules: ["halal"] });
+  h.api.lose(SAVE);
+  await tap(chip("Nut allergy"));
+  const open = h.api.hold(SAVE, "before");
+  await tap(chip("Nut allergy"));
+  h.api.failNext(503, "unavailable", "Try again.");
+  open();
+  await quiet();
+  expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
+  expect(page()).toContain("isn't saved yet");
+  await tap(screen.getByTestId("done"));
+  expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: [] });
+});
+
+it("a need tapped after coming back, while the save of the page before is still on its way, is saved too", async () => {
+  const h = await opened({ allergies: ["shellfish"] });
+  const open = h.api.hold(SAVE);
+  await tap(chip("Nut allergy"));
+  await tap(screen.getByTestId("again"));
+  await tap(chip("Halal"));
+  open();
+  await quiet();
+  expect(chip("Halal").getAttribute("aria-selected")).toBe("true");
+  expect(chip("Nut allergy").getAttribute("aria-selected")).toBe("true");
+  expect(h.api.savedSensitive()).toMatchObject({ faithRules: ["halal"], allergies: expect.arrayContaining(["shellfish", "peanut", "tree_nut"]) });
+  expect(page()).toMatch(/Saved, with your yes/);
 });

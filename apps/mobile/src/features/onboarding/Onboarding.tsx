@@ -1,5 +1,5 @@
 import type { MovedPlan } from "@tonightly/contracts";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { accountClient } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
@@ -23,6 +23,8 @@ export type Flow = "signup" | "signin";
 interface OnboardingCtx {
   draft: Draft;
   update(patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)): void;
+  /** The answers as they are now, also between two renders and for a page that was left while its save still runs. */
+  latest(): Draft;
   flow: Flow;
   setFlow(f: Flow): void;
   /** The phone number typed on the sign-up or sign-in screen (kept in memory only). */
@@ -73,6 +75,12 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   // The answers with whose they are: a change that arrives after someone else signed in is dropped.
   const [held, setHeld] = useState<{ of: string | null; draft: Draft }>({ of: userId, draft: EMPTY_DRAFT });
   const draft = held.of === userId ? held.draft : EMPTY_DRAFT;
+  // The same answers with every change in them at once. Changed only together with `held`.
+  const now = useRef(held);
+  useLayoutEffect(() => {
+    if (now.current.of !== userId) now.current = { of: userId, draft: EMPTY_DRAFT };
+  }, [userId]);
+  const latest = useCallback(() => (now.current.of === userId ? now.current.draft : EMPTY_DRAFT), [userId]);
   const [phone, setPhone] = useState<string | null>(null);
   const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
@@ -113,7 +121,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
         const kept = Object.fromEntries(KEPT.filter((k) => k in saved && !touched.current.has(k)).map((k) => [k, saved[k]]));
         // An earlier build offered areas that plans cannot check.
         if (kept.avoid) kept.avoid = (kept.avoid as string[]).filter((k) => AVOID_AREAS.some((a) => a.slug === k));
-        setHeld((h) => (h.of === userId ? { of: h.of, draft: { ...h.draft, ...kept } } : h));
+        const withKept = (h: { of: string | null; draft: Draft }) => (h.of === userId ? { of: h.of, draft: { ...h.draft, ...kept } } : h);
+        now.current = withKept(now.current);
+        setHeld(withKept);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -126,6 +136,10 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
 
   const update = useCallback(
     (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => {
+      if (now.current.of === userId) {
+        const cur = now.current.draft;
+        now.current = { of: userId, draft: { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) } };
+      }
       setHeld((h) => {
         if (h.of !== userId) return h;
         const cur = h.draft;
@@ -143,6 +157,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   );
 
   const reset = useCallback(async () => {
+    if (now.current.of === userId) now.current = { of: userId, draft: EMPTY_DRAFT };
     setHeld((h) => (h.of === userId ? { of: h.of, draft: EMPTY_DRAFT } : h));
     if (userId) await kv.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined);
   }, [kv, userId]);
@@ -167,6 +182,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
     () => ({
       draft,
       update,
+      latest,
       flow,
       setFlow,
       codeSeconds,
@@ -192,7 +208,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, flow, codeSeconds, invite, moved, movedPlans, notMoved, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, latest, flow, codeSeconds, invite, moved, movedPlans, notMoved, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

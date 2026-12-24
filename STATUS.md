@@ -1,6 +1,6 @@
 # Status
 
-## 24 Dec 2026: saved food needs stay in the account (food-needs-kept), built, not yet tested or checked
+## 24 Dec 2026: saved food needs stay in the account (food-needs-kept), repaired after its first check, full test run and second check to come
 
 Phone and web sign-up read the account before they save a food need, say so when it cannot be read, and show what is saved. A save now carries what it was based on, and the API refuses it if the account holds something else by then. The API goes first, then the apps.
 

@@ -1,4 +1,5 @@
 // The Today rows on the web. apps/web/vitest.config.ts runs app/(consumer)/**/*.test.tsx.
+import { MADE_UP_VENUE } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { matchLine, TodayError, TodayLoading, TodayRows, type TodayData } from "@/src/consumer/components/TodayRows";
@@ -20,6 +21,12 @@ describe("Today rows", () => {
     expect(html).toContain("Open now · near you");
     expect(html).not.toContain("% match");
     expect(html).toContain("Picks for you");
+  });
+
+  it("labels a made-up venue on its card, where a long name is cut off (pf24load M1)", () => {
+    const draw = (name: string) => renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "picks", title: "Picks", cards: [card({ name })], empty: null, failed: false }])} />);
+    expect(draw("Jumbrik Choma Yard (demo)")).toContain(MADE_UP_VENUE);
+    expect(draw("Test Rooftop")).not.toContain(MADE_UP_VENUE);
   });
 
   it("a card the engine did not rank shows no match and no number", () => {

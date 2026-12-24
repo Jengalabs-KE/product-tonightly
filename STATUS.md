@@ -4,6 +4,22 @@
 
 Bars and clubs no longer show in first-screen rows, unfiltered lists, ideas, Tilly's picks or notifications of our own choosing, unless the person or the group's plan asks for nightlife. No alcohol offers. Our words and pictures show no drinking. The true answers for both stores' age forms, and the screens they rest on, are in `docs/product/27-store-age-rating.md`; a test fails when a new screen starts to mention nightlife. No database step. Hand-over: `.handover/pxanyage2.md`.
 
+## 24 Dec 2026: four more checked pieces put together (stack-h), tested, not yet landed
+
+A command for 12 made-up venues for the friends' test, the founder adding staff by work email, booking requests that wait for the final venue terms, and a booking agent that always tells the venue it asked. One new database step: `20261224070500`. Database first, then API, worker, WhatsApp, notices and console, then web and phone. Nothing is loaded anywhere, and no switch changed. Counts and limits: `.handover/stack-h.md`.
+
+## 24 Dec 2026: the venue the booking agent asked is always told, once (pxagent2), checked, with stack-h
+
+At the hard stop every made-up venue that has the request is told, a later message no longer hides its yes, the organiser hears the table was let go, and booking a table yourself tells the venue. No database step. It sends only to the stand-in. Check: no blockers, no majors, five minors (`.review/pxagent2-chk.md`); minors 1 and 2 must be fixed before any real venue. Two choices for Nilay: `.handover/pxagent2.md`.
+
+## 24 Dec 2026: booking requests wait for the final venue terms (pxbookterms), checked and its major fixed, with stack-h
+
+While the venue terms are a draft, nobody can turn booking requests on, and no new record names the draft or holds a yes. Once they are final, the version is stored only from a real yes. The final terms need a new version number. No database step. Three minors are left (`.review/pxbookterms-chk.md`); N1 and N2 come before the terms switch is turned on. Hand-over: `.handover/pxbookterms-fix1.md`.
+
+## 24 Dec 2026: 12 made-up venues for the friends' test (pf24load), ready to land
+
+One command puts 12 made-up venues on the test site (3 each in Westlands, Kilimani, Karen and the CBD) and takes exactly those away. Nothing is loaded yet. On the web the venues' scripted answers can't be seen, because the web has no Tilly booking screen. How to run it: `docs/ops/MADE-UP-VENUES.md`. No database step. See `.handover/pf24load.md`. Checked (`.review/pf24load-chk.md`); the cut-off made-up label it found is fixed on web home and phone cards, with three small fixes (`.handover/pf24load-fix1.md`).
+
 ## 24 Dec 2026: five more checked pieces put together (stack-g), tested, not yet landed
 
 Me pages, follows and Takes, activity links, parties off by default, two phone repairs, staff pages (takedowns, pause, console facts), a place page that reads Takes fresh, and called-off plans. Two new database steps: `20261224070300`, `20261224070400`. Database first, then API and console, then web and phone. Clashes, counts and limits: `.handover/stack-g.md`.
@@ -63,6 +79,10 @@ No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks n
 ## 24 Dec 2026: the ranking faults on plain main, fixed (pxrankreds), ready to land
 
 The made-up Nairobi no longer gives a removed place a menu, so the ranking database tests (138 passed) and the warehouse rebuild and pytest (64 passed) run again. The ranking SQL checks pass (299): the service key lost its direct rights on the two trend-count tables, and the check's list of app-callable functions is level with the database tests' list. **One new migration** (`20261224070200`). Hand-over: `.handover/pxrankreds.md`.
+
+## 24 Dec 2026: the founder adds staff by work email (pwfix-staffadd), checked and ready to land
+
+Fixes walk faults B3 and M4 (pwalk15): `/staff` takes a work email, a first name and a role, and ops sees staff first names in the activity log. Before a new person can sign in to production, the founder still has to set up their second factor. Hand-over: `.handover/pwfix-staffadd.md`. Check: no blockers, no majors, four minors (`.review/pwfix-staffadd-chk.md`).
 
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 

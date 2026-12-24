@@ -3,6 +3,7 @@
  * so tests and screenshots can draw any state: loading, ready, personalisation off, nothing to suggest, error.
  * `../TillyPicks.tsx` fills it from the picks port, the consent, the location and the city's clock.
  */
+import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { EmptyState, ExploreCard, Icon, SectionHeader, Text, tokens, useTheme } from "@tonightly/ui-native/v2";
 import { ScrollView, View } from "react-native";
 import { cardHref, cardKey, cardProps, type PicksAudience } from "./model";
@@ -82,7 +83,7 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
                     style={{ flexDirection: "row", alignItems: "center", minHeight: tokens.space["cell-min"], paddingHorizontal: tokens.space[4], borderRadius: tokens.radius.md, backgroundColor: c.fill }}>
                     <Text variant="body" color="text-2">Hidden.</Text>
                   </View>
-                ) : (
+                ) : (<>
                 <ExploreCard
                   {...cardProps(card, audience)}
                   onPress={onOpen && cardHref(card) ? () => onOpen(card, i) : undefined}
@@ -91,7 +92,8 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
                   onUndo={onUndo ? () => onUndo(card) : undefined}
                   hidden={hiddenKeys?.has(cardKey(card))}
                 />
-                )}
+                {isMadeUpVenueName(card.title) && !hiddenKeys?.has(cardKey(card)) ? <Text variant="footnote" color="text-2">{MADE_UP_VENUE}</Text> : null}
+                </>)}
               </View>
             ))}
           </ScrollView>

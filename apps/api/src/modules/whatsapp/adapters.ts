@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
@@ -506,9 +507,9 @@ export class DbClaimClient implements ClaimClient {
   async verifyByWhatsapp(input: { code: string; phoneHash: PhoneHash; at: Date }): Promise<ClaimCheck> {
     return this.deps.db.service(null, async (tx) => {
       const [c] = await tx<{ id: string; claimId: string; placeId: string; purpose: "claim" | "optin"; expectedHash: string; termsVersion: string;
-        bookingOptin: boolean; venueName: string; userId: string | null; role: string | null; status: string; usedAt: Date | null }[]>`
+        bookingOptin: boolean; claimAsked: boolean; venueName: string; userId: string | null; role: string | null; status: string; usedAt: Date | null }[]>`
         select k.id, k.claim_id, k.place_id, k.purpose, k.expected_hash, k.terms_version, k.booking_optin, p.name as venue_name,
-               vc.user_id, vc.role, vc.status, k.used_at
+               vc.user_id, vc.role, vc.status, k.used_at, vc.whatsapp_bookings as claim_asked
           from public.whatsapp_claim_codes k
           join public.venue_claims vc on vc.id = k.claim_id
           join public.places p on p.id = k.place_id
@@ -523,12 +524,15 @@ export class DbClaimClient implements ClaimClient {
         if (c.expectedHash !== input.phoneHash) return { ok: false, reason: "unknown_code" };
         if (c.purpose === "claim" && c.status !== "verified") return { ok: false, reason: "needs_review", venueName: c.venueName };
         if (c.purpose === "optin" && c.status !== "verified") return { ok: false, reason: "unknown_code" };
-        return { ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.purpose === "optin" || c.bookingOptin, termsVersion: c.termsVersion };
+        if (c.purpose === "optin" && !termsStand(c.termsVersion)) return termsRefusal(c.venueName);
+        return rightCode(c);
       }
       if (c.expectedHash !== input.phoneHash) {
         await tx`update public.whatsapp_claim_codes set wrong_tries = wrong_tries + 1, updated_at = now() where id = ${c.id}`;
         return { ok: false, reason: "wrong_number", venueName: c.venueName };
       }
+      // Before the code is used up: nothing about it changes.
+      if (c.purpose === "optin" && !termsStand(c.termsVersion)) return termsRefusal(c.venueName);
       await tx`update public.whatsapp_claim_codes set used_at = now(), updated_at = now() where id = ${c.id}`;
       if (c.purpose === "claim") {
         if (c.status !== "pending") return { ok: false, reason: "unknown_code" };
@@ -544,9 +548,27 @@ export class DbClaimClient implements ClaimClient {
       } else if (c.status !== "verified") {
         return { ok: false, reason: "unknown_code" };
       }
-      return { ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.purpose === "optin" || c.bookingOptin, termsVersion: c.termsVersion };
+      return rightCode(c);
     });
   }
+}
+
+/** Booking requests go on, and the version is recorded, only for the final venue terms. */
+const termsStand = (version: string) => VENUE_TERMS.final && version === VENUE_TERMS_VERSION;
+
+/** A booking-number code for terms that do not stand: the draft, or an older version (the venue page gives a new code). */
+const termsRefusal = (venueName: string): ClaimCheck => ({ ok: false, reason: VENUE_TERMS.final ? "unknown_code" : "terms_not_final", venueName });
+
+/** The answer to a right code. A claim from before still counts; its booking requests stay off unless its terms stand. */
+function rightCode(c: { purpose: "claim" | "optin"; claimId: string; placeId: string; venueName: string; bookingOptin: boolean; claimAsked: boolean; termsVersion: string }): ClaimCheck {
+  const yes = c.purpose === "optin" || c.bookingOptin;
+  const bookingOptIn = yes && termsStand(c.termsVersion);
+  // A code made while the terms were a draft holds no yes: the claim says whether requests were asked for.
+  const asked = yes || c.claimAsked;
+  return {
+    ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn, termsVersion: c.termsVersion,
+    ...(asked && !VENUE_TERMS.final ? { termsNotFinal: true as const } : {}),
+  };
 }
 
 /**

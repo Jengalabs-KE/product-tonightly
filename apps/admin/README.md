@@ -14,6 +14,9 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   review-text and vendor switches per market, the kill switch). Plus the activity log and staff roles.
 - Staff sign-in: work email, one-time link or code (Supabase Auth), then the staff role check on every
   page and action. A member, or a suspended staff account, is refused. Optional second factor (TOTP).
+  The founder adds people on `/staff` by work email and first name (`staff.add`): that makes the account
+  and gives the role, and sends nothing. Sign-in itself never makes an account. Someone else's old
+  account at the sign-in service with that address loses its password and sessions.
 - Every write is a staff action in `supabase/migrations/20261202170000_b21_01_admin_actions.sql`: the
   database checks the role again, locks the row, checks its state and writes one `audit_log` row
   (`admin.<area>.<verb>`) in the same transaction. The console has no service key and writes no table.

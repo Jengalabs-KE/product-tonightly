@@ -2,9 +2,11 @@
 /**
  * How guests book, and booking requests by WhatsApp (B22's opt-in routes, live). Turning requests
  * on asks the V-OPT question on its own (docs/legal/07); a number not yet proven gets a code to
- * send from it first.
+ * send from it first. While the venue terms are a draft nobody can turn requests on, here or on the
+ * server; once they are final, the terms version goes only with the ticked box.
  */
 import { useCallback, useEffect, useState } from "react";
+import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
 import { Badge, Button, Icon, Notice, Text, TextField } from "@tonightly/ui-web";
 import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
@@ -17,7 +19,7 @@ import { OPTIN } from "../../_lib/terms";
 import type { BookingMethod, Listing, VenueWhatsapp, WhatsappCode } from "../../_lib/types";
 import { useUnsaved } from "../../_lib/leave";
 import { useVenueArea } from "../VenueArea";
-import { ButtonLink, Loading, Section, SourceNote, Status } from "../ui";
+import { ButtonLink, Check, Loading, Section, SourceNote, Status } from "../ui";
 import { useSave } from "./useSave";
 
 export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canEdit: boolean }) {
@@ -58,9 +60,10 @@ type Wa = { kind: "loading" } | { kind: "denied" } | { kind: "error"; text: stri
 
 export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | null }) {
   const { venue } = useVenueSession();
-  const { placeId, role } = useVenueArea();
+  const { placeId, role, name } = useVenueArea();
   const [wa, setWa] = useState<Wa>({ kind: "loading" });
   const [asking, setAsking] = useState(false);
+  const [terms, setTerms] = useState(false);
   const [number, setNumber] = useState(suggestedNumber ?? "");
   const [code, setCode] = useState<WhatsappCode | null>(null);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saved"; text: string } | { kind: "error"; text: string }>({ kind: "idle" });
@@ -93,15 +96,22 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
     return () => clearInterval(t);
   }, [pending, load]);
 
+  /** Opens or closes the question. The terms box always starts empty. */
+  function ask(open: boolean) {
+    setTerms(false);
+    setAsking(open);
+  }
+
   async function turnOn() {
+    if (!terms) return;
     if (!looksLikePhone(number)) return setState({ kind: "error", text: "Check the number, like 0712 345 678." });
     setBusy(true);
     setState({ kind: "idle" });
     try {
-      const r = await venue("putVenueWhatsapp", { params: { placeId }, body: { whatsappNumber: phoneForApi(number), termsVersion: VENUE_TERMS_VERSION, agree: true } });
+      const r = await venue("putVenueWhatsapp", { params: { placeId }, body: { whatsappNumber: phoneForApi(number), termsVersion: VENUE_TERMS_VERSION, termsAccepted: true, agree: true } });
       setWa({ kind: "ok", wa: r.whatsapp });
       setCode(r.whatsapp.confirm);
-      setAsking(false);
+      ask(false);
       setState({ kind: "saved", text: r.whatsapp.state === "on" ? "Booking requests are on." : "Almost there: send the code below from that WhatsApp." });
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });
@@ -138,8 +148,8 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
             <Text variant="body" as="p">Requests go to the WhatsApp number ending in {wa.wa.numberEndsWith}{wa.wa.optedInAt ? `, since ${ago(wa.wa.optedInAt)}` : ""}.</Text>
           ) : null}
           {wa.wa.state === "paused" ? <Notice tone="warning">Our team has paused requests to your venue for now. We&apos;ll message you about it. Nothing for you to do.</Notice> : null}
-          {wa.wa.state === "stopped" ? <Notice tone="plain">You sent STOP from your WhatsApp, so requests are off. Send START from that number, or turn them on here.</Notice> : null}
-          {wa.wa.state === "pending" ? (
+          {wa.wa.state === "stopped" ? <Notice tone="plain">You sent STOP from your WhatsApp, so requests are off. Send START from that number{VENUE_TERMS.final ? ", or turn them on here" : " to turn them back on"}.</Notice> : null}
+          {wa.wa.state === "pending" && VENUE_TERMS.final ? (
             <div className="v-stack-sm">
               <Text variant="body" as="p">Waiting for one message from the number ending in {wa.wa.numberEndsWith}.</Text>
               {code ?? wa.wa.confirm ? (
@@ -154,15 +164,19 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
           ) : null}
 
           {role !== "host" && wa.wa.state !== "paused" ? (
-            asking ? (
+            <>
+            {VENUE_TERMS.final ? null : <Notice tone="warning">{VENUE_TERMS_NOT_FINAL}</Notice>}
+            {asking && VENUE_TERMS.final ? (
               <div className="v-optin">
                 <TextField label="Your venue's WhatsApp number" type="tel" inputMode="tel" placeholder="0712 345 678" value={number} outline onChange={(e) => setNumber(e.target.value)}
                   hint="The venue's business number, not a staff member's own." />
                 <Text variant="label" as="p">{OPTIN.question(looksLikePhone(number) ? phoneText(number) : "this number")}</Text>
                 <Text variant="caption" color="text-2" as="p">{OPTIN.body}</Text>
+                <Text variant="caption" as="p"><a href="/venues/terms" target="_blank" rel="noopener noreferrer">Read the full venue terms</a> (opens in a new tab).</Text>
+                <Check checked={terms} onChange={setTerms}>I run {name} or I&apos;m authorised by the person who does, and I accept the venue terms.</Check>
                 <div className="v-actions v-actions-stack">
-                  <Button variant="whatsapp" icon="whatsapp-logo" loading={busy} onClick={() => void turnOn()}>{OPTIN.yes}</Button>
-                  <Button variant="secondary" disabled={busy} onClick={() => setAsking(false)}>{OPTIN.no}</Button>
+                  <Button variant="whatsapp" icon="whatsapp-logo" loading={busy} disabled={!terms} onClick={() => void turnOn()}>{OPTIN.yes}</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => ask(false)}>{OPTIN.no}</Button>
                 </div>
                 <Text variant="caption" color="muted" as="p">We record when and how you agreed.</Text>
               </div>
@@ -178,14 +192,15 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
                   </div>
                 ) : wa.wa.state === "on" ? (
                   <>
-                    <Button variant="secondary" size="sm" onClick={() => setAsking(true)}>Use another number</Button>
+                    {VENUE_TERMS.final ? <Button variant="secondary" size="sm" onClick={() => ask(true)}>Use another number</Button> : null}
                     <Button variant="ghost" size="sm" onClick={() => setConfirmOff(true)}>Turn off</Button>
                   </>
-                ) : (
-                  <Button variant="whatsapp" icon="whatsapp-logo" size="sm" onClick={() => setAsking(true)}>{wa.wa.state === "pending" ? "Get a new code" : "Turn on booking requests"}</Button>
-                )}
+                ) : VENUE_TERMS.final ? (
+                  <Button variant="whatsapp" icon="whatsapp-logo" size="sm" onClick={() => ask(true)}>{wa.wa.state === "pending" ? "Get a new code" : "Turn on booking requests"}</Button>
+                ) : null}
               </div>
-            )
+            )}
+            </>
           ) : null}
         </>
       ) : null}

@@ -105,5 +105,7 @@ export const copy = {
     startLink
       ? `This number sent STOP, so we won't send booking requests to it. To turn them on, send START here: ${startLink}`
       : "This number sent STOP, so we won't send booking requests to it. Reply START to turn them on.",
+  /** The same line as on the venue page (VENUE_TERMS_NOT_FINAL in packages/contracts). */
+  venueTermsNotFinal: 'Our venue terms are not final yet; we will write to you',
   claimUnknown: "That claim code didn't work or has expired. Start again on the venue page to get a new one.",
 } as const;

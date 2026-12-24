@@ -1,3 +1,4 @@
+import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { memo, type ReactElement, type ReactNode } from "react";
 import { Share, View, type StyleProp, type ViewStyle } from "react-native";
 import { Credential, Icon, IconButton, Photo, PressMenu, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, TAP, radius, space, trustText, useTheme, type PressMenuItem } from "@/src/ui";
@@ -219,6 +220,11 @@ function Held({ item, saved, onSave, style, children }: Pick<CardProps, "item" |
   return <PressMenu title={name} items={items}>{children}</PressMenu>;
 }
 
+/** pf24load: a long name is cut off at its end, where "(demo)" sits, so the card says it on its own line. */
+function MadeUp({ name }: { name: string }) {
+  return isMadeUpVenueName(name) ? <Text variant="footnote" color="text-2" weight={600}>{MADE_UP_VENUE}</Text> : null;
+}
+
 /** A card for a row (Tonight, Explore): the photo (or "No photo yet"), the name, one meta line, the flags and the proof line. */
 export const ItemTile = memo(function ItemTile(p: CardProps & { width?: number }) {
   return <Held item={p.item} saved={p.saved} onSave={p.onSave} style={{ width: p.width ?? TILE_WIDTH }}><Tile {...p} /></Held>;
@@ -240,6 +246,7 @@ function Tile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: Car
           </Photo>
         </CardPhoto>
         <Text variant="headline" lines={2} style={{ marginTop: space[2] }}>{name}</Text>
+        <MadeUp name={name} />
         <Text variant="footnote" color="text-muted" lines={2} style={{ marginTop: 1 }}>{metaLine(item)}</Text>
       </Pressable>
       <View style={{ gap: space[1], marginTop: space[1] }}>
@@ -265,6 +272,7 @@ function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; o
       <Pressable role="button" feedback="dim" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
         {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600} lines={1}>{item.when}</Text> : null}
         <Text variant="headline" lines={2}>{name}</Text>
+        <MadeUp name={name} />
         <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
         <Suggested item={item} />
         <OpenLine item={item} />
@@ -314,6 +322,7 @@ function Row({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps
           <View style={{ flex: 1, gap: space[1] }}>
             {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600}>{item.when}</Text> : null}
             <Text variant="headline" lines={2}>{name}</Text>
+            <MadeUp name={name} />
             <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
             <Suggested item={item} />
             <OpenLine item={item} />

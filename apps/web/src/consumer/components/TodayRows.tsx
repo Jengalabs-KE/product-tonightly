@@ -1,7 +1,7 @@
 // The Today rows (plan/17 F7, T22, T24). One call to the API gives the rows in order; every card's
 // match score and reason come from the one suggestion engine. A row with no data shows its own
 // empty line, never an invented number. Draws what the API sent and nothing else.
-import { buildTodayStates, failedRowTitle, type ResponseOf, type TodayTrendsState } from "@tonightly/contracts";
+import { buildTodayStates, failedRowTitle, isMadeUpVenueName, MADE_UP_VENUE, type ResponseOf, type TodayTrendsState } from "@tonightly/contracts";
 import { Badge, EventCard, Notice, PlaceCard, Text } from "@tonightly/ui-web";
 import Link from "next/link";
 import { flagWords } from "@/app/(consumer)/search/model";
@@ -62,6 +62,7 @@ function TodayCardView({ c, now }: { c: Card; now: Date }) {
         artVariant={artVariant(c.id)}
         href={placeHref({ id: c.id, name: c.name })}
         why={why}
+        badges={isMadeUpVenueName(c.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
       />
       {facts}
     </div>

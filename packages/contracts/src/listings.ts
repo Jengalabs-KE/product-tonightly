@@ -69,7 +69,8 @@ export const VENUE_TERMS_VERSION = "VT-1";
 /**
  * The one switch. While the full venue terms have blanks, `final` is false: the terms show as a
  * draft and nobody can accept them, on any screen or on the server. Set it to true once the final
- * text is in. (An object, so tests of the claim flows can open it.)
+ * text is in, and give the final text a new VENUE_TERMS_VERSION: old records may name the draft's.
+ * (An object, so tests of the claim flows can open it.)
  */
 export const VENUE_TERMS: { final: boolean } = { final: false };
 export const VENUE_TERMS_NOT_FINAL = "Our venue terms are not final yet; we will write to you";

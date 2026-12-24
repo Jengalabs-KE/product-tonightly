@@ -1,4 +1,4 @@
-import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL } from "@tonightly/contracts";
+import { VENUE_TERMS, VENUE_TERMS_NOT_FINAL, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { isoReq, iso, type Tx } from "../../lib/db";
 import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
@@ -161,7 +161,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const listed = p?.listed ? digitsOf(p.listed) : null;
         if (!listed) throw conflict("conflict", "This venue has no WhatsApp number on its listing.");
         const [t] = await tx<{ termsVersion: string }[]>`select terms_version from public.venue_claims where id = ${c.id}`;
-        const whatsappCode = await issueCode(deps, tx, { claimId: c.id, placeId: c.placeId, purpose: "claim", expectedHash: hasher.hash(listed), numberDigits: listed, termsVersion: t!.termsVersion, bookingOptIn: c.whatsappBookings });
+        // A draft is never stored on a new code, nor a yes to it. The claim row still says what they asked for.
+        const stored = VENUE_TERMS.final ? { termsVersion: t!.termsVersion, bookingOptIn: c.whatsappBookings } : { termsVersion: "none", bookingOptIn: false };
+        const whatsappCode = await issueCode(deps, tx, { claimId: c.id, placeId: c.placeId, purpose: "claim", expectedHash: hasher.hash(listed), numberDigits: listed, ...stored });
         return { claim: claimView(c), whatsappCode };
       });
     },
@@ -215,6 +217,9 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       }),
 
     putVenueWhatsapp: async ({ deps, user, params, body }) => {
+      // The version is stored as proof, so it needs final terms and a yes to exactly those.
+      if (!VENUE_TERMS.final) throw conflict("conflict", VENUE_TERMS_NOT_FINAL);
+      if (!body.termsAccepted || body.termsVersion !== VENUE_TERMS_VERSION) throw conflict("conflict", "Reload this page, then tick the box for the venue terms and try again.");
       await deps.limiter.hit([{ name: "venue_whatsapp.hour", windowSeconds: 3600, max: 10 }], `user:${user.userId}`);
       return deps.db.service(user.userId, async (tx) => {
         await requireVenueStaff(tx, params.placeId, user.userId);

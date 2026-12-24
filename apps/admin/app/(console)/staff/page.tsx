@@ -42,13 +42,20 @@ export default async function Staff() {
           })}
         </tbody>
       </table>
-      <h2>Give a role</h2>
+      <h2>Add someone</h2>
       <div className="panel" style={{ maxWidth: 520 }}>
-        <p className="small muted">The person must already have a Plansy account (they sign in once with their work email). Paste their account ID.</p>
-        <ActionForm action="staff.set" fixed={{ grant: true }} submit="Give the role">
+        <p className="small muted">
+          They can then sign in here with this email and the code we send to it. Check the address: whoever reads that inbox gets in. No email is sent now, so tell
+          them yourself. To give someone here another role, use the same email; their name stays as it is.
+        </p>
+        <ActionForm action="staff.add" submit="Add to staff" confirm="Is the address right? This person will be able to use the console.">
           <div className="field">
-            <label htmlFor="s-user">Account ID</label>
-            <input id="s-user" name="userId" required pattern="[0-9a-fA-F-]{36}" />
+            <label htmlFor="s-email">Work email</label>
+            <input id="s-email" name="email" type="email" required maxLength={200} autoComplete="off" />
+          </div>
+          <div className="field">
+            <label htmlFor="s-name">First name</label>
+            <input id="s-name" name="firstName" required maxLength={40} autoComplete="off" />
           </div>
           <div className="field">
             <label htmlFor="s-role">Role</label>

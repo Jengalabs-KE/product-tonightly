@@ -8,7 +8,7 @@ import { Worker } from "../../../worker/worker";
 import { enqueueWhatsapp, whatsappJobHandlers } from "../jobs";
 import { WhatsappRuntime } from "../runtime";
 import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
-import { VENUE_TERMS } from "@tonightly/contracts";
+import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 
 // The claim flows as they run once the venue terms are final (venue-terms.test.ts holds them closed).
 VENUE_TERMS.final = true;
@@ -46,7 +46,7 @@ const retryNow = () => e.admin.sql`update public.jobs set run_at = now() where s
 
 async function claim(v: { placeId: string; digits: string }) {
   const owner = await signIn(e);
-  const c = await api(owner, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1", whatsappBookings: true });
+  const c = await api(owner, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: true });
   await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
   return { ...v, owner };
 }

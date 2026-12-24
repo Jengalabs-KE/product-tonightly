@@ -35,6 +35,7 @@ export const samples = (id: string): Record<keyof typeof consoleActions, Record<
   "own.takedown": { sourceId: id, kind: "place", itemId: id, requestId: id, reason: R },
   "handCheck.draw": { cityId: id, size: 100 },
   "handCheck.record": { itemId: id, isOpen: true, rightSpot: true, rightCategory: false, hoursRight: true, note: "Shut on Mondays" },
+  "staff.add": { email: "zuri@staff.example.test", firstName: "Zuri", role: "curator" },
   "staff.set": { userId: id, role: "curator", grant: true },
   "advisory.raise": { areaId: id, firstDay: "2099-01-01", lastDay: "2099-01-14", level: "hide", message: "A made-up closure for the test" },
   "advisory.lift": { advisoryId: id, reason: R },

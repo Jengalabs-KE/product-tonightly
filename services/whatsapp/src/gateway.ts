@@ -297,9 +297,10 @@ export class Gateway {
       // Booking requests start with a START on the venue number, when there is one.
       const elsewhere = line === 'people' && this.cfg.venuePhoneNumberId ? this.cfg.venueDisplayNumber : undefined;
       body = r.bookingOptIn && stopped ? `${confirmed} ${copy.claimStillStopped(elsewhere ? `https://wa.me/${elsewhere}?text=START` : undefined)}` : confirmed;
+      if (r.termsNotFinal) body = `${body} ${copy.venueTermsNotFinal}`;
     } else {
       body =
-        r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : r.reason === 'needs_review' ? copy.claimNeedsReview(r.venueName ?? 'that venue') : copy.claimUnknown;
+        r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : r.reason === 'needs_review' ? copy.claimNeedsReview(r.venueName ?? 'that venue') : r.reason === 'terms_not_final' ? copy.venueTermsNotFinal : copy.claimUnknown;
     }
     c.logger.info('claim.whatsapp', { ok: r.ok, ...(r.ok ? {} : { reason: r.reason }) });
     await c.sender.send(who, { type: 'text', body }, { purpose: 'claim_reply', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:claim`, line, allowOptedOut: r.ok, essential: true });

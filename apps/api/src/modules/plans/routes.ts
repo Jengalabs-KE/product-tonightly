@@ -12,6 +12,7 @@ import { latestConsent } from "../consents/routes";
 import { canInvite, crewPlanInvitees } from "../crews/routes";
 import { partiesAreOn } from "../parties/off";
 import { addLoopPitch } from "../pitches/routes";
+import { calledOffFacts, calledOffLine } from "./called-off";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
@@ -426,13 +427,15 @@ export const planHandlers: Handlers = {
     return deps.db.service(user.userId, async (tx) => {
       const [found] = "keycode" in body
         ? await tx<{ id: string }[]>`select id from public.plans where keycode = ${body.keycode} and kind = 'plan'
-                                       and status in ('draft', 'gathering', 'voting') order by created_at desc limit 1`
+                                       and (status in ('draft', 'gathering', 'voting') or (status = 'cancelled' and settings->>'loop' = 'v2'))
+                                     order by (status = 'cancelled'), created_at desc limit 1`
         : await tx<{ id: string }[]>`select id from public.plans where link_code = ${body.linkCode} and kind = 'plan'`;
       if (!found) throw notFound("That code doesn't match an open Plan.");
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
       const tokens = c.req.header(GUEST_TOKENS_HEADER);
-      if (existing) {
+      // Someone still waiting to be let in to a called-off Plan is told it is off, like anyone not on it.
+      if (existing && (existing.joinApproved || row.status !== "cancelled" || body.answer === "out")) {
         // Someone the organiser added who also said "I'm in" from the link: their guest place becomes this one.
         const own = existing.joinApproved && takesJoins(row) ? await ownGuestPlace(tx, row.id, tokens) : null;
         if (own && !body.guestPlace)
@@ -470,11 +473,13 @@ export const planHandlers: Handlers = {
         return { planId: row.id, joinApproved: true, state: now.state, ...(line ? { waitingPosition: line.position } : {}),
           guestPlace: { sentAt: own.sentAt, foodNeedsMoved } };
       }
-      await requireToldTime(tx, row);
+      // Called off is said as that, also once its time has passed.
+      if (row.status !== "cancelled") await requireToldTime(tx, row);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
-      if (row.status === "cancelled") throw new ApiError(409, "plan_closed", "This plan was called off.");
-      if (!takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
+      const off = row.status === "cancelled" ? await calledOffFacts(tx, row.id) : null;
+      if (off && !off.readable) throw notFound("keycode" in body ? "That code doesn't match an open Plan." : "This link has expired.");
+      if (!off && !takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
       const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (removed) throw forbidden("The organiser took you off this Plan. Ask them to add you again.");
@@ -482,6 +487,8 @@ export const planHandlers: Handlers = {
         const [b] = await tx<{ blocked: boolean }[]>`select private.is_blocked_between(${row.organiserId}::uuid, ${user.userId}::uuid) as blocked`;
         if (b?.blocked) throw notFound("This link has expired.");
       }
+      // Said only to someone the open Plan would have let in or shown: after the link, removal and block checks.
+      if (off) throw new ApiError(409, "plan_closed", calledOffLine(off.by));
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
       // plan/25: a No needs no room.
       if (n!.n >= row.maxMembers && !(body.answer === "out" && isIDecide(row)))

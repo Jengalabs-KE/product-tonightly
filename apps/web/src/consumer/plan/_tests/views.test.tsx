@@ -171,8 +171,8 @@ describe("each state says the right thing", () => {
     const undo = words("plan-cancelled-undo");
     expect(undo).toContain("You called the plan off. Everyone in it was told. Undo");
     expect(undo).not.toContain("Bring it back");
-    for (const v of ["plan-cancelled-member", "plan-cancelled-past"]) {
-      expect(words(v)).toContain("This plan was called off.");
+    for (const [v, line] of [["plan-cancelled-member", "The organiser called this plan off."], ["plan-cancelled-past", "This plan was called off."]] as const) {
+      expect(words(v)).toContain(line);
       expect(words(v)).not.toContain("Bring it back");
       expect(words(v)).not.toContain("Undo");
     }

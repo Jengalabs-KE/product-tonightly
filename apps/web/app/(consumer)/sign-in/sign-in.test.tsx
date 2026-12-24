@@ -27,7 +27,8 @@ describe("Create account and Sign in", () => {
     const html = renderToStaticMarkup(<SignIn />);
     const t = text(html);
     expect(t).toContain("Create your account");
-    expect(t).toContain("I agree to the terms of use . I am 18 or older.");
+    expect(t).toContain("I agree to the terms of use .");
+    expect(t).not.toContain("18 or older");
     expect(html).toMatch(/type="checkbox"(?![^>]*checked)/);
     expect(html).toContain('href="/sign-in?next=%2Fplans%2Fnew"');
     expect(t).toContain("Look around first, no account");

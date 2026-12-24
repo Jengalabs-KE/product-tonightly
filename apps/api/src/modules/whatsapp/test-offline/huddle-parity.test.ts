@@ -1,6 +1,6 @@
 import { v2 } from "@tonightly/huddle-engine";
 import { describe, expect, it } from "vitest";
-import { deadlinesFor, DEFAULT_PEOPLE_CONFIG, pickWinner, type Participant, type PlanOption } from "../../../../../../services/whatsapp/src/people/index";
+import { deadlinesFor, lockTimeFor, DEFAULT_PEOPLE_CONFIG, pickWinner, type Participant, type PlanOption } from "../../../../../../services/whatsapp/src/people/index";
 
 /**
  * "The cutoff picks by the huddle rules": the 1:1 flow keeps its own small copy of the Simple-mode rules
@@ -51,13 +51,22 @@ describe("the times are the engine's K1, K2 and K3", () => {
     const offset = 180;
     for (let run = 0; run < 2000; run++) {
       const created = Date.UTC(2026, 11, 1) + int(14 * 24 * 60) * 60_000;
-      // The plan starts 45 minutes to 6 days later (the flow does not start a plan any closer than 45 minutes).
-      const table = created + (45 + int(6 * 24 * 60 - 45)) * 60_000;
+      // The plan starts 1 minute to 6 days later, every other one within 90 minutes: the flow does not start a plan
+      // closer than 45 minutes, but the organiser can take their time to say yes to the notice.
+      const table = created + (1 + int(run % 2 ? 90 : 6 * 24 * 60)) * 60_000;
       const k1 = v2.k1Cutoff({ createdAt: created, tableTime: table, utcOffsetMin: offset });
       const mine = deadlinesFor(new Date(created), new Date(table), "Africa/Nairobi", DEFAULT_PEOPLE_CONFIG);
-      expect(mine.cutoffAt.getTime(), `run ${run}`).toBe(Math.min(k1, table - 20 * 60_000));
-      expect(mine.lockAt.getTime() - mine.cutoffAt.getTime()).toBe(v2.k2LockAt(0));
+      expect(mine.cutoffAt.getTime(), `run ${run}`).toBe(Math.min(k1, v2.lastCutoff(created, table)!));
+      expect(mine.lockAt.getTime(), `run ${run}`).toBe(v2.lockAtFor(mine.cutoffAt.getTime(), table));
       expect(mine.ideasCloseAt.getTime(), `run ${run}`).toBe(v2.k3SuggestionsClose(created, mine.cutoffAt.getTime()));
+    }
+  });
+
+  it("the wait to confirm is skipped at the same minute, whenever the vote closes", () => {
+    const start = Date.UTC(2026, 11, 4, 17);
+    for (let before = -30; before <= 60; before++) {
+      const closes = start - before * 60_000;
+      expect(lockTimeFor(closes, start, DEFAULT_PEOPLE_CONFIG), `${before} minutes before`).toBe(v2.lockAtFor(closes, start));
     }
   });
 });

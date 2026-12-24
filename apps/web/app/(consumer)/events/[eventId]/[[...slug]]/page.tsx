@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { iDecideOn } from "@tonightly/contracts";
+import { ageLabel, iDecideOn } from "@tonightly/contracts";
 import { Badge, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
 import { FreshLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
@@ -102,7 +102,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             <TrustLabel kind={e.label} />
             <FreshLine at={e.lastChecked} kind="event" now={now} />
             {isMadeUpVenueName(venue?.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
-            {e.ageLimit ? <Badge tone="warning">{e.ageLimit}+ only</Badge> : null}
+            {e.ageLimit ? <Badge tone="dusk">{ageLabel(e.ageLimit)}</Badge> : null}
           </div>
           <div className="c-mini-actions">
             {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink> : null}
@@ -124,7 +124,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {e.dressCode ? <div><dt>Dress code</dt><dd>{e.dressCode}</dd></div> : null}
           </dl>
           <Text variant="caption" color="muted" as="p">
-            {e.label === "verified" ? "Confirmed by the organiser or our team." : e.label === "found" ? "Found on the organiser's public pages. Check details before you buy." : "Not confirmed by the organiser yet. Check before you go."}
+            {e.label === "verified" ? "Listed by two sources, or checked by our team." : e.label === "found" ? "Found on a public page. Check details before you buy." : "Not confirmed by the organiser yet. Check before you go."}
           </Text>
           <div style={{ display: "flex", justifyContent: "flex-start" }}>
             <ReportProblem name={e.title} target={{ kind: "event", id: e.id }} />

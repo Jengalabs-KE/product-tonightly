@@ -98,7 +98,7 @@ export interface Place {
 /** The place has not opened: never suggested or picked. Asked for by name, it is shown with its notice. */
 export const isNotOpenYet = (p: Pick<Place, 'status'>): boolean => p.status === 'opening_soon';
 
-export type EventStatus = 'scheduled' | 'sold_out' | 'cancelled' | 'postponed' | 'moved';
+export type EventStatus = 'scheduled' | 'sold_out' | 'cancelled' | 'postponed' | 'moved' | 'expected';
 
 export interface TonightEvent {
   id: string;
@@ -118,6 +118,8 @@ export interface TonightEvent {
   trust: TrustLabel;
   confidence: number;
   checkedAt: string;
+  /** The last real check; null: never. Left out: `checkedAt` counts as one. */
+  verifiedAt?: string | null;
   sources: SourceLink[];
   /** Cautions the catalogue adds (an area advisory's message, ps30). Each becomes a caution on the option. */
   notices?: string[];

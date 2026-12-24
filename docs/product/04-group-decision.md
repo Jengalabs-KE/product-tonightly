@@ -158,7 +158,7 @@ The open vote (GD-8):
 | 2 | Most **In** wins. |
 | 3 | Tie: fewest **Pass**. |
 | 4 | Tie: most **Maybe**. |
-| 5 | Tie: the shorter trip for the person travelling furthest (start areas members gave; skipped with fewer than 2 known). |
+| 5 | Tie: the shorter trip for the person travelling furthest (start areas members gave; skipped with fewer than 2 known, or when a place in the tie has no trip time). |
 | 6 | Tie: the higher fit score (below, no stand-in votes). |
 | 7 | Tie: the organiser picks; at K2 a seeded coin flip. |
 | Guard | A place cannot win if more than half the people who voted **on that place** passed on it, while another place is still in. A Maybe is not a pass. |

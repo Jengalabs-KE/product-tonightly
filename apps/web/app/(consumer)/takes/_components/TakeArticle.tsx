@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
+import { pastDay } from "@/src/consumer/lib/format";
 import { composeHref } from "../_lib/compose";
 import { takeView, type Take } from "../_lib/takes";
 
@@ -13,7 +14,7 @@ export function TakeArticle({ take: t, photo }: { take: Take; photo: (p: TakePho
   return (
     <article className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="take-page">
       <div className="c-stack" style={{ gap: "0.25rem" }}>
-        <Text variant="caption" color="muted" as="p">{v.who} wrote a Take{v.edited ? " · edited" : ""}</Text>
+        <Text variant="caption" color="muted" as="p">{v.who} wrote a Take on {pastDay(t.createdAt)}{v.edited ? " · edited" : ""}</Text>
         <Text variant="title-1" as="h1" aria-label={`${v.stars} stars`}>{"★".repeat(Math.floor(t.overall))}{t.overall % 1 ? "½" : ""} <span className="tn-t-label">{t.overall}/5</span></Text>
         {t.status !== "live" ? <Text variant="label" color="text-2" as="p">{t.status === "removed" ? "Removed: only you see this" : "Only you see this while we check it"}</Text> : null}
         {v.badge ? <Text variant="label" color="text-2" as="p">{v.badge}</Text> : null}

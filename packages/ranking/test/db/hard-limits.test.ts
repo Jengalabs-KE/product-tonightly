@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FEEDS, type ResultRow } from "../../src/types.js";
-import { AT, inTx, openDb, personId, ranking, world } from "./setup.js";
+import { AT, inTx, newPerson, openDb, personId, ranking, world } from "./setup.js";
 
 /**
  * "Tests that hard limits always filter" (plan/04 B25). An oracle written apart from the SQL reads
@@ -15,7 +15,7 @@ const ALLERGENS = ["peanut", "tree_nut", "gluten", "dairy", "egg", "fish", "shel
 interface Limits {
   diets: string[];
   allergies: string[];
-  age: number;
+  age: number | null;
   cap?: number;
   size?: number;
   notTonight: string[];
@@ -30,8 +30,9 @@ interface PlaceFact {
   subcategory: string | null;
 }
 
-function ageOf(dob: string | null, declared: boolean): number {
-  if (!dob) return declared ? 18 : 0;
+/** What they said themselves. Nobody is asked, so no answer has no age. */
+function ageOf(dob: string | null): number | null {
+  if (!dob) return null;
   const a = new Date(AT);
   const b = new Date(dob);
   let y = a.getUTCFullYear() - b.getUTCFullYear();
@@ -41,11 +42,10 @@ function ageOf(dob: string | null, declared: boolean): number {
 
 function personLimits(id: string): Limits {
   const s = world.tables.user_sensitive.find((x) => x.user_id === id);
-  const u = world.tables.users.find((x) => x.id === id)!;
   return {
     diets: [...(s?.diet ?? []), ...(s?.faith_rules ?? [])],
     allergies: s?.allergies ?? [],
-    age: ageOf(s?.date_of_birth ?? null, u.declared_18_plus),
+    age: ageOf(s?.date_of_birth ?? null),
     notTonight: [],
   };
 }
@@ -56,7 +56,7 @@ function breaks(l: Limits, f: PlaceFact): string | null {
     if (l.diets.some((d) => VEG.includes(d)) && f.food.length >= 5 && !f.food.some((i) => i.diets.some((d) => VEG.includes(d)))
         && !f.tags.some((t) => t === "vegetarian-options" || t === "vegan-options")) return "diet vegetarian";
   }
-  if (f.age !== null && f.age > 0 && l.age < f.age) return `age ${f.age}`;
+  if (f.age !== null && f.age > 0 && l.age !== null && l.age < f.age) return `age ${f.age}`;
   if (l.cap !== undefined && f.price !== null && f.price > l.cap * 1.1) return "budget";
   if (l.size !== undefined && f.capacity !== null && f.capacity < l.size) return "capacity";
   for (const n of l.notTonight) if (f.tags.includes(n) || f.category === n || f.subcategory === n) return `not tonight ${n}`;
@@ -181,7 +181,7 @@ describe("hard limits always filter", () => {
         const l: Limits = {
           diets: ls.flatMap((x) => x.diets),
           allergies: ls.flatMap((x) => x.allergies),
-          age: Math.min(...ls.map((x) => x.age)),
+          age: ls.some((x) => x.age !== null) ? Math.min(...ls.flatMap((x) => (x.age === null ? [] : [x.age]))) : null,
           ...(caps.length ? { cap: Math.min(...caps) } : {}),
           size: members.length,
           notTonight,
@@ -287,7 +287,7 @@ describe("hard limits always filter", () => {
     for (const x of res.results) for (const f of x.flags) expect(f).not.toMatch(/tree_nut|sesame|shellfish|halal/);
   });
 
-  it("an under-18 never sees an 18+ place or event, and signed-out visitors see them flagged", async () => {
+  it("only someone who said they are under 18 loses 18+ and 21+ places; everyone else sees them with the label", async () => {
     await inTx(db, async () => {
       await addAdversarialData(db);
       const r = ranking(db);
@@ -296,8 +296,27 @@ describe("hard limits always filter", () => {
       const adults = (await db.query<{ id: string }>(
         "select id from public.places where age_limit >= 18 union select id from public.events where age_limit >= 18")).rows.map((x) => x.id);
       expect(ids.some((id) => adults.includes(id))).toBe(false);
-      const anon = await r.search(null, { q: "", at: AT, limit: 50 });
-      for (const x of anon.results.filter((y) => adults.includes(y.id))) expect(x.flags).toContain("adults_only");
+      const said = await newPerson(db, { saidUnder18: true });
+      const quiet = await newPerson(db);
+      const known = await newPerson(db);
+      await db.query("insert into public.user_sensitive (user_id, date_of_birth) values ($1, '1990-01-01')", [known]);
+      const [bar, club] = (await db.query<{ id: string }>("select id from public.places where age_limit = 18 and listing_status = 'live' order by id limit 2")).rows.map((x) => x.id);
+      await db.query("update public.places set age_limit = 21 where id = $1", [club]);
+      await db.query("select ranking.refresh_places($1::uuid[])", [[bar, club]]);
+      const seen = async (who: string | null) => (await r.search(who, { q: "", at: AT, limit: 50 })).results.filter((x) => adults.includes(x.id));
+      expect(await seen(said)).toEqual([]);
+      // Signed out, no answer, or a date of birth over 18: the same places, always with the label.
+      for (const who of [null, quiet, known]) {
+        const got = await seen(who);
+        expect(got.length).toBeGreaterThan(0);
+        for (const x of got) {
+          expect(x.flags).toContain(x.id === club ? "age_limit:21" : "adults_only");
+          expect(x.flags).not.toContain("age_unconfirmed");
+        }
+      }
+      // The flag's own words.
+      const flags = (await db.query<{ f21: string; f18: string; none: string | null }>("select ranking.age_flag(21) as f21, ranking.age_flag(18) as f18, ranking.age_flag(16) as none")).rows[0]!;
+      expect(flags).toEqual({ f21: "age_limit:21", f18: "adults_only", none: null });
     });
   });
 });

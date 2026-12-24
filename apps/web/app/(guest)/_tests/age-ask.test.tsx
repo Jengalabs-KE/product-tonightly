@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Someone who joined a plan from its link never saw the sign-up tick: their plan page asks, and saves only a yes.
+// Someone who joined a plan from its link has never said an age: their plan page does not ask, and works as usual.
 // The API is a stub; all data is made up.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -7,8 +7,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ME, PLAN, makePitches, makePlan, makeTotals } from "@/src/consumer/plan/_tests/world";
 import { PlanHome } from "../_components/plan/PlanHome";
 import { clearSession, saveSession } from "../_lib/store";
-// The page loads it on demand; read once here so the test does not wait for the file.
-await import("@/src/consumer/session/AgeAsk");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,11 +52,11 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-it("asks someone who joined from the link, and saves the answer only when they tap yes", async () => {
+it("asks someone who joined from the link nothing about their age, and saves nothing for them", async () => {
   await act(async () => root.render(<PlanHome planId={PLAN} onSignedOut={() => undefined} />));
-  await waitFor(() => expect(box.querySelector("[data-testid=age-ask]")).toBeTruthy());
+  await waitFor(() => expect(box.textContent).toContain(makePlan().title));
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  expect(box.textContent).not.toMatch(/18 or older|how old|your age/i);
+  expect([...box.querySelectorAll("button")].map((b) => b.textContent)).not.toContain("I'm 18 or older");
   expect(sent).toEqual([]);
-  await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "I'm 18 or older")!.click());
-  await waitFor(() => expect(box.querySelector("[data-testid=age-ask]")).toBeNull());
-  expect(sent).toEqual([{ declared18Plus: true }]);
 });

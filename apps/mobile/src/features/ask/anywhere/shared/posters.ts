@@ -3,6 +3,7 @@
  * It uses the poster flow that exists (`ask/poster/`): the port that reads and sends, and the fields it needs.
  * Nothing here reads an image on its own: the card asks the port, after the person's own pick.
  */
+import { nightWord } from "../../../explore/hub/time";
 import type { EventFields, Submission } from "@tonightly/contracts";
 import { EAT_MS, localMidnight } from "../../model/time";
 import type { PickedImage } from "../../poster/pick.types";
@@ -43,7 +44,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function dayChips(now: number, read?: string): Array<{ date: string; label: string }> {
   const list = Array.from({ length: 21 }, (_, i) => {
     const d = new Date(localMidnight(now) + i * 86_400_000 + 12 * 3_600_000 + EAT_MS);
-    return { date: d.toISOString().slice(0, 10), label: i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()}` };
+    const date = d.toISOString().slice(0, 10);
+    return { date, label: nightWord(date, new Date(now), undefined, "Today") ?? `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()}` };
   });
   if (read && !list.some((d) => d.date === read)) {
     const d = new Date(`${read}T12:00:00Z`);

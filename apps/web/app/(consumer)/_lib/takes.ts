@@ -95,11 +95,12 @@ export function httpsOnly(v: unknown): string | null {
 }
 
 /** "12 Nov" from "2026-11-12"; empty when it cannot be read. */
-export function checkedText(isoDate: string | null | undefined): string {
+export function checkedText(isoDate: string | null | undefined, now: Date = new Date()): string {
   const m = isoDate ? /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate) : null;
   const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
   const day = m ? Number(m[3]) : 0;
-  return month && day >= 1 && day <= 31 ? `${day} ${month}` : "";
+  if (!month || day < 1 || day > 31) return "";
+  return Number(m![1]) === now.getUTCFullYear() ? `${day} ${month}` : `${day} ${month} ${m![1]}`;
 }
 
 function toExcerpt(v: unknown): ExcerptCard | null {
@@ -191,16 +192,19 @@ export function toRatings(v: unknown): RatingsCard | null {
   };
 }
 
-async function getJson(path: string, revalidate: number): Promise<unknown> {
-  const res = await fetch(`${API_URL_SERVER}${path}`, { next: { revalidate } } as RequestInit);
+/** `viewer`: what this browser's person says about themselves (server-api.ts `viewerHeaders`; the page passes it, as this file is also used in the browser). */
+type Viewer = Record<string, string>;
+
+async function getJson(path: string, viewer: Viewer, revalidate: number): Promise<unknown> {
+  const res = await fetch(`${API_URL_SERVER}${path}`, { headers: viewer, next: { revalidate } } as RequestInit);
   if (!res.ok) throw new Error(`API ${res.status} on ${path}`);
   return res.json();
 }
 
 /** The newest Takes on a place, or `failed` when the API cannot answer (the page says so). */
-export async function placeTakes(placeId: string, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
+export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
   try {
-    const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, revalidate)) as { takes?: unknown };
+    const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, viewer, revalidate)) as { takes?: unknown };
     if (!Array.isArray(j.takes)) return { takes: [], failed: true };
     return { takes: j.takes.map(toTake).filter((t): t is TakeCard => t !== null), failed: false };
   } catch {
@@ -209,18 +213,18 @@ export async function placeTakes(placeId: string, revalidate = 300): Promise<{ t
 }
 
 /** T31: "Popular here" for a place, or an empty list when the API cannot answer (the strip hides). */
-export async function placeDishes(placeId: string, revalidate = 300): Promise<DishCard[]> {
+export async function placeDishes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<DishCard[]> {
   try {
-    return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, revalidate));
+    return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, viewer, revalidate));
   } catch {
     return [];
   }
 }
 
 /** The Plansy rating row (the page is public, so there is no Friends row: that needs a sign-in). */
-export async function placeRatings(placeId: string, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
+export async function placeRatings(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
   try {
-    const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, revalidate));
+    const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, viewer, revalidate));
     return { ratings: r, failed: r === null };
   } catch {
     return { ratings: null, failed: true };
@@ -229,6 +233,9 @@ export async function placeRatings(placeId: string, revalidate = 300): Promise<{
 
 /** "4.5" for the half-step scale. */
 export const stars = (n: number) => (Math.round(n * 2) / 2).toFixed(1);
+
+/** U34: an average is shown to one decimal, as the phone shows it, never rounded to a half. */
+export const average = (n: number) => n.toFixed(1);
 
 /** Who wrote it, as others see it: first name, else handle, else "Former user". */
 export function byline(t: TakeCard): string {

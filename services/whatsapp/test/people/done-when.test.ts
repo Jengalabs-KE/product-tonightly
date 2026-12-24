@@ -28,7 +28,7 @@ describe('one message starts a plan with that time', () => {
       "Hi, I'm Tilly, Plansy's assistant. I'm an AI.",
       'I can plan this with you here and with your friends who join.',
       'To do that, Plansy keeps what you send me in this chat for 30 days, and the plan for 12 months. Anything private you tell me, like a budget, is never shown to the group.',
-      'Plansy is for people aged 18 and over.',
+      "Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission.",
       'OK to go ahead?',
       "[Yes, let's plan] [No, use the link]",
     ])

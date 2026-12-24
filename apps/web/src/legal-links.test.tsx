@@ -60,10 +60,12 @@ describe("with a landing address", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
   it.each(["https://site.example.test", "https://site.example.test/"])("uses its pages (%s)", async (landing) => {
     const html = await draw(landing);
-    expect(hrefs(html.guest)).toContain("https://site.example.test/privacy");
-    expect(hrefs(html.claim)).toEqual(expect.arrayContaining(["https://site.example.test/privacy", "https://site.example.test/takedown/"]));
+    expect(hrefs(html.guest)).toContain("https://site.example.test/privacy/app/");
+    expect(hrefs(html.claim)).toEqual(expect.arrayContaining(["https://site.example.test/privacy/app/", "https://site.example.test/takedown/"]));
     expect(hrefs(html.help)).toContain("https://site.example.test/takedown/");
     expect(html.help).toContain("public form");
+    // Never the notice for the website's own forms.
+    for (const part of Object.values(html)) expect(hrefs(part)).not.toContain("https://site.example.test/privacy");
   });
 });
 

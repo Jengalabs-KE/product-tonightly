@@ -6,9 +6,10 @@ import { ErrorScreen } from "./ErrorBoundary";
 import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
+import { forgetPreviousInstall } from "./freshInstall";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
 import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
-import { dropNotTold, keepNotTold, loadNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
+import { dropNotTold, keepNotTold, loadNotTold, settleNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
 import { LeavingKv } from "./leaving";
 import { clearAlerts } from "./notifications";
 import { phoneData } from "./phoneKeys";
@@ -31,6 +32,8 @@ const Ctx = createContext<ShellDeps | null>(null);
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
   // Every screen reads and writes through this, so nothing of an account that left is shown or kept again.
   const kv = LeavingKv.of(opts.kv ?? defaultKv, phoneData);
+  // Only on the phone's own store: a stand-in on memory has nothing left over from before.
+  if (!opts.kv) await forgetPreviousInstall(kv);
   const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
   await loadNotTold(kv);
@@ -64,6 +67,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     },
   });
   await session.restore();
+  const here = session.accountId();
+  if (here) await settleNotTold(kv, here);
   const api = sessionClient(session, clientDeps);
   // An "I'm home" still waiting goes out whatever screen is open: from here on, and after every sign-in.
   const sendWaiting = () => {
@@ -163,6 +168,21 @@ export function useShellIfAny(): ShellDeps | null {
 
 export const useApi = (): Client => useShell().api;
 export const useAnalytics = (): Analytics => useShell().analytics;
+
+const noSession = () => () => undefined;
+
+/**
+ * Does the person signed in say they are under 18? Lists that can hold places and events load again when it changes,
+ * so an 18+ place already on screen goes at once. False with no shell (screens on fixtures).
+ */
+export function useSaidUnder18(): boolean {
+  const session = useContext(Ctx)?.session;
+  const read = () => {
+    const s = session?.getState();
+    return s?.status === "signedIn" && s.user.saidUnder18 === true;
+  };
+  return useSyncExternalStore(session?.subscribe ?? noSession, read, read);
+}
 
 export function useSession(): SessionState {
   const { session } = useShell();

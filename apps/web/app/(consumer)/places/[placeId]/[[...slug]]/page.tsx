@@ -8,13 +8,13 @@ import { EventTile, PlaceCheckedLine, placeChecked } from "@/src/consumer/compon
 import { ButtonLink } from "@/src/consumer/components/links";
 import { ClaimThisPage, DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
-import { iDecideOn, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
+import { ageLabel, iDecideOn, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
 import { openState, weekLines } from "@/src/consumer/lib/hours";
-import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { orNotFound, orUnavailable, serverApi, viewerHeaders } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 import { placeDishes, placeRatings, placeTakes } from "../../../_lib/takes";
@@ -71,11 +71,12 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now, place.lastVerified) : null;
   const week = weekLines(place.hours, now);
   const hoursChecked = !isPlaceStale(place.lastVerified, now);
+  const viewer = await viewerHeaders();
   const [{ value: ev }, takes, ratings, dishes] = await Promise.all([
     orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
-    placeTakes(place.id),
-    placeRatings(place.id),
-    placeDishes(place.id),
+    placeTakes(place.id, viewer),
+    placeRatings(place.id, viewer),
+    placeDishes(place.id, viewer),
   ]);
   const art = artFor(place.category, place.subcategory);
   const hero = (place.photos ?? []).find((p) => /^https?:\/\//.test(p.url)) ?? null;
@@ -100,7 +101,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         {price ? <div><dt>Price</dt><dd>{price}</dd></div> : null}
         {place.bookingMethod ? <div><dt>Booking</dt><dd>{BOOKING[place.bookingMethod] ?? place.bookingMethod}</dd></div> : null}
         {place.groupCapacity ? <div><dt>Groups</dt><dd>Up to {place.groupCapacity} people</dd></div> : null}
-        {place.ageLimit ? <div><dt>Age</dt><dd>{place.ageLimit}+ only</dd></div> : null}
+        {place.ageLimit ? <div><dt>Age</dt><dd>{ageLabel(place.ageLimit)}</dd></div> : null}
         {place.address ? <div><dt>Address</dt><dd>{place.address}</dd></div> : null}
       </dl>
       <section aria-labelledby="hours-h">

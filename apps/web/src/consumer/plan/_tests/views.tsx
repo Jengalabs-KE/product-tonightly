@@ -22,7 +22,7 @@ const home = (initial: PlanHomeInitial) => <PlanHome planId={PLAN} initial={{ ti
 const locked = { status: "locked" as const, agreedWindow: makePlan().proposedWindow, deadline: null };
 // T37: a group-loop plan with the organiser's pinned note.
 const NOTE = { text: "Budget around 1,500 each. We start at 8 so everyone can make it.", at: "2026-12-04T09:00:00.000Z" };
-const noted = (pinnedNote: typeof NOTE | null) => ({
+export const noted = (pinnedNote: typeof NOTE | null) => ({
   loop: { mode: "simple" as const, shape: "pick_place" as const, headCount: null, cutoff: null, lockAt: null, rsvpBy: null, lockReason: null, decidedPitchId: null, slots: [], pinnedNote },
 });
 
@@ -34,9 +34,9 @@ export const makeAsk = (over: Partial<IDecideView> = {}): IDecideView => ({
     { name: "Neema", state: "out", you: false, beforeChange: false }, { name: "Guest", state: "invited", you: false, beforeChange: false }],
   suggestions: [{ id: "99999999-9999-4999-8999-999999999991", by: "Neema", start: "2026-12-05T17:00:00.000Z", placeName: null }, { id: "99999999-9999-4999-8999-999999999992", by: "Baraka", start: null, placeName: "Pepper Court" }], ...over,
 });
-const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({
-  data: makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } }), ask: initial,
-});
+export const askedData = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, as?: string) =>
+  makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } });
+const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({ data: askedData(over, planOver, as), ask: initial });
 export const TYPED: IDecideWords[] = [
   "Could we eat first? 8:30 suits me", "<script>alert(1)</script><b>bold</b>", "https://evil.example/pay or +254 700 000 000 or a@evil.example", "[tap](javascript:alert(1))",
 ].map((text, i) => ({ id: `99999999-9999-4999-8999-99999999988${i}`, by: i === 1 ? "<i>Guest</i>" : i ? "Guest" : "Neema", text, hidden: false }))
@@ -61,6 +61,9 @@ export const VIEWS: Record<string, View> = {
   "ask-sheet": { search: "send=ask", el: () => asked({ inCount: 1, suggestions: [] }) },
   "ask-changed": { el: () => asked({ changed: "time", inCount: 1, inBeforeChange: 2, people: makeAsk().people!.map((p) => ({ ...p, beforeChange: !p.you })) }, {}, { editTime: true }) },
   "ask-on-sheet": { el: () => asked({ phase: "on" }, locked, { send: "on", place: makePlace() }) },
+  "ask-event-called-off": { el: () => asked({ calledOff: true, timeFixed: true, place: { name: "Sunrise yoga", area: "Karura", kind: "event" } }) },
+  "ask-event-called-off-on": { el: () => asked({ calledOff: true, timeFixed: true, phase: "on", place: { name: "Sunrise yoga", area: "Karura", kind: "event" } }, locked, { place: makePlace() }) },
+  "ask-pick-called-off": { search: "eventId=e", el: () => <AskGroup initial={{ target: { kind: "event", id: "e", name: "Sunrise yoga", startsAt: "2026-12-05T03:30:00.000Z", days: false, calledOff: true } }} /> },
   "ask-closed": { el: () => asked({ closed: "all" }) },
   "ask-closed-on": { el: () => asked({ closed: "part", phase: "on" }, locked, { place: makePlace() }) },
   "ask-closed-member": { as: WANJIRU, el: () => asked({ ...hidden, closed: "all" }, {}, {}, WANJIRU) },

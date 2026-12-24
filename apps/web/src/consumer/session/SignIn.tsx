@@ -128,8 +128,7 @@ function SignInForm() {
   // A signed-in account with no name goes back to the name step; anyone else signed in goes on.
   const unnamed = state.status === "signed-in" && !state.me.firstName && !state.me.deleteAt;
   if (unnamed && step === "phone") {
-    // The box also says "I am 18 or older": with no such answer on the account, it is asked again.
-    setResumed({ accepted: hasTerms(state.me.id) && state.me.declared18Plus !== false });
+    setResumed({ accepted: hasTerms(state.me.id) });
     setIsNew(true);
     setStep("name");
   }
@@ -172,9 +171,6 @@ function SignInForm() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
-      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. If this fails, the
-      // name step sends it again, and an account that already has a name is asked on its plans.
-      if (terms && !s.user.deleteAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then(setMe, () => undefined);
       // A new account from Sign in has not accepted the terms yet, so nothing moves into it here.
       const held = !s.user.firstName && !terms;
       const names = s.user.deleteAt || held ? [] : await moveEverything(api);
@@ -199,8 +195,7 @@ function SignInForm() {
 
   const saveName = () => run(async () => {
     if (!agreed) return;
-    const declare = terms && !(state.status === "signed-in" && state.me.declared18Plus);
-    const me = await api.call("updateMe", { body: { firstName: name.trim(), ...(declare ? { declared18Plus: true } : {}) } });
+    const me = await api.call("updateMe", { body: { firstName: name.trim() } });
     setMe(me);
     if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
     // Whatever waited for the terms, or for the name, moves now. A second run must not empty the list.
@@ -258,12 +253,12 @@ function SignInForm() {
           {create ? (
             <label className="c-check" data-testid="terms">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-              I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
+              I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.
             </label>
           ) : null}
           {kept + keptPlans > 0 ? <Notice tone="plain">{moveLine(keptPlans, kept)}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
-          <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy">privacy at a glance</a>.</Text>
+          <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy" target="_blank" rel="noopener">privacy at a glance</a>.</Text>
           <Text variant="body" as="p" className="c-center">
             {create ? <>Have an account? <a href={`/sign-in?next=${encodeURIComponent(next)}`}>Sign in</a></> : <>New to Plansy? <a href={`/sign-in?mode=create&next=${encodeURIComponent(next)}`}>Create account</a></>}
           </Text>
@@ -302,7 +297,7 @@ function SignInForm() {
             // A new account made from Sign in hasn't seen the terms yet.
             <label className="c-check" data-testid="terms">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-              I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
+              I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.
             </label>
           ) : null}
           <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>

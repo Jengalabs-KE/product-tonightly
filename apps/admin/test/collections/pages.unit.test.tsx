@@ -112,10 +112,10 @@ async function render(load: () => Promise<{ default: (p: never) => Promise<React
 }
 
 const list = () => render(() => import("../../app/(console)/collections/page.tsx") as never, {});
-const detail = (q = "") =>
+const detail = (q = "", extra: Record<string, string> = {}) =>
   render(() => import("../../app/(console)/collections/[id]/page.tsx") as never, {
     params: Promise.resolve({ id: COLLECTION }),
-    searchParams: Promise.resolve(q ? { q } : {}),
+    searchParams: Promise.resolve(q ? { q, ...extra } : extra),
   });
 
 beforeEach(() => {
@@ -186,6 +186,13 @@ describe("an events collection", () => {
     expect(html).toContain("Fixture Night 2: it is over");
   });
 
+  it("warns before and says after a removal that takes it offline", async () => {
+    setupEvents(6, true);
+    expect(await detail()).toContain("Removing an event takes this collection offline: it needs 6 events.");
+    setupEvents(5);
+    expect(await detail("", { offline: "1" })).toContain("This collection is now offline: it needs 6 events.");
+  });
+
   it("says when demo collections are live", async () => {
     setup(0);
     state.rows = [{ ...(state.rows[0] as object), id: "demo", slug: "demo-after-work", title: "After-work drinks near the office (demo)", published: true }];
@@ -221,6 +228,25 @@ describe("collection screen", () => {
     expect(html).toContain(">Unpublish<");
     expect(html).not.toContain(">Publish<");
     expect(html).toContain('name="reason"');
+  });
+
+  it("warns before a removal that would take a live collection offline, and only then", async () => {
+    const warning = "Removing a venue takes this collection offline: it needs 5 venues.";
+    setup(5, true);
+    expect(await detail()).toContain(warning);
+    setup(6, true);
+    expect(await detail()).not.toContain(warning);
+    setup(5);
+    expect(await detail()).not.toContain(warning);
+  });
+
+  it("says after such a removal that the collection is now offline", async () => {
+    const said = "This collection is now offline: it needs 5 venues.";
+    setup(4);
+    expect(await detail("", { offline: "1" })).toContain(said);
+    expect(await detail()).not.toContain(said);
+    setup(5, true);
+    expect(await detail("", { offline: "1" })).not.toContain(said);
   });
 
   it("tells the curator why a venue cannot join, and gives a checked one a form with every by-hand rule", async () => {

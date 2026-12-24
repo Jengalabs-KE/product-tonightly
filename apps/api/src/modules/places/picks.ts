@@ -23,6 +23,8 @@ import {
   type EnginePick,
   type EngineResult,
 } from "../../../../../packages/ranking/src/index";
+import { ageLabel } from "@tonightly/contracts";
+import { fitsBudgetsGiven } from "@tonightly/huddle-engine";
 
 /** A ranked row as the search and feed SQL return it (B25). */
 export interface RankedRowLike {
@@ -224,7 +226,7 @@ export function pitchIdeasFrom(
       category: p.category,
       pricePerHeadKes: typeof p.pricePerHead === "number" ? Math.round(p.pricePerHead) : null,
       // Group-level only: "unconfirmed:diet:..." would say what someone needs, so it becomes one line.
-      flags: [...new Set(p.flags.map((f) => (f.startsWith("unconfirmed:") ? "needs not confirmed for everyone" : f === "hours_unknown" ? "hours not confirmed" : f)))],
+      flags: [...new Set(p.flags.map((f) => (ageLabel(ageOfFlag(f)) ?? (f.startsWith("unconfirmed:") ? "needs not confirmed for everyone" : f === "hours_unknown" ? "hours not confirmed" : f))))],
       match: matchOf(p),
     })),
     advisories: r.advisories,
@@ -235,6 +237,13 @@ export function pitchIdeasFrom(
 // Tilly suggest and Tilly pick
 // ---------------------------------------------------------------------------------------------
 
+/** The age limit a ranking flag states ("adults_only" is 18, "age_limit:21" is 21), or null. */
+export function ageOfFlag(flag: string): number | null {
+  if (flag === "adults_only") return 18;
+  const m = /^age_limit:(\d+)$/.exec(flag);
+  return m ? Number(m[1]) : null;
+}
+
 /** What the Huddle engine said about a place for the whole group (packages/huddle-engine PlaceScore). */
 export interface GroupCheck {
   placeId: string;
@@ -242,7 +251,7 @@ export interface GroupCheck {
   eligible: boolean;
   failures: { kind: string; publicText: string }[];
   unknowns: { kind: string; publicText: string }[];
-  members: { B: number }[];
+  members: { B: number; budgetGiven?: true }[];
   /** A guest's own spend cap is below the price (huddle-engine PlaceScore). */
   guestOverBudget?: boolean;
   travel: { longest: number };
@@ -307,7 +316,7 @@ export function tillyCandidates(
       eligible: s.eligible && p !== undefined,
       score: p?.score ?? 0,
       publicFlags: flagsOf(s.failures, s.unknowns),
-      fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9) && !s.guestOverBudget,
+      fitsEveryBudget: fitsBudgetsGiven(s),
       longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
     };
     if (p) c.reason = p.reason;

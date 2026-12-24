@@ -30,7 +30,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const { api } = useSession();
   const router = useRouter();
   const { plan } = data;
-  const [send, setSend] = useState<SendHow | null>(initial?.send ?? (sendFirst && plan.myRole === "organiser" && view.phase === "asking" ? "ask" : null));
+  const [send, setSend] = useState<SendHow | null>(initial?.send ?? (sendFirst && plan.myRole === "organiser" && view.phase === "asking" && !view.calledOff ? "ask" : null));
   const [venue, setVenue] = useState<string[]>(initial?.venue ?? []);
   const [confirm, setConfirm] = useState<"cancel" | "leave" | null>(initial?.confirm ?? null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,7 +50,8 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const comeBack = canBringBack(plan);
   const canTime = organiser && going && !view.timeFixed;
   const canPlace = organiser && view.phase === "asking";
-  const closed = going ? iDecideClosedLine(view) : null;
+  const off = view.calledOff === true; // the event, not the plan
+  const closed = going && !off ? iDecideClosedLine(view) : null;
 
   /** One change at a time; then the page is read again and the sheet opens with what happened. */
   const act = async (key: string, work: () => Promise<unknown>, then?: SendHow) => {
@@ -139,13 +140,14 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
       <header className="plw-hero plw-ask-hero" style={{ backgroundImage: `url("/i-decide/${view.wallpaper}.svg")` }}>
         <div className="plw-hero-top">
           <Text variant="footnote" color="on-photo" as="p">{organiser ? "You decide" : `${plan.members.find((m) => m.role === "organiser")?.firstName ?? "The organiser"} decides`}</Text>
-          <Tag kind="glass">{PHASE[view.phase]}</Tag>
+          <Tag kind="glass">{off ? PHASE.off : PHASE[view.phase]}</Tag>
         </div>
         <Heading level={1} variant="display">{iDecideHeadline(view)}</Heading>
         <Text variant="body-lg" color="on-photo" as="p">{[dayIn(view.start, view.timeZone), view.place.area].filter(Boolean).join(" · ")}</Text>
       </header>
 
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {off ? <Notice tone="warning">This event was called off. {organiser ? (canPlace ? "Change the place, or call the plan off." : "Call the plan off and tell your group.") : "The organiser can tell you what happens next."}</Notice> : null}
       {view.phase === "over" ? <Notice tone="plain">This one is over. No more answers can come in.</Notice> : null}
       {going && view.place.name === null ? <Notice tone="warning">This place isn&apos;t listed any more. {host ? (canPlace ? "Change the place, or call it off." : "The organiser can take a suggestion or change the place.") : "The organiser can pick another."}</Notice> : null}
       {closed && !host ? <Notice tone="warning">{closed} The organiser decides.</Notice> : null}
@@ -168,7 +170,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
             ))}
           </ul>
         ) : null}
-        {going ? (
+        {going && !off ? (
           <div className="plw-chips" role="group" aria-label="Your own answer">
             <Chip selected={said === "in"} disabled={!!busy} onClick={() => say("in")}>I&apos;m in</Chip>
             <Chip selected={said === "out"} disabled={!!busy} onClick={() => say("out")}>I can&apos;t make it</Chip>
@@ -196,16 +198,16 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
 
       {host && going ? (
         <section className="plw-card plw-stack" aria-labelledby="decide-h">
-          {view.phase === "asking" ? (
+          {off ? <Heading id="decide-h">Tell your group</Heading> : view.phase === "asking" ? (
             <div>
               <Heading id="decide-h">Your call</Heading>
               <Text variant="body" color="2" as="p" className="plw-card-note">You don&apos;t need everyone&apos;s answer. People can still say yes or no after you say it&apos;s on.</Text>
             </div>
           ) : <Heading id="decide-h">Keep your group up to date</Heading>}
           {closed ? <Notice tone="warning">{closed} Check with the place before you {view.phase === "asking" ? "say it's on" : "go"}{organiser && !view.timeFixed ? ", or change the time" : ""}.</Notice> : null}
-          {view.phase === "asking" ? <ActionButton full icon="check" loading={busy === "on"} disabled={!!busy || view.place.name === null} onClick={itsOn}>It&apos;s on</ActionButton> : null}
+          {view.phase === "asking" && !off ? <ActionButton full icon="check" loading={busy === "on"} disabled={!!busy || view.place.name === null} onClick={itsOn}>It&apos;s on</ActionButton> : null}
           <div className="plw-row">
-            {plan.linkCode ? <ActionButton kind={view.phase === "asking" ? "tinted" : "filled"} icon="export" disabled={!!busy} onClick={() => setSend(sendNow(view))}>{view.phase === "asking" ? "Send the link again" : "Send the update"}</ActionButton> : null}
+            {plan.linkCode ? <ActionButton kind={view.phase === "asking" && !off ? "tinted" : "filled"} icon="export" disabled={!!busy} onClick={() => setSend(sendNow(view))}>{view.phase === "asking" && !off ? "Send the link again" : "Send the update"}</ActionButton> : null}
             {canTime ? <ActionButton kind="tinted" icon="clock" disabled={!!busy} onClick={() => (edit === "time" ? setEdit(null) : change("time"))}>Change the time</ActionButton> : null}
             {canPlace ? <ActionButton kind="tinted" icon="map-pin" disabled={!!busy} onClick={() => (edit === "place" ? setEdit(null) : change("place"))}>Change the place</ActionButton> : null}
           </div>
@@ -242,7 +244,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
         </section>
       ) : null}
 
-      {view.phase === "on" ? <Night data={data} plan={plan} view={view} host={host} initial={initial?.place} /> : view.phase === "over" && isDecided(plan.status) ? (
+      {view.phase === "on" && !off ? <Night data={data} plan={plan} view={view} host={host} initial={initial?.place} /> : view.phase === "over" && isDecided(plan.status) ? (
         <Card id="bill" title="The bill">
           <div className="plw-row plw-card-body"><LinkButton href={`/night/${plan.id}/square-up`} kind="tinted" size="sm">Square up</LinkButton></div>
         </Card>

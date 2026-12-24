@@ -139,6 +139,25 @@ describe("this site's routes (local mock)", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
+  it("the place search tells the API when this browser's person says they are under 18", async () => {
+    await join("OPENVOTE1");
+    vi.stubEnv("GUEST_PLAN_MOCK", "");
+    vi.stubEnv("API_URL", "https://api.example.test");
+    const sent: (string | null)[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get("x-leave-out-18"));
+      return new Response(JSON.stringify({ spots: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    try {
+      await find("OPENVOTE1", "pepper");
+      h.jar.set("pl_u18", "1");
+      await find("OPENVOTE1", "pepper");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(sent).toEqual([null, "1"]);
+  });
+
   it("open, join, vote on, pitch and ask, using only the cookie", async () => {
     await join("OPENVOTE1");
     const found = await read(await find("OPENVOTE1", "pepper"));
@@ -202,12 +221,12 @@ describe("this site's routes (local mock)", () => {
 
 describe("the calls to the API", () => {
   const TOKEN = "gst_fake_api_token_0123456789abcdef";
-  let calls: { method: string; url: string; token: string | null; body: unknown }[];
+  let calls: { method: string; url: string; token: string | null; under18: string | null; body: unknown }[];
   const api = (status: number, body: unknown) => {
     calls = [];
     return apiBackend((async (url: string | URL | Request, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
-      calls.push({ method: init?.method ?? "GET", url: String(url), token: headers["x-guest-token"] ?? null, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      calls.push({ method: init?.method ?? "GET", url: String(url), token: headers["x-guest-token"] ?? null, under18: headers["x-leave-out-18"] ?? null, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     }) as typeof fetch);
   };
@@ -219,6 +238,9 @@ describe("the calls to the API", () => {
   it("go to the guest routes with the guest's token", async () => {
     await api(200, { spots: [] }).spots("FRIDINNER", TOKEN, "blue door & co");
     expect(calls[0]).toMatchObject({ method: "GET", url: "https://api.example.test/guest/plans/FRIDINNER/spots?q=blue%20door%20%26%20co", token: TOKEN });
+    expect(calls[0]!.under18).toBeNull();
+    await api(200, { spots: [] }).spots("FRIDINNER", TOKEN, "blue", { "x-leave-out-18": "1" });
+    expect(calls[0]!.under18).toBe("1");
     await api(201, card()).pitch("FRIDINNER", TOKEN, { placeId: "p1" });
     expect(calls[0]).toMatchObject({ method: "POST", url: "https://api.example.test/guest/plans/FRIDINNER/pitches", token: TOKEN, body: { placeId: "p1" } });
     const r = await api(200, { kind: "nothing", message: "Nothing found.", picks: [] }).ask("FRIDINNER", TOKEN, "dinner");

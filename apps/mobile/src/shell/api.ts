@@ -1,7 +1,6 @@
 import { ApiCallError, createClient, routes, type Client, type RouteName } from "@tonightly/contracts";
 import { API_URL } from "./config";
 import { asOneAccount } from "./oneAccount";
-import { markSaved } from "./savedAt";
 import type { SessionStore } from "./session";
 
 export interface ClientDeps {
@@ -27,9 +26,7 @@ export function makeClient(getToken: () => string | null | Promise<string | null
 export function sessionClient(session: SessionStore, d: ClientDeps): Client {
   return {
     async call(name, req) {
-      const res = await asOneAccount(session, (token) => makeClient(() => token, d).call(name, req));
-      markSaved();
-      return res;
+      return asOneAccount(session, (token) => makeClient(() => token, d).call(name, req));
     },
   };
 }

@@ -6,7 +6,7 @@ import { PlaceCard, Text } from "@tonightly/ui-web";
 import { artVariant, joinMeta } from "@/src/consumer/lib/format";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
-import { checkedLine, thingArt, thingPrice } from "@/src/consumer/lib/things";
+import { listedLine, thingArt, thingPrice } from "@/src/consumer/lib/things";
 
 export async function thingsToDo(): Promise<ActivityCard[]> {
   const { value } = await orUnavailable(serverApi(300).call("listActivities", { query: { city: DEFAULT_CITY.slug, limit: 8 } }), { activities: [] });
@@ -20,11 +20,11 @@ export function ThingsToDo({ things }: { things: ActivityCard[] }) {
       <Text variant="title-2" as="h2">Things to do</Text>
       <div className="c-grid" style={{ marginTop: "0.75rem" }}>
         {things.map((a) => {
-          const checked = checkedLine(a.checkedAt);
+          const listed = listedLine(a.checkedAt);
           return (
             <PlaceCard key={a.id} name={a.title} meta={joinMeta([a.kindName, a.areaName, thingPrice(a)])}
               art={thingArt(a.kind)} artVariant={artVariant(a.id)} href={`/activities/${a.id}`} width="auto"
-              footer={checked ? <Text variant="caption" color="muted">{checked}</Text> : undefined} />
+              footer={listed ? <Text variant="caption" color="muted">{listed}</Text> : undefined} />
           );
         })}
       </div>

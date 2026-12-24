@@ -4,7 +4,7 @@
 // this card only leads there, so a table asked for is always a table recorded.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, type ResponseOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, DECIDES_AT_CLOSE_LINE, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, skipsConfirm, tableSizeOf, type ResponseOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -27,7 +27,18 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   const { plan, pitches, totals } = data;
   const [deciding, setDeciding] = useState(initial?.deciding ?? false);
   const [error, setError] = useState<string | null>(null);
-  if (plan.myRole !== "organiser" || !isOpen(plan.status)) return null;
+  if (!isOpen(plan.status)) return null;
+  // Time is up and nothing can win: everyone reads why and what to do, and no lock is promised.
+  if (plan.loop?.noWinner) {
+    return (
+      <section className="plw-card" aria-labelledby="lock-h">
+        <Heading id="lock-h">No place can win yet</Heading>
+        <Text variant="body" color="2" as="p" className="plw-card-note">{plan.loop.noWinner}</Text>
+        <Text variant="body" color="2" as="p" className="plw-card-note">Nothing locks until a place can win.</Text>
+      </section>
+    );
+  }
+  if (plan.myRole !== "organiser") return null;
   const alone = organiserAlone(plan);
   const unheard = nobodyAnswered(plan);
   const timeUp = voteTimeUp(plan);
@@ -82,7 +93,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
           <Text variant="body" color="2" as="p" className="plw-card-note">
             {plan.loop
               // The group loop: no quorum and no "everyone voted" lock; the organiser decides, or time does.
-              ? `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}Lock it now on the leading place whenever you're ready. If you don't, it locks on its own after the voting time ends.`
+              ? `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}Lock it now on the leading place whenever you're ready. ${skipsConfirm(plan.loop) ? DECIDES_AT_CLOSE_LINE : "If you don't, it locks on its own after the voting time ends."}`
               : alone
               ? "It's just you so far, so you can lock it whenever you're ready. Invite friends any time: once someone joins, half the group needs to vote first."
               : unheard

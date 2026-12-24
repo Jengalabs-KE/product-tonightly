@@ -23,7 +23,7 @@
 
 | # | Data | Where | Who sees it | How long | How it is deleted |
 |---|---|---|---|---|---|
-| 1 | First name, handle, language, city, "18 or over" answer | `users` | Other users see name and handle. Staff roles ops, moderator and founder see the row | Until the account goes | Account deletion **[tested]** |
+| 1 | First name, handle, language, city, "I'm under 18" (only if they say so) | `users` | Other users see name and handle. Staff roles ops, moderator and founder see the row | Until the account goes | Account deletion **[tested]** |
 | 2 | Phone number, sealed, plus a scrambled copy for matching | `users.phone_enc`, `users.phone_hash` | Nobody in the app | Until the account goes | Account deletion **[tested]** |
 | 3 | Sign-in codes and limits by number, device and internet address (scrambled) | `auth_codes`, `rate_limits` | Nobody in the app | About 1 day and 2 days | Job `system.auth_cleanup`. Account deletion does not touch them |
 | 4 | Sessions: device code (scrambled), phone type, times | `api_sessions`; on the web also the browser's own storage (`apps/web/src/consumer/session/SessionProvider.tsx`) | Nobody in the app | Up to 60 days, then 30 more | Account deletion **[tested]**. In the browser, sign-out removes the session and the device code. It also removes places saved and plans kept before sign-in, the list of plan links opened, and the guest cookies of those links. Row 41 lists what stays |
@@ -45,7 +45,7 @@
 
 | # | Data | Where | Who sees it | How long | How it is deleted |
 |---|---|---|---|---|---|
-| 13 | Plan title, notes, date, area | `plans` | Members. Anyone with the plan link sees the title or occasion, date, area and options, but not the notes | 12 months, unless saved as a memory | Goes only if no other member is left. **Otherwise the title and notes stay, with no organiser [tested]** |
+| 13 | Plan title, notes, date, area | `plans` | Members. Anyone with the plan link sees the title or occasion, date, area and options, but not the notes | 12 months, unless saved as a memory | Goes only if no other member is left. **Otherwise the title and notes stay, and the next organiser takes over as soon as deletion is asked for [tested]** |
 | 14 | Who is in, availability, "we're here", "home safe", "did you go" | `plan_members`, `plan_availability`, `plan_slot_answers`, `plan_still_coming`, `plan_night` | People in the plan. With the link alone: how many are going, the organiser's first name (unless hidden on an "I decide" plan) and any names in row 36 that nobody has claimed yet. Someone who joins by the link and says "in" also sees the first names of those going (`apps/api/src/modules/guests/routes.ts`) | With the plan | Account deletion (linked rows) |
 | 15 | Votes | `votes` | The person's own vote is private, unless a plan has open voting; no screen offers that today. Totals in a small plan can still give a vote away | With the plan | Account deletion **[tested]** |
 | 16 | Suggestions with a note | `pitches` | People in the plan | With the plan | The name goes. **The note stays [tested]** |
@@ -305,7 +305,7 @@ We found no rule in the texts we read that says an advocate must approve a test 
 |---|---|---|---|
 | 1 | Notice: "We are registered" with the ODPC, certificate [number] | No registration exists (row LB3) | Remove the line until there is a certificate. Notice |
 | 2 | Notice, web and app pages, **and both delete screens** (`apps/web/app/(consumer)/me/privacy/_parts/DataRights.tsx`, `apps/mobile/src/features/settings/Data.tsx`): deletion removes your data; "We keep only what the law needs". The web delete screen also says kept Takes have no "link to you" | Plan titles and notes, suggestion notes, history lines, Tilly runs, event tips and report notes stay **[tested]**. A bill split message that someone else posted in the plan chat keeps the person's first name. Crew names stay if anyone else is in the crew. Kept Takes keep their device and network codes (`take_signals`) | Clear them in a new migration that replaces `private.delete_account`, including `crews` and `take_signals`. Change the words on both screens to match. Until then use section 4 |
-| 3 | Notice: "plans you organised (members are told)" are deleted | Plans with other members stay with no organiser. We found no message to them | Notice: take only this sentence from the web delete screen: "Plans with other members stay for them, with no organiser." The rest of that screen is not right yet (line 2). Or hand the plan over first with `apps/api/src/modules/plans/handover.ts` |
+| 3 | Notice: "plans you organised (members are told)" are deleted | Fixed in the app (pxneworg, 23 Dec 2026): the next organiser takes over as soon as deletion is asked for, and everyone in the plan is told | Notice: the sentence is changed to match. A plan nobody else can run is called off when the account goes, and its members are told |
 | 4 | Notice: backups clear in [35] days and are never put back into use | Kept by count, not days; the rollback command does put one back | Add an age limit in `infra/staging/deploy.sh` and `infra/monitoring/nightly-backup.sh`; repeat deletions after a restore |
 | 5 | Notice: you can delete your data at any time in Settings, or by asking | A friend on a plan link has no way to delete themselves. If the organiser removes them, a bill split keeps their first name (row 20) | Add a "Remove me" route in `apps/api/src/modules/guests/routes.ts`, and have it clear the name in the split and its chat message |
 | 6 | `C-PER` and phone settings: turning picks off deletes the taste profile in 24 hours | It only flips a switch (also U23 in `docs/quality/SCREEN-CLAIMS-2026-12-22.md`) | Delete the rows in `apps/api/src/modules/consents/switch.ts` |
@@ -320,7 +320,7 @@ We found no rule in the texts we read that says an advocate must approve a test 
 
 | # | What it says | What the code does | Fix, and the file |
 |---|---|---|---|
-| 11 | Notice: we ask for your date of birth | Never asked; only an "18 or older" tick | Notice, and row P1 of `08-record-of-processing.md` |
+| 11 | Notice: we ask for your date of birth | Settled 23 Dec 2026: nobody is asked an age (decision 60) | Done in the notice and row P1 of `08-record-of-processing.md` |
 | 12 | Notice: everyone sees live vote totals | Totals show after your own vote, or once decided | Notice |
 | 13 | Notice: exact location points are not stored; `dpia/01-location.md` expects rounding | A start point would be stored exactly as sent. No screen sends one yet | Round it in `apps/api/src/modules/plans/routes.ts` before a screen uses it |
 | 14 | Notice: deletion cuts any Apple or Google sign-in link | We found no code that does this. Both are off | Add it in `apps/api/src/modules/privacy/routes.ts` before turning them on |

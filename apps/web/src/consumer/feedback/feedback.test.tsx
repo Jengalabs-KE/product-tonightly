@@ -69,7 +69,7 @@ describe("the screen's name", () => {
     expect(found.length).toBeGreaterThan(30);
     // Pages with no name of their own.
     const other = found.filter(([, s]) => s === "other").map(([a]) => a).sort();
-    expect(other).toEqual(["/get-the-app", "/sources", "/terms", "/u1/places/abc123/photos", "/u1/places/abc123/sources", "/view-as"].filter((a) => other.includes(a)));
+    expect(other).toEqual(["/child-safety", "/community-rules", "/delete-account", "/get-the-app", "/sources", "/takedown-policy", "/terms", "/u1/places/abc123/photos", "/u1/places/abc123/sources", "/view-as"].filter((a) => other.includes(a)));
     for (const [, s] of found) expect(Object.keys(FEEDBACK_SCREENS)).toContain(s);
   });
 

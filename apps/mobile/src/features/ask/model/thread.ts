@@ -99,7 +99,7 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
       if (e.type === "answer") {
         const answer = e.answer;
         // The final answer is the record: its options replace what streamed (same records, final order).
-        const final = answer.kind === "options" ? answer.options : answer.kind === "no_results" ? answer.closest : null;
+        const final = answer.kind === "options" ? answer.options : answer.kind === "no_results" ? [...(answer.toCheck ?? []), ...answer.closest] : null;
         if (t.turns.find((x) => x.id === a.id)?.status !== "streaming") return t;
         return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options })), quota: goodQuota(e.quota) ? e.quota : t.quota };
       }

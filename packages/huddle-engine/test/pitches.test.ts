@@ -129,13 +129,13 @@ describe("adding pitches", () => {
     const warn = (spot: Parameters<typeof place>[1], other: Parameters<typeof member>[1], mine: Parameters<typeof member>[1] = {}) => {
       const r = addPitch([], pitch("spot", "a"), {
         plan: p2,
-        check: () => checkPlace(place("spot", spot), { members: [member("a", { is18Plus: true, ...mine }), member("b", { is18Plus: true, ...other })], window: p2.suggestedWindow }),
+        check: () => checkPlace(place("spot", spot), { members: [member("a", mine), member("b", other)], window: p2.suggestedWindow }),
       });
       if (!r.ok) throw new Error(r.reason);
       return r.warning;
     };
     const kinds: [string, Parameters<typeof place>[1], Parameters<typeof member>[1]][] = [
-      ["age", { adultsOnly: true }, { is18Plus: false }],
+      ["age", { adultsOnly: true }, { under18: true }],
       ["budget", { pricePerHead: 5000 }, { budget: { cap: 1000 } }],
       ["diet", { diets: { vegetarian: false } }, { diets: ["vegetarian"] }],
       ["allergy", { allergenSafe: { peanut: false } }, { allergies: ["peanut"] }],
@@ -149,7 +149,7 @@ describe("adding pitches", () => {
     });
 
     it("two personal limits at once read as one", () => {
-      expect(warn({ adultsOnly: true, pricePerHead: 5000 }, { is18Plus: false, budget: { cap: 1000 } })).toBe(same);
+      expect(warn({ adultsOnly: true, pricePerHead: 5000 }, { under18: true, budget: { cap: 1000 } })).toBe(same);
     });
 
     it.each(kinds)("%s, with a fact about the place: the fact is said, in the same order", (_k, spot, other) => {
@@ -158,7 +158,7 @@ describe("adding pitches", () => {
 
     const says = (...reasons: string[]) => `This place may not work for someone in the group: ${reasons.join("; ")}. Keep it or swap it?`;
     const general = "it doesn't fit everyone's needs";
-    const ownAge = "it's 18+ and you haven't told us you're 18 or older";
+    const ownAge = "it's 18+ and you told us you're under 18";
     const ownWords: Record<string, string> = {
       age: ownAge,
       budget: "it's over your budget",
@@ -176,11 +176,11 @@ describe("adding pitches", () => {
       expect(warn(spot, needs, needs)).toBe(says(ownWords[k]!, general));
     });
 
-    it.each(kinds)("%s of someone else, on an 18+ place: reads like their missing age answer, whether or not the suggester has answered", (_k, spot, other) => {
+    it.each(kinds)("%s of someone else, on an 18+ place: reads like them saying they are under 18, whether or not the suggester has", (_k, spot, other) => {
       const bar = { ...spot, adultsOnly: true };
-      // The suggester has not answered: their own answer is named, and the rest is the same for every kind.
-      expect(warn(bar, other, { is18Plus: false })).toBe(says(ownAge, general));
-      // Once they have, only their own part goes. Nothing new appears.
+      // The suggester said they are under 18: their own answer is named, and the rest is the same for every kind.
+      expect(warn(bar, other, { under18: true })).toBe(says(ownAge, general));
+      // Once they take it back, only their own part goes. Nothing new appears.
       expect(warn(bar, other)).toBe(says(general));
     });
 

@@ -88,6 +88,9 @@ export function DeletePage() {
     try {
       const r = await b17.call("requestAccountDeletion", { body: { confirm: "DELETE", keepTakes } });
       setConfirm(false);
+      // Saved on the phone too: the next start reads it to open on "Keep my account", not Today.
+      const state = session.getState();
+      if (state.status === "signedIn") await session.setUser({ ...state.user, deleteAt: r.deleteAt });
       status.setData(() => r);
     } catch (e) {
       setConfirm(false);
@@ -146,7 +149,7 @@ export function DeletePage() {
       {status.error ? <LoadError message={status.error} onRetry={() => void status.reload()} /> : (
         <View style={{ gap: space[4] }}>
           <Text variant="body" color="text-2">
-            We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them, with no organiser. Plans where everyone else only used the link are deleted. Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse. Until then you can sign in again and keep your account.
+            We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone else in it takes over now and everyone in it is told; you don't get it back if you keep your account. Plans where everyone else only used the link are deleted. Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse. Until then you can sign in again and keep your account.
           </Text>
           <Notice tone="plain" icon="info">Want a copy first? Download your data before you delete.</Notice>
           <Button variant="ghost" size="sm" onPress={() => router.push(nav.settings("data") as never)} style={{ alignSelf: "flex-start" }}>Download my data</Button>

@@ -91,6 +91,7 @@ export function Footer() {
           <Link href="/explore">Explore Nairobi<LinkWait /></Link>
           <Link href="/events">Events<LinkWait /></Link>
           <Link href="/privacy">Privacy<LinkWait /></Link>
+          <Link href="/terms">Terms<LinkWait /></Link>
           <LowDataSwitch compact />
           <span>Map data © OpenStreetMap contributors, Overture Maps</span>
         </span>

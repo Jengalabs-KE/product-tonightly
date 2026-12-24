@@ -57,19 +57,20 @@ type Fetch = typeof fetch;
 export type TakeLoad = { kind: "ok"; take: Take } | { kind: "not_found" } | { kind: "error"; refused?: true };
 
 /**
- * One Take for the page, asked for as a visitor or with a person's sign-in (`authorization`, the whole header). A 404
+ * One Take for the page, asked for as a visitor or as a person. `headers` is what goes with the call: the sign-in
+ * (`authorization`) and what the browser's person says about themselves (server-api.ts `viewerHeaders`). A 404
  * is "not found"; anything else that fails is "error" (the page says try again).
  */
-export async function loadTake(takeId: string, base: string, f: Fetch = fetch, authorization?: string): Promise<TakeLoad> {
+export async function loadTake(takeId: string, base: string, f: Fetch = fetch, headers: Record<string, string> = {}): Promise<TakeLoad> {
   if (!UUID.test(takeId)) return { kind: "not_found" };
   let res: Response;
   try {
-    res = await f(`${base.replace(/\/$/, "")}/takes/${takeId}`, { headers: { accept: "application/json", ...(authorization ? { authorization } : {}) }, cache: "no-store" });
+    res = await f(`${base.replace(/\/$/, "")}/takes/${takeId}`, { headers: { accept: "application/json", ...headers }, cache: "no-store" });
   } catch {
     return { kind: "error" };
   }
   if (res.status === 404) return { kind: "not_found" };
-  if (res.status === 401 && authorization) return { kind: "error", refused: true };
+  if (res.status === 401 && headers.authorization) return { kind: "error", refused: true };
   if (!res.ok) return { kind: "error" };
   try {
     const body = (await res.json()) as { take?: Take };
@@ -86,11 +87,11 @@ type GetToken = (refused?: string) => Promise<string | null>;
 export async function loadTakeAs(takeId: string, base: string, getToken: GetToken, f: Fetch = fetch): Promise<TakeLoad> {
   const token = await getToken();
   if (!token) return { kind: "not_found" };
-  const r = await loadTake(takeId, base, f, `Bearer ${token}`);
+  const r = await loadTake(takeId, base, f, { authorization: `Bearer ${token}` });
   if (r.kind !== "error" || !r.refused) return r;
   const next = await getToken(token);
   if (!next) return { kind: "not_found" };
-  return next === token ? r : loadTake(takeId, base, f, `Bearer ${next}`);
+  return next === token ? r : loadTake(takeId, base, f, { authorization: `Bearer ${next}` });
 }
 
 /** A Take's photo from this site's photo route, asked for as the person signed in. */
@@ -168,12 +169,12 @@ export type PhotoLoad = { kind: "ok"; body: ArrayBuffer; contentType: string } |
 
 /**
  * One photo of a Take, fetched on the server from its short-lived signed link. Only a photo of a Take
- * the API shows to whoever asks (a visitor without `authorization`), only an image type the bucket takes,
+ * the API shows to whoever asks (a visitor without a sign-in in `headers`), only an image type the bucket takes,
  * and never more than the bucket's limit. The sign-in goes to our API only, never to the file store.
  */
-export async function loadPhoto(takeId: string, photoId: string, base: string, f: Fetch = fetch, authorization?: string): Promise<PhotoLoad> {
+export async function loadPhoto(takeId: string, photoId: string, base: string, f: Fetch = fetch, headers: Record<string, string> = {}): Promise<PhotoLoad> {
   if (!UUID.test(photoId)) return { kind: "not_found" };
-  const t = await loadTake(takeId, base, f, authorization);
+  const t = await loadTake(takeId, base, f, headers);
   if (t.kind !== "ok") return { kind: t.kind };
   const p = t.take.photos.find((x) => x.id === photoId);
   if (!p?.url || !/^https?:\/\//.test(p.url)) return { kind: "not_found" };

@@ -32,7 +32,13 @@ export interface HomeSafeSettings {
   snoozedAt: number | null;
   /** "I'm home safe." reached the night route. False while it waits for a connection. */
   told: boolean;
+  /** They have read that it was refused or came too late, so it is not said again. It can still be sent in time. */
+  said?: boolean;
 }
+
+/** "Home safe" sent the next day would only confuse the crew: after this long it is not sent, and the person is told so. */
+export const SEND_WITHIN_MS = 12 * 3600_000;
+export const tooLate = (homeAt: number, now = Date.now()): boolean => now - homeAt > SEND_WITHIN_MS;
 
 export const HOME_SAFE_OFF: HomeSafeSettings = { on: false, at: null, homeAt: null, snoozedAt: null, told: false };
 
@@ -80,7 +86,7 @@ export function sharePlanMessage(card: NightCard, from: string | null): string {
   const t = cardTimes(card);
   const who = from ? `${from} is` : "I'm";
   const where = card.venue ? `${card.venue.name}${card.venue.address ? `, ${card.venue.address}` : ""}` : "out";
-  const when = t && card.planDate ? ` on ${dayText(card.planDate)} from ${whenText(t.start, null, card.tz)} until about ${whenText(t.end, card.planDate, card.tz)}` : "";
+  const when = t && card.planDate ? ` on ${dayText(card.planDate)} from ${whenText(t.start, null, card.tz)}${card.endKnown ? ` until about ${whenText(t.end, card.planDate, card.tz)}` : ""}` : "";
   const crew = card.people.filter((p) => p.state === "in" && !p.me).length;
   const withWho = crew ? ` with ${crew} friend${crew === 1 ? "" : "s"}` : "";
   const map = card.venue ? ` Map: ${mapPinUrl(card.venue)}.` : "";

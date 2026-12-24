@@ -20,9 +20,15 @@ export function histogram(list: AvailabilityList | null, proposed: Window | null
   return counts.map((n) => (total ? n / total : 0));
 }
 
-/** The API's best band (it orders options best first), with how many are free. */
-export function bestOption(list: AvailabilityList | null): { range: Window; available: number; missing: number } | null {
+/**
+ * The API's best band (it orders options best first). Its `missing` mixes people who said they can't
+ * do it with people who have not answered, so the two are counted apart here (pwalk10 M9).
+ */
+export function bestOption(list: AvailabilityList | null): { range: Window; available: number; notFree: number; unanswered: number; most: boolean } | null {
   const o = list?.options[0];
   if (!o) return null;
-  return { range: o.range, available: o.available.length, missing: o.missing.length };
+  const answered = new Set(list!.answers.map((a) => a.userId));
+  const notFree = o.missing.filter((id) => answered.has(id)).length;
+  const available = o.available.length;
+  return { range: o.range, available, notFree, unanswered: o.missing.length - notFree, most: available > o.missing.length };
 }

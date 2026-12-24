@@ -89,6 +89,8 @@ export type GuestCard = {
   stillComing?: { open: boolean; answer: "yes" | "no" | "late" | null };
   /** T39: the organiser hides votes until the vote closes; counts are null meanwhile. */
   votesHidden?: boolean;
+  /** The organiser this guest knew has gone and someone else runs the plan. `organiser` is the new one. */
+  newOrganiser?: true;
   /** T36, "Most people": the limit, who is going and waiting, and this guest's own place in line. */
   seats?: GuestSeats;
   /** plan/25 "I decide": one place, yes, no or a suggestion. Only on such a plan. */
@@ -177,6 +179,7 @@ function iDecideOk(d: unknown): d is GuestIDecide {
     isIso(d.start) && isIso(d.end) && isStr(d.timeZone) && isStr(d.wallpaper) && /^[a-z-]{1,40}$/.test(d.wallpaper) &&
     isCount(d.inCount) && isCount(d.inBeforeChange) && (d.changed === null || d.changed === "time" || d.changed === "place") &&
     (d.closed === undefined || d.closed === "all" || d.closed === "part") &&
+    (d.calledOff === undefined || typeof d.calledOff === "boolean") &&
     [d.timeFixed, d.askAgain, d.full].every((b) => typeof b === "boolean") &&
     (s === null || (isObj(s) && isStr(s.id) && (s.start === null || isIso(s.start)) && strOrNull(s.placeName)))
   );

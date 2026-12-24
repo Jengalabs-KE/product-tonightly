@@ -4,7 +4,7 @@
 // the way it would fail on the server. It keeps the API's rules: only approved members of a Plan can
 // read it (anyone else gets 404 "No such Plan."), the night opens once the Plan is decided, and only
 // the person who owes a share can mark it paid. Made-up people and places only.
-import { ApiCallError, HOME_SAFE_ASK_EVERY_MIN, routes, type Client, type RouteName } from "@tonightly/contracts";
+import { ApiCallError, HOME_SAFE_ASK_EVERY_MIN, billChangedWords, routes, type Client, type RouteName, type SeenShare } from "@tonightly/contracts";
 import { confirmReceived, markPaid, newShare, notReceived, recordReminder, waive, type Share } from "../../../../../../services/payments/src/shares";
 import { squareUp as b23, type SquareUpInput } from "../../../../../../services/payments/src/squareup";
 
@@ -181,6 +181,9 @@ export function makeWorld(o: WorldOptions = {}) {
         return suView();
       }
       case "squareUpShare": {
+        const { seen } = req.body as { seen?: SeenShare };
+        const dueNow = su?.shares.find((s) => s.memberId === req.params!.userId)?.amount ?? null;
+        if (seen && (su?.id !== seen.squareUpId || dueNow !== seen.due)) throw err(409, "conflict", billChangedWords(seen, dueNow));
         if (!su || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
         const target = req.params!.userId!;
         const idx = su.shares.findIndex((s) => s.memberId === target);

@@ -1,5 +1,5 @@
 import type { CapRole, TypeDef } from "./catalogue";
-import { ALL_TYPES, capTypes } from "./catalogue";
+import { ALL_TYPES, capTypes, typeDef } from "./catalogue";
 import type { Tx } from "./db";
 import { type Counts, type Facts, type PlanFacts, type Pref } from "./policy";
 import type { PlanAsk, RenderCtx, RenderPlan } from "./templates";
@@ -39,6 +39,28 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAVED_PLACE_TYPES = new Set(["favourite_place_event", "opening_soon", "deal_alert"]);
 /** pt28: a table or ticket the person asked about freed up. */
 const FREED_UP = "freed_up";
+
+/** The places, events and things to do a message offers. A plan's own messages offer nothing, so they are never held back. */
+export function offeredIds(type: string, payload: Record<string, unknown> | null): string[] {
+  if (type !== FREED_UP && typeDef(type)?.group !== "ideas") return [];
+  const p = payload ?? {};
+  const ideas = Array.isArray(p.ideas) ? (p.ideas as { id?: unknown }[]).map((i) => i?.id) : [];
+  return [p.placeId, p.eventId, ...ideas].filter((x): x is string => typeof x === "string" && uuid.test(x));
+}
+
+/** Of these, the ones that are 18+ or stricter (or at such a venue), when this person says they are under 18. Otherwise none. */
+export async function keptFrom(tx: Tx, userId: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await tx<{ id: string }[]>`
+    select x.id from (
+      select p.id, p.age_limit from public.places p where p.id = any(${ids}::uuid[])
+      union all
+      select e.id, greatest(e.age_limit, p.age_limit) from public.events e left join public.places p on p.id = e.place_id where e.id = any(${ids}::uuid[])
+      union all
+      select a.id, greatest(a.age_limit, p.age_limit) from public.activities a left join public.places p on p.id = a.place_id where a.id = any(${ids}::uuid[])) x
+     where x.age_limit >= 18 and private.said_under_18(${userId}::uuid)`;
+  return new Set(rows.map((r) => r.id));
+}
 
 export const idIn = (p: Record<string, unknown>, k: string): string | null => {
   const v = p[k];
@@ -124,7 +146,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
                where pi.id = p.decided_pitch_id) as place_name,
              (select ev.status in ('cancelled', 'postponed') from public.pitches pi join public.events ev on ev.id = pi.event_id
                where pi.id = p.decided_pitch_id) as event_off,
-             (select o.first_name from public.users o where o.id = p.organiser_id) as organiser_first_name,
+             (select o.first_name from public.users o where o.id = p.organiser_id and o.deleted_at is null) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,
              (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
              (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved and x.state = 'in') as in_count,
@@ -199,7 +221,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
   const [target] = SAVED_PLACE_TYPES.has(row.type)
     ? await tx<{ gone: boolean }[]>`
         select (${placeId}::uuid is not null and not private.place_is_live(${placeId}::uuid))
-            or (${eventId}::uuid is not null and not private.event_is_live(${eventId}::uuid)) as gone`
+            -- An event cancelled, moved, sold out or started since the alert was queued is not sent.
+            or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
     : row.type === FREED_UP
       ? await tx<{ gone: boolean }[]>`
           select ${alertId}::uuid is null
@@ -208,6 +231,10 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
               -- A ticket: still on sale, still listed, and no takedown request on the event or its venue.
               or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
       : [];
+  // Someone who says they are under 18 when it is sent is not offered an 18+ place, however old the message is.
+  const kept = await keptFrom(tx, row.userId, offeredIds(row.type, p));
+  const ideas = Array.isArray(p.ideas) ? (p.ideas as { id?: unknown }[]).filter((i) => !kept.has(String(i?.id))) : null;
+  const tooYoung = kept.size > 0 && !ideas?.length;
   const crewId = idIn(p, "crewId");
   const [crew] = crewId ? await tx<{ id: string; name: string }[]>`select id, name from public.crews where id = ${crewId} and deleted_at is null` : [];
 
@@ -233,12 +260,12 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     devices: devices.length,
     whatsapp: { linked: wa !== undefined, optedOut: wa?.optedOut ?? false },
     plan,
-    targetGone: target?.gone ?? false,
+    targetGone: (target?.gone ?? false) || tooYoung,
     counts,
   };
   const ctx: RenderCtx = {
     type: row.type,
-    payload: p,
+    payload: kept.size > 0 && ideas ? { ...p, ideas } : p,
     now,
     tz,
     recipientIsOrganiser: isOrganiser,

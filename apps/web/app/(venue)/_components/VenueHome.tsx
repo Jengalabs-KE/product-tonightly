@@ -23,7 +23,7 @@ export function VenueHome() {
           <Text variant="overline" color="accent" as="p">Plansy for venues</Text>
           <Text variant="display" as="h1">Keep your page right</Text>
           <Text variant="body-lg" color="text-2" as="p">
-            Claim your listing free. Fix hours, menu, photos and allergy info, reply to Takes, and see the bookings Plansy sends you.
+            Claim your listing free. Fix your hours and details now, reply to Takes, and see the bookings Plansy sends you. Menu, photos and allergy info come next.
           </Text>
         </div>
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (

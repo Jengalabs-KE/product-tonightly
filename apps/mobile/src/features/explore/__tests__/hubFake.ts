@@ -66,7 +66,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   });
   const ev = (e: (typeof events)[number]) => ({
     id: e.id, title: e.title, category: e.category, startsAt: e.starts_at, endsAt: e.ends_at, placeId: e.place_id, venueText: e.venue_text,
-    priceFromMinor: e.price_from_minor, currency: e.currency, status: "scheduled", label: "verified", lastChecked: now.toISOString(),
+    priceFromMinor: e.price_from_minor, currency: e.currency, status: "scheduled", label: "verified", lastChecked: now.toISOString(), organiserName: "Made-up Events (fixture)",
   });
   const placeRow = (p: (typeof places)[number], flags: string[] = []) => ({
     kind: "place", id: p.id, score: 1, parts: {}, flags, reason: {}, mix: {},
@@ -221,7 +221,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
       const items = kind === "place"
         ? places.slice(0, tr.places).map((p, i) => ({ kind, rank: i + 1, reasons, isNew: false, place: card(p), event: null }))
         : events.slice(0, tr.events).map((e, i) => ({ kind, rank: i + 1, reasons, isNew: i === 0, place: null, event: ev(e) }));
-      return json(200, { kind, cityId: "00000000-0000-4000-8000-000000000001", items });
+      return json(200, { kind, cityId: "00000000-0000-4000-8000-000000000001", countedAt: items.length ? now.toISOString() : null, items });
     }
     // pf22: report a problem and claim this page. Without the routes (mount.reports off), 404.
     if (method === "POST" && (path === "/listing-reports" || /^\/places\/[^/]+\/claim-requests$/.test(path))) {

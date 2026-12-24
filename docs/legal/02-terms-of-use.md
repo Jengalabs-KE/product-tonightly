@@ -1,6 +1,6 @@
 # 02. Terms of use
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 8 Dec 2026 (operator and contact email filled in; child safety line added to section 7). Placeholders in [square brackets].
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 23 Dec 2026 (age: from 13, and under 18 with a parent's or guardian's permission); version 0.3, 8 Dec 2026 (operator and contact email filled in; child safety line added to section 7). Placeholders in [square brackets].
 
 ---
 
@@ -14,7 +14,7 @@ Your privacy is covered by our **privacy notice** [link]. Agreeing to these term
 
 ### 1. Who can use Plansy
 
-- You must be **18 or over**.
+- You must be **13 or over**. If you are under 18, you need a parent's or guardian's permission.
 - One account per person. Keep your phone and sign-in codes to yourself. You are responsible for what happens on your account.
 - You can browse and join a plan from a link as a guest; some features need an account.
 

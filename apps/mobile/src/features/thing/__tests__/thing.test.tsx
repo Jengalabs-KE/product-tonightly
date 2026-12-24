@@ -7,7 +7,7 @@ import { NewPlanScreen } from "../../plan/screens/NewPlan";
 import { EVENT, PLACES, THING } from "../../plan/__tests__/fakePlanApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { ThingScreen } from "../ThingScreen";
-import { thingPrice } from "../words";
+import { listedLine, thingPrice } from "../words";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
 vi.mock("expo-router", async () => {
@@ -164,6 +164,13 @@ describe("a thing to do", () => {
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
     expect(body).toMatchObject({ request: { planDate: "2027-02-05", cards: [{ placeId }, { eventId: EVENT.id }] } });
     expect(body).not.toHaveProperty("planDate");
+  });
+
+  it("dates a listing as a listing, never as a check, with the year when it is not this one", () => {
+    const now = new Date("2026-12-23T12:00:00Z");
+    expect(listedLine("2026-12-04T06:00:00Z", now)).toBe("Listed in our sources, 4 Dec");
+    expect(listedLine("2025-12-04T06:00:00Z", now)).toBe("Listed in our sources, 4 Dec 2025");
+    expect(listedLine(null, now)).toBeNull();
   });
 
   it("never reads a missing price as free", () => {

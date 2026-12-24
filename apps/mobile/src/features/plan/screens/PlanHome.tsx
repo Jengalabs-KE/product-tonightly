@@ -18,7 +18,6 @@ import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/t
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
-import { AgeAsk } from "../ui/AgeAsk";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
@@ -159,7 +158,6 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <PinnedNote q={q} d={d} organiserName={organiser ? nameOf(organiser) : null} />
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
-      {open && plan.myState !== "out" ? <AgeAsk /> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
 
@@ -269,11 +267,11 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
         <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(plan.agreedWindow, day)}.`}</Notice>
       )}
       {best && !plan.agreedWindow ? (
-        <Card flat style={{ padding: 14, gap: 8 }}>
-          <Text variant="label">{`Most of you are free ${rangeText(...windowMinutes(best.range, day))}`}</Text>
-          <Text variant="caption" color="muted">{`${best.available} free${best.missing ? ` · ${best.missing} not free then` : ""}`}</Text>
+        <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
+          <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
+          <Text variant="caption" color="muted">{[`${best.available} free`, best.notFree ? `${best.notFree} not free then` : "", best.unanswered ? `${best.unanswered} ${best.unanswered === 1 ? "hasn't" : "haven't"} answered` : ""].filter(Boolean).join(" · ")}</Text>
           {iOrganise ? <Button size="sm" variant="glow" loading={busy === "confirm"} onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
-        </Card>
+        </Card></View>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
       <Sheet open={otherOpen} title="What time works for you?" onClose={() => setOtherOpen(false)}>
@@ -296,13 +294,21 @@ function NeedsCard({ planId }: { planId: string }) {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
+    let stale = false;
     // On a failed read, no empty form: saving it would wipe what was saved before.
-    api.call("getNeeds", { params: { planId } }).then((r) => { setLoadErr(null); setNeeds(r.needs); }).catch((e) => setLoadErr(messageFor(e)));
+    api.call("getNeeds", { params: { planId } }).then((r) => { if (!stale) setNeeds(r.needs); }).catch((e) => { if (!stale) setLoadErr(messageFor(e)); });
+    return () => { stale = true; };
   }, [api, planId, open]);
+  // The form copies what it is given once, so drop the last read before showing the sheet again.
+  const show = () => {
+    setNeeds(undefined);
+    setLoadErr(null);
+    setOpen(true);
+  };
   return (
     <>
       <SectionLabel>Just for you</SectionLabel>
-      <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Your budget and what's not for tonight. Only you see these." onPress={() => setOpen(true)} testID="needs" right={<Icon name="caret-right" size={18} />} />
+      <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Your budget and what's not for tonight. Only you see these." onPress={show} testID="needs" right={<Icon name="caret-right" size={18} />} />
       <Sheet open={open} title="Just for you" onClose={() => setOpen(false)}>
         {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <Text variant="body" color="muted">Loading…</Text> : <NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} />}
       </Sheet>

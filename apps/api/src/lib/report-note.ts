@@ -10,12 +10,15 @@ import { ApiError } from "./errors";
  */
 export const REPORT_NOTE_FULL = 3_800;
 
+/** Words about harm (a threat, harassment) still fit up to here. The rest is kept for `moveUp`. */
+export const REPORT_NOTE_HARM_FULL = 6_000;
+
 /** Both notes, the older first. When the note is full, the person is told: never "we have it". */
-export function joinNotes(old: string | null, added: string, opts: { moveUp?: boolean; addedFirst?: boolean } = {}): string {
+export function joinNotes(old: string | null, added: string, opts: { moveUp?: boolean; harm?: boolean; addedFirst?: boolean } = {}): string {
   if (!old) return added;
   if (!added) return old;
   const joined = opts.addedFirst ? `${added}\n${old}` : `${old}\n${added}`;
-  if (!opts.moveUp && joined.length > REPORT_NOTE_FULL)
+  if (!opts.moveUp && joined.length > (opts.harm ? REPORT_NOTE_HARM_FULL : REPORT_NOTE_FULL))
     throw new ApiError(409, "conflict", "Our team already has a long report from you about this and will read it. It can't hold any more, so this last message wasn't added.");
   return joined;
 }

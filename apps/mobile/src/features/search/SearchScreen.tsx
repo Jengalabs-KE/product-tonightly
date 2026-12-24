@@ -10,7 +10,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { useAnalytics } from "@/src/shell/Shell";
+import { useAnalytics, useSaidUnder18 } from "@/src/shell/Shell";
 import { List, ListRowSkeleton, MOTION, Pressable, Surface, space } from "@/src/ui";
 import { fadeTo } from "@/src/ui/motion";
 import { AreaMap, pinsFor, type Pin } from "../explore/components/AreaMap";
@@ -19,7 +19,7 @@ import { Empty, LoadError } from "../explore/components/Parts";
 import { fromRanking, type HubItem } from "../explore/hub/cards";
 import { openItem } from "../explore/hub/nav";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
-import { checkedLine, thingPrice } from "../thing/words";
+import { listedLine, thingPrice } from "../thing/words";
 import {
   CATEGORY_CHIPS, EMPTY, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, filterCount, forKinds, isBlank, keyOf, splitForMap, thingsOnly,
   toQuery, toThingsQuery, toggle, understoodWords,
@@ -84,7 +84,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   }, [typed]);
 
   const blank = isBlank(state);
-  const key = blank ? null : keyOf(state, where);
+  const young = useSaidUnder18();
+  const key = blank ? null : `${keyOf(state, where)}${young ? ":u18" : ""}`;
   const toPage = useCallback((r: SearchResponse): Page => {
     const at = now?.() ?? new Date();
     return {
@@ -107,7 +108,13 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   const answered = useMemo(() => (ready ? [ready, ...(extra.key === key ? extra.pages : [])] : null), [ready, extra, key]);
   // The last answer stays on screen, faint, until the next one arrives, so typing does not clear the results.
   const [kept, setKept] = useState<Page[] | null>(null);
-  if (answered && answered !== kept) setKept(answered);
+  // Not across the "I'm under 18" switch: the last answer may hold 18+ places.
+  const [keptFor, setKeptFor] = useState(young);
+  if (keptFor !== young) {
+    setKeptFor(young);
+    setKept(null);
+  }
+  else if (answered && answered !== kept) setKept(answered);
   else if (kept && (blank || first.status === "error")) setKept(null);
   const stale = !blank && first.status === "loading" && hasResults(kept?.[0]);
   const pages = answered ?? (stale ? kept! : NO_PAGES);
@@ -274,7 +281,7 @@ function Things({ things, onOpen }: { things: ActivityCard[]; onOpen: (id: strin
           <Surface flat style={{ padding: space[4], gap: space[1] }}>
             <Text variant="body-lg">{a.title}</Text>
             <Text variant="caption" color="muted">{[a.kindName, a.placeName, a.areaName, thingPrice(a)].filter(Boolean).join(" · ")}</Text>
-            <Text variant="caption" color="muted">{checkedLine(a.checkedAt) ?? "Not checked yet"}</Text>
+            <Text variant="caption" color="muted">{listedLine(a.checkedAt) ?? "Not checked yet"}</Text>
             {a.advisory ? <Text variant="caption" color="muted">{a.advisory.message}</Text> : null}
           </Surface>
         </Pressable>

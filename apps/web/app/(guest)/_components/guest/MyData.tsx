@@ -14,6 +14,9 @@ import { CheckIcon } from "./Icons";
 
 const VOTE = { in: "In", maybe: "Maybe", pass: "Pass" } as const;
 const BILL = { owed: "not paid yet", marked_paid: "you said you paid", confirmed: "paid", waived: "let off" } as const;
+/** A bill that was taken back or replaced: still kept, but nothing is owed on it. */
+const billWords = (b: GuestMyData["bills"][number]) =>
+  !b.cancelled ? BILL[b.state] : b.state === "marked_paid" || b.state === "confirmed" ? `cancelled, ${BILL[b.state]}` : "cancelled, nothing to pay";
 const place = (p: string | null) => p ?? "A place no longer listed";
 const when = (iso: string) => `${formatDay(iso)}, ${formatTime(iso)}`;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -43,7 +46,7 @@ export function rows(d: GuestMyData): { label: string; lines: string[] }[] {
     { label: "Suggested", lines: d.suggestions.map((s) => (s.start ? when(s.start) : place(s.place))) },
     { label: "Suggested in your own words", lines: d.typed ? [d.typed] : [] },
     { label: "Photos", lines: d.photos ? [count(d.photos, "photo in the album", "photos in the album")] : [] },
-    { label: "Your part of the bill", lines: d.bills.map((b) => `${formatMoney(b.amountMinor, b.currency)}, ${BILL[b.state]}`) },
+    { label: "Your part of the bill", lines: d.bills.map((b) => `${formatMoney(b.amountMinor, b.currency)}, ${billWords(b)}`) },
     { label: "Phone, email, notifications", lines: ["None. We never asked for them"] },
   ].filter((r) => r.lines.length > 0);
 }
@@ -125,7 +128,7 @@ export function MyDataView({ data, sure, busy, error, onSure, onDelete }: {
 }) {
   const ask = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (sure) ask.current?.focus(); }, [sure]);
-  const owes = data.bills.some((b) => b.state === "owed" || b.state === "marked_paid");
+  const owes = data.bills.some((b) => !b.cancelled && (b.state === "owed" || b.state === "marked_paid"));
   const live = ["gathering", "voting", "locked", "booking", "booked"].includes(data.plan.status);
   return (
     <Frame>

@@ -1,5 +1,6 @@
 import { readLink } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
+import { adultIds, hideAdultTarget, saidUnder18 } from "../../lib/age";
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -57,13 +58,17 @@ export const saveHandlers: Handlers = {
     // The same for a thing to do that is no longer listed. Only rows the app can open are sent: an app
     // from before things to do would show one as an event with no ID, so it gets them only when it asks.
     const listed = await listedActivities(deps.db, query.things ? rows.flatMap((r) => (r.activityId ? [r.activityId] : [])) : []);
-    return { saves: rows.filter((r) => r.placeId || r.eventId || (r.activityId && listed.has(r.activityId))).map(toSave) };
+    // Someone who said they are under 18 is not shown the 18+ ones. The rows stay, as above.
+    const adult = await deps.db.service(user.userId, async (tx) =>
+      (await saidUnder18(tx, user.userId)) ? adultIds(tx, rows.map((r) => (r.placeId ?? r.eventId ?? r.activityId)!).filter(Boolean)) : new Set<string>());
+    return { saves: rows.filter((r) => !adult.has((r.placeId ?? r.eventId ?? r.activityId)!)).filter((r) => r.placeId || r.eventId || (r.activityId && listed.has(r.activityId))).map(toSave) };
   }),
 
   createSave: handler("createSave", async ({ deps, user, body }) => {
     if (body.activityId && !(await listedActivities(deps.db, [body.activityId])).size) {
       throw notFound("That thing to do isn't listed.");
     }
+    await hideAdultTarget(deps, user.userId, body);
     const row = await deps.db.asUser(user.userId, async (tx) => {
       if (!body.activityId && !(await liveTarget(tx, body.placeId, body.eventId))) throw notFound("That place or event isn't listed.");
       // The link is kept as a note only. It is cleaned here again and never fetched.

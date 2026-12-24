@@ -1,3 +1,4 @@
+import { STALE_LIMITS } from "@tonightly/contracts";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { formatTime } from "@/src/lib/format.ts";
 import { PASS_MARK, SAMPLE_SIZE, allocate, describeTally, shareOf, tallyByArea, type Tally } from "@/src/lib/handcheck.ts";
@@ -101,8 +102,8 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
     <>
       <h1>Data quality</h1>
       <p className="muted">
-        Coverage, freshness and the hand check by area: the nine launch areas and the rest of the city box. Hours older than 30 days, status older than 60 and menus older than
-        90 show &ldquo;may be out of date&rdquo; in the app.
+        Coverage, freshness and the hand check by area: the nine launch areas and the rest of the city box. In the app, a place last checked more than {STALE_LIMITS.placeMs / 86_400_000} days
+        ago is said to be old: its hours and prices may have changed.
       </p>
       <p className="small">
         <a href="/quality/sources" data-testid="to-source-quality">

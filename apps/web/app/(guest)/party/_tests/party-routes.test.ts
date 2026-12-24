@@ -96,7 +96,7 @@ describe("a guest sees only the party behind the link (getMyParty, rsvpParty)", 
     const g = guest(() => json(200, view({}, { planId: OTHER, title: "Someone else's party" })));
     await expect(partyCalls(g.call, { planId: PLAN, code: CODE }).view()).rejects.toBeInstanceOf(WrongPartyError);
     const h = guest(() => json(200, view({}, { planId: OTHER })));
-    await expect(partyCalls(h.call, { planId: PLAN, code: CODE }).rsvp({ answer: "going", answers: {}, plusOnes: 0, confirmed18Plus: false })).rejects.toBeInstanceOf(WrongPartyError);
+    await expect(partyCalls(h.call, { planId: PLAN, code: CODE }).rsvp({ answer: "going", answers: {}, plusOnes: 0 })).rejects.toBeInstanceOf(WrongPartyError);
   });
 
   it("sends the RSVP with the link code to that party, and passes the API's refusals through", async () => {
@@ -105,8 +105,8 @@ describe("a guest sees only the party behind the link (getMyParty, rsvpParty)", 
       const b = body as { answer: "going" };
       return json(200, view({ rsvp: { answer: b.answer, accepted: false, declined: false, answers: {}, plusOnes: 0, updatedAt: "2026-12-02T09:00:00Z" } }));
     });
-    const v = await partyCalls(g.call, { planId: PLAN, code: CODE }).rsvp({ answer: "going", answers: { "Any food we should know about?": "No nuts" }, plusOnes: 1, confirmed18Plus: false });
-    expect(g.seen[0]).toMatchObject({ path: `/parties/${PLAN}/rsvp`, method: "PUT", body: { linkCode: CODE, answer: "going", answers: { "Any food we should know about?": "No nuts" }, plusOnes: 1, confirmed18Plus: false } });
+    const v = await partyCalls(g.call, { planId: PLAN, code: CODE }).rsvp({ answer: "going", answers: { "Any food we should know about?": "No nuts" }, plusOnes: 1 });
+    expect(g.seen[0]).toMatchObject({ path: `/parties/${PLAN}/rsvp`, method: "PUT", body: { linkCode: CODE, answer: "going", answers: { "Any food we should know about?": "No nuts" }, plusOnes: 1 } });
     expect(stageOf(v)).toBe("waiting");
 
     const no = guest(() => json(404, { error: { code: "not_found", message: "This link has expired." } }));
@@ -127,9 +127,9 @@ describe("a guest sees only the party behind the link (getMyParty, rsvpParty)", 
 
   it("the page's own RSVP check agrees with the contract preview", () => {
     const p = PreviewSchema.parse(preview({ adultsOnly: true }));
-    expect(rsvpProblem(p, { answer: "going", answers: {}, plusOnes: 0, confirmed18Plus: false })).toMatch(/18/);
-    expect(rsvpProblem(p, { answer: "going", answers: {}, plusOnes: 2, confirmed18Plus: true })).toMatch(/up to 1/);
-    expect(rsvpProblem(p, { answer: "cant", answers: {}, plusOnes: 0, confirmed18Plus: false })).toBeNull();
+    expect(rsvpProblem(p, { answer: "going", answers: {}, plusOnes: 0 })).toBeNull();
+    expect(rsvpProblem(p, { answer: "going", answers: {}, plusOnes: 2 })).toMatch(/up to 1/);
+    expect(rsvpProblem(p, { answer: "cant", answers: {}, plusOnes: 0 })).toBeNull();
   });
 });
 
@@ -193,7 +193,7 @@ describe("review round 1 fixes", () => {
   it("answers to a question the host removed or reworded are dropped before the check and the send", () => {
     const kept = keepAnswers(["Food?"], { "Food?": " none ", "Old question": "x", "Blank?": "  " });
     expect(kept).toEqual({ "Food?": "none" });
-    expect(rsvpProblem(preview({ questions: ["Food?"] }), { answer: "going", answers: kept, plusOnes: 0, confirmed18Plus: false })).toBeNull();
+    expect(rsvpProblem(preview({ questions: ["Food?"] }), { answer: "going", answers: kept, plusOnes: 0 })).toBeNull();
   });
 
   it("Enter in the question box adds the question; the same question twice is refused", () => {

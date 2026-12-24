@@ -111,6 +111,7 @@ describe("search address and query", () => {
     const c = toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: ["hours_unknown", "mystery_flag"], display: { name: "A", category: "food" } });
     expect(c.proof).toBe("Not checked yet · Source not recorded");
     expect(c.flags).toEqual(["Hours not checked yet", "Mystery flag"]);
+    expect([flagWords("adults_only"), flagWords("age_limit:21")]).toEqual(["18+, bring ID", "21+, bring ID"]);
     expect(flagWords("unconfirmed:diet:vegetarian")).toBe("Not confirmed vegetarian");
   });
 
@@ -123,9 +124,9 @@ describe("search address and query", () => {
 describe("travel wording", () => {
   const row = (from: string) => ({ kind: "place" as const, id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", category: "food", travel_min: 8, from } });
   it("says where travel is measured from", () => {
-    expect(toCard(row("city")).meta).toContain("8 min from the city centre");
+    expect(toCard(row("city")).meta).toContain("about 8 min from the city centre");
     expect(toCard(row("city")).meta).not.toContain("away");
-    expect(toCard(row("device"), new Date(), "Westlands").meta).toContain("8 min from Westlands");
+    expect(toCard(row("device"), new Date(), "Westlands").meta).toContain("about 8 min from Westlands");
   });
 });
 
@@ -357,5 +358,15 @@ describe("events on the map", () => {
     expect(ids(html, "data-pin")).toEqual([id(30)]);
     expect(html).not.toContain('data-testid="off-map"');
     expect(mapPins.last).toMatchObject([{ id: id(30), kind: "event", lat: -1.2641, lng: 36.8032 }]);
+  });
+});
+
+describe("a place's check date on a card (screen claim U30)", () => {
+  const at = new Date("2026-12-10T12:00:00Z");
+  const proof = (display: Record<string, unknown>) => toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", ...display } }, at).proof;
+  it("says Checked only for a real check, and dates an import as an import", () => {
+    expect(proof({ checked_at: "2026-12-10T10:00:00Z", verified_at: "2026-12-10T10:00:00Z" })).toMatch(/^Checked /);
+    expect(proof({ checked_at: "2026-12-03T10:00:00Z" })).toContain("Not checked yet, seen in a source 3 Dec");
+    expect(proof({})).toContain("Not checked yet");
   });
 });

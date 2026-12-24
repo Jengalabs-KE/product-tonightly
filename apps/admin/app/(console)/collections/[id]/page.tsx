@@ -52,7 +52,7 @@ export default async function CollectionPage({
   }
 
   // Called, not mounted: the page and its reads render as one server component.
-  if (def.kind === "events") return EventsCollection({ staff, row, def, q });
+  if (def.kind === "events") return EventsCollection({ staff, row, def, q, offline: sp.offline === "1" });
 
   const ids = memberIds(row.items);
   const members = await venuesByIds(staff, ids);
@@ -60,6 +60,8 @@ export default async function CollectionPage({
   const r = readiness(def, members, row.city_id, now);
   const manual = manualRules(def);
   const full = ids.length >= def.max_items;
+  // One more removal would leave a live collection below its minimum, so the database takes it down.
+  const offlineWarning = row.published && ids.length <= def.min_items ? `Removing a venue takes this collection offline: it needs ${def.min_items} venues.` : null;
   const candidates = full ? [] : await searchVenues(staff, { cityId: row.city_id, q, exclude: ids });
 
   return (
@@ -86,6 +88,12 @@ export default async function CollectionPage({
         </span>
         {def.publish_by ? <span className="muted">Live by {formatDay(def.publish_by)}</span> : null}
       </div>
+
+      {sp.offline === "1" && !row.published && ids.length < def.min_items ? (
+        <div className="msg bad" role="alert" data-testid="went-offline">
+          This collection is now offline: it needs {def.min_items} venues. Add venues, then publish it again.
+        </div>
+      ) : null}
 
       <div className="panel" aria-label="Publish" data-testid="publish-panel">
         {row.published ? (
@@ -161,6 +169,11 @@ export default async function CollectionPage({
       </div>
 
       <h2>Venues ({ids.length})</h2>
+      {offlineWarning ? (
+        <div className="msg bad" data-testid="offline-warning">
+          {offlineWarning}
+        </div>
+      ) : null}
       <table data-testid="members">
         <thead>
           <tr>
@@ -190,7 +203,15 @@ export default async function CollectionPage({
                   <td>{checkedLabel(m, now)}</td>
                   <td>{problems.length === 0 ? <span className="badge ok">ok</span> : <span className="badge bad" title={problems.join("; ")}>{problems[0]}</span>}</td>
                   <td>
-                    <CollectionForm action="collection.remove" fixed={{ collectionId: row.id, placeId: m.id }} submit="Remove" variant="danger" inline>
+                    <CollectionForm
+                      action="collection.remove"
+                      fixed={{ collectionId: row.id, placeId: m.id }}
+                      submit="Remove"
+                      variant="danger"
+                      inline
+                      confirm={offlineWarning ? `${offlineWarning} Remove it anyway?` : undefined}
+                      offlineTo={`/collections/${row.id}?offline=1`}
+                    >
                       <div className="field">
                         <input name="reason" required minLength={3} maxLength={500} placeholder="Why it leaves" aria-label={`Reason to remove ${m.name}`} />
                       </div>

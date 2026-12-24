@@ -104,7 +104,7 @@ export function PlusUpgrade({ t = TIERS, initial = "month" }: { t?: TierSettings
         <Row icon="sparkle" label={`${t.plus.asksPerDay} Tilly asks a day`} />
         <Row icon="users-three" label={`Tilly reminds up to ${t.plus.remindPerPlan} people in a plan`} last />
       </Section>
-      <Text variant="footnote" color="muted" style={{ marginTop: space[3] }}>It doesn't renew by itself. You can stay on Free and keep every plan.</Text>
+      <Text variant="footnote" color="muted" style={{ marginTop: space[3] }}>You can stay on Free and keep every plan.</Text>
       <View style={{ marginTop: space[5] }}>
         {/* Paying is row B3: until then every Continue ends at "Payment is not open yet", on sale or not. */}
         <Button full onPress={() => router.push(plusNav.notOpen())} testID="plus-continue">Continue</Button>
@@ -133,7 +133,7 @@ export function PlusNotOpen() {
   const router = useRouter();
   const api = useApi();
   const [state, setState] = useState<"idle" | "saving" | { error: string }>("idle");
-  // Saves a date on the account and sends nothing; the plan page then says it is saved.
+  // Saves a date on the account and sends nothing; no message is promised, the plan page says it is noted.
   async function remember() {
     setState("saving");
     try {
@@ -150,11 +150,11 @@ export function PlusNotOpen() {
       <View style={{ alignItems: "center", gap: space[3], marginTop: space[8] }}>
         <Icon name="clock" size={40} />
         <Text variant="title-2" heading style={{ textAlign: "center" }}>Payment is not open yet</Text>
-        <Text variant="body" color="muted" style={{ textAlign: "center" }}>Plus isn't on sale yet. Nothing has been charged. We can tell you in the app when it opens.</Text>
+        <Text variant="body" color="muted" style={{ textAlign: "center" }}>Plus isn't on sale yet. Nothing has been charged. You can tell us you're interested.</Text>
       </View>
       <View style={{ marginTop: space[6], gap: space[3] }}>
         {typeof state === "object" ? <Notice tone="error">{state.error}</Notice> : null}
-        <Button full loading={state === "saving"} onPress={() => void remember()} testID="notify-when-open">Tell me when it opens</Button>
+        <Button full loading={state === "saving"} onPress={() => void remember()} testID="notify-when-open">I'm interested</Button>
         <Button full variant="ghost" onPress={() => router.replace("/tonight")} testID="back-to-plansy">Back to Plansy</Button>
       </View>
     </Screen>
@@ -176,7 +176,7 @@ export function MePlus({ t = TIERS }: { t?: TierSettings }) {
         <Text variant="title-3" heading testID="me-plus-tier">{tierName}</Text>
         <ExampleTag t={t} />
       </View>
-      {p?.notifyWhenOpenAt ? <View style={{ marginTop: space[3] }}><Notice tone="success" icon="check-circle">We'll tell you in the app when Plus opens. Nothing has been charged.</Notice></View> : null}
+      {p?.notifyWhenOpenAt ? <View style={{ marginTop: space[3] }}><Notice tone="success" icon="check-circle">We've noted your interest. Nothing has been charged.</Notice></View> : null}
       {plan.loading ? <Loading /> : plan.error && !plan.notServed ? <LoadError message={plan.error} onRetry={() => void plan.reload()} /> : (
         <Section title="Your plan" footer="Asks come back at midnight, Nairobi time.">
           <Row label="Tilly asks today" right={<Text variant="body" color="muted" testID="asks-today">{asksToday(p)}</Text>} />
@@ -212,7 +212,7 @@ export function TillyLimitSheet({ open, onClose, perDay, member = true, t = TIER
         {known ? <ExampleTag t={t} /> : null}
         <Text variant="body">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks.</Text>
         {member
-          ? <Button full onPress={() => { onClose(); router.push(plusNav.compare()); }} testID="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Button>
+          ? t.plusOnSale ? <Button full onPress={() => { onClose(); router.push(plusNav.compare()); }} testID="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Button> : null
           : <Button full onPress={() => { onClose(); router.push("/welcome"); }} testID="limit-sign-in">Create a free account for more asks</Button>}
         <Button full variant="ghost" onPress={() => { onClose(); router.push("/plans"); }}>Back to my plan</Button>
       </View>

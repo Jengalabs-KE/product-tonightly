@@ -184,8 +184,9 @@ the shared stack; the scripts refuse any other database. The shared `postgres` d
 
 ## Assumptions (change here if the founder or a later workstream decides otherwise)
 
-1. **Signed-out visitors see 18+ places, flagged.** A signed-in person under 18, or anyone who has not
-   declared 18+ and has no date of birth, never sees them.
+1. **Signed-out visitors see 18+ places, flagged.** So does everyone signed in, with
+   the same label: nobody is asked their age (pxanyage). Only someone who said themselves they are
+   under 18 (the switch in Me, or a date of birth they gave) never sees them.
 2. **Hours not known** do not keep a place out of Right Now; it comes after the known-open ones,
    flagged (`ranking.feeds.right_now_unknown_hours`). Open data has no hours yet, so a strict rule
    would leave Right Now empty until discovery fills them.

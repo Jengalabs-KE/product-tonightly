@@ -6,7 +6,7 @@ import { loadHomeSafe, nightKeys, saveHomeSafe } from "../data/store";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
 const PLAN = "bbbbbbbb-0000-4000-8000-000000000001";
-const waiting = { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false };
+const waiting = { on: true, at: 1, homeAt: Date.now(), snoozedAt: null, told: false };
 
 /** An api whose route answers with `fail` (or succeeds), counting every call. */
 function api(fail: () => unknown) {

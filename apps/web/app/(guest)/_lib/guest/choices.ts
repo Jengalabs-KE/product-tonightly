@@ -9,7 +9,7 @@ export type Choice =
   | { kind: "vote"; pitchId: string; value: VoteValue }
   | { kind: "answer"; state: "in" | "out" };
 
-/** Taps with the same key are one choice: a newer one replaces an older one that has not been sent. */
+/** Taps with the same key are one choice: a newer one replaces an older one that has not been sent (see `writeQueue`). */
 export function choiceKey(c: Choice, mode: GuestCard["mode"]): string {
   if (c.kind === "answer") return "answer";
   return mode === "simple" ? "pick" : `vote:${c.pitchId}`;
@@ -18,6 +18,16 @@ export function choiceKey(c: Choice, mode: GuestCard["mode"]): string {
 /** The answer still being saved, if any. A later "In" on a place replaces it. */
 export function savingAnswer(saving: readonly Choice[]): "in" | "out" | null {
   return saving.reduce<"in" | "out" | null>((state, c) => (c.kind === "answer" ? c.state : c.value === "in" ? null : state), null);
+}
+
+/**
+ * True when a later tap, still waiting, settles what this one asked: if this one fails, say nothing.
+ * One-tap plan: a pick and "can't" are one word, so any later tap. Open vote: an In on a place also
+ * answers "are you coming?". A later tap on the same thing is the queue's own `replaced`.
+ */
+export function overtaken(mode: GuestCard["mode"], choice: Choice, newer: readonly Choice[]): boolean {
+  if (mode === "simple") return newer.length > 0;
+  return choice.kind === "answer" && newer.some((c) => c.kind === "vote" && c.value === "in");
 }
 
 /** True when the card already holds this choice. */
@@ -46,13 +56,19 @@ export function markedOptions(card: Pick<GuestCard, "mode" | "options" | "you">,
   return options;
 }
 
+/** A tap the guest's "I'm coming" rides on. A one-tap pick is left out: a newer pick or "can't" says it all. */
+const bringsIn = (c: Choice, key: string): boolean => (c.kind === "answer" ? c.state === "in" : c.value === "in" && key !== "pick");
+
 export function writeQueue(onSaving: (saving: Choice[]) => void) {
   let tail: Promise<unknown> = Promise.resolve();
   let open = 0;
   let version = 0;
   let next = 0;
-  const saving = new Map<string, { id: number; choice: Choice }>();
-  const emit = () => onSaving([...saving.values()].map((v) => v.choice));
+  /** Taps not yet answered, oldest first. */
+  let saving: { id: number; key: string; choice: Choice }[] = [];
+  /** The newest tap under each key. */
+  const newest = new Map<string, number>();
+  const emit = () => onSaving(saving.map((v) => v.choice));
 
   /** Runs `work` after every change before it. */
   function run<T>(work: () => Promise<T>): Promise<T> {
@@ -74,22 +90,22 @@ export function writeQueue(onSaving: (saving: Choice[]) => void) {
      */
     choose(key: string, choice: Choice, send: (newer: () => Choice[], replaced: () => boolean) => Promise<void>): Promise<void> {
       // The same tap again, with nothing tapped since. After another tap it is a new word from the guest.
-      const newest = [...saving].at(-1);
-      if (newest && newest[0] === key && JSON.stringify(newest[1].choice) === JSON.stringify(choice)) return Promise.resolve();
+      const last = saving.at(-1);
+      if (last && last.key === key && JSON.stringify(last.choice) === JSON.stringify(choice)) return Promise.resolve();
       const id = ++next;
-      saving.delete(key); // the newest tap goes last
-      saving.set(key, { id, choice });
+      newest.set(key, id);
+      // A newer tap takes an older one's place, except an "in" (In on a place, or "I'm coming"): it also
+      // brings back a guest who said they can't, which a Maybe or Pass sent after it would need.
+      saving = saving.filter((v) => v.key !== key || bringsIn(v.choice, key));
+      saving.push({ id, key, choice });
       emit();
-      const latest = () => saving.get(key)?.id === id;
       return run(async () => {
-        if (!latest()) return; // replaced before it was sent
+        if (!saving.some((v) => v.id === id)) return; // replaced before it was sent
         try {
-          await send(() => [...saving.values()].filter((v) => v.id > id).map((v) => v.choice), () => !latest());
+          await send(() => saving.filter((v) => v.id > id).map((v) => v.choice), () => newest.get(key) !== id);
         } finally {
-          if (latest()) {
-            saving.delete(key);
-            emit();
-          }
+          saving = saving.filter((v) => v.id !== id);
+          emit();
         }
       });
     },

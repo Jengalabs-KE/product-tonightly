@@ -35,7 +35,8 @@ export interface FinderOption {
   trust: TrustLabel;
   trustLabel: 'Verified' | 'Found' | 'Unconfirmed';
   confidence: number;
-  freshness: { checkedAt: string; label: string };
+  /** `seenOnly`: nobody checked it. `checkedAt` is then only when a source last listed it, and the label says so. */
+  freshness: { checkedAt: string; label: string; seenOnly?: boolean };
   sources: SourceLink[];
   cautions: string[];
   actions: OptionAction[];
@@ -138,7 +139,12 @@ export type FinderAnswer =
        * The asker's own saved food needs ("Halal", "No peanut"), set only when they are why nothing is left.
        * For that person alone: never set for a Plan or on WhatsApp (router.ts `savedNeedsOf`), never to be passed on.
        */
-      savedNeeds?: string[] })
+      savedNeeds?: string[];
+      /**
+       * Places that meet every limit but a diet they do not list: offered to check with, each with a caution.
+       * Kept apart from `options` and `closest`, which only ever hold what fits the limits.
+       */
+      toCheck?: FinderOption[] })
   | (Base & { kind: 'clarify'; question: string; buttons: string[] })
   | (Base & { kind: 'off_topic'; message: string })
   | (Base & { kind: 'refused'; message: string })
@@ -150,6 +156,24 @@ export function savedNeedsLine(needs: string[], what = ''): string {
   return `I used your saved food ${one ? 'need' : 'needs'}: ${needs.join(', ')}. Nothing on our list${what} is confirmed for ${one ? 'it' : 'them'}.`;
 }
 
+/**
+ * A food need typed into the Ask ("halal") left nothing: what is not confirmed, never that nothing is there.
+ * `needs` is empty when the need must not be named (a group reads the answer); `venue` when one place was named.
+ */
+export function unconfirmedLine(needs: string[], what = '', venue?: string): string {
+  const to = needs.length ? needs.join(' and ') : 'to fit';
+  return venue ? `${venue} is not confirmed ${to} yet.` : `No place on our list${what} is confirmed ${to} yet.`;
+}
+
+export const TO_CHECK_LEAD = ' Places to check with them first: ';
+
+/** The places to check and then any confirmed ones, in words: WhatsApp shows the words without the cards. */
+export function toCheckTail(check: FinderOption[], closest: FinderOption[], name: (o: FinderOption) => string, savedNeeds?: string[]): string {
+  // Their own saved need, and nothing confirmed to show: the way to change it is said too.
+  const change = savedNeeds?.length && check.length && !closest.length ? ` You can also change your saved food ${savedNeeds.length === 1 ? 'need' : 'needs'}.` : '';
+  return `${check.length ? `${TO_CHECK_LEAD}${check.map(name).join(', or ')}.` : ''}${closest.length ? ` Closest on our list: ${closest.map(name).join(', or ')}.` : ''}${change}`;
+}
+
 /** What to do about it, when there is nothing close to show either. */
 export function savedNeedsNext(needs: string[]): string {
   return `Try another area or day, or change your saved food ${needs.length === 1 ? 'need' : 'needs'}.`;
@@ -157,6 +181,12 @@ export function savedNeedsNext(needs: string[]): string {
 
 export function trustLabel(t: TrustLabel): FinderOption['trustLabel'] {
   return t === 'verified' ? 'Verified' : t === 'found' ? 'Found' : 'Unconfirmed';
+}
+
+/** For a record nobody checked: the date a source last listed it, never called a check. */
+export function seenFreshness(seenAt: string): { checkedAt: string; label: string; seenOnly: true } {
+  const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' }).format(new Date(seenAt));
+  return { checkedAt: seenAt, label: `not checked yet, seen in a source ${day}`, seenOnly: true };
 }
 
 export function freshnessLabel(checkedAt: string, now: Date): string {

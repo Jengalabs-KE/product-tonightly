@@ -3,7 +3,7 @@
 import { MADE_UP_VENUE, VOTE_TOTALS_NOTE, eventOffHeadline, eventStatusWord, isMadeUpVenueName, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
+import { choiceKey, markedOptions, overtaken, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
@@ -15,15 +15,18 @@ import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
+import { MyDataLink } from "./MyDataLink";
 import { OwnWords } from "./OwnWords";
 import { SignedInHere } from "./SignedInHere";
-import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
+import { ComingPanel, Hero, NameField, NewOrganiser, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
 import { GuestAlbumSection, PlanYourOwn } from "./Album";
 import { GuestSquareUpSection } from "./SquareUp";
 
 const POLL_MS = 15_000;
 /** Loaded with a signed-in person's first tap: a guest never downloads the sign-in. */
 const AsSelf = dynamic(() => import("./AsSelf").then((m) => m.AsSelf));
+
+const joined = (c: GuestCard) => c.you != null;
 
 /**
  * The guest plan page. No sign-up: the first tap joins the guest (a token in an httpOnly cookie),
@@ -129,9 +132,9 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         }
       } catch (e) {
         if (joinedCard) apply(joinedCard); // they did join: say so
-        // A newer tap on the same thing speaks for itself. An ended link or token is still acted on.
+        // A newer tap that settles the same thing speaks for itself. An ended link or token is still acted on.
         const ended = e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone");
-        if (replaced() && !ended) return;
+        if ((replaced() || overtaken(prev.mode, choice, newer())) && !ended) return;
         setAnswerFailed(choice.kind === "answer");
         const place = choice.kind === "vote" ? prev.options.find((o) => o.pitchId === choice.pitchId)?.name : undefined;
         await stop(e, place ? `Your vote for ${place} didn't save. ` : "");
@@ -139,7 +142,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     });
   };
 
-  const joined = card?.you != null;
+  const onIt = card?.you != null;
 
   // "Pitch a spot" and "Ask Tilly" show their own errors. Adding a place changes the plan, so it takes its turn.
   const link: ExtrasLink = {
@@ -199,7 +202,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
   if (self) return <AsSelf code={code} choice={self} notMe={notMe} onBack={() => { setSelf(null); void reread(); }} />;
-  if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
+  if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} joined={joined(card)} />;
 
   const decided = isDecidedStatus(card.status);
   const rsvpOnly = card.shape === "rsvp" || decided;
@@ -235,6 +238,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
           </p>
           {error ? <p className="pg-error" role="alert">{error}</p> : null}
           <Nudge planId={card.planId} />
+          <MyDataLink code={code} />
         </div>
         <div className="pg-dock">
           <button
@@ -256,7 +260,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         {savingLine}
         {asYou}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
-        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} /> : null}
+        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!onIt && answering !== null)} link={link} /> : null}
       </ItsOn>
     );
   }
@@ -266,6 +270,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       {savingLine}
       <Hero card={card} photo={leadingPhoto(card.options)} />
       <div className="pg-section pg-pad">
+        <NewOrganiser card={card} />
         {asYou}
         {card.mode === "open" ? (
           <>
@@ -307,14 +312,15 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {notice ? <p className="pg-note" role="status">{notice}</p> : null}
         {error && !(card.mode === "open" && answerFailed) ? <p className="pg-error" role="alert">{error}</p> : null}
-        <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} />
+        <GuestExtras code={code} card={card} busy={busy !== null || (!onIt && answering !== null)} link={link} />
         {card.names ? <div style={{ marginTop: 20 }}><WhoIn card={card} /></div> : null}
-        {joined && card.you?.firstName === DEFAULT_GUEST_NAME ? (
+        {onIt && card.you?.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
             <NameField inPanel value={name} onChange={setName} onSave={() => saveName()} saving={busy !== null} />
           </div>
         ) : null}
         {isIn ? <Nudge planId={card.planId} /> : null}
+        {onIt ? <MyDataLink code={code} /> : null}
       </div>
     </Frame>
   );
@@ -372,6 +378,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         <p className="pg-lead">{shut ? shut : off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
       </section>
       <div className="pg-section pg-pad">
+        <NewOrganiser card={card} />
         {changed ? <p className="pg-note" role="alert" data-testid="event-changed" style={{ marginBottom: 12 }}>{changed}. The event page says so now. Check with {card.organiser ?? "the organiser"} before you go.</p> : null}
         {w ? (
           <div className="pg-opt" style={{ gridTemplateColumns: "auto 1fr" }}>
@@ -410,6 +417,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
         {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
         {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
+        {card.you ? <MyDataLink code={code} /> : null}
       </div>
     </Frame>
   );

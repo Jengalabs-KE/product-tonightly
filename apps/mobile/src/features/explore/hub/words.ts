@@ -3,7 +3,7 @@
  * illustration that stands in for a photo. Pure functions, so they are tested without a screen.
  */
 import type { ArtKind, BadgeTone, IconName } from "@tonightly/ui-native";
-import { STALE_LIMITS } from "@tonightly/contracts";
+import { STALE_LIMITS, ageLabel, priceAge } from "@tonightly/contracts";
 import { agoText } from "./time";
 
 const NBSP = " ";
@@ -22,9 +22,9 @@ export function money(minor: number | null | undefined, currency: string | null 
   return `${cur}${NBSP}${n}`;
 }
 
-export function priceText(p: { pricePerHeadMinor?: number | null; priceBand?: number | null; currency?: string | null }): string | null {
+export function priceText(p: { pricePerHeadMinor?: number | null; priceBand?: number | null; currency?: string | null; lastVerified?: string | null }, now: Date = new Date()): string | null {
   const m = money(p.pricePerHeadMinor, p.currency);
-  if (m) return `${m} a head`;
+  if (m) return `${m} a head${priceAge(p.lastVerified, now)}`;
   if (p.priceBand) return ["Budget", "Mid-range", "Upmarket", "Splurge"][Math.min(3, Math.max(0, p.priceBand - 1))]!;
   return null;
 }
@@ -101,9 +101,13 @@ export function flagBadge(flag: string): BadgeSpec | null {
     if (kind === "intolerance") return { text: `${humanise(ALLERGEN[what] ?? what)}-free: not confirmed`, tone: "warning", icon: "warning" };
     return { text: `${humanise(what)}: not confirmed`, tone: "warning", icon: "warning" };
   }
+  // The age limit is information: the venue checks at the door.
+  if (head === "age_limit") {
+    const age = ageLabel(Number(kind));
+    return age ? { text: age, tone: "dusk" } : null;
+  }
   switch (flag) {
-    case "adults_only": return { text: "18+", tone: "dusk" };
-    case "age_unconfirmed": return { text: "18+ · confirm your age", tone: "warning" };
+    case "adults_only": return { text: ageLabel(18)!, tone: "dusk" };
     case "price_unknown": return { text: "Price not known", tone: "promo" };
     case "capacity_unknown": return { text: "Group size not confirmed", tone: "promo" };
     case "closed_temporarily": return { text: "Closed for now", tone: "error" };
@@ -156,20 +160,20 @@ export function sourceWords(label: string | null | undefined): string {
   return brandWords(label);
 }
 
-/** "4 min away", "12 min drive", "3.2 km", measured from where (device, plan area, home, city centre). */
+/** "about 4 min walk", "about 12 min drive", "3.2 km": minutes are our estimate, measured from where (device, plan area, home, city centre). */
 export function travelText(d: { travel_min?: unknown; distance_km?: unknown; from?: unknown }): string | null {
   const min = typeof d.travel_min === "number" ? d.travel_min : null;
   const km = typeof d.distance_km === "number" ? d.distance_km : null;
   const from = d.from === "city" ? " from the city centre" : d.from === "home" ? " from your area" : d.from === "plan_area" ? " from the plan's area" : "";
-  if (km !== null && km < 1.2 && min !== null) return `${Math.max(1, Math.round(km * 12.5))} min walk${from}`;
-  if (min !== null) return `${min} min drive${from}`;
+  if (km !== null && km < 1.2 && min !== null) return `about ${Math.max(1, Math.round(km * 12.5))} min walk${from}`;
+  if (min !== null) return `about ${min} min drive${from}`;
   if (km !== null) return `${km.toFixed(1)} km${from}`;
   return null;
 }
 
 export function distanceText(m: number | null | undefined): string | null {
   if (m === null || m === undefined) return null;
-  if (m < 1200) return `${Math.max(1, Math.round(m / 80))} min walk`;
+  if (m < 1200) return `about ${Math.max(1, Math.round(m / 80))} min walk`;
   return `${(m / 1000).toFixed(1)} km`;
 }
 

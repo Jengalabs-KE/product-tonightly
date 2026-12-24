@@ -2,7 +2,7 @@
 // of a new plan that comes from one. Only what a source states is said; a missing price is never "Free".
 import type { Activity, ActivityCard } from "@tonightly/contracts";
 import type { ArtKind } from "@tonightly/ui-web";
-import { dayLabel, money } from "./format";
+import { money, pastDay } from "./format";
 
 export function thingPrice(a: Pick<ActivityCard, "priceMinMinor" | "priceMaxMinor" | "currency">): string {
   const { priceMinMinor: min, priceMaxMinor: max, currency } = a;
@@ -21,7 +21,8 @@ export function pitchedThingPrice(min: number | null, max: number | null, curren
   return words === "Free" ? words : `${words} a head`;
 }
 
-export const checkedLine = (at: string | null) => (at ? `Checked ${dayLabel(at).replace(/^\S+ /, "")}` : null);
+/** The date of the map file or import that listed it. Nobody checked it, so it is not called a check. */
+export const listedLine = (at: string | null, now: Date = new Date()) => (at ? `Listed in our sources, ${pastDay(at, now)}` : null);
 
 export function thingArt(kind: string): ArtKind {
   if (kind === "shows_and_screens") return "comedy";

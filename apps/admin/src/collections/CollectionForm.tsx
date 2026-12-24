@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { runCollectionForm } from "./actions.ts";
+import { pageAfter } from "./after.ts";
 import type { CollectionActionName } from "./contract.ts";
 
 /**
@@ -18,6 +19,8 @@ export function CollectionForm(props: {
   variant?: "primary" | "danger" | "plain";
   confirm?: string;
   goTo?: string;
+  /** Where to go instead when the action took a live collection offline: the page that says so. */
+  offlineTo?: string;
   inline?: boolean;
   disabled?: boolean;
   testId?: string;
@@ -46,7 +49,8 @@ export function CollectionForm(props: {
       const r = await runCollectionForm(props.action, input);
       if (r.ok) {
         setMsg({ ok: true, text: "Done." });
-        if (props.goTo) router.push(props.goTo);
+        const next = pageAfter(r.result, props);
+        if (next) router.push(next);
         else router.refresh();
       } else {
         setMsg({ ok: false, text: r.error.message });

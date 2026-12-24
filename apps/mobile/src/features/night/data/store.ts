@@ -13,7 +13,7 @@ import { removeKeys, type Kv } from "@/src/shell/kv";
 import { afterTurns, inTurn } from "@/src/shell/turns";
 import { phoneDevice, type NightDevice } from "./device";
 import { forgetNightSends } from "./nightSends";
-import { stopHomeSafeRetries } from "./homeSafeTell";
+import { planClosed, stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { cleanTravelMin } from "../logic/leave";
@@ -71,10 +71,17 @@ export async function loadCard(kv: Kv, userId: string, planId: string, now: numb
   return card;
 }
 
-/** The plan is no longer open to this account: its saved card, its home-safe check and alerts go. */
+/**
+ * The plan is no longer open to this account: its saved card, its home-safe check and alerts go. An "I'm home" the crew
+ * never had is said first, and stays until the person has read that.
+ */
 export async function dropCard(kv: Kv, userId: string, planId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
   await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
-  await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+  await afterTurns(kv, nightKeys.index(userId));
+  // Not readable: it may be an "I'm home", so it stays for the next time.
+  const s = await kv.get(nightKeys.homeSafe(userId, planId)).then(readHomeSafe, () => null);
+  if (s && s.homeAt !== null && !s.told && !s.said) await planClosed(kv, userId, planId);
+  else if (s) await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
   await kv.remove(nightKeys.travel(userId, planId)).catch(() => undefined);
   await device.cancelAlerts(planId).catch(() => undefined);
 }
@@ -109,7 +116,12 @@ async function sweepPlan(kv: Kv, userId: string, planId: string, now: number): P
     await removeKeys(kv, [nightKeys.card(userId, planId), nightKeys.homeSafe(userId, planId), nightKeys.travel(userId, planId)]);
     return hasSquareUp;
   }
-  if (card || raw !== null || hasSquareUp || (await kv.get(nightKeys.homeSafe(userId, planId)))) return true;
+  if (card || raw !== null || hasSquareUp) return true;
+  // With no card to go by, an answered check goes a week after the tap.
+  const check = await kv.get(nightKeys.homeSafe(userId, planId));
+  const { homeAt } = readHomeSafe(check);
+  if (check && (homeAt === null || now - homeAt <= 7 * 24 * 3600_000)) return true;
+  if (check) await kv.remove(nightKeys.homeSafe(userId, planId));
   await kv.remove(nightKeys.travel(userId, planId));
   return false;
 }
@@ -132,11 +144,15 @@ function squareUpExpired(raw: string | null, card: NightCard | null, now: number
 
 export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings> {
   await afterTurns(kv, nightKeys.index(userId));
+  return readHomeSafe(await kv.get(nightKeys.homeSafe(userId, planId)).catch(() => null));
+}
+
+function readHomeSafe(raw: string | null): HomeSafeSettings {
   try {
-    const v = JSON.parse((await kv.get(nightKeys.homeSafe(userId, planId))) ?? "null") as Partial<HomeSafeSettings> | null;
+    const v = JSON.parse(raw ?? "null") as Partial<HomeSafeSettings> | null;
     if (!v || typeof v.on !== "boolean") return HOME_SAFE_OFF;
     const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-    return { on: v.on, at: n(v.at), homeAt: n(v.homeAt), snoozedAt: n(v.snoozedAt), told: v.told === true };
+    return { on: v.on, at: n(v.at), homeAt: n(v.homeAt), snoozedAt: n(v.snoozedAt), told: v.told === true, ...(v.said === true ? { said: true } : {}) };
   } catch {
     return HOME_SAFE_OFF;
   }

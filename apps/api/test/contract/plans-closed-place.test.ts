@@ -127,6 +127,7 @@ describe("the lock says why no place can win, and what to do", () => {
   it("a person's need is never named", async () => {
     const s = await plan([OPEN_LATE]);
     await env.admin.sql`update public.places set age_limit = 18 where id = ${s.ids[0]!}`;
+    await env.admin.sql`update public.users set said_under_18 = true where id = ${s.org.userId}`;
     const said = await refused(s.org.client.call("lockPlan", { params: s.params }));
     expect(said).toBe("No place can win yet. Place 1: doesn't fit everyone's needs. Add another place with \"Pitch a spot\".");
   });
@@ -135,6 +136,18 @@ describe("the lock says why no place can win, and what to do", () => {
     const s = await plan([MORNINGS]);
     expect(await refused(s.org.client.call("updatePlan", { params: s.params, body: { lock: { pitchId: s.pitch(0), how: "pick" } } })))
       .toBe("That place is closed at the plan's time, so it can't be picked.");
+  });
+
+  it("a place that is closed and too small says both, when locked, picked and started as a one-place plan", async () => {
+    const s = await plan([MORNINGS]);
+    await env.admin.sql`update public.places set group_capacity = 1 where id = ${s.ids[0]!}`;
+    expect(await refused(s.org.client.call("lockPlan", { params: s.params })))
+      .toContain(" Place 1: closed at the plan's time and can't take a group of 2.");
+    const both = "That place is closed at the plan's time and can't take a group of 2, so it can't be picked.";
+    expect(await refused(s.org.client.call("updatePlan", { params: s.params, body: { lock: { pitchId: s.pitch(0), how: "pick" } } }))).toBe(both);
+    expect(await refused(s.org.client.call("createPlan", {
+      body: { occasion: "dinner", planDate: day(3), proposedWindow: EVENING, preset: "simple", shape: "rsvp", headCount: 2, options: [s.ids[0]!] },
+    }))).toBe(both);
   });
 });
 

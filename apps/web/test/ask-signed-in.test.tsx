@@ -125,7 +125,8 @@ describe("signed in", () => {
     replyAsk = () => ndjson(streamLines(LIMIT));
     await open();
     expect(box.querySelector('[data-testid="tilly-limit"]')).not.toBeNull();
-    expect(box.querySelector('[data-testid="limit-get-plus"]')).not.toBeNull();
+    // U64: Plus is not on sale, so it is not offered.
+    expect(box.querySelector('[data-testid="limit-get-plus"]')).toBeNull();
     expect(box.innerHTML).not.toContain("/sign-in");
     expect(box.textContent).not.toMatch(/sign in|create a free account/i);
   });
@@ -159,6 +160,17 @@ describe("signed in", () => {
     await open("dinner in Westlands");
     expect(box.querySelector('[data-testid="change-food-needs"]')).toBeNull();
     expect(box.textContent).toContain("Nothing matches all of that");
+  });
+
+  it("shows the places to check for a food need under their own heading, never as the closest we have", async () => {
+    const message = "No place on our list for food in Westlands is confirmed halal yet. Places to check with them first: Made Up Kitchen (Westlands).";
+    const place = { refId: "pl_made_up", kind: "place", title: "Made Up Kitchen", area: "Westlands", why: "Westlands", trust: "found", sources: [{ url: "https://example.com/a", label: "Venue page", seenAt: "2026-12-01T08:00:00Z" }], cautions: ["Halal not confirmed. Ask them first."], actions: [] };
+    replyAsk = () => ndjson(streamLines({ runId: RUN_ID, kind: "no_results", message, closest: [], toCheck: [place], notes: [], followUps: [] }));
+    await open("halal dinner in Westlands");
+    expect(box.textContent).toContain("Places to check");
+    expect(box.textContent).toContain("Halal not confirmed. Ask them first.");
+    expect(box.textContent).not.toContain("Closest we have");
+    expect(box.textContent).not.toContain("Nothing matches all of that");
   });
 
   it("renews an old sign-in first, then asks once with the new one", async () => {

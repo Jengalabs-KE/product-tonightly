@@ -58,7 +58,10 @@ export const GuestMyData = z.strictObject({
   typed: z.string().nullable(),
   askedForAnotherPlace: z.boolean(),
   photos: Count,
-  bills: z.array(z.strictObject({ amountMinor: Count, currency: CurrencyCode, state: z.enum(["owed", "marked_paid", "confirmed", "waived"]) })),
+  /** `cancelled`: the bill was taken back or replaced, so nothing is owed on it. Still listed, because it is still kept. */
+  bills: z.array(z.strictObject({
+    amountMinor: Count, currency: CurrencyCode, state: z.enum(["owed", "marked_paid", "confirmed", "waived"]), cancelled: z.boolean().optional(),
+  })),
 });
 export type GuestMyData = z.infer<typeof GuestMyData>;
 

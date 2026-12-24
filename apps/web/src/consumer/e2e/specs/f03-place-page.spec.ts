@@ -13,7 +13,7 @@ test.describe("F-3 Place page", () => {
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     // Kind, area and price in one line under the name ("Nyama choma · Westlands · KSh 1,900 a head").
     const meta = page.getByRole("heading", { level: 1, name }).locator("xpath=following-sibling::p[1]");
-    await expect(meta).toHaveText(/^.+ · .+ · (KSh [\d,]+ a head|\$+)$/);
+    await expect(meta).toHaveText(/^.+ · .+ · (KSh [\d,]+ a head|\$+)(, not checked|, as of [A-Z][a-z]{2} \d{4})?$/);
     await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
     await expect(page.getByText(/Checked .+|Not checked yet/).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ratings by source" })).toBeVisible();

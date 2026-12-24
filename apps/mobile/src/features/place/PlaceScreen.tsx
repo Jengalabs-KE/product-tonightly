@@ -13,7 +13,7 @@ import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, Credential, IconButton, Notice, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
-import { ApiCallError, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
+import { ApiCallError, ageLabel, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
 import { LoadError } from "../explore/components/Parts";
@@ -265,7 +265,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
           {isMadeUpVenueName(place.name) ? <Tag>{MADE_UP_VENUE}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>
-          <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, place.ageLimit && place.ageLimit >= 18 ? "18+" : null].filter(Boolean).join(" · ")}</Text>
+          <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, ageLabel(place.ageLimit)].filter(Boolean).join(" · ")}</Text>
           {place.status !== "open" || offline ? null : hours ? (
             <Text variant="headline" color={hours.open && !hoursStale ? "success" : "text-2"}>{hours.text}</Text>
           ) : (
@@ -320,7 +320,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             {tab === "overview" ? <Overview place={place} width={width - space.gutter * 2} /> : null}
             {tab === "menu" ? <MenuTab key={safeOnly} menu={menu} placeName={place.name} startSafeOnly={safeOnly > 0} mine={mine} /> : null}
             {tab === "reviews" ? takes.head : null}
-            {tab === "events" ? <PlaceEvents placeId={place.id} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
+            {tab === "events" ? <PlaceEvents placeId={place.id} placeName={place.name} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </Animated.View>
         </Appear>
       </View>
@@ -360,7 +360,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       </View>
       <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {notTrading ? (
-          <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? `Not open yet${place.opensOn ? `: opens ${shortDate(place.opensOn)} (date may change)` : ""}. Save it to hear when it opens.` : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
+          <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? place.opensOn ? `Not open yet: opens ${shortDate(place.opensOn)} (date may change). Save it to hear when it opens.` : "Not open yet." : "This place is closed for now."}</Notice></View>
         ) : open.length ? (
           <View style={{ flex: 1 }}><Button kind="tinted" full icon="paper-plane-tilt" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
@@ -420,7 +420,7 @@ function Overview({ place, width }: { place: Place; width: number }) {
   const facts = [
     how,
     place.groupCapacity ? `Groups up to ${place.groupCapacity}` : null,
-    place.ageLimit ? `${place.ageLimit}+ only` : null,
+    ageLabel(place.ageLimit),
     place.opensOn ? `Opens ${shortDate(place.opensOn)} (date may change)` : null,
   ].filter(Boolean) as string[];
   const item = fromContractPlace(place);
@@ -451,13 +451,13 @@ function Overview({ place, width }: { place: Place; width: number }) {
   );
 }
 
-function PlaceEvents({ placeId, lowData, onOpen }: { placeId: string; lowData: boolean; onOpen: (e: EventItem, i: number) => void }) {
+function PlaceEvents({ placeId, placeName, lowData, onOpen }: { placeId: string; placeName: string; lowData: boolean; onOpen: (e: EventItem, i: number) => void }) {
   const api = useApi();
   const now = useMemo(() => new Date(), []);
   const data = useAsync(`events:${placeId}`, () => api.call("listEvents", { query: { placeId, from: now.toISOString(), to: new Date(now.getTime() + 60 * 86_400_000).toISOString(), limit: 30 } }));
   if (data.status === "error" && !data.data) return <LoadError error={data.error} onRetry={data.reload} />;
   if (!data.data) return <ListRowSkeleton label="Loading events" rows={3} lead={76} />;
-  const items = data.data.events.filter((e) => e.status !== "cancelled").map((e) => fromContractEvent(e, now));
+  const items = data.data.events.filter((e) => e.status !== "cancelled").map((e) => fromContractEvent(e, now, placeName));
   if (!items.length) return <Text variant="body" color="text-2">No events listed here in the next two months.</Text>;
   return <View style={{ gap: space[3] }} testID="events-tab">{items.map((e, i) => <ItemRow key={e.key} item={e} lowData={lowData} onPress={() => onOpen(e, i)} />)}</View>;
 }

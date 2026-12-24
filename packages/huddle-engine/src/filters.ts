@@ -123,7 +123,7 @@ export function ownLimitText(c: Constraint): string {
     case "budget":
       return "it's over your budget";
     case "age":
-      return "it's 18+ and you haven't told us you're 18 or older";
+      return "it's 18+ and you told us you're under 18";
     default:
       return c.publicText;
   }
@@ -199,11 +199,11 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
     failures.push({ kind: "capacity", status: "fail", memberIds: [], publicText: `can't take a group of ${size}` });
   }
 
-  // Age: 18+ venues only if every member declared 18+.
+  // Age: nobody is asked. An 18+ venue is ruled out only by someone who has said themselves they are under 18.
   if (place.adultsOnly) {
-    const notDeclared = ctx.members.filter((m) => m.is18Plus !== true).map((m) => m.id);
-    if (notDeclared.length > 0) {
-      failures.push({ kind: "age", status: "fail", memberIds: notDeclared, publicText: "18+ only" });
+    const under = ctx.members.filter((m) => m.under18 === true).map((m) => m.id);
+    if (under.length > 0) {
+      failures.push({ kind: "age", status: "fail", memberIds: under, publicText: "18+ only" });
     }
   }
 

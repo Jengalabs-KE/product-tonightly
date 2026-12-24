@@ -130,9 +130,20 @@ describe("the calls", () => {
     expect(await read.text()).not.toContain(TOKEN);
     expect(sent[0]!.url.endsWith(`/guest/plans/${CODE}/square-up`)).toBe(true);
     expect((sent[0]!.init.headers as Record<string, string>)["x-guest-token"]).toBe(TOKEN);
-    expect((await post({ paidIn: "cash" })).status).toBe(200);
+    const seen = { squareUpId: view().id, due: 1500 };
+    expect((await post({ paidIn: "cash", seen })).status).toBe(200);
     expect(sent[1]!.url.endsWith(`/guest/plans/${CODE}/square-up/paid`)).toBe(true);
-    expect(routes.guestPaidSquareUp.body!.parse(JSON.parse(sent[1]!.init.body as string))).toEqual({ paidIn: "cash" });
+    expect(routes.guestPaidSquareUp.body!.parse(JSON.parse(sent[1]!.init.body as string))).toEqual({ paidIn: "cash", seen });
+  });
+
+  it("a page from before `seen` saves nothing: we can't tell what it showed (pwfix M1)", async () => {
+    answers(200, { squareUp: view() });
+    for (const seen of [undefined, { squareUpId: "x", due: 1500 }, { squareUpId: view().id, due: -1 }]) {
+      const r = await post({ paidIn: "mpesa", seen });
+      expect(r.status).toBe(409);
+      expect(await r.text()).toContain("This page is out of date. Reload it, then answer.");
+    }
+    expect(sent).toHaveLength(0);
   });
 
   it("refuses without a token, from another site, or with anything but M-Pesa or cash, before the API", async () => {
@@ -147,7 +158,7 @@ describe("the calls", () => {
 
   it("passes on the API's plain words when the split has moved on, and hides a server fault", async () => {
     answers(404, { error: { code: "not_found", message: "This Plan has no open Square up." } });
-    expect(await guestSquareUpApi.paid(CODE, TOKEN, "mpesa")).toEqual({ ok: false, reason: "refused", message: "This Plan has no open Square up." });
+    expect(await guestSquareUpApi.paid(CODE, TOKEN, "mpesa", { squareUpId: view().id, due: 1500 })).toEqual({ ok: false, reason: "refused", message: "This Plan has no open Square up." });
     answers(500, { error: { code: "internal", message: "stack trace" } });
     expect(JSON.stringify(await guestSquareUpApi.read(CODE, TOKEN))).not.toContain("stack trace");
   });

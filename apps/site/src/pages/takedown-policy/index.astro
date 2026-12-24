@@ -1,0 +1,76 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Prose from '../../components/Prose.astro';
+// The words of docs/legal/05-takedown-policy.md, unchanged, gaps in [brackets] included; only the part that document shows
+// to users. tests/legal-docs.test.ts fails when the two differ. Written out, so a build cannot change the text.
+/** The text is not approved by an advocate. Set to false only when the document has no open marks left. */
+const draft = true;
+---
+<Base title="Plansy takedown and correction policy" description="How to ask Plansy to remove or correct something.">
+  <PageIntro overline="Takedown" title="Plansy takedown and correction policy" />
+
+  <Prose>
+    {draft && (
+      <div class="draft" role="note" data-draft-notice>
+        <p><strong>Draft.</strong> A lawyer has not approved this text yet. Parts in [square brackets] are not filled in.</p>
+      </div>
+    )}
+
+    <p><b>Version:</b> [TD-1].</p>
+    <p>Plansy lists places and events from many sources and shows where each fact came from. If something about you, your venue, your event or your work is wrong or should not be here, tell us. <b>We act within 24 hours.</b></p>
+
+    <h2>Who can use this</h2>
+    <ul>
+      <li><b>Venues and organisers:</b> wrong details, a cancelled event, or a listing you want removed.</li>
+      <li><b>Creators and rights holders:</b> your photo, poster, video or text used without permission.</li>
+      <li><b>Anyone:</b> your personal data (name, face, phone number) in a listing or a review.</li>
+      <li><b>Platforms and data owners:</b> content you say we should not hold.</li>
+      <li><b>Users:</b> reviews or posts that break the law (defamation, privacy).</li>
+    </ul>
+
+    <h2>How to send a notice</h2>
+    <ul>
+      <li>On any listing: tap <b>Remove or correct this</b>.</li>
+      <li>Email: <b><a href="mailto:support@nucleus.business">support@nucleus.business</a></b> (write "Takedown" in the subject).</li>
+      <li>WhatsApp: <b>[number]</b> (say "Takedown").</li>
+      <li>Post: [address].</li>
+    </ul>
+    <p>Please include: the link or name of the listing; what is wrong or what you want removed; why (for example, "I own this photo", "this is my personal number", "the event is cancelled"); your name and how to reach you; and for a legal claim, that the information is true to your knowledge.</p>
+
+    <h2>What we do</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="What we do">
+    <table>
+      <thead><tr><th scope="col">Step</th><th scope="col">When</th></tr></thead>
+      <tbody>
+        <tr><td>We confirm we got your notice</td><td>At once (automatic), with a reference number</td></tr>
+        <tr><td><b>We remove or correct the item</b>, or hide it while we check</td><td><b>Within 24 hours</b></td></tr>
+        <tr><td>We tell you what we did, and offer a free claimed page if you run the venue or event</td><td>Within 24 hours</td></tr>
+        <tr><td>If we need more from you, or think the item should stay (for example, a true review), we explain why</td><td>Within 3 working days</td></tr>
+        <tr><td>Legal notices go to our founder and advocate</td><td>The same day</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2>Never read my page again (source opt-out)</h2>
+    <p>If you run a website or a public business page and want us to stop reading it, say so. We add it to our opt-out list. Every collection tool checks that list before it reads or publishes anything. It is permanent unless you ask us to start again.</p>
+
+    <h2>Data from third-party vendors</h2>
+    <p>Some ratings and short review excerpts on Plansy come from a third-party data vendor. If you are a reviewer, a venue or the platform the data came from, you can ask us to remove an item or all data from that source. We can remove one item, or every item from one source, within 24 hours.</p>
+
+    <h2>Reviews written by Plansy users</h2>
+    <p>We do not remove a review just because it is negative. We remove or hide reviews that break the law or our community rules. The author is told and can appeal once.</p>
+
+    <h2>Records</h2>
+    <p>We keep a record of every notice and what we did for 7 years, to show we acted.</p>
+
+    <h2>Misuse</h2>
+    <p>Sending false notices to remove true information about competitors breaks our terms. We may ignore repeat false notices.</p>
+  </Prose>
+</Base>
+
+<style>
+  .table-wrap { overflow-x: auto; margin-bottom: 1em; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+</style>

@@ -287,13 +287,13 @@ Reply STOP to opt out.
 Wording as submitted:
 
 ```text
-Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.
+Ideas for this weekend with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.
 Reply STOP to opt out.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Ideas for Saturday with Friday Crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan with your crew here: https://plansy.example/app/crew/abc/new-plan Have a good weekend.
+Ideas for this weekend with Friday Crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan with your crew here: https://plansy.example/app/crew/abc/new-plan Have a good weekend.
 Reply STOP to opt out.
 ```

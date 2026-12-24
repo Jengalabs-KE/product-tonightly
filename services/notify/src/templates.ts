@@ -195,15 +195,23 @@ const RENDER: Record<string, Renderer> = {
     const booking = c.payload.bookingStaysCancelled === true ? " The venue booking stays cancelled." : "";
     return fit("Back on", `${who} brought the plan back. ${cap(occasion(c.plan))}${day} is on again.${booking}`, planUrl(c.plan));
   },
+  // No name, of the old organiser or the new one: this text is kept in Activity, and either can delete their account.
+  plan_new_organiser: (c) => c.recipientIsOrganiser
+    ? fit("You run this plan now", `You're the new organiser for ${occasion(c.plan)}. See what's left to do.`, planUrl(c.plan))
+    : fit("New organiser", `There's a new organiser for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
   // The group loop (plan/12 1.7). The organiser's prompts name the plan, never who voted for what.
-  plan_lock_prompt: (c) =>
-    fit(
+  plan_lock_prompt: (c) => {
+    // Time's up and no place can win: there is no pick to confirm (pitchId is sent as null).
+    if (c.payload.prompt === "cutoff" && c.payload.pitchId === null)
+      return fit("No place can win yet", `Time's up for ${occasion(c.plan)}. Open the plan to see why and what to do.`, planUrl(c.plan));
+    return fit(
       "Lock the pick?",
       c.payload.prompt === "cutoff"
         ? `Time's up for ${occasion(c.plan)}. Confirm the pick and tell everyone.`
         : `The group agrees on ${occasion(c.plan)}. Lock the pick and tell everyone?`,
       planUrl(c.plan, "/result"),
-    ),
+    );
+  },
   plan_place_changed: (c) => {
     const place = clean(c.plan?.placeName);
     const at = when(c.plan, c.now, c.tz);
@@ -313,7 +321,7 @@ const RENDER: Record<string, Renderer> = {
       .filter(Boolean)
       .slice(0, 3);
     const crew = clean(c.crew?.name, 30);
-    const head = `${ideas.length} idea${ideas.length === 1 ? "" : "s"} for Saturday${crew ? ` with ${crew}` : ""}`;
+    const head = `${ideas.length} idea${ideas.length === 1 ? "" : "s"} for this weekend${crew ? ` with ${crew}` : ""}`;
     return fit("This weekend?", `${head}: ${ideas.join(", ")}. Start a plan?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight");
   },
   favourite_place_event: (c) => {
@@ -331,7 +339,7 @@ const RENDER: Record<string, Renderer> = {
     const p = c.place;
     if (!p) return fit("New near you", "Something new opened near you.", "tonightly://explore");
     const area = clean(p.areaName);
-    return fit(area ? `New in ${area}` : "New near you", `${clean(p.name)} just opened. Take a look?`, `tonightly://place/${p.id}`);
+    return fit(area ? `New in ${area}` : "New near you", `New on Plansy: ${clean(p.name)}. Take a look?`, `tonightly://place/${p.id}`);
   },
   opening_soon: (c) => {
     const p = c.place;

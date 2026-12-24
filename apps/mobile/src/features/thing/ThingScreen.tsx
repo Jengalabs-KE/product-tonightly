@@ -2,7 +2,7 @@
  * A thing to do (docs/product/20-explore-and-things-to-do.md): facts, sources, booking, Plan this.
  * The API returns listed ones only, so one that was hidden or taken down shows as not listed.
  */
-import { ApiCallError, isMadeUpVenueName, MADE_UP_VENUE, type Activity } from "@tonightly/contracts";
+import { ApiCallError, ageLabel, isMadeUpVenueName, MADE_UP_VENUE, type Activity } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -14,7 +14,7 @@ import { useSaves } from "../explore/hub/saves";
 import { useAsync } from "../explore/hub/useHub";
 import { safeTicketUrl } from "../event/EventScreen";
 import { openOut, pitchablePlans, PitchSheet } from "../place/sheets";
-import { checkedLine, DAY_PART_WORDS, thingPrice } from "./words";
+import { listedLine, DAY_PART_WORDS, thingPrice } from "./words";
 
 export function ThingScreen() {
   const p = useLocalSearchParams<{ activityId: string }>();
@@ -62,11 +62,11 @@ function ThingBody({ thing }: { thing: Activity }) {
   const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const open = pitchablePlans(plans.data?.plans ?? []);
   const booking = safeTicketUrl(thing.bookingUrl);
-  const checked = checkedLine(thing.checkedAt);
+  const listed = listedLine(thing.checkedAt);
   const facts: Array<[string, string]> = [
     ["Price", thingPrice(thing)],
     ...(thing.dayParts.length ? [["Good for", thing.dayParts.map((d) => DAY_PART_WORDS[d]).join(", ")] as [string, string]] : []),
-    ...(thing.ageLimit ? [["Age", `${thing.ageLimit} and over`] as [string, string]] : []),
+    ...(thing.ageLimit ? [["Age", ageLabel(thing.ageLimit)!] as [string, string]] : []),
     ...(thing.bookingMethod === "walk_in" ? [["Booking", "Just turn up"] as [string, string]] : []),
     ...(thing.bookingMethod === "call" ? [["Booking", "Book by phone"] as [string, string]] : []),
   ];
@@ -93,7 +93,7 @@ function ThingBody({ thing }: { thing: Activity }) {
           ))}
         </Surface>
         {thing.sources.length ? <Text variant="footnote" color="text-muted">{`Found on ${thing.sources.map((s) => s.name).join(", ")}. Check details before you go.`}</Text> : null}
-        {checked ? <Text variant="footnote" color="text-muted">{checked}</Text> : null}
+        {listed ? <Text variant="footnote" color="text-muted">{listed}</Text> : null}
         {thing.placeId ? <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${thing.placeId}?from=link` as never)}>{`About the venue${thing.placeName ? `: ${thing.placeName}` : ""}`}</Button> : null}
         {booking ? <Button kind="tinted" icon="ticket" onPress={() => void openOut(booking, "ticket", () => {}).then((ok) => setFailed(!ok))}>Book on their page</Button> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}

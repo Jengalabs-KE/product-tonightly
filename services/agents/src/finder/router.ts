@@ -19,11 +19,11 @@ import { redactPII } from '../guardrails/pii.js';
 import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
-import { isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
-import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR } from '../util/clock.js';
+import { NO_LIMITS, isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
+import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR, WEEKDAYS } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
-import { freshnessLabel, savedNeedsLine, savedNeedsNext, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
+import { freshnessLabel, savedNeedsLine, savedNeedsNext, seenFreshness, toCheckTail, trustLabel, unconfirmedLine, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { isEveryday } from './everyday.js';
@@ -124,6 +124,12 @@ interface ExploreRun {
 export const GOOD_CONFIDENCE = 0.8;
 const PLACE_FRESH_MS = 30 * DAY;
 const EVENT_FRESH_MS = 48 * HOUR;
+export const EVENT_NOT_CHECKED = 'Not checked today. Check before you go.';
+/** U35: age used to change only the order. An event not checked for two days, or ever, says so. */
+export function staleEventCaution(e: Pick<TonightEvent, 'checkedAt' | 'verifiedAt'>, now: Date): string | null {
+  const at = e.verifiedAt === undefined ? e.checkedAt : e.verifiedAt;
+  return at === null || now.getTime() - new Date(at).getTime() > EVENT_FRESH_MS ? EVENT_NOT_CHECKED : null;
+}
 const LIVE_CONFIDENCE_CAP = 0.79;
 /** A thing-to-do card carries a trust word, not a number: what each word counts as. */
 const CARD_CONFIDENCE: Record<TrustLabel, number> = { verified: 0.9, found: 0.8, unconfirmed: 0.5 };
@@ -186,7 +192,7 @@ export class Finder {
   private readonly classifyCache: TtlCache<StructuredQuery>;
   private readonly answerCache: TtlCache<FinderAnswer>;
   private readonly searchCache: TtlCache<{ title: string; url: string }[]>;
-  private readonly extractCache: TtlCache<{ result: ExtractResult; page: { sourceType: ExtractedPage['sourceType'] } }>;
+  private readonly extractCache: TtlCache<{ result: ExtractResult; page: { sourceType: ExtractedPage['sourceType'] }; readAt: string }>;
 
   /** The advisory hooks: the deps' own, else the ones the finder's tools carry (the API's catalogue, ps30). */
   private readonly hooks: AdvisoryHooks;
@@ -332,7 +338,7 @@ export class Finder {
     // Answer cache.
     // ps30: an answer made before an advisory was raised or lifted (or before its day began) is never served.
     const advisoryVersion = await this.advisoryVersion();
-    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, savedNeeds);
+    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, [savedNeeds, [...withoutNeeds.diet].sort(), [...withoutNeeds.allergies].sort()]);
     const hit = this.answerCache.get(cacheKey);
     // ps30: whatever the answer came from (rules, model, parse cache), each saved option is checked again.
     const cachedAnswer = hit ? ({ ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer) : undefined;
@@ -460,13 +466,30 @@ export class Finder {
         savedNeeds.length > 0 && !advisorySentence && (stats.needsHid || (await this.foundWithout(requestId, query, withoutNeeds, window, searchAreas, user, explore)))
           ? savedNeeds
           : undefined;
+      // A food need typed or saved: if places are there without it, they are not confirmed, not missing.
+      const foodNeed = !advisorySentence && limits.diet.length + limits.allergies.length > 0;
+      const unconfirmed =
+        foodNeed && (Boolean(needsWhy) || (await this.foundWithout(requestId, query, { ...limits, diet: [], allergies: [] }, window, searchAreas, user, explore)));
+      // A need is named only to who typed it, or to its owner alone: a Plan and a WhatsApp thread can be a group.
+      const mayName =
+        savedNeeds.length > 0 || (limits.diet.every((d) => withoutNeeds.diet.includes(d)) && limits.allergies.every((x) => withoutNeeds.allergies.includes(x)));
+      const toCheck = unconfirmed ? await this.placesToCheck(requestId, query, limits, window, searchAreas, user, grounding, mayName, explore) : [];
+      let message: string;
+      if (advisorySentence) message = advisoryMessage(advisorySentence, closest, this.tz);
+      else if (toCheck.length || (unconfirmed && !needsWhy)) {
+        const what = ` for ${subjectOf(query)}${query.area ? ` in ${query.area}` : ''}${window.label ? ` ${window.label}` : ''}`;
+        const head = needsWhy ? savedNeedsLine(needsWhy, what) : unconfirmedLine(mayName ? needWords(limits) : [], what, query.venueName);
+        const tail = toCheckTail(toCheck, closest, (o) => optionName(o, this.tz), needsWhy);
+        message = `${head}${tonightInstead(window)}${tail || ' Try another area or day.'}`;
+      } else message = noResultsMessage(query, window, closest, this.tz, explore !== undefined, needsWhy);
       const answer: FinderAnswer = {
         ...base(levelReached),
         kind: 'no_results',
         intent: query.intent,
-        message: advisorySentence ? advisoryMessage(advisorySentence, closest, this.tz) : noResultsMessage(query, window, closest, this.tz, explore !== undefined, needsWhy),
+        message,
         closest,
-        ...(needsWhy ? { savedNeeds: needsWhy } : {}),
+        ...(toCheck.length ? { toCheck } : {}),
+        ...(needsWhy ? { savedNeeds: needsWhy } : unconfirmed && savedNeeds.length ? { savedNeeds } : {}),
         notes: notes.list(),
         offerAlert: true,
         feedback: COPY.feedback,
@@ -639,6 +662,38 @@ export class Finder {
   }
 
   /**
+   * Places that meet every limit of this Ask but a diet they do not list. A menu flagged for an allergy
+   * is not unconfirmed, it is a no: allergies stay applied.
+   */
+  private async placesToCheck(
+    requestId: string,
+    q: StructuredQuery,
+    limits: HardLimits,
+    w: Window,
+    areas: string[],
+    user: UserContext,
+    grounding: GroundingLedger,
+    mayName: boolean,
+    run?: ExploreRun,
+  ): Promise<FinderOption[]> {
+    if (!limits.diet.length) return [];
+    const found = new Map<string, Candidate>();
+    await this.level1(q, { ...limits, diet: [] }, w, areas, user, found, grounding, undefined, run && { planId: run.planId, noSource: 0 }, requestId);
+    const max = user.channel === 'whatsapp' ? this.limits.maxOptions.whatsapp : 3;
+    const out: FinderOption[] = [];
+    for (const { option } of [...found.values()].sort((a, b) => b.score - a.score)) {
+      if (out.length >= max) break;
+      const place = option.kind === 'place' ? await this.d.tools.places.get(option.refId) : undefined;
+      if (!place) continue;
+      const missing = limits.diet.filter((d) => !checkPlace(place, { ...NO_LIMITS, diet: [d] }).ok);
+      if (!missing.length) continue;
+      const caution = mayName ? `${capital(missing.map((d) => d.replace('_', '-')).join(' and '))} not confirmed. Ask them first.` : 'Not confirmed for every diet. Ask them first.';
+      out.push({ ...option, cautions: [caution, ...option.cautions] });
+    }
+    return out;
+  }
+
+  /**
    * Level 1 through `find_things`: the Ask as the one Explore request, one call, and every card that
    * comes back checked against the hard limits like any other record. A card with no source is
    * dropped here, whatever the tool sent.
@@ -751,7 +806,8 @@ export class Finder {
       trust,
       trustLabel: trustLabel(trust),
       confidence,
-      freshness: { checkedAt, label: freshnessLabel(checkedAt, now) },
+      // A thing's date is when its source file or import listed it: nobody checked it.
+      freshness: seenFreshness(checkedAt),
       sources: [],
       cautions,
       actions,
@@ -832,7 +888,7 @@ export class Finder {
         try {
           const result = await extractFromText(this.d.model, url, `${page.title}\n${page.markdown}`, { city: user.city });
           if (result.response) ledger.addModel('model:finder.extract', result.response, 2);
-          cached = { result: { ...result, response: undefined }, page: { sourceType: page.sourceType } };
+          cached = { result: { ...result, response: undefined }, page: { sourceType: page.sourceType }, readAt: this.d.clock.now().toISOString() };
           this.extractCache.set(url, cached, TTL.page);
         } catch (e) {
           if (!(e instanceof ModelError)) throw e;
@@ -843,7 +899,7 @@ export class Finder {
       }
       this.noteExtraction(requestId, user, url, cached.result);
       grounding.addFetched(url, cached.result.cleanedText);
-      for (const item of cached.result.items) addFind(finds, item, { url, sourceType: cached.page.sourceType, seenAt: this.d.clock.now().toISOString() }, 2);
+      for (const item of cached.result.items) addFind(finds, item, { url, sourceType: cached.page.sourceType, seenAt: cached.readAt }, 2);
     }
     await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding, stats);
     return slow;
@@ -996,7 +1052,7 @@ export class Finder {
       trust: p.trust,
       trustLabel: trustLabel(p.trust),
       confidence: p.confidence,
-      freshness: { checkedAt: p.checkedAt, label: freshnessLabel(p.checkedAt, now) },
+      freshness: p.verifiedAt === null ? seenFreshness(p.checkedAt) : { checkedAt: p.verifiedAt ?? p.checkedAt, label: freshnessLabel(p.verifiedAt ?? p.checkedAt, now) },
       sources: p.sources,
       cautions: check.cautions,
       actions: this.placeActions(p, q),
@@ -1024,6 +1080,8 @@ export class Finder {
     for (const n of [...(e.notices ?? []), ...(venue?.notices ?? [])]) if (!check.cautions.includes(n)) check.cautions.push(n);
     const now = this.d.clock.now();
     const fresh = now.getTime() - new Date(e.checkedAt).getTime() <= EVENT_FRESH_MS;
+    const unchecked = staleEventCaution(e, now);
+    if (unchecked) check.cautions.push(unchecked);
     const tagFit = q.tags.length ? q.tags.filter((t) => e.tags.includes(t)).length / q.tags.length : 1;
     const score = 0.4 * tagFit + 0.25 * e.confidence + 0.2 * (fresh ? 1 : 0) + 0.15 * areaFit(e.area, q.area, areas);
     const actions: OptionAction[] = [{ kind: 'plan_this' }];
@@ -1044,7 +1102,7 @@ export class Finder {
       trust: e.trust,
       trustLabel: trustLabel(e.trust),
       confidence: e.confidence,
-      freshness: { checkedAt: e.checkedAt, label: freshnessLabel(e.checkedAt, now) },
+      freshness: e.verifiedAt === null ? seenFreshness(e.checkedAt) : { checkedAt: e.verifiedAt ?? e.checkedAt, label: freshnessLabel(e.verifiedAt ?? e.checkedAt, now) },
       sources: e.sources,
       cautions: check.cautions,
       actions,
@@ -1205,14 +1263,17 @@ export class Finder {
       return keep;
     };
     if (a.kind === 'options') a.options = await recheck(a.options);
-    else a.closest = await recheck(a.closest);
+    else {
+      a.closest = await recheck(a.closest);
+      if (a.toCheck) a.toCheck = await recheck(a.toCheck);
+    }
   }
 
-  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun, advisories = '', savedNeeds: string[] = []): string {
+  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun, advisories = '', needs: string[][] = []): string {
     return JSON.stringify([
       advisories,
-      // An answer that may name saved needs is never served to someone who typed them, or to a Plan.
-      savedNeeds,
+      // Which needs were saved and which typed: an answer may name them only to who typed or saved them.
+      needs,
       // The Explore words, and whose picks these are: a Plan's answer is never one person's.
       run ? [q.kinds ?? [], q.thingKinds ?? [], q.filters?.kids ?? false, q.filters?.setting ?? '', q.filters?.free ?? false, q.nearMe ?? false, run.planId ?? ''] : 0,
       user.city,
@@ -1297,6 +1358,18 @@ function savedNeedsOf(user: UserContext, typed: HardLimits, opts: AskOptions): s
   return needs;
 }
 
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "halal", "free of nuts": the food needs of an Ask as words after "confirmed". */
+function needWords(l: HardLimits): string[] {
+  return [...l.diet.map((d) => d.replace('_', '-')), ...l.allergies.map((a) => `free of ${a.replace(/_/g, ' ')}`)];
+}
+
+/** An option as it is named in a sentence: "Title (Area)", with its start time for an event. */
+function optionName(o: FinderOption, tz: CityTime): string {
+  return `${o.title}${o.startsAt ? ` (${fmtLocal(o.startsAt, tz)}, ${o.area})` : o.area ? ` (${o.area})` : ''}`;
+}
+
 /** Notes in the order they were added, each once. */
 class NoteList {
   private items: string[] = [];
@@ -1367,7 +1440,16 @@ function clockWord(t: Date, tz: CityTime): string {
   return fmtClock(`${p.hour}:${p.minute}`);
 }
 
-function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime, now: Date): string {
+/** "today", or "Fri". */
+function dayWord(t: Date, now: Date, tz: CityTime): string {
+  const a = localParts(t, tz);
+  const b = localParts(now, tz);
+  if (a.year === b.year && a.month === b.month && a.day === b.day) return 'today';
+  const name = WEEKDAYS[a.weekday]!;
+  return name.charAt(0).toUpperCase() + name.slice(1, 3);
+}
+
+export function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime, now: Date): string {
   const matched = q.tags.filter((t) => p.tags.includes(t)).map(tagLabel);
   const parts: string[] = [];
   if (matched.length) parts.push(matched.join(', '));
@@ -1379,8 +1461,14 @@ function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, t
   if (q.partySize && p.capacity) parts.push(`fits ${p.capacity}`);
   if (w.checkHours) {
     // The stretch the window falls in: split hours, a special day and last night's late hours all count.
-    const s = openStretches(p.hours, w.from, w.to, tz).sort((a, b) => a.open.getTime() - b.open.getTime())[0];
-    if (s) parts.push(`${hoursStale(p, now) ? 'usually open' : 'open'} ${clockWord(s.open, tz)} to ${clockWord(s.close, tz)}`);
+    const ahead = openStretches(p.hours, w.from, w.to, tz)
+      .filter((s) => s.close.getTime() > now.getTime())
+      .sort((a, b) => a.open.getTime() - b.open.getTime());
+    if (ahead[0]) {
+      const day = dayWord(ahead[0].open, now, tz);
+      const ranges = ahead.filter((s) => dayWord(s.open, now, tz) === day).map((s) => `${clockWord(s.open, tz)} to ${clockWord(s.close, tz)}`);
+      parts.push(`${hoursStale(p, now) ? 'usually open' : 'open'} ${day} ${ranges.join(' and ')}`);
+    }
   }
   return parts.join(' · ');
 }

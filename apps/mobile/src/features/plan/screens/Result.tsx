@@ -83,7 +83,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const [err, setErr] = useState<string | null>(null);
   const stored = useBooking(plan.id);
   const port = useBookings();
-  // Until B29's booking routes exist, a release build can't have Tilly ask a venue: offer only "book it myself".
+  // Without Tilly's live route a release build can't have her ask a venue: offer only "book it myself".
   const tillyBooks = port.live || (port as LocalBookings).testMode;
   const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
   useEffect(() => {
@@ -168,6 +168,25 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   };
 
   const white = { color: "#FFFFFF" };
+  // Called off: whatever was decided no longer stands, and the server refuses to open it again.
+  if (plan.status === "cancelled") {
+    return (
+      <View style={{ flex: 1 }} testID="plan-result">
+        <GradientFill name="night" />
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
+          <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
+            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
+          </View>
+          <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
+          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 8 }]} testID="headline">Called off</Text>
+          <Text variant="body" color="inherit" style={[white, { marginTop: 8, textAlign: "center" }]}>{iOrganise ? "You called this plan off." : "The organiser called this plan off."}</Text>
+          <View style={{ alignSelf: "stretch", marginTop: 20 }}>
+            <Button variant="white" full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="see-plan">See the plan</Button>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
   return (
     <View style={{ flex: 1 }} testID="plan-result">
       <GradientFill name="night" />
@@ -254,7 +273,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               {bookingLine ? (
                 <Notice tone={bookingLine.startsWith("You're") ? "success" : "dusk"}>{bookingLine}</Notice>
               ) : null}
-              {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" ? (
+              {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" && plan.status !== "booking" ? (
                 <>
                   {closed ? (
                     // One booked by hand can still be saved, as on the web.
@@ -277,7 +296,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : winner.eventId ? (
                 <Button variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
-                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>{tillyBooks ? "The organiser books it. You'll see it here." : "The organiser books it and tells you in the plan chat."}</Text>
+                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>The organiser books it. You'll see it here.</Text>
               ) : null}
             </View>
           ) : null}

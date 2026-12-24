@@ -142,6 +142,8 @@ export interface PeopleConfig {
   ideasPerFriend: number;
   /** Minutes between the cutoff and the automatic lock (plan/12 K2). */
   lockGraceMin: number;
+  /** The group hears at least this many minutes before the start, or the organiser's wait is skipped (plan/12 K2). */
+  lockBeforeStartMin: number;
   /** Reminder lead time before the plan, in minutes. */
   reminderLeadMin: number;
   /** A plan this close or closer cannot start (plan/12: nobody can answer in time). */
@@ -155,6 +157,7 @@ export const DEFAULT_PEOPLE_CONFIG: PeopleConfig = {
   maxOptions: 8,
   ideasPerFriend: 2,
   lockGraceMin: 15,
+  lockBeforeStartMin: 5,
   reminderLeadMin: 180,
   minLeadMin: 45,
 };

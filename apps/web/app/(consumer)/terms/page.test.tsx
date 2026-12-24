@@ -1,51 +1,68 @@
 // The terms people accept are the words in docs/legal/02-terms-of-use.md, under the same version mark.
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TERMS_VERSION } from "@/src/consumer/session/onboarding";
+import { articleOf, docLines, hasOpenMarks, htmlLines, publicPart, readRepo as read } from "@/test/legal-doc";
 import TermsOfUse from "./page";
 
-const read = (path: string) => readFileSync(new URL(`../../../../../${path}`, import.meta.url), "utf8");
 const doc = read("docs/legal/02-terms-of-use.md");
-// The terms themselves: from their heading to the rule that starts the notes for the advocate.
-const terms = doc.slice(doc.indexOf("## Plansy terms of use")).split(/^---$/m)[0]!;
-const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
-const docLines = terms.split("\n").map((l) => tidy(l.replace(/^(#+|-) /, "").replace(/\*\*|`/g, ""))).filter(Boolean);
+const terms = publicPart(doc, "Plansy terms of use");
+const lines = docLines(terms);
 const mark = /\*\*Version:\*\* \[([^\]]+)\]/.exec(terms)![1]!;
 
 const html = renderToStaticMarkup(<TermsOfUse />);
-const article = /<article[^>]*>([\s\S]*)<\/article>/.exec(html)![1]!;
-const ENTITIES: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&#x27;": "'", "&lt;": "<", "&gt;": ">" };
-const pageLines = article
-  .replace(/<\/(h1|h2|p|li)>/g, "\n")
-  .replace(/<[^>]+>/g, "")
-  .replace(/&(amp|quot|#x27|lt|gt);/g, (e) => ENTITIES[e]!)
-  .split("\n").map(tidy).filter(Boolean);
+const pageLines = htmlLines(articleOf(html));
+const hrefsIn = (h: string) => [...h.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!);
 
 describe("/terms", () => {
-  it("says the same words as the document, in the same order", () => {
-    expect(docLines.length).toBeGreaterThan(50);
-    expect(pageLines).toEqual(docLines);
+  it("says the same words as the document, in the same order, bold included", () => {
+    expect(lines.length).toBeGreaterThan(50);
+    expect(pageLines).toEqual(lines);
+  });
+
+  it("would fail if bold were taken off", () => {
+    expect(htmlLines("<li>You must be 18 or over.</li>")).not.toEqual(docLines("- You must be **18 or over**."));
+    expect(htmlLines("<li>You must be <strong>18 or over</strong>.</li>")).toEqual(docLines("- You must be **18 or over**."));
   });
 
   it("shows the version people accept, on the web and on the phone", () => {
     expect(TERMS_VERSION).toBe(mark);
     expect(read("apps/mobile/src/shell/config.ts")).toContain(`export const TERMS_VERSION = "${mark}";`);
-    expect(pageLines.join("\n")).toContain(`Version: [${mark}].`);
+    expect(pageLines.join("\n")).toContain(`**Version:** [${mark}].`);
   });
 
   it("says Draft at the top exactly while the document carries open marks", () => {
-    const open = /^> \*\*Draft/m.test(doc) || /\[[^\]]+\]/.test(terms);
     const top = html.slice(0, html.indexOf("<article"));
-    expect(/\bDraft\b/.test(top)).toBe(open);
+    expect(/\bDraft\b/.test(top)).toBe(hasOpenMarks(doc, terms));
   });
 
-  it("links only to pages that exist", () => {
-    const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!);
-    expect(hrefs).toContain("/privacy");
-    expect(hrefs).toContain("mailto:support@nucleus.business");
-    // No landing site address is set here, so nothing points at one.
-    expect(hrefs.filter((h) => h !== "/privacy" && !h.startsWith("mailto:"))).toEqual([]);
+  it("does not count the version mark as a gap, so the Draft line can be switched off", () => {
+    const approved = "## Plansy terms of use\n\n**Version:** [TOU-1].\n\nAll filled in.";
+    expect(hasOpenMarks(approved, approved)).toBe(false);
+    expect(hasOpenMarks(approved, `${approved} [amount]`)).toBe(true);
+  });
+
+  it("links only to pages that exist, each link's name being what is on screen", () => {
+    const hrefs = hrefsIn(html);
+    expect(hrefs).toEqual(expect.arrayContaining(["/privacy", "/community-rules", "/takedown-policy", "/child-safety", "/delete-account", "mailto:support@nucleus.business"]));
+    for (const h of hrefs.filter((h) => !h.startsWith("mailto:"))) {
+      expect(existsSync(fileURLToPath(new URL(`..${h}/page.tsx`, import.meta.url))), h).toBe(true);
+    }
+    expect(html).not.toContain("aria-label");
+    expect(pageLines.join("\n")).toContain("**privacy notice** [link]");
+    expect(html).toMatch(/<a href="\/privacy"><strong>privacy notice<\/strong> \[link\]<\/a>/);
+  });
+
+  it("opens the app's notice and the site's pages once the site has an address", async () => {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_LANDING_URL", "https://site.example.test");
+    const Page = (await import("./page")).default;
+    const hrefs = hrefsIn(renderToStaticMarkup(<Page />));
+    vi.unstubAllEnvs();
+    expect(hrefs).toContain("https://site.example.test/privacy/app/");
+    expect(hrefs).not.toContain("https://site.example.test/privacy");
   });
 
   it("prints without the site's bars, in dark ink", () => {

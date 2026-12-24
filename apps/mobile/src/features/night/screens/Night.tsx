@@ -13,7 +13,8 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
 import { Appear, useHaptics } from "@/src/ui";
-import { dayOf, dayText } from "../../plan/logic/time";
+import { overlineDay } from "../logic/dayLine";
+import { dayText } from "../../plan/logic/time";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
 import { cardTimes, isOff, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
@@ -96,7 +97,7 @@ function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: numb
 function overline(card: NightCard, now: number): string {
   if (!card.planDate) return card.title;
   // The time is on the next line; this says which day, and whether it's booked.
-  const label = card.planDate === dayOf(new Date(now), card.tz) ? "Today" : dayText(card.planDate);
+  const label = overlineDay(card.planDate, new Date(now), card.tz);
   return card.booking?.confirmed ? `${label} · Booked` : label;
 }
 
@@ -311,7 +312,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
             {hasTime && !afterNight && phase !== "on" && !closed ? (
               <View testID="travel" style={{ gap: 8, marginTop: 10 }}>
-                <Text variant="caption" color="muted">How long does it take you to get there? We use it for "leave now".</Text>
+                <Text variant="caption" color="muted">{`How long does it take you to get there? We use it for "leave now".${travel === null ? ` Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.` : ""}`}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {TRAVEL_CHOICES.map((m) => (
                     <Chip key={m} selected={(travel ?? DEFAULT_TRAVEL_MIN) === m} onPress={() => pickTravel(m)}>{`${m} min`}</Chip>

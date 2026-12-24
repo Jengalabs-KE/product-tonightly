@@ -6,6 +6,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { Gate } from "@/src/shell/Gate";
+import { SessionStore } from "@/src/shell/session";
+import { ShellProvider } from "@/src/shell/Shell";
 import { ActivityScreen } from "../../activity";
 import { saveStore, useSaves } from "../../explore/hub/saves";
 import { SettingsPageView as SettingsScreen } from "../../settings";
@@ -543,17 +546,17 @@ describe("Settings and privacy", () => {
     expect(await screen.findByTestId("perm-location-on")).toBeTruthy();
   });
 
-  it("the 18 or older switch is off until the person turns it on, saves at once, and can be turned off", async () => {
+  it("the under-18 switch is off until the person turns it on, saves at once, and can be turned off", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="account" />));
-    const sw = () => screen.getByRole("switch", { name: "I'm 18 or older" });
+    const sw = () => screen.getByRole("switch", { name: "I'm under 18" });
     await screen.findByText("First name");
     expect(sw().getAttribute("aria-checked")).toBe("false");
     press(sw());
     await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("true"));
     press(sw());
     await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("false"));
-    expect(h.api.callsTo("/me").map((c) => c.body)).toEqual([{ declared18Plus: true }, { declared18Plus: false }]);
+    expect(h.api.callsTo("/me").map((c) => c.body)).toEqual([{ saidUnder18: true }, { saidUnder18: false }]);
   });
 
   it("turning a consent back on shows its full words first", async () => {
@@ -637,6 +640,24 @@ describe("Settings and privacy", () => {
     press(tid("deletion-leave"));
     await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
     expect(await h.kv.get("tonightly.session")).toBeNull();
+  });
+
+  it("the first open after asking to delete goes to Keep my account, not Today", async () => {
+    const h = await b17Harness();
+    const me = h.deps.session.getState() as { user: Parameters<typeof h.deps.session.setUser>[0] };
+    await h.deps.session.setUser({ ...me.user, firstName: "Amani" });
+    render(h.wrap(<SettingsScreen page="delete" />));
+    press(await screen.findByTestId("delete-start"));
+    fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
+    press(tid("delete-confirm"));
+    await screen.findByTestId("account-deletion-pending");
+    cleanup();
+    // The app is closed and opened again: only what the phone kept is known.
+    const next = new SessionStore({ kv: h.kv, deviceId: h.deps.deviceId, platform: "ios", makeClient: () => h.deps.api });
+    await next.restore();
+    const wrapped = { ...h.deps, session: next };
+    const view = render(<ShellProvider deps={wrapped}><Gate /></ShellProvider>);
+    await waitFor(() => expect(view.container.textContent).toBe("redirect:/settings?page=delete"));
   });
 
   it("Keep my account cancels a pending deletion", async () => {
@@ -818,14 +839,15 @@ describe("signing out with an \"I'm home\" the crew has not had", () => {
       net.tries++;
       return net.online ? Promise.resolve({}) : Promise.reject(new ApiCallError(0, "network", "offline"));
     }) as never);
-    await saveHomeSafe(h.kv, me, PLAN_ID, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    const tapped = Date.now();
+    await saveHomeSafe(h.kv, me, PLAN_ID, { on: true, at: 1, homeAt: tapped, snoozedAt: null, told: false });
     const status = () => h.deps.session.getState().status;
-    return { h, me, net, status };
+    return { h, me, net, status, tapped };
   }
   afterEach(() => stopHomeSafeRetries());
 
   it("tries once more, then asks; staying keeps the message and the session", async () => {
-    const { h, me, net, status } = await unsent();
+    const { h, me, net, status, tapped } = await unsent();
     render(h.wrap(<SettingsScreen />));
     press(await screen.findByTestId("sign-out"));
     expect((await screen.findByTestId("crew-not-told")).textContent).toContain("Your crew hasn't been told you're home");
@@ -833,7 +855,7 @@ describe("signing out with an \"I'm home\" the crew has not had", () => {
     press(tid("stay-signed-in"));
     expect(await screen.findByTestId("sign-out")).toBeTruthy();
     expect(status()).toBe("signedIn");
-    expect((await loadHomeSafe(h.kv, me, PLAN_ID)).homeAt).toBe(2);
+    expect((await loadHomeSafe(h.kv, me, PLAN_ID)).homeAt).toBe(tapped);
   });
 
   it("signs out anyway when they say so", async () => {

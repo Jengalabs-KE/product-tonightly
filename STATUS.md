@@ -4,6 +4,14 @@
 
 Unfollow on Find friends and the invite page; a Take for friends opens for its writer and friends, with its photo; Seen no longer promises friends' nights out; one privacy fix, details held back. Hand-over: `.handover/pwfix-seentakes.md`.
 
+## 24 Dec 2026: sixteen checked pieces put together (stack-e), tested, not yet landed
+
+Web, phone, server, console and site fixes from the walks, with the new-organiser, under-18, WhatsApp-off and screen-claims work. Three new database steps. Clashes, counts and what was left out: `.handover/stack-e.md`.
+
+## 23 Dec 2026: nobody is asked their age (pxanyage, fix 1 and fix 2), second review fixed, waiting for the re-check
+
+No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks nothing. 18+ and 21+ places say "18+, bring ID" or "21+, bring ID". People who told us they are under 18 stay protected, from the new "I'm under 18" switch on. Database step 20261224060600 goes in before the API. They are not shown or offered 18+ and 21+ places anywhere: web pages, search, events, things to do, Trending, Today, saves, plans, "I decide", booking and Tilly's booking list. Fix 2 adds alerts and ideas already waiting, older ones in Activity, saving and suggesting, reviews, place search on a plan link, and lists already open on the phone. Two questions wait for the lawyer (`docs/OPEN-ITEMS.md`). See `.handover/pxanyage-fix2.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.
@@ -19,6 +27,10 @@ With the API on, 39 console actions answered "Unknown action." and Trending said
 ## 24 Dec 2026: the failures that also happen on plain main, sorted (pxmainreds), ready to land
 
 One was only a date and is fixed: the resting-host test in nairobi_listings now runs on a fixed clock (69 passed). Still failing, each a real fault for its own task: the WhatsApp service build (`pnpm build` fails; the staging web and API build commands pass), the visible-name test, the ranking database and SQL tests, the warehouse rebuild and its pytest, and one meetup test. See `.handover/pxmainreds.md`.
+
+## 23 Dec 2026: the console says when something of ours is down (pwfix-signin), built, not yet checked
+
+Fixes walk fault M9 (pwalk14). Details and limits: `.handover/pwfix-signin.md`.
 
 ## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
 
@@ -47,6 +59,14 @@ Second check (`.review/optout-merge-chk2.md`): no blockers, no majors, four mino
 ## 23 Dec 2026: a feedback button and screen tracking for testers (pt5), checked and ready to land
 
 Check of fix 2 (`.review/pt5-c2.md`): no blockers, no majors.
+
+## 23 Dec 2026: shorter-trip tie-break and size check count everyone (pxrules), checked and ready to land
+
+Second check (`.review/pxrules-chk2.md`): no blockers, no majors, five minors.
+
+## 23 Dec 2026: small claims on screen are true (pf20m), checked and ready to land
+
+Check of the merge onto main (`.review/pf20m-main-chk.md`): no blockers, no majors, seven minors. The match percentage is gone from Today on purpose (U33).
 
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
@@ -81,6 +101,14 @@ Review (`.review/pfp8-r1.md`): no blockers, no majors, five minors, all still op
 No new pick or fresh Tilly answer includes a place that has not opened; asked for by name, it is still shown with its notice. "Let Tilly pick" now checks again at the tap: a place that closed since the offer is not locked, and Tilly offers another. In the engine only, with no live caller yet: an area notice reaches items with no area set, an unknown price is flagged when a budget is asked, and wider places are kept for a third pick.
 
 Second check (`.review/pfrankm-c2.md`): no blockers, no majors; its minor 1 is fixed here. Still open: minors 2 to 8, of which 3 must be fixed before the live web search key goes in. See `.handover/pfrankm-main.md`.
+
+## 23 Dec 2026: the winner rule counts guests and uses trip times, and says when a place is too small (pxrules, pxrules-fix1), fixed, waiting for a check
+
+A place too small for everyone going can no longer win, and the shorter trip breaks a tie. The group is now told when a place is out for its size: on the list, in the result and when the organiser picks it. See `.handover/pxrules.md` and `.handover/pxrules-fix1.md`.
+
+## 23 Dec 2026: screen claims U25 to U67 fixed (pf20m), brought onto main, ready to land
+
+Screens now show a source or date, say "not known", or drop the claim. A few are partly fixed or wait on a choice. Each claim, its test, and five questions for Nilay: `.handover/pf20m.md`. What was settled while bringing it onto main: `.handover/pf20m-main.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
@@ -854,6 +882,7 @@ tests, every pgTAP file (20 files, 0 failures) on `tonightly_b27_rev`.
 
 The founder's decision on 10 Jan (vendor or Google key), the purchase, the requests above, and
 the Fable review. The real import is `source on --founder-decided "…"` then `import inbox/<file>`.
+
 ## 30 Nov 2026: B26 discovery go-live (built and reviewed; the 7-night staging run waits for the schedule to be switched on; on `oracle/tonightly-discovery-live`)
 
 Plansy now finds events on its own every night: public calendars and ticketing pages are read politely, what is sure goes live with its source, what is not waits for the curator in the admin console's queue, and staff decisions flow back. It costs nothing today: rules read almost everything, and the model step waits for a key.
@@ -962,6 +991,7 @@ Independent review on 30 Nov 2026, against hard rules 1 and 2, plan/10 (section 
   the tracker row and the research report section 6. Please check it matches what you said.
 - Until Instagram is approved, most cards will show no buzz label. That is deliberate: a label shows only
   when it means something. Widening the sources is your call (spec, "Sources we use").
+
 ## 30 Nov 2026: B47 open models, code part (done; on `cloud/tonightly-models`)
 
 ### Done
@@ -981,6 +1011,7 @@ Independent review on 30 Nov 2026, against hard rules 1 and 2, plan/10 (section 
 - Grow the sets toward the beta sizes (finder 200, venue replies 300, Takes 60, posters 150), with real anonymised Nairobi phrasing.
 - Finding from the harness: limits typed into a request ("vegan", "nut allergy", "under 1,500") reach the finder only through the model's parse. Suggest a code keyword backstop for allergy, diet and budget words (small follow-up in services/agents; needs a B number).
 - Run `llama-bench` on jenga-cloud with Gemma 4 E4B and Qwen3.5 4B before relying on the CPU fallback figures.
+
 ## 30 Nov 2026: B16 the night and Square up on the phone (done within the review cap; Mac device check owed; on `oracle/tonightly-m-night`)
 
 ### Status
@@ -1250,6 +1281,7 @@ below. Judged ready to merge once the Mac device check is done or waived.
   anything a user sees (screens, notifications, templates, page titles, READMEs); keep code names
   (`@tonightly/*`, `tonightly_*`, `TONIGHTLY_*`, database names) until a separate rename pass after this
   wave merges. The concierge is still Tilly.
+
 ## 30 Nov 2026: B13 mobile hub: Tonight, Explore, map, place and event pages (on `oracle/tonightly-m-hub`)
 
 ### Status
@@ -1404,6 +1436,7 @@ B09 moves them into contracts; a website without `https://` won't open from the 
   vendor anywhere (the concierge is Tilly).
 - 30 Nov (relayed by the orchestrator): the app is renamed **Plansy**. Write Plansy in everything a user
   sees; keep code names (`@tonightly/*`, database names, env vars) until the rename pass. Tilly stays.
+
 ## 30 Nov 2026: B15 Ask and Tilly chat on the phone (done on the fixture Tilly; waits for B28's routes and the Mac device check; on `oracle/tonightly-m-ask`)
 
 ### Done
@@ -1506,6 +1539,7 @@ B09 moves them into contracts; a website without `https://` won't open from the 
 **Done**, on the fixture Tilly. Left: B28's routes (then the app switches to live Tilly), the three
 dependencies for voice and photos on phones, and the Mac device check (iOS and Android simulators,
 Maestro F-6, keyboard on Android, VoiceOver and TalkBack).
+
 ## 30 Nov 2026: B17 mobile Takes, Seen, profile, Activity, settings and privacy (on `oracle/tonightly-m-me`)
 
 ### Status
@@ -1681,6 +1715,7 @@ Merges cleanly with `main`; with `oracle/tonightly-m-plan` and `oracle/tonightly
 - 30 Nov (orchestrator note): the founder renamed the app to Plansy. Anything a user sees says Plansy;
   code names (`@tonightly/*`, `TONIGHTLY_*`, database names) stay until a separate rename pass. The
   concierge is still Tilly.
+
 ## 30 Nov 2026: B28 Tilly go-live (built on fixtures, live steps wait on keys; on `oracle/tonightly-tilly-live`)
 
 ### Done
@@ -1844,6 +1879,7 @@ Three rounds, each with three fresh Opus reviewers (money rules, API module, ada
 2. Signed-out visitors get 10 Asks a day from our data, with no live web and no voice. OK?
 3. "More ideas" retires Tilly's own picks that nobody said In to, so the engine's limit of 3 Tilly picks holds. OK?
 4. Approve the deeper money-rules review owed above?
+
 ## 30 Nov 2026: B38 seed content and ops set-up, tool and data-file parts (done; on `cloud/tonightly-ops`; independent review 30 Nov: clean after fixes, ready to merge)
 
 ### Done
@@ -2398,6 +2434,7 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
   no "answered" count once the time is agreed, named search landmarks, no Sign in button on the sign-in
   page, shorter phone placeholder, map credit starts closed, nights run to 5am in every label, more
   precise specs (event freshness and tickets, kind and area, closed places, the deadline control).
+
 ## 30 Nov 2026: B24 notifications (done, on `oracle/tonightly-notify`)
 
 ### Done
@@ -2508,6 +2545,7 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
 ### Founder said
 
 - Nothing new in this session.
+
 ## 30 Nov 2026: B31 parties and event submission (on `oracle/tonightly-parties`)
 
 ### Done

@@ -2,12 +2,14 @@ import type { Kv } from "./kv";
 
 export const FIRST_OPEN_KEY = "tonightly.first-open-seen";
 export const PENDING_KEY = "tonightly.onboarding-pending";
+/** A link waiting for sign-in or sign-up to finish (arrival.ts). */
+export const RETURN_KEY = "plansy.return-to";
 
 /** Keys for answers kept on the phone, one set per account, so a second person never sees them. */
 export const accountKeys = {
   onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
   localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
-  /** When they said "Not now" to the 18 or older question. */
+  /** Written by older versions only: no screen asks an age now. Kept so sign-out still clears it. */
   ageLater: (userId: string) => `plansy.age-later.${userId}`,
 };
 

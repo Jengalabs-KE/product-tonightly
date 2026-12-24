@@ -77,6 +77,46 @@ describe("join and pitch, then the vote", () => {
   });
 });
 
+describe("voting closes near the start (DECISIONS #58)", () => {
+  async function closing(minutesBefore: number, mode: "simple" | "open") {
+    const h = await planHarness();
+    const planId = await mk(h, mode);
+    h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    const p = h.api.plans.get(planId)!;
+    p.deadline = new Date(Date.parse(p.proposedWindow!.start) - minutesBefore * 60_000).toISOString();
+    return { h, p };
+  }
+
+  it.each(["simple", "open"] as const)("%s: the organiser is told they won't be asked to confirm", async (mode) => {
+    const { h } = await closing(10, mode);
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("decides-at-close")).textContent).toContain("You won't be asked to confirm.");
+  });
+
+  it("a new plan says so when the chosen closing time is that near", async () => {
+    const h = await planHarness();
+    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T15:20:00Z")} />)); // 6:20pm, dinner tonight at 7:30pm
+    await find("new-plan");
+    expect(screen.queryByTestId("decides-at-close")).toBeNull();
+    fireEvent.click(await screen.findByText("In 1 hour"));
+    expect((await find("decides-at-close")).textContent).toContain("decided straight away");
+  });
+
+  it("with time to spare it is not said, and a friend never sees it", async () => {
+    const a = await closing(60, "open");
+    render(a.h.wrap(<PlanVoteScreen />));
+    await find("flow-panel");
+    expect(screen.queryByTestId("decides-at-close")).toBeNull();
+    cleanup();
+    const b = await closing(10, "open");
+    b.p.members[0]!.role = "member";
+    b.p.members[1]!.role = "organiser";
+    render(b.h.wrap(<PlanVoteScreen />));
+    await find("flow-panel");
+    expect(screen.queryByTestId("decides-at-close")).toBeNull();
+  });
+});
+
 describe("Simply decide", () => {
   it("shows the pick with its second best; Not this one brings the second best up", async () => {
     const h = await planHarness();

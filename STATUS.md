@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: one checked piece joined (stack-m), tested, not yet landed
+
+Saved food needs are kept on phone, web and API. No database step and no switch changed. The API goes first, then web and phone. One major stays open until every phone has the new build; it and nine smaller items are in `docs/OPEN-ITEMS.md`. Clashes, counts and limits: `.handover/stack-m.md`.
+
 ## 24 Dec 2026: saved food needs stay in the account (food-needs-kept), repaired and checked, ready to land
 
 Phone and web sign-up read the account before they save a food need, say so when it cannot be read, and show what is saved. A save now carries what it was based on, and the API refuses it if the account holds something else by then. The API goes first, then the apps.

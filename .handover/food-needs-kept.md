@@ -1,4 +1,4 @@
-Status: repaired after the first check, full run and second check to come
+Status: repaired and checked, ready to land. The full run on the joined result is in `.handover/stack-m.md`
 What: saved food needs stay in the account, wherever they are changed. Branch mac/food-needs-kept, from main.
 
 ## What holds now
@@ -33,4 +33,4 @@ Only `PUT /me/sensitive`, and deleting them when the yes is taken back. The call
 - A build from before `was` can still take off nut allergy or gluten-free without having read the account.
 - The API must be updated before the apps: an older API refuses the new field.
 
-Tests: not run on the Mac. They run in the cloud.
+Tests: run on the joined result, see `.handover/stack-m.md`.

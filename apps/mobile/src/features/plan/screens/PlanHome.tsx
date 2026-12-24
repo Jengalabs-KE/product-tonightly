@@ -24,6 +24,8 @@ import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
 import { tappedPlanRow } from "../ui/sharedTitle";
 import { Swap } from "../ui/swap";
+import { ChatSkeleton, FieldsSkeleton } from "../ui/skeletons";
+import { Appear } from "@/src/ui/motion";
 
 export function PlanScreen() {
   const { planId, joined } = useLocalSearchParams<{ planId: string; joined?: string }>();
@@ -119,7 +121,15 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   ) : decided ? (
     <Button full icon="moon-stars" onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
   ) : undefined;
-  const bar = bottom ? <Swap k={open ? "open" : "decided"}>{bottom}</Swap> : undefined;
+  // What went wrong has one place, above the buttons, so nothing on the page is pushed about (M9-04).
+  const said = !!err || q.queued > 0 || !!q.note;
+  const bar = bottom || said ? (
+    <View style={{ gap: 8 }}>
+      <QueueNotice q={q} />
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      {bottom ? <Swap k={open ? "open" : "decided"}>{bottom}</Swap> : null}
+    </View>
+  ) : undefined;
 
   return (
     <Screen testID="plan-home" bottom={bar} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
@@ -168,7 +178,6 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
-      <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
 
       {open && day && plan.proposedWindow ? (
         <>
@@ -194,7 +203,6 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <SectionLabel>Chat</SectionLabel>
       <Chat q={q} d={d} />
 
-      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       {iOrganise && (open || (decided && plan.status !== "happened")) ? (
         <Pressable role="button" feedback="dim" haptic="warning" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
@@ -341,7 +349,7 @@ function NeedsCard({ planId }: { planId: string }) {
       <SectionLabel>Just for you</SectionLabel>
       <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Your budget and what's not for tonight. Only you see these." onPress={show} testID="needs" right={<Icon name="caret-right" size={18} />} />
       <Sheet open={open} title="Just for you" onClose={() => setOpen(false)}>
-        {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <Text variant="body" color="muted">Loading…</Text> : <NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} />}
+        {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <FieldsSkeleton label="Loading your needs" testID="needs-skeleton" /> : <Appear><NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} /></Appear>}
       </Sheet>
     </>
   );
@@ -436,6 +444,7 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
   };
   return (
     <View style={{ gap: 10 }} testID="chat">
+      {msgs === null ? <ChatSkeleton /> : null}
       {msgs && msgs.length === 0 ? <Text variant="caption" color="muted">No messages yet. Say hi to the crew.</Text> : null}
       {(msgs ?? []).map((m) =>
         m.authorKind === "user" && m.authorId === q.myId ? (

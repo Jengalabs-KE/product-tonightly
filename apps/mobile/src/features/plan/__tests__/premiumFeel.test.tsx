@@ -3,7 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { HapticsProvider, ReduceMotionProvider } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetPerson } from "@/src/shell/personMemory";
 import { localBookings } from "../data/booking";
+import { isJustBooked, markJustBooked } from "../data/justBooked";
+import { rememberPlanRow, tappedPlanRow } from "../ui/sharedTitle";
 import { isoAt, dayOf, addDays } from "../logic/time";
 import { PlanBookingScreen } from "../screens/Booking";
 import { PlanPitchScreen } from "../screens/Pitch";
@@ -419,4 +422,102 @@ describe("M6-06: a changed block fades in, and the plan's title goes with you to
     release();
     await find("who");
   });
+});
+
+describe("M9-04: shapes while loading, not spinners or words, and notices keep one place", () => {
+  const bar = (name: string) => screen.getByRole("progressbar", { name });
+  const noBar = (name: string) => expect(screen.queryByRole("progressbar", { name })).toBeNull();
+
+  it("the plans list, then a plan page", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    let release = h.api.hold(/^GET /);
+    show(h, <PlansScreen />);
+    expect(bar("Loading your plans")).toBeTruthy();
+    release();
+    await find(`plan-row-${planId}`);
+    noBar("Loading your plans");
+    cleanup();
+    release = h.api.hold(/^GET /);
+    env.params = { planId };
+    show(h, <PlanScreen />);
+    expect(bar("Loading")).toBeTruthy();
+    release();
+    await find("who");
+    noBar("Loading");
+  });
+
+  it("private needs and the chat", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    const messages = h.api.hold(/\/messages$/);
+    show(h, <PlanScreen />);
+    await find("who");
+    expect(bar("Loading the chat")).toBeTruthy();
+    messages();
+    await waitFor(() => noBar("Loading the chat"));
+    const needs = h.api.hold(/\/needs$/);
+    fireEvent.click(id("needs"));
+    expect(bar("Loading your needs")).toBeTruthy();
+    expect(screen.queryByText("Loading…")).toBeNull();
+    needs();
+    await find("needs-form");
+    noBar("Loading your needs");
+  });
+
+  it("a search holds its rows, then keeps the last ones while the next word is looked up", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    show(h, <PlanPitchScreen />);
+    const box = await find("pitch-search");
+    fireEvent.change(box, { target: { value: PLACES[1]!.name.slice(0, 5) } });
+    expect(bar("Searching")).toBeTruthy();
+    expect(screen.queryByText("Searching…")).toBeNull();
+    await find(`result-${PLACES[1]!.id}`);
+    noBar("Searching");
+    fireEvent.change(box, { target: { value: PLACES[1]!.name.slice(0, 6) } });
+    expect(id(`result-${PLACES[1]!.id}`)).toBeTruthy();
+    expect(id("results").style.opacity).toBe("0.5");
+    noBar("Searching");
+  });
+
+  it("people to add", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    show(h, <PlanMembersScreen />);
+    fireEvent.click(await find("add-people"));
+    expect(bar("Looking for people")).toBeTruthy();
+    await waitFor(() => noBar("Looking for people"));
+  });
+
+  it("the crew and the event's time on a new plan", async () => {
+    const h = await planHarness();
+    env.params = { crewId: CREW_ID };
+    show(h, <NewPlanScreen />);
+    expect(bar("Loading your crew")).toBeTruthy();
+    await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
+    noBar("Loading your crew");
+  });
+
+  it("a refusal is said beside the button, not between the results", async () => {
+    const h = await planHarness();
+    env.params = { planId: await seedPlan(h) };
+    show(h, <PlanPitchScreen />);
+    fireEvent.change(await find("pitch-search"), { target: { value: PLACES[1]!.name.slice(0, 5) } });
+    h.api.refuse(/^POST \/plans\/[^/]+\/pitches$/, "Not just now.");
+    fireEvent.click(await screen.findByRole("button", { name: `Pitch ${PLACES[1]!.name}` }));
+    const said = await screen.findByText("Not just now.");
+    let near: HTMLElement | null = id("pitch-to-huddle");
+    while (near && !near.contains(said)) near = near.parentElement;
+    expect(near?.contains(id("pitch-search"))).toBe(false);
+  });
+});
+
+it("what is kept for a moment belongs to the person: it goes when they leave", () => {
+  markJustBooked("p1");
+  rememberPlanRow("amani", { planId: "p1", title: "Made-up dinner", sub: null });
+  expect(tappedPlanRow("someone-else", "p1")).toBeNull();
+  forgetPerson();
+  expect(isJustBooked("p1")).toBe(false);
+  expect(tappedPlanRow("amani", "p1")).toBeNull();
 });

@@ -3,7 +3,7 @@ import { Button, Card, Countdown, EmptyState, Icon, Notice, SegmentedControl, Sh
 import { Pressable } from "@tonightly/ui-native/v2";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -14,6 +14,8 @@ import { KeptPlanList, usePhonePlans } from "../ui/kept";
 import { IconTile, Row, SectionLabel, StatusBadge } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
 import { rememberPlanRow, SharedTitle } from "../ui/sharedTitle";
+import { PlanCardsSkeleton, RowsSkeleton } from "../ui/skeletons";
+import { Swap } from "../ui/swap";
 
 export const NEW_PLAN_PATH = "/crew/pick/new-plan";
 
@@ -171,11 +173,12 @@ export function PlansScreen() {
           {loadFailed ? <View style={{ alignSelf: "flex-start" }}><Button size="sm" variant="secondary" onPress={load} testID="plans-retry">Try again</Button></View> : null}
         </View>
       ) : null}
+      <Swap k={tab === "plans" ? (plans === null ? "loading" : "plans") : crews === null ? "crews-loading" : "crews"}>
       {tab === "plans" ? (
         plans === null && plansFailed ? (
           <KeptPlanList plans={kept.plans ?? []} header="Still on this phone" onChange={kept.reload} onAdd={(p) => void addKept(p.id)} adding={adding} />
         ) : plans === null && !error ? (
-          <View style={{ paddingTop: 40, alignItems: "center" }}><ActivityIndicator /></View>
+          <PlanCardsSkeleton />
         ) : (
           <>
             {happening.length === 0 ? (
@@ -207,6 +210,7 @@ export function PlansScreen() {
       ) : (
         <>
           <SectionLabel>Your crews</SectionLabel>
+          {crews === null && !error ? <RowsSkeleton label="Loading your crews" testID="crews-skeleton" lead={40} /> : null}
           {crews && crews.length === 0 ? (
             <Text variant="body" color="text-2">No crews yet. Start a plan and invite your friends by link.</Text>
           ) : null}
@@ -217,6 +221,7 @@ export function PlansScreen() {
           ))}
         </>
       )}
+      </Swap>
       <Sheet open={!!ask} title="It may already be in your plans" onClose={() => setAsk(null)}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">Your plans already have one like it on that day. Add it again?</Text>

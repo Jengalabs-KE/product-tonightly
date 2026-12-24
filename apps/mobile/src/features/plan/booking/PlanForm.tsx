@@ -14,6 +14,8 @@ import type { Pitch, Place } from "../logic/types";
 import { type UsePlan, type PlanBundle } from "../data/usePlan";
 import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } from "../ui/parts";
 import { useBookingForm } from "./useBookingForm";
+import { BookingSkeleton } from "../ui/skeletons";
+import { Swap } from "../ui/swap";
 
 /** The booking form: exact details, the route, and the one tap (plan/03 8.1). */
 export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d: PlanBundle; pitch: Pitch; place: Place | null; self: boolean; onSent: () => void; sub: string }) {
@@ -52,7 +54,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
-        <Text variant="body" color="muted">Checking how {venue} takes bookings…</Text>
+        <Swap k="checking"><BookingSkeleton label={`Checking how ${venue} takes bookings`} /></Swap>
       </Screen>
     );
   }
@@ -124,6 +126,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   return (
     <Screen testID="plan-booking" bottom={bottom}>
       <PlanHeader title="Booking" sub={sub} onBack={back} />
+      <Swap k="form">
       {f.testMode ? <View style={{ marginBottom: 10 }}><Badge tone="warning" icon="info">Test mode: nothing is sent</Badge></View> : null}
       <TillyBubble tint showName={false}>{tillyLine}</TillyBubble>
 
@@ -179,6 +182,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       {busy && opened && route !== "whatsapp" ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending">Saving what they said…</Text> : null}
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>When they answer, tap how it went so your crew knows.</Text> : null}
+      </Swap>
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
   );

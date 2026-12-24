@@ -16,6 +16,7 @@ import type { Pitch, PlaceCard } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
+import { RowsSkeleton } from "../ui/skeletons";
 
 export function PlanPitchScreen() {
   const { planId, placeId } = useLocalSearchParams<{ planId: string; placeId?: string }>();
@@ -37,8 +38,9 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const [found, setFound] = useState<{ term: string; places: PlaceCard[] } | null>(null);
   const term = query.trim();
   // Going-out places only: an everyday place (a shop, a clinic) is never offered to pitch (F12).
-  const results = term.length >= 2 && found?.term === term ? found.places.filter(isGoingOutPlace) : null;
   const searching = term.length >= 2 && found?.term !== term;
+  // While a new word is looked up the last results stay, dimmed, so the list does not jump (M9-04).
+  const results = term.length >= 2 && found ? found.places.filter(isGoingOutPlace) : null;
   // The tap shows at once (M8-04): places being pitched, pitches being taken back, and the one that just landed.
   const [adding, setAdding] = useState<PlaceCard[]>([]);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
@@ -124,8 +126,18 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const left = Math.max(0, allowance.left - pending.length + active.filter((p) => removing.has(p.id) && p.mine).length);
   const used = Math.max(0, allowance.limit - left);
 
+  // What a pitch says back has one place, above the button, so the results under your thumb do not move (M9-04).
+  const bottom = (
+    <View style={{ gap: 8 }}>
+      {warning ? <View testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
+      {info ? <Notice tone="plain">{info}</Notice> : null}
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      <Button full icon="hand-fist" disabled={pool.length === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="pitch-to-huddle">Go to the Huddle</Button>
+    </View>
+  );
+
   return (
-    <Screen testID="plan-pitch" bottom={<Button full icon="hand-fist" disabled={pool.length === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="pitch-to-huddle">Go to the Huddle</Button>}>
+    <Screen testID="plan-pitch" bottom={bottom}>
       <PlanHeader title={planTitle(plan)} sub="Pitch a spot" onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       {!open ? <Notice tone="plain">Pitching is closed for this plan.</Notice> : (
         <>
@@ -146,9 +158,6 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
           {inJoinAndPitch(plan) ? <View style={{ marginTop: 12 }} testID="pitch-join"><Notice tone="dusk" icon="clock">{joinAndPitchLine(plan)}</Notice></View> : null}
           {left === 0 && !plan.loop ? <View style={{ marginTop: 12 }} testID="pitch-full"><Notice tone="plain">{pitchLimitLine(allowance.limit)}</Notice></View> : null}
           {left === 0 && plan.loop && plan.myRole !== "organiser" ? <View style={{ marginTop: 12 }} testID="pitch-full"><Notice tone="plain">{pitchLimitLine(allowance.limit)}</Notice></View> : null}
-          {warning ? <View style={{ marginTop: 12 }} testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
-          {info ? <View style={{ marginTop: 12 }}><Notice tone="plain">{info}</Notice></View> : null}
-          {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
           {linked && !inList.has(linked.id) ? (
             <Card style={{ padding: 14, marginTop: 12 }}>
               <Text variant="label">{`Pitch ${linked.name}?`}</Text>
@@ -159,8 +168,9 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
           <View style={{ marginTop: 14 }}>
             <TextField label="Search a place to pitch" hideLabel icon="magnifying-glass" value={query} onChangeText={setQuery} placeholder="Search a place to pitch" autoCorrect={false} testID="pitch-search" />
           </View>
-          {searching ? <Text variant="caption" color="muted" style={{ marginTop: 8 }}>Searching…</Text> : null}
+          {searching && !results?.length ? <RowsSkeleton label="Searching" testID="search-skeleton" /> : null}
           {results && results.length === 0 && !searching ? <Text variant="body" color="text-2" style={{ marginTop: 10 }}>Nothing matches that. Try another name.</Text> : null}
+          <View style={searching ? { opacity: 0.5 } : undefined} testID="results">
           {(results ?? []).map((p) => {
             const art = artFor(p.category, p.id);
             const price = money(p.pricePerHeadMinor, p.currency);
@@ -171,6 +181,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
                 right={pitched.has(p.id) ? <Text variant="caption" color="muted">{inList.has(p.id) ? "Pitched" : "Adding…"}</Text> : <Button size="xs" variant="secondary" icon="plus" iconWeight="bold" disabled={left === 0} onPress={() => void pitch(p)} label={`Pitch ${p.name}`}>Pitch</Button>} />
             );
           })}
+          </View>
         </>
       )}
 

@@ -129,6 +129,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   );
   const bottom = (
     <View style={{ gap: 8 }}>
+      {/* What went wrong or is waiting has one place, above the buttons (M9-04). */}
+      <QueueNotice q={q} />
+      {err ? <Notice tone="error">{err}</Notice> : null}
       <EveryoneIn agreed={agreed} name={pool.find((p) => p.id === agreed)?.target?.name ?? "one place"} />
       {actions}
     </View>
@@ -152,7 +155,10 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
             <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
             <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
             {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-            <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
+            {/* The line keeps its place, so the card does not grow when your vote brings the totals. */}
+            <View style={open && d.totals && !d.totals.hidden ? { minHeight: 18 } : undefined}>
+              <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
+            </View>
           </View>
         </View>
         {open && p.target && !joining ? (
@@ -182,8 +188,6 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       </Card>
       <Swap k={open ? "open" : "closed"} style={{ marginTop: 10, gap: 8 }}>
         {d.totals ? <SmallPlanNotice status={plan.status} hidden={d.totals.hidden} /> : null}
-        <QueueNotice q={q} />
-        {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
         {open ? <FlowPanel q={q} d={d} /> : null}
         {open && d.totals?.hidden ? <Notice tone="plain">Votes are hidden until the vote closes.</Notice> : null}

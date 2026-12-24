@@ -31,6 +31,7 @@ import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
 import { Swap } from "../ui/swap";
+import { BookingSkeleton } from "../ui/skeletons";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
 
@@ -38,7 +39,7 @@ export function PlanBookingScreen() {
   const { planId, self, pitch } = useLocalSearchParams<{ planId: string; self?: string; pitch?: string }>();
   const q = usePlan(planId);
   return (
-    <PlanFrame q={q} back={`/plan/${planId}/result`} title="Booking" testID="plan-booking">
+    <PlanFrame q={q} back={`/plan/${planId}/result`} title="Booking" testID="plan-booking" skeleton={<BookingSkeleton label="Loading" />}>
       {(d) => <BookingScreen q={q} d={d} self={self === "1"} pitchId={pitch ?? null} />}
     </PlanFrame>
   );
@@ -79,9 +80,10 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const sub = `${planTitle(plan)} · ${pitch?.target?.name ?? "Booking"}`;
   if (booking === undefined || place === undefined) {
     return (
-      <Screen testID="plan-booking">
+      // A booking already known draws with its Tilly button, so hold that row too.
+      <Screen testID="plan-booking" tilly={booking ? contextFor("tracker", { name: booking.details.venue, id: plan.id }) : undefined}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
-        <Text variant="body" color="muted">Loading…</Text>
+        <BookingSkeleton />
       </Screen>
     );
   }

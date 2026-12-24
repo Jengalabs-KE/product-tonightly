@@ -27,6 +27,7 @@ import { closeBookingSheet, registerBookingHost, useBookingSnap, visibleReasons,
 import { BOOKING_RULES, QUEUED_TEXT, blockWords, hasAnyChannel, type BookingRules } from "./logic";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
 import { Swap } from "../ui/swap";
+import { FieldsSkeleton } from "../ui/skeletons";
 
 /** Every half hour from 5:00pm to 10:30pm, for a booking made outside a plan (no window to stay inside). */
 const SOLO_TIMES = Array.from({ length: 12 }, (_, i) => 17 * 60 + i * 30);
@@ -64,7 +65,7 @@ export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: B
       <View testID="plan-booking" style={{ paddingBottom: 12 }}>
         <Swap k={place === undefined ? "checking" : "known"}>
         {place === undefined ? (
-          <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View>
+          <View style={{ padding: 16 }}><FieldsSkeleton label={`Checking how ${item.venue} takes bookings`} testID="booking-checking" /></View>
         ) : item.plan && !item.plan.organiser ? (
           <View style={{ padding: 16, gap: 12 }}>
             <Notice tone="plain">The organiser books the table. You'll see it here as soon as it's sent.</Notice>
@@ -101,7 +102,7 @@ function Body({ item, place, rules, onClose }: { item: BookingItem; place: Place
   const view = () => {
     // pt4: a real place in the friends' test can be saved and planned, never booked.
     if (place?.bookingNote) return { k: "not-in-test", body: <NotInTest item={item} note={place.bookingNote} onClose={onClose} /> };
-    if (!f.routeKnown) return { k: "checking", body: <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View> };
+    if (!f.routeKnown) return { k: "checking", body: <View style={{ padding: 16 }}><FieldsSkeleton label={`Checking how ${item.venue} takes bookings`} testID="booking-checking" /></View> };
     if (done) return { k: "done", body: <Done outcome={done} venue={item.venue} item={item} onClose={onClose} /> };
     // The venue's way of taking bookings could not be read, or there is none: say so and give the ways that work.
     if (!place || f.optInFailed || f.route === "none") return { k: "cant", body: <CantBook item={item} place={place} f={f} onClose={onClose} /> };

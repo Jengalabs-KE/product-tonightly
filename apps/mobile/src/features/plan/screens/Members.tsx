@@ -22,6 +22,7 @@ import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
 import { Swap } from "../ui/swap";
+import { RowsSkeleton } from "../ui/skeletons";
 
 export function PlanMembersScreen() {
   const { planId, new: isNew } = useLocalSearchParams<{ planId: string; new?: string }>();
@@ -176,8 +177,15 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     return n;
   });
 
+  // What went wrong has one place, above the button (M9-04).
+  const bottom = (
+    <View style={{ gap: 8 }}>
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      <Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>
+    </View>
+  );
   return (
-    <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
+    <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={bottom}>
       <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
       <Swap k={open ? "open" : "closed"}>
@@ -242,12 +250,11 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       ) : null}
       <SeatsCard plan={plan} onChanged={() => void q.refresh()} />
       <HideVotesToggle plan={plan} onChanged={() => void q.refresh()} />
-      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
 
       <Sheet open={addOpen} title="Add people" onClose={() => setAddOpen(false)}>
         <View style={{ gap: 4 }}>
-          {people === null ? <Text variant="body" color="muted">Looking…</Text> : null}
+          {people === null ? <RowsSkeleton label="Looking for people" testID="people-skeleton" lead={36} round /> : null}
           {people && listed.length === 0 ? <Text variant="body" color="text-2">Nobody else to add from your crews or recent plans. Share the link instead.</Text> : null}
           {listed.map((p) => (
             <Pressable key={p.userId} role="checkbox" aria-checked={picked.has(p.userId)} aria-label={`${p.name}, from ${p.from}`} feedback="row" haptic="selection" onPress={() => toggle(p.userId)} testID={`cand-${p.userId}`}

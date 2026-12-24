@@ -258,12 +258,12 @@ function SignInForm() {
           {create ? (
             <label className="c-check" data-testid="terms">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-              I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
+              I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>. I am 18 or older.
             </label>
           ) : null}
           {kept + keptPlans > 0 ? <Notice tone="plain">{moveLine(keptPlans, kept)}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
-          <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy">privacy at a glance</a>.</Text>
+          <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy" target="_blank" rel="noopener">privacy at a glance</a>.</Text>
           <Text variant="body" as="p" className="c-center">
             {create ? <>Have an account? <a href={`/sign-in?next=${encodeURIComponent(next)}`}>Sign in</a></> : <>New to Plansy? <a href={`/sign-in?mode=create&next=${encodeURIComponent(next)}`}>Create account</a></>}
           </Text>
@@ -302,7 +302,7 @@ function SignInForm() {
             // A new account made from Sign in hasn't seen the terms yet.
             <label className="c-check" data-testid="terms">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-              I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
+              I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>. I am 18 or older.
             </label>
           ) : null}
           <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>

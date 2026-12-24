@@ -14,7 +14,7 @@ export const TABLES: Record<FormKind, string> = {
 };
 
 /** Bump when the consent wording or the website's privacy notice changes; every entry stores the version the person agreed to. */
-export const CONSENT_VERSION = '2026-12-23';
+export const CONSENT_VERSION = '2026-12-24';
 
 export type Option = { value: string; label: string };
 

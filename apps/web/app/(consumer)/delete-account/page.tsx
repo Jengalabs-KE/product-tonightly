@@ -61,6 +61,7 @@ export default function DeleteAccount() {
         <li><strong>Proof of your consents</strong> (what you agreed to, and when): 7 years.</li>
         <li><strong>Booking and payment records</strong>, without your name or notes: bookings 24 months, payment records 7 years.</li>
         <li><strong>Reports of abuse and bans</strong>: 3 years.</li>
+        <li><strong>Your part of a shared bill</strong> stays for the others, without your name: 24 months.</li>
         <li><strong>Events you sent us that were listed</strong> stay on Plansy, without your contact details.</li>
         <li><strong>Backups</strong> clear on their own within <span className="tbc">[to be confirmed]</span> days. We never restore them into use.</li>
         <li><strong>Counts</strong> that cannot identify you stay in our statistics.</li>

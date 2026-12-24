@@ -146,7 +146,7 @@ shared `postgres` database.
 | `NEXT_PUBLIC_GET_APP_URL` | build | Where "Get the app" goes. Default `/` until store links exist. |
 | `GUEST_PARTY_MOCK` | server | `1` turns on the local party mock, and only when `TONIGHTLY_ENV` is `local` or `test` (unset means off). |
 | `TONIGHTLY_ENV` | server | `local`, `test`, `staging` or `production`. |
-| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy`). Not set: the link opens this app's own `/privacy`. |
+| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy/app/`). Not set: the link opens this app's own `/privacy`. |
 
 ## Not done here (needs someone else)
 

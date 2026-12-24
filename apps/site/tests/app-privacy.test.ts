@@ -151,6 +151,14 @@ test('it claims nothing the app does not do, and the page keeps the site rules',
   }
 });
 
+test('keep times and who sees what say what the database and the plan link do', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(text(read('privacy/index.html')), /contact details go 12 months after we close them\. We keep the request and what we did for 7 years/);
+  assert.match(app, /how many people are in, and the organiser's first name/);
+  assert.match(app, /yes to "Did you go\?", or a booking check-in\): the place or event and the date 24 months/);
+  assert.ok(!/history of where you have been/.test(app) && !/Words and times only/.test(app), 'the page denies the visits it keeps');
+});
+
 // The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.
 const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
   ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],

@@ -29,7 +29,7 @@ test('waitlist: a good entry becomes a clean row', () => {
   assert.ok(r.ok);
   assert.deepEqual(r.row, {
     name: 'Test Person', contact: '+254712345678', contact_type: 'phone', area: 'Westlands', persona: 'student',
-    referred_by: 'K7Q2XA', consent_version: '2026-12-23',
+    referred_by: 'K7Q2XA', consent_version: '2026-12-24',
   });
 });
 

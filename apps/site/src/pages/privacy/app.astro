@@ -5,8 +5,8 @@ import PageIntro from '../../components/PageIntro.astro';
 // app does today. Every row below has a "collected today" line in .handover/plspriv-build.md.
 // Add a row here only when the feature ships; take one out when it goes.
 import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
-const updated = '23 December 2026';
-const version = 'App notice, draft 0.3';
+const updated = '24 December 2026';
+const version = 'App notice, draft 0.4';
 
 // Anything not decided yet. While this list has an entry the page shows the "draft" line.
 const open: string[] = [
@@ -71,7 +71,7 @@ const draft = open.length > 0;
             <tr>
               <td>Location, while the app is open</td>
               <td>To show what is near you, to find places that are fair for everyone in your plan, and to check you are at a place before you review it.</td>
-              <td>To show what is near you, your position goes with the request rounded to about 100 metres. For a visit check it goes as your phone gives it, with how exact your phone thinks it is. We do not keep the position. We never track you in the background and we keep no history of where you have been. For a visit check we keep only that you were at that place, and when, for 7 days.</td>
+              <td>To show what is near you, your position goes with the request rounded to about 100 metres. For a visit check it goes as your phone gives it, with how exact your phone thinks it is. We do not keep the position and we never track you in the background. For a visit check we keep only that you were at that place, and when, for 7 days. A review posted after that check keeps that it passed. Separately, we keep the places you tell us you went to: see the table of how long we keep data.</td>
               <td>Type an area instead, like "Westlands".</td>
             </tr>
             <tr>
@@ -115,7 +115,8 @@ const draft = open.length > 0;
             <tr><td>Parties and event posters, links or messages you send us</td><td>To list events and run parties you set up.</td><td>Our contract with you</td><td>Yes.</td></tr>
             <tr><td>Questions to Tilly (text, or text from a voice note)</td><td>To find answers in our own places and events and, if needed, on the public web.</td><td>Our contract with you</td><td>Yes. Browse instead.</td></tr>
             <tr><td>Your position, for near-me and visit checks</td><td>See the permissions table above.</td><td>Your consent</td><td>Yes.</td></tr>
-            <tr><td>"We're here", "I'm home safe" and "Did you go?" taps</td><td>So the people in your plan can see you got there and got home. Words and times only. No location is sent or kept.</td><td>Our contract with you</td><td>Yes. Just don't tap.</td></tr>
+            <tr><td>"We're here", "I'm home safe" and "Did you go?" taps</td><td>So the people in your plan can see you got there and got home. No position from your phone is sent or kept. "We're here", or yes to "Did you go?", also saves the place or event and the date as a visit.</td><td>Our contract with you</td><td>Yes. Just don't tap.</td></tr>
+            <tr><td>Table bookings: the place, date and time, how many people, the first name for the table, any note you add, and what the venue answers</td><td>To book the table you ask for.</td><td>Our contract with you</td><td>Yes. Book with the venue yourself.</td></tr>
             <tr><td>Bill split ("Square up"): amounts, who owes whom, paid marks, and the M-Pesa number of the person who paid</td><td>To work out shares. Plansy does not take or move any money. The payer's number is shown to the plan while the split is open and cleared once it is settled or dropped.</td><td>Our contract with you</td><td>Yes. Settle up outside the app.</td></tr>
             <tr><td>Picks made for you: what you open, save, vote for and book</td><td>To personalise your feed and suggestions.</td><td>Your consent (its own screen)</td><td>Yes. You see popular picks instead.</td></tr>
             <tr><td>Push address, phone type, app version</td><td>To send notifications.</td><td>Your consent</td><td>Yes.</td></tr>
@@ -149,7 +150,7 @@ const draft = open.length > 0;
       <ul>
         <li>We keep the first name you type and what you then do on that plan: whether you are in, your votes and times, what you can't eat, your budget and areas if you give them, your suggestions and typed words, your photos and your part of a bill.</li>
         <li>Your browser keeps a cookie for up to 30 days, so the plan knows you, and a list of the plan links you opened. That list holds no names or answers.</li>
-        <li>What you can't eat, budgets and typed suggestions are deleted 30 days after the plan date. The rest goes when the plan is deleted.</li>
+        <li>What you can't eat, budgets and typed suggestions are deleted 30 days after the plan date. If a suggestion is reported, our safety desk keeps a copy of the words for 3 years. We can take the words out sooner, for example if they hold a phone number or private details. The rest goes when the plan is deleted.</li>
         <li>To see or delete what we keep, open your plan link with <b>/my-data</b> added to the end, in the same browser you joined with. Or email us.</li>
       </ul>
 
@@ -170,8 +171,8 @@ const draft = open.length > 0;
         <table>
           <thead><tr><th scope="col">Who</th><th scope="col">What</th><th scope="col">Why</th></tr></thead>
           <tbody>
-            <tr><td>Friends in your plan</td><td>Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td>To plan together. Everyone sees live vote totals for each place. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
-            <tr><td>Anyone who has a plan's link</td><td>The plan's title, time and places. Once they join, the first names of people in it, and vote totals after they vote.</td><td>So friends without the app can join. Share the link only with people you want there.</td></tr>
+            <tr><td>Friends in your plan</td><td>Your name, photo, votes, pitches and plan chat. Never your budget, "not tonight" items or allergies.</td><td>To plan together. You see the vote totals once you've voted, and everyone in the plan sees them once it is decided. The organiser can hide them from others until the vote closes. Totals don't show names, but a small plan is not anonymous: in a plan of two or three, the totals can show how each person voted.</td></tr>
+            <tr><td>Anyone who has a plan's link</td><td>The plan's title, date, time, area and places, how many people are in, and the organiser's first name (on an "I decide" plan the organiser can keep it off). First names the organiser typed in may be listed, so those people can tap their own. After you say you're in, the first names of others who are in. Vote totals after you vote, unless the organiser hides them until the vote closes, and once it is decided.</td><td>So friends without the app can join. Share the link only with people you want there.</td></tr>
             <tr><td>People who see your reviews</td><td>Your review, your name and the photos you posted</td><td>You choose who: everyone, friends or only you.</td></tr>
             <tr><td>Database and file hosting</td><td>All app data</td><td>To run the app. Provider and region: <span class="tbc">[to be confirmed]</span>.</td></tr>
             <tr><td>SMS provider</td><td>Your phone number and the sign-in code</td><td>To send the code. Provider: <span class="tbc">[to be confirmed]</span>.</td></tr>
@@ -208,6 +209,7 @@ const draft = open.length > 0;
             <tr><td>Party guest answers</td><td>90 days after the party</td></tr>
             <tr><td>Your position</td><td>Not kept</td></tr>
             <tr><td>Visit checks (that you were at a place)</td><td>7 days. Only the place and the time.</td></tr>
+            <tr><td>Visits ("We're here", yes to "Did you go?", or a booking check-in): the place or event and the date</td><td>24 months</td></tr>
             <tr><td>Voice note audio</td><td>Deleted once your review is posted, or after 7 days at most</td></tr>
             <tr><td>Your questions to Tilly (the words)</td><td>90 days</td></tr>
             <tr><td>Bill splits</td><td>24 months</td></tr>

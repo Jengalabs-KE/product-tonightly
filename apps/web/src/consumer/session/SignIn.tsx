@@ -5,10 +5,10 @@
 // /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
 // (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
 // before any food need is saved, both with the exact docs/legal/07 words.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
-import { ApiCallError, inviteCodeComplete, keptPlanPassed, keptPlanTitle, tidyInviteCode } from "@tonightly/contracts";
+import { ApiCallError, inviteCodeComplete, keptPlanPassed, keptPlanTitle, tidyInviteCode, type Client } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel } from "../plan/words";
@@ -46,12 +46,31 @@ export function moveLine(plans: number, saves: number): string {
 
 /**
  * After sign-in: what was kept in this browser goes into the account, plans first. Returns what moved, by name.
- * Anything that could not move stays in the browser, and Plans offers to add it again.
+ * Anything that could not move stays in the browser, and Plans offers to add it again. `still`: see moveBrowserSaves.
  */
-export async function moveEverything(api: Parameters<typeof moveBrowserSaves>[0], store = browserStore()): Promise<string[]> {
+export async function moveEverything(api: Parameters<typeof moveBrowserSaves>[0], store = browserStore(), still: () => boolean = () => true): Promise<string[]> {
   const plans = await moveBrowserPlans(api, store).then((r) => r.moved, () => []);
-  const saves = await moveBrowserSaves(api, store).catch(() => []);
+  const saves = await moveBrowserSaves(api, store, still).catch(() => []);
   return [...plans.map((m) => `Plan: ${keptPlanTitle(m.plan, occasionLabel(m.plan.occasion))}`), ...saves];
+}
+
+/**
+ * The session's client, for one account only (the phone's `accountClient`): work with several calls keeps it from start
+ * to end. Once someone else is signed in, or nobody, nothing more is sent, and an answer that comes back late counts as a
+ * failure, so nothing after it runs for the next person.
+ */
+export function accountClient(api: Pick<Client, "call">, accountId: () => string | null, userId: string | null): Client {
+  const check = () => {
+    if (accountId() !== userId) throw new ApiCallError(401, "unauthorised", "You signed out before this was saved.");
+  };
+  return {
+    async call(name, req) {
+      check();
+      const res = await api.call(name, req);
+      check();
+      return res;
+    },
+  };
 }
 
 const CODE_SECONDS = 300;
@@ -88,7 +107,10 @@ export function SignIn() {
 }
 
 function SignInForm() {
-  const { state, api, signedIn, setMe, signOut } = useSession();
+  const { state, api, accountId, signedIn, setMe, signOut } = useSession();
+  /** Whose answers this form saves. */
+  const userId = state.status === "signed-in" ? state.me.id : null;
+  const mine = accountClient(api, accountId, userId);
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -106,6 +128,9 @@ function SignInForm() {
   const [pendingNeed, setPendingNeed] = useState<string | null>(null);
   const [foodYes, setFoodYes] = useState<boolean | null>(null);
   const [foodTick, setFoodTick] = useState(false);
+  /** Sent, and still on this step: no answer came, so the account may hold it. Skip would leave it there unseen. */
+  const [foodTried, setFoodTried] = useState(false);
+  const [tasteTried, setTasteTried] = useState(false);
   const [moved, setMoved] = useState<string[]>([]);
   const [isNew, setIsNew] = useState(false);
   /** Signed in but left at the name step (a reload, a restart): whether the terms were accepted then. */
@@ -145,7 +170,11 @@ function SignInForm() {
     return () => clearInterval(t);
   }, [step]);
 
+  // One at a time, also before the buttons turn off: a second answer is never sent while the first is on its way.
+  const running = useRef(false);
   const run = async (f: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -153,6 +182,7 @@ function SignInForm() {
     } catch (e) {
       setError(errorText(e));
     } finally {
+      running.current = false;
       setBusy(false);
     }
   };
@@ -171,13 +201,17 @@ function SignInForm() {
     try {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
+      const theirs = accountClient(api, accountId, s.user.id);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
       // The same tick says "I am 18 or older", so it goes on the account; only a tick does. If this fails, the
       // name step sends it again, and an account that already has a name is asked on its plans.
-      if (terms && !s.user.deleteAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then(setMe, () => undefined);
+      if (terms && !s.user.deleteAt && !s.user.declared18Plus) await theirs.call("updateMe", { body: { declared18Plus: true } }).then(setMe, () => undefined);
       // A new account from Sign in has not accepted the terms yet, so nothing moves into it here.
       const held = !s.user.firstName && !terms;
-      const names = s.user.deleteAt || held ? [] : await moveEverything(api);
+      const still = () => accountId() === s.user.id;
+      const names = s.user.deleteAt || held ? [] : await moveEverything(theirs, browserStore(), still);
+      // They left while this was on its way: the page is the next person's now.
+      if (!still()) return;
       setMoved(names);
       const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
@@ -200,12 +234,12 @@ function SignInForm() {
   const saveName = () => run(async () => {
     if (!agreed) return;
     const declare = terms && !(state.status === "signed-in" && state.me.declared18Plus);
-    const me = await api.call("updateMe", { body: { firstName: name.trim(), ...(declare ? { declared18Plus: true } : {}) } });
+    const me = await mine.call("updateMe", { body: { firstName: name.trim(), ...(declare ? { declared18Plus: true } : {}) } });
     setMe(me);
     if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
     // Whatever waited for the terms, or for the name, moves now. A second run must not empty the list.
     if (agreed) {
-      const names = await moveEverything(api);
+      const names = await moveEverything(mine, browserStore(), () => accountId() === userId);
       if (names.length > 0) setMoved(names);
     }
     setStep("taste");
@@ -213,9 +247,11 @@ function SignInForm() {
 
   const saveTaste = () => run(async () => {
     keep(LOCAL_ANSWERS_KEY, { budget, areas });
-    if (personal !== null) await api.call("recordConsent", { body: { type: C_PER.type, granted: personal, wordingVersion: C_PER.version, surface: SURFACE } });
+    // Until the answer is here the account may hold it, so it can be changed only by sending the new one.
+    if (personal !== null) setTasteTried(true);
+    if (personal !== null) await mine.call("recordConsent", { body: { type: C_PER.type, granted: personal, wordingVersion: C_PER.version, surface: SURFACE } });
     // The tiles feed the suggestion engine's starting taste; the API uses them only after a C-PER yes.
-    if (tastes.length > 0) await api.call("putMyTaste", { body: { tiles: tastes } });
+    if (tastes.length > 0) await mine.call("putMyTaste", { body: { tiles: tastes } });
     setStep("needs");
   });
 
@@ -230,7 +266,7 @@ function SignInForm() {
   const answerFood = (yes: boolean) => {
     if (yes && !foodTick) return setError("Tick the box first to save these, or tap Skip.");
     return run(async () => {
-    await api.call("recordConsent", { body: { type: C_SEN.type, granted: yes, wordingVersion: C_SEN.version, surface: SURFACE } });
+    await mine.call("recordConsent", { body: { type: C_SEN.type, granted: yes, wordingVersion: C_SEN.version, surface: SURFACE } });
     setFoodYes(yes);
     setNeeds(yes && pendingNeed ? [...needs, pendingNeed] : []);
     setPendingNeed(null);
@@ -239,7 +275,10 @@ function SignInForm() {
   };
 
   const saveNeeds = () => run(async () => {
-    if (foodYes && needs.length > 0) await api.call("putMySensitive", { body: sensitiveFromNeeds(needs) });
+    // Tried before with no answer: the account may hold food needs taken off since, so the full answer goes, also empty.
+    const food = foodYes && (needs.length > 0 || foodTried);
+    if (food) setFoodTried(true);
+    if (food) await mine.call("putMySensitive", { body: sensitiveFromNeeds(needs) });
     setStep("done");
   });
 
@@ -324,7 +363,7 @@ function SignInForm() {
           </div>
           <div className="c-grid-3" role="group" aria-label="Things you like">
             {TASTES.map((t) => (
-              <Chip key={t.key} selected={tastes.includes(t.key)} onClick={() => setTastes(toggle(tastes, t.key))}>{t.label}</Chip>
+              <Chip key={t.key} selected={tastes.includes(t.key)} disabled={busy} onClick={() => setTastes(toggle(tastes, t.key))}>{t.label}</Chip>
             ))}
           </div>
           <Text variant="title-3" as="h2">Usual spend each</Text>
@@ -339,13 +378,13 @@ function SignInForm() {
             <Text variant="title-3" as="h2">{C_PER.title}</Text>
             <Text variant="body" color="text-2" as="p">{C_PER.body}</Text>
             <ChipRow>
-              <Chip selected={personal === true} onClick={() => setPersonal(true)}>{C_PER.yes}</Chip>
-              <Chip selected={personal === false} onClick={() => setPersonal(false)}>{C_PER.no}</Chip>
+              <Chip selected={personal === true} disabled={busy} onClick={() => setPersonal(true)}>{C_PER.yes}</Chip>
+              <Chip selected={personal === false} disabled={busy} onClick={() => setPersonal(false)}>{C_PER.no}</Chip>
             </ChipRow>
           </section>
           {error ? <Notice tone="warning">{error}</Notice> : null}
           <Button type="submit" full loading={busy}>Next</Button>
-          <Button variant="ghost" type="button" onClick={() => setStep("done")}>Skip</Button>
+          {tasteTried && !busy ? null : <Button variant="ghost" type="button" disabled={busy} onClick={() => setStep("done")}>Skip</Button>}
         </form>
       ) : step === "needs" ? (
         <form className="c-form" data-step="needs" onSubmit={(e) => { e.preventDefault(); void saveNeeds(); }}>
@@ -354,13 +393,13 @@ function SignInForm() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Anything we should always filter for?</Text>
           </div>
           <ChipRow>
-            {FOOD_NEEDS.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} onClick={() => tapNeed(n.key)}>{n.label}</Chip>)}
+            {FOOD_NEEDS.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} disabled={busy} onClick={() => tapNeed(n.key)}>{n.label}</Chip>)}
           </ChipRow>
           {foodYes === true ? <Text variant="caption" color="muted" as="p">Saved only to filter places. Change it any time in Me, Privacy.</Text> : null}
           {foodYes === false ? <Text variant="caption" color="muted" as="p">{C_SEN.ifNo}</Text> : null}
           {error ? <Notice tone="warning">{error}</Notice> : null}
           <Button type="submit" full loading={busy}>Done</Button>
-          <Button variant="ghost" type="button" onClick={() => setStep("done")}>Skip</Button>
+          {foodTried && !busy ? null : <Button variant="ghost" type="button" disabled={busy} onClick={() => setStep("done")}>Skip</Button>}
         </form>
       ) : step === "food-consent" ? (
         <form className="c-form" data-step="food-consent" onSubmit={(e) => { e.preventDefault(); void answerFood(true); }}>
@@ -371,7 +410,7 @@ function SignInForm() {
           </label>
           {error ? <Notice tone="warning">{error}</Notice> : null}
           <Button type="submit" full loading={busy}>{C_SEN.yes}</Button>
-          <Button variant="ghost" type="button" onClick={() => void answerFood(false)}>{C_SEN.no}</Button>
+          <Button variant="ghost" type="button" disabled={busy} onClick={() => void answerFood(false)}>{C_SEN.no}</Button>
         </form>
       ) : (
         <div className="c-form" data-step="done">

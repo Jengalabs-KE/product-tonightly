@@ -39,6 +39,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
   const [signedInAtOpen] = useState(() => status === "signedIn");
   const [agreedAt, setAgreedAt] = useState<string | null>(null);
   const signup = flow === "signup";
+  const sentTo = useRef<string | null>(null);
   const agreed = !signup || agreedAt !== null;
 
   useEffect(() => {
@@ -65,6 +66,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
       const r = await session.startPhone(phone);
       setFlow(flow);
       setPhone(phone);
+      sentTo.current = phone;
       setTermsTickedAt(signup ? agreedAt : null);
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
       setCodeSeconds(r.expiresInSeconds);
@@ -100,6 +102,12 @@ function PhoneForm({ flow }: { flow: Flow }) {
           value={value}
           onChangeText={(t) => {
             setValue(t);
+            // Another number may be another person: the tick was for the number the code went to.
+            if (sentTo.current && normalisePhone(t) !== sentTo.current) {
+              sentTo.current = null;
+              setAgreedAt(null);
+              setTermsTickedAt(null);
+            }
             if (error) setError(null);
           }}
           onSubmitEditing={send}

@@ -34,6 +34,25 @@ export function sessionClient(session: SessionStore, d: ClientDeps): Client {
   };
 }
 
+/**
+ * The same client, for one account only: work with several calls (a save that waits its turn, a yes and then the
+ * answer) keeps it from start to end. Once someone else is signed in, or nobody, nothing more is sent, and an answer
+ * that comes back late counts as a failure, so nothing after it runs for the next person.
+ */
+export function accountClient(session: Pick<SessionStore, "accountId">, api: Client, userId: string): Client {
+  const check = () => {
+    if (session.accountId() !== userId) throw new ApiCallError(401, "unauthorised", "You signed out before this was saved.");
+  };
+  return {
+    async call(name, req) {
+      check();
+      const res = await api.call(name, req);
+      check();
+      return res;
+    },
+  };
+}
+
 /** True when the contract has this route. Lets the app use routes that other workstreams are still adding. */
 export function hasRoute(name: string): name is RouteName {
   return Object.prototype.hasOwnProperty.call(routes, name);

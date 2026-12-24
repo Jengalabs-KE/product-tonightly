@@ -60,7 +60,7 @@ export const TasteResponse = z.object({
   /** Whether suggestions use it now (the personalisation consent). */
   personalised: z.boolean(),
 });
-/** Sensitive: owner only. Needs the sensitive_profile consent. */
+/** Sensitive: owner only. Needs the sensitive_profile consent, except maxSpendMinor, currency and cantTravelAreaIds. */
 export const Sensitive = z.object({
   allergies: z.array(Tag).max(30),
   intolerances: z.array(Tag).max(30),

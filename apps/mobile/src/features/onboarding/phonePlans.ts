@@ -76,24 +76,27 @@ export async function prunePhonePlans(api: Pick<Client, "call">, kv: Kv): Promis
   return readPhonePlans(kv);
 }
 
-async function mark(kv: Kv, id: string, sentAt: string | undefined): Promise<void> {
+async function mark(kv: Kv, id: string, sentAt: string | undefined, still: () => boolean): Promise<void> {
   const found = (await entries(kv)).find((e) => e.plan?.id === id);
+  // Looked at after the read: the phone is cleared as an account leaves, and nothing of theirs is written back.
+  if (!still()) throw new Error("The account left this phone.");
   if (found?.plan) await kv.set(found.key, JSON.stringify({ ...found.plan, sentAt }));
 }
 
 /**
  * After sign-in: the kept plans (or just `only`) become plans in the account and leave the phone.
- * `again` is the person's yes to adding one the account seems to have already.
+ * `again` is the person's yes to adding one the account seems to have already. `still`: false once the account has
+ * left this phone; then nothing is sent or written.
  */
-export async function movePhonePlans(api: Pick<Client, "call">, kv: Kv, only?: string, now = new Date(), again = false) {
+export async function movePhonePlans(api: Pick<Client, "call">, kv: Kv, only?: string, now = new Date(), again = false, still: () => boolean = () => true) {
   const plans = (await readPhonePlans(kv)).filter((p) => only === undefined || p.id === only);
   return moveKeptPlans({
     plans,
     read: async (id) => (await readPhonePlans(kv)).find((p) => p.id === id),
     create: (body) => api.call("createPlan", { body }),
     listPlans: () => api.call("listPlans"),
-    onSending: (id, at) => mark(kv, id, at),
-    onRefused: (id) => mark(kv, id, undefined).catch(() => undefined),
+    onSending: (id, at) => mark(kv, id, at, still),
+    onRefused: (id) => mark(kv, id, undefined, still).catch(() => undefined),
     onMoved: (id) => removePhonePlan(kv, id),
     again,
     now,

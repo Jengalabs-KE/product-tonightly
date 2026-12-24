@@ -118,14 +118,16 @@ export async function pruneBrowserSaves(api: Pick<Client, "call">, s: KeptStore 
 /**
  * After sign-in: each browser save becomes an account save. Already saved (409) counts as moved;
  * a place, event or thing to do that has gone (404) is dropped; anything else stays here to try next time.
- * Returns the names that moved.
+ * Returns the names that moved. `still`: false once the account has left this browser; then nothing more is sent, and
+ * nothing is written back for the next person.
  */
-export async function moveBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null): Promise<string[]> {
+export async function moveBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null, still: () => boolean = () => true): Promise<string[]> {
   const list = readBrowserSaves(s);
   if (!s || list.length === 0) return [];
   const moved: string[] = [];
   const left: BrowserSave[] = [];
   for (const x of list) {
+    if (!still()) return [];
     try {
       await api.call("createSave", { body: saveBody(x.target) });
       moved.push(x.name);
@@ -135,6 +137,7 @@ export async function moveBrowserSaves(api: Pick<Client, "call">, s: KeptStore |
       else if (status !== 404) left.push(x);
     }
   }
+  if (!still()) return [];
   write(s, left);
   return moved;
 }

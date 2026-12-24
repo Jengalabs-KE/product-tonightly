@@ -2,7 +2,7 @@
 
 ## 24 Dec 2026: two checked pieces put together (stack-n), tested, not yet landed
 
-The server keeps who agreed to which terms, and vote totals stay closed to someone who never voted on a plan that ended with no decision. Two new database steps, in this order: `20261224090000`, `20261224090100`. Database first, then API, web and phone. No switch changed. Clashes, counts and limits: `.handover/stack-n.md`.
+The server keeps who agreed to which terms, and vote totals stay closed to someone who never voted on a plan that ended with no decision. Main with stack-m is merged in. Two new database steps, in this order: `20261224090000`, `20261224090100`. Database first, then API, web and phone. No switch changed. Clashes, counts and limits: `.handover/stack-n.md`.
 
 ## 24 Dec 2026: small gaps in the vote rule closed (pfgapm), checked, ready to land
 

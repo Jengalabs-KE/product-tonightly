@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/venues/p1", useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/app/(venue)/_lib/session", () => ({
   deviceId: () => "d1",
-  useVenueSession: () => ({ api: {}, venue: async () => ({ requests: [] }), signedIn: () => {}, state: { status: "signed-out" }, signOut: () => {} }),
+  useVenueSession: () => ({ api: {}, venue: async () => ({ requests: [] }), signedIn: () => {}, state: { status: "signed-out" }, signOut: () => {}, claimsOpen: true }),
 }));
 vi.mock("@/app/(venue)/_components/VenueArea", () => ({ useVenueArea: () => ({ placeId: "p1", canEdit: true }) }));
 

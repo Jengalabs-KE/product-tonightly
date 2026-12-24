@@ -6,7 +6,7 @@
  * have yet, so it says it opens soon rather than showing made-up Takes.
  */
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { ArtEmptyState, NavBar } from "@/src/ui";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -56,6 +56,24 @@ export async function readSeenPages<P extends SeenPageLike>(fetchPage: (page: nu
   return acc as P;
 }
 
+/** How many reads of `readSeenPages` a feed coming back into view may take to get as far as it had been. */
+const AGAIN_CAP = 20;
+
+/**
+ * Reads the feed again from the top, as far as it had been read, so older pages stay on screen. `reached` gives the next
+ * page of what is shown now (null: read to the end; undefined: nothing yet). It is asked before each further read, so a
+ * More Takes that lands meanwhile is read too.
+ */
+export async function readSeenAgain<P extends SeenPageLike>(fetchPage: (page: number) => Promise<P>, reached: () => number | null | undefined): Promise<P> {
+  let got = await readSeenPages(fetchPage, 0, null);
+  for (let n = 0; n < AGAIN_CAP && got.nextPage !== null; n++) {
+    const to = reached();
+    if (to === undefined || (to !== null && got.nextPage >= to)) break;
+    got = await readSeenPages(fetchPage, got.nextPage, got);
+  }
+  return got;
+}
+
 const label = (slug: string) => {
   const t = slug.replace(/[-_]+/g, " ").trim();
   return t ? t[0]!.toUpperCase() + t.slice(1) : slug;
@@ -68,12 +86,22 @@ const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "yours", label: "Yours" },
 ];
 
+/** Shown over a list that could not be read again (the same words as the web). */
+export const STALE = "We couldn't refresh this. It's what was here before.";
+
+/** One feed per account: when it changes, the tab, an open menu or question, and any late answer go with the old one. */
 export function TakesFeed() {
+  const session = useSession();
+  return <AccountFeed key={session.status === "signedIn" ? session.user.id : "-"} />;
+}
+
+function AccountFeed() {
   const router = useRouter();
   const b17 = useB17();
   const analytics = useAnalytics();
   const follows = useFollows();
-  const signedIn = useSession().status === "signedIn";
+  const session = useSession();
+  const signedIn = session.status === "signedIn";
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,9 +110,28 @@ export function TakesFeed() {
   const [menuFor, setMenuFor] = useState<Take | null>(null);
   const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Said in the sheet that asked: the list's own error line can be far off screen.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
-  const friends = useLoad(() => readSeenPages(seenPage, 0, null), "seen", signedIn && seg === "friends", { onFocus: true });
+  // How far the friends' feed had been read, for reading it again.
+  const reach = useRef<{ next: number | null } | null>(null);
+  // The reactions answered since each read still running began. That read may have asked for the Take before.
+  const reading = useRef(new Set<Map<string, Take["reactions"]>>());
+  const readFriends = async () => {
+    const given = new Map<string, Take["reactions"]>();
+    reading.current.add(given);
+    try {
+      const got = await readSeenAgain(seenPage, () => reach.current?.next);
+      return { ...got, items: got.items.map((i) => (i.kind === "take" && given.has(i.id) ? { ...i, take: { ...i.take, reactions: given.get(i.id)! } } : i)) };
+    } finally {
+      reading.current.delete(given);
+    }
+  };
+  const friends = useLoad(readFriends, "seen", signedIn && seg === "friends", { onFocus: true });
+  useEffect(() => {
+    if (friends.data) reach.current = { next: friends.data.nextPage };
+  }, [friends.data]);
   const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
@@ -98,6 +145,7 @@ export function TakesFeed() {
   const react = async (take: Take, kind: ReactionKind, on: boolean) => {
     try {
       const summary = await b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId: take.id, kind } });
+      for (const given of reading.current) given.set(take.id, summary);
       const swap = (t: Take) => (t.id === take.id ? { ...t, reactions: summary } : t);
       friends.setData((d) => (d ? { ...d, items: d.items.map((i) => (i.kind === "take" ? { ...i, take: swap(i.take) } : i)) } : d));
       if (on) analytics.track("reaction", { kind });
@@ -114,9 +162,21 @@ export function TakesFeed() {
     setMoreBusy(true);
     setError(null);
     try {
-      const have = friends.data ?? null;
-      const merged = await readSeenPages(seenPage, next, have);
-      friends.setData(() => merged);
+      const read: NonNullable<typeof friends.data>["items"] = [];
+      const page = async (n: number) => {
+        const got = await seenPage(n);
+        read.push(...got.items);
+        return got;
+      };
+      const { nextPage } = await readSeenPages(page, next, friends.data);
+      // Only what these pages held is added, under what is on screen now: a reaction given while they loaded stays, and
+      // a Take that a newer read left out does not come back.
+      friends.setData((d) => {
+        if (!d) return d;
+        const ids = new Set(d.items.map((i) => i.id));
+        const fresh = read.filter((i) => !ids.has(i.id) && !!ids.add(i.id));
+        return { ...d, nextPage, items: [...d.items, ...fresh] };
+      });
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -131,15 +191,26 @@ export function TakesFeed() {
   const remove = async (take: Take) => {
     setDeleting(true);
     setError(null);
+    setDeleteError(null);
     try {
       await b17.call("deleteTake", { params: { takeId: take.id } });
       mine.setData((d) => (d ? { ...d, takes: d.takes.filter((t) => t.id !== take.id) } : d));
+      setDeleteAsk(null);
     } catch (e) {
-      setError(messageFor(e));
+      setDeleteError(messageFor(e));
     } finally {
       setDeleting(false);
-      setDeleteAsk(null);
     }
+  };
+  // Not while deleting: a failure has to be read.
+  const closeDelete = () => {
+    if (!deleting) setDeleteAsk(null);
+  };
+  // Another tab starts the friends' feed at its first page again, so coming back to it is quick.
+  const pick = (v: string) => {
+    if (v !== seg) reach.current = null;
+    setSeg(v as Seg);
+    setVibe(null);
   };
   const nameFor = (take: Take) => {
     const where = rows.find((r) => r.take.id === take.id)?.where;
@@ -151,14 +222,15 @@ export function TakesFeed() {
       <NavBar title="Takes" onBack={() => (router.canGoBack() ? router.back() : router.replace("/me"))}
         right={<IconButton icon="plus" label="Leave a Take" onPress={leave} />} />
       <View style={{ paddingHorizontal: space.gutter, gap: space[3], marginTop: space[2] }}>
-        <SegmentedControl label="Whose Takes" value={seg} options={SEGS} onChange={(v) => { setSeg(v as Seg); setVibe(null); }} />
+        <SegmentedControl label="Whose Takes" value={seg} options={SEGS} onChange={pick} />
         {vibes.length ? (
           <View role="group" aria-label="Vibes" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[2] }}>
             {vibes.map((v) => <Chip key={v} size="sm" selected={vibe === v} onPress={() => setVibe(vibe === v ? null : v)}>{label(v)}</Chip>)}
           </View>
         ) : null}
+        {seg !== "near" && list.error && list.data ? <Notice tone="dusk">{STALE}</Notice> : null}
         {seg === "near" ? <OpensSoon plural what="Takes near you" still="Friends' Takes and your own are here now." /> :
-          list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
+          list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error && !list.data ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
           rows.length === 0 ? (
             <View style={{ gap: space[4] }}>
               <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
@@ -186,12 +258,13 @@ export function TakesFeed() {
       <Sheet open={!!menuFor} title="Your Take" onClose={() => setMenuFor(null)}>
         <View style={{ gap: space[2] }}>
           <Button variant="secondary" full onPress={() => { const t = menuFor!; setMenuFor(null); router.push(nav.edit(t) as never); }}>Edit</Button>
-          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
+          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteError(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
         </View>
       </Sheet>
-      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={() => setDeleteAsk(null)}>
+      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={closeDelete}>
         <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+          {deleteError ? <Notice tone="error">{deleteError}</Notice> : null}
           <Button variant="danger" full loading={deleting} onPress={() => deleteAsk && void remove(deleteAsk)} testID="your-take-delete-confirm">Delete Take</Button>
           <Button variant="ghost" full disabled={deleting} onPress={() => setDeleteAsk(null)}>Keep it</Button>
         </View>

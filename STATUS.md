@@ -1,5 +1,9 @@
 # Status
 
+## 24 Dec 2026: the Takes feed's open minors fixed on phone and web (pftakem, fix 1), checked, ready to land
+
+Phone: older pages stay on return to the screen; a reaction given while the feed reads again stays; a page that cannot be read again keeps its list; a failed delete is said in its sheet. Web: focus is kept after Undo and delete, Escape closes one menu, and an ignored second reaction is said on the card. Both: the feed belongs to one account. Small chips left as they are (the tap area is already 44). No database step. Open: three new minors (n1 first: a page can be missing from the middle of the phone's feed after a late answer), no time limit on a delete (m3), and the second half of m10: `.review/pftakem-chk2.md`.
+
 ## 24 Dec 2026: the phone app keeps things for one person at a time, checked, ready to land
 
 When a person leaves the phone, every page starts afresh, what the app kept in memory is thrown away, and answers still on their way are dropped. What belongs to the phone (light or dark, smaller photos) stays. Phone app only, no database step.

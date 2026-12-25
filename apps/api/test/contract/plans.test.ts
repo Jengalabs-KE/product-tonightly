@@ -70,6 +70,10 @@ describe("plans", () => {
     await expectApiError(c.client.call("approveMember", { params: { planId: plan.id, userId: b.userId } }), 404);
     const ok = await a.client.call("approveMember", { params: { planId: plan.id, userId: b.userId } });
     expect(ok.member).toMatchObject({ userId: b.userId, joinApproved: true });
+    // Tapped again after an answer that got lost: the same answer, and they are told once.
+    const again = await a.client.call("approveMember", { params: { planId: plan.id, userId: b.userId } });
+    expect(again.member).toMatchObject({ userId: b.userId, joinApproved: true });
+    expect(await env.admin.sql`select 1 from public.notifications where user_id = ${b.userId} and type = 'plan_join_approved'`).toHaveLength(1);
     await expectApiError(a.client.call("approveMember", { params: { planId: plan.id, userId: c.userId } }), 404);
 
     await a.client.call("updatePlan", { params: { planId: plan.id }, body: { settings: { anyoneWithLink: false } } });

@@ -41,23 +41,23 @@ Neither is one of the three tests timed below, and neither is in the two files r
 
 | File | Pairs | A tests run | A failures | A failed runs | B tests run | B failures | B failed runs |
 |---|---|---|---|---|---|---|---|
-| explore | 11 | 682 | 0 | 0 | 682 | 0 | 0 |
-| night | 11 | 1221 | 0 | 0 | 1221 | 2 | 2 |
+| explore | 22 | 1364 | 0 | 0 | 1364 | 1 | 1 |
+| night | 22 | 2442 | 1 | 1 | 2442 | 2 | 2 |
 
 ## Times of the three tests in the pairs (ms)
 
 | Test | A n | A median | A slowest | B n | B median | B slowest | A median against B |
 |---|---|---|---|---|---|---|---|
-| pitch | 11 | 381 | 632 | 11 | 323 | 675 | +17.9% |
-| react | 11 | 644 | 923 | 11 | 667 | 884 | -3.4% |
-| stars | 11 | 503 | 541 | 11 | 492 | 1142 | +2.2% |
+| pitch | 22 | 395 | 632 | 22 | 373 | 675 | +5.8% |
+| react | 22 | 622 | 923 | 22 | 646 | 1528 | -3.6% |
+| stars | 22 | 470 | 541 | 22 | 492 | 1142 | -4.5% |
 
 ## Whole run times (seconds)
 
 | File | A median | A slowest | B median | B slowest |
 |---|---|---|---|---|
-| explore | 49.4 | 53.0 | 49.0 | 54.8 |
-| night | 50.3 | 53.0 | 50.8 | 53.7 |
+| explore | 49.2 | 55.0 | 49.0 | 54.8 |
+| night | 50.2 | 53.0 | 50.3 | 53.7 |
 
 ## Every failure in the pairs
 
@@ -65,6 +65,8 @@ Neither is one of the three tests timed below, and neither is in the two files r
 |---|---|---|---|---|
 | night | 1 | B | M3-15: the night answers a touch action tiles, with no haptic; under Reduce Motion they dim and do not shrink | AssertionError: expected 1 to be close to 0.85, received difference is 0.15000000000000002, but expected 0.005 |
 | night | 9 | B | M3-15: the night answers a touch the morning-after stars, with a selection tap | AssertionError: expected 1 to be close to 0.85, received difference is 0.15000000000000002, but expected 0.005 |
+| night | 12 | A | M3-15: the night answers a touch a Square up row highlights and keeps its size | AssertionError: expected 'rgba(23, 24, 28, 0)' not to be 'rgba(23, 24, 28, 0)' // Object.is equality |
+| explore | 18 | B | Place page: Popular here and quick reactions (T31) shows the dishes, each Take's dishes, and a tap reacts | Error: Unable to find an element with the text: Yummy · 2. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible. |
 
 ## Count lines, every run
 
@@ -113,4 +115,48 @@ explore  11 A first=A exit=0 passed=62 failed=0 49.1s pitch=361ms react=642ms
 explore  11 B first=A exit=0 passed=62 failed=0 50.0s pitch=477ms react=731ms
 night    11 A first=A exit=0 passed=111 failed=0 53.0s stars=448ms
 night    11 B first=A exit=0 passed=111 failed=0 51.2s stars=492ms
+explore  12 A first=B exit=0 passed=62 failed=0 49.5s pitch=240ms react=553ms
+explore  12 B first=B exit=0 passed=62 failed=0 50.7s pitch=609ms react=939ms
+night    12 A first=B exit=1 passed=110 failed=1 51.5s stars=464ms
+night    12 B first=B exit=0 passed=111 failed=0 52.3s stars=523ms
+explore  13 A first=A exit=0 passed=62 failed=0 47.7s pitch=399ms react=442ms
+explore  13 B first=A exit=0 passed=62 failed=0 49.1s pitch=420ms react=567ms
+night    13 A first=A exit=0 passed=111 failed=0 43.8s stars=462ms
+night    13 B first=A exit=0 passed=111 failed=0 42.6s stars=412ms
+explore  14 A first=B exit=0 passed=62 failed=0 44.0s pitch=237ms react=496ms
+explore  14 B first=B exit=0 passed=62 failed=0 44.2s pitch=349ms react=530ms
+night    14 A first=B exit=0 passed=111 failed=0 49.0s stars=457ms
+night    14 B first=B exit=0 passed=111 failed=0 47.4s stars=527ms
+explore  15 A first=A exit=0 passed=62 failed=0 46.1s pitch=417ms react=538ms
+explore  15 B first=A exit=0 passed=62 failed=0 47.7s pitch=435ms react=481ms
+night    15 A first=A exit=0 passed=111 failed=0 51.5s stars=510ms
+night    15 B first=A exit=0 passed=111 failed=0 50.3s stars=474ms
+explore  16 A first=B exit=0 passed=62 failed=0 48.2s pitch=285ms react=475ms
+explore  16 B first=B exit=0 passed=62 failed=0 50.8s pitch=306ms react=544ms
+night    16 A first=B exit=0 passed=111 failed=0 52.4s stars=501ms
+night    16 B first=B exit=0 passed=111 failed=0 50.7s stars=424ms
+explore  17 A first=A exit=0 passed=62 failed=0 47.6s pitch=259ms react=817ms
+explore  17 B first=A exit=0 passed=62 failed=0 48.0s pitch=260ms react=922ms
+night    17 A first=A exit=0 passed=111 failed=0 46.6s stars=446ms
+night    17 B first=A exit=0 passed=111 failed=0 46.5s stars=531ms
+explore  18 A first=B exit=0 passed=62 failed=0 44.5s pitch=451ms react=610ms
+explore  18 B first=B exit=1 passed=61 failed=1 45.1s pitch=431ms react=1528ms
+night    18 A first=B exit=0 passed=111 failed=0 43.6s stars=464ms
+night    18 B first=B exit=0 passed=111 failed=0 45.8s stars=468ms
+explore  19 A first=A exit=0 passed=62 failed=0 50.8s pitch=446ms react=465ms
+explore  19 B first=A exit=0 passed=62 failed=0 47.3s pitch=354ms react=502ms
+night    19 A first=A exit=0 passed=111 failed=0 47.2s stars=456ms
+night    19 B first=A exit=0 passed=111 failed=0 46.1s stars=496ms
+explore  20 A first=B exit=0 passed=62 failed=0 50.9s pitch=456ms react=721ms
+explore  20 B first=B exit=0 passed=62 failed=0 53.2s pitch=431ms react=642ms
+night    20 A first=B exit=0 passed=111 failed=0 52.9s stars=525ms
+night    20 B first=B exit=0 passed=111 failed=0 50.9s stars=460ms
+explore  21 A first=A exit=0 passed=62 failed=0 55.0s pitch=512ms react=779ms
+explore  21 B first=A exit=0 passed=62 failed=0 50.6s pitch=420ms react=780ms
+night    21 A first=A exit=0 passed=111 failed=0 50.1s stars=457ms
+night    21 B first=A exit=0 passed=111 failed=0 50.3s stars=498ms
+explore  22 A first=B exit=0 passed=62 failed=0 50.8s pitch=421ms react=635ms
+explore  22 B first=B exit=0 passed=62 failed=0 52.2s pitch=586ms react=525ms
+night    22 A first=B exit=0 passed=111 failed=0 45.4s stars=453ms
+night    22 B first=B exit=0 passed=111 failed=0 46.7s stars=451ms
 ```

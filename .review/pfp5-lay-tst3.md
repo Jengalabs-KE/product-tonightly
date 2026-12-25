@@ -236,3 +236,11 @@ night    30 B first=B exit=0 passed=111 failed=0 47.2s stars=467ms
 | 6 | A | 4/6 | 0 | 106 | 450 | 0 | 0 |
 | 6 | A | 5/6 | 0 | 95 | 543 | 0 | 2 |
 | 6 | A | 6/6 | 0 | 92 | 447 | 0 | 0 |
+
+Failures over the three runs of each: A 1, B 2.
+
+### Every failed test in these six runs
+
+- Run 2 (A, shard 6/6): `src/features/me/__tests__/screens.test.tsx` > `Settings and privacy > off then on brings WhatsApp back too, for one type and for all`: AssertionError: expected { push: true, whatsapp: true, …(1) } to match object { push: false, whatsapp: false }
+- Run 5 (B, shard 1/6): `src/shell/__tests__/notTold.test.tsx` > `the crew hasn't been told > the sign-out question goes away when the crew is told after all`: AssertionError: expected <div class="css-view-g5y9jx" …(2)>…(3)</div> to be null
+- Run 5 (B, shard 4/6): `src/features/onboarding/__tests__/pf27fix.test.tsx` > `major 2: a kept plan does not become two > Plans says it could not tell, then asks before making another`: Error: Unable to find an element with the text: It may already be in your plans. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.

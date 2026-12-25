@@ -68,7 +68,7 @@ The phone's own strip starts at 520, so every button is clear of it. The x measu
 | `onePersonStores`, app tests named in `.handover/pfp5.md`, `ui/__tests__` (shared tabs), `sheetRoom`, onboarding, night | Test Files 44 passed (44), Tests 797 passed (797) |
 | Ask from any page | Test Files 1 passed (1), Tests 43 passed (43) |
 | API: `plans.test.ts` | Test Files 1 passed (1), Tests 10 passed (10) |
-| API: all plan contract tests and `guest-place` | API_COUNTS |
+| API: all plan contract tests and `guest-place` | Test Files 32 passed (32), Tests 623 passed (623) |
 | Type check: app, app's node config, API | no errors |
 | Lint: plan folder, `ui`, the changed store test; API plans and its test | no errors |
 

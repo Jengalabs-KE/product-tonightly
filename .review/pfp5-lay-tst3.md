@@ -37,27 +37,29 @@ Totals: A 2659 tests, 2 failed, 2 skipped. B 2645 tests, 0 failed, 2 skipped. Th
 
 Neither is one of the three tests timed below, and neither is in the two files run in pairs. The pairs do not measure them.
 
+The number of pairs was cut from 60 to 30 of each file on the server orchestrator's word, before all 60 had run. The rule is unchanged.
+
 ## Pairs so far
 
 | File | Pairs | A tests run | A failures | A failed runs | B tests run | B failures | B failed runs |
 |---|---|---|---|---|---|---|---|
-| explore | 22 | 1364 | 0 | 0 | 1364 | 1 | 1 |
-| night | 22 | 2442 | 1 | 1 | 2442 | 2 | 2 |
+| explore | 30 | 1860 | 0 | 0 | 1860 | 1 | 1 |
+| night | 30 | 3330 | 2 | 2 | 3330 | 2 | 2 |
 
 ## Times of the three tests in the pairs (ms)
 
 | Test | A n | A median | A slowest | B n | B median | B slowest | A median against B |
 |---|---|---|---|---|---|---|---|
-| pitch | 22 | 395 | 632 | 22 | 373 | 675 | +5.8% |
-| react | 22 | 622 | 923 | 22 | 646 | 1528 | -3.6% |
-| stars | 22 | 470 | 541 | 22 | 492 | 1142 | -4.5% |
+| pitch | 30 | 400 | 632 | 30 | 397 | 675 | +0.8% |
+| react | 30 | 569 | 923 | 30 | 641 | 1528 | -11.2% |
+| stars | 30 | 464 | 541 | 30 | 473 | 1142 | -1.9% |
 
 ## Whole run times (seconds)
 
 | File | A median | A slowest | B median | B slowest |
 |---|---|---|---|---|
-| explore | 49.2 | 55.0 | 49.0 | 54.8 |
-| night | 50.2 | 53.0 | 50.3 | 53.7 |
+| explore | 48.0 | 55.0 | 48.0 | 54.8 |
+| night | 47.7 | 53.0 | 48.8 | 53.7 |
 
 ## Every failure in the pairs
 
@@ -67,6 +69,7 @@ Neither is one of the three tests timed below, and neither is in the two files r
 | night | 9 | B | M3-15: the night answers a touch the morning-after stars, with a selection tap | AssertionError: expected 1 to be close to 0.85, received difference is 0.15000000000000002, but expected 0.005 |
 | night | 12 | A | M3-15: the night answers a touch a Square up row highlights and keeps its size | AssertionError: expected 'rgba(23, 24, 28, 0)' not to be 'rgba(23, 24, 28, 0)' // Object.is equality |
 | explore | 18 | B | Place page: Popular here and quick reactions (T31) shows the dishes, each Take's dishes, and a tap reacts | Error: Unable to find an element with the text: Yummy · 2. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible. |
+| night | 27 | A | directions and ride links open the venue's own place in the map and ride apps as plain links, and call no paid service | AssertionError: expected 'https://www.google.com/maps/dir/?api=…' to be 'https://www.google.com/maps/dir/?api=…' // Object.is equality |
 
 ## Count lines, every run
 
@@ -159,4 +162,36 @@ explore  22 A first=B exit=0 passed=62 failed=0 50.8s pitch=421ms react=635ms
 explore  22 B first=B exit=0 passed=62 failed=0 52.2s pitch=586ms react=525ms
 night    22 A first=B exit=0 passed=111 failed=0 45.4s stars=453ms
 night    22 B first=B exit=0 passed=111 failed=0 46.7s stars=451ms
+explore  23 A first=A exit=0 passed=62 failed=0 44.3s pitch=473ms react=482ms
+explore  23 B first=A exit=0 passed=62 failed=0 42.5s pitch=526ms react=640ms
+night    23 A first=A exit=0 passed=111 failed=0 47.5s stars=464ms
+night    23 B first=A exit=0 passed=111 failed=0 46.2s stars=457ms
+explore  24 A first=B exit=0 passed=62 failed=0 46.4s pitch=426ms react=502ms
+explore  24 B first=B exit=0 passed=62 failed=0 46.3s pitch=446ms react=787ms
+night    24 A first=B exit=0 passed=111 failed=0 46.4s stars=461ms
+night    24 B first=B exit=0 passed=111 failed=0 45.9s stars=453ms
+explore  25 A first=A exit=0 passed=62 failed=0 43.5s pitch=396ms react=451ms
+explore  25 B first=A exit=0 passed=62 failed=0 47.0s pitch=404ms react=454ms
+night    25 A first=A exit=0 passed=111 failed=0 44.2s stars=451ms
+night    25 B first=A exit=0 passed=111 failed=0 43.5s stars=418ms
+explore  26 A first=B exit=0 passed=62 failed=0 41.4s pitch=401ms react=639ms
+explore  26 B first=B exit=0 passed=62 failed=0 39.7s pitch=282ms react=609ms
+night    26 A first=B exit=0 passed=111 failed=0 42.7s stars=459ms
+night    26 B first=B exit=0 passed=111 failed=0 40.4s stars=449ms
+explore  27 A first=A exit=0 passed=62 failed=0 42.3s pitch=431ms react=614ms
+explore  27 B first=A exit=0 passed=62 failed=0 42.7s pitch=413ms react=557ms
+night    27 A first=A exit=1 passed=110 failed=1 42.4s stars=461ms
+night    27 B first=A exit=0 passed=111 failed=0 43.9s stars=460ms
+explore  28 A first=B exit=0 passed=62 failed=0 42.2s pitch=312ms react=436ms
+explore  28 B first=B exit=0 passed=62 failed=0 42.1s pitch=555ms react=614ms
+night    28 A first=B exit=0 passed=111 failed=0 43.5s stars=496ms
+night    28 B first=B exit=0 passed=111 failed=0 43.7s stars=457ms
+explore  29 A first=A exit=0 passed=62 failed=0 42.6s pitch=419ms react=506ms
+explore  29 B first=A exit=0 passed=62 failed=0 44.3s pitch=315ms react=618ms
+night    29 A first=A exit=0 passed=111 failed=0 44.6s stars=460ms
+night    29 B first=A exit=0 passed=111 failed=0 44.9s stars=454ms
+explore  30 A first=B exit=0 passed=62 failed=0 45.0s pitch=307ms react=544ms
+explore  30 B first=B exit=0 passed=62 failed=0 46.2s pitch=383ms react=666ms
+night    30 A first=B exit=0 passed=111 failed=0 46.7s stars=474ms
+night    30 B first=B exit=0 passed=111 failed=0 47.2s stars=467ms
 ```

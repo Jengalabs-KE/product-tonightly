@@ -627,6 +627,8 @@ describe("Settings and privacy", () => {
     expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: 400_000, cantTravelAreaIds: [fakeAreaId("cbd")] });
     press(screen.getByText("No limit"));
     press(screen.getByText("Anywhere is fine"));
+    // A second press while the first save is still going is dropped, so wait for it to end.
+    await waitFor(() => expect(tid("limits-save").getAttribute("aria-busy")).toBeNull());
     press(tid("limits-save"));
     await waitFor(() => expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: null, cantTravelAreaIds: [] }));
     expect(h.api.callsTo("/me/consents")).toEqual([]);

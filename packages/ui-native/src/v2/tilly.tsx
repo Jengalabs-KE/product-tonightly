@@ -20,6 +20,7 @@ const TAP = tokens.space["cell-min"];
 const CONTROL = 40;
 /** The mic sits inside the field (40 high with a 1 point edge), so it is a little smaller. */
 const MIC = 34;
+/** A chip's lowest height: with large text it grows, so every line shows. Half of it is the corner, at any height. */
 const CHIP = 36;
 /** Extra touch area so a control smaller than 44 points still has a 44 point target. */
 const slop = (size: number) => Math.max(0, (TAP - size) / 2);
@@ -116,8 +117,8 @@ export function TillySheet({ open, onClose, context, onClearContext, prompts, on
 function ContextChip({ label, onClear }: { label: string; onClear?: () => void }) {
   const c = useTheme().colors;
   return (
-    <View testID="tilly-context" style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", height: CHIP, paddingLeft: 14, borderRadius: R.pill, backgroundColor: c.fill }}>
-      <Text variant="body" lines={1} style={{ flexShrink: 1 }}>{label}</Text>
+    <View testID="tilly-context" style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", minHeight: CHIP, paddingLeft: 14, borderRadius: CHIP / 2, backgroundColor: c.fill }}>
+      <Text variant="body" style={{ flexShrink: 1, paddingVertical: 6 }}>{label}</Text>
       <Pressable role="button" aria-label="Ask about anything instead" onPress={onClear} hitSlop={slop(CHIP)}
         style={{ width: CHIP, height: CHIP, alignItems: "center", justifyContent: "center" }}>
         <Icon name="x" size={14} color={c["text-2"]} />
@@ -132,8 +133,8 @@ function PromptTray({ prompts, onPrompt }: { prompts: readonly string[]; onPromp
     <View testID="tilly-tray" role="group" aria-label="Suggestions" style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
       {prompts.map((p, i) => (
         <Pressable key={`${i}-${p}`} role="button" aria-label={p} onPress={() => onPrompt?.(p)} hitSlop={slop(CHIP)}
-          style={{ maxWidth: "100%", height: CHIP, paddingHorizontal: 14, borderRadius: R.pill, justifyContent: "center", backgroundColor: c.fill }}>
-          <Text variant="body" lines={1}>{p}</Text>
+          style={{ maxWidth: "100%", minHeight: CHIP, paddingVertical: 6, paddingHorizontal: 14, borderRadius: CHIP / 2, justifyContent: "center", backgroundColor: c.fill }}>
+          <Text variant="body">{p}</Text>
         </Pressable>
       ))}
     </View>

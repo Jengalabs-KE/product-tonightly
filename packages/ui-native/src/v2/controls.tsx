@@ -69,6 +69,9 @@ export type ChipProps = {
   testID?: string;
 };
 
+/** Half of a 36 point chip: a chip of several lines keeps its words in the colour; one line looks as a pill. */
+const CORNER = 36 / 2;
+
 export function Chip({ children, onPress, icon, selected, check, count, tilly, react, size = "md", disabled, testID }: ChipProps) {
   const c = useTheme().colors;
   const look = selected
@@ -79,10 +82,11 @@ export function Chip({ children, onPress, icon, selected, check, count, tilly, r
   return (
     <Pressable role="button" testID={testID} aria-label={spoken} aria-pressed={selected ?? false} aria-disabled={disabled || undefined} disabled={disabled}
       haptic="selection" onPress={onPress}
-      style={{ minHeight: TAP, minWidth: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
-      <View style={{ height: sm ? 30 : 34, borderRadius: radius.pill, paddingHorizontal: sm ? space[3] : 14, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: look.bg }}>
+      // The 2 points above and below keep two tall chips apart; a one-line chip is no higher for them.
+      style={{ minHeight: TAP, minWidth: TAP, justifyContent: "center", alignSelf: "flex-start", paddingVertical: 2 }}>
+      <View style={{ minHeight: sm ? 30 : 34, paddingVertical: 4, borderRadius: CORNER, paddingHorizontal: sm ? space[3] : 14, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: look.bg }}>
         {selected && check ? <Icon name="check" size={sm ? 14 : 16} color={look.fg} /> : icon ? <Icon name={icon} size={sm ? 14 : 16} color={look.fg} fill={selected} /> : null}
-        <Text variant={sm ? "footnote" : "body"} color="inherit" weight={selected ? 600 : undefined} style={{ color: look.fg }}>{children}</Text>
+        <Text variant={sm ? "footnote" : "body"} color="inherit" weight={selected ? 600 : undefined} style={{ color: look.fg, flexShrink: 1 }}>{children}</Text>
         {count === undefined ? null : <Text variant={sm ? "footnote" : "body"} color="inherit" style={{ color: selected ? look.fg : c["text-muted"], opacity: selected ? 0.7 : 1, fontVariant: ["tabular-nums"] }}>{String(count)}</Text>}
       </View>
     </Pressable>

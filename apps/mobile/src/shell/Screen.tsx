@@ -122,7 +122,7 @@ function HeaderBar({ header, collapsed, topInset, gutter }: { header: ScreenHead
   const right = (header.right ?? []).slice(0, 2);
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: topInset }} testID="screen-header">
-      <Animated.View pointerEvents="none" aria-hidden style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.glass, borderBottomWidth: 1, borderBottomColor: c.line }, fade]} />
+      <Animated.View pointerEvents="none" aria-hidden style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c["bar-glass"], borderBottomWidth: 1, borderBottomColor: c.line }, fade]} />
       <View pointerEvents="box-none" style={{ height: BAR, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space[2], paddingHorizontal: gutter }}>
         <Animated.View pointerEvents="none" aria-hidden={!collapsed} style={[{ position: "absolute", left: space[16], right: space[16] }, fade]}>
           <Text variant="headline" lines={1} style={{ textAlign: "center" }}>{header.title}</Text>

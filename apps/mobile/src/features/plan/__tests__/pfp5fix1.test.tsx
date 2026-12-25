@@ -47,10 +47,10 @@ const show = (h: H, ui: ReactNode) => render(h.wrap(<HapticsProvider engine={fel
 const buzzed = (kind: string) => felt.mock.calls.filter((c) => c[0] === kind).length;
 const rest = (ms = 60) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 /** The limit the votes have (data/outbox.ts), passed at once. */
-const pastTheLimit = async (go: () => void) => {
+const pastTheLimit = async (go: () => unknown) => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
   try {
-    go();
+    await go();
     await act(async () => { await vi.advanceTimersByTimeAsync(15_100); });
   } finally {
     vi.useRealTimers();
@@ -170,23 +170,32 @@ describe("Confirm this time", () => {
     h.api.hold(WINDOW);
     fireEvent.click(button);
     cleanup();
+    // At once, from the copy the pages share, before any read of its own.
     show(h, <PlanScreen />);
-    await find("confirm-time");
+    expect(id("confirm-time")).toBeTruthy();
     expect(screen.queryByText(/^Time agreed:/)).toBeNull();
   });
 
   it("a read that lands before the answer does not show the question again", async () => {
     const h = await planHarness();
-    const { button } = await asking(h);
-    const release = h.api.hold(WINDOW);
-    fireEvent.click(button);
-    // Another change on the page reads the whole plan again.
-    fireEvent.click(id("cant-make-it"));
-    await rest();
-    expect(screen.getByText(/^Time agreed:/)).toBeTruthy();
-    release();
-    await rest();
-    expect(screen.getByText(/^Time agreed:/)).toBeTruthy();
+    // The page reads the whole plan again every 15 seconds.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { planId, button } = await asking(h);
+      const release = h.api.hold(WINDOW);
+      const reads = () => h.api.calls.filter((c) => c.method === "GET" && c.path === `/plans/${planId}`).length;
+      fireEvent.click(button);
+      const before = reads();
+      act(() => { vi.advanceTimersByTime(15_000); });
+      await rest();
+      expect(reads()).toBeGreaterThan(before);
+      expect(screen.getByText(/^Time agreed:/)).toBeTruthy();
+      release();
+      await rest();
+      expect(screen.getByText(/^Time agreed:/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never answered: after the limit it asks again and says why; a late yes takes that back", async () => {
@@ -211,8 +220,11 @@ describe("the time answer", () => {
     show(h, <PlanScreen />);
     await find("time-works");
     h.api.hold(TIME);
-    await pastTheLimit(() => {
+    const sent = () => h.api.calls.filter((c) => TIME.test(`${c.method} ${c.path}`)).length;
+    await pastTheLimit(async () => {
       fireEvent.click(id("time-works"));
+      // The first is with the server, which never answers; only later calls get through.
+      await waitFor(() => expect(sent()).toBe(1));
       h.api.hold(/^nothing$/);
       fireEvent.click(id("time-cant"));
     });
@@ -545,5 +557,19 @@ describe("for a screen reader", () => {
     expect((await find("pick-crew")).getAttribute("aria-label")).toBe("Who: Loading your crew");
     release();
     await waitFor(() => expect(label("pick-crew")).toBe("Who: Friday crew. Change"));
+  });
+
+  it("the loading page keeps the room of the Ask Tilly button, and the button comes with the plan", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    const release = h.api.hold(new RegExp(`^GET /plans/${planId}$`));
+    show(h, <PlanScreen />);
+    expect((await find("tilly-room")).style.height).toBe("48px");
+    // A sheet opened from the loading page would vanish as the plan lands.
+    expect(screen.queryByTestId("tilly-button")).toBeNull();
+    release();
+    await find("tilly-button");
+    expect(screen.queryByTestId("tilly-room")).toBeNull();
   });
 });

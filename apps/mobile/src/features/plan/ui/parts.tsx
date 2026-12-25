@@ -4,7 +4,6 @@ import { Pressable } from "@tonightly/ui-native/v2";
 import { usePathname, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import type { TillyContext } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
@@ -188,13 +187,17 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
   );
 }
 
+/** How much lower a page starts with the Tilly row of `Screen`: 6 + the button 44 + 6, less the 8 it has without. */
+const TILLY_ROW = 48;
+
 /**
  * Loading, sign-in, not found and error states around a Plan screen. While it loads: the header where it will
- * be (with what the tapped row already knew) and the page's shape. `tilly` as the page has it, so nothing drops.
+ * be (with what the tapped row already knew) and the page's shape. `tillyRow` keeps the room of the page's Tilly
+ * button, so nothing drops. The button itself comes with the plan: a sheet opened here would vanish as the plan lands.
  */
-export function PlanFrame({ q, back, children, title, testID, skeleton, known, shared, tilly }: {
+export function PlanFrame({ q, back, children, title, testID, skeleton, known, shared, tillyRow }: {
   q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string;
-  skeleton?: ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tilly?: TillyContext;
+  skeleton?: ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tillyRow?: boolean;
 }) {
   const router = useRouter();
   const s = useSession();
@@ -231,7 +234,8 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
     );
   }
   return (
-    <Screen testID={testID} tilly={tilly}>
+    <Screen testID={testID}>
+      {tillyRow ? <View style={{ height: TILLY_ROW }} testID="tilly-room" /> : null}
       <PlanHeader title={known?.title ?? title} sub={known?.sub} shared={known ? shared : undefined} onBack={goBack} />
       {skeleton ?? <PlanSkeleton />}
     </Screen>

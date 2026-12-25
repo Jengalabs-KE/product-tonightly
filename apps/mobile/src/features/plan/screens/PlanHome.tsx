@@ -33,7 +33,7 @@ export function PlanScreen() {
   const s = useSession();
   const known = tappedPlanRow(s.status === "signedIn" ? s.user.id : null, planId);
   return (
-    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home" known={known} shared={planId} tilly={contextFor("plan", { name: known?.title ?? "Plan", id: planId })}>
+    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home" known={known} shared={planId} tillyRow>
       {(d) => <PlanHome q={q} d={d} joined={joined === "1"} />}
     </PlanFrame>
   );

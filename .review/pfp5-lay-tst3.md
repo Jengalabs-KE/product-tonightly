@@ -195,3 +195,14 @@ explore  30 B first=B exit=0 passed=62 failed=0 46.2s pitch=383ms react=666ms
 night    30 A first=B exit=0 passed=111 failed=0 46.7s stars=474ms
 night    30 B first=B exit=0 passed=111 failed=0 47.2s stars=467ms
 ```
+
+## Whole phone runs in turn: B, A, B, A, B, A (six shards, two at a time, nothing beside them)
+
+| Run | Copy | Shard | Exit | Seconds | Tests passed | Failed | Skipped |
+|---|---|---|---|---|---|---|---|
+| 1 | B | 1/6 | 0 | 81 | 310 | 0 | 0 |
+| 1 | B | 2/6 | 0 | 99 | 464 | 0 | 0 |
+| 1 | B | 3/6 | 0 | 94 | 439 | 0 | 0 |
+| 1 | B | 4/6 | 0 | 113 | 453 | 0 | 0 |
+| 1 | B | 5/6 | 0 | 98 | 543 | 0 | 2 |
+| 1 | B | 6/6 | 0 | 92 | 434 | 0 | 0 |

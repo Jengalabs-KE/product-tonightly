@@ -1,7 +1,7 @@
 // Kit v3 parts (prototype v3, approved by Nilay on 13 Dec 2026, plan/19 P4 step 1): the parts v3 adds to the v2 kit.
 // Same names and props as packages/ui-web/src/v2/kit3.tsx (onPress here where the web takes onClick).
 import { Children, type ReactNode } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { SvgXml } from "react-native-svg";
 import { ART_SVG, type ArtName } from "./art";
@@ -272,18 +272,23 @@ export function Check({ on }: { on: boolean }) {
 
 export type NavBarProps = { title?: string; onBack?: () => void; backLabel?: string; close?: boolean; right?: ReactNode };
 
-/** The bar of a pushed screen: back (or close) on the left, a centred title, actions on the right. */
+/** Room kept on each side of the title. */
+const NAV_SIDE = 54;
+
+/** The bar of a pushed screen: back (or close) on the left, a centred title, actions on the right. A long title takes a second line and the bar grows. */
 export function NavBar({ title, onBack, backLabel = "Back", close, right }: NavBarProps) {
+  // Two sides of the same width keep the title in the middle; with large text its words need that room more.
+  const minWidth = useWindowDimensions().fontScale > 1.3 ? 0 : NAV_SIDE;
+  const side = { minWidth, flexDirection: "row", alignItems: "center", gap: 8 } as const;
   return (
-    <View style={{ height: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 }}>
-      {onBack ? <GlassButton size={36} icon={close ? "x" : "caret-left"} label={close ? "Close" : backLabel} onPress={onBack} /> : null}
-      {title ? (
-        <View pointerEvents="none" style={{ position: "absolute", left: 70, right: 70, alignItems: "center" }}>
-          <Text variant="headline" heading lines={1}>{title}</Text>
-        </View>
-      ) : null}
-      <View style={{ flex: 1 }} />
-      {right}
+    <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 8 }}>
+      <View style={side}>
+        {onBack ? <GlassButton size={36} icon={close ? "x" : "caret-left"} label={close ? "Close" : backLabel} onPress={onBack} /> : null}
+      </View>
+      <View pointerEvents="none" style={{ flex: 1, alignItems: "center" }}>
+        {title ? <Text variant="headline" heading style={{ textAlign: "center" }}>{title}</Text> : null}
+      </View>
+      <View style={[side, { justifyContent: "flex-end" }]}>{right}</View>
     </View>
   );
 }

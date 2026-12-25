@@ -379,8 +379,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       return json(201, { pitch: pitchOut(x, me), warning, replacedPitchId: null, allowance: allowance(p, me) });
     }
     if (seg[2] === "pitches" && seg[3] && seg.length === 4 && method === "DELETE") {
-      const x = p.pitches.find((y) => y.id === seg[3] && y.by === me);
-      if (!x) return err(404, "not_found", "Not your pitch.");
+      const x = p.pitches.find((y) => y.id === seg[3] && y.by === me && y.status === "active");
+      if (!x) return err(404, "not_found", "You have no such pitch in this Plan.");
       x.status = "withdrawn";
       return json(200, { ok: true });
     }
@@ -492,6 +492,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   let totalsHeld: Promise<void> | null = null;
   // One route made to wait, or to say no, so a test can look between the tap and the answer.
   let held: { route: RegExp; gate: Promise<void> } | null = null;
+  let lost: RegExp | null = null;
   let saysNo: { route: RegExp; message: string; times: number } | null = null;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
@@ -511,7 +512,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     const asked = plans.get(path.split("/")[2] ?? "")?.iDecide;
     if (seen !== undefined && asked && seen < asked.rev)
       return new Response(JSON.stringify({ error: { code: "conflict", message: "The time has just changed. Have a look, then answer." } }), { status: 409, headers: { "content-type": "application/json" } });
-    return handle(method, path, body, ME, u.searchParams);
+    const answer = handle(method, path, body, ME, u.searchParams);
+    if (lost?.test(`${method} ${path}`)) await new Promise(() => undefined);
+    return answer;
   }) as typeof fetch;
 
   /** Act as another member, straight on the store (their own phones). */
@@ -557,6 +560,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       let release = () => {};
       held = { route, gate: new Promise<void>((r) => (release = r)) };
       return release;
+    },
+    /** Calls matching `route` reach the server and are done there, but their answer never comes back. */
+    loseAnswers(route: RegExp | null) {
+      lost = route;
     },
     /** Calls matching `route` are refused with these words, all of them or the first few. */
     refuse(route: RegExp, message: string, times = Infinity) {

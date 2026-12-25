@@ -18,11 +18,12 @@ import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobod
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
-import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
 import { tappedPlanRow } from "../ui/sharedTitle";
+import { useReasons } from "../ui/reasons";
 import { Swap } from "../ui/swap";
 import { ChatSkeleton, FieldsSkeleton } from "../ui/skeletons";
 import { Appear } from "@/src/ui/motion";
@@ -125,7 +126,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
     <Button full icon="moon-stars" onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
   ) : undefined;
   // What went wrong has one place, above the buttons, so nothing on the page is pushed about (M9-04).
-  const said = !!err || q.queued > 0 || !!q.note;
+  const said = !!err || q.queued > 0;
   const bar = bottom || said ? (
     <View style={{ gap: 8 }}>
       <QueueNotice q={q} />
@@ -137,6 +138,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   return (
     <Screen testID="plan-home" bottom={bar} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
       <PlanHeader title={planTitle(plan)} sub={sub} shared={plan.id} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+      <NoteLine q={q} />
       <StatusSteps steps={steps} />
       {/* What the plan's state says sits together and fades in when that state changes (M6-06). */}
       <Swap k={`${plan.status}:${undo}`}>
@@ -225,6 +227,14 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
 
 type Window = NonNullable<PlanBundle["plan"]["agreedWindow"]>;
 
+const sameTime = (a: Window, b: Window) => Date.parse(a.start) === Date.parse(b.start) && Date.parse(a.end) === Date.parse(b.end);
+/** Whether the plan has this time answer from me. Nothing when the answers could not be read. */
+const holdsAnswer = (b: PlanBundle, me: string | null, answer: string, ranges: Window[]) => {
+  if (!b.availability) return undefined;
+  const mine = b.availability.answers.find((x) => x.userId === me);
+  return mine?.answer === answer && (answer !== "other_time" || (mine.ranges.length === ranges.length && ranges.every((r, i) => sameTime(r, mine.ranges[i]!))));
+};
+
 /** Works for me / another time / can't make it (screen 24), and the overlap the organiser confirms. */
 function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; agreed: Window | null; setAgreeing: (w: Window | null) => void }) {
   const api = useApi();
@@ -241,10 +251,12 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
   // My answer as tapped, shown until the server has spoken (M8-04).
   const [tapped, setTapped] = useState<"works" | "other_time" | "cant" | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const why = useReasons();
   const play = useHaptics();
+  // This block leaves the page when the plan closes; a reason that comes with that is kept instead.
+  const here = (b: PlanBundle) => isOpen(b.plan.status);
   // Answers go in the order they were tapped; only the last one clears what is shown.
-  const sending = useRef<Promise<void>>(Promise.resolve());
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
   const taps = useRef(0);
   const hist = useMemo(() => histogram(d.availability, proposed, day, min, max), [d.availability, proposed, day, min, max]);
   const best = bestOption(d.availability);
@@ -254,15 +266,17 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
     const n = ++taps.current;
     setTapped(a);
     setOtherOpen(false);
-    setErr(null);
+    why.clear();
     // plan/25: on an "I decide" plan, the version on screen goes with the answer.
     const rev = plan.loop?.iDecide?.rev;
     const ranges = [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }];
-    sending.current = sending.current.then(async () => {
-      const newest = () => n === taps.current;
+    const before = sending.current;
+    const newest = () => n === taps.current;
+    const send = async () => {
       const r = await q.ask({
-        about: "time", lost: "Your time answer wasn't saved.",
-        onLate: () => { if (newest()) setErr(null); },
+        about: "time", lost: "Your time answer wasn't saved.", unsure: "We couldn't check if your time answer was saved.",
+        after: before, here, held: (b) => holdsAnswer(b, q.myId, a, a === "other_time" ? ranges : []),
+        onHeld: () => why.takeBack("time"),
       }, () => api.call("putAvailability", {
         params: { planId: plan.id },
         body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
@@ -270,34 +284,37 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
       if (r.ok) {
         analytics.track("availability_answered", { answer: a }, { planId: plan.id });
         // Saved, so it stands also when the read after it fails.
-        const { availability: saved } = r.value;
-        q.patch((b) => ({ ...b, availability: { ...(b.availability ?? { options: [] }), answers: [...(b.availability?.answers ?? []).filter((x) => x.userId !== saved.userId), saved] } }));
+        const saved = r.value?.availability;
+        if (saved) q.patch((b) => ({ ...b, availability: { ...(b.availability ?? { options: [] }), answers: [...(b.availability?.answers ?? []).filter((x) => x.userId !== saved.userId), saved] } }));
         // Not waited for here: the next answer goes now.
         void q.settle().then(() => { if (newest()) setTapped(null); });
       } else if (newest()) {
         setTapped(null);
         if (r.here) {
-          setErr(r.message);
+          why.say("time", r);
           play("error");
         }
       }
-    });
+    };
+    sending.current = send();
   };
   const confirm = async () => {
     if (!best || confirming) return;
     setConfirming(true);
-    setErr(null);
+    why.clear();
     setAgreeing(best.range);
     const r = await q.ask({
-      about: "confirm", lost: "The time wasn't confirmed.",
-      onLate: (m) => setErr((e) => (e === m ? null : e)),
+      about: "confirm", lost: "The time wasn't confirmed.", unsure: "We couldn't check if the time was confirmed.",
+      here, held: (b) => !!b.plan.agreedWindow && sameTime(b.plan.agreedWindow, best.range),
+      onHeld: () => why.takeBack("confirm"),
     }, () => api.call("confirmWindow", { params: { planId: plan.id }, body: best.range }));
     if (r.ok) {
-      q.patch((b) => ({ ...b, plan: r.value.plan }));
+      const saved = r.value?.plan;
+      if (saved) q.patch((b) => ({ ...b, plan: saved }));
       // A read that set out before the answer must not show the question again.
       await q.settle();
     } else if (r.here) {
-      setErr(r.message);
+      why.say("confirm", r);
       play("error");
     }
     setAgreeing(null);
@@ -327,7 +344,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
           {iOrganise ? <Button size="sm" variant="glow" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
         </Card></View>
       ) : null}
-      {err ? <Notice tone="error">{err}</Notice> : null}
+      {why.text ? <Notice tone="error">{why.text}</Notice> : null}
       <Sheet open={otherOpen} title="What time works for you?" onClose={() => setOtherOpen(false)}>
         <View style={{ gap: 12 }}>
           <Text variant="title-3" color="primary">{rangeText(range[0], range[1])}</Text>

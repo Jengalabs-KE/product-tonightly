@@ -21,6 +21,7 @@ import { CantMakeIt, IconTile, MemberRow, NoteLine, PlanFrame, PlanHeader, Row, 
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
+import { useReasons } from "../ui/reasons";
 import { Swap } from "../ui/swap";
 import { RowsSkeleton } from "../ui/skeletons";
 
@@ -153,21 +154,26 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
 
   // Shown as let in at the tap; put back, with why, if the server says no (M8-04).
   const play = useHaptics();
+  const why = useReasons();
   const [approving, setApproving] = useState<ReadonlySet<string>>(new Set());
   const approve = async (userId: string) => {
     if (approving.has(userId)) return;
     setErr(null);
+    why.clear();
     setApproving((s) => new Set(s).add(userId));
     const who = plan.members.find((m) => m.userId === userId);
+    const name = who ? nameOf(who) : "Someone";
+    const about = `in:${userId}`;
     const r = await q.ask({
-      about: `in:${userId}`, lost: `${who ? nameOf(who) : "Someone"} wasn't let in.`,
-      onLate: (m) => setErr((e) => (e === m ? null : e)),
+      about, lost: `${name} wasn't let in.`, unsure: `We couldn't check if ${name} was let in.`,
+      held: (b) => b.plan.members.some((m) => m.userId === userId && m.joinApproved),
+      onHeld: () => why.takeBack(about),
     }, () => api.call("approveMember", { params: { planId: plan.id, userId } }));
     if (r.ok) {
       q.patch((b) => ({ ...b, plan: { ...b.plan, members: b.plan.members.map((m) => (m.userId === userId ? { ...m, joinApproved: true } : m)) } }));
       await q.settle();
     } else if (r.here) {
-      setErr(r.message);
+      why.say(about, r);
       play("error");
     }
     setApproving((s) => new Set([...s].filter((x) => x !== userId)));
@@ -183,14 +189,15 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   // What went wrong has one place, above the button (M9-04).
   const bottom = (
     <View style={{ gap: 8 }}>
-      <NoteLine q={q} />
       {err ? <Notice tone="error">{err}</Notice> : null}
+      {why.text ? <Notice tone="error">{why.text}</Notice> : null}
       <Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>
     </View>
   );
   return (
     <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={bottom}>
       <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
+      <NoteLine q={q} />
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
       <Swap k={open ? "open" : "closed"}>
       {open && plan.linkCode ? (

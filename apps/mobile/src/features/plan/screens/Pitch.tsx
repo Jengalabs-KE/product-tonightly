@@ -15,6 +15,7 @@ import { isOpen, money } from "../logic/rules";
 import type { Pitch, PlaceCard } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, NoteLine, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
+import { useReasons } from "../ui/reasons";
 import { planTitle } from "./Plans";
 import { RowsSkeleton } from "../ui/skeletons";
 
@@ -49,6 +50,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const [warning, setWarning] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const why = useReasons();
   const [linked, setLinked] = useState<PlaceCard | null>(null);
   const active = activePitches(d.pitches);
   const pool = active.filter((p) => !removing.has(p.id));
@@ -86,24 +88,33 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     if (pitched.has(p.id) || leaving.has(p.id)) return;
     setAdding((a) => [...a, p]);
     setErr(null);
+    why.clear();
     setWarning(null);
     setInfo(null);
+    const about = `pitch:${p.id}`;
     // No limit: "Adding…" says by itself that it is still on its way.
-    const asked = await q.ask({ about: `pitch:${p.id}`, lost: `${p.name} wasn't pitched.`, noLimit: true }, () => api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } }));
+    const asked = await q.ask({
+      about, lost: `${p.name} wasn't pitched.`, unsure: `We couldn't check if ${p.name} was pitched.`, noLimit: true,
+      held: (b) => activePitches(b.pitches).some((x) => x.placeId === p.id && x.mine),
+      onHeld: () => why.takeBack(about),
+    }, () => api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } }));
     if (asked.ok) {
       const r = asked.value;
-      setWarning(r.warning);
-      if (r.replacedPitchId) setInfo(plan.loop ? "The list was full, so this took another spot's place." : "The pool was full, so this replaced your oldest pitch.");
-      q.patch((b) => ({ ...b, pitches: [...b.pitches.filter((x) => x.id !== r.pitch.id && x.id !== r.replacedPitchId), r.pitch] }));
-      setLanded(r.pitch.id);
+      if (r) {
+        setWarning(r.warning);
+        if (r.replacedPitchId) setInfo(plan.loop ? "The list was full, so this took another spot's place." : "The pool was full, so this replaced your oldest pitch.");
+        q.patch((b) => ({ ...b, pitches: [...b.pitches.filter((x) => x.id !== r.pitch.id && x.id !== r.replacedPitchId), r.pitch] }));
+        setLanded(r.pitch.id);
+      }
       // "Pitch it" is the filled button, which already tapped at the press.
       if (source === "search") play("light");
-      setQuery("");
+      // A new word typed since the tap stays.
+      setQuery((now) => (now === query ? "" : now));
       setLinked(null);
       await q.settle();
     } else if (asked.here) {
       const m = asked.message;
-      setErr(/used all your pitches|pitch_limit/i.test(m) ? pitchLimitLine(allowance.limit) : m);
+      why.say(about, { ...asked, message: /used all your pitches|pitch_limit/i.test(m) ? pitchLimitLine(allowance.limit) : m });
       play("error");
     }
     setAdding((a) => a.filter((x) => x.id !== p.id));
@@ -111,16 +122,20 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const undo = async (p: Pitch) => {
     setRemoving((s) => new Set(s).add(p.id));
     setErr(null);
+    why.clear();
+    const about = `undo:${p.id}`;
+    const name = p.target?.name ?? "Your pitch";
     const r = await q.ask({
-      about: `undo:${p.id}`, lost: `${p.target?.name ?? "Your pitch"} is still in the plan.`,
-      onLate: (m) => setErr((e) => (e === m ? null : e)),
+      about, lost: `${name} is still in the plan.`, unsure: `We couldn't check if ${name} was taken back.`,
+      held: (b) => !activePitches(b.pitches).some((x) => x.id === p.id),
+      onHeld: () => why.takeBack(about),
     }, () => api.call("withdrawPitch", { params: { planId: plan.id, pitchId: p.id } }));
     if (r.ok) {
       q.patch((b) => ({ ...b, pitches: b.pitches.filter((x) => x.id !== p.id) }));
       setWarning(null);
       await q.settle();
     } else if (r.here) {
-      setErr(r.message);
+      why.say(about, r);
       play("error");
     }
     setRemoving((s) => new Set([...s].filter((x) => x !== p.id)));
@@ -136,8 +151,8 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     <View style={{ gap: 8 }}>
       {warning ? <View testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
       {info ? <Notice tone="plain">{info}</Notice> : null}
-      <NoteLine q={q} />
       {err ? <Notice tone="error">{err}</Notice> : null}
+      {why.text ? <Notice tone="error">{why.text}</Notice> : null}
       <Button full icon="hand-fist" disabled={pool.length === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="pitch-to-huddle">Go to the Huddle</Button>
     </View>
   );
@@ -145,6 +160,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   return (
     <Screen testID="plan-pitch" bottom={bottom}>
       <PlanHeader title={planTitle(plan)} sub="Pitch a spot" onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+      <NoteLine q={q} />
       {!open ? <Notice tone="plain">Pitching is closed for this plan.</Notice> : (
         <>
           {allGone ? <View style={{ marginBottom: 12 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
@@ -176,7 +192,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
           </View>
           {searching && !results?.length ? <RowsSkeleton label="Searching" testID="search-skeleton" /> : null}
           {results && results.length === 0 && !searching ? <Text variant="body" color="text-2" style={{ marginTop: 10 }}>Nothing matches that. Try another name.</Text> : null}
-          <View style={searching ? { opacity: 0.5 } : undefined} testID="results">
+          <View aria-busy={searching} style={searching ? { opacity: 0.5 } : undefined} testID="results">
           {(results ?? []).map((p) => {
             const art = artFor(p.category, p.id);
             const price = money(p.pricePerHeadMinor, p.currency);

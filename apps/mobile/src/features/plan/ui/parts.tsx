@@ -242,31 +242,36 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
   );
 }
 
-/** "Your vote is saved and will send when you're back online." and other one-off lines. */
+/** "Your vote is saved and will send when you're back online." Beside the buttons; a refusal stands in the page (`NoteLine`). */
 export function QueueNotice({ q }: { q: UsePlan }) {
-  if (q.queued <= 0 && !q.note) return null;
+  if (q.queued <= 0) return null;
   return (
-    <View style={{ gap: 8 }}>
-      {q.queued > 0 ? (
-        <View testID="queued-notice">
-          <Notice tone="warning" icon={q.offline ? "wifi-slash" : "clock"}>
-            {q.offline
-              ? q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`
-              : q.queued === 1 ? "Your vote is saved and will send in a moment." : `Your ${q.queued} votes are saved and will send in a moment.`}
-          </Notice>
-        </View>
-      ) : null}
-      <NoteLine q={q} />
+    <View testID="queued-notice">
+      <Notice tone="warning" icon={q.offline ? "wifi-slash" : "clock"}>
+        {q.offline
+          ? q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`
+          : q.queued === 1 ? "Your vote is saved and will send in a moment." : `Your ${q.queued} votes are saved and will send in a moment.`}
+      </Notice>
     </View>
   );
 }
 
-/** What was refused after its page was left, or a late vote that was. It stays until it is tapped away. */
+/**
+ * What was refused after its page was left, or a late vote that was. It stays until it is tapped away: the x shows
+ * that, and the whole line takes the tap. In the part of the page that scrolls, so long words with large text never
+ * cover the page or its buttons.
+ */
 export function NoteLine({ q }: { q: UsePlan }) {
+  const c = useTheme().colors;
   if (!q.note) return null;
   return (
-    <Pressable feedback="dim" onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`} testID="plan-note">
-      <Notice tone="error">{q.note}</Notice>
+    <Pressable feedback="dim" onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`} testID="plan-note" style={{ marginBottom: 12 }}>
+      <Notice tone="error">
+        <View style={{ flexDirection: "row", alignItems: "center", marginVertical: -12, marginRight: -14 }}>
+          <Text variant="caption" color="inherit" weight={500} style={{ flex: 1, color: c.text, fontSize: 13, lineHeight: 18, paddingVertical: 12 }}>{q.note}</Text>
+          <View aria-hidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" }} testID="plan-note-x"><Icon name="x" size={16} color={c.text} /></View>
+        </View>
+      </Notice>
     </Pressable>
   );
 }

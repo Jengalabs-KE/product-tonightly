@@ -20,7 +20,7 @@ import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { EveryoneIn, NextCard, PEEK } from "../ui/deck";
 import { FlowPanel } from "../ui/Flow";
-import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, NoteLine, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { Swap } from "../ui/swap";
 import { planTitle } from "./Plans";
 
@@ -77,7 +77,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     setErr(null);
     const r = await q.vote(p.id, v, via);
     // Shown at once and put back by the plan's store: say why, and let the hand know too.
-    if (!r.ok) {
+    if (!r.ok && r.here) {
       setErr(r.message);
       play("error");
     }
@@ -174,6 +174,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     <>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
         right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
+      <NoteLine q={q} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}

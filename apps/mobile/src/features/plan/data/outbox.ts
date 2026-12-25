@@ -158,11 +158,11 @@ export interface FlushResult {
 }
 
 /** Sends queued votes in the order they were cast. Stops at the first network failure, or once `userId` is no longer signed in. */
-export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS, isCurrent: () => boolean = () => true): Promise<FlushResult> {
-  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs, isCurrent));
+export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS, isCurrent: () => boolean = () => true, onDropped?: (pitchId: string, v: QueuedVote, message: string) => void): Promise<FlushResult> {
+  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs, isCurrent, onDropped));
 }
 
-async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number, isCurrent: () => boolean): Promise<FlushResult> {
+async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number, isCurrent: () => boolean, onDropped?: (pitchId: string, v: QueuedVote, message: string) => void): Promise<FlushResult> {
   const box = await readOutbox(kv, userId, planId);
   const out: FlushResult = { sent: 0, dropped: [], left: 0 };
   const entries = Object.entries(box).sort((a, b) => a[1].at - b[1].at);
@@ -176,7 +176,9 @@ async function flushNow(api: Client, kv: Kv, userId: string, planId: string, tim
     } catch (e) {
       // Kept for later unless the API refused it for good (plan closed, place gone, not allowed).
       if (isTemporary(e)) break;
-      out.dropped.push({ pitchId, message: e instanceof Error ? e.message : "That vote could not be saved." });
+      const message = e instanceof Error ? e.message : "That vote could not be saved.";
+      out.dropped.push({ pitchId, message });
+      onDropped?.(pitchId, v, message);
       delete box[pitchId];
     }
   }

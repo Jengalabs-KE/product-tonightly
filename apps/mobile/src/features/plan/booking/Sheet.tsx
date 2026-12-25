@@ -28,6 +28,7 @@ import { BOOKING_RULES, QUEUED_TEXT, blockWords, hasAnyChannel, type BookingRule
 import { useBookingForm, type BookingForm } from "./useBookingForm";
 import { Swap } from "../ui/swap";
 import { FieldsSkeleton } from "../ui/skeletons";
+import { liveOnWeb, SAVING } from "../ui/say";
 
 /** Every half hour from 5:00pm to 10:30pm, for a booking made outside a plan (no window to stay inside). */
 const SOLO_TIMES = Array.from({ length: 12 }, (_, i) => 17 * 60 + i * 30);
@@ -228,7 +229,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
 
       <View style={{ marginHorizontal: 16, marginTop: 16, gap: 8 }}>
         <Notice tone="plain" icon="info">Nothing is charged. You can cancel any time before they confirm.</Notice>
-        {f.busy && f.opened && route !== "whatsapp" ? <View testID="booking-sending"><Text variant="footnote" color="text-muted">Saving what they said…</Text></View> : null}
+        {f.busy && f.opened && route !== "whatsapp" ? <View testID="booking-sending" aria-live={liveOnWeb()}><Text variant="footnote" color="text-muted">{SAVING}</Text></View> : null}
         {f.offline ? <View testID="offline"><Notice tone="warning" icon="wifi-slash">You're offline. Nothing was sent.</Notice></View> : null}
         {f.err ? <Notice tone="error">{f.err}</Notice> : null}
         {f.opened ? <Text variant="footnote" color="text-muted">When they answer, tap how it went so your crew knows.</Text> : null}

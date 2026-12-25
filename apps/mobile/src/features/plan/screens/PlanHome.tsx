@@ -46,7 +46,10 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const back = useBack("/plans");
   const plan = d.plan;
   const day = plan.planDate;
-  const window = plan.agreedWindow ?? plan.proposedWindow;
+  // The time just confirmed, shown from the tap until the server has spoken. Never in the shared copy.
+  const [agreeing, setAgreeing] = useState<Window | null>(null);
+  const agreed = agreeing ?? plan.agreedWindow;
+  const window = agreed ?? plan.proposedWindow;
   const open = isOpen(plan.status);
   const decided = isDecided(plan.status);
   const pitchCount = d.pitches.filter((p) => p.status === "active").length;
@@ -181,8 +184,8 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
 
       {open && day && plan.proposedWindow ? (
         <>
-          <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{plan.agreedWindow ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
-          <TimeAnswer q={q} d={d} />
+          <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{agreed ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
+          <TimeAnswer q={q} d={d} agreed={agreed} setAgreeing={setAgreeing} />
         </>
       ) : null}
 
@@ -220,8 +223,10 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   );
 }
 
+type Window = NonNullable<PlanBundle["plan"]["agreedWindow"]>;
+
 /** Works for me / another time / can't make it (screen 24), and the overlap the organiser confirms. */
-function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
+function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; agreed: Window | null; setAgreeing: (w: Window | null) => void }) {
   const api = useApi();
   const analytics = useAnalytics();
   const plan = d.plan;
@@ -239,7 +244,7 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const [err, setErr] = useState<string | null>(null);
   const play = useHaptics();
   // Answers go in the order they were tapped; only the last one clears what is shown.
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const sending = useRef<Promise<void>>(Promise.resolve());
   const taps = useRef(0);
   const hist = useMemo(() => histogram(d.availability, proposed, day, min, max), [d.availability, proposed, day, min, max]);
   const best = bestOption(d.availability);
@@ -254,46 +259,56 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
     const rev = plan.loop?.iDecide?.rev;
     const ranges = [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }];
     sending.current = sending.current.then(async () => {
-      try {
-        await api.call("putAvailability", {
-          params: { planId: plan.id },
-          body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
-        });
+      const newest = () => n === taps.current;
+      const r = await q.ask({
+        about: "time", lost: "Your time answer wasn't saved.",
+        onLate: () => { if (newest()) setErr(null); },
+      }, () => api.call("putAvailability", {
+        params: { planId: plan.id },
+        body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
+      }));
+      if (r.ok) {
         analytics.track("availability_answered", { answer: a }, { planId: plan.id });
-        await q.refresh();
-      } catch (e) {
-        setErr(messageFor(e));
-        play("error");
-        // Changed since it was read: show it as it is now.
-        if ((e as { code?: string }).code === "conflict") await q.refresh();
-      } finally {
-        if (n === taps.current) setTapped(null);
+        // Saved, so it stands also when the read after it fails.
+        const { availability: saved } = r.value;
+        q.patch((b) => ({ ...b, availability: { ...(b.availability ?? { options: [] }), answers: [...(b.availability?.answers ?? []).filter((x) => x.userId !== saved.userId), saved] } }));
+        // Not waited for here: the next answer goes now.
+        void q.settle().then(() => { if (newest()) setTapped(null); });
+      } else if (newest()) {
+        setTapped(null);
+        if (r.here) {
+          setErr(r.message);
+          play("error");
+        }
       }
     });
   };
   const confirm = async () => {
     if (!best || confirming) return;
-    const before = plan.agreedWindow;
     setConfirming(true);
     setErr(null);
-    q.patch((b) => ({ ...b, plan: { ...b.plan, agreedWindow: best.range } }));
-    try {
-      const r = await api.call("confirmWindow", { params: { planId: plan.id }, body: best.range });
-      q.patch((b) => ({ ...b, plan: r.plan }));
-    } catch (e) {
-      q.patch((b) => ({ ...b, plan: { ...b.plan, agreedWindow: before } }));
-      setErr(messageFor(e));
+    setAgreeing(best.range);
+    const r = await q.ask({
+      about: "confirm", lost: "The time wasn't confirmed.",
+      onLate: (m) => setErr((e) => (e === m ? null : e)),
+    }, () => api.call("confirmWindow", { params: { planId: plan.id }, body: best.range }));
+    if (r.ok) {
+      q.patch((b) => ({ ...b, plan: r.value.plan }));
+      // A read that set out before the answer must not show the question again.
+      await q.settle();
+    } else if (r.here) {
+      setErr(r.message);
       play("error");
-    } finally {
-      setConfirming(false);
     }
+    setAgreeing(null);
+    setConfirming(false);
   };
 
   const chosen = tapped ?? mine?.answer ?? null;
   return (
     <View style={{ marginTop: 12, gap: 10 }} testID="time-answer">
-      <Swap k={plan.agreedWindow ? "agreed" : "asking"}>
-      {!plan.agreedWindow ? (
+      <Swap k={agreed ? "agreed" : "asking"}>
+      {!agreed ? (
         <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
           <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -302,10 +317,10 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
           </View>
         </View>
       ) : (
-        <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(plan.agreedWindow, day)}.`}</Notice>
+        <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(agreed, day)}.`}</Notice>
       )}
       </Swap>
-      {best && !plan.agreedWindow ? (
+      {best && !agreed ? (
         <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
           <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
           <Text variant="caption" color="muted">{[`${best.available} free`, best.notFree ? `${best.notFree} not free then` : "", best.unanswered ? `${best.unanswered} ${best.unanswered === 1 ? "hasn't" : "haven't"} answered` : ""].filter(Boolean).join(" · ")}</Text>

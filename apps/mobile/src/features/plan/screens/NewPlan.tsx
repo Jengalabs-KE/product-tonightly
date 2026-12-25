@@ -285,7 +285,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       {itemLoading ? <View style={{ marginBottom: 12 }} accessible role="progressbar" aria-label="Loading what you picked" aria-busy testID="item-skeleton"><Skeleton height={56} radius={tokens.radius.md} /></View> : null}
       {item ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${item.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
       {!one && cards.length ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${cards.length} ${cards.length === 1 ? "pitch" : "pitches"} from your Ask. Your crew can add more.`}</Notice></View> : null}
-      {keep ? <Notice tone="plain" icon="device-mobile">No account yet: this plan stays on this phone. Make an account to invite friends and vote.</Notice> : <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
+      {keep ? <Notice tone="plain" icon="device-mobile">No account yet: this plan stays on this phone. Make an account to invite friends and vote.</Notice> : <Pressable role="button" aria-label={crewLoading ? "Who: Loading your crew" : crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}
           <View style={{ flex: 1 }}>
@@ -321,7 +321,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
 
       <SectionLabel>When</SectionLabel>
       {eventId && itemLoading ? (
-        <View accessible role="progressbar" aria-label="Loading the event's time" aria-busy testID="event-skeleton"><Skeleton height={76} radius={tokens.radius.lg} /></View>
+        <View aria-hidden testID="event-skeleton"><Skeleton height={76} radius={tokens.radius.lg} /></View>
       ) : fixed ? (
         <Card flat style={{ padding: 16 }}>
           <Text variant="label" testID="event-time">{`${dayText(fixed.day)}, ${rangeText(...fixed.window)}`}</Text>

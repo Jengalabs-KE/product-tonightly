@@ -10,6 +10,7 @@ import { useAnalytics } from "@/src/shell/Shell";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useEffect, useMemo, useState } from "react";
 import { Linking } from "react-native";
+import { SAVING, say } from "../ui/say";
 import { bookingError } from "../data/bookingError";
 import type { LocalBookings } from "../data/booking";
 import { useBookings } from "../data/bookingPort";
@@ -122,6 +123,7 @@ export function useBookingForm(i: FormInput) {
       return;
     }
     setBusy(true);
+    say(SAVING);
     setErr(null);
     if (outcome === "yes") markJustBooked(i.planId!);
     try {

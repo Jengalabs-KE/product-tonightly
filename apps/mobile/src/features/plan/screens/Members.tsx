@@ -17,7 +17,7 @@ import { usePlan } from "../data/usePlan";
 import type { PlanMember } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { OPENS_SOON } from "../../settings/consents";
-import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, IconTile, MemberRow, NoteLine, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
@@ -158,16 +158,19 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     if (approving.has(userId)) return;
     setErr(null);
     setApproving((s) => new Set(s).add(userId));
-    try {
-      await api.call("approveMember", { params: { planId: plan.id, userId } });
+    const who = plan.members.find((m) => m.userId === userId);
+    const r = await q.ask({
+      about: `in:${userId}`, lost: `${who ? nameOf(who) : "Someone"} wasn't let in.`,
+      onLate: (m) => setErr((e) => (e === m ? null : e)),
+    }, () => api.call("approveMember", { params: { planId: plan.id, userId } }));
+    if (r.ok) {
       q.patch((b) => ({ ...b, plan: { ...b.plan, members: b.plan.members.map((m) => (m.userId === userId ? { ...m, joinApproved: true } : m)) } }));
-      await q.refresh();
-    } catch (e) {
-      setErr(messageFor(e));
+      await q.settle();
+    } else if (r.here) {
+      setErr(r.message);
       play("error");
-    } finally {
-      setApproving((s) => new Set([...s].filter((x) => x !== userId)));
     }
+    setApproving((s) => new Set([...s].filter((x) => x !== userId)));
   };
 
   const toggle = (id: string) => setPicked((s) => {
@@ -180,6 +183,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   // What went wrong has one place, above the button (M9-04).
   const bottom = (
     <View style={{ gap: 8 }}>
+      <NoteLine q={q} />
       {err ? <Notice tone="error">{err}</Notice> : null}
       <Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>
     </View>

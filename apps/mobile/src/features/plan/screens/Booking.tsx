@@ -30,10 +30,18 @@ import { clearJustBooked, isJustBooked } from "../data/justBooked";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
+import { liveOnWeb, SAVING, say } from "../ui/say";
 import { Swap } from "../ui/swap";
 import { BookingSkeleton } from "../ui/skeletons";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
+
+const BOOKED = "You're booked.";
+
+type Doing = "cancel" | "counter" | "revote" | "yes" | "no" | "approve";
+/** What the tap is doing, said at once. Never "booked" before the server says so (M8-04). */
+const doingWords = (what: Doing, counterTime: number | null) =>
+  what === "cancel" ? "Cancelling…" : what === "revote" ? "Opening the re-vote…" : what === "approve" ? "Sending your OK…" : what === "counter" && counterTime !== null ? `Taking ${formatClock(counterTime)}…` : SAVING;
 
 export function PlanBookingScreen() {
   const { planId, self, pitch } = useLocalSearchParams<{ planId: string; self?: string; pitch?: string }>();
@@ -69,12 +77,17 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   // Did the table become confirmed in front of this person (M8-04)? Then it settles in, with one success tap.
   const state = booking === undefined ? undefined : booking?.state ?? null;
   const [seen, setSeen] = useState<{ state: string | null | undefined; moved: boolean; arrived: boolean }>({ state: undefined, moved: false, arrived: false });
-  if (state !== undefined && state !== seen.state) setSeen({ state, moved: seen.state !== undefined, arrived: state === "confirmed" && (seen.state !== undefined || isJustBooked(plan.id)) });
+  if (state !== undefined && state !== seen.state) {
+    // "No booking" can also be a first read that failed: a table that shows after it is not news.
+    const news = state !== "confirmed" || !!seen.state || isJustBooked(plan.id);
+    setSeen({ state, moved: seen.state !== undefined && news, arrived: state === "confirmed" && news });
+  }
   const play = useHaptics();
   useEffect(() => {
     if (!seen.arrived) return;
     clearJustBooked(plan.id);
     play("success");
+    say(BOOKED);
   }, [seen.arrived, plan.id, play]);
 
   const sub = `${planTitle(plan)} · ${pitch?.target?.name ?? "Booking"}`;
@@ -128,7 +141,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   const router = useRouter();
   const back = useBack(`/plan/${d.plan.id}/result`);
   const plan = d.plan;
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Doing | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const det = booking.details;
@@ -146,8 +159,9 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
     : null;
   const at = (ms: number | null) => (ms ? formatClock(minutesOf(new Date(ms).toISOString(), dayOf(new Date(ms)))) : "");
 
-  const doit = async (what: "cancel" | "counter" | "revote" | "yes" | "no" | "approve") => {
+  const doit = async (what: Doing) => {
     setBusy(what);
+    say(doingWords(what, booking.counterTime));
     setErr(null);
     try {
       if (what === "cancel") {
@@ -173,10 +187,9 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
     }
   };
 
-  // What the tap is doing, said at once. Never "booked" before the server says so (M8-04).
   const sending = !busy ? null : (
-    <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending">
-      {busy === "cancel" ? "Cancelling…" : busy === "revote" ? "Opening the re-vote…" : busy === "approve" ? "Sending your OK…" : busy === "counter" && booking.counterTime !== null ? `Taking ${formatClock(booking.counterTime)}…` : "Saving what they said…"}
+    <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending" aria-live={liveOnWeb()}>
+      {doingWords(busy, booking.counterTime)}
     </Text>
   );
 
@@ -196,7 +209,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         <PlanHeader title="Booking" sub={sub} onBack={back} close />
         <Swap k={booking.state} entering={moved || arrived} rise={arrived ? 24 : undefined}>
         <View style={{ alignItems: "center", marginTop: 6 }}><Mark size={96} label={null} /></View>
-        <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">You're booked.</Text>
+        <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">{BOOKED}</Text>
         <Card style={{ padding: 18, marginTop: 18 }}>
           <Text variant="title-3">{venue}</Text>
           <Text variant="body" color="text-2">{`${dayText(det.planDate)}, ${formatClock(det.time)} · Table for ${det.partySize}`}</Text>

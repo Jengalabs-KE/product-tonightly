@@ -22,7 +22,8 @@ import type { Pitch, Place, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { currentBooking, type LocalBookings } from "../data/booking";
-import { CantMakeIt, PlanFrame, nameOf, useBack } from "../ui/parts";
+import { everyoneWhoVoted } from "../ui/deck";
+import { CantMakeIt, NoteLine, PlanFrame, nameOf, useBack } from "../ui/parts";
 
 export function PlanResultScreen() {
   const { planId, deciding } = useLocalSearchParams<{ planId: string; deciding?: string }>();
@@ -43,10 +44,12 @@ function Deciding({ onClose, offline }: { onClose: () => void; offline: boolean 
       <View style={{ flexDirection: "row" }}>
         <IconButton icon="x" label="Close" variant="glass" onPress={onClose} />
       </View>
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
-        <Mark size={96} dark label={null} />
-        <Text variant="title-2" heading color="inherit" style={white}>Deciding…</Text>
-        <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }}>
+        <View style={{ alignItems: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
+          <Mark size={96} dark label={null} />
+          <Text variant="title-2" heading color="inherit" style={white}>Deciding…</Text>
+          <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
+        </View>
         {offline ? <Text variant="caption" color="inherit" style={white} testID="deciding-offline">{"You're offline. The result shows when you're back."}</Text> : null}
       </View>
     </View>
@@ -216,7 +219,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? h.title}</Text>
-          {everyonePicked && !offTitle ? <Text variant="body" color="inherit" style={[white, { marginTop: 4 }]} testID="all-picked">Everyone picked the same place.</Text> : null}
+          {everyonePicked && !offTitle ? <Text variant="body" color="inherit" style={[white, { marginTop: 4 }]} testID="all-picked">{everyoneWhoVoted(winner?.target?.name ?? "one place")}</Text> : null}
 
           {eventNews ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="event-changed"><Notice tone="warning">{`${eventNews}. The event page says so now. Check before you go.`}</Notice></View> : null}
           {closed ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="place-closed"><Notice tone="warning">{closed}</Notice></View> : null}
@@ -293,6 +296,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           ) : null}
 
           {loopRunnerUp ? <Text variant="caption" color="inherit" style={[white, { alignSelf: "stretch", marginTop: 12 }]} testID="loop-runner-up">{`Runner-up: ${loopRunnerUp.name}`}</Text> : null}
+          {q.note ? <View style={{ alignSelf: "stretch", marginTop: 12 }}><NoteLine q={q} /></View> : null}
           {err ? <View style={{ alignSelf: "stretch", marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
 
           {winner && result?.status === "decided" ? (

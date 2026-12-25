@@ -16,6 +16,7 @@ import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } f
 import { useBookingForm } from "./useBookingForm";
 import { BookingSkeleton } from "../ui/skeletons";
 import { Swap } from "../ui/swap";
+import { liveOnWeb, SAVING } from "../ui/say";
 
 /** The booking form: exact details, the route, and the one tap (plan/03 8.1). */
 export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d: PlanBundle; pitch: Pitch; place: Place | null; self: boolean; onSent: () => void; sub: string }) {
@@ -179,7 +180,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
         <Notice tone="plain" icon="arrow-counter-clockwise">You can cancel any time before they confirm. Nothing is charged.</Notice>
       </View>
       {/* The tap shows at once; "booked" waits for the server (M8-04). */}
-      {busy && opened && route !== "whatsapp" ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending">Saving what they said…</Text> : null}
+      {busy && opened && route !== "whatsapp" ? <Text variant="caption" color="muted" style={{ marginTop: 10 }} testID="booking-sending" aria-live={liveOnWeb()}>{SAVING}</Text> : null}
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>When they answer, tap how it went so your crew knows.</Text> : null}
       </Swap>

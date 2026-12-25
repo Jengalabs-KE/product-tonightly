@@ -14,7 +14,7 @@ import { inJoinAndPitch, isGoingOutPlace, joinAndPitchLine, pitchLimitLine } fro
 import { isOpen, money } from "../logic/rules";
 import type { Pitch, PlaceCard } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
-import { CantMakeIt, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, NoteLine, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
 import { RowsSkeleton } from "../ui/skeletons";
 
@@ -54,6 +54,8 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const pool = active.filter((p) => !removing.has(p.id));
   const tillyPicks = pool.filter((p) => p.byTilly);
   const inList = new Set(pool.map((p) => p.placeId).filter(Boolean));
+  // Being taken back: the same place can't be pitched until that is answered.
+  const leaving = new Set(active.filter((p) => removing.has(p.id)).map((p) => p.placeId));
   const pending = adding.filter((p) => !inList.has(p.id));
   const pitched = new Set([...inList, ...pending.map((p) => p.id)]);
   const names = useMemo(() => new Map(plan.members.map((m) => [m.userId, nameOf(m)])), [plan.members]);
@@ -81,13 +83,15 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   }, [api, term, plan.cityId]);
 
   const pitch = async (p: PlaceCard, source: "search" | "feed" = "search") => {
-    if (pitched.has(p.id)) return;
+    if (pitched.has(p.id) || leaving.has(p.id)) return;
     setAdding((a) => [...a, p]);
     setErr(null);
     setWarning(null);
     setInfo(null);
-    try {
-      const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } });
+    // No limit: "Adding…" says by itself that it is still on its way.
+    const asked = await q.ask({ about: `pitch:${p.id}`, lost: `${p.name} wasn't pitched.`, noLimit: true }, () => api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } }));
+    if (asked.ok) {
+      const r = asked.value;
       setWarning(r.warning);
       if (r.replacedPitchId) setInfo(plan.loop ? "The list was full, so this took another spot's place." : "The pool was full, so this replaced your oldest pitch.");
       q.patch((b) => ({ ...b, pitches: [...b.pitches.filter((x) => x.id !== r.pitch.id && x.id !== r.replacedPitchId), r.pitch] }));
@@ -96,29 +100,30 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
       if (source === "search") play("light");
       setQuery("");
       setLinked(null);
-      await q.refresh();
-    } catch (e) {
-      const m = messageFor(e);
+      await q.settle();
+    } else if (asked.here) {
+      const m = asked.message;
       setErr(/used all your pitches|pitch_limit/i.test(m) ? pitchLimitLine(allowance.limit) : m);
       play("error");
-    } finally {
-      setAdding((a) => a.filter((x) => x.id !== p.id));
     }
+    setAdding((a) => a.filter((x) => x.id !== p.id));
   };
   const undo = async (p: Pitch) => {
     setRemoving((s) => new Set(s).add(p.id));
     setErr(null);
-    try {
-      await api.call("withdrawPitch", { params: { planId: plan.id, pitchId: p.id } });
+    const r = await q.ask({
+      about: `undo:${p.id}`, lost: `${p.target?.name ?? "Your pitch"} is still in the plan.`,
+      onLate: (m) => setErr((e) => (e === m ? null : e)),
+    }, () => api.call("withdrawPitch", { params: { planId: plan.id, pitchId: p.id } }));
+    if (r.ok) {
       q.patch((b) => ({ ...b, pitches: b.pitches.filter((x) => x.id !== p.id) }));
       setWarning(null);
-      await q.refresh();
-    } catch (e) {
-      setErr(messageFor(e));
+      await q.settle();
+    } else if (r.here) {
+      setErr(r.message);
       play("error");
-    } finally {
-      setRemoving((s) => new Set([...s].filter((x) => x !== p.id)));
     }
+    setRemoving((s) => new Set([...s].filter((x) => x !== p.id)));
   };
 
   const by = (p: Pitch) => (p.byTilly ? "Tilly" : p.mine ? "you" : p.pitchedBy ? names.get(p.pitchedBy) ?? "someone" : "the crew");
@@ -131,6 +136,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     <View style={{ gap: 8 }}>
       {warning ? <View testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
       {info ? <Notice tone="plain">{info}</Notice> : null}
+      <NoteLine q={q} />
       {err ? <Notice tone="error">{err}</Notice> : null}
       <Button full icon="hand-fist" disabled={pool.length === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="pitch-to-huddle">Go to the Huddle</Button>
     </View>
@@ -162,7 +168,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
             <Card style={{ padding: 14, marginTop: 12 }}>
               <Text variant="label">{`Pitch ${linked.name}?`}</Text>
               <Text variant="caption" color="muted">{categoryLabel(linked.category)}</Text>
-              <Button size="sm" style={{ marginTop: 10 }} disabled={left === 0 || pitched.has(linked.id)} onPress={() => void pitch(linked, "feed")}>{pitched.has(linked.id) ? "Adding…" : "Pitch it"}</Button>
+              <Button size="sm" style={{ marginTop: 10 }} disabled={left === 0 || pitched.has(linked.id) || leaving.has(linked.id)} onPress={() => void pitch(linked, "feed")}>{pitched.has(linked.id) ? "Adding…" : "Pitch it"}</Button>
             </Card>
           ) : null}
           <View style={{ marginTop: 14 }}>
@@ -178,7 +184,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
               <Row key={p.id} testID={`result-${p.id}`}
                 left={<Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />}
                 title={p.name} detail={[categoryLabel(p.category), price ? `${price} a head` : null].filter(Boolean).join(" · ")}
-                right={pitched.has(p.id) ? <Text variant="caption" color="muted">{inList.has(p.id) ? "Pitched" : "Adding…"}</Text> : <Button size="xs" variant="secondary" icon="plus" iconWeight="bold" disabled={left === 0} onPress={() => void pitch(p)} label={`Pitch ${p.name}`}>Pitch</Button>} />
+                right={pitched.has(p.id) ? <Text variant="caption" color="muted">{inList.has(p.id) ? "Pitched" : "Adding…"}</Text> : <Button size="xs" variant="secondary" icon="plus" iconWeight="bold" disabled={left === 0 || leaving.has(p.id)} onPress={() => void pitch(p)} label={`Pitch ${p.name}`}>Pitch</Button>} />
             );
           })}
           </View>

@@ -196,7 +196,7 @@ describe("M7-04: the deck, and the moment everyone picks one place", () => {
     await find(`vote-card-${p}`);
     expect(screen.queryByTestId("everyone-in")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "In" }));
-    expect((await find("everyone-in")).textContent).toBe(`Everyone's in for ${PLACES[0]!.name}.`);
+    expect((await find("everyone-in")).textContent).toBe(`Everyone who voted is in for ${PLACES[0]!.name}.`);
     await waitFor(() => expect(felt.mock.calls.filter((c) => c[0] === "success")).toHaveLength(1));
   });
 
@@ -254,7 +254,7 @@ describe("M8-03: the result shows as soon as it is known", () => {
     h.api.plans.get(planId)!.result!.lockedHow = "all_voted";
     env.params = { planId };
     show(h, <PlanResultScreen />);
-    expect((await find("all-picked")).textContent).toBe("Everyone picked the same place.");
+    expect((await find("all-picked")).textContent).toBe(`Everyone who voted is in for ${PLACES[0]!.name}.`);
   });
 
   it("an old result opened later is just there: no settle, no buzz", async () => {

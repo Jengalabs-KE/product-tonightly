@@ -9,7 +9,7 @@
  * - Private needs are never part of this bundle: only the needs sheet reads them, for their owner.
  */
 import { type Client } from "@tonightly/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
@@ -20,8 +20,9 @@ import { signedInAs } from "@/src/shell/session";
 import { voteMap, type AppVote } from "../logic/huddle";
 import { isDecided } from "../logic/rules";
 import type { AvailabilityList, Pitch, Plan, PlanStatus, Result, Totals } from "../logic/types";
-import { flushOutbox, isNetwork, readOutbox, sendVote } from "./outbox";
+import { flushOutbox, isNetwork, readOutbox, sendVote, VOTE_TIMEOUT_MS, withTimeout } from "./outbox";
 import { readTotalsEvent, realtimeConfig, subscribePlan, type RealtimeConfig } from "./realtime";
+import { onReread, onTold, reread, tell, toldLine, untell } from "./told";
 
 export interface PlanBundle {
   plan: Plan;
@@ -66,6 +67,20 @@ export async function loadBundle(api: Client, kv: Kv, userId: string, planId: st
 
 export type VoteOutcome = { ok: true; queued: boolean } | { ok: false; message: string };
 
+/** What the server said to a change. `here`: the page that asked is still open, so it shows the reason itself. */
+export type AskOutcome<T> = { ok: true; value: T } | { ok: false; message: string; here: boolean };
+
+export interface AskOptions {
+  /** Which change it is: a new try replaces what the last one left to say. */
+  about: string;
+  /** What did not happen, for a page opened later ("Your time answer wasn't saved."). */
+  lost: string;
+  /** The page says "still on its way" by itself, so no limit is needed. */
+  noLimit?: boolean;
+  /** The server said yes after the limit: take back `message`. The plan is read again too. */
+  onLate?: (message: string) => void;
+}
+
 export interface UsePlan {
   data: PlanBundle | null;
   loading: boolean;
@@ -76,10 +91,14 @@ export interface UsePlan {
   offline: boolean;
   /** Votes waiting for the internet. */
   queued: number;
-  /** A one-off line to show (a queued vote that could not be saved later). */
+  /** A line to show: a queued vote that could not be saved, or a change refused after its page was left. */
   note: string | null;
   clearNote(): void;
   refresh(): Promise<void>;
+  /** Reads the plan again, and waits for it no longer than for a vote. */
+  settle(): Promise<void>;
+  /** Sends one change, with the limit votes have. A refusal is never lost, also when the page has gone. */
+  ask<T>(o: AskOptions, send: () => Promise<T>): Promise<AskOutcome<T>>;
   /** Sends queued votes now (before a lock). Resolves with how many still wait. */
   flush(): Promise<number>;
   vote(pitchId: string, value: AppVote | null, via?: "list" | "swipe"): Promise<VoteOutcome>;
@@ -100,7 +119,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const [notFound, setNotFound] = useState(false);
   const [live, setLive] = useState(false);
   const [queued, setQueued] = useState(0);
-  const [note, setNote] = useState<string | null>(null);
+  const note = useSyncExternalStore(onTold, () => toldLine(k), () => null);
   const status = useRef<PlanStatus | null>(data?.plan.status ?? null);
   const alive = useRef(true);
   useEffect(() => {
@@ -148,12 +167,50 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const flush = useCallback(async (): Promise<number> => {
     if (!myId) return 0;
     const r = await flushOutbox(api, kv, myId, planId, undefined, signedInAs(session, myId));
+    if (r.dropped.length && signedInAs(session, myId)()) tell(memKey(myId, planId), "vote", `A vote made offline couldn't be saved: ${r.dropped[0]!.message}`);
     if (!alive.current) return r.left;
     setQueued(r.left);
-    if (r.dropped.length) setNote(`A vote made offline couldn't be saved: ${r.dropped[0]!.message}`);
     if (r.sent || r.dropped.length) await refresh();
     return r.left;
   }, [api, kv, session, myId, planId, refresh]);
+
+  useEffect(() => (k ? onReread(k, () => void refresh()) : undefined), [k, refresh]);
+
+  const settle = useCallback(() => withTimeout(refresh(), VOTE_TIMEOUT_MS).catch(() => undefined), [refresh]);
+
+  const ask = useCallback(
+    async <T>({ about, lost, noLimit, onLate }: AskOptions, send: () => Promise<T>): Promise<AskOutcome<T>> => {
+      // An answer that waited its turn while someone else signed in is not theirs to send.
+      if (!myId || !k || !signedInAs(session, myId)()) return { ok: false, message: "Sign in to change this plan.", here: alive.current };
+      untell(k, about);
+      const call = send();
+      let spoken = false;
+      void call.then(() => { spoken = true; }, () => { spoken = true; });
+      try {
+        const value = await (noLimit ? call : withTimeout(call, VOTE_TIMEOUT_MS));
+        // The page has gone, so it can't draw this: the ones open now read it.
+        if (!alive.current) reread(k);
+        return { ok: true, value };
+      } catch (e) {
+        const message = messageFor(e);
+        const line = `${lost} ${message}`;
+        if (!spoken) {
+          call.then(() => {
+            // A yes after we said no: what was said no longer holds. A newer line about the same change stays.
+            untell(k, about, line);
+            onLate?.(message);
+            reread(k);
+          }, () => undefined);
+        }
+        const here = alive.current;
+        if (!here && signedInAs(session, myId)()) tell(k, about, line);
+        // Whatever was refused, the server has the truth.
+        reread(k);
+        return { ok: false, message, here };
+      }
+    },
+    [session, myId, k],
+  );
 
   // First load, and again when the account changes.
   useEffect(() => {
@@ -251,6 +308,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         }
         // A newer tap for the same place may have been undone with it: the server has the truth.
         void refresh();
+        if (!alive.current && signedInAs(session, myId)()) tell(k, "vote", `Your vote wasn't saved. ${messageFor(e)}`);
         return { ok: false, message: messageFor(e) };
       }
     },
@@ -265,5 +323,5 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     [k, store],
   );
 
-  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => setNote(null), refresh, flush, vote, patch, myId };
+  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => { if (k) untell(k); }, refresh, settle, ask, flush, vote, patch, myId };
 }

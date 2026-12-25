@@ -304,6 +304,12 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.members = p.members.filter((m) => m.userId !== seg[3]);
       return json(200, { ok: true });
     }
+    if (seg[2] === "members" && seg[4] === "approve" && method === "POST") {
+      const m = p.members.find((x) => x.userId === seg[3]);
+      if (!m) return err(404, "not_found", "Not in this Plan.");
+      m.joinApproved = true;
+      return json(200, { member: memberOut(m, p) });
+    }
     if (sub === "me/state") {
       member.state = body!.state as Member["state"];
       if (member.state === "out") p.availability.set(me, { answer: "cant", ranges: [] });
@@ -486,7 +492,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   let totalsHeld: Promise<void> | null = null;
   // One route made to wait, or to say no, so a test can look between the tap and the answer.
   let held: { route: RegExp; gate: Promise<void> } | null = null;
-  let saysNo: { route: RegExp; message: string } | null = null;
+  let saysNo: { route: RegExp; message: string; times: number } | null = null;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
     const path = u.pathname.replace(/^\/api/, "");
@@ -499,7 +505,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (path === "/me" || path.startsWith("/me/saves")) return auth.fetch(url, init);
     if (path.endsWith("/totals")) await totalsHeld;
     if (held?.route.test(`${method} ${path}`)) await held.gate;
-    if (saysNo?.route.test(`${method} ${path}`)) return err(409, "conflict", saysNo.message);
+    if (saysNo?.route.test(`${method} ${path}`) && saysNo.times-- > 0) return err(409, "conflict", saysNo.message);
     // As the API: an "I decide" answer made on an older version of the plan is refused.
     const seen = (body as { rev?: number } | undefined)?.rev;
     const asked = plans.get(path.split("/")[2] ?? "")?.iDecide;
@@ -552,9 +558,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       held = { route, gate: new Promise<void>((r) => (release = r)) };
       return release;
     },
-    /** Calls matching `route` are refused with these words. */
-    refuse(route: RegExp, message: string) {
-      saysNo = { route, message };
+    /** Calls matching `route` are refused with these words, all of them or the first few. */
+    refuse(route: RegExp, message: string, times = Infinity) {
+      saysNo = { route, message, times };
     },
     calls,
     plans,

@@ -131,7 +131,7 @@ export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pi
 
 /** A request that hangs (a half-open connection after a network switch) counts as no internet. */
 export const VOTE_TIMEOUT_MS = 15_000;
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   const timer = new Promise<never>((_, rej) => {
     t = setTimeout(() => rej(new ApiCallError(0, "network", "The request timed out.")), ms);

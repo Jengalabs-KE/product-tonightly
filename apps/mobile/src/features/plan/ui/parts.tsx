@@ -252,12 +252,18 @@ export function QueueNotice({ q }: { q: UsePlan }) {
           </Notice>
         </View>
       ) : null}
-      {q.note ? (
-        <Pressable feedback="dim" onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`}>
-          <Notice tone="error">{q.note}</Notice>
-        </Pressable>
-      ) : null}
+      <NoteLine q={q} />
     </View>
+  );
+}
+
+/** What was refused after its page was left, or a late vote that was. It stays until it is tapped away. */
+export function NoteLine({ q }: { q: UsePlan }) {
+  if (!q.note) return null;
+  return (
+    <Pressable feedback="dim" onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`} testID="plan-note">
+      <Notice tone="error">{q.note}</Notice>
+    </Pressable>
   );
 }
 

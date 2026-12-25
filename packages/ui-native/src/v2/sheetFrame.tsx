@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -16,6 +16,14 @@ import { sheetRest } from "./settle";
 
 /** The sheet moves itself. On the web the modal keeps its fade: without one it adds a second, nameless dialog at once. */
 const MODAL_MOVE = Platform.OS === "web" ? "fade" : "none";
+/**
+ * How much of the bottom of the screen the phone keeps for itself (Android's own buttons, the iPhone's home line). The app
+ * says it once, at its root; a sheet's window reaches down to the very edge, so without it the last button lies under them.
+ */
+const PhoneBottom = createContext(0);
+export const PhoneBottomProvider = PhoneBottom.Provider;
+/** Clear air between a sheet's last line and the phone's own buttons. */
+const AIR = 8;
 /** Space left above a tall sheet. */
 const TOP = 0.06;
 /** Asked to close by a drag and still open after this long: the screen said no, so it comes back. */
@@ -85,6 +93,10 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const win = useWindowDimensions();
   // A modal is its own window: the room the app makes for the keyboard does not reach it.
   const keys = useKeyboardRoom();
+  const phoneBottom = useContext(PhoneBottom);
+  // The keyboard covers the phone's own buttons, so over it only the sheet's own padding is left.
+  const bottom = keys.room ? 0 : phoneBottom && phoneBottom + AIR;
+  const paddingBottom = Math.max(Number(look.paddingBottom ?? 0), bottom);
   const [tall, setTall] = useState(size === "large");
   const [more, setMore] = useState(false);
   /** A medium sheet at rest is at most this much of the room it has. Over a keyboard there is little, so it takes nearly all. */
@@ -254,7 +266,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
         <View testID="sheet-room" style={{ flex: 1, overflow: "hidden" }} onLayout={onRoot} pointerEvents={open ? "auto" : "none"} aria-hidden={open ? undefined : true}>
           <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dim }, shade]} />
           <Pressable style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} aria-label="Close" role="button" />
-          <Animated.View role="dialog" aria-modal aria-label={title} testID="sheet" onLayout={onPanel} style={[{ position: "absolute", left: 0, right: 0, top: 0 }, height, look, move]}>
+          <Animated.View role="dialog" aria-modal aria-label={title} testID="sheet" onLayout={onPanel} style={[{ position: "absolute", left: 0, right: 0, top: 0 }, height, look, { paddingBottom }, move]}>
             <TouchTakenProvider value={open ? taken : SHUT}>
             <GestureDetector gesture={bar}>
               <View collapsable={false} testID="sheet-bar">{header}</View>

@@ -10,7 +10,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { HapticsProvider, MOTION, useKeyboardRoom, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
+import { HapticsProvider, MOTION, PhoneBottomProvider, useKeyboardRoom, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
@@ -129,6 +129,7 @@ function AppStack() {
     void setupNotificationChannels().catch(() => undefined);
   }, []);
   return (
+    <PhoneBottomProvider value={safe.bottom}>
     <View onLayout={keys.onLayout} style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: keys.room }}>
       <StatusBar style={theme.name === "dark" || darkTop ? "light" : "dark"} />
       <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} onRetry={retry} />
@@ -153,6 +154,7 @@ function AppStack() {
         </OnePerson>
       </SafeAreaInsetsContext.Provider>
     </View>
+    </PhoneBottomProvider>
   );
 }
 

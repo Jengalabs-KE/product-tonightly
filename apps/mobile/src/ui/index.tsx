@@ -5,7 +5,7 @@
  * When kit v3 adds these, delete them here and the screens keep working (same names).
  */
 import { useState, type ComponentType, type ReactNode } from "react";
-import { ActivityIndicator, Linking, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { ActivityIndicator, Linking, ScrollView, TextInput, useWindowDimensions, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { EMPTY_COPY, ERROR_COPY, PHOSPHOR, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
 import { EmptyState as KitEmptyState, ICONS, Pressable, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
 import Animated, { interpolateColor, useAnimatedStyle } from "react-native-reanimated";
@@ -122,22 +122,41 @@ export function ChipRow({ children, scroll, label }: { children: ReactNode; scro
   return <View role="group" aria-label={label} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[2] }}>{children}</View>;
 }
 
-/** The white thumb slides under the choice; the words sit on top and do not move. */
+/** About how wide a word is, in letter heights: a little too much rather than too little. */
+const wordWidth = (word: string): number => [...word].reduce((w, ch) => w + (/[iljtfrI1'’.,:;!|()-]/.test(ch) ? 0.36 : /[mwMW@%]/.test(ch) ? 0.88 : /[A-Z]/.test(ch) ? 0.7 : 0.57), 0);
+
+/**
+ * How many tabs stand side by side. All of them at normal text. With large text a word can need more than its share, and
+ * a phone then breaks it in the middle: the tabs take two rows or more instead, never with one left alone on the last.
+ */
+export function tabColumns(labels: readonly string[], width: number, fontScale: number, letter: number): number {
+  if (fontScale <= 1) return labels.length;
+  const widest = Math.max(...labels.flatMap((l) => l.split(/\s+/)).map(wordWidth)) * letter * fontScale;
+  let n = Math.max(1, Math.min(labels.length, Math.floor(width / widest)));
+  while (n > 1 && labels.length % n === 1) n--;
+  return n;
+}
+
+/** The white thumb slides under the choice; the words sit on top and do not move. In more than one row the choice is filled where it is. */
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: ReadonlyArray<{ value: T; label: string }>; label: string }) {
   const c = useTheme().colors;
   const at = options.findIndex((o) => o.value === value);
   const { place, seen } = useThumb(at);
+  const win = useWindowDimensions();
+  const [wide, setWide] = useState(0);
+  const columns = tabColumns(options.map((o) => o.label), (wide || win.width - space.gutter * 2) - 4, win.fontScale, tokens.typography.label.fontSize);
+  const rows = columns < options.length;
   const thumb = useAnimatedStyle(() => ({ opacity: at < 0 ? 0 : seen.get(), transform: [{ translateX: `${Math.max(place.get(), 0) * 100}%` as const }] }), [at, place, seen]);
   return (
-    <View role="tablist" aria-label={label} style={{ padding: 2, borderRadius: radius.pill, backgroundColor: c.fill }}>
-      <View style={{ flexDirection: "row" }}>
-        <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: `${100 / options.length}%`, borderRadius: radius.pill, backgroundColor: c.surface }, thumb]} />
+    <View role="tablist" aria-label={label} onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={{ padding: 2, borderRadius: rows ? TAP / 2 + 2 : radius.pill, backgroundColor: c.fill }}>
+      <View style={{ flexDirection: "row", flexWrap: rows ? "wrap" : "nowrap" }}>
+        {rows ? null : <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: `${100 / options.length}%`, borderRadius: radius.pill, backgroundColor: c.surface }, thumb]} />}
         {options.map((o) => {
           const on = o.value === value;
           return (
             <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label} feedback="dim" haptic={on ? undefined : "selection"} onPress={() => onChange(o.value)}
-              style={{ flex: 1, minHeight: TAP, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-              <Text variant="label" color="inherit" style={{ color: on ? c.text : c["text-2"] }}>{o.label}</Text>
+              style={{ ...(rows ? { width: `${100 / columns}%` as const, backgroundColor: on ? c.surface : undefined } : { flex: 1 }), minHeight: TAP, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+              <Text variant="label" color="inherit" style={{ textAlign: "center", color: on ? c.text : c["text-2"] }}>{o.label}</Text>
             </Pressable>
           );
         })}

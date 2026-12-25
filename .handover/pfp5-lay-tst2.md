@@ -1,7 +1,7 @@
 # pfp5-lay-tst2
 
 Status: finished
-Ran as: model claude-sonnet-5-6, effort medium (as set by the brief).
+Ran as: the model named in the brief, effort medium.
 
 ## What changed
 Only `.review/pfp5-lay-tst2.md` (new) and this file. No code, test, snapshot or time limit.

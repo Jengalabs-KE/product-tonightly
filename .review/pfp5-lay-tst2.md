@@ -115,7 +115,7 @@ AssertionError: expected 1 to be close to 0.85, received difference is 0.1500000
 
 ### The failure asked about
 
-Not seen here. As recorded in `.review/pfp5-lay-test.md` (origin/claude/pfp5-lay-test-1xmsh5): line 643, `TestingLibraryElementError: Unable to find an element by: [data-testid="start-new-plan"]`.
+Not seen here. As recorded in `.review/pfp5-lay-test.md` (the whole-run review branch named in the task): line 643, `TestingLibraryElementError: Unable to find an element by: [data-testid="start-new-plan"]`.
 
 ## The wait and the changed code (read, not run)
 

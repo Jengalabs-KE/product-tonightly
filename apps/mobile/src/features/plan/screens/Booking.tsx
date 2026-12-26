@@ -43,6 +43,7 @@ export function PlanBookingScreen() {
 }
 
 function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; self: boolean; pitchId: string | null }) {
+  const words = useBookingWords();
   const api = useApi();
   const port = useBookings();
   const stored = useBooking(d.plan.id);
@@ -76,7 +77,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
-        <Notice tone="plain">There's nothing to book yet. The plan books once the Huddle has a winner.</Notice>
+        <Notice tone="plain">{words.notYet}</Notice>
         <CantMakeIt plan={d.plan} onChanged={() => void q.refresh()} />
       </Screen>
     );
@@ -197,7 +198,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <Sheet open={cancelOpen} title="Cancel the booking?" onClose={() => setCancelOpen(false)}>
           <View style={{ gap: 12 }}>
             <Text variant="body" color="text-2">{booking.route === "whatsapp"
-              ? `I'll tell ${venue} the table isn't needed, and tell your crew. No deposit was paid.`
+              ? words.cancelTheirs(venue) ?? `I'll tell ${venue} the table isn't needed, and tell your crew. No deposit was paid.`
               : `You booked this one directly, so please let ${venue} know yourself. Your crew sees it's off.`}</Text>
             {booking.route !== "whatsapp" && place?.whatsapp ? (
               <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void Linking.openURL(whatsappToUrl(place.whatsapp!, `Hi, I need to cancel the table for ${det.partySize} on ${dayText(det.planDate)} at ${formatClock(det.time)}${det.name ? `, name ${det.name}` : ""}. Sorry, and thank you.`))}>Message them</Button>
@@ -205,7 +206,9 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
             {booking.route !== "whatsapp" && place?.phone ? (
               <Button variant="secondary" full icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button>
             ) : null}
-            <Button variant="danger" full loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-confirm">Cancel booking</Button>
+            {booking.route === "whatsapp" && words.cancelTheirs(venue) ? null : (
+              <Button variant="danger" full loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-confirm">Cancel booking</Button>
+            )}
             <Button variant="ghost" full onPress={() => setCancelOpen(false)}>Keep it</Button>
           </View>
         </Sheet>

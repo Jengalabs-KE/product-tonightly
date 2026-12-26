@@ -13,6 +13,8 @@ export function useTillyAsks(): boolean {
   return port.live || !!(port as Partial<LocalBookings>).testMode;
 }
 
+const noNumberLine = (venue: string): string => `We don't have a number for ${venue}. Walk in, or ask them another way.`;
+
 export function bookingWordsFor(tillyAsks: boolean) {
   return {
     /** A booking with no plan yet. */
@@ -25,10 +27,33 @@ export function bookingWordsFor(tillyAsks: boolean) {
     organiserBooks: tillyAsks
       ? "The organiser books the table. You'll see it here as soon as it's sent."
       : "The organiser calls or messages the place. Once they save the answer, you'll see it here.",
+    /** The booking step while the plan is still voting. */
+    notYet: tillyAsks
+      ? "There's nothing to book yet. The plan books once the Huddle has a winner."
+      : "There's nothing to book yet. Once your crew has decided, the organiser calls or messages the place.",
     howHeading: tillyAsks ? "How the ask is sent" : "How to ask them",
     /** Under "how", for a decided plan: why Tilly can't ask, or with the switch off who does. */
     planRefusal: (block: Block | null, venue: string): string | null => (tillyAsks && block ? blockWords(block, venue) : null),
-    planNote: (venue: string): string | null => (tillyAsks ? null : `Your crew has voted. Call or message ${venue} yourself, then tell them how it went.`),
+    planNote: (venue: string): string | null => (tillyAsks ? null : `Your plan is decided. Call or message ${venue} yourself, then tap how it went.`),
+    /** The result's line over "Book it myself", for the person's own booking: only what the place's record holds. */
+    bookLine: (people: number, venue: string, place: { whatsapp?: string | null; phone?: string | null; website?: string | null } | null): string => {
+      const ask = `Book a table for ${people} at ${venue}.`;
+      if (!place) return ask;
+      if (place.whatsapp && place.phone) return `${ask} I've written the message and the call script for you.`;
+      if (place.whatsapp) return `${ask} I've written the message for you.`;
+      if (place.phone) return `${ask} I've written the call script for you.`;
+      return place.website ? `${ask} We don't have a number for them, so try their website.` : noNumberLine(venue);
+    },
+    /** With the switch off, in place of any route for a place with no number. Null: today's words stand. */
+    noNumber: (venue: string): string | null => (tillyAsks ? null : noNumberLine(venue)),
+    /** The panel of a place with no way to book. A plan with friends is not told to plan with friends. */
+    noChannel: (inPlan: boolean): string | null => (inPlan && !tillyAsks
+      ? null
+      : "We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot."),
+    /** After the person's own call or message. Outside a plan there is no crew to tell. */
+    afterOwn: (inPlan: boolean): string | null => (inPlan || tillyAsks ? "When they answer, tap how it went so your crew knows." : null),
+    /** A table Tilly booked earlier can't be cancelled from a phone with the switch off. */
+    cancelTheirs: (venue: string): string | null => (tillyAsks ? null : `Call ${venue} to cancel it.`),
     /** The line over the written message, for a venue marked for WhatsApp. */
     fromYourWhatsApp: (venue: string): string => tillyAsks
       ? `${venue} hasn't joined Plansy yet, so I can't message them. Send this from your WhatsApp. It's written for you:`

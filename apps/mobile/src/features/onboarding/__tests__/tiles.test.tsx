@@ -41,8 +41,8 @@ describe.each(SETS)("the %s tiles on a narrow phone", (_name, labels) => {
 });
 
 describe("the tiles on screen", () => {
-  const draw = (scale: number) => {
-    Object.assign(win, { width: 360, fontScale: scale });
+  const draw = (scale: number, width = 360) => {
+    Object.assign(win, { width, fontScale: scale });
     render(
       <KitThemeProvider theme="light" fonts="system">
         <ThemeProvider theme="light">
@@ -61,4 +61,13 @@ describe("the tiles on screen", () => {
     expect(draw(1.5)).toEqual(["45%", "45%"]);
     expect(draw(2)).toEqual(["45%", "45%"]);
   });
+
+  it("take the whole row each on a phone 320 wide at 2 times text", () => {
+    expect(draw(2, 320)).toEqual(["100%", "100%"]);
+  });
+});
+
+it("counts a tenth over the letters, and the tile's border and padding", () => {
+  // "mmmm" is 53 points at 15 points, 58 with the tenth. Three tiles in 217 are 67 wide, 55 inside the chrome.
+  expect(tileColumns(["mmmm"], 217, 1, 12)).toBe(2);
 });

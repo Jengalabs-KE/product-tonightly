@@ -60,6 +60,8 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   }
 
   const warning = closed ? <View testID="place-closed" style={{ marginBottom: 12 }}><Notice tone="warning">{closed}</Notice></View> : null;
+  // Switch off and no number: no message or call to offer, so only a table got another way can be saved.
+  const noNumber = closed || route !== "none" ? null : words.noNumber(venue);
 
   if (!iOrganise) {
     return (
@@ -72,11 +74,12 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
     );
   }
 
-  if (closed) {
+  if (closed || noNumber) {
     return (
       <Screen testID="plan-booking" bottom={<Button full disabled={!ready} loading={busy} onPress={() => void f.save()} testID="save-booked">Booked it? Save it here</Button>}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {warning}
+        {noNumber ? <View style={{ marginBottom: 12 }}><Notice tone="plain">{noNumber}</Notice></View> : null}
         <SectionLabel>The table you booked</SectionLabel>
         <Text variant="label">Time</Text>
         <View style={{ marginTop: 8 }}>

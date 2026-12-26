@@ -216,7 +216,8 @@ export function PlansScreen() {
           <Button full variant="ghost" onPress={() => setAsk(null)}>{"Don't add"}</Button>
         </View>
       </Sheet>
-      <Sheet open={joinOpen} title="Join with a code" onClose={() => setJoinOpen(false)}>
+      {/* The keyboard up and large text put the button below the edge: the sheet then scrolls to it. */}
+      <Sheet open={joinOpen} title="Join with a code" onClose={() => setJoinOpen(false)} endOnKeys>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">Ask the organiser for the 6 letters on their plan.</Text>
           <TextField label="Code" value={code} onChangeText={(t: string) => setCode(t.replace(/[^a-zA-Z]/g, "").slice(0, 6).toUpperCase())} autoCapitalize="characters" autoCorrect={false} placeholder="KPTRWZ" testID="join-code-input" error={joinErr ?? undefined} />

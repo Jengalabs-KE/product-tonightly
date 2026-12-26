@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -58,6 +58,11 @@ export type SheetFrameProps = {
    * moves. Without it a button that ends the sheet lies on the very edge that cuts, and loses its bottom there.
    */
   tail?: number;
+  /**
+   * When the keyboard takes its room, scroll to the last line. For a short form whose button ends the sheet; not for
+   * a long one, where it would carry the field being typed in out of sight.
+   */
+  endOnKeys?: boolean;
 };
 
 /** Keeps the sheet on screen while it leaves, with the content it had. */
@@ -96,7 +101,7 @@ export function SheetFrame(props: SheetFrameProps) {
   return <Moving {...(open ? props : kept.current)} open={open} onLaid={() => { laid.current = true; }} onGone={(v) => { gone.current = v; }} onLeft={end} />;
 }
 
-function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, tail = 0, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
+function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, tail = 0, endOnKeys, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
   const win = useWindowDimensions();
   // A modal is its own window: the room the app makes for the keyboard does not reach it.
   const keys = useKeyboardRoom();
@@ -113,6 +118,9 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const rooted = useRef(false);
   const view = useRef(0);
   const content = useRef(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  /** Asked after each new measure: the room for the keyboard reaches the scrolling part a layout later. */
+  const toEnd = () => { if (endOnKeys && keys.room) scroll.current?.scrollToEnd(); };
   /** The height changed under a finger, so the rest is out of date. */
   const missed = useRef(false);
   const live = useRef({ open, onClose, tall });
@@ -281,7 +289,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
             <GestureDetector gesture={body}>
               <View collapsable={false} style={{ flexGrow: 1, flexShrink: 1, marginBottom: still ? 0 : -tail }}>
                 {still ?? (
-                  <ScrollView testID="sheet-scroll" bounces={false} contentContainerStyle={{ paddingBottom: tail }} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); }}>
+                  <ScrollView ref={scroll} testID="sheet-scroll" bounces={false} contentContainerStyle={{ paddingBottom: tail }} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); toEnd(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); toEnd(); }}>
                     {children}
                   </ScrollView>
                 )}

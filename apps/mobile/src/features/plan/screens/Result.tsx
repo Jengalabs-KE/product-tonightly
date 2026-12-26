@@ -12,7 +12,7 @@ import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
-import { useTillyAsks } from "../booking/words";
+import { useBookingWords, useTillyAsks } from "../booking/words";
 import { artFor, pitchMeta } from "../logic/huddle";
 import { loopResultOf } from "../logic/flow";
 import { isDecided, isOpen, tallyText } from "../logic/rules";
@@ -85,6 +85,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const stored = useBooking(plan.id);
   // With the booking switch off Tilly asks no venue: offer only "book it myself".
   const tillyBooks = useTillyAsks();
+  const words = useBookingWords();
   const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
   useEffect(() => {
     if (!showDeciding) return;
@@ -320,7 +321,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                     </>
                   ) : (
                     <>
-                      <TillyBubble showName={false}>{`Book a table for ${people} at ${winner.target?.name ?? "the venue"}. I've written the message and the call script for you.`}</TillyBubble>
+                      <TillyBubble showName={false}>{words.bookLine(people, winner.target?.name ?? "the venue", place)}</TillyBubble>
                       <Button variant="glow" full onPress={() => openBooking(true)} testID="book-self">Book it myself</Button>
                     </>
                   )}

@@ -49,7 +49,9 @@ export function bookingWordsFor(tillyAsks: boolean) {
     /** The panel of a place with no way to book. A plan with friends is not told to plan with friends. */
     noChannel: (inPlan: boolean): string | null => (inPlan && !tillyAsks
       ? null
-      : "We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot."),
+      : tillyAsks
+        ? "We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot."
+        : "We don't have a way to book this place yet. You can plan with friends and pick another spot."),
     /** After the person's own call or message. Outside a plan there is no crew to tell. */
     afterOwn: (inPlan: boolean): string | null => (inPlan || tillyAsks ? "When they answer, tap how it went so your crew knows." : null),
     /** A table Tilly booked earlier can't be cancelled from a phone with the switch off. */

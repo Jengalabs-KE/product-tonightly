@@ -81,7 +81,7 @@ The frame was laid out in the phone's engine at 10,800 combinations for each sid
 
 - So no sheet is taller, shorter or moved by this change, and none jumps because of the layout.
 - This is the frame with blocks of a set height, not each sheet's real words. A long sheet still needs a scroll to its button, as on main.
-- Closing by the scrim, the finger, the back button and the sheet's own button all set the same `open` to false, and a sheet its page takes away runs the same step. The two last and the Close button have tests; the others were read.
+- Closing by the scrim, the finger, the back button and the sheet's own button all set the same `open` to false, and a sheet its page takes away runs the same step. The Close button, a sheet its page closes and one its page takes away have tests of the keyboard step; the scrim, the finger and the back button were read in the code.
 - In a browser nothing changes: the new step is skipped, and the page's field keeps the focus while the sheet is up.
 - iPhone, from the code only: the strip fault was there too and is repaired. The page's keyboard now goes as a sheet opens. The missing room for the sheet's own keyboard is as on main (an open row).
 
@@ -124,7 +124,7 @@ A clean copy of exactly the reviewed commit, four parts at the same time.
 | `plus.test.tsx` alone, here | `Tests  2 failed \| 23 passed (25)`, the same two |
 | `plus.test.tsx` alone, on main | `Tests  25 passed (25)` |
 
-- The two failures are finding 1. They are not shaky. No known shaky test failed in this run; one run does not show that they are steady.
+- The two failures are finding 1. They are not shaky. Two are on record as shaky on main: "saves the first name" (`onboarding/__tests__/screens.test.tsx`) and the file `night/__tests__/screens.test.tsx`. Both passed in this run; one run does not show that they are steady.
 - A first start of the run was stopped after about two minutes: the shared packages had not been built, so the phone app's files could not load. No result was taken from it.
 
 Verdict: not clean, one major. The three repairs are right and nothing a person sees got worse. Update the four stored lines of finding 1, run `plus.test.tsx`, and it can land. The minors can wait.

@@ -755,7 +755,7 @@ id=sheet-room
       id=tilly-limit
         bg=rgba(243,244,246,0.09)
           ink=rgb(255,181,71) "Example"
-        ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+        ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding and inviting don't use asks."
         role=button name="Back to my plan" bg=rgba(0,0,0,0)
           ink=rgb(147,178,255) "Back to my plan"
     bg=rgb(32,34,39)
@@ -777,7 +777,7 @@ id=sheet-room
       id=tilly-limit
         bg=rgba(23,24,28,0.07)
           ink=rgb(168,87,0) "Example"
-        ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+        ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding and inviting don't use asks."
         role=button name="Back to my plan" bg=rgba(0,0,0,0)
           ink=rgb(27,70,209) "Back to my plan"
     bg=rgb(245,246,248)

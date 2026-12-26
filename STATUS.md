@@ -1,5 +1,9 @@
 # Status
 
+## 26 Dec 2026: booking words with the switch off, and the join sheet (pxbookwords), tested
+
+With booking off, a place with no number can be saved as booked and no screen claims a message that isn't there. "Join with a code" scrolls to its button when Android's keyboard comes up. Not tried on a phone. No database step, no switch changed.
+
 ## 24 Dec 2026: the phone app makes room for Android's keyboard (stack-o), tested, not yet landed
 
 On Android the keyboard covered the bottom of a page or a sheet, such as the Ask box and "Send code". Pages and sheets now leave room for it. Seen on an emulator on the pages; most sheets are not seen on a phone yet (`docs/OPEN-ITEMS.md`). No database step, no switch changed. Needs a new phone build; web and API stay as they are. Counts: `.handover/stack-o.md`.

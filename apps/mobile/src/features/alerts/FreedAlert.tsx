@@ -11,6 +11,7 @@ import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Button, Chip, ChipRow, Notice, Sheet, Stepper, Surface, Text, space } from "@/src/ui";
 import { alertDayLabel, dayWords } from "./days";
+import { useBookingWords } from "../plan/booking/words";
 
 export { dayWords };
 
@@ -44,6 +45,7 @@ export function alertLine(a: Pick<FreedAlert, "kind" | "day" | "from" | "to" | "
 }
 
 export function FreedAlertRow({ target, name }: { target: Target; name: string }) {
+  const words = useBookingWords();
   const api = useApi();
   const session = useSession();
   const router = useRouter();
@@ -123,7 +125,7 @@ export function FreedAlertRow({ target, name }: { target: Target; name: string }
       ) : (
         <View style={{ gap: space[1] }}>
           <Button kind="tinted" size="sm" icon="bell" loading={busy && !open} onPress={start} testID="freed-alert-on">{label}</Button>
-          <Text variant="footnote" color="text-muted">Alerts only. We never book without your tap.</Text>
+          <Text variant="footnote" color="text-muted">{words.alertFoot}</Text>
         </View>
       )}
       {error && !open ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}

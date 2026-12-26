@@ -20,6 +20,7 @@ import { fromRanking, type HubItem } from "../explore/hub/cards";
 import { openItem } from "../explore/hub/nav";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { listedLine, thingPrice } from "../thing/words";
+import { useBookingWords } from "../plan/booking/words";
 import {
   CATEGORY_CHIPS, EMPTY, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, filterCount, forKinds, isBlank, keyOf, splitForMap, thingsOnly,
   toQuery, toThingsQuery, toggle, understoodWords,
@@ -332,6 +333,7 @@ export function ResultsMap({ items, onOpen }: { items: HubItem[]; onOpen: (item:
 
 /** Every filter, in a bottom sheet. Nothing applies until "Show results". */
 export function FiltersSheet({ value, onClose, onApply }: { value: SearchState; onClose: () => void; onApply: (s: SearchState) => void }) {
+  const words = useBookingWords();
   const [d, setD] = useState(value);
   const set = (patch: Partial<SearchState>) => setD((x) => ({ ...x, ...patch }));
   return (
@@ -367,7 +369,7 @@ export function FiltersSheet({ value, onClose, onApply }: { value: SearchState; 
         ) : (
           <>
             <Toggle label="Open now" checked={d.openNow} onChange={(v) => set({ openNow: v })} />
-            <Toggle label="Can book in the app" checked={d.bookable} onChange={(v) => set({ bookable: v })} />
+            <Toggle label={words.searchBookable} checked={d.bookable} onChange={(v) => set({ bookable: v })} />
             <ChipRow label="Price up to">
               <Chip selected={!d.maxPriceBand} onPress={() => set({ maxPriceBand: 0 })}>Any</Chip>
               {PRICE_BANDS.map((p) => <Chip key={p.band} selected={d.maxPriceBand === p.band} onPress={() => set({ maxPriceBand: p.band })}>{p.label}</Chip>)}

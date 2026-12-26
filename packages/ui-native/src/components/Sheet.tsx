@@ -10,6 +10,9 @@ import { SheetFrame } from "../v2/sheetFrame";
 import { IconButton } from "./Button";
 import { Text } from "./Text";
 
+/** Clear room under the sheet's last control, inside the part that scrolls (see `SheetFrame.tail`). */
+const TAIL = 8;
+
 export type SheetProps = {
   open: boolean;
   title: string;
@@ -17,13 +20,15 @@ export type SheetProps = {
   children: ReactNode;
   /** Render in place instead of in a Modal (gallery, previews). */
   inline?: boolean;
+  /** Keyboard up: scroll to the last button (see `SheetFrame.endOnKeys`). */
+  endOnKeys?: boolean;
 };
 
 /**
  * Bottom sheet, as tall as its content. It follows the finger and closes at the finger's speed. Android back and the
  * scrim close it; screen readers treat it as a modal.
  */
-export function Sheet({ open, title, onClose, children, inline }: SheetProps) {
+export function Sheet({ open, title, onClose, children, inline, endOnKeys }: SheetProps) {
   const theme = useTheme();
   const c = theme.colors;
   const play = useHaptics();
@@ -52,7 +57,7 @@ export function Sheet({ open, title, onClose, children, inline }: SheetProps) {
     );
   }
   return (
-    <SheetFrame open={open} title={title} onClose={onClose} size="fit" reduced={reduced} dim={c.scrim} look={look} header={header}>
+    <SheetFrame open={open} title={title} onClose={onClose} size="fit" reduced={reduced} dim={c.scrim} look={look} header={header} tail={TAIL} endOnKeys={endOnKeys}>
       {children}
     </SheetFrame>
   );

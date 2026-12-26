@@ -24,8 +24,9 @@ import { artFor } from "../logic/huddle";
 import { addDays, dayChoices, dayOf, dayText, minutesOf } from "../logic/time";
 import type { Place } from "../logic/types";
 import { closeBookingSheet, registerBookingHost, useBookingSnap, visibleReasons, type BookingItem } from "./item";
-import { BOOKING_RULES, QUEUED_TEXT, blockWords, hasAnyChannel, type BookingRules } from "./logic";
+import { BOOKING_RULES, QUEUED_TEXT, hasAnyChannel, type BookingRules } from "./logic";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
+import { useBookingWords } from "./words";
 
 /** Every half hour from 5:00pm to 10:30pm, for a booking made outside a plan (no window to stay inside). */
 const SOLO_TIMES = Array.from({ length: 12 }, (_, i) => 17 * 60 + i * 30);
@@ -47,6 +48,7 @@ export function BookingSheetHost({ rules }: { rules?: BookingRules }) {
 
 export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: BookingItem; onClose: () => void; rules?: BookingRules }) {
   const api = useApi();
+  const words = useBookingWords();
   const [loaded, setLoaded] = useState<{ id: string; place: Place | null } | null>(null);
   useEffect(() => {
     if (item.place !== undefined || !item.placeId) return;
@@ -65,7 +67,7 @@ export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: B
           <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View>
         ) : item.plan && !item.plan.organiser ? (
           <View style={{ padding: 16, gap: 12 }}>
-            <Notice tone="plain">The organiser books the table. You'll see it here as soon as it's sent.</Notice>
+            <Notice tone="plain">{words.organiserBooks}</Notice>
           </View>
         ) : (
           <Body item={item} place={place} rules={rules} onClose={onClose} />
@@ -139,8 +141,10 @@ function RowBox({ children }: { children: ReactNode }) {
 function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f: BookingForm; onClose: () => void }) {
   const { route, size, time, times, day, name } = f;
   const hasPlan = f.hasPlan;
+  const words = useBookingWords();
   const venue = item.venue;
-  const refusal = hasPlan && route !== "whatsapp" && f.block ? blockWords(f.block, venue) : null;
+  const refusal = hasPlan && route !== "whatsapp" ? words.planRefusal(f.block, venue) : null;
+  const note = hasPlan ? words.planNote(venue) : null;
   const how = route === "whatsapp"
     ? { title: `Tilly sends it on WhatsApp to ${venue}`, sub: "Our team confirmed their number by phone." }
     : route === "self_whatsapp"
@@ -184,7 +188,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
         </GroupedList>
       </View>
 
-      <Head>How the ask is sent</Head>
+      <Head>{words.howHeading}</Head>
       <View style={{ marginHorizontal: 16, gap: 8 }}>
         <GroupedList inset={16}>
           <RowBox>
@@ -193,9 +197,11 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
           </RowBox>
         </GroupedList>
         {!hasPlan ? (
-          <Notice tone="plain">{`Tilly asks ${venue} for you once your crew has decided. Start a plan with friends and she'll take it from there.`}</Notice>
+          <Notice tone="plain">{words.soloNote(venue)}</Notice>
         ) : refusal ? (
           <View testID="refusal"><Notice tone="warning">{refusal}</Notice></View>
+        ) : note ? (
+          <Notice tone="plain">{note}</Notice>
         ) : null}
         {hasPlan && route === "whatsapp" && f.queued ? (
           <View testID="queued"><Notice tone="info" icon="clock">{`It's late. We'll send at ${QUEUED_TEXT}.`}</Notice></View>
@@ -221,7 +227,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
         <Notice tone="plain" icon="info">Nothing is charged. You can cancel any time before they confirm.</Notice>
         {f.offline ? <View testID="offline"><Notice tone="warning" icon="wifi-slash">You're offline. Nothing was sent.</Notice></View> : null}
         {f.err ? <Notice tone="error">{f.err}</Notice> : null}
-        {f.opened ? <Text variant="footnote" color="text-muted">When they answer, tap how it went so your crew knows.</Text> : null}
+        {f.opened && words.afterOwn(hasPlan) ? <Text variant="footnote" color="text-muted">{words.afterOwn(hasPlan)}</Text> : null}
       </View>
 
       <Dock item={item} f={f} onClose={onClose} />
@@ -229,7 +235,7 @@ function Form({ item, place, f, onClose }: { item: BookingItem; place: Place; f:
       {!hasPlan && item.onPlan ? (
         <View style={{ marginHorizontal: 16, marginTop: 16, gap: 8 }}>
           <Text variant="headline">Going with friends?</Text>
-          <Text variant="footnote" color="text-2">Start a plan: your crew votes, and Tilly asks the venue for the table when it's decided.</Text>
+          <Text variant="footnote" color="text-2">{words.withFriends}</Text>
           <Button kind="tinted" icon="users-three" full onPress={() => { onClose(); item.onPlan?.(); }}>Plan this with friends</Button>
         </View>
       ) : null}
@@ -305,18 +311,27 @@ function CantBook({ item, place, f, onClose }: { item: BookingItem; place: Place
   const analytics = useAnalytics();
   const [failed, setFailed] = useState(false);
   const venue = item.venue;
+  const router = useRouter();
+  const words = useBookingWords();
+  const plan = item.plan ?? null;
+  const noNumber = plan && place && !place.whatsapp && !place.phone ? words.noNumber(venue) : null;
+  const noChannel = words.noChannel(!!plan);
   const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false }, place ? { placeId: place.id } : undefined);
   const any = hasAnyChannel(place);
   return (
     <View style={{ gap: 12, padding: 16 }} testID="cant-book">
       <VenueCardInline item={item} />
-      <Notice tone="warning">{`We can't book ${venue} through Plansy yet. Call them or message them yourself.`}</Notice>
+      <Notice tone="warning">{noNumber ?? `We can't book ${venue} through Plansy yet. Call them or message them yourself.`}</Notice>
       {place?.whatsapp ? <Button full icon="chat-circle-text" onPress={() => void f.openWhatsApp()}>Message them on WhatsApp</Button> : null}
       {place?.phone ? <Button kind="tinted" full onPress={() => void f.call()}>Call them</Button> : null}
       {place ? otherWays(place).map((w) => (
         <Button key={w.label} kind="tinted" full onPress={() => void openOut(w.url, "venue_site", track).then((ok) => setFailed(!ok))}>{w.label}</Button>
       )) : null}
-      {!any ? <Notice tone="plain">We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot.</Notice> : null}
+      {!any && noChannel ? <Notice tone="plain">{noChannel}</Notice> : null}
+      {/* A table got another way is saved on the booking step, as for a place that is shut. */}
+      {plan && words.noNumber(venue) && f.route === "none" ? (
+        <View testID="save-booked"><Button full onPress={() => { onClose(); router.push(`/plan/${plan.id}/booking` as never); }}>Booked it? Save it here</Button></View>
+      ) : null}
       {failed ? <Notice tone="error">That link didn't open on this phone.</Notice> : null}
       {f.err ? <Notice tone="error">{f.err}</Notice> : null}
       {item.onPlan ? <Button kind="tinted" icon="users-three" full onPress={() => { onClose(); item.onPlan?.(); }}>Plan this with friends</Button> : null}

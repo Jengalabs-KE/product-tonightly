@@ -70,6 +70,7 @@ export function SheetFrame(props: SheetFrameProps) {
   // However a sheet goes (its button, the dim area, a drag, or its screen taking it away), the keyboard goes too. A field
   // on the page behind keeps the focus of its own window while the sheet is up, and would bring the keyboard back once the
   // sheet has gone: it gives the focus up as the sheet opens. A browser gives the focus back itself, and should.
+  // A field in the sheet that asks for the focus in an effect as it opens would lose it here: ask in a timer instead.
   useEffect(() => {
     if (!open) return undefined;
     if (Platform.OS !== "web") Keyboard.dismiss();

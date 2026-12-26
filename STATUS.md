@@ -1,5 +1,9 @@
 # Status
 
+## 26 Dec 2026: three small phone faults (pxsheetfix)
+
+The last button of the older sheet ("Join the plan") is whole on Android, closing "Paste a link" with the keyboard up closes the keyboard too, and with booking off a place with no number no longer tells anyone to call. The first two were seen on an emulator, at normal and 2 times text. No database step, no switch changed. Needs a new phone build: `.handover/pxsheetfix.md`.
+
 ## 26 Dec 2026: booking words with the switch off, and the join sheet (pxbookwords), tested
 
 With booking off, a place with no number can be saved as booked and no screen claims a message that isn't there. "Join with a code" scrolls to its button when Android's keyboard comes up. Not tried on a phone. No database step, no switch changed.

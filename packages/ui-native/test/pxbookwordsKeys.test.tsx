@@ -57,6 +57,36 @@ const keyboard = async () => {
   await relayout();
 };
 
+describe("the page behind a sheet, and the end of the sheet", () => {
+  it("a field on the page gives up the focus as the sheet opens, so it cannot bring the keyboard back", async () => {
+    const dismiss = vi.spyOn(Keyboard, "dismiss").mockImplementation(() => undefined);
+    const at = (up: boolean) => <ThemeProvider theme="light" fonts="system"><Sheet open={up} title="Join" onClose={() => undefined}><Button full>Join the plan</Button></Sheet></ThemeProvider>;
+    const { rerender } = render(at(false));
+    expect(dismiss).not.toHaveBeenCalled();
+    rerender(at(true));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    await relayout();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    rerender(at(false));
+    expect(dismiss).toHaveBeenCalledTimes(2);
+  });
+
+  it("in a browser the page's own field keeps it, as the browser gives it back", () => {
+    on("web");
+    const dismiss = vi.spyOn(Keyboard, "dismiss").mockImplementation(() => undefined);
+    render(<ThemeProvider theme="light" fonts="system"><Sheet open title="Join" onClose={() => undefined}><Button full>Join the plan</Button></Sheet></ThemeProvider>);
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
+  it("the part below the screen is placed from the panel's bottom, never by a share of its height", async () => {
+    // A phone counts "100%" without the panel's padding: from the top it lay over the last 8 points of the button.
+    const { getByTestId } = render(<ThemeProvider theme="light" fonts="system"><Sheet open title="Join" onClose={() => undefined}><Button full>Join the plan</Button></Sheet></ThemeProvider>);
+    await relayout();
+    const { top, bottom, height: tall } = getByTestId("sheet-below").style;
+    expect([top, bottom, tall]).toEqual(["", "-400px", "400px"]);
+  });
+});
+
 describe("a sheet that ends on its button", () => {
   it("scrolls to it when the keyboard comes up, and not before", async () => {
     await open(true);

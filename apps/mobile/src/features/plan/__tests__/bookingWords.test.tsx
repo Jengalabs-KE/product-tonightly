@@ -148,6 +148,14 @@ describe("switch off: each screen of the walk, without the promise", () => {
     expect(screen.queryByTestId("refusal")).toBeNull();
   });
 
+  it.each([["nothing at all", {}], ["only a website", { website: "https://venue.example/grill" }]] as const)("no plan yet, a place with no number and %s: nobody is told to call or message", async (_k, over) => {
+    await sheet(false, { whatsapp: null, phone: null, ...over });
+    expect(screen.getByText("We don't have a number for Test Grill. Walk in, or ask them another way.")).toBeTruthy();
+    expect(shown()).not.toMatch(/\bcall(ing)?\b|\bmessage\b/i);
+    expect(screen.getByRole("button", { name: "Plan this with friends" })).toBeTruthy();
+    expect(screen.queryByTestId("save-booked")).toBeNull();
+  });
+
   it("says who does the asking, and keeps the person's own WhatsApp and the call", async () => {
     await sheet(false, {}, planItem());
     expect(screen.getByText("Your plan is decided. Call or message Test Grill yourself, then tap how it went.")).toBeTruthy();

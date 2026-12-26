@@ -1,9 +1,9 @@
-// Two faults of a sheet: its last button cut at the bottom edge, and the keyboard left up after it closed.
+// A sheet that closes puts the keyboard away. (Its last button, cut at the bottom: pxbookwordsKeys.test.tsx.)
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Keyboard } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button, Sheet as FitSheet, ThemeProvider as KitThemeProvider, Text as KitText } from "../src";
-import { PhoneBottomProvider, Sheet, Text, ThemeProvider } from "../src/v2";
+import { Sheet, Text, ThemeProvider } from "../src/v2";
 
 afterEach(() => {
   cleanup();
@@ -19,18 +19,6 @@ const tall = (open: boolean) => (
   <ThemeProvider theme="light"><Sheet open={open} title="Join" onClose={() => undefined}><Text>Code</Text></Sheet></ThemeProvider>
 );
 const KITS = [["as tall as its content", fit], ["the newer kit's", tall]] as const;
-
-describe("the last button of the sheet as tall as its content is not on the edge that cuts", () => {
-  it.each([0, 48])("phone buttons of %i", (inset) => {
-    render(<PhoneBottomProvider value={inset}>{fit(true)}</PhoneBottomProvider>);
-    const scroll = screen.getByTestId("sheet-scroll");
-    const content = scroll.firstElementChild as HTMLElement;
-    expect(content.contains(screen.getByText("Join the plan"))).toBe(true);
-    expect(content.style.paddingBottom).toBe("8px");
-    // Taken from the panel's own padding, so the sheet is no taller and the button no higher.
-    expect((scroll.parentElement as HTMLElement).style.marginBottom).toBe("-8px");
-  });
-});
 
 describe.each(KITS)("closing the sheet %s puts the keyboard away", (_name, sheet) => {
   it("when its screen closes it", () => {

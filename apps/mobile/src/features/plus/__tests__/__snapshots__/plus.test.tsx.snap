@@ -398,7 +398,7 @@ id=sheet-room
           ink=rgb(23,24,28) "Add Faith"
         role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
           ink=rgb(147,178,255) "Let Tilly remind up to 40 with Plus"
-    bg=rgb(32,34,39)
+    id=sheet-below bg=rgb(32,34,39)
 role=presentation"
 `;
 
@@ -422,7 +422,7 @@ id=sheet-room
           ink=rgb(255,255,255) "Add Faith"
         role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
           ink=rgb(27,70,209) "Let Tilly remind up to 40 with Plus"
-    bg=rgb(245,246,248)
+    id=sheet-below bg=rgb(245,246,248)
 role=presentation"
 `;
 
@@ -758,7 +758,7 @@ id=sheet-room
         ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding and inviting don't use asks."
         role=button name="Back to my plan" bg=rgba(0,0,0,0)
           ink=rgb(147,178,255) "Back to my plan"
-    bg=rgb(32,34,39)
+    id=sheet-below bg=rgb(32,34,39)
 role=presentation"
 `;
 
@@ -780,7 +780,7 @@ id=sheet-room
         ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding and inviting don't use asks."
         role=button name="Back to my plan" bg=rgba(0,0,0,0)
           ink=rgb(27,70,209) "Back to my plan"
-    bg=rgb(245,246,248)
+    id=sheet-below bg=rgb(245,246,248)
 role=presentation"
 `;
 

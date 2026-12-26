@@ -314,7 +314,7 @@ function CantBook({ item, place, f, onClose }: { item: BookingItem; place: Place
   const router = useRouter();
   const words = useBookingWords();
   const plan = item.plan ?? null;
-  const noNumber = plan && place && !place.whatsapp && !place.phone ? words.noNumber(venue) : null;
+  const noNumber = place && !place.whatsapp && !place.phone ? words.noNumber(venue) : null;
   const noChannel = words.noChannel(!!plan);
   const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false }, place ? { placeId: place.id } : undefined);
   const any = hasAnyChannel(place);

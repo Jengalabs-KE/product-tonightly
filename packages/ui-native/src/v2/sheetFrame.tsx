@@ -24,6 +24,8 @@ const PhoneBottom = createContext(0);
 export const PhoneBottomProvider = PhoneBottom.Provider;
 /** Clear air between a sheet's last line and the phone's own buttons. */
 const AIR = 8;
+/** How much of itself a sheet has below the screen's edge. */
+const BELOW = 400;
 /** Space left above a tall sheet. */
 const TOP = 0.06;
 /** Asked to close by a drag and still open after this long: the screen said no, so it comes back. */
@@ -54,11 +56,6 @@ export type SheetFrameProps = {
   /** Under the header as it is (loading, empty). */
   still?: ReactNode;
   /**
-   * Room kept inside the scrolling part under its last line, taken out of the panel's bottom padding, so nothing
-   * moves. Without it a button that ends the sheet lies on the very edge that cuts, and loses its bottom there.
-   */
-  tail?: number;
-  /**
    * When the keyboard takes its room, scroll to the last line. For a short form whose button ends the sheet; not for
    * a long one, where it would carry the field being typed in out of sight.
    */
@@ -70,8 +67,15 @@ export function SheetFrame(props: SheetFrameProps) {
   const { open } = props;
   const kept = useRef(props);
   if (open) kept.current = props;
-  // However a sheet goes (its button, the dim area, a drag, or its screen taking it away), the keyboard goes too.
-  useEffect(() => (open ? () => Keyboard.dismiss() : undefined), [open]);
+  // However a sheet goes (its button, the dim area, a drag, or its screen taking it away), the keyboard goes too. A field
+  // on the page behind keeps the focus of its own window while the sheet is up, and would bring the keyboard back once the
+  // sheet has gone: it gives the focus up as the sheet opens. A browser gives the focus back itself, and should.
+  // A field in the sheet that asks for the focus in an effect as it opens would lose it here: ask in a timer instead.
+  useEffect(() => {
+    if (!open) return undefined;
+    if (Platform.OS !== "web") Keyboard.dismiss();
+    return () => Keyboard.dismiss();
+  }, [open]);
   const laid = useRef(false);
   const gone = useRef(false);
   const [was, setWas] = useState(open);
@@ -101,7 +105,7 @@ export function SheetFrame(props: SheetFrameProps) {
   return <Moving {...(open ? props : kept.current)} open={open} onLaid={() => { laid.current = true; }} onGone={(v) => { gone.current = v; }} onLeft={end} />;
 }
 
-function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, tail = 0, endOnKeys, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
+function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, endOnKeys, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
   const win = useWindowDimensions();
   // A modal is its own window: the room the app makes for the keyboard does not reach it.
   const keys = useKeyboardRoom();
@@ -287,17 +291,18 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
               <View collapsable={false} testID="sheet-bar">{header}</View>
             </GestureDetector>
             <GestureDetector gesture={body}>
-              <View collapsable={false} style={{ flexGrow: 1, flexShrink: 1, marginBottom: still ? 0 : -tail }}>
+              <View collapsable={false} style={{ flexGrow: 1, flexShrink: 1 }}>
                 {still ?? (
-                  <ScrollView ref={scroll} testID="sheet-scroll" bounces={false} contentContainerStyle={{ paddingBottom: tail }} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); toEnd(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); toEnd(); }}>
+                  <ScrollView ref={scroll} testID="sheet-scroll" bounces={false} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); toEnd(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); toEnd(); }}>
                     {children}
                   </ScrollView>
                 )}
               </View>
             </GestureDetector>
             </TouchTakenProvider>
-            {/* Pulled past its top, the sheet shows more of itself and not the page. */}
-            <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: look.backgroundColor }} />
+            {/* Pulled past its top, the sheet shows more of itself and not the page. Placed from the bottom: on a phone
+                "100%" from the top leaves out the panel's padding, and this then covered the end of the last button. */}
+            <View aria-hidden testID="sheet-below" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: -BELOW, height: BELOW, backgroundColor: look.backgroundColor }} />
           </Animated.View>
         </View>
       </GestureHandlerRootView>

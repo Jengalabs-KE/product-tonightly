@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { Keyboard, Modal, Platform, Pressable, ScrollView, View, useWindowDimensions, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -53,6 +53,11 @@ export type SheetFrameProps = {
   children?: ReactNode;
   /** Under the header as it is (loading, empty). */
   still?: ReactNode;
+  /**
+   * Room kept inside the scrolling part under its last line, taken out of the panel's bottom padding, so nothing
+   * moves. Without it a button that ends the sheet lies on the very edge that cuts, and loses its bottom there.
+   */
+  tail?: number;
 };
 
 /** Keeps the sheet on screen while it leaves, with the content it had. */
@@ -60,6 +65,8 @@ export function SheetFrame(props: SheetFrameProps) {
   const { open } = props;
   const kept = useRef(props);
   if (open) kept.current = props;
+  // However a sheet goes (its button, the dim area, a drag, or its screen taking it away), the keyboard goes too.
+  useEffect(() => (open ? () => Keyboard.dismiss() : undefined), [open]);
   const laid = useRef(false);
   const gone = useRef(false);
   const [was, setWas] = useState(open);
@@ -89,7 +96,7 @@ export function SheetFrame(props: SheetFrameProps) {
   return <Moving {...(open ? props : kept.current)} open={open} onLaid={() => { laid.current = true; }} onGone={(v) => { gone.current = v; }} onLeft={end} />;
 }
 
-function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
+function Moving({ open, title, onClose, size, reduced, dim, look, header, children, still, tail = 0, onLaid, onGone, onLeft }: SheetFrameProps & { onLaid: () => void; onGone: (v: boolean) => void; onLeft: () => void }) {
   const win = useWindowDimensions();
   // A modal is its own window: the room the app makes for the keyboard does not reach it.
   const keys = useKeyboardRoom();
@@ -272,9 +279,9 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
               <View collapsable={false} testID="sheet-bar">{header}</View>
             </GestureDetector>
             <GestureDetector gesture={body}>
-              <View collapsable={false} style={{ flexGrow: 1, flexShrink: 1 }}>
+              <View collapsable={false} style={{ flexGrow: 1, flexShrink: 1, marginBottom: still ? 0 : -tail }}>
                 {still ?? (
-                  <ScrollView testID="sheet-scroll" bounces={false} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); }}>
+                  <ScrollView testID="sheet-scroll" bounces={false} contentContainerStyle={{ paddingBottom: tail }} onLayout={(e) => { view.current = e.nativeEvent.layout.height; fits(); }} onContentSizeChange={(_, h) => { content.current = h; fits(); }}>
                     {children}
                   </ScrollView>
                 )}

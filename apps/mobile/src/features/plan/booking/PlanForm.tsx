@@ -14,12 +14,14 @@ import type { Pitch, Place } from "../logic/types";
 import { type UsePlan, type PlanBundle } from "../data/usePlan";
 import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } from "../ui/parts";
 import { useBookingForm } from "./useBookingForm";
+import { useBookingWords } from "./words";
 
 /** The booking form: exact details, the route, and the one tap (plan/03 8.1). */
 export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d: PlanBundle; pitch: Pitch; place: Place | null; self: boolean; onSent: () => void; sub: string }) {
   const s = useSession();
   const c = useTheme().colors;
   const back = useBack(`/plan/${d.plan.id}/result`);
+  const words = useBookingWords();
   const plan = d.plan;
   const day = plan.planDate ?? "";
   const window = plan.agreedWindow ?? plan.proposedWindow;
@@ -64,7 +66,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {warning}
-        <Notice tone="plain">The organiser books the table. You'll see it here as soon as it's sent.</Notice>
+        <Notice tone="plain">{words.organiserBooks}</Notice>
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
     );
@@ -116,7 +118,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
     : route === "self_whatsapp"
       ? why === "self" ? `Here's a message for ${venue}, ready for your WhatsApp:`
         : why === "soon" ? "It's too close to the time for me to ask on WhatsApp. Send this from yours:"
-        : `${venue} hasn't joined Plansy yet, so I can't message them. Send this from your WhatsApp. It's written for you:`
+        : words.fromYourWhatsApp(venue)
       : route === "call_self"
         ? why === "soon" ? "It's too close to the time for me to ask on WhatsApp. Call them. Here's what to say:" : `${venue} books by phone. Here's what to say:`
         : `We don't have a number for ${venue}. Try the runner-up, or walk in.`;

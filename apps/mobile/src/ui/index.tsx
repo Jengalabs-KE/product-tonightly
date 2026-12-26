@@ -137,6 +137,18 @@ export function tabColumns(labels: readonly string[], width: number, fontScale: 
   return n;
 }
 
+/**
+ * How many picture tiles stand side by side: three, or fewer when the longest word of them all would not fit on one
+ * and a phone would break it in the middle. `width` is the row's; `chrome` is what a tile's border and padding take.
+ * The letters count a tenth wider than `wordWidth`: a tile's words run a little over it.
+ */
+export function tileColumns(labels: readonly string[], width: number, fontScale: number, chrome: number): number {
+  const widest = Math.max(...labels.flatMap((l) => l.split(/\s+/)).map(wordWidth)) * 1.1 * tokens.typography.label.fontSize * fontScale;
+  let n = 3;
+  while (n > 1 && (width - tokens.space[2] * (n - 1)) / n - chrome < widest) n--;
+  return n;
+}
+
 /** The white thumb slides under the choice; the words sit on top and do not move. In more than one row the choice is filled where it is. */
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: ReadonlyArray<{ value: T; label: string }>; label: string }) {
   const c = useTheme().colors;

@@ -8,9 +8,10 @@
  */
 import { Icon, IconButton, radius, space, TAP, Text, useTheme, type IconName } from "../me/kit";
 import { useRef, type ReactNode } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import { Pressable as Tap } from "@/src/ui";
-import { Screen } from "@/src/shell/Screen";
+import { Pressable, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable as Tap, tileColumns } from "@/src/ui";
+import { gutterFor, Screen } from "@/src/shell/Screen";
+import { TASTES } from "./model";
 
 export function AuthPage({ title, lead, onBack, right, bottom, children, testID }: {
   title: string;
@@ -97,11 +98,16 @@ export function ArtSlot({ icon, height = space[16] + space[4] }: { icon: IconNam
   );
 }
 
+const TILE_BASIS: Record<number, "30%" | "45%" | "100%"> = { 3: "30%", 2: "45%", 1: "100%" };
+
 export function TasteTile({ label, icon, selected, onPress, testID }: { label: string; icon: IconName; selected: boolean; onPress: () => void; testID?: string }) {
   const c = useTheme().colors;
+  const win = useWindowDimensions();
+  // 12: the tile's own padding and its border when picked.
+  const columns = tileColumns(TASTES.map((t) => t.label), win.width - gutterFor(win.width) * 2, win.fontScale, 12);
   return (
     <Tap role="checkbox" aria-checked={selected} aria-label={label} haptic="selection" onPress={onPress} testID={testID}
-      style={{ flexBasis: "30%", flexGrow: 1, padding: space[1], borderRadius: radius.lg, backgroundColor: c.card,
+      style={{ flexBasis: TILE_BASIS[columns], flexGrow: 1, padding: space[1], borderRadius: radius.lg, backgroundColor: c.card,
         borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.primary : c.hair }}>
       <ArtSlot icon={icon} />
       {selected ? (

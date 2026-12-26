@@ -12,6 +12,7 @@ import { Button, Chip, ChipRow, Field, Notice, Sheet, Switch, Text, space } from
 import { isMissingRoute } from "../explore/hub/call";
 import { bookingWords, brandWords } from "../explore/hub/words";
 import { planDay } from "../explore/hub/time";
+import { useBookingWords } from "../plan/booking/words";
 import { ReportFields } from "./ReportFields";
 
 type Place = ResponseOf<"getPlace">["place"];
@@ -56,6 +57,7 @@ export function directionsUrl(lat: number, lng: number, name: string, os: string
  */
 export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onClose: () => void; place: Place; onPlan: () => void }) {
   const analytics = useAnalytics();
+  const words = useBookingWords();
   const [failed, setFailed] = useState(false);
   // The place's ID rides on the event: Trending now counts a tap only for an item it can name.
   const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false }, { placeId: place.id });
@@ -79,7 +81,7 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
         {!hasAny ? <Notice tone="warning" icon="warning">We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot.</Notice> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
         <Text variant="headline" heading style={{ marginTop: space[3] }}>Going with friends?</Text>
-        <Text variant="body" color="text-2">Start a plan: your crew votes, and Tilly asks the venue for the table when it's decided.</Text>
+        <Text variant="body" color="text-2">{words.withFriends}</Text>
         <Button icon="users-three" full onPress={onPlan}>Plan this with friends</Button>
       </View>
     </Sheet>

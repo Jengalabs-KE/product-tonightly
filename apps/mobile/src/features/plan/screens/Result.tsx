@@ -12,14 +12,15 @@ import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
+import { useTillyAsks } from "../booking/words";
 import { artFor, pitchMeta } from "../logic/huddle";
 import { loopResultOf } from "../logic/flow";
 import { isDecided, isOpen, tallyText } from "../logic/rules";
 import { dayText, deadlineText, windowText } from "../logic/time";
 import type { Pitch, Place, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
-import { useBooking, useBookings } from "../data/bookingPort";
-import { currentBooking, type LocalBookings } from "../data/booking";
+import { useBooking } from "../data/bookingPort";
+import { currentBooking } from "../data/booking";
 import { CantMakeIt, PlanFrame, nameOf, useBack } from "../ui/parts";
 
 export function PlanResultScreen() {
@@ -82,9 +83,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const stored = useBooking(plan.id);
-  const port = useBookings();
-  // Without Tilly's live route a release build can't have her ask a venue: offer only "book it myself".
-  const tillyBooks = port.live || (port as LocalBookings).testMode;
+  // With the booking switch off Tilly asks no venue: offer only "book it myself".
+  const tillyBooks = useTillyAsks();
   const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
   useEffect(() => {
     if (!showDeciding) return;

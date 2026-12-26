@@ -23,6 +23,7 @@ import { sayError } from "../me/data/say";
 import { Badge, Button, Card, Icon, Notice, Sheet, Text, space, useTheme, TAP } from "../me/kit";
 import { param } from "../me/nav";
 import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
+import { useBookingWords } from "../plan/booking/words";
 
 export type PlusView = "compare" | "upgrade" | "not-open" | "plan";
 
@@ -204,13 +205,14 @@ export function asksToday(p: MyPlan | null): string {
  * `member`: Plus is offered to members only; someone without an account is asked to sign in instead.
  */
 export function TillyLimitSheet({ open, onClose, perDay, member = true, t = TIERS }: { open: boolean; onClose: () => void; perDay?: number | null; member?: boolean; t?: TierSettings }) {
+  const words = useBookingWords();
   const router = useRouter();
   const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
     <Sheet open={open} title={known ? `You've used today's ${perDay} asks` : "You've used today's asks"} onClose={onClose}>
       <View style={{ gap: space[3] }} testID="tilly-limit">
         {known ? <ExampleTag t={t} /> : null}
-        <Text variant="body">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks.</Text>
+        <Text variant="body">{words.limitBody}</Text>
         {member
           ? t.plusOnSale ? <Button full onPress={() => { onClose(); router.push(plusNav.compare()); }} testID="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Button> : null
           : <Button full onPress={() => { onClose(); router.push("/welcome"); }} testID="limit-sign-in">Create a free account for more asks</Button>}

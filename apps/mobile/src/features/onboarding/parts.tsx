@@ -1,8 +1,9 @@
 import { Icon, IconButton, radius, space, TAP, Text, useTheme, type IconName } from "../me/kit";
 import type { ReactNode } from "react";
-import { View } from "react-native";
-import { Screen } from "@/src/shell/Screen";
-import { Pressable } from "@/src/ui";
+import { useWindowDimensions, View } from "react-native";
+import { gutterFor, Screen } from "@/src/shell/Screen";
+import { Pressable, tileColumns } from "@/src/ui";
+import { ALLERGENS } from "./model";
 
 /** Back, four progress bars, Skip (prototype `obHead`). */
 export function StepHeader({ step, onBack, onSkip }: { step: 1 | 2 | 3 | 4; onBack?: () => void; onSkip: () => void }) {
@@ -83,9 +84,11 @@ export function ChoiceCard({ title, detail, icon, tone, selected, onPress, testI
 /** Allergen tile: three to a row; selected tiles turn the error tone, with a word, not colour alone. */
 export function AllergenTile({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   const c = useTheme().colors;
+  const win = useWindowDimensions();
+  const columns = tileColumns(ALLERGENS.map((a) => a.label), win.width - gutterFor(win.width) * 2, win.fontScale, 12);
   return (
     <Pressable role="checkbox" aria-checked={selected} aria-label={label} haptic="selection" onPress={onPress} testID={`allergen-${label}`}
-      style={{ flexBasis: "30%", flexGrow: 1, minHeight: TAP, alignItems: "center", gap: space[1], paddingVertical: space[3], paddingHorizontal: space[1], borderRadius: radius.lg,
+      style={{ flexBasis: columns === 3 ? "30%" : columns === 2 ? "45%" : "100%", flexGrow: 1, minHeight: TAP, alignItems: "center", gap: space[1], paddingVertical: space[3], paddingHorizontal: space[1], borderRadius: radius.lg,
         backgroundColor: selected ? c.fill : c.card, borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.error : c.hair }}>
       <Icon name={selected ? "warning-circle" : "plus"} size={24} weight={selected ? "fill" : "regular"} color={selected ? c.error : c["text-2"]} />
       <Text variant="label">{label}</Text>

@@ -28,6 +28,7 @@ import { bookingError } from "../data/bookingError";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
+import { useBookingWords } from "../booking/words";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
 
@@ -108,6 +109,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
 }) {
   const api = useApi();
   const port = useBookings();
+  const words = useBookingWords();
   const analytics = useAnalytics();
   const router = useRouter();
   const back = useBack(`/plan/${d.plan.id}/result`);
@@ -267,6 +269,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
           <TrackerSteps steps={steps} />
         </Card>
         <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">You haven't been charged. Your crew sees "Booking in progress".</Notice></View>
+        {preview ? <View style={{ marginTop: 12 }}><Notice tone="warning" icon="info">Test mode: nothing was sent.</Notice></View> : null}
         {preview ? <PreviewLinks onPick={(o) => preview(plan.id, o)} /> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
@@ -296,7 +299,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
   // Re-plan (screen 32): the runner-up, a quick re-vote, or book it yourself.
   // Booking it moves the plan there for everyone. The server can't do that on a plan made before the group vote.
   const runnerUp = !plan.loop ? null : (d.result?.runnerUpIds ?? []).map((id) => d.pitches.find((p) => p.id === id)).find((p) => p && p.placeId && p.id !== pitch.id) ?? null;
-  const why = booking.state === "declined" ? `${venue} can't take you at ${formatClock(det.time)}.` : booking.state === "no_reply" ? `${venue} didn't reply in time.` : "The request was cancelled.";
+  const why = booking.state === "declined" ? `${venue} can't take you at ${formatClock(det.time)}.` : booking.state === "no_reply" ? `${venue} didn't reply in time.` : booking.route === "whatsapp" ? "The request was cancelled." : words.ownCancelled;
   return (
     <Screen testID="plan-booking" tilly={tilly}>
       <PlanHeader title="Re-plan" sub={sub} onBack={back} />

@@ -51,7 +51,7 @@ export function PlanTake({ planId }: { planId: string }) {
     dyg.seen(planId).catch(() => undefined);
   }, [asking, dyg, planId]);
 
-  if (chosen.loading || night.loading) return <Screen><PageHeader title="Your Take" /><Loading /></Screen>;
+  if (chosen.loading || night.loading) return <Screen><PageHeader title="Your Take" /><Loading shape="form" /></Screen>;
   if (chosen.error) return <Screen><PageHeader title="Your Take" /><LoadError message={chosen.error} onRetry={() => void chosen.reload()} /></Screen>;
   if (!chosen.data) {
     return (

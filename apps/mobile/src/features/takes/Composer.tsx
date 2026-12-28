@@ -9,7 +9,8 @@ import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UNDO_MS, undoOpen } from "./Feed";
-import { AccessibilityInfo, Image, Keyboard, Pressable, View } from "react-native";
+import { AccessibilityInfo, Keyboard, View } from "react-native";
+import { Photo as Picture, Pressable } from "@/src/ui";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -399,7 +400,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </Screen>
     );
   }
-  if (editId && editing.loading) return <Screen><Loading /></Screen>;
+  if (editId && editing.loading) return <Screen><Loading shape="form" /></Screen>;
   if (editId && editing.error) return <Screen><LoadError message={editing.error} onRetry={() => void editing.reload()} /></Screen>;
   // Only the author edits a Take (B30 refuses anyone else); never show someone else's words as yours to edit.
   if (editId && editing.data && !editing.data.take.mine) {
@@ -515,7 +516,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </View>
 
       {/* The four details, collapsed (G2) */}
-      <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle"
+      <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle" feedback="dim"
         style={{ flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP, marginTop: space[3] }}>
         <Icon name="sliders-horizontal" size={18} color={c["primary-text"]} />
         <Text variant="label" color="primary" style={{ flex: 1 }}>{showDetails ? "Hide the details" : "Rate the details (optional)"}</Text>
@@ -533,7 +534,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
                   return { ...x, criteria: next };
                 })} />
             ))
-          ) : criteria.notServed ? <View style={{ paddingVertical: space[3] }}><OpensSoon plural what="Details" /></View> : <Loading />}
+          ) : criteria.notServed ? <View style={{ paddingVertical: space[3] }}><OpensSoon plural what="Details" /></View> : <Loading rows={3} lead={0} />}
         </View>
       ) : null}
 
@@ -605,7 +606,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           {d.photos.map((p) => (
             <View key={p.localUri} style={{ width: space[16], height: space[16], borderRadius: radius.md, overflow: "hidden", backgroundColor: c.fill }}>
               {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
-                <Image source={{ uri: p.localUri }} style={{ width: space[16], height: space[16], opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
+                <View accessible role="img" aria-label={p.state === "failed" ? "Photo, failed to upload" : "Photo"} style={{ opacity: p.state === "ready" ? 1 : 0.5 }}>
+                  <Picture uri={p.localUri} width={space[16]} height={space[16]} radius={0} />
+                </View>
               ) : (
                 // A stored photo with no address to show it from (no signed link and no public base).
                 <View accessible aria-label="Photo" style={{ width: space[16], height: space[16], alignItems: "center", justifyContent: "center" }}>

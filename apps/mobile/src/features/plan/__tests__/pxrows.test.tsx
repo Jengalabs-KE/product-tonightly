@@ -281,7 +281,7 @@ it("a plan that keeps being changed while it is read is not read without end, an
   let saves = 0;
   while (!done && saves < 8) {
     await rest();
-    act(() => hook.result.current.patch((b) => ({ ...b, plan: { ...b.plan, seats: ++saves + 10 } })));
+    act(() => hook.result.current.patch((b) => ({ ...b, plan: { ...b.plan, title: `saved ${++saves}` } })));
     const landing = release;
     release = h.api.holdReply(ANSWERS);
     landing();
@@ -289,7 +289,7 @@ it("a plan that keeps being changed while it is read is not read without end, an
   }
   await act(async () => expect(await out).toBeNull());
   expect(reads(h) - before).toBe(3);
-  expect(hook.result.current.data!.plan.seats).toBe(saves + 10);
+  expect(hook.result.current.data!.plan.title).toBe(`saved ${saves}`);
 });
 
 it("the second of two quick yeses is told also when the page was left", async () => {

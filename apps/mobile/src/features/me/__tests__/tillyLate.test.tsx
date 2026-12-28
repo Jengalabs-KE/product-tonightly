@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { C_AI } from "../../ask/aiConsent";
 import { AskScreen } from "../../ask/AskScreen";
+import { contextFor, GENERAL_PROMPTS, TillyHeaderButton } from "../../ask/anywhere";
 import { OFFLINE_WAITS, useAiGate } from "../../ask/useAiGate";
 import { PermissionsPage } from "../../settings/Privacy";
 import { CHOICE_TIMEOUT_MS, choose, useLost } from "../data/choices";
@@ -409,5 +410,46 @@ describe("a Tilly page without a connection", () => {
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(OFFLINE_WAITS)).toBeNull();
     expect(dropped).not.toHaveBeenCalled();
+  });
+});
+
+describe("two questions asked while the answer is read", () => {
+  it("on the Ask page: the first goes out, and the second stays in the field", async () => {
+    const h = await b17Harness();
+    await record(h, true);
+    render(h.wrap(<AskScreen />));
+    await calm();
+    const read = h.hold(READ);
+    await act(async () => { for (const p of [...focus.pages]) p(); });
+    press(screen.getByText("Comedy tomorrow"));
+    press(screen.getByText("Something outdoors this Saturday"));
+    const field = screen.getByTestId("ask-input") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "Somewhere quiet" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(field.value).toBe("Somewhere quiet");
+    read.answer();
+    await waitFor(() => expect(asked.texts).toEqual(["Comedy tomorrow"]));
+    // Now it is taken.
+    await calm();
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(asked.texts).toEqual(["Comedy tomorrow", "Somewhere quiet"]));
+  });
+
+  it("on the Tilly sheet: the first goes out", async () => {
+    const h = await b17Harness();
+    await record(h, true);
+    render(h.wrap(<TillyHeaderButton context={contextFor("place", { name: "Lantern House", id: "a1111111-1111-4111-8111-111111111111" })} />));
+    const read = h.hold(READ);
+    press(screen.getByRole("button", { name: "Ask Tilly" }));
+    const first = await screen.findByRole("button", { name: "What's on now near me" });
+    const others = screen.getAllByRole("button").filter((b) => (GENERAL_PROMPTS as readonly string[]).includes(b.textContent ?? ""));
+    press(first);
+    for (const b of others) if (b !== first) press(b);
+    read.answer();
+    await waitFor(() => expect(asked.texts).toHaveLength(1));
+    await calm();
+    expect(others.length).toBeGreaterThan(1);
+    expect(asked.texts).toHaveLength(1);
+    expect(asked.texts[0]).toContain("What's on now near me");
   });
 });

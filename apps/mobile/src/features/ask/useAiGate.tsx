@@ -36,6 +36,8 @@ function inTime<T>(answer: Promise<T>): Promise<T | null> {
 export interface AiGate {
   /** Sends now with a yes, or holds the send until the person answers. */
   run: (send: () => void, opts?: { onDrop?: () => void }) => void;
+  /** A question waits for the answer to be read: a page takes no second one, so neither goes without a word. */
+  held: boolean;
   /** The ask, the "if no" line or a save error; null when there is nothing to show. */
   card: ReactNode;
 }
@@ -207,5 +209,5 @@ export function useAiGate(surface: string): AiGate {
       </>
     : holding && waiting ? <Notice tone="plain" icon="info">{WAITING}</Notice>
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
-  return { run, card };
+  return { run, held: holding || cut, card };
 }

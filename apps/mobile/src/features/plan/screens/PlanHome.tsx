@@ -4,29 +4,37 @@
  */
 import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, Share, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Share, View } from "react-native";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
 import { openingMessage } from "../logic/invite";
 import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
-import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
+import { tappedPlanRow } from "../ui/sharedTitle";
+import { useReasons } from "../ui/reasons";
+import { Swap } from "../ui/swap";
+import { ChatSkeleton, FieldsSkeleton } from "../ui/skeletons";
+import { Appear } from "@/src/ui/motion";
 
 export function PlanScreen() {
   const { planId, joined } = useLocalSearchParams<{ planId: string; joined?: string }>();
   const q = usePlan(planId);
+  const s = useSession();
+  const known = tappedPlanRow(s.status === "signedIn" ? s.user.id : null, planId);
   return (
-    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home">
+    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home" known={known} shared={planId} tillyRow>
       {(d) => <PlanHome q={q} d={d} joined={joined === "1"} />}
     </PlanFrame>
   );
@@ -39,7 +47,10 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const back = useBack("/plans");
   const plan = d.plan;
   const day = plan.planDate;
-  const window = plan.agreedWindow ?? plan.proposedWindow;
+  // The time just confirmed, shown from the tap until the server has spoken. Never in the shared copy.
+  const [agreeing, setAgreeing] = useState<Window | null>(null);
+  const agreed = agreeing ?? plan.agreedWindow;
+  const window = agreed ?? plan.proposedWindow;
   const open = isOpen(plan.status);
   const decided = isDecided(plan.status);
   const pitchCount = d.pitches.filter((p) => p.status === "active").length;
@@ -114,11 +125,23 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   ) : decided ? (
     <Button full icon="moon-stars" onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
   ) : undefined;
+  // What went wrong has one place, above the buttons, so nothing on the page is pushed about (M9-04).
+  const said = !!err || q.queued > 0;
+  const bar = bottom || said ? (
+    <View style={{ gap: 8 }}>
+      <QueueNotice q={q} />
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      {bottom ? <Swap k={open ? "open" : "decided"}>{bottom}</Swap> : null}
+    </View>
+  ) : undefined;
 
   return (
-    <Screen testID="plan-home" bottom={bottom} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
-      <PlanHeader title={planTitle(plan)} sub={sub} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+    <Screen testID="plan-home" bottom={bar} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
+      <PlanHeader title={planTitle(plan)} sub={sub} shared={plan.id} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+      <NoteLine q={q} />
       <StatusSteps steps={steps} />
+      {/* What the plan's state says sits together and fades in when that state changes (M6-06). */}
+      <Swap k={`${plan.status}:${undo}`}>
       {closed ? <View style={{ marginTop: 14 }} testID="place-closed"><Notice tone="warning">{closed}</Notice></View> : null}
       {cancelled && undo && comeBack ? (
         <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", gap: 8 }} testID="undo-call-off">
@@ -155,16 +178,16 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
           <Notice tone="plain">{alone ? "It's just you so far. Pitch a place, then lock it. Or invite friends to pitch and vote." : "Nobody has answered yet. Pitch a place, then lock it."}</Notice>
         </View>
       ) : null}
+      </Swap>
       <PinnedNote q={q} d={d} organiserName={organiser ? nameOf(organiser) : null} />
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
-      <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
 
       {open && day && plan.proposedWindow ? (
         <>
-          <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{plan.agreedWindow ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
-          <TimeAnswer q={q} d={d} />
+          <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{agreed ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
+          <TimeAnswer q={q} d={d} agreed={agreed} setAgreeing={setAgreeing} />
         </>
       ) : null}
 
@@ -185,10 +208,9 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <SectionLabel>Chat</SectionLabel>
       <Chat q={q} d={d} />
 
-      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       {iOrganise && (open || (decided && plan.status !== "happened")) ? (
-        <Pressable role="button" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
+        <Pressable role="button" feedback="dim" haptic="warning" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
           <Text variant="label" color="error">Call the plan off</Text>
         </Pressable>
       ) : null}
@@ -203,8 +225,18 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   );
 }
 
+type Window = NonNullable<PlanBundle["plan"]["agreedWindow"]>;
+
+const sameTime = (a: Window, b: Window) => Date.parse(a.start) === Date.parse(b.start) && Date.parse(a.end) === Date.parse(b.end);
+/** Whether the plan has this time answer from me. Nothing when the answers could not be read. */
+const holdsAnswer = (b: PlanBundle, me: string | null, answer: string, ranges: Window[]) => {
+  if (!b.availability) return undefined;
+  const mine = b.availability.answers.find((x) => x.userId === me);
+  return mine?.answer === answer && (answer !== "other_time" || (mine.ranges.length === ranges.length && ranges.every((r, i) => sameTime(r, mine.ranges[i]!))));
+};
+
 /** Works for me / another time / can't make it (screen 24), and the overlap the organiser confirms. */
-function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
+function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; agreed: Window | null; setAgreeing: (w: Window | null) => void }) {
   const api = useApi();
   const analytics = useAnalytics();
   const plan = d.plan;
@@ -216,74 +248,109 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const mine = d.availability?.answers.find((a) => a.userId === q.myId) ?? null;
   const [otherOpen, setOtherOpen] = useState(false);
   const [range, setRange] = useState<[number, number]>(() => (mine?.ranges[0] ? windowMinutes(mine.ranges[0], day) : windowMinutes(proposed, day)));
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  // My answer as tapped, shown until the server has spoken (M8-04).
+  const [tapped, setTapped] = useState<"works" | "other_time" | "cant" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const why = useReasons();
+  const play = useHaptics();
+  // This block leaves the page when the plan closes; a reason that comes with that is kept instead.
+  const here = (b: PlanBundle) => isOpen(b.plan.status);
+  // Answers go in the order they were tapped; only the last one clears what is shown.
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const taps = useRef(0);
   const hist = useMemo(() => histogram(d.availability, proposed, day, min, max), [d.availability, proposed, day, min, max]);
   const best = bestOption(d.availability);
   const iOrganise = plan.myRole === "organiser";
 
-  const answer = async (a: "works" | "other_time" | "cant") => {
-    setBusy(a);
-    setErr(null);
+  const answer = (a: "works" | "other_time" | "cant") => {
+    const n = ++taps.current;
+    setTapped(a);
+    setOtherOpen(false);
+    why.clear();
     // plan/25: on an "I decide" plan, the version on screen goes with the answer.
     const rev = plan.loop?.iDecide?.rev;
-    try {
-      await api.call("putAvailability", {
+    const ranges = [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }];
+    const before = sending.current;
+    const newest = () => n === taps.current;
+    const send = async () => {
+      const r = await q.ask({
+        about: "time", lost: "Your time answer wasn't saved.", unsure: "We couldn't check if your time answer was saved.",
+        after: before, here, held: (b) => holdsAnswer(b, q.myId, a, a === "other_time" ? ranges : []),
+        onHeld: () => why.takeBack("time"),
+      }, () => api.call("putAvailability", {
         params: { planId: plan.id },
-        body: { ...(a === "other_time" ? { answer: a, ranges: [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }] } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
-      });
-      analytics.track("availability_answered", { answer: a }, { planId: plan.id });
-      setOtherOpen(false);
-      await q.refresh();
-    } catch (e) {
-      setErr(messageFor(e));
-      // Changed since it was read: show it as it is now.
-      if ((e as { code?: string }).code === "conflict") await q.refresh();
-    } finally {
-      setBusy(null);
-    }
+        body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
+      }));
+      if (r.ok) {
+        analytics.track("availability_answered", { answer: a }, { planId: plan.id });
+        // Saved, so it stands also when the read after it fails.
+        const saved = r.value?.availability;
+        if (saved) q.patch((b) => ({ ...b, availability: { ...(b.availability ?? { options: [] }), answers: [...(b.availability?.answers ?? []).filter((x) => x.userId !== saved.userId), saved] } }));
+        // Not waited for here: the next answer goes now.
+        void q.settle().then(() => { if (newest()) setTapped(null); });
+      } else if (newest()) {
+        setTapped(null);
+        if (r.here) {
+          why.say("time", r);
+          play("error");
+        }
+      }
+    };
+    sending.current = send();
   };
   const confirm = async () => {
-    if (!best) return;
-    setBusy("confirm");
-    try {
-      const r = await api.call("confirmWindow", { params: { planId: plan.id }, body: best.range });
-      q.patch((b) => ({ ...b, plan: r.plan }));
-    } catch (e) {
-      setErr(messageFor(e));
-    } finally {
-      setBusy(null);
+    if (!best || confirming) return;
+    setConfirming(true);
+    why.clear();
+    setAgreeing(best.range);
+    const r = await q.ask({
+      about: "confirm", lost: "The time wasn't confirmed.", unsure: "We couldn't check if the time was confirmed.",
+      here, held: (b) => !!b.plan.agreedWindow && sameTime(b.plan.agreedWindow, best.range),
+      onHeld: () => why.takeBack("confirm"),
+    }, () => api.call("confirmWindow", { params: { planId: plan.id }, body: best.range }));
+    if (r.ok) {
+      const saved = r.value?.plan;
+      if (saved) q.patch((b) => ({ ...b, plan: saved }));
+      // A read that set out before the answer must not show the question again.
+      await q.settle();
+    } else if (r.here) {
+      why.say("confirm", r);
+      play("error");
     }
+    setAgreeing(null);
+    setConfirming(false);
   };
 
-  const chosen = mine?.answer ?? null;
+  const chosen = tapped ?? mine?.answer ?? null;
   return (
     <View style={{ marginTop: 12, gap: 10 }} testID="time-answer">
-      {!plan.agreedWindow ? (
+      <Swap k={agreed ? "agreed" : "asking"}>
+      {!agreed ? (
         <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
-          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} loading={busy === "works"} onPress={() => void answer("works")} testID="time-works">Works for me</Button>
+          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
-            <Button variant="secondary" size="sm" style={{ flex: 1 }} icon="calendar-x" loading={busy === "cant"} onPress={() => void answer("cant")} testID="time-cant">Can't make it</Button>
+            <Button variant={chosen === "cant" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
       ) : (
-        <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(plan.agreedWindow, day)}.`}</Notice>
+        <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(agreed, day)}.`}</Notice>
       )}
-      {best && !plan.agreedWindow ? (
+      </Swap>
+      {best && !agreed ? (
         <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
           <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
           <Text variant="caption" color="muted">{[`${best.available} free`, best.notFree ? `${best.notFree} not free then` : "", best.unanswered ? `${best.unanswered} ${best.unanswered === 1 ? "hasn't" : "haven't"} answered` : ""].filter(Boolean).join(" · ")}</Text>
-          {iOrganise ? <Button size="sm" variant="glow" loading={busy === "confirm"} onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
+          {iOrganise ? <Button size="sm" variant="glow" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
         </Card></View>
       ) : null}
-      {err ? <Notice tone="error">{err}</Notice> : null}
+      {why.text ? <Notice tone="error">{why.text}</Notice> : null}
       <Sheet open={otherOpen} title="What time works for you?" onClose={() => setOtherOpen(false)}>
         <View style={{ gap: 12 }}>
           <Text variant="title-3" color="primary">{rangeText(range[0], range[1])}</Text>
           <TimeRangeSlider min={min} max={max} value={range} onChange={setRange} histogram={hist} label="Times that work for me" />
           <Text variant="caption" color="muted">The bars show when the crew is free so far.</Text>
-          <Button full loading={busy === "other_time"} onPress={() => void answer("other_time")} testID="time-other-save">Suggest this time</Button>
+          <Button full onPress={() => answer("other_time")} testID="time-other-save">Suggest this time</Button>
         </View>
       </Sheet>
     </View>
@@ -314,7 +381,7 @@ function NeedsCard({ planId }: { planId: string }) {
       <SectionLabel>Just for you</SectionLabel>
       <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Your budget and what's not for tonight. Only you see these." onPress={show} testID="needs" right={<Icon name="caret-right" size={18} />} />
       <Sheet open={open} title="Just for you" onClose={() => setOpen(false)}>
-        {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <Text variant="body" color="muted">Loading…</Text> : <NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} />}
+        {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <FieldsSkeleton label="Loading your needs" testID="needs-skeleton" /> : <Appear><NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} /></Appear>}
       </Sheet>
     </>
   );
@@ -409,6 +476,7 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
   };
   return (
     <View style={{ gap: 10 }} testID="chat">
+      {msgs === null ? <ChatSkeleton /> : null}
       {msgs && msgs.length === 0 ? <Text variant="caption" color="muted">No messages yet. Say hi to the crew.</Text> : null}
       {(msgs ?? []).map((m) =>
         m.authorKind === "user" && m.authorId === q.myId ? (

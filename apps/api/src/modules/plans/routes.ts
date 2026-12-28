@@ -579,6 +579,8 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
+      // Tapped again after an answer that got lost: the same answer, and no second "you're in".
+      const [was] = await tx<{ joinApproved: boolean }[]>`select join_approved from public.plan_members where plan_id = ${row.id} and user_id = ${params.userId}`;
       let rows: readonly unknown[] = [];
       const seated = await takeSeatOr(tx, async (sp) => {
         rows = await sp`update public.plan_members set join_approved = true, updated_at = now()
@@ -592,7 +594,8 @@ export const planHandlers: Handlers = {
       }
       if (rows.length === 0) throw notFound("They haven't asked to join.");
       await privateVotingForBigGroups(tx, row.id);
-      await tx`insert into public.notifications (user_id, type, payload) values (${params.userId}, 'plan_join_approved', ${tx.json({ planId: row.id })})`;
+      if (!was?.joinApproved)
+        await tx`insert into public.notifications (user_id, type, payload) values (${params.userId}, 'plan_join_approved', ${tx.json({ planId: row.id })})`;
     });
     const view = await readPlanView(deps, params.planId, user.userId);
     const member = view.plan.members.find((m) => m.userId === params.userId);

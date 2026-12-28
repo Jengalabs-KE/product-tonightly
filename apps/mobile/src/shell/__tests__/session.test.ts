@@ -180,6 +180,53 @@ describe("phone sign-in and the session", () => {
     expect(store.getState()).not.toMatchObject({ user: { saidUnder18: true } });
   });
 
+  /** Signed in, with a renewed session whose copy the phone is still writing. */
+  async function writing() {
+    const kv = memoryKv();
+    const { api, store } = setup({ kv });
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const write = kv.set;
+    let held = false;
+    kv.set = async (k, v) => {
+      if (k === "tonightly.session" && !held) {
+        held = true;
+        await gate;
+      }
+      return write(k, v);
+    };
+    const refreshed = store.refresh();
+    for (let i = 0; i < 50 && !held; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(held).toBe(true);
+    const before = store.getState();
+    if (before.status !== "signedIn") throw new Error("not signed in");
+    return { api, store, kv, release, refreshed, user: before.user };
+  }
+
+  it("a change of the account saved while the phone writes a renewed session stays", async () => {
+    const { store, release, refreshed, user } = await writing();
+    await store.setUser({ ...user, saidUnder18: true });
+    release();
+    expect(await refreshed).toBe(true);
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { id: user.id, saidUnder18: true } });
+  });
+
+  it("somebody else who signs in while the phone writes a renewed session stays, here and on the phone", async () => {
+    const { api, store, kv, release, refreshed, user } = await writing();
+    api.nextPerson();
+    await store.startPhone(api.phone);
+    const next = await store.verifyPhone(api.phone, "123456");
+    expect(next.user.id).not.toBe(user.id);
+    release();
+    expect(await refreshed).toBe(false);
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { id: next.user.id } });
+    expect(store.accountId()).toBe(next.user.id);
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.id).toBe(next.user.id);
+  });
+
   it("a sign-out while a refresh is on its way stays signed out, and the API hears about it", async () => {
     const first = setup();
     await first.store.restore();

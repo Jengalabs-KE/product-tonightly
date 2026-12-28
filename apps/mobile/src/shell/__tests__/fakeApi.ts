@@ -227,7 +227,11 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     /** The API refuses to keep terms for now. */
     termsDown: (down: boolean) => void (termsDown = down),
     savedSensitive: () => sensitive,
-    /** An allergy added on another phone, whatever this phone's connection does. */
+    /** An allergy or a diet added on another phone, whatever this phone's connection does. */
+    addFood: (list: "allergies" | "diet", key: string) => {
+      const cur = { ...NOTHING_SAVED, ...(sensitive ?? {}) } as Record<string, unknown>;
+      sensitive = { ...cur, [list]: [...new Set([...(cur[list] as string[]), key])] };
+    },
     addAllergy: (key: string) => {
       const cur = { ...NOTHING_SAVED, ...(sensitive ?? {}) } as Record<string, unknown>;
       sensitive = { ...cur, allergies: [...new Set([...(cur.allergies as string[]), key])] };

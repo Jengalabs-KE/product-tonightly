@@ -11,6 +11,7 @@ import { PRIVACY_URL, TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { C_PER, C_SEN } from "@/src/shell/consents";
 import { fakeAreaId } from "@/src/shell/__tests__/fakeApi";
 import { router, searchParams } from "@/src/shell/__tests__/setup";
+import { wired } from "@/src/shell/__tests__/wired";
 import { useOnboarding, type Flow } from "../Onboarding";
 import { readPhoneSaves, togglePhoneSave } from "../phoneKept";
 import { readTerms, termsKey, recordTerms } from "../terms";
@@ -298,6 +299,7 @@ describe("your name (v3 `signup-name`)", () => {
     fireEvent.change(byTestId("name-input"), { target: { value: "  Amani " } });
     await waitFor(() => expect(disabled(byTestId("next"))).toBe(false));
     expect(screen.queryByTestId("terms-line")).toBeNull();
+    wired();
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
     expect(h.api.calls.find((c) => c.path === "/me" && c.method === "PATCH")!.body).toEqual({ firstName: "Amani" });

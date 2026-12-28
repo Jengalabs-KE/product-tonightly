@@ -245,6 +245,7 @@ describe("I'm under 18", () => {
 
   it.each([
     ["refused", (s: ReturnType<H["hold"]>) => s.refuse(400), /^That wasn't saved: "I'm under 18"/],
+    ["with a server error", (s: ReturnType<H["hold"]>) => s.refuse(500), /^We couldn't confirm that was saved: "I'm under 18"/],
     ["with no network", (s: ReturnType<H["hold"]>) => s.lose(), /^We couldn't confirm that was saved: "I'm under 18"/],
   ])("%s after the page was left: the next page says so, and the switch is the server's", async (_how, end, line) => {
     const h = await b17Harness();
@@ -313,6 +314,7 @@ describe("Unfollow", () => {
 
   it.each([
     ["refused", (s: ReturnType<H["hold"]>) => s.refuse(400), /^That wasn't saved: unfollowing Wanjiru/],
+    ["with a server error", (s: ReturnType<H["hold"]>) => s.refuse(500), /^We couldn't confirm that was saved: unfollowing Wanjiru/],
     ["with no network", (s: ReturnType<H["hold"]>) => s.lose(), /^We couldn't confirm that was saved: unfollowing Wanjiru/],
   ])("%s after the page was left: the next page says so, and the profile says Following", async (_how, end, line) => {
     const h = await b17Harness();

@@ -232,3 +232,19 @@ it("clearing a sign-in that ran out takes its note too", () => {
   clearSession();
   expect(kept()).toBeNull();
 });
+
+it.each(PAGES)("%s: a tick that did not reach the API goes again when it is opened, until the API has it, and nobody is asked", async (_what, page) => {
+  here({ version: TERMS_VERSION, acceptedAt: "2026-12-24T09:00:00.000Z", sent: false });
+  down = true;
+  const tries = () => calls.filter((c) => c === "/me/terms").length;
+  for (const [n, there] of [[1, false], [2, true], [2, true]] as const) {
+    await openPage(page());
+    await until(() => expect(tries()).toBe(n));
+    expect(tick()).toBeNull();
+    await until(() => expect(kept()?.sent).toBe(there));
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    down = false;
+  }
+  expect(sent).toEqual([{ body: TERMS, auth: "Bearer made-up-access" }]);
+});

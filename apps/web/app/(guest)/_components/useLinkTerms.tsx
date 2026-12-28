@@ -1,7 +1,8 @@
 "use client";
 // A plan or party link opened with a sign-in already here: somebody who left the terms step without an answer is asked
-// first. The step itself loads only when it is needed.
+// first, and a tick that did not reach the API is sent again. The step itself loads only when it is needed.
 import { useEffect, useState, type ReactNode } from "react";
+import { termsWait } from "@/src/consumer/session/terms";
 import { mustAskTerms } from "@/src/consumer/session/termsNote";
 import { readSession } from "../_lib/store";
 
@@ -21,6 +22,8 @@ export function useLinkTerms(waiting: ReactNode): { ready: boolean; card: ReactN
       return;
     }
     ready();
+    // Nothing waits for it. The next opening tries again if it fails.
+    if (s && termsWait(s.userId)) void import("./TermsStep").then((t) => t.sentLater(s.userId), () => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- looked at once, when the page opens
   }, []);
   return at;

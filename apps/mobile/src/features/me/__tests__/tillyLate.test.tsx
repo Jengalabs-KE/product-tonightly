@@ -355,3 +355,28 @@ describe("the line about an Allow that was not saved", () => {
     expect(screen.queryByText(/^We couldn't confirm/)).toBeNull();
   });
 });
+
+describe("somebody else signs in while an answer is on its way", () => {
+  it("sees no line about it, and a card that takes their own answer", async () => {
+    const { h, sent } = await opened();
+    ask();
+    await calm();
+    const allow = h.hold(CONSENT);
+    press(button("yes"));
+    h.api.nextPerson();
+    await act(async () => {
+      await h.deps.session.startPhone(h.api.phone);
+      await h.deps.session.verifyPhone(h.api.phone, "123456");
+    });
+    await calm();
+    ask();
+    await calm();
+    expect(button("yes").getAttribute("aria-disabled")).not.toBe("true");
+    expect(button("yes").hasAttribute("disabled")).toBe(false);
+    allow.lose();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(screen.queryByText(/^We couldn't confirm/)).toBeNull();
+    expect(sent).not.toHaveBeenCalled();
+  });
+});

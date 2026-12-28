@@ -51,7 +51,9 @@ export function useAiGate(surface: string): AiGate {
   const pendingRef = useRef<{ send: () => void; onDrop?: () => void; who: string } | null>(null);
   /** Whose question is held: the ask shows only for that person, so an account switch hides it. */
   const [pendingFor, setPendingFor] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** Whose answer is on its way: the next person's card is not busy with it. */
+  const [busyFor, setBusyFor] = useState<string | null>(null);
+  const busy = busyFor === who;
   const [note, setNote] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   /** The newest read, or answer given here: what an older read brings is dropped. */
@@ -150,7 +152,7 @@ export function useAiGate(surface: string): AiGate {
   const answer = async (yes: boolean) => {
     // A withdrawal on its way lands first: a yes given now could reach the server before it, and end as a no.
     if (busy || wantedNow("consent", C_AI.type) === false) return;
-    setBusy(true);
+    setBusyFor(who);
     setNote(null);
     // What a read that is out brings may be from before this answer.
     gen.current++;
@@ -160,15 +162,15 @@ export function useAiGate(surface: string): AiGate {
     const given = answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}`, failed: (e) => { why = e; } }, yes)
       .then((saved) => ({ saved, stands: counts?.(saved) }));
     const got = await inTime(given);
-    setBusy(false);
+    setBusyFor((b) => (b === who ? null : b));
+    // Somebody else is signed in by now: the question was dropped, and their own answer is read.
+    if (readRef.current !== read) return void readRef.current();
     if (!got?.saved) {
       know(null);
       return setNote(notSaved(why));
     }
     gen.current++;
     declined.current = !yes;
-    // Somebody else is signed in by now: the question was dropped, and their own answer is read.
-    if (readRef.current !== read) return void readRef.current();
     // Turned off since "Allow" was tapped: this answer is the older one, and the question goes on waiting.
     if (yes) return know(got.stands ? "yes" : "no");
     const held = pendingRef.current;

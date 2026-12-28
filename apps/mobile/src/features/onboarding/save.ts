@@ -71,7 +71,7 @@ const foodBody = (d: FoodAnswers, held: FoodFacts) => {
   const have = [...held.allergies, ...held.diet, ...held.faithRules];
   const gone = new Set(FOOD_NEEDS.filter((n) => d.tapped.includes(n.key) && !d.needs.includes(n.key)).flatMap((n) => {
     const all = [...(n.diet ?? []), ...(n.allergies ?? [])];
-    return all.every((k) => have.includes(k)) ? all : [];
+    return all.every((k) => have.includes(k)) ? all.filter((k) => !(d.under[n.key] ?? []).includes(k)) : [];
   }));
   const stay = (list: string[]) => list.filter((k) => !gone.has(k));
   return {

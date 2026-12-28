@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@tonightly/ui-native/v2";
 import { Dimensions } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BUDGET_BANDS } from "@/src/features/onboarding/model";
 import { Segmented, tabColumns } from "..";
 
 const PLACE = [{ value: "overview", label: "Overview" }, { value: "menu", label: "Menu" }, { value: "reviews", label: "Takes" }, { value: "events", label: "Events" }];
@@ -48,5 +49,13 @@ describe("how many tabs stand side by side", () => {
     expect(tabColumns(["List", "Map"], 284, 2, 15)).toBe(2);
     expect(tabColumns(["Even", "By item", "Custom"], 284, 2, 15)).toBe(1);
     expect(tabColumns(["For you", "Seen"], 284, 2, 15)).toBe(2);
+  });
+
+  it("the spend tabs, 390 wide with text at 1.5: a digit counts as wide as Inter draws it, so \"2–4,000\" stays whole", () => {
+    phone(390, 1.5);
+    render(<ThemeProvider theme="light"><Segmented label="Usual spend each" value="" onChange={() => undefined} options={BUDGET_BANDS.map((b) => ({ value: b.key as string, label: b.short }))} /></ThemeProvider>);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toContain("2–4,000");
+    for (const t of tabs) expect(t.style.width).toBe("50%");
   });
 });

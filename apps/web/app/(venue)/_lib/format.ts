@@ -99,7 +99,10 @@ const TAG_NAMES: Record<string, string> = {
   "m-pesa-accepted": "M-Pesa accepted",
   "lgbtq-friendly": "LGBTQ friendly",
   "step-free": "Step-free",
+  "gluten-free": "Gluten-free",
   "gluten-free-options": "Gluten-free options",
+  "kid-friendly": "Kid-friendly",
+  "self-serve": "Self-serve",
   "alcohol-free": "Alcohol-free",
   "well-lit-entrance": "Well-lit entrance",
 };

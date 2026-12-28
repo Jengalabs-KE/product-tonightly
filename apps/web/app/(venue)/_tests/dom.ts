@@ -37,8 +37,8 @@ export async function until(ok: () => unknown, what = "the page") {
   throw new Error(`Timed out waiting for ${what}: ${document.body.textContent?.slice(0, 400)}`);
 }
 
-export async function press(on: Element, key: string) {
-  const e = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+export async function press(on: Element, key: string, held: KeyboardEventInit = {}) {
+  const e = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...held });
   await act(async () => { on.dispatchEvent(e); });
   return e;
 }

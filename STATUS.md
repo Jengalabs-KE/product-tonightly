@@ -1,5 +1,13 @@
 # Status
 
+## 28 Dec 2026: the plan screens move and answer as they should (pfp5)
+
+Planning on the phone: calmer movement between the steps, waiting pictures in place of empty pages, and an answer that wasn't saved is said and kept on the page. After three seconds without an answer the page says "Still sending…". A refused or older time answer never passes for the newest one. No voting rule changed, no database step, no switch. Not seen on a phone yet. Three small rows stay open (`.review/pfp5-r4.md`); the first is due before "I decide" plans are switched on.
+
+## 28 Dec 2026: the venue pages on a shared computer (pxvenue2)
+
+Signing out clears an unsent claim from the tab. A claim belongs to the account that started it: when the account changes, nothing more of it is sent and the page says so. Three tag names read well, a reload never lands on the terms without a link, and the sidebar and choice cards leave browser shortcuts alone. No database step, no switch changed. The first part was played in a browser, the last repair only in component tests. Two small rows are due before the venue terms are final (`.review/pxvenue2-r2.md`).
+
 ## 26 Dec 2026: three small phone faults (pxsheetfix)
 
 The last button of the older sheet ("Join the plan") is whole on Android, closing "Paste a link" with the keyboard up closes the keyboard too, and with booking off a place with no number no longer tells anyone to call. The first two were seen on an emulator, at normal and 2 times text. No database step, no switch changed. Needs a new phone build: `.handover/pxsheetfix.md`.

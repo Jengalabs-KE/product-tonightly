@@ -5,9 +5,10 @@
  */
 import { DECIDES_AT_CLOSE_LINE, decidesAtClose } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Pressable, Skeleton, tokens } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -19,6 +20,7 @@ import type { Crew, CrewSummary } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
 import { thingWindow } from "../../thing/words";
+import { LineSkeleton, RowsSkeleton } from "../ui/skeletons";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -169,6 +171,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
 
   const myId = s.status === "signedIn" ? s.user.id : null;
   const others = (crew?.members ?? []).filter((m) => m.userId !== myId);
+  // Still on their way: each keeps its place on the page (M9-04).
+  const itemLoading = !!one && !item && !err;
+  const crewLoading = !!crewId && !crew && !err;
   const memberIds = [...new Set([...others.map((m) => m.userId), ...extraIds])];
   const people = memberIds.length + 1;
   const addNot = () => {
@@ -277,14 +282,21 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       </View>
     ) : <Button full disabled={startsTooSoon || deadlineBad || (!!eventId && !item)} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
       <PlanHeader title="New plan" onBack={back} close />
+      {itemLoading ? <View style={{ marginBottom: 12 }} accessible role="progressbar" aria-label="Loading what you picked" aria-busy testID="item-skeleton"><Skeleton height={56} radius={tokens.radius.md} /></View> : null}
       {item ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${item.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
       {!one && cards.length ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${cards.length} ${cards.length === 1 ? "pitch" : "pitches"} from your Ask. Your crew can add more.`}</Notice></View> : null}
-      {keep ? <Notice tone="plain" icon="device-mobile">No account yet: this plan stays on this phone. Make an account to invite friends and vote.</Notice> : <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
+      {keep ? <Notice tone="plain" icon="device-mobile">No account yet: this plan stays on this phone. Make an account to invite friends and vote.</Notice> : <Pressable role="button" aria-label={crewLoading ? "Who: Loading your crew" : crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}
           <View style={{ flex: 1 }}>
-            <Text variant="label">{crew ? crew.name : "Just you for now"}</Text>
-            <Text variant="caption" color="muted">{crew ? `${people} people` : "Invite people on the next screen"}</Text>
+            {crewLoading ? (
+              <View accessible role="progressbar" aria-label="Loading your crew" aria-busy testID="crew-skeleton"><LineSkeleton width="60%" /><LineSkeleton width="30%" height={12} box={18} /></View>
+            ) : (
+              <>
+                <Text variant="label">{crew ? crew.name : "Just you for now"}</Text>
+                <Text variant="caption" color="muted">{crew ? `${people} people` : "Invite people on the next screen"}</Text>
+              </>
+            )}
           </View>
           <Text variant="label" color="primary">Change</Text>
         </Card>
@@ -295,7 +307,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
         {shown.map((o) => {
           const on = o.key === occasion;
           return (
-            <Pressable key={o.key} role="radio" aria-checked={on} aria-label={o.label} onPress={() => pickOccasion(o.key)} testID={`occasion-${o.key}`}
+            <Pressable key={o.key} role="radio" aria-checked={on} aria-label={o.label} haptic="selection" onPress={() => pickOccasion(o.key)} testID={`occasion-${o.key}`}
               style={{ width: "23%", flexGrow: 1, alignItems: "center", gap: 4, paddingTop: 12, paddingBottom: 10, borderRadius: 16, backgroundColor: on ? c.primary : c.surface, borderWidth: on ? 0 : 1, borderColor: c.line }}>
               <Icon name={o.icon} size={24} weight={on ? "fill" : "regular"} color={on ? c["on-primary"] : c.text} />
               <Text variant="caption" weight={700} color={on ? "on-primary" : "text"}>{o.label}</Text>
@@ -303,12 +315,14 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           );
         })}
       </View>
-      <Pressable role="button" onPress={() => setMoreOccasions((v) => !v)} style={{ minHeight: 44, justifyContent: "center" }}>
+      <Pressable role="button" feedback="dim" onPress={() => setMoreOccasions((v) => !v)} style={{ minHeight: 44, justifyContent: "center" }}>
         <Text variant="label" color="primary">{moreOccasions ? "Fewer" : "More occasions"}</Text>
       </Pressable>
 
       <SectionLabel>When</SectionLabel>
-      {fixed ? (
+      {eventId && itemLoading ? (
+        <View aria-hidden testID="event-skeleton"><Skeleton height={76} radius={tokens.radius.lg} /></View>
+      ) : fixed ? (
         <Card flat style={{ padding: 16 }}>
           <Text variant="label" testID="event-time">{`${dayText(fixed.day)}, ${rangeText(...fixed.window)}`}</Text>
           <Text variant="caption" color="muted" style={{ marginTop: 6 }}>The date and time come from the event.</Text>
@@ -390,6 +404,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       <Sheet open={pickOpen} title="Who's coming?" onClose={() => setPickOpen(false)}>
         <View>
           <Row left={<IconTile icon="user-circle" tone="plain" />} title="Just me for now" detail="Invite by link or from contacts next" onPress={() => { setCrewId(null); setPickOpen(false); }} testID="pick-none" />
+          {crews === null && !keep ? <RowsSkeleton label="Loading your crews" testID="pick-skeleton" rows={2} lead={40} /> : null}
           {(crews ?? []).map((cr) => (
             <Row key={cr.id} left={<IconTile icon="users-three" />} title={cr.name} detail={`${cr.memberCount} people`} onPress={() => { setCrewId(cr.id); setPickOpen(false); }} testID={`pick-${cr.id}`}
               right={cr.id === crewId ? <Icon name="check" size={18} weight="bold" /> : null} />

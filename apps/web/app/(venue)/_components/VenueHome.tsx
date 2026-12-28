@@ -32,7 +32,7 @@ export function VenueHome() {
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
           <SignIn title="Sign in to start" intro={claimsOpen && VENUE_TERMS.final ? "Use your own phone. You'll prove the venue is yours in the next step." : "Use your own phone."} />
         ) : (
-          <SignedInHome />
+          <SignedInHome key={state.me.id} />
         )}
       </main>
     </div>

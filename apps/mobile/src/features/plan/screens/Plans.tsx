@@ -1,8 +1,9 @@
 /** The Plan tab: plans happening and past, your Crews, start a plan, join with a code. */
 import { Button, Card, Countdown, EmptyState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Pressable } from "@tonightly/ui-native/v2";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -12,6 +13,9 @@ import type { CrewSummary, PlanSummary } from "../logic/types";
 import { KeptPlanList, usePhonePlans } from "../ui/kept";
 import { IconTile, Row, SectionLabel, StatusBadge } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
+import { rememberPlanRow, SharedTitle } from "../ui/sharedTitle";
+import { PlanCardsSkeleton, RowsSkeleton } from "../ui/skeletons";
+import { Swap } from "../ui/swap";
 
 export const NEW_PLAN_PATH = "/crew/pick/new-plan";
 
@@ -31,7 +35,9 @@ function PlanRow({ p, onPress }: { p: PlanSummary; onPress: () => void }) {
           <StatusBadge text={b.text} tone={b.tone} />
           {open && p.deadline ? <Countdown to={new Date(p.deadline)} /> : null}
         </View>
-        <Text variant="title-3" style={{ marginTop: 10 }}>{planTitle(p)}</Text>
+        <View style={{ marginTop: 10 }}>
+          <SharedTitle planId={p.id}><Text variant="title-3">{planTitle(p)}</Text></SharedTitle>
+        </View>
         <Text variant="caption" color="muted">
           {[p.planDate ? dayText(p.planDate) : null, `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`, p.myRole === "organiser" ? "You organise" : null].filter(Boolean).join(" · ")}
         </Text>
@@ -83,7 +89,11 @@ export function PlansScreen() {
   }, [api, signedIn]);
   useFocusEffect(load);
 
-  const open = (p: PlanSummary) => router.push(`/plan/${p.id}${p.status === "locked" || p.status === "booking" || p.status === "booked" ? "/result" : ""}` as never);
+  const open = (p: PlanSummary) => {
+    // The page draws the title at once, so it can move there from the row (M6-06).
+    rememberPlanRow(s.status === "signedIn" ? s.user.id : null, { planId: p.id, title: planTitle(p), sub: p.planDate ? dayText(p.planDate) : null });
+    router.push(`/plan/${p.id}${p.status === "locked" || p.status === "booking" || p.status === "booked" ? "/result" : ""}` as never);
+  };
 
   const join = async () => {
     setJoining(true);
@@ -163,11 +173,12 @@ export function PlansScreen() {
           {loadFailed ? <View style={{ alignSelf: "flex-start" }}><Button size="sm" variant="secondary" onPress={load} testID="plans-retry">Try again</Button></View> : null}
         </View>
       ) : null}
+      <Swap k={tab === "plans" ? (plans === null ? "loading" : "plans") : crews === null ? "crews-loading" : "crews"}>
       {tab === "plans" ? (
         plans === null && plansFailed ? (
           <KeptPlanList plans={kept.plans ?? []} header="Still on this phone" onChange={kept.reload} onAdd={(p) => void addKept(p.id)} adding={adding} />
         ) : plans === null && !error ? (
-          <View style={{ paddingTop: 40, alignItems: "center" }}><ActivityIndicator /></View>
+          <PlanCardsSkeleton />
         ) : (
           <>
             {happening.length === 0 ? (
@@ -199,6 +210,7 @@ export function PlansScreen() {
       ) : (
         <>
           <SectionLabel>Your crews</SectionLabel>
+          {crews === null && !error ? <RowsSkeleton label="Loading your crews" testID="crews-skeleton" lead={40} /> : null}
           {crews && crews.length === 0 ? (
             <Text variant="body" color="text-2">No crews yet. Start a plan and invite your friends by link.</Text>
           ) : null}
@@ -209,6 +221,7 @@ export function PlansScreen() {
           ))}
         </>
       )}
+      </Swap>
       <Sheet open={!!ask} title="It may already be in your plans" onClose={() => setAsk(null)}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">Your plans already have one like it on that day. Add it again?</Text>

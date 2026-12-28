@@ -2,9 +2,10 @@
 import { VENUE_TERMS } from "@tonightly/contracts";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Badge, Button, TabBar, Text, Wordmark, type TabItem } from "@tonightly/ui-web";
 import { mayLeave } from "../_lib/leave";
+import { heldKey } from "../_lib/radios";
 import { useVenueSession } from "../_lib/session";
 import type { StaffRole } from "../_lib/types";
 
@@ -47,15 +48,28 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
   const base = `/venues/${placeId}`;
   const rest = path.startsWith(base) ? path.slice(base.length).split("/")[1] ?? "" : "";
   const active = VENUE_TABS.some((t) => t.key === rest) ? rest : "listing";
+  // The section asked for and not open yet. Going back to the one on screen must then be asked for too.
+  const coming = useRef<string | null>(null);
+  useEffect(() => {
+    if (coming.current === active) coming.current = null;
+  }, [active]);
   const open = (k: string) => {
     if (k !== active && !mayLeave()) return false;
-    if (k !== active) router.push(k === "listing" ? base : `${base}/${k}`);
+    if (k !== active || (coming.current ?? active) !== k) {
+      coming.current = k;
+      router.push(k === "listing" ? base : `${base}/${k}`);
+    }
     return true;
   };
-  // In the sidebar the tabs stand in a column, so Up and Down move too (the kit answers Left and Right).
-  const upDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-    if (!step || !window.matchMedia("(min-width: 1024px)").matches) return;
+  // The arrows, taken before the kit sees them: it counts from the section on screen, not from the tab in
+  // focus, and it takes Alt+Left too. In the sidebar the tabs stand in a column, so Up and Down move as well.
+  const onArrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!e.key.startsWith("Arrow")) return;
+    e.stopPropagation();
+    if (heldKey(e)) return;
+    const flat = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const step = flat || (e.key === "ArrowDown" ? 1 : -1);
+    if (!flat && !window.matchMedia("(min-width: 1024px)").matches) return;
     const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
     const at = tabs.indexOf(e.target as HTMLButtonElement);
     if (at < 0) return;
@@ -67,7 +81,7 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
     <div className="v-app">
       <aside className="v-side">
         <div className="v-side-brand"><Brand /></div>
-        <div className="v-nav" onKeyDown={upDown}>
+        <div className="v-nav" onKeyDownCapture={onArrows}>
           <TabBar items={VENUE_TABS} active={active} label={`${name}: venue page`} onChange={open} />
         </div>
         <div className="v-side-plan v-soft">

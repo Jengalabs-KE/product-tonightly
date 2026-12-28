@@ -17,7 +17,7 @@ import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
 import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, foodForm, foodSave, toggle, type FoodChip, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
 import { agreeToTerms, termsWait } from "./terms";
-import { hasTerms, mustAskTerms, noteTerms } from "./termsNote";
+import { hasTerms, mustAskTerms, noteSignIn } from "./termsNote";
 
 /**
  * Only same-site paths: never send someone to another site after sign-in. Browsers drop tabs and
@@ -151,7 +151,7 @@ function SignInForm() {
     setIsNew(true);
     setStep("name");
   }
-  // Just kept, after waiting to be deleted (DataRights.tsx), with no answer at the API: asked now, on the same step.
+  // No answer at the API: left at that step before, or just kept after waiting to be deleted (DataRights.tsx).
   if (step === "phone" && userId && !unnamed && state.me?.deleteAt == null && mustAskTerms(userId)) setStep("terms");
   useEffect(() => {
     if (state.status === "signed-in" && !unnamed && step === "phone") router.replace(next);
@@ -195,6 +195,7 @@ function SignInForm() {
     setError(null);
     try {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
+      noteSignIn(s); // first, so another tab that sees the sign-in sees this too
       signedIn(s);
       const theirs = accountClient(api, accountId, s.user.id);
       if (terms) agreeToTerms(s.user.deleteAt ? null : theirs, s.user.id, TERMS_VERSION);
@@ -207,19 +208,12 @@ function SignInForm() {
       setMoved(names);
       const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
-      if (to === "privacy") {
-        // No record at the API: asked once the account is kept, never before.
-        if (s.askTerms) noteTerms(s.user.id, "ask");
-        // A record, and no name yet: the name step, once the account is kept, does not ask again.
-        else if (s.askTerms === false && !terms && !s.user.firstName) noteTerms(s.user.id, "has");
-        router.replace("/me/privacy#rights");
-      } else if (to === "name") {
+      // No record at the API: asked once the account is kept, never before.
+      if (to === "privacy") router.replace("/me/privacy#rights");
+      else if (to === "name") {
         // Left at this step before, with a record at the API from another device: not asked again. Only when the API says
         // so: an older one says nothing, and then this step asks.
-        if (!terms && s.askTerms === false) {
-          noteTerms(s.user.id, "has");
-          setResumed({ accepted: true });
-        }
+        if (!terms && hasTerms(s.user.id)) setResumed({ accepted: true });
         setIsNew(true);
         setStep("name");
       }

@@ -11,7 +11,7 @@ import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { ALL_MOVED, anyNotMoved, moveIn } from "../moveIn";
-import { noteTerms, readTerms, recordTerms, sendTerms } from "../terms";
+import { readTerms, recordTerms, sendTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
 /** How many wrong tries a code takes before the server ends it (apps/api limits, OTP.maxAttempts). */
@@ -59,7 +59,7 @@ export function CodeScreen() {
     setBusy(true);
     setError(null);
     try {
-      // The shell marks a new account's onboarding as pending before this returns.
+      // Before this returns, the shell marks a new account's onboarding as pending, and notes what the API said about the terms.
       const s = await session.verifyPhone(phone, value);
       // The accepted terms go to the API, with a copy on this phone. A failed write never blocks sign-in, and is sent again later.
       if (termsTickedAt) {
@@ -72,17 +72,11 @@ export function CodeScreen() {
       // account". Saves kept on the phone stay there until a sign-in that can take them.
       if (s.user.deleteAt) {
         // No record at the API: asked once the account is kept, never before (shell/Gate.tsx).
-        if (s.askTerms) await noteTerms(kv, s.user.id, "ask");
-        // A record, and no name yet: the name step, once the account is kept, does not ask again.
-        else if (s.askTerms === false && !termsTickedAt && !s.user.firstName) await noteTerms(kv, s.user.id, "has");
         if (router.canDismiss()) router.dismissAll();
         router.replace(nav.settings("delete") as never);
         return;
       }
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
-      // Left at the name step, with a record at the API from another device: the name step does not ask again. Only when
-      // the API says so: an older one says nothing, and then the name step asks.
-      if (!termsTickedAt && s.askTerms === false && !s.user.firstName) await noteTerms(kv, s.user.id, "has");
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
       const { plans, saves: moved, notMoved } = held ? { plans: [], saves: [], notMoved: ALL_MOVED } : await moveIn(session, api, kv, s.user.id);
       setMovedPlans(plans);

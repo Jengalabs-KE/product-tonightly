@@ -23,7 +23,12 @@ function write(userId: string, kept: Kept) {
   try {
     localStorage.setItem(termsKey(userId), JSON.stringify(kept));
   } catch {
-    // Storage blocked: the answer still goes to the API, and is asked again at the next sign-in if it did not arrive.
+    // Storage full or blocked: the answer still goes to the API. An "ask" left here would send them round in a circle.
+    try {
+      localStorage.removeItem(termsKey(userId));
+    } catch {
+      // Nothing is kept, so nothing asks.
+    }
   }
 }
 

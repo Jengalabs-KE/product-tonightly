@@ -158,6 +158,13 @@ describe("a sign-in made on a plan link", () => {
     expect(calls).not.toContain("/auth/refresh refresh-7");
   });
 
+  it.each(roads)("%s leaves what is noted about their terms to somebody else on a link, and takes everyone else's", async (_name, end) => {
+    saveSession(session(7, OTHER) as never);
+    for (const id of [ME, OTHER, "u-long-gone"]) localStorage.setItem(`tonightly.terms.${id}`, JSON.stringify({ note: "ask" }));
+    await end();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("tonightly.terms."))).toEqual([`tonightly.terms.${OTHER}`]);
+  });
+
   it("a renewal on its way at the sign-out does not bring it back", async () => {
     let go!: () => void;
     holdLink = new Promise<void>((r) => (go = r));

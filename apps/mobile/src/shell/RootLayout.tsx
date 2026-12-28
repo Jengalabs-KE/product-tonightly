@@ -38,7 +38,7 @@ import { useArrivals } from "./arrival";
 import { playHaptic } from "./haptics";
 import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { useKeptAccountTerms, useNameGate } from "./Gate";
+import { useKeptAccountTerms, useNameGate, useTermsGate } from "./Gate";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
 import { NotToldBanner, useNotTold } from "./NotToldBanner";
 import { OfflineBanner, useOffline } from "./OfflineBanner";
@@ -125,6 +125,7 @@ function AppStack() {
   useScreenTracking();
   useNotificationRouting();
   useNameGate();
+  useTermsGate();
   useKeptAccountTerms();
   useEffect(() => {
     void setupNotificationChannels().catch(() => undefined);

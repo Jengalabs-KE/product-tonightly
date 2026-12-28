@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => {
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { TermsLater } = await import("../session/TermsLater");
+const { RequireSignIn } = await import("../session/RequireSignIn");
 const { DataRights } = await import("../../../app/(consumer)/me/privacy/_parts/DataRights");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -84,6 +85,8 @@ beforeEach(() => {
   routes = {};
   sent = [];
   nav.search = "";
+  nav.path = "/sign-in";
+  history.replaceState(null, "", "/");
   nav.replace.mockClear();
   nav.push.mockClear();
   routes["GET /me"] = () => ({ body: user("Amani") });
@@ -178,6 +181,107 @@ describe("an account from before", () => {
     expect(nav.replace).toHaveBeenCalledTimes(1);
     expect(sent).toEqual([]);
     expect(localStorage.getItem(SESSION_KEY)).not.toContain("askTerms");
+  });
+});
+
+describe("somebody who left the terms step without an answer", () => {
+  const ASK = JSON.stringify({ note: "ask" });
+  const TO_SIGN_IN = "/sign-in?next=%2Fplans%3Ftab%3Dpast";
+  /** The page is closed, and another one opens in the same browser. */
+  const opens = async (path: string, node: ReactElement) => {
+    if (root) await act(async () => root!.unmount());
+    document.body.innerHTML = "";
+    nav.replace.mockClear();
+    nav.path = path.split("?")[0]!;
+    history.replaceState(null, "", path);
+    await mount(<SessionProvider><TermsLater />{node}</SessionProvider>);
+  };
+  const Page = () => <RequireSignIn><p>Your plans</p></RequireSignIn>;
+  const signedIn = () => localStorage.setItem(SESSION_KEY, JSON.stringify(session()));
+
+  it("is asked when the page is loaded again, and goes on after the tick", async () => {
+    await signIn({ askTerms: true });
+    await opens("/sign-in", <SignIn />);
+    expect(step()).toBe("terms");
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    await click(box1());
+    await submit();
+    await until(() => expect(sent).toEqual([TERMS]));
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("is asked from any page that needs an account, and comes back to it", async () => {
+    await signIn({ askTerms: true });
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace.mock.calls).toEqual([[TO_SIGN_IN]]);
+    expect(sent).toEqual([]);
+  });
+
+  it("is asked in a tab that was open already", async () => {
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+    localStorage.setItem(KEY, ASK);
+    signedIn();
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage", { key: SESSION_KEY })));
+    expect(nav.replace.mock.calls).toEqual([[TO_SIGN_IN]]);
+  });
+
+  it("the note is there before the sign-in is, for other tabs", async () => {
+    const order: string[] = [];
+    const set = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) { order.push(k); set.call(this, k, v); });
+    await signIn({ askTerms: true });
+    spy.mockRestore();
+    expect(order.indexOf(KEY)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(KEY)).toBeLessThan(order.indexOf(SESSION_KEY));
+  });
+
+  it("can reach the privacy page all the same", async () => {
+    signedIn();
+    localStorage.setItem(KEY, ASK);
+    await opens("/me/privacy", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("gets on with no answer from the API, and is not sent round in a circle by a full browser", async () => {
+    signedIn();
+    localStorage.setItem(KEY, ASK);
+    routes["POST /me/terms"] = down;
+    await opens("/sign-in", <SignIn />);
+    const set = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k === KEY) throw new Error("full");
+      set.call(this, k, v);
+    });
+    await click(box1());
+    await submit();
+    expect(nav.replace).toHaveBeenCalledTimes(1);
+    await opens("/plans?tab=past", <Page />);
+    spy.mockRestore();
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([["from before the note", null], ["with a record", { note: "has" }], ["who ticked", { version: TERMS_VERSION, acceptedAt: "x", sent: true }]])("somebody signed in %s goes on as before", async (_who, note) => {
+    signedIn();
+    if (note) localStorage.setItem(KEY, JSON.stringify(note));
+    localStorage.setItem("tonightly.terms.u-someone-else", ASK);
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+    await opens("/sign-in", <SignIn />);
+    expect(step()).not.toBe("terms");
+  });
+
+  it("signing out takes the note", async () => {
+    routes["POST /auth/sign-out"] = () => ({ body: {} });
+    signedIn();
+    localStorage.setItem(KEY, ASK);
+    await opens("/sign-in", <SignIn />);
+    await click(button("Use another number"));
+    await until(() => expect(localStorage.getItem(SESSION_KEY)).toBeNull());
+    expect(kept()).toBeNull();
+    expect(sent).toEqual([]);
   });
 });
 

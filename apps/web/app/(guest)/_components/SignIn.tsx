@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentType, type FormEvent } from 
 import { Button, Text, TextField } from "@tonightly/ui-web";
 import { inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { privacyHref } from "@/src/legal-links";
+import { noteSignIn } from "@/src/consumer/session/termsNote";
 import { deviceId, saveSession } from "../_lib/store";
 import { errorCode, errorText } from "../_lib/errors";
 import type { TermsStepProps } from "./TermsStep";
@@ -182,9 +183,11 @@ function CodeStep({
       const session = await callPublic("otpVerify", {
         body: { phone: step.phone, code: value, deviceId: deviceId(), platform: "web", guest: { firstName: step.firstName } },
       });
+      // Waiting to be deleted: the API takes nothing from that account, so nothing is noted or asked here.
+      if (!session.user.deleteAt) noteSignIn(session);
       saveSession(session);
       const go = () => onSignedIn({ remindersConsent: step.reminders, isNewAccount: session.isNewAccount });
-      // Loaded only when needed. If it cannot load, the person goes on and is asked at the next sign-in.
+      // Loaded only when needed. If it cannot load, the person goes on, and the next opening asks (useLinkTerms.tsx).
       const terms = session.askTerms && !session.user.deleteAt ? await import("./TermsStep").catch(() => null) : null;
       if (terms && !terms.sentLater(session.user.id)) setAsk({ Step: terms.TermsStep, props: { user: session.user, onDone: go, onOther: onBack } });
       else await go();

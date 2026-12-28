@@ -9,6 +9,7 @@ import { LinkGone } from "../../_components/LinkGone";
 import { Shell } from "../../_components/Shell";
 import { PlanCardSkeleton } from "../../_components/Skeleton";
 import { SignIn } from "../../_components/SignIn";
+import { useLinkTerms } from "../../_components/useLinkTerms";
 import { GuestParty } from "./GuestParty";
 import type { PartyView } from "../_lib/guest";
 
@@ -22,6 +23,7 @@ type Phase = { kind: "gone" } | { kind: "signin" } | { kind: "loading" } | { kin
  */
 export function PartyGone() {
   const [phase, setPhase] = useState<Phase>({ kind: "gone" });
+  const terms = useLinkTerms(<PlanCardSkeleton label="Opening your parties…" art={false} />);
 
   async function loadList() {
     setPhase({ kind: "loading" });
@@ -46,8 +48,10 @@ export function PartyGone() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React
-    if (readSession() && phase.kind === "gone") setPhase({ kind: "signin" });
-  }, [phase.kind]);
+    if (terms.ready && readSession() && phase.kind === "gone") setPhase({ kind: "signin" });
+  }, [terms.ready, phase.kind]);
+
+  if (terms.card) return <Shell>{terms.card}</Shell>;
 
   if (phase.kind === "gone") return <LinkGone reason="expired" what="party" onMember={() => setPhase({ kind: "signin" })} />;
   if (phase.kind === "open") return <GuestParty code="" preview={phase.view.party} />;

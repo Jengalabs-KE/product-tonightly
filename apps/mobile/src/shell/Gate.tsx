@@ -5,23 +5,25 @@ import { mustAskTerms, sendTerms } from "@/src/features/onboarding/terms";
 import { accountClient } from "./api";
 import { useSession, useShell } from "./Shell";
 
-export type GateTarget = "/first-open" | "/name" | "/taste" | "/tonight" | "/settings?page=delete";
+export type GateTarget = "/first-open" | "/name" | "/agree" | "/taste" | "/tonight" | "/settings?page=delete";
 
 /**
  * Where the app opens: "Keep my account" for an account waiting to be deleted (nothing else works
  * for it), the first-open moment once, the rest of sign-up for an account that left half-way, else Tonight.
  * No name means the name step, whatever the mark on this phone says (signing out removes it); with a name, the mark
- * means the taste pick.
+ * means the taste pick. An account that the API had no answer to the terms from is asked before that.
  */
 export async function decideStart(opts: {
   firstOpenSeen: boolean;
   signedInUserId: string | null;
   pendingFor: string | null;
   hasName?: boolean;
+  askTerms?: boolean;
   deletionPending?: boolean;
 }): Promise<GateTarget> {
   if (opts.signedInUserId && opts.deletionPending) return "/settings?page=delete";
   if (opts.signedInUserId && !opts.hasName) return "/name";
+  if (opts.signedInUserId && opts.askTerms) return "/agree";
   if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return "/taste";
   if (!opts.firstOpenSeen && !opts.signedInUserId) return "/first-open";
   return "/tonight";
@@ -41,8 +43,8 @@ export function Gate() {
     if (session.status === "loading" || linked.current) return;
     let live = true;
     void (async () => {
-      const [seen, pending, who] = await Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor(), whoIs(session, prefs)]);
-      let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, deletionPending });
+      const [seen, pending, who] = await Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor(), whoIs(session, prefs, kv)]);
+      let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, askTerms: who === "terms", deletionPending });
       // Waiting to be deleted: "Keep my account" first, whatever was asked for.
       const kept = !deletionPending && !link && who === "ready" && userId ? await readReturn(kv) : null;
       if (!deletionPending && link) {
@@ -85,6 +87,29 @@ export function useNameGate() {
   useEffect(() => {
     if (unnamed && !OPEN_WITHOUT_NAME.has(path)) router.replace("/name");
   }, [unnamed, path, router]);
+}
+
+/** The same for an account with a name that left the terms step without an answer: the step itself is open too, and so is
+ * settings, for what someone must reach without agreeing. */
+const OPEN_WITHOUT_TERMS: ReadonlySet<string> = new Set([...OPEN_WITHOUT_NAME, "/agree"]);
+
+/** Back to the terms step from any other page, until the box is ticked. Read from the phone, so it needs no connection. */
+export function useTermsGate() {
+  const router = useRouter();
+  const path = usePathname();
+  const { kv, session } = useShell();
+  const s = useSession();
+  const id = s.status === "signedIn" && s.user.firstName && !s.user.deleteAt ? s.user.id : null;
+  useEffect(() => {
+    if (!id || OPEN_WITHOUT_TERMS.has(path)) return;
+    let live = true;
+    void mustAskTerms(kv, id).then((ask) => {
+      if (ask && live && session.accountId() === id) router.replace("/agree");
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, path, kv, session, router]);
 }
 
 /**

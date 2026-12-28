@@ -82,7 +82,7 @@ export function clearSession(): void {
   onAccess?.("", 0);
   try {
     // The copy of a terms tick made here goes too, unless the main sign-in is the same person's.
-    const userId = readSession()?.userId;
+    const userId = readSession(0)?.userId; // also of a sign-in that ran out
     if (userId && !localStorage.getItem("tn.session.v1")?.includes(userId)) localStorage.removeItem(`tonightly.terms.${userId}`);
   } catch {
     // Nothing to clear.

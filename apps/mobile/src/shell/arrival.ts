@@ -6,13 +6,14 @@
 import { usePathname } from "expo-router";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { readKeptLink } from "@/src/features/explore/saveLink/kept";
+import { mustAskTerms } from "@/src/features/onboarding/terms";
 import type { Kv } from "./kv";
 import { pathFromLink, saveLinkPath } from "./links";
 import { RETURN_KEY, type Prefs } from "./prefs";
 import type { SessionState } from "./session";
 import { useShell } from "./Shell";
 
-export type Who = "ready" | "signed-out" | "first-open" | "name" | "taste";
+export type Who = "ready" | "signed-out" | "first-open" | "name" | "terms" | "taste";
 
 /**
  * - `open`: a page anyone can see.
@@ -28,7 +29,7 @@ function kindOf(path: string): Kind {
   return path === "/tonight" ? "home" : "open";
 }
 
-const STEP = { "first-open": "/first-open", name: "/name", taste: "/taste" } as const;
+const STEP = { "first-open": "/first-open", name: "/name", terms: "/agree", taste: "/taste" } as const;
 
 /** The screen to show for a link, and whether the link waits for later. */
 export function land(path: string, who: Who): { go: string; keep: boolean } {
@@ -39,11 +40,12 @@ export function land(path: string, who: Who): { go: string; keep: boolean } {
   return { go: path, keep: kind === "own" };
 }
 
-export async function whoIs(s: SessionState, prefs: Prefs): Promise<Who> {
+export async function whoIs(s: SessionState, prefs: Prefs, kv: Kv): Promise<Who> {
   if (s.status !== "signedIn") return (await prefs.firstOpenSeen()) ? "signed-out" : "first-open";
   // Waiting to be deleted: nothing here to add, the start screen sends them to "Keep my account".
   if (s.user.deleteAt) return "ready";
   if (!s.user.firstName) return "name";
+  if (await mustAskTerms(kv, s.user.id)) return "terms";
   return (await prefs.onboardingPendingFor()) === s.user.id ? "taste" : "ready";
 }
 
@@ -133,7 +135,7 @@ export function useArrivals(): (path: string) => Promise<string | null> {
         noteLink(path);
         return null;
       }
-      const who = await whoIs(session.getState(), prefs);
+      const who = await whoIs(session.getState(), prefs, kv);
       const { go, keep } = land(path, who);
       if (who === "ready") await clearReturn(kv);
       else if (keep) await keepReturn(kv, path);

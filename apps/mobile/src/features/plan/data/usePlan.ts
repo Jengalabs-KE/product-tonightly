@@ -230,10 +230,10 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       if (!k || !mine()) return stop;
       const n = newTry(k, about);
       const newest = () => isNewest(k, about, n);
-      // The plan held this already at the tap: that it still does proves nothing about a refused try.
+      if (after) await after.catch(() => undefined);
+      // The plan held this already when the try was sent: that it still does proves nothing about a refused try.
       const cur = memory.get(k);
       const had = !!cur && holdsIt(cur) === true;
-      if (after) await after.catch(() => undefined);
       // An answer that waited its turn while someone else signed in is not theirs to send.
       if (!mine()) return stop;
       // A newer try was made while this one waited its turn: that one is what the person wants.
@@ -260,13 +260,12 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         const now = newest() ? await reading : null;
         const landed = yes as { value: T } | null;
         if (landed) return { ok: true, value: landed.value };
-        const again = had && !isNetwork(e);
-        const held = again ? () => undefined : holdsIt;
+        const held = had ? () => undefined : holdsIt;
         const holds = now ? held(now) : undefined;
         if (holds) return { ok: true, value: null };
         given = true;
         const here = alive.current && newest() && (!now || !fits || fits(now));
-        const known = holds === false || (again && !!now);
+        const known = holds === false || (had && !isNetwork(e));
         if (newest() && mine()) tell(k, about, { lost, unsure, reason, known, held, takeBack: here ? () => onHeld?.() : undefined });
         return { ok: false, message: reason, unsure: known ? null : unsure, here };
       }

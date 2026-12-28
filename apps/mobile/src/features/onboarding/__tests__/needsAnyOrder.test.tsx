@@ -42,7 +42,11 @@ function Page() {
 const moment = (turns: number) => act(async () => { for (let i = 0; i < turns; i++) await new Promise((r) => setTimeout(r, 0)); });
 const chip = (name: string) => screen.queryByText(name)?.closest<HTMLElement>('[role="button"]') ?? null;
 
-async function run(seed: number) {
+/** A need that stands for more than one fact. */
+const WIDE = Object.keys(NEEDS).filter((n) => NEEDS[n]!.length > 1);
+
+/** `half`: the account starts with a part of a wide need, and that need is the one tapped most. */
+async function run(seed: number, half = false) {
   vi.clearAllMocks();
   const next = numbers(seed);
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
@@ -50,6 +54,12 @@ async function run(seed: number) {
   await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: C_SEN.version, surface: "ios.onboarding" } });
   /** Every fact that must be there at the end. */
   const mustStay = new Set(START.filter(() => next() < 0.5));
+  // Drawn only when it is used, so the orders of the other sets stay as they were.
+  const wide = half ? pick(WIDE) : "";
+  if (half) {
+    NEEDS[wide]!.forEach((f) => mustStay.delete(f));
+    mustStay.add(pick(NEEDS[wide]!));
+  }
   await h.deps.api.call("putMySensitive", { body: { allergies: [...mustStay].filter((f) => listOf(f) === "allergies"), diet: [...mustStay].filter((f) => listOf(f) === "diet") } });
   const onAccount = () => {
     const s = h.api.savedSensitive() as Record<"allergies" | "diet" | "faithRules", string[]> | null;
@@ -94,7 +104,7 @@ async function run(seed: number) {
     fireEvent.click(el);
   };
   const doing: Record<string, () => void> = {
-    tap: () => tap(pick(Object.keys(NEEDS))),
+    tap: () => tap(half && next() < 0.6 ? wide : pick(Object.keys(NEEDS))),
     tapTwice: () => { const n = pick(Object.keys(NEEDS)); tap(n); tap(n); },
     fail: () => h.api.failNext(503, "unavailable", "Try again."),
     late: () => void waiting.push(h.api.hold(pick(["GET /me/sensitive", "PUT /me/sensitive"]), pick(["before", "after"] as const))),
@@ -147,4 +157,8 @@ async function run(seed: number) {
 
 it.each(Array.from({ length: 12 }, (_, i) => i))("no food need is lost, and none comes back, in any order (set %i)", async (set) => {
   for (let i = 0; i < 10; i++) await run(set * 10 + i + 1);
+}, 60_000);
+
+it.each(Array.from({ length: 4 }, (_, i) => i))("an allergy that was there before the need it belongs to stays when the need is tapped off (set %i)", async (set) => {
+  for (let i = 0; i < 10; i++) await run(1000 + set * 10 + i, true);
 }, 60_000);

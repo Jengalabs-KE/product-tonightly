@@ -10,6 +10,8 @@ export interface Loaded<T> {
   data: T | null;
   /** A read is on its way and there is nothing to show yet. A reload keeps the old data on screen, so this stays false. */
   loading: boolean;
+  /** A read is on its way, over old data or not: for a control that must wait for the newest answer. */
+  reading: boolean;
   /** A sentence safe to show, or null. */
   error: string | null;
   /** The API has no such route yet: show "opens soon", not an error. */
@@ -136,5 +138,5 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
     if (last !== null) keepLoad(name, f(last));
     setHeld((h) => (h.full === full && h.data !== null ? { full, data: f(h.data) } : h));
   }, [full, name, remember]);
-  return { data: held.data, loading: enabled && loading && held.data === null, error, notServed, reload, setData, write };
+  return { data: held.data, loading: enabled && loading && held.data === null, reading: enabled && loading, error, notServed, reload, setData, write };
 }

@@ -33,7 +33,9 @@ export function StarInput({ value, onChange, size = 44 }: { value: number | null
   // While sliding, and for a moment after, the lift of the finger is not also a tap (a browser sends both).
   const slid = useRef(false);
   const last = useRef(value);
-  last.current = value;
+  useEffect(() => {
+    last.current = value;
+  }, [value]);
   const pick = (v: number) => {
     if (v === last.current) return;
     last.current = v;

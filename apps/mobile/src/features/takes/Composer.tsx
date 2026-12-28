@@ -214,7 +214,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const releasedEarly = useRef(false);
   const startVoice = async () => {
     // Until we know the answer, ask nothing and record nothing (a quick tap must not re-ask).
-    if (consents.loading || consents.error) return;
+    if (consents.reading || consents.error) return;
     // Voice notes do not work yet, so no yes is asked for them.
     if (micAnswer !== true) {
       setVoiceOff(`${OPENS_SOON.microphone} Type your Take for now.`);
@@ -278,7 +278,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [visited, setVisited] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const checkHere = async (justAgreed = false) => {
-    if (consents.loading || consents.error) return;
+    if (consents.reading || consents.error) return;
     if (locAnswer !== true && !justAgreed) {
       setLocAsk(true);
       return;
@@ -552,7 +552,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[3], borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, backgroundColor: c.card }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
-              disabled={consents.loading} aria-disabled={consents.loading}
+              disabled={consents.reading} aria-disabled={consents.reading}
               style={{ width: space[12], height: space[12], borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.error : c["primary-soft"] }}>
               <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-primary"] : c["primary-text"]} />
             </Pressable>
@@ -641,7 +641,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {target.kind === "place" && !editId ? (
           locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" busy={answering} onAnswer={(y) => void answerLoc(y)} /> : (
             <View style={{ gap: space[2] }}>
-              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.loading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
+              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.reading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
                 I'm here now: add a Visited badge
               </Button>
               {visited ? <Text variant="caption" color="text-2" testID="visited-note">{visited}</Text> : null}

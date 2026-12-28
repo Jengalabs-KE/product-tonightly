@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: phone tests that failed on a busy machine (pxshaky)
+
+Tests only, no app code. The phone app's tests now wait up to five seconds for the screen in place of one, and two test files of the shared parts that never ran are in the run (20 tests, all green). One test can still go red now and then for a second cause: see the pxshaky row in `docs/OPEN-ITEMS.md`.
+
 ## 28 Dec 2026: the plan screens move and answer as they should (pfp5)
 
 Planning on the phone: calmer movement between the steps, waiting pictures in place of empty pages, and an answer that wasn't saved is said and kept on the page. After three seconds without an answer the page says "Still sending…". A refused or older time answer never passes for the newest one. No voting rule changed, no database step, no switch. Not seen on a phone yet. Three small rows stay open (`.review/pfp5-r4.md`); the first is due before "I decide" plans are switched on.

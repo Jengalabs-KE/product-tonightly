@@ -9,6 +9,7 @@ import { explorePicksPort } from "../pitches/candidates";
 import { refuseAfterNo } from "../consents/switch";
 import { lightClean, redactPII, SuggestAgent, totalUsd, type TakeDraft } from "./agents";
 import type { AskHandlers } from "./binder";
+import { SAID_NO, tillyMay } from "./said-no";
 import { askRuntime } from "./runtime";
 import { paidStep } from "./paid";
 import { askerOf, quotaOf, transcribe } from "./stream";
@@ -70,10 +71,16 @@ export const askHandlers: AskHandlers = {
   },
 
   async takeDraft({ deps, auth, user, ip, deviceId, body }) {
-    if (await agentOff(deps, "take_helper", ASK_CITY)) {
+    const refusal = async (): Promise<string | null> => {
+      if (await agentOff(deps, "take_helper", ASK_CITY)) return OFF.takeDraft;
+      const may = await tillyMay(deps, user.userId);
+      return may === "no" ? SAID_NO.takeDraft : may === "unknown" ? OFF.takeDraft : null;
+    };
+    const refused = await refusal();
+    if (refused) {
       // The note is not listened to, and not kept.
       if (body.voicePath?.startsWith(`${user.userId}/`)) await (await askRuntime(deps)).voice?.remove(body.voicePath).catch(() => undefined);
-      throw unavailable(OFF.takeDraft);
+      throw unavailable(refused);
     }
     await deps.limiter.hit(DRAFT_LIMIT, `user:${user.userId}`);
     const [place] = await deps.db.service(user.userId, (tx) => tx<{ id: string }[]>`
@@ -91,6 +98,9 @@ export const askHandlers: AskHandlers = {
       if (!t.ok) throw unavailable(t.message);
       transcript = heard = t.text;
       sttCost = t.costUsd;
+      // Listening takes a while: a no saved meanwhile counts before the words are read.
+      const late = await refusal();
+      if (late) throw unavailable(late);
     }
     const step = await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
       const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });

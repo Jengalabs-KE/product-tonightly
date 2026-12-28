@@ -162,4 +162,5 @@ export type AskStreamEvent =
   | { type: "searching"; step: "ours" | "web"; detail?: string }
   | { type: "options"; level: 1 | 2 | 3; options: unknown[] }
   | { type: "answer"; answer: Record<string, unknown>; quota: AskQuota }
-  | { type: "error"; message: string };
+  /** `code` is there only when the person themselves said no to Tilly: a newer app then asks them again. */
+  | { type: "error"; message: string; code?: "consent_needed" };

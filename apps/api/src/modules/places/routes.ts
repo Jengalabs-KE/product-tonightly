@@ -4,6 +4,7 @@ import { iso, isoReq, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { eventFlags } from "../buzz/map";
+import { gateWhere, viewerSwitches } from "../consents/switch";
 import { buzzForDetail } from "../buzz/read";
 import { adviseEvents } from "../advisory/apply";
 import { eventWindow } from "../freshness/rules";
@@ -82,8 +83,12 @@ export const placeHandlers: Handlers = {
 
   searchPlaces: handler("searchPlaces", async ({ deps, auth, query, c }) => {
     const young = await leaveOut18(deps, auth?.userId, c);
+    // The phone's own place needs the location consent, by the same rule as the feeds. Only when the caller says it is
+    // that: an older build says nothing about its point and goes on as before.
+    const own = query.near && query.pointFrom === "device" ? gateWhere({ ...query.near, pointFrom: query.pointFrom }, await viewerSwitches(deps.db, auth?.userId ?? null)) : null;
+    const at = own && own.lat === undefined ? undefined : query.near;
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
-      const near = query.near ? point(tx, query.near) : null;
+      const near = at ? point(tx, at) : null;
       return tx<CardRow[]>`
         select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
                extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,

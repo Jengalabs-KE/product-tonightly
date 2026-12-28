@@ -69,7 +69,7 @@ export function AskScreen() {
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, held: aiHeld, card: aiCard } = useAiGate("ask");
+  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("ask");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -153,6 +153,13 @@ export function AskScreen() {
     arm();
     const onEvent = (e: AskStreamEvent) => {
       if (ctrl.signal.aborted) return;
+      if (e.type === "error" && e.code === "consent_needed") {
+        // Turned off elsewhere: nothing broke, so no error. The question waits at the card; a voice note is gone, so record it again.
+        clearTimeout(timer);
+        ctrl.abort();
+        dispatch({ type: "drop", id });
+        return aiRefused(input.voice ? () => setVoiceOpen(true) : undefined);
+      }
       arm();
       dispatch({ type: "event", id, event: e });
       // VoiceOver has no live regions: say the answer's first line.
@@ -181,7 +188,7 @@ export function AskScreen() {
       if (input.voice) recorder.discard(input.voice);
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
-  }, [tilly, analytics, recorder, thread.turns]);
+  }, [tilly, analytics, recorder, aiRefused, thread.turns]);
 
   /** Every way into Tilly: sent at once with a yes to C-AI, otherwise held until the person answers. */
   const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {

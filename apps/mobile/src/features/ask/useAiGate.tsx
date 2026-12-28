@@ -4,6 +4,9 @@
  * the ask (docs/legal/07 C-AI v1). A yes sends the held question; a no drops it and says what still works.
  * The made-up fixture Tilly never leaves the phone and needs no ask.
  *
+ * The server holds a recorded no too. When it refuses a question that this phone sent on an older yes, `refused` puts
+ * the question back at the ask.
+ *
  * The page can stay open for long, so the answer is read again after every withdrawal, whatever became of it, and when
  * the page comes back into view or the app to the front. A question asked meanwhile waits for that answer.
  */
@@ -36,6 +39,8 @@ function inTime<T>(answer: Promise<T>): Promise<T | null> {
 export interface AiGate {
   /** Sends now with a yes, or holds the send until the person answers. */
   run: (send: () => void, opts?: { onDrop?: () => void }) => void;
+  /** The server has a no: the question that just went out waits at the card again, or `again` in its place. */
+  refused: (again?: () => void) => void;
   /** A question waits for the answer to be read: a page takes no second one, so neither goes without a word. */
   held: boolean;
   /** The ask, the "if no" line or a save error; null when there is nothing to show. */
@@ -66,6 +71,9 @@ export function useAiGate(surface: string): AiGate {
   /** "Not now" was tapped here, and no read has shown yet that the server has it: a yes it still holds is not used. */
   const declined = useRef(false);
 
+  /** The question that went out last, for when the server refuses it. */
+  const sentRef = useRef<{ send: () => void; onDrop?: () => void; who: string } | null>(null);
+
   const know = useCallback((a: AiAnswer) => {
     aiRef.current = a;
     setAi(a);
@@ -75,6 +83,7 @@ export function useAiGate(surface: string): AiGate {
     if (a !== "yes" || !held) return;
     pendingRef.current = null;
     setPendingFor(null);
+    sentRef.current = held;
     held.send();
   }, []);
 
@@ -145,13 +154,30 @@ export function useAiGate(surface: string): AiGate {
 
   const run = useCallback((send: () => void, opts: { onDrop?: () => void } = {}) => {
     setNote(null);
-    if (aiRef.current === "yes" && wantedNow("consent", C_AI.type) !== false) return send();
+    const asked = { send, onDrop: opts.onDrop, who };
+    if (aiRef.current === "yes" && wantedNow("consent", C_AI.type) !== false) {
+      sentRef.current = asked;
+      return send();
+    }
     pendingRef.current?.onDrop?.();
-    pendingRef.current = { send, onDrop: opts.onDrop, who };
+    pendingRef.current = asked;
     setPendingFor(who);
     // No answer: never given, or the last read failed. The card asks, and a yes that is there after all sends it.
     if (aiRef.current === null) void readRef.current();
   }, [who]);
+
+  const refused = useCallback((again?: () => void) => {
+    const last = sentRef.current;
+    sentRef.current = null;
+    // Somebody else is here by now: it is not their question.
+    if (!last || last.who !== who) return;
+    // What a read that is out brings may be from before that no.
+    gen.current++;
+    pendingRef.current?.onDrop?.();
+    pendingRef.current = again ? { send: again, who } : last;
+    setPendingFor(who);
+    know("no");
+  }, [who, know]);
 
   // No connection to read the answer with: asking for a permission that may be there already helps nobody.
   const offline = useOffline();
@@ -219,5 +245,5 @@ export function useAiGate(surface: string): AiGate {
       </>
     : holding && waiting ? <Notice tone="plain" icon="info">{WAITING}</Notice>
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
-  return { run, held: holding || cut, card };
+  return { run, refused, held: holding || cut, card };
 }

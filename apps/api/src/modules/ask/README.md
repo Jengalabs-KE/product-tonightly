@@ -72,6 +72,13 @@ our data; web search and the page reader stay off. Settings (`services/agents/sr
 | `EMBEDDINGS_URL`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL` | tier EMB, B25's embedder |
 | `TILLY_FIXTURE_WEB=1` | tests and local runs only: made-up web pages |
 
+## A person's own no
+
+After a recorded no to Tilly (`ai_assistant`) a question and a Take draft are refused as at a pause, before the words
+are read or a voice note is listened to, and the waiting note is deleted (`said-no.ts`). Only a recorded no refuses: no
+answer goes through. The error line then carries `code: "consent_needed"`, so a newer app asks again; older ones show
+the message. If the record cannot be read, a signed-in person's words wait too.
+
 ## Pause switches
 
 Staff can pause an agent, a city or everything (console, Agents). `src/lib/agent-pause.ts` asks the database

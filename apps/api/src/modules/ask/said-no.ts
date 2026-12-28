@@ -1,0 +1,35 @@
+/**
+ * The person's own answer about Tilly (C-AI, consent type `ai_assistant`), read here as well as on the phone: after a
+ * recorded no their words are not read, listened to or sent to a model.
+ *
+ * - Only a recorded no refuses. No answer goes through (the website and older builds may never have asked), and the
+ *   version of the words is not compared. Signed out nothing is recorded, so nothing changes.
+ * - The latest saved answer counts. An answer being saved at this moment is waited for (`latestConsent`).
+ * - When the record cannot be read, nobody knows whether there is a no, so a signed-in person's words wait too.
+ */
+import type { Deps } from "../../deps";
+import { latestConsent } from "../consents/switch";
+
+/** `go`: may be read. `no`: they said no. `unknown`: the record could not be read. */
+export type TillyMay = "go" | "no" | "unknown";
+
+export async function tillyMay(deps: Deps, userId: string | null): Promise<TillyMay> {
+  if (!userId) return "go";
+  try {
+    const last = await deps.db.service(userId, (tx) => latestConsent(tx, userId, "ai_assistant"));
+    return last?.granted === false ? "no" : "go";
+  } catch (e) {
+    deps.log.error("tilly answer not read", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    return "unknown";
+  }
+}
+
+/** What people read. It says whose choice it was and where to change it, as each app names the place. */
+export const SAID_NO = {
+  app: "You turned Tilly off. To ask again, open Settings, then Permissions, and turn on \"Tilly, the AI helper\".",
+  web: "You turned Tilly off. To ask again, open Me, then Privacy and consents, and turn on \"Tilly, the AI helper\".",
+  takeDraft: "You turned Tilly off, so there is no help with writing. You can still write and post your Take yourself.",
+} as const;
+
+/** The record could not be read. */
+export const NOT_NOW = "I can't answer right now. You can still search our places and events.";

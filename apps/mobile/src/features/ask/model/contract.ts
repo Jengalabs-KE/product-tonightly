@@ -127,7 +127,8 @@ export type AskStreamEvent =
   | { type: "searching"; step: "ours" | "web"; detail?: string }
   | { type: "options"; level: 1 | 2 | 3; options: AskOption[] }
   | { type: "answer"; answer: AskAnswer; quota: AskQuota }
-  | { type: "error"; message: string };
+  /** `consent_needed`: the server has a no to Tilly from this person. The page asks again; nothing broke. */
+  | { type: "error"; message: string; code?: "consent_needed" };
 
 /** "Wrong or missing? Tell us." Goes to the verification queue (docs/product/17, step 8). */
 export interface AskFeedback {

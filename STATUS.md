@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: a no to Tilly holds on the server too (pxaiyes)
+
+After somebody has said no to Tilly, our server refuses a question and the help with a Take before it reads a word, and deletes a voice note that waits. Only a recorded no refuses. The new phone build asks again; the website has the switch under Me, Privacy and consents. A phone's own place is left out of the plain place list after a no. No database step, no switch. Update the API first, then the web; needs a new phone build. Review: `.review/pxaiyes-r1.md`; the open rows are in docs/OPEN-ITEMS.md, "pxaiyes".
+
 ## 28 Dec 2026: choices that a person takes back on the phone (pxrows2)
 
 On the phone, a choice that a person takes back (Tilly, where they are, picks for them, who sees what) holds from the tap on, on every page, also when the server's answer is late or lost. After turning Tilly off without a confirmed answer, the person is asked once more before a question goes out. With no connection the Ask page says so and keeps the question. The phone app only; no database step, no switch. Needs a new phone build and a phone check. Review: `.review/pxrows2-r3.md`; the open rows are in docs/OPEN-ITEMS.md, "pxrows2".

@@ -147,7 +147,7 @@ export type AskStreamLine =
 
 /** What the page gets back. It never throws: the page shows a plain notice for "failed". "signed_out" means
  * the API did not take the sign-in that was sent; AskAnswer.tsx renews it, or asks again as a visitor. */
-export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string } | { status: "signed_out" };
+export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string; /** This person said no to Tilly: the page links to where to turn it on. */ saidNo?: true } | { status: "signed_out" };
 
 export const FAILED = "Tilly can't answer right now. Try again in a moment.";
 
@@ -288,9 +288,9 @@ export async function askTilly(text: string, deps: AskDeps): Promise<TillyResult
     if (!res.ok || !res.body) return { status: "failed", message: FAILED };
     let answer: AskAnswer | null = null;
     for await (const line of readNdjson(res.body)) {
-      const l = line as { type?: unknown; answer?: unknown; message?: unknown };
+      const l = line as { type?: unknown; answer?: unknown; message?: unknown; code?: unknown };
       if (l.type === "answer") answer = readAnswer(l.answer);
-      else if (l.type === "error") return { status: "failed", message: isStr(l.message) && l.message ? l.message : FAILED };
+      else if (l.type === "error") return { status: "failed", message: isStr(l.message) && l.message ? l.message : FAILED, ...(l.code === "consent_needed" ? { saidNo: true } : {}) };
     }
     return answer ? { status: "answer", answer } : { status: "failed", message: FAILED };
   } catch {

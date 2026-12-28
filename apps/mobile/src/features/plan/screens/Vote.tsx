@@ -2,22 +2,26 @@
  * The Huddle: vote list (screen 27) and swipe (screen 28). Three votes, In, Maybe and Pass (founder
  * decision 17). Totals follow the one rule (voteTotalsVisible); names never shown.
  */
-import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, comingGuests, comingOf, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
+import { List, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { agreedPitch } from "../logic/agreed";
 import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, votablePitches, type AppVote } from "../logic/huddle";
 import { inJoinAndPitch } from "../logic/flow";
 import { isDecided, isOpen } from "../logic/rules";
 import { deadlineText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { EveryoneIn, NextCard, PEEK } from "../ui/deck";
 import { FlowPanel } from "../ui/Flow";
-import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, NoteLine, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
+import { Swap } from "../ui/swap";
 import { planTitle } from "./Plans";
 
 export function PlanVoteScreen() {
@@ -41,6 +45,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const [err, setErr] = useState<string | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [locking, setLocking] = useState(false);
+  const play = useHaptics();
   const pool = activePitches(d.pitches);
   // Every option removed or hidden: nothing to swipe or lock, so show the list and say why.
   const allGone = allGoneText(plan, d.pitches);
@@ -71,7 +76,11 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const cast = async (p: Pitch, v: AppVote | null, via: "list" | "swipe") => {
     setErr(null);
     const r = await q.vote(p.id, v, via);
-    if (!r.ok) setErr(r.message);
+    // Shown at once and put back by the plan's store: say why, and let the hand know too.
+    if (!r.ok && r.here) {
+      setErr(r.message);
+      play("error");
+    }
     if (via === "swipe" && v) analytics.track("swipe", { value: v }, { planId: plan.id });
   };
 
@@ -100,7 +109,15 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
 
   const by = (p: Pitch) => (p.byTilly ? null : p.pitchedBy ? names.get(p.pitchedBy) ?? null : null);
   const voted = votable.filter((p) => d.votes.has(p.id)).length;
-  const bottom = !open ? (
+  // Everyone picked one place (M7-04): only from totals this person may see, with nothing still on its way.
+  // Before my own vote there is nothing to see, so for me it has not happened yet (null, not unknown).
+  const agreed = !open || joining || !d.totals || d.totals.hidden ? undefined
+    : !voteTotalsVisible({ voted: d.votes.size > 0, decided: false, hidden: false }) ? null
+    : counts !== "here" || q.queued > 0 ? undefined : agreedPitch({
+    totals: d.totals.pitches, voters, mine: d.votes, votable: votable.map((p) => p.id),
+    expected: plan.members.filter((m) => m.joinApproved && m.state !== "out").length + comingGuests(comingOf(plan)).length,
+  });
+  const actions = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
   ) : plan.myRole === "organiser" && !allGone && !joining ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
@@ -110,11 +127,54 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   ) : (
     <Button full onPress={back} testID="done-voting">{voted === votable.length && votable.length ? "Done. Votes saved" : "Done for now"}</Button>
   );
+  const bottom = (
+    <View style={{ gap: 8 }}>
+      {/* What went wrong or is waiting has one place, above the buttons (M9-04). */}
+      <QueueNotice q={q} />
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      <EveryoneIn agreed={agreed} name={pool.find((p) => p.id === agreed)?.target?.name ?? "one place"} />
+      {actions}
+    </View>
+  );
 
-  return (
-    <Screen testID="plan-vote" bottom={bottom}>
+  // The list is the page's scroller, so a long one recycles its cards (M5-07). Swiping has no rows.
+  const rows = swipe ? [] : pool;
+  const card = (p: Pitch) => {
+    const art = artFor(p.target?.category, p.id);
+    const who = by(p);
+    const reasons = pitchReasons(p);
+    return (
+      <Card key={p.id} style={{ padding: 12 }}>
+        <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }} testID={`vote-card-${p.id}`}>
+          <Illustration kind={art.kind} variant={art.variant} style={{ width: 64, height: 64, borderRadius: 14 }} />
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <Text variant="label" style={{ fontSize: 15, flex: 1 }}>{p.target?.name ?? "No longer listed"}</Text>
+              {p.byTilly ? <TillyAvatar size={18} /> : who ? <Avatar name={who} size={18} /> : null}
+            </View>
+            <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
+            <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
+            {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
+            {/* The line keeps its place, so the card does not grow when your vote brings the totals. */}
+            <View style={open && d.totals && !d.totals.hidden ? { minHeight: 18 } : undefined}>
+              <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
+            </View>
+          </View>
+        </View>
+        {open && p.target && !joining ? (
+          <View style={{ marginTop: 12 }}>
+            <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
+  const above = (
+    <>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
         right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
+      <NoteLine q={q} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
@@ -127,10 +187,8 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
           </View>
         )}
       </Card>
-      <View style={{ marginTop: 10, gap: 8 }}>
+      <Swap k={open ? "open" : "closed"} style={{ marginTop: 10, gap: 8 }}>
         {d.totals ? <SmallPlanNotice status={plan.status} hidden={d.totals.hidden} /> : null}
-        <QueueNotice q={q} />
-        {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
         {open ? <FlowPanel q={q} d={d} /> : null}
         {open && d.totals?.hidden ? <Notice tone="plain">Votes are hidden until the vote closes.</Notice> : null}
@@ -142,8 +200,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
             ) : null}
           </View>
         ) : null}
-      </View>
+      </Swap>
 
+      <Swap k={pool.length === 0 ? "blank" : swipe ? "swipe" : "list"}>
       {pool.length === 0 ? (
         <View style={{ marginTop: 18, gap: 12 }}>
           <Text variant="title-3">Blank slate.</Text>
@@ -154,7 +213,8 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         <View style={{ marginTop: 14, alignItems: "center", gap: 18 }} testID="swipe">
           {queue[0] ? (
             <>
-              <View style={{ width: "100%", maxWidth: 353 }}>
+              <View style={{ width: "100%", maxWidth: 353, paddingTop: PEEK }}>
+                {queue[1] ? <NextCard p={queue[1]} /> : null}
                 <SwipeCard
                   key={queue[0].id}
                   name={queue[0].target?.name ?? "No longer listed"}
@@ -175,38 +235,19 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
             </View>
           )}
         </View>
-      ) : (
-        <View style={{ marginTop: 12, gap: 12 }}>
-          {pool.map((p) => {
-            const art = artFor(p.target?.category, p.id);
-            const who = by(p);
-            const reasons = pitchReasons(p);
-            return (
-              <Card key={p.id} style={{ padding: 12 }}>
-                <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }} testID={`vote-card-${p.id}`}>
-                  <Illustration kind={art.kind} variant={art.variant} style={{ width: 64, height: 64, borderRadius: 14 }} />
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                      <Text variant="label" style={{ fontSize: 15, flex: 1 }}>{p.target?.name ?? "No longer listed"}</Text>
-                      {p.byTilly ? <TillyAvatar size={18} /> : who ? <Avatar name={who} size={18} /> : null}
-                    </View>
-                    <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
-                    <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
-                    {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-                    <TotalsLine t={totalsBy.get(p.id)} counts={counts} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
-                  </View>
-                </View>
-                {open && p.target && !joining ? (
-                  <View style={{ marginTop: 12 }}>
-                    <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
-                  </View>
-                ) : null}
-              </Card>
-            );
-          })}
-        </View>
-      )}
-      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      ) : <View style={{ height: 12 }} />}
+      </Swap>
+    </>
+  );
+
+  return (
+    <>
+      <Screen testID="plan-vote" bottom={bottom} list={(s) => (
+        <List {...s} testID="vote-list" data={rows} keyOf={(p: Pitch) => p.id} gap={12} renderItem={card}
+          ListFooterComponent={<CantMakeIt plan={plan} onChanged={() => void q.refresh()} />} />
+      )}>
+        {above}
+      </Screen>
       <Sheet open={lockOpen} title="Lock it now?" onClose={() => setLockOpen(false)}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">{`${!d.totals ? "Couldn't load how many have voted. " : countsKnown ? `${plan.loop ? `${voters} ${voters === 1 ? "has" : "have"}` : `${voters} of ${inMembers} have`} voted. ` : ""}The votes so far decide, and nobody can vote after this.`}</Text>
@@ -214,6 +255,6 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
           <Button variant="ghost" full onPress={() => setLockOpen(false)}>Keep voting</Button>
         </View>
       </Sheet>
-    </Screen>
+    </>
   );
 }

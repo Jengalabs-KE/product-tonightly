@@ -25,7 +25,7 @@ const QUOTA = { asksLeft: 19, asksPerDay: 20, liveLeft: 5, livePerDay: 5 };
 const RUN = "0c9b1d8e-3f6a-4d2b-9a57-1e2f3a4b5c6d";
 const SAID = "You turned Tilly off. To ask again, open Settings, then Permissions, and turn on \"Tilly, the AI helper\".";
 /** The Ask route as the server is now: it refuses while the person's latest answer is a no. */
-const server = vi.hoisted(() => ({ no: () => false, code: true, asked: [] as string[] }));
+const server = vi.hoisted(() => ({ no: (): boolean => false, code: true, asked: [] as string[] }));
 vi.mock("expo/fetch", () => ({
   fetch: async (url: string, init: RequestInit) => {
     const reply = (text: string) => ({ ok: true, status: 200, body: null, text: async () => text, json: async () => JSON.parse(text) }) as unknown as Response;

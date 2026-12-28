@@ -11,11 +11,12 @@ export function sayError(e: unknown): string {
 
 /**
  * True when our API refused: only that proves that nothing was saved. A lost connection can lose the answer as well as
- * the question, after a server's error or a cut-off answer the save may have been made, and "unavailable" is what the
- * client gives to a page from something between the phone and the server.
+ * the question, after a server's error or a cut-off answer the save may have been made, and something between the
+ * phone and the server can answer too: the client gives its page the code "unavailable", and its empty answer or its own
+ * JSON the code "internal" with a note of its own ("HTTP 408") for a message.
  */
 export function refused(e: unknown): boolean {
-  return e instanceof ApiCallError && !isNetworkError(e) && e.status >= 400 && e.status < 500 && e.code !== "unavailable";
+  return e instanceof ApiCallError && !isNetworkError(e) && e.status >= 400 && e.status < 500 && e.code !== "unavailable" && !(e.code === "internal" && /^HTTP \d+$/.test(e.message));
 }
 
 /** For a change that was shown before it was saved: say that it wasn't, or that nobody can say, then why. */

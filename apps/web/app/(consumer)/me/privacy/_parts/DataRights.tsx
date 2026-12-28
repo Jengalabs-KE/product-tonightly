@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
+import { mustAskTerms } from "@/src/consumer/session/termsNote";
 import { deletionDay, rights, storedToken, type DeletionStatus } from "./rights-api";
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: DeletionStatus };
@@ -31,7 +32,7 @@ export function DeleteScope({ parties = false }: { parties?: boolean }) {
 }
 
 export function DataRights({ parties = false }: { parties?: boolean }) {
-  const { api, signOut } = useSession();
+  const { api, state, accountId, setMe, signOut } = useSession();
   const router = useRouter();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [downloading, setDownloading] = useState(false);
@@ -102,12 +103,18 @@ export function DataRights({ parties = false }: { parties?: boolean }) {
   };
 
   const cancelDeletion = async () => {
+    const { me } = state;
     setBusy(true);
     setActionError(null);
     try {
       setLoad({ kind: "ready", status: await rights.cancelDeletion(await token()) });
       setJustScheduled(false);
       setActionError(null);
+      if (!me || accountId() !== me.id) return;
+      // Kept: the rest of the site opens again, and a terms tick that waited is sent (TermsLater.tsx).
+      setMe({ ...me, deleteAt: null });
+      // The API has no answer to the terms: sign-in's own step asks, then comes back here.
+      if (mustAskTerms(me.id)) router.push(`/sign-in?next=${encodeURIComponent("/me/privacy#rights")}`);
     } catch (e) {
       setActionError(errorText(e));
     } finally {

@@ -11,7 +11,7 @@ import { forgetPreviousInstall } from "./freshInstall";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
 import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
 import { dropNotTold, keepNotTold, loadNotTold, settleNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
-import { sendTerms } from "@/src/features/onboarding/terms";
+import { noteSignIn, sendTerms } from "@/src/features/onboarding/terms";
 import { LeavingKv } from "./leaving";
 import { clearAlerts } from "./notifications";
 import { phoneData } from "./phoneKeys";
@@ -48,6 +48,7 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     makeClient: (t) => makeClient(t, clientDeps),
     // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
     onSignedIn: async (s, isNew) => {
+      await noteSignIn(kv, s);
       await takeBackNotTold(kv, s.user.id);
       await prefs.markFirstOpenSeen();
       // No name: sign-up was left at the name step, so the rest of it is still to come.

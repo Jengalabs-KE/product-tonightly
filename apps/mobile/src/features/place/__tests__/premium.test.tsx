@@ -13,6 +13,7 @@ import { memoryKv } from "@/src/shell/kv.web";
 import { makePrefs } from "@/src/shell/prefs";
 import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
+import { wired } from "@/src/shell/__tests__/wired";
 import { hubFake } from "../../explore/__tests__/hubFake";
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
@@ -98,6 +99,7 @@ const shared = (container: HTMLElement) => container.querySelector("[data-shared
 const venueBox = () => screen.getByTestId("event-venue");
 
 async function dims(el: HTMLElement) {
+  wired();
   fireEvent.mouseDown(el, { button: 0 });
   await waitFor(() => expect(Number(el.style.opacity)).toBeCloseTo(MOTION.pressOpacity, 2));
   fireEvent.mouseUp(el, { button: 0 });

@@ -30,10 +30,53 @@ export async function recordTerms(kv: Kv, userId: string, accepted: TermsAccepta
   await write(kv, userId, { ...accepted, sent: false });
 }
 
-const write = (kv: Kv, userId: string, t: TermsAcceptance): Promise<void> => kv.set(termsKey(userId), JSON.stringify(t)).catch(() => undefined);
+/** Ticked in this run of the app, also when the phone would not keep it: nobody is sent back to the question. */
+const ticked = new Set<string>();
+
+async function write(kv: Kv, userId: string, t: TermsAcceptance): Promise<void> {
+  ticked.add(userId);
+  // A phone that keeps nothing new must not go on holding "ask" either.
+  await kv.set(termsKey(userId), JSON.stringify(t)).catch(() => kv.remove(termsKey(userId))).catch(() => undefined);
+}
+
+/**
+ * What a sign-in said about the account, kept from before the app sees it (shell/Shell.tsx). It is no answer: it is never
+ * sent, it stands for this account only, and it goes with the rest at sign-out.
+ * - `ask`: no record at the API. Asked at every opening until the tick takes its place (shell/Gate.tsx); an account
+ *   waiting to be deleted, once it is kept.
+ * - `has`: the API has the record, so the name step does not ask again.
+ * An API from before says nothing, and nothing is kept. Never throws.
+ */
+export async function noteSignIn(kv: Kv, s: { askTerms?: boolean; user: { id: string } }): Promise<void> {
+  const userId = s.user.id;
+  if (s.askTerms === undefined) return;
+  // An answer still waiting on this phone stands. So does one the API took, unless the API says it has none.
+  const { sent } = (await readTerms(kv, userId)) ?? {};
+  if (sent === false || (sent && !s.askTerms)) return;
+  ticked.delete(userId);
+  await kv.set(termsKey(userId), JSON.stringify({ note: s.askTerms ? "ask" : "has" })).catch(() => undefined);
+}
+
+async function readNote(kv: Kv, userId: string): Promise<unknown> {
+  try {
+    return (JSON.parse((await kv.get(termsKey(userId))) ?? "null") as { note?: unknown } | null)?.note ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The last sign-in on this phone said that there is no record, and nobody has ticked the box here since. */
+export const mustAskTerms = async (kv: Kv, userId: string): Promise<boolean> => (await readNote(kv, userId)) === "ask" && !ticked.has(userId);
+
+/** Ticked for this account, or the API has it. A copy from an older build, which never went to the API, does not count. */
+export const hasAgreed = async (kv: Kv, userId: string): Promise<boolean> =>
+  typeof (await readTerms(kv, userId))?.sent === "boolean" || (await readNote(kv, userId)) === "has";
 
 const sending = new Set<string>();
-forgetWithPerson(() => sending.clear());
+forgetWithPerson(() => {
+  sending.clear();
+  ticked.clear();
+});
 
 /**
  * Sends the acceptance to the API, when it has not taken it yet. Never throws, and nothing waits for it. `api` is for

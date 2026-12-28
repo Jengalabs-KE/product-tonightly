@@ -16,8 +16,10 @@ import { perPerson, useSignedInGuard } from "./useStep";
 
 /**
  * pxterms: an account from before, which the API has no answer to the terms from, is asked once, right after its next
- * sign-in (Code.tsx sends it here). The same box and words as sign-up. Never opened any other way: someone who closes
- * the app here goes on as before, and is asked at the sign-in after.
+ * sign-in (Code.tsx sends it here), or once an account waiting to be deleted is kept (shell/Gate.tsx). The same box and
+ * words as sign-up. Someone who leaves without an answer is brought back here by shell/Gate.tsx: at the next opening, from
+ * a link (it waits, and opens after the tick), and from any other page. The tick needs no connection: it is kept on the
+ * phone and sent later.
  */
 export const AgreeScreen = perPerson(function AgreeScreen() {
   const router = useRouter();

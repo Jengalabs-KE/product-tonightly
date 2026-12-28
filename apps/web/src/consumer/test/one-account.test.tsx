@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => {
 
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
+const { TERMS_VERSION } = await import("../session/onboarding");
 const { readBrowserSaves, toggleBrowserSave } = await import("../session/browserKept");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -106,7 +107,7 @@ async function type(selector: string, value: string) {
 /** Signed in with no name yet: the form opens at the name step. */
 async function atName() {
   localStorage.setItem("tn.session.v1", JSON.stringify(session(A, null)));
-  localStorage.setItem(`tonightly.terms.${A}`, "{}");
+  localStorage.setItem(`tonightly.terms.${A}`, JSON.stringify({ version: TERMS_VERSION, acceptedAt: "2026-12-01T09:00:00.000Z", sent: true }));
   await mount(<SignIn />);
   expect(step()).toBe("name");
   await type("input[name=firstName]", "Amina");

@@ -277,3 +277,34 @@ it("the same after two refused taps that cancel out", async () => {
   await tap(screen.getByTestId("done"));
   expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut", "tree_nut"] });
 });
+
+it("a need tapped but not saved, on an account with a yes and nothing saved yet, stays through every look", async () => {
+  const h = await harness();
+  function Page() {
+    const { draft, update } = useOnboarding();
+    return <><button data-testid="ask" onClick={() => update({ pendingNeed: "halal" })} /><Again />{draft.pendingNeed !== null ? <FoodConsentScreen /> : null}</>;
+  }
+  render(h.wrap(<Page />));
+  await quiet();
+  fireEvent.click(screen.getByTestId("ask"));
+  // The yes is kept, and the save after it is not sent. Back, so nothing is saved.
+  const open = h.api.hold("POST /me/consents");
+  await sayYes();
+  await waitFor(() => expect(h.api.callsTo("/me/consents")).toHaveLength(1));
+  h.api.failNext(503, "unavailable", "Try again.");
+  open();
+  await quiet();
+  fireEvent.click(screen.getAllByLabelText("Back").at(-1)!);
+  await quiet();
+  expect(h.api.savedSensitive()).toBeNull();
+  h.api.failNext(503, "unavailable", "Try again.");
+  await tap(chip("Nut allergy"));
+  await tap(screen.getByTestId("again"));
+  expect(chip("Nut allergy").getAttribute("aria-selected")).toBe("true");
+  // Another phone saves something: the account has its first row.
+  h.api.addAllergy("shellfish");
+  await tap(screen.getByTestId("again"));
+  expect(chip("Nut allergy").getAttribute("aria-selected")).toBe("true");
+  await tap(screen.getByTestId("done"));
+  expect([...(h.api.savedSensitive()!.allergies as string[])].sort()).toEqual(["peanut", "shellfish", "tree_nut"]);
+});

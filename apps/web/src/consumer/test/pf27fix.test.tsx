@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => {
 
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
+const { TERMS_VERSION } = await import("../session/onboarding");
 const { RequireSignIn } = await import("../session/RequireSignIn");
 const { InvitePage } = await import("../../../app/(consumer)/seen/_components/SeenPages");
 const { default: ConsumerLayout } = await import("../../../app/(consumer)/layout");
@@ -326,7 +327,7 @@ describe("fix 2: left at the name step", () => {
 
   it("fix 3: Use another number signs out, and the next person starts at an empty phone step", async () => {
     signedInUnnamed();
-    localStorage.setItem("tonightly.terms.u-made-up", "{}");
+    localStorage.setItem("tonightly.terms.u-made-up", JSON.stringify({ version: TERMS_VERSION, acceptedAt: "2026-12-01T09:00:00.000Z", sent: true }));
     routes["POST /auth/sign-out"] = () => ({ body: { ok: true } });
     routes["POST /auth/otp/start"] = () => ({ body: { resendAfterSeconds: 30, expiresInSeconds: 300 } });
     routes["POST /auth/otp/verify"] = () => ({ body: { ...session({ user: { ...user(null), id: "u-second" } }), isNewAccount: true } });
@@ -373,7 +374,7 @@ describe("fix 2: left at the name step", () => {
   it("with the terms already accepted there is no box, and it still moves", async () => {
     keepPlan(localStorage, kept());
     signedInUnnamed();
-    localStorage.setItem("tonightly.terms.u-made-up", "{}");
+    localStorage.setItem("tonightly.terms.u-made-up", JSON.stringify({ version: TERMS_VERSION, acceptedAt: "2026-12-01T09:00:00.000Z", sent: true }));
     routesForMove();
     await mount(<SessionProvider><SignIn /></SessionProvider>);
     expect(box.querySelector("[data-testid=terms]")).toBeNull();

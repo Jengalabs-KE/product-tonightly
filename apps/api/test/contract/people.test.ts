@@ -80,24 +80,60 @@ describe("you", () => {
     expect((await a.client.call("getMySensitive")).sensitive).toMatchObject({ allergies: ["peanut", "shellfish"], faithRules: ["halal"], diet: ["vegan"] });
   });
 
-  it("an older build cannot take away an allergy that its sign-up page does not show", async () => {
-    const a = await signIn(env);
-    const allergies = async () => [...((await a.client.call("getMySensitive")).sensitive?.allergies ?? [])].sort();
-    const old = (list: string[]) => a.client.call("putMySensitive", { body: { allergies: list, diet: [], faithRules: [] } });
-    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "settings" } });
-    await old(["peanut", "tree_nut", "gluten", "shellfish"]);
-    // Shown there, so it can be taken off.
-    await old(["gluten"]);
-    expect(await allergies()).toEqual(["gluten", "shellfish"]);
-    // Peanut alone has no tick there.
-    await old(["gluten", "peanut"]);
-    await old([]);
-    expect(await allergies()).toEqual(["peanut", "shellfish"]);
-    // A build that says what it is based on takes off what the person chose.
-    await a.client.call("putMySensitive", { body: { allergies: ["peanut"], was: { allergies: ["peanut", "shellfish"], diet: [], faithRules: [] } } });
-    expect(await allergies()).toEqual(["peanut"]);
-    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "settings" } });
-    expect(await allergies()).toEqual([]);
+  describe("a build that does not say what its save is based on", () => {
+    type Food = { allergies: string[]; diet: string[]; faithRules: string[] };
+    const NONE: Food = { allergies: [], diet: [], faithRules: [] };
+    /** Someone with a yes, and what is on the account. */
+    async function person(start: Partial<Food>) {
+      const a = await signIn(env);
+      await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "settings" } });
+      await a.client.call("putMySensitive", { body: { ...NONE, ...start, was: NONE } });
+      const food = async (): Promise<Food> => {
+        const s = (await a.client.call("getMySensitive")).sensitive;
+        return { allergies: [...(s?.allergies ?? [])].sort(), diet: [...(s?.diet ?? [])].sort(), faithRules: [...(s?.faithRules ?? [])].sort() };
+      };
+      return { a, food, old: (f: Partial<Food>) => a.client.call("putMySensitive", { body: { ...NONE, ...f } }) };
+    }
+
+    it("cannot take away an allergy that its sign-up page does not show, and is told it is not saved", async () => {
+      const { a, food, old } = await person({ allergies: ["peanut", "tree_nut", "gluten", "shellfish"] });
+      await expectApiError(old({ allergies: ["gluten"] }), 409, "conflict");
+      expect((await food()).allergies).toEqual(["gluten", "peanut", "shellfish", "tree_nut"]);
+      // Its page has read the account: shellfish is sent too. What has a button there can be taken off.
+      await old({ allergies: ["gluten", "shellfish"] });
+      expect((await food()).allergies).toEqual(["gluten", "shellfish"]);
+      // Peanut alone has no tick there.
+      await old({ allergies: ["gluten", "shellfish", "peanut"] });
+      await expectApiError(old({ allergies: ["shellfish"] }), 409, "conflict");
+      await expectApiError(old({}), 409, "conflict");
+      expect((await food()).allergies).toEqual(["gluten", "peanut", "shellfish"]);
+      // A build that says what it is based on takes off what the person chose.
+      await a.client.call("putMySensitive", { body: { allergies: ["peanut"], was: { ...NONE, allergies: ["gluten", "peanut", "shellfish"] } } });
+      expect((await food()).allergies).toEqual(["peanut"]);
+      await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "settings" } });
+      expect((await food()).allergies).toEqual([]);
+    });
+
+    it("cannot take away a diet or a faith choice that its sign-up page does not show", async () => {
+      const all = { allergies: [], diet: ["vegan", "vegetarian"], faithRules: ["halal", "kosher"] };
+      const { a, food, old } = await person(all);
+      await expectApiError(old({ diet: ["vegetarian"], faithRules: ["halal", "kosher"] }), 409, "conflict");
+      await expectApiError(old({ diet: ["vegan", "vegetarian"], faithRules: ["halal"] }), 409, "conflict");
+      expect(await food()).toEqual(all);
+      // Vegetarian and halal have a button there.
+      await old({ diet: ["vegan"], faithRules: ["kosher"] });
+      expect(await food()).toEqual({ allergies: [], diet: ["vegan"], faithRules: ["kosher"] });
+      // Today's build takes them off.
+      await a.client.call("putMySensitive", { body: { ...NONE, was: { allergies: [], diet: ["vegan"], faithRules: ["kosher"] } } });
+      expect(await food()).toEqual(NONE);
+    });
+
+    it("still adds a need, and saves a limit, whatever else is on the account", async () => {
+      const { a, food, old } = await person({ allergies: ["shellfish"], diet: ["vegan"] });
+      await old({ allergies: ["peanut", "shellfish", "tree_nut"], diet: ["vegan"], faithRules: ["halal"] });
+      await a.client.call("putMySensitive", { body: { maxSpendMinor: 100_000, currency: "KES" } });
+      expect(await food()).toEqual({ allergies: ["peanut", "shellfish", "tree_nut"], diet: ["vegan"], faithRules: ["halal"] });
+    });
   });
 
   it("two devices adding an allergy at the same moment: one is refused and reads again, and both stay", async () => {

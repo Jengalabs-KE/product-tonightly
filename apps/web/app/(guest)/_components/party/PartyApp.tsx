@@ -10,6 +10,7 @@ import { partyTypeLabel, rsvpProblem, type PartyPreview, type PartyView, type Rs
 import { Hero, Shell } from "../Shell";
 import { RsvpCardSkeleton } from "../Skeleton";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
+import { useLinkTerms } from "../useLinkTerms";
 
 const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
   { v: "going", label: "Going", icon: "heart" },
@@ -28,6 +29,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
   const [member, setMember] = useState(false);
   const busy = useRef(false);
+  const terms = useLinkTerms(<RsvpCardSkeleton label="Opening the invite…" />);
   /** Bumped on every RSVP save: a poll that started before it is older than the screen. */
   const writeSeq = useRef(0);
   const host = preview.hostFirstName ?? "The host";
@@ -53,11 +55,11 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
   }, [code]);
 
   useEffect(() => {
-    if (!readSession()) return;
+    if (!terms.ready || !readSession()) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React
     setPhase({ kind: "loading" });
     void load();
-  }, [load]);
+  }, [terms.ready, load]);
 
   // Waiting for the host to accept: check now and then.
   const waiting = phase.kind === "ready" && !!phase.view.rsvp && !phase.view.rsvp.accepted && phase.view.rsvp.answer !== "cant";
@@ -110,7 +112,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
       </section>
       )}
 
-      {phase.kind === "signin" ? (
+      {terms.card ?? (phase.kind === "signin" ? (
         !preview.joinable && !member ? (
           <section className="g-card"><Text variant="title-3" as="h2">{preview.rsvpOpen ? "This party is full" : "RSVPs are closed"}</Text>
             <Text as="p" color="text-2" className="g-gap-xs">Ask {host} if there&apos;s still room. Already answered? Sign in to see your RSVP and the address.</Text>
@@ -142,7 +144,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
           onCancel={phase.view.rsvp ? () => setPhase({ ...phase, editing: false }) : undefined} />
       ) : (
         <RsvpStatus view={phase.view} host={host} onChange={() => setPhase({ ...phase, editing: true })} />
-      )}
+      ))}
       {phase.kind === "ready" ? (
         <footer className="g-foot">
           <Text variant="caption" color="muted" as="p">

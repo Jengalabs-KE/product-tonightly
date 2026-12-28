@@ -11,6 +11,7 @@ import { Hero, Shell } from "../Shell";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
 import { LinkGone } from "../LinkGone";
+import { useLinkTerms } from "../useLinkTerms";
 import { HeroSkeleton, PlanCardSkeleton } from "../Skeleton";
 
 const loadHome = () => import("./PlanHome");
@@ -43,6 +44,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
   const [showSignIn, setShowSignIn] = useState(preview?.joinable ?? false);
   const busy = useRef(false);
+  const terms = useLinkTerms(<PlanCardSkeleton label="Opening the plan…" />);
 
   const organiser = preview?.organiserFirstName ?? "the organiser";
 
@@ -83,14 +85,14 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   // browser joined before, or a closed link (the API then only lets existing members back in).
   // Anyone else taps "Join" first, so opening a link never signs a person up by itself.
   useEffect(() => {
-    const s = readSession();
+    const s = terms.ready ? readSession() : null;
     if (!s) return;
     // Closed link: the API cannot add anyone new, only let members back in. An outage is not that.
     const known = gone === "expired" || (!!preview && seen("joined", `${s.userId}:${code}`, browserStore()));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React; the server render cannot know it
     setPhase(known ? { kind: "joining" } : { kind: "confirm", firstName: s.firstName });
     if (known) void join();
-  }, [join, code, preview, gone]);
+  }, [terms.ready, join, code, preview, gone]);
 
   // Waiting for the organiser: asking again is safe (joining twice returns the same membership).
   useEffect(() => {
@@ -128,6 +130,8 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   ) : null;
 
   if (phase.kind === "home") return <PlanHome planId={phase.planId} invite={invite} onSignedOut={() => setPhase({ kind: "signin" })} />;
+
+  if (terms.card) return <Shell>{preview ? null : <h1 className="tn-sr">Your plan</h1>}{invite}{terms.card}</Shell>;
 
   // No preview: the link is closed to newcomers. Members signed in here were let through above.
   if (!preview && (phase.kind === "gone" || (phase.kind === "signin" && !showSignIn)))

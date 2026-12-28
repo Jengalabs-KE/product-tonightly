@@ -59,17 +59,19 @@ export function CodeScreen() {
     setBusy(true);
     setError(null);
     try {
-      // The shell marks a new account's onboarding as pending before this returns.
+      // Before this returns, the shell marks a new account's onboarding as pending, and notes what the API said about the terms.
       const s = await session.verifyPhone(phone, value);
       // The accepted terms go to the API, with a copy on this phone. A failed write never blocks sign-in, and is sent again later.
       if (termsTickedAt) {
         const accepted = { version: TERMS_VERSION, acceptedAt: termsTickedAt };
         await recordTerms(kv, s.user.id, accepted);
-        void sendTerms(accountClient(session, api, s.user.id), kv, s.user.id, accepted);
+        // The API takes nothing from an account waiting to be deleted: it goes once the account is kept (shell/Gate.tsx).
+        if (!s.user.deleteAt) void sendTerms(accountClient(session, api, s.user.id), kv, s.user.id, accepted);
       }
       // Waiting to be deleted: every other screen and call refuses this account, so go to "Keep my
       // account". Saves kept on the phone stay there until a sign-in that can take them.
       if (s.user.deleteAt) {
+        // No record at the API: asked once the account is kept, never before (shell/Gate.tsx).
         if (router.canDismiss()) router.dismissAll();
         router.replace(nav.settings("delete") as never);
         return;

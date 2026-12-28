@@ -10,6 +10,7 @@ import { partyTypeLabel, rsvpProblem } from "../../_lib/party";
 import { Hero, Shell } from "../../_components/Shell";
 import { RsvpCardSkeleton } from "../../_components/Skeleton";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../../_components/SignIn";
+import { useLinkTerms } from "../../_components/useLinkTerms";
 import type { PartyPreview } from "../_lib/server";
 import { keepAnswers, partyCalls, stageOf, type GuestCall, type PartyView, type RsvpAnswer } from "../_lib/guest";
 
@@ -33,6 +34,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
   const [member, setMember] = useState(false);
   const busy = useRef(false);
+  const terms = useLinkTerms(<RsvpCardSkeleton label="Opening the invite…" />);
   /** Bumped on every RSVP save: a poll that started before it is older than the screen. */
   const writeSeq = useRef(0);
   const host = preview.hostFirstName ?? "The host";
@@ -57,11 +59,11 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
   }, [planId, code]);
 
   useEffect(() => {
-    if (!readSession()) return;
+    if (!terms.ready || !readSession()) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React
     setPhase({ kind: "loading" });
     void load();
-  }, [load]);
+  }, [terms.ready, load]);
 
   // Waiting for the host to accept: check now and then while the page is in view.
   const waiting = phase.kind === "ready" && stageOf(phase.view) === "waiting";
@@ -119,7 +121,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
         </section>
       ) : null}
 
-      {calledOff ? (
+      {terms.card ?? (calledOff ? (
         <section className="g-card" role="status" data-testid="party-called-off">
           <Text variant="title-3" as="h2">{host} called this party off</Text>
           <Text as="p" color="text-2" className="g-gap-xs">Nothing to do here. If you had plans to go, the host may message you.</Text>
@@ -167,7 +169,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
           onCancel={view!.rsvp ? () => setPhase({ kind: "ready", view: view!, editing: false }) : undefined} />
       ) : (
         <RsvpStatus view={view!} host={host} onChange={() => setPhase({ kind: "ready", view: view!, editing: true })} />
-      )}
+      ))}
       {phase.kind === "ready" ? (
         <footer className="g-foot">
           <Text variant="caption" color="muted" as="p">

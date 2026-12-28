@@ -11,13 +11,14 @@ import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { OnboardingProvider } from "../Onboarding";
 import type { Permissions } from "../permissions";
+import { noteSignIn } from "../terms";
 
 /** A signed-in (or signed-out) app around one screen, on the fake API. */
 export async function harness(o: { signedIn?: boolean; newAccount?: boolean; firstName?: string; invite?: string; theme?: "light" | "dark"; deleteAt?: string; askTerms?: boolean } = {}) {
   const api = fakeApi({ newAccount: o.newAccount, firstName: o.firstName, invite: o.invite, deleteAt: o.deleteAt, askTerms: o.askTerms });
   const kv = memoryKv();
   const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
-  const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });
+  const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd), onSignedIn: (s) => noteSignIn(kv, s) });
   await session.restore();
   if (o.signedIn !== false) {
     await session.startPhone(api.phone);

@@ -2,9 +2,10 @@ import { Button, Chip, ChipRow, Notice, SegmentedControl, space } from "../../me
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { messageFor, stillSignedIn } from "@/src/shell/api";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import { C_PER } from "@/src/shell/consents";
+import { useShell } from "@/src/shell/Shell";
 import { AREAS, BUDGET_BANDS, MAX_AREAS, TASTES, toggle, type BudgetKey } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { answerConsent, saveTaste } from "../save";
@@ -18,6 +19,7 @@ import { perPerson, useSignedInGuard } from "./useStep";
  */
 export const TasteScreen = perPerson(function TasteScreen() {
   const router = useRouter();
+  const { session } = useShell();
   const { draft, update, saveDeps, inOrder } = useOnboarding();
   const [per, setPer] = useState<boolean | null>(null);
   const [perBusy, setPerBusy] = useState(false);
@@ -47,7 +49,10 @@ export const TasteScreen = perPerson(function TasteScreen() {
     setBusy(true);
     setError(null);
     try {
+      // With nothing picked no call checks this: still the person who tapped Next, before anything is kept and before going on.
+      stillSignedIn(session, saveDeps.userId);
       await saveTaste(saveDeps, draft);
+      stillSignedIn(session, saveDeps.userId);
       router.push("/needs");
     } catch (e) {
       setError(messageFor(e));

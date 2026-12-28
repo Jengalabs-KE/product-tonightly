@@ -4,13 +4,14 @@
 // person is asked once at their next sign-in. TermsLater is on every page: keep this small.
 import type { Client } from "@tonightly/contracts";
 
-type Kept = { version: string; acceptedAt: string; sent?: boolean };
+/** `note`: see termsNote.ts. */
+type Kept = { version: string; acceptedAt: string; sent?: boolean; note?: string };
 
 export function termsKey(userId: string): string {
   return `tonightly.terms.${userId}`;
 }
 
-function read(userId: string): Partial<Kept> | null {
+export function read(userId: string): Partial<Kept> | null {
   try {
     return JSON.parse(localStorage.getItem(termsKey(userId)) ?? "null") as Partial<Kept> | null;
   } catch {
@@ -22,12 +23,15 @@ function write(userId: string, kept: Kept) {
   try {
     localStorage.setItem(termsKey(userId), JSON.stringify(kept));
   } catch {
-    // Storage blocked: the answer still goes to the API, and is asked again at the next sign-in if it did not arrive.
+    // Storage full or blocked: the answer still goes to the API. An "ask" left here would send them round in a circle.
+    try {
+      localStorage.removeItem(termsKey(userId));
+    } catch {
+      // Nothing is kept, so nothing asks.
+    }
   }
 }
 
-/** Ticked in this browser for this account. */
-export const hasTerms = (userId: string) => read(userId) !== null;
 /** Ticked here, and the API does not have it yet. */
 export const termsWait = (userId: string) => read(userId)?.sent === false;
 
@@ -47,11 +51,12 @@ async function send(api: Pick<Client, "call">, userId: string, kept: Kept, still
   }
 }
 
-/** The box was ticked: kept here, then sent. `api` is for this account only (accountClient): it fails after a sign-out. */
-export function agreeToTerms(api: Pick<Client, "call">, userId: string, version: string): void {
+/** The box was ticked: kept here, then sent. `api` is for this account only (accountClient): it fails after a sign-out.
+ * Null while the account waits to be deleted, as the API takes nothing then: TermsLater sends it once it is kept. */
+export function agreeToTerms(api: Pick<Client, "call"> | null, userId: string, version: string): void {
   const kept = { version, acceptedAt: new Date().toISOString(), sent: false };
   write(userId, kept);
-  void send(api, userId, kept);
+  if (api) void send(api, userId, kept);
 }
 
 /** Sends an answer that did not get through before, while `still` says this account is the one signed in. */

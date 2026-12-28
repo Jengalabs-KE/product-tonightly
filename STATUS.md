@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: food needs and the terms at sign-up (pxneeds)
+
+A full account with no record of the terms is now asked wherever it signs in: at the name step, after "Keep my account", and on a plan or party link. Somebody who leaves the terms step without an answer is asked again at the next opening, on the phone, the web and links, also with no connection (repair of round 1, `.handover/pxneeds-fix1.md`). On the phone a food need that is tapped and not saved is never forgotten. An older phone build that would drop a food need it has no button for is told "Not saved", and nothing is lost. Two tests that failed now and then are mended. Three food rows and two notes stay open in `docs/OPEN-ITEMS.md`; one of them (nut allergy after a restart) needs a choice by the owner. No database step, no switch changed. Update the API first. Needs a new phone build. Counts: `.handover/pxneeds.md`. Review: `.review/pxneeds-r2.md`; the open rows are in docs/OPEN-ITEMS.md, "pxneeds round 2".
+
 ## 28 Dec 2026: small open rows of the plan page (pxrows)
 
 On the phone, an answer or a vote that was saved stays on the plan page, also when the page was left before the reply came, and one that was refused is told. On WhatsApp, which stays off, joining a plan that is called off or over says so before anybody is counted in. On the web, "Ask in the plan" is left out where there is no message box. Two side scripts and three shaky tests are mended. Needs a phone check; the open rows are in docs/OPEN-ITEMS.md, "pxrows round 2".

@@ -11,7 +11,10 @@ const LINK = ["tn.guest.session.v1", "tn.guest.device.v1"] as const;
 export function clearBrowser(userId: string | undefined): string | null {
   let link: string | null = null;
   try {
-    for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (/^(tn|tonightly|plansy)\./.test(k) && !STAYS.test(k)) s.removeItem(k);
+    // Somebody else on a plan link stays signed in there, so what is noted about their terms stays too.
+    const onLink = localStorage.getItem(LINK[0]) ?? "";
+    const theirs = (k: string) => /^tonightly\.terms\./.test(k) && !k.endsWith(`${userId}`) && onLink.includes(`"${k.slice(16)}"`);
+    for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (/^(tn|tonightly|plansy)\./.test(k) && !STAYS.test(k) && !theirs(k)) s.removeItem(k);
     const kept = JSON.parse(localStorage.getItem(LINK[0]) ?? "{}") as { userId?: string; refreshToken?: string };
     if (userId && kept.userId === userId) {
       link = kept.refreshToken ?? null;

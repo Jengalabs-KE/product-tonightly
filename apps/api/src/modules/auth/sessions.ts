@@ -95,9 +95,9 @@ export async function startSession(
     values (${a.userId}, ${a.method}, ${sha256(refresh)}, ${deviceHash}, ${a.platform}, ${end}, ${testerCodeId})
     returning id`;
   const session = await issue(tx, deps, a.userId, s!.id, refresh, a.isNew);
-  // Asked at a sign-in only, never at a refresh. Web guests have no terms box.
-  const ask = u!.kind === "member" && !(await hasAgreedToTerms(tx, a.userId));
-  return ask ? { ...session, askTerms: true } : session;
+  // Said at a sign-in only, never at a refresh, and in words both ways: an app must not read silence as a record. Web
+  // guests have no terms box.
+  return u!.kind === "member" ? { ...session, askTerms: !(await hasAgreedToTerms(tx, a.userId)) } : session;
 }
 
 /**

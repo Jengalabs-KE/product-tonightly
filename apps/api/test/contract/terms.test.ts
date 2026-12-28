@@ -71,7 +71,7 @@ describe("who is asked", () => {
     await b.client.call("recordTerms", { body: TOU });
     const c = await again(a.phone!);
     expect(c.userId).toBe(a.userId);
-    expect(c.session).not.toHaveProperty("askTerms");
+    expect(c.session.askTerms).toBe(false);
   });
 
   it("a web guest is not asked; once a full account, they are", async () => {
@@ -87,6 +87,10 @@ describe("who is asked", () => {
     const a = await signIn(env);
     const old = routes.otpVerify.response.omit({ askTerms: true });
     expect(old.parse(a.session)).toMatchObject({ sessionId: a.session.sessionId, user: { id: a.userId } });
+    // One that knows the field asks when it is true, and only then: "there is a record", now said in words, asks nobody.
+    await a.client.call("recordTerms", { body: TOU });
+    const b = await again(a.phone!);
+    expect(b.session.askTerms ? "asked" : "goes on").toBe("goes on");
     // It never sends a record, and everything else goes on working.
     expect((await a.client.call("updateMe", { body: { firstName: "Amani" } })).firstName).toBe("Amani");
   });

@@ -7,15 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TERMS_VERSIONS } from "@tonightly/contracts";
 import { TERMS_VERSION } from "../session/onboarding";
 
-const nav = vi.hoisted(() => ({ search: "", path: "/sign-in", replace: vi.fn() }));
+const nav = vi.hoisted(() => ({ search: "", path: "/sign-in", replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => {
-  const router = { push: vi.fn(), replace: nav.replace };
+  const router = { push: nav.push, replace: nav.replace };
   return { useRouter: () => router, useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => nav.path };
 });
 
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { TermsLater } = await import("../session/TermsLater");
+const { RequireSignIn } = await import("../session/RequireSignIn");
+const { DataRights } = await import("../../../app/(consumer)/me/privacy/_parts/DataRights");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,7 +85,10 @@ beforeEach(() => {
   routes = {};
   sent = [];
   nav.search = "";
+  nav.path = "/sign-in";
+  history.replaceState(null, "", "/");
   nav.replace.mockClear();
+  nav.push.mockClear();
   routes["GET /me"] = () => ({ body: user("Amani") });
   routes["POST /me/terms"] = took;
   stubFetch();
@@ -179,6 +184,107 @@ describe("an account from before", () => {
   });
 });
 
+describe("somebody who left the terms step without an answer", () => {
+  const ASK = JSON.stringify({ note: "ask" });
+  const TO_SIGN_IN = "/sign-in?next=%2Fplans%3Ftab%3Dpast";
+  /** The page is closed, and another one opens in the same browser. */
+  const opens = async (path: string, node: ReactElement) => {
+    if (root) await act(async () => root!.unmount());
+    document.body.innerHTML = "";
+    nav.replace.mockClear();
+    nav.path = path.split("?")[0]!;
+    history.replaceState(null, "", path);
+    await mount(<SessionProvider><TermsLater />{node}</SessionProvider>);
+  };
+  const Page = () => <RequireSignIn><p>Your plans</p></RequireSignIn>;
+  const signedIn = () => localStorage.setItem(SESSION_KEY, JSON.stringify(session()));
+
+  it("is asked when the page is loaded again, and goes on after the tick", async () => {
+    await signIn({ askTerms: true });
+    await opens("/sign-in", <SignIn />);
+    expect(step()).toBe("terms");
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+    await click(box1());
+    await submit();
+    await until(() => expect(sent).toEqual([TERMS]));
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("is asked from any page that needs an account, and comes back to it", async () => {
+    await signIn({ askTerms: true });
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace.mock.calls).toEqual([[TO_SIGN_IN]]);
+    expect(sent).toEqual([]);
+  });
+
+  it("is asked in a tab that was open already", async () => {
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+    localStorage.setItem(KEY, ASK);
+    signedIn();
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage", { key: SESSION_KEY })));
+    expect(nav.replace.mock.calls).toEqual([[TO_SIGN_IN]]);
+  });
+
+  it("the note is there before the sign-in is, for other tabs", async () => {
+    const order: string[] = [];
+    const set = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) { order.push(k); set.call(this, k, v); });
+    await signIn({ askTerms: true });
+    spy.mockRestore();
+    expect(order.indexOf(KEY)).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf(KEY)).toBeLessThan(order.indexOf(SESSION_KEY));
+  });
+
+  it("can reach the privacy page all the same", async () => {
+    signedIn();
+    localStorage.setItem(KEY, ASK);
+    await opens("/me/privacy", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it("gets on with no answer from the API, and is not sent round in a circle by a full browser", async () => {
+    signedIn();
+    localStorage.setItem(KEY, ASK);
+    routes["POST /me/terms"] = down;
+    await opens("/sign-in", <SignIn />);
+    const set = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k === KEY) throw new Error("full");
+      set.call(this, k, v);
+    });
+    await click(box1());
+    await submit();
+    expect(nav.replace).toHaveBeenCalledTimes(1);
+    await opens("/plans?tab=past", <Page />);
+    spy.mockRestore();
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([["from before the note", null], ["with a record", { note: "has" }], ["who ticked", { version: TERMS_VERSION, acceptedAt: "x", sent: true }]])("somebody signed in %s goes on as before", async (_who, note) => {
+    signedIn();
+    if (note) localStorage.setItem(KEY, JSON.stringify(note));
+    localStorage.setItem("tonightly.terms.u-someone-else", ASK);
+    await opens("/plans?tab=past", <Page />);
+    expect(nav.replace).not.toHaveBeenCalled();
+    await opens("/sign-in", <SignIn />);
+    expect(step()).not.toBe("terms");
+  });
+
+  it("signing out takes the note", async () => {
+    routes["POST /auth/sign-out"] = () => ({ body: {} });
+    signedIn();
+    localStorage.setItem(KEY, ASK);
+    await opens("/sign-in", <SignIn />);
+    await click(button("Use another number"));
+    await until(() => expect(localStorage.getItem(SESSION_KEY)).toBeNull());
+    expect(kept()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+});
+
 it("names a version the API knows", () => {
   expect(TERMS_VERSIONS.terms_of_use).toContain(TERMS_VERSION);
 });
@@ -220,5 +326,124 @@ describe("later", () => {
     await act(async () => answer());
     await settle();
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+});
+
+describe("someone stopped at the name step", () => {
+  const back = async (copy: object | null) => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(null) })));
+    if (copy) localStorage.setItem(KEY, JSON.stringify(copy));
+    routes["PATCH /me"] = () => ({ body: user("Amani") });
+    await mount(<SessionProvider><TermsLater /><SignIn /></SessionProvider>);
+    expect(step()).toBe("name");
+  };
+  const OLD = { version: TERMS_VERSION, acceptedAt: "2026-12-08T09:00:00.000Z" };
+
+  it("from before terms records is asked there, and the answer goes to the API", async () => {
+    await back(OLD);
+    expect(box1()).toBeTruthy();
+    await type('input[name="firstName"]', "Amani");
+    expect((button("Next") as HTMLButtonElement).disabled).toBe(true);
+    expect(sent).toEqual([]);
+    await click(box1());
+    await submit();
+    await until(() => expect(sent).toEqual([TERMS]));
+    await until(() => expect(step()).toBe("taste"));
+  });
+
+  it.each([true, false])("who ticked the box is not asked again (taken by the API: %s)", async (taken) => {
+    await back({ ...OLD, sent: taken });
+    expect(box1()).toBeNull();
+    await type('input[name="firstName"]', "Amani");
+    await submit();
+    await until(() => expect(step()).toBe("taste"));
+    expect(sent).toHaveLength(taken ? 0 : 1);
+  });
+
+  it("with a record at the API from another device is not asked, also after a reload, and nothing is sent", async () => {
+    await signIn({ user: user(null), isNewAccount: false, askTerms: false });
+    expect(step()).toBe("name");
+    expect(box1()).toBeNull();
+    await act(async () => root!.unmount());
+    box.remove();
+    await mount(<SessionProvider><TermsLater /><SignIn /></SessionProvider>);
+    expect(step()).toBe("name");
+    expect(box1()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("is asked when the API says nothing about a record: one from before the terms step", async () => {
+    await signIn({ user: user(null), isNewAccount: false });
+    expect(step()).toBe("name");
+    expect(box1()).toBeTruthy();
+  });
+
+  it("with no record at the API is asked, a new account or not", async () => {
+    await signIn({ user: user(null), isNewAccount: false, askTerms: true });
+    expect(step()).toBe("name");
+    expect(box1()).toBeTruthy();
+  });
+});
+
+describe("an account waiting to be deleted", () => {
+  const leaving = { ...user("Amani"), deleteAt: "2030-01-05T09:00:00.000Z" };
+  const status = (scheduled: boolean) => ({ body: { scheduled, deleteAt: scheduled ? leaving.deleteAt : null, keepTakes: false, dueBy: scheduled ? "2030-01-12" : null } });
+  const next = async (node: ReactElement) => {
+    await act(async () => root!.unmount());
+    box.remove();
+    nav.replace.mockClear();
+    await mount(<SessionProvider><TermsLater />{node}</SessionProvider>);
+  };
+  /** Signed in, sent to the privacy page, and there "Keep my account". */
+  async function keep(over: Record<string, unknown>, mode = "") {
+    routes["GET /me/account-deletion"] = () => status(true);
+    routes["DELETE /me/account-deletion"] = () => status(false);
+    await signIn({ user: leaving, ...over }, mode);
+    expect(nav.replace).toHaveBeenCalledWith("/me/privacy#rights");
+    // Nothing is asked, or sent, before the account is kept.
+    expect(step()).not.toBe("terms");
+    expect(sent).toEqual([]);
+    await next(<DataRights />);
+    await until(() => expect(button("Keep my account")).toBeTruthy());
+    await click(button("Keep my account"));
+    await until(() => expect(calls).toContain("DELETE /me/account-deletion"));
+  }
+
+  it("with no record is asked once it is kept, with sign-in's own step", async () => {
+    await keep({ askTerms: true });
+    await until(() => expect(nav.push).toHaveBeenCalledWith("/sign-in?next=%2Fme%2Fprivacy%23rights"));
+    expect(sent).toEqual([]);
+    nav.search = "next=%2Fme%2Fprivacy%23rights";
+    await next(<SignIn />);
+    expect(step()).toBe("terms");
+    expect(nav.replace).not.toHaveBeenCalled();
+    await click(box1());
+    await submit();
+    await until(() => expect(sent).toEqual([TERMS]));
+    expect(nav.replace).toHaveBeenCalledWith("/me/privacy#rights");
+    // Answered: not asked again.
+    await next(<SignIn />);
+    expect(step()).not.toBe("terms");
+  });
+
+  it("with a record is not asked", async () => {
+    await keep({ askTerms: false });
+    await settle();
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it("with a record and no name yet is not asked at the name step once it is kept", async () => {
+    await keep({ user: { ...leaving, firstName: null }, askTerms: false });
+    await next(<SignIn />);
+    expect(step()).toBe("name");
+    expect(box1()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("whose box was ticked at sign-in is not asked again: that tick is sent once the account is kept", async () => {
+    await keep({ askTerms: true }, "mode=create");
+    await until(() => expect(sent).toEqual([TERMS]));
+    expect(nav.push).not.toHaveBeenCalled();
   });
 });

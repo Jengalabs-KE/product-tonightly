@@ -1,7 +1,7 @@
 # pxblock: block a person, unblock, and the list of people you blocked
 
-Status: REVIEWING
-Ran as: opus, effort medium. Branch: `claude/pxblock-build-2rumny`, from main at 38d5ae279. High-risk: ROUNDS
+Status: finished
+Ran as: opus, effort medium. Branch: `claude/pxblock-build-2rumny`, from main at 38d5ae279. High-risk: 2 review rounds. Round 1: no blocker, 3 major, 6 minor, all fixed. Round 2: no blocker or major left, 5 minor: 4 fixed, 1 listed below.
 
 **For the merge session:** the session was given this branch name. It names the vendor, which decision 146 forbids: rename it when merging. Nothing of `oracle/plsblock` was merged; that branch can be closed once this lands.
 
@@ -10,8 +10,8 @@ The `blocks` table and its own-row reading rule, `private.is_blocked_between`, T
 
 ## What changed
 - **Server** (`apps/api/src/modules/blocks/routes.ts`): `GET /me/blocks`, `PUT` and `DELETE /users/:userId/block`, and `GET /users/:userId/block`, which lists the caller's own plans and Crews the person would leave (it says nothing about the other person's).
-- **A block:** ends follows both ways; cancels unanswered invitations and requests to join between the two; takes the blocked person out of the blocker's live plans and Crews; deletes party answers between the two; stops messages already waiting to be sent. No notice, no chat line, no booking change.
-- **Phone:** one block sheet, from a profile and from a Take. It says what happens, that they are not told, and lists your plans and Crews they leave. For a booked plan it asks you to change the number with the venue. Settings, Privacy, Blocked people: list, Unblock, empty state, error state with a retry.
+- **A block:** ends follows both ways; cancels unanswered invitations and requests to join between the two; takes the blocked person out of the blocker's live plans and Crews; deletes party answers between the two; stops messages already waiting to be sent. A background job (`blocks.settle`) looks again after 10 and 120 seconds, for something that crossed the block in the same second. No notice, no chat line, no booking change.
+- **Phone:** one block sheet, from a profile and from a Take. It says what happens, that they are not told, and lists your plans and Crews they leave. For a booked plan it asks you to change the number with the venue; if they paid a bill that is still open, it says the bill closes for everyone. Settings, Privacy, Blocked people: list, Unblock, empty state, error state with a retry.
 - **Gaps closed:** the table below.
 
 ## Database steps (the final number is given at landing)
@@ -34,9 +34,9 @@ A plan that is already locked or booked: the blocked person is taken out there t
 | Plan chat | Yes, fixed (step 02) |
 | Places put forward: note and name | Yes, fixed (step 02); the place itself stays |
 | "Ask for another place" | Yes, fixed (no name, no notice) |
-| Invitations by name, by link, through a Crew; Crew links | Yes, on main |
+| Invitations by name, by link, through a Crew; Crew links | Yes, on main. Fixed: the words for a code, and the link's page, no longer give a block away |
 | Requests to join | Yes, fixed (cancelled at the block) |
-| "Nudge", "Running late" | Yes, fixed |
+| "Nudge", "Running late", requests and reminders to pay a bill back | Yes, fixed |
 | Parties: guests and host | Yes, on main; answers between the two now go with the block |
 | Parties: co-host's updates, co-host's guest list, notice of an answer | Yes, fixed |
 | Night: who is here, who is home safe, album | Yes, fixed |
@@ -49,7 +49,7 @@ A plan that is already locked or booked: the blocked person is taken out there t
 | Messages: push, WhatsApp, in-app Activity | Yes, fixed (step 03: queued before the block, and already in Activity) |
 | Email | Not needed: none is sent about a person |
 | New organiser when one leaves or deletes their account | Yes, fixed: somebody with no block among those who stay comes first; else the people they blocked leave |
-| A called-off plan brought back | Yes, fixed (blocked people are taken out first) |
+| A called-off plan brought back | Yes, fixed (blocked people, and invitations nobody answered, are taken out first) |
 | New Crew owner | Yes, fixed, the same way |
 | Data download | Not needed: your own rows only |
 | Reports and the staff queue | Staff see everything, unchanged |
@@ -68,14 +68,40 @@ A plan that is already locked or booked: the blocked person is taken out there t
 
 ## Known limits
 - In a plan or Crew somebody else runs, both stay. Each still sees the other's first name in the list of who is in it, their answer and votes, and lines the app wrote before the block ("Amina is in").
+- An Activity line already sent keeps the name of somebody who ran the plan then and no longer does. Fixing it needs the organiser's ID stored with each message.
+- Something done in the same second as the block (a new plan with an invitation, a follow) can show for about 10 seconds, until the job above takes it away.
+- A signed-out person can open a live plan link and join as a guest under any name. We cannot link that guest to a blocked account.
 - An unblock brings nothing back: follow or invite again.
 - The web app has no block screen. One is needed before the web app opens to the public as a place where people post; not for the phone stores.
 
 ## Tests (only the changed files and those beside them; not the full suite)
-TESTS
+On a throw-away database with all 169 steps applied in order. Each line is a separate run; some files are in more than one.
+
+```
+API, blocking (plsblock, pxblock-places)                 Test Files 2 passed (2)    Tests 63 passed (63)
+API, plans: fork, handover, restore, cancel, bills...    Test Files 11 passed (11)  Tests 148 passed (148)
+API, Crews, night, album, parties, seats, guests...      Test Files 29 passed (29)  Tests 491 passed (491)
+API, Takes                                               Test Files 11 passed (11)  Tests 155 passed (155)
+API, worker, link pages, routes                          Test Files 9 passed (9)    Tests 128 passed (128)
+API, privacy, timers, pitches, lists, guests             Test Files 24 passed (24)  Tests 378 passed (378)
+API, card, coming, people, plans                         Test Files 11 passed (11)  Tests 210 passed (210)
+Messages, database tests                                 Test Files 10 passed (10)  Tests 132 passed (132)
+Messages, unit tests                                     Test Files 18 passed (18)  Tests 292 passed (292)
+Phone: me, takes, place, settings                        Test Files 25 passed (25)  Tests 357 passed (357)
+Store listing and age rating                             Test Files 2 passed (2)    Tests 82 passed (82)
+pgTAP plsblock_01: 25 ok, 0 not ok; plsblock_02: 15 ok, 0 not ok; 001_coverage: 1937 ok, 0 not ok
+pgTAP ps11_guest_pitches: 28 ok; 009_plan_privacy: 15 ok; b30_takes: 52 ok
+```
+The 378 and 210 runs were before the review fixes. Type checks and lint are clean in `apps/api`, `apps/mobile` and `services/notify`.
+
+**Failing first:** the same tests against main's old code: API 24 failed of 50, messages 6 failed of 6, pgTAP 3 and 4 not ok. The tests added after review round 1 were not run against the old code; the reviewer reproduced most of those faults by hand.
 
 ## Done when
-DONE
+- Blocking, unblocking and the list work from the phone's calls to the database: yes, by tests on each side (the phone tests use a stand-in server). Not tried on a real phone.
+- Step 2 table with no open "no": yes; what stays visible is under known limits.
+- Each finding of step 3 fixed or listed: yes.
+- Tests ran, count lines pasted: yes.
+- Row 2 of `docs/store/STORE-READINESS.md`: updated. `docs/store/listing.md` F19 and F21 too.
 
 ## What is left
 - Nilay's choice above.

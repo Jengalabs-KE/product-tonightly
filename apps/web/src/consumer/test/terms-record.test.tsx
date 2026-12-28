@@ -323,9 +323,17 @@ describe("an account waiting to be deleted", () => {
   });
 
   it("with a record is not asked", async () => {
-    await keep({});
+    await keep({ askTerms: false });
     await settle();
     expect(nav.push).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it("with a record and no name yet is not asked at the name step once it is kept", async () => {
+    await keep({ user: { ...leaving, firstName: null }, askTerms: false });
+    await next(<SignIn />);
+    expect(step()).toBe("name");
+    expect(box1()).toBeNull();
     expect(sent).toEqual([]);
   });
 

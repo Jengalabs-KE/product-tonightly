@@ -210,6 +210,8 @@ function SignInForm() {
       if (to === "privacy") {
         // No record at the API: asked once the account is kept, never before.
         if (s.askTerms) noteTerms(s.user.id, "ask");
+        // A record, and no name yet: the name step, once the account is kept, does not ask again.
+        else if (s.askTerms === false && !terms && !s.user.firstName) noteTerms(s.user.id, "has");
         router.replace("/me/privacy#rights");
       } else if (to === "name") {
         // Left at this step before, with a record at the API from another device: not asked again. Only when the API says

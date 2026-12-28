@@ -73,6 +73,8 @@ export function CodeScreen() {
       if (s.user.deleteAt) {
         // No record at the API: asked once the account is kept, never before (shell/Gate.tsx).
         if (s.askTerms) await noteTerms(kv, s.user.id, "ask");
+        // A record, and no name yet: the name step, once the account is kept, does not ask again.
+        else if (s.askTerms === false && !termsTickedAt && !s.user.firstName) await noteTerms(kv, s.user.id, "has");
         if (router.canDismiss()) router.dismissAll();
         router.replace(nav.settings("delete") as never);
         return;

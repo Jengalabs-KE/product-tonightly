@@ -265,9 +265,21 @@ describe("an account waiting to be deleted", () => {
   });
 
   it("with a record is not asked", async () => {
-    const h = await harness(WAITS);
+    const h = await harness({ ...WAITS, askTerms: false });
     await keep(h, null);
     expect(router.push).not.toHaveBeenCalled();
+    expect(posts(h)).toHaveLength(0);
+  });
+
+  it("with a record and no name yet is not asked at the name step once it is kept", async () => {
+    const h = await harness({ ...WAITS, firstName: undefined, askTerms: false });
+    await keep(h, null);
+    expect(router.push).not.toHaveBeenCalled();
+    cleanup();
+    render(h.wrap(<NameScreen />));
+    fireEvent.change(byTestId("name-input"), { target: { value: "Amani" } });
+    await waitFor(() => expect(byTestId("next").getAttribute("aria-disabled")).not.toBe("true"));
+    expect(screen.queryByTestId("terms-line")).toBeNull();
     expect(posts(h)).toHaveLength(0);
   });
 

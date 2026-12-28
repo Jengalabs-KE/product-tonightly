@@ -7,7 +7,9 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aiAnswer, C_AI } from "../../ask/aiConsent";
 import { useAiGate } from "../../ask/useAiGate";
+import ExploreTab from "../../../../app/(tabs)/explore";
 import { ActivityScreen } from "../../activity";
+import { TonightScreen } from "../../tonight/TonightScreen";
 import { SeenFeedScreen } from "../../seen/Feed";
 import { TakesFeed } from "../../takes/Feed";
 import { PlaceTakes } from "../../takes/PlaceTakes";
@@ -192,5 +194,19 @@ describe("what the line says after an error", () => {
     press(chip("Only me"));
     send.refuse(status);
     expect(await screen.findByText(line)).toBeTruthy();
+  });
+});
+
+describe("the line about a choice that was not saved", () => {
+  it.each([["Today", () => <TonightScreen />], ["Explore", () => <ExploreTab />]])("is on %s, until it is read", async (_tab, page) => {
+    const h = await b17Harness();
+    const send = takeBack(h, "location");
+    open(h, page());
+    await calm();
+    expect(screen.queryByTestId("choices-lost")).toBeNull();
+    send.lose();
+    expect(await screen.findByText(/^We couldn't confirm that was saved: a permission\./)).toBeTruthy();
+    press(screen.getByTestId("choices-read"));
+    expect(screen.queryByTestId("choices-lost")).toBeNull();
   });
 });

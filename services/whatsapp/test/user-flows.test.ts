@@ -40,6 +40,10 @@ describe('join a plan from a link', () => {
   it('a closed plan refuses joins', async () => {
     d.huddle.setStatus(PLAN.planId, 'locked');
     await join(A);
+    expect(lastText(d, A)).toBe("This plan isn't taking new people. Ask the organiser.");
+    expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(false);
+    d.huddle.setStatus(PLAN.planId, 'ended');
+    await join(A);
     expect(lastText(d, A)).toContain('has ended');
   });
   it('JOIN on a decided plan says where and when, and offers no vote', async () => {
@@ -50,6 +54,79 @@ describe('join a plan from a link', () => {
     const sent = JSON.stringify(d.graph.last(A)!.body);
     expect(sent).not.toContain('Vote now');
     expect(sent).not.toContain('to vote');
+  });
+  /** The plan as the engine tells it, with some of its facts changed. */
+  function planWith(change: Record<string, unknown>) {
+    const getPlan = d.huddle.findPlanByCode.bind(d.huddle);
+    d.huddle.findPlanByCode = async (code) => {
+      const p = await getPlan(code);
+      return p && { ...p, ...change };
+    };
+  }
+  /** The engine's answer to JOIN, with some of its facts changed. */
+  function joinWith(change: Record<string, unknown>) {
+    const real = d.huddle.join.bind(d.huddle);
+    d.huddle.join = async (...a) => {
+      const r = await real(...a);
+      return r.ok ? { ...r, ...change } : r;
+    };
+  }
+  it('JOIN on a decided plan the app does not show them names no place or time', async () => {
+    await join(A);
+    d.huddle.lock(PLAN.planId);
+    joinWith({ hidden: true });
+    await join(A);
+    expect(lastText(d, A)).toBe("You're already in the Dinner plan. Open the plan in the app for the place and time.\n  [Can't make it]");
+  });
+  it.each(['cancelled', 'postponed'])('JOIN on a plan decided on an event that was %s says so, never "It\'s on"', async (how) => {
+    await join(A);
+    d.huddle.lock(PLAN.planId);
+    planWith({ winner: undefined, calledOff: { name: 'Made-up Gig', how } });
+    await join(A);
+    expect(lastText(d, A)).toContain(`Made-up Gig was ${how}. Check with the organiser.`);
+    expect(lastText(d, A)).not.toContain("It's on");
+  });
+  it('JOIN on a decided plan with no time names the place and no time', async () => {
+    await join(A);
+    d.huddle.lock(PLAN.planId);
+    planWith({ noTime: true });
+    await join(A);
+    expect(lastText(d, A)).toContain("It's on at Saffron Yard, Westlands.\n");
+  });
+  it.each(['ended', 'cancelled'] as const)('JOIN by a member of a plan that is %s says it has ended, and offers no vote', async (status) => {
+    await join(A);
+    planWith({ status });
+    await join(A);
+    expect(lastText(d, A)).toBe("The Dinner plan has ended, so it can't take new votes.");
+  });
+  it('JOIN on a decided plan whose time is over says it has ended', async () => {
+    await join(A);
+    d.huddle.lock(PLAN.planId);
+    planWith({ windowEnd: d.clock.now() });
+    await join(A);
+    expect(lastText(d, A)).toBe("The Dinner plan has ended, so it can't take new votes.");
+    await join(B); // nobody new gets in here, and it is over
+    expect(lastText(d, B)).toContain('has ended');
+  });
+  it('JOIN on an open plan with no time names no time, and nor does the invite', async () => {
+    planWith({ noTime: true });
+    await join(A);
+    expect(lastText(d, A)).toContain("you're in the Dinner plan, no time set yet. We'll");
+    const p = (await d.huddle.findPlanByCode(PLAN.code))!;
+    d.huddle.getPlan = async () => p;
+    expect((await d.gw.sendPlanInvite(PLAN.planId, d.ref(A))).result).toMatchObject({ ok: true });
+    expect(lastText(d, A)).toContain('started a plan: Dinner, no time set yet. Are you in?');
+  });
+  it.each([
+    ['open', 'Tap below to vote.'],
+    ['decided', "It's on at Saffron Yard"],
+  ])("JOIN after \"can't make it\" on a plan that is %s says they are in again and tells the booking agent", async (state, then) => {
+    await join(A);
+    await d.say(A, "can't make it, sorry!");
+    if (state === 'decided') d.huddle.lock(PLAN.planId);
+    await join(A);
+    expect(lastText(d, A)).toContain(`Welcome back. You're in the Dinner plan again. ${then}`);
+    expect(d.tilly.memberEvents.at(-1)).toMatchObject({ type: 'back_in', planId: PLAN.planId, memberRef: d.ref(A) });
   });
   it('the member ref given to the Huddle engine holds no phone number', async () => {
     await join(A);

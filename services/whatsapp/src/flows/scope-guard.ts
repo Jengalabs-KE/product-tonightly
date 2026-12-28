@@ -92,7 +92,7 @@ const OFF_PLAN = /\b(help|assignment|essay|homework|hospital|exam|school|class|d
 const JOIN = /\bjoin(?:\s*:|\s+code:?|\s+plan:?)?\s+([A-Za-z0-9_-]{6}|[A-Za-z0-9_-]{10})(?![A-Za-z0-9_-])/i;
 const JOIN_ONLY = /^\s*join(?:\s*:|\s+code:?|\s+plan:?)?\s+([A-HJ-NP-Z]{6})(?:\s+please)?\s*[.!]*\s*$/i;
 /** Six-letter words with no I or O that follow "join" in ordinary talk. */
-const NOT_CODES = new Set(['PLEASE', 'THANKS', 'ASANTE', 'BRUNCH', 'SUPPER']);
+const NOT_CODES = new Set(['PLEASE', 'THANKS', 'ASANTE', 'BRUNCH', 'SUPPER', 'PLANSY', 'SUNDAY', 'EVENTS', 'TABLES', 'MEMBER', 'MYSELF', 'ALWAYS', 'BAADAE', 'NAKURU']);
 const PLAN_LINK = /\/p\/([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/;
 
 function looksLikeCode(c: string): boolean {

@@ -1,7 +1,9 @@
 import type { PlanSummary } from '../clients/huddle.js';
 import { formatDay, formatTime } from '../util/clock.js';
 
-export function planWhen(p: Pick<PlanSummary, 'windowStart' | 'windowEnd'>, tz: string): string {
+/** Day and time window. A plan with no time yet says so: its window is only a stand-in. */
+export function planWhen(p: Pick<PlanSummary, 'windowStart' | 'windowEnd' | 'noTime'>, tz: string): string {
+  if (p.noTime) return 'no time set yet';
   return `${formatDay(p.windowStart, tz)}, ${formatTime(p.windowStart, tz)}–${formatTime(p.windowEnd, tz)}`;
 }
 

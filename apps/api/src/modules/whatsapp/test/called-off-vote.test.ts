@@ -2,9 +2,10 @@
  * A tap on an old vote button after the plan locked on an event that was called off (pf20-fix4).
  * The reply must never say "It's on". Every name and number is made up.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seedEvent, tomorrowEvening } from "../../../../test/helpers";
 import { DbHuddleClient } from "../adapters";
+import * as calls from "../call";
 import { encodePayload } from "../lib";
 import { seedPlaces, signIn, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
@@ -101,5 +102,62 @@ describe("JOIN on a decided plan", () => {
     await e.say(who, `JOIN ${code}`, { name: "Amani Demo" });
     expect(e.lastTo(who)?.text).toBeDefined();
     expect(e.lastTo(who)?.text).not.toContain(p.title);
+  });
+
+  /** Someone the organiser added from the app, who has not answered yet. */
+  async function invited(planId: string) {
+    const b = await signIn(e);
+    await e.admin.sql`insert into public.plan_members (plan_id, user_id, role, state, joined_via) values (${planId}, ${b.userId}, 'member', 'invited', 'app')`;
+    return { userId: b.userId, digits: b.phone!.slice(1) };
+  }
+  const stateOf = async (planId: string, userId: string) =>
+    (await e.admin.sql<{ state: string }[]>`select state from public.plan_members where plan_id = ${planId} and user_id = ${userId}`)[0]!.state;
+  const say = {
+    JOIN: async (digits: string, planId: string) => e.say(digits, `JOIN ${await link(planId)}`, { name: "Amani Demo" }),
+    "I'm in": (digits: string, planId: string) => e.tapTemplate(digits, encodePayload({ action: "join", planId }), undefined),
+  };
+
+  it.each(["JOIN", "I'm in"] as const)("somebody invited who has not answered is counted as in by %s", async (how) => {
+    const p = await lockedOn("scheduled");
+    const b = await invited(p.planId);
+    await say[how](b.digits, p.planId);
+    expect(await stateOf(p.planId, b.userId)).toBe("in");
+    expect(e.lastTo(b.digits)?.text).toContain("ou're in the Dinner plan. ");
+    expect(e.lastTo(b.digits)?.text).toContain(`It's on at ${p.title}`);
+    expect(e.lastTo(b.digits)?.text).not.toContain("already in");
+  });
+
+  it.each(["JOIN", "I'm in"] as const)("a full plan stays full: by %s they read their place in line, never the place or time", async (how) => {
+    const p = await lockedOn("scheduled");
+    await e.admin.sql`update public.plans set seat_limit = 2 where id = ${p.planId}`; // the organiser and the friend
+    const b = await invited(p.planId);
+    for (let i = 0; i < 2; i++) {
+      await say[how](b.digits, p.planId);
+      expect(await stateOf(p.planId, b.userId)).toBe("invited");
+      expect(e.lastTo(b.digits)?.text).toContain("you're number 1 in line for a seat");
+      expect(e.lastTo(b.digits)?.text).not.toContain(p.title);
+    }
+  });
+
+  it("they are in and read so at once when the look at the plan fails, and an open plan is not looked at", async () => {
+    const real = calls.callAs;
+    const looks: string[] = [];
+    const spy = vi.spyOn(calls, "callAs").mockImplementation(((...a: Parameters<typeof real>) => {
+      if (a[1] !== "getPlan") return real(...a);
+      looks.push(a[1]);
+      return Promise.reject(new Error("made-up outage"));
+    }) as typeof real);
+    try {
+      const p = await lockedOn("scheduled"); // its friend joins while the plan is open
+      expect(looks).toEqual([]);
+      const who = waNumber();
+      await e.say(who, `JOIN ${await link(p.planId, { loop: "v2" })}`, { name: "Amani Demo" });
+      expect(looks).toEqual(["getPlan"]);
+      expect(e.lastTo(who)?.text).toBe(
+        "Hi Amani, you're in the Dinner plan. Open the plan in the app for the place and time. We'll send plan updates and reminders here. Reply STOP any time to stop them.",
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -47,6 +47,7 @@ describe("JOIN on WhatsApp", () => {
     await b.client.call("setMyState", { params: { planId: p.id }, body: { state: "out" } });
     await e.say(b.phone!.slice(1), `JOIN ${p.code}`);
     expect(await members(p)).toMatchObject([{ userId: b.userId, state: "in", joinedVia: "link" }]);
+    expect(e.lastTo(b.phone!.slice(1))?.text).toBe("Welcome back. You're in the Dinner plan again. Tap below to vote.");
   });
 
   it("a web guest's place stays theirs, whatever the name", async () => {

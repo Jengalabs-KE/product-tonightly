@@ -179,8 +179,8 @@ export class DbHuddleClient implements HuddleClient {
   async join(planId: string, memberRef: string, firstName?: string): Promise<JoinResult> {
     const who = await this.caller(memberRef, { ...(firstName ? { firstName } : {}) });
     if (!who) return { ok: false, reason: "not_found" };
-    const [p] = await this.deps.db.service(null, (tx) => tx<{ linkCode: string | null; already: boolean }[]>`
-      select p.link_code, exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${who.userId}) as already
+    const [p] = await this.deps.db.service(null, (tx) => tx<{ linkCode: string | null; status: string; already: boolean }[]>`
+      select p.link_code, p.status, exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${who.userId}) as already
         from public.plans p where p.id = ${planId}`);
     if (!p?.linkCode) return { ok: false, reason: "not_found" };
     try {
@@ -192,16 +192,18 @@ export class DbHuddleClient implements HuddleClient {
       if (!r.joinApproved) return { ok: false, reason: "approval_needed" };
       // T36: with the plan's most people going they wait in line; say so, never "you're in".
       if (r.waitingPosition) return { ok: true, alreadyIn: p.already, waitingPosition: r.waitingPosition };
-      if (p.already && r.state === "out") {
+      // On the plan with no seat yet (invited, waiting in line, or said "can't"): JOIN is their "I'm in", as in the app.
+      const invited = p.already && r.state === "invited";
+      const backIn = p.already && r.state === "out";
+      if (invited || backIn) {
         const s = await callAs(this.deps, "setMyState", who, { params: { planId }, body: { state: "in" } });
         if (s.waitingPosition) return { ok: true, alreadyIn: true, waitingPosition: s.waitingPosition };
       }
       // The reply names a decided plan's place and time: only to someone the app itself shows the plan.
-      const hidden = await callAs(this.deps, "getPlan", who, { params: { planId } }).then(() => false, (e: unknown) => {
-        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return true;
-        throw e;
-      });
-      return { ok: true, alreadyIn: p.already, ...(hidden ? { hidden } : {}) };
+      // They are in by now, so a look that fails for any reason only leaves the place and time out.
+      const hidden = statusOf(p.status) === "locked"
+        && await callAs(this.deps, "getPlan", who, { params: { planId } }).then(() => false, () => true);
+      return { ok: true, alreadyIn: p.already && !invited, ...(backIn ? { backIn } : {}), ...(hidden ? { hidden } : {}) };
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.code === "plan_full") return { ok: false, reason: "full" };

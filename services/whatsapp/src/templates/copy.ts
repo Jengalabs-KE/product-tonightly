@@ -31,6 +31,7 @@ export const copy = {
     place ? `It's on at ${place}${when ? `, ${when}` : ''}.` : when ? `It's on ${when}.` : 'Open the plan in the app for the place and time.',
   unknownCode: 'That plan code didn\'t work. Check the link from your crew, or open the plan in the app.',
   planClosed: (occasion: string) => `The ${occasion} plan has ended, so it can't take new votes.`,
+  notTakingNew: "This plan isn't taking new people. Ask the organiser.",
   planFull: 'That plan is full (40 people). Ask the organiser to start another one.',
   notInPlan: "You're not in that plan yet. Open the invite link from your crew to join.",
   voteMenu: (occasion: string, left: number) =>

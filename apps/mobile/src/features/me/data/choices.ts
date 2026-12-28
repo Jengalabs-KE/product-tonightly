@@ -9,11 +9,9 @@
  * CHOICE_TIMEOUT_MS; if its answer comes later after all, the open pages read again.
  * In memory only, and it goes when the person does. An app closed on the way starts from what the server has.
  */
-import { ApiCallError } from "@tonightly/contracts";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { isNetworkError } from "@/src/shell/api";
 import { forgetWithPerson } from "@/src/shell/personMemory";
-import { sayError } from "./say";
+import { refused, sayError } from "./say";
 
 /** As long as a plan's vote is waited for. */
 export const CHOICE_TIMEOUT_MS = 15_000;
@@ -85,10 +83,7 @@ function inTime<A>(call: Promise<A>): Promise<A> {
 
 function lineFor(what: string, e: unknown, unsure = false): string {
   if (e === NO_ANSWER) return `We couldn't confirm that was saved: ${what}. Plansy didn't answer in time. Check it, and try again if you need to.`;
-  // Only a refusal (400 to 499) proves that nothing was saved. A lost connection can lose the answer as well as the
-  // question, and after a server's error or a cut-off answer the save may have been made.
-  const known = !unsure && e instanceof ApiCallError && !isNetworkError(e) && e.status >= 400 && e.status < 500;
-  return `${known ? "That wasn't saved" : "We couldn't confirm that was saved"}: ${what}. ${sayError(e)}`;
+  return `${!unsure && refused(e) ? "That wasn't saved" : "We couldn't confirm that was saved"}: ${what}. ${sayError(e)}`;
 }
 
 /** Sends a choice. Resolves once it is settled: true when the server has it. */

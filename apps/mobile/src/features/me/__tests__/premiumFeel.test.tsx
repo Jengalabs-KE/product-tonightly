@@ -160,7 +160,7 @@ describe("M7-05: swipes on rows and across the stars", () => {
     const held = h.hold("DELETE /me/saves");
     press(screen.getByRole("button", { name: "Remove", hidden: true }));
     await waitFor(() => expect(screen.queryByText("Saffron Yard")).toBeNull());
-    held.refuse();
+    held.refuse(400);
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
   });
@@ -200,7 +200,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(chip());
     expect(chip().textContent).not.toBe(was);
     expect(felt).toEqual(["light"]);
-    send.refuse();
+    send.refuse(400);
     await waitFor(() => expect(chip().textContent).toBe(was));
     expect(screen.getByText(/That wasn't saved/)).toBeTruthy();
   });

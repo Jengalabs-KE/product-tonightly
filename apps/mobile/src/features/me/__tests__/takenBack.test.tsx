@@ -541,3 +541,25 @@ describe("a place asked for before the person left", () => {
     expect(result.current.where).toEqual({});
   });
 });
+
+describe("an error that is not from our API", () => {
+  it.each([408, 409, 499])("a %s leaves it open whether the choice was saved, in plain words", async (status) => {
+    const h = await b17Harness();
+    open(h, <PrivacyPage />);
+    await screen.findByText("My Takes");
+    const send = h.hold("PATCH /me/profile");
+    press(chip("Only me"));
+    send.foreign(status);
+    const line = await screen.findByText(/who sees your Takes\./);
+    expect(line.textContent).toBe("We couldn't confirm that was saved: who sees your Takes. Something went wrong. Try again in a moment.");
+  });
+
+  it.each([
+    ["our own refusal", new ApiCallError(400, "bad_request", "Pick one."), "That wasn't saved. Pick one."],
+    ["a server error", new ApiCallError(500, "internal", "Oops"), "We couldn't confirm that was saved. That didn't work on our side. Try again in a moment."],
+    ["no connection", new ApiCallError(0, "network", "x"), "We couldn't confirm that was saved. We can't reach Plansy right now. Check your connection and try again."],
+    ["somebody else's page", new ApiCallError(408, "unavailable", "HTTP 408: not a JSON answer"), "We couldn't confirm that was saved. Something went wrong. Try again in a moment."],
+  ])("the other pages say the same after %s", (_what, e, line) => {
+    expect(notSaved(e)).toBe(line);
+  });
+});

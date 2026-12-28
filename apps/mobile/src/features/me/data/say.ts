@@ -1,4 +1,5 @@
-import { messageFor } from "@/src/shell/api";
+import { ApiCallError } from "@tonightly/contracts";
+import { isNetworkError, messageFor } from "@/src/shell/api";
 
 /**
  * A sentence safe to show for a failed call: the shell's `messageFor`, with a guard that turns the
@@ -8,7 +9,16 @@ export function sayError(e: unknown): string {
   return messageFor(e).replace(/Tonightly/g, "Plansy");
 }
 
-/** For a change that was shown before it was saved: say that it wasn't, then why. */
+/**
+ * True when our API refused: only that proves that nothing was saved. A lost connection can lose the answer as well as
+ * the question, after a server's error or a cut-off answer the save may have been made, and "unavailable" is what the
+ * client gives to a page from something between the phone and the server.
+ */
+export function refused(e: unknown): boolean {
+  return e instanceof ApiCallError && !isNetworkError(e) && e.status >= 400 && e.status < 500 && e.code !== "unavailable";
+}
+
+/** For a change that was shown before it was saved: say that it wasn't, or that nobody can say, then why. */
 export function notSaved(e: unknown): string {
-  return `That wasn't saved. ${sayError(e)}`;
+  return `${refused(e) ? "That wasn't saved" : "We couldn't confirm that was saved"}. ${sayError(e)}`;
 }

@@ -28,7 +28,7 @@ process.env.EXPO_PUBLIC_TILLY = "fixture";
 const params: Record<string, string | undefined> = {};
 vi.mock("expo-router", async () => {
   const s = await import("@/src/shell/__tests__/setup");
-  return { router: s.router, useRouter: () => s.router, useLocalSearchParams: () => params, usePathname: () => "/ask", Redirect: () => null };
+  return { router: s.router, useRouter: () => s.router, useLocalSearchParams: () => params, usePathname: () => "/ask", useFocusEffect: () => undefined, Redirect: () => null };
 });
 vi.mock("../voice/recorder", () => ({ useRecorder: () => ({ available: false, requestPermission: async () => false, start: async () => undefined, stop: async () => null, cancel: async () => undefined, discard: () => undefined }) }));
 // The real Appear, marked with how far it rises, so a test can see what arrives with what motion.

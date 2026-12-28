@@ -3,15 +3,31 @@
  * screens). `run(send)` sends at once after a current yes; otherwise it holds `send`, and `card` shows
  * the ask (docs/legal/07 C-AI v1). A yes sends the held question; a no drops it and says what still works.
  * The made-up fixture Tilly never leaves the phone and needs no ask.
+ *
+ * The page can stay open for long, so the answer is read again after every withdrawal, whatever became of it, and when
+ * the page comes back into view or the app to the front. A question asked meanwhile waits for that answer.
  */
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Notice } from "@/src/ui";
-import { useKept, useWanted, wantedNow } from "../me/data/choices";
+import { CHOICE_TIMEOUT_MS, useKept, useWanted, wantedNow } from "../me/data/choices";
 import { ConsentAsk } from "../settings/ConsentAsk";
 import { aiAnswer, answerAi, C_AI, type AiAnswer } from "./aiConsent";
 import { tillyMode, useWho } from "./model/useTilly";
+
+/** A question that waits longer than this for the answer says so. */
+const SAY_WAITING_MS = 1_000;
+export const WAITING = "Checking if Tilly may answer. Your question waits until we know.";
+
+/** The answer, or none when the server does not say in time: then the person is asked. */
+function inTime(answer: Promise<AiAnswer>): Promise<AiAnswer> {
+  let t: ReturnType<typeof setTimeout>;
+  const late = new Promise<null>((r) => { t = setTimeout(() => r(null), CHOICE_TIMEOUT_MS); });
+  return Promise.race([answer, late]).finally(() => clearTimeout(t));
+}
 
 export interface AiGate {
   /** Sends now with a yes, or holds the send until the person answers. */
@@ -36,69 +52,127 @@ export function useAiGate(surface: string): AiGate {
   const [pendingFor, setPendingFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  /** The newest read, or answer given here: what an older read brings is dropped. */
+  const gen = useRef(0);
+  /** "Not now" was tapped here, and no read has shown yet that the server has it: a yes it still holds is not used. */
+  const declined = useRef(false);
+
+  const know = useCallback((a: AiAnswer) => {
+    aiRef.current = a;
+    setAi(a);
+    const held = pendingRef.current;
+    if (a !== "yes" || !held) return;
+    pendingRef.current = null;
+    setPendingFor(null);
+    held.send();
+  }, []);
+
+  /** Reads the answer. A yes from before does not count until it is in; a no goes on counting meanwhile. */
+  const read = useCallback(async () => {
+    if (!needsAi) return;
+    const mine = ++gen.current;
+    if (aiRef.current === "yes") aiRef.current = "loading";
+    const got = await inTime(aiAnswer({ kv, who, api: signedIn ? api : null }));
+    if (mine !== gen.current) return;
+    if (got === "no") declined.current = false;
+    know(wantedNow("consent", C_AI.type) === false || (got === "yes" && declined.current) ? "no" : got);
+  }, [needsAi, kv, who, api, signedIn, know]);
+  const readRef = useRef(read);
+  useEffect(() => {
+    readRef.current = read;
+  });
+
   // Turned off in Settings while this page stays open: it counts from the tap, and stays when the server has it.
   const off = useWanted("consent")(C_AI.type) === false;
   useKept("consent", (row) => {
-    if (row.type !== C_AI.type || row.granted || !needsAi) return;
-    aiRef.current = "no";
-    setAi("no");
-  }, () => undefined);
+    if (row.type !== C_AI.type || !needsAi) return;
+    if (!row.granted) know("no");
+    // Once the choice is no longer on its way: until then every read says no without asking.
+    void Promise.resolve().then(() => readRef.current());
+  }, () => readRef.current());
 
   useEffect(() => {
     if (!needsAi) return;
-    let live = true;
+    const g = gen;
     // A new person (signed in or out) has no answer until theirs is read, and the last person's held
     // question is dropped rather than sent on the new account.
     aiRef.current = "loading";
+    declined.current = false;
     if (pendingRef.current && pendingRef.current.who !== who) {
       pendingRef.current.onDrop?.();
       pendingRef.current = null;
     }
-    void aiAnswer({ kv, who, api: signedIn ? api : null }).then((a) => {
-      if (!live) return;
-      aiRef.current = a;
-      setAi(a);
-      // A question asked while the answer was still loading goes now if it is a yes.
-      const waiting = pendingRef.current;
-      if (a === "yes" && waiting) {
-        pendingRef.current = null;
-        setPendingFor(null);
-        waiting.send();
-      }
-    });
+    // After this render, as in explore/hub/location.ts.
+    void Promise.resolve().then(read);
     return () => {
-      live = false;
+      g.current++;
     };
-  }, [needsAi, kv, who, api, signedIn]);
+  }, [needsAi, who, read]);
+
+  // Turned on or off somewhere else meanwhile. Not on the first showing: the effect above reads.
+  const shown = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (shown.current) void readRef.current();
+    shown.current = true;
+  }, []));
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") void readRef.current();
+    });
+    return () => sub.remove();
+  }, []);
 
   const run = useCallback((send: () => void, opts: { onDrop?: () => void } = {}) => {
+    setNote(null);
     if (aiRef.current === "yes" && wantedNow("consent", C_AI.type) !== false) return send();
     pendingRef.current?.onDrop?.();
     pendingRef.current = { send, onDrop: opts.onDrop, who };
-    setNote(null);
     setPendingFor(who);
+    // No answer: never given, or the last read failed. The card asks, and a yes that is there after all sends it.
+    if (aiRef.current === null) void readRef.current();
   }, [who]);
+
+  // Held while the answer is read: nothing for a moment, then a line, so a slow answer never looks like a lost question.
+  const holding = pendingFor === who && !off && (ai === "loading" || ai === "yes");
+  useEffect(() => {
+    if (!holding) return;
+    const t = setTimeout(() => setWaiting(true), SAY_WAITING_MS);
+    return () => {
+      clearTimeout(t);
+      setWaiting(false);
+    };
+  }, [holding]);
 
   const answer = async (yes: boolean) => {
     if (busy) return;
     setBusy(true);
+    // What a read that is out brings may be from before this answer.
+    gen.current++;
     const saved = await answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}` }, yes);
     setBusy(false);
-    if (!saved) return setNote("We couldn't save your answer. Check your connection and try again.");
-    aiRef.current = yes ? "yes" : "no";
-    setAi(aiRef.current);
-    const waiting = pendingRef.current?.who === who ? pendingRef.current : null;
+    if (!saved) {
+      know(null);
+      return setNote("We couldn't save your answer. Check your connection and try again.");
+    }
+    gen.current++;
+    declined.current = !yes;
+    // Somebody else is signed in by now: the question was dropped, and their own answer is read.
+    if (readRef.current !== read) return void readRef.current();
+    if (yes) return know("yes");
+    const held = pendingRef.current;
     pendingRef.current = null;
     setPendingFor(null);
-    if (!yes) {
-      waiting?.onDrop?.();
-      return setNote(C_AI.ifNo);
-    }
-    waiting?.send();
+    know("no");
+    held?.onDrop?.();
+    setNote(C_AI.ifNo);
+    // Does the server have it?
+    void read();
   };
 
   const card = pendingFor === who && ai !== "loading" && (ai !== "yes" || off)
     ? <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy} onAnswer={(y) => void answer(y)} />
+    : holding && waiting ? <Notice tone="plain" icon="info">{WAITING}</Notice>
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
   return { run, card };
 }

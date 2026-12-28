@@ -1,6 +1,6 @@
 # pxblock: blocking a person, round 3 (short check of the small repair)
 
-Reviewed commit: 944551a24 (pxblock-fix2), against 5856adbab. Main 27ffd33b4 is inside. Main moved to c894e238b (WhatsApp join) while this report was being finished, so the join with it is being tested now. **The verdict below waits for those counts.**
+Reviewed commit: 944551a24 (pxblock-fix2), against 5856adbab. Main 27ffd33b4 is inside. Main moved to c894e238b (WhatsApp join) while this report was being finished, so the join with that was made and tested too.
 
 Blockers: 0
 
@@ -55,23 +55,36 @@ With the repair in place, both files are green in the same runs. The clock repai
 
 ## Joined with today's main
 
-- Main has not moved since 27ffd33b4 (looked at again at the end), and it is inside the reviewed commit. There is nothing to join, so the full set of API contract tests was not needed and was not run.
+- Main moved from 27ffd33b4 to c894e238b: joining a plan by WhatsApp message. It touches `apps/api`, so all API contract tests were run on the join.
+- **One conflict, in `docs/OPEN-ITEMS.md`:** both sides added rows at the end. Keep both sets. No code file was changed by both sides.
+- That commit adds no database step. It changes nothing the phone app or its tests read, so the phone's whole run was not repeated.
 - The numbers of the three database steps, 20261224090200, 090300 and 090400, are **free**. Main's last is 20261224090100. Of the 828 branches with a commit since 21 December, only the three pxblock branches hold them. Look again on the day of landing.
 
 ## Tests: pass
 
-All on 944551a24, which holds main. Nothing was red in the runs below.
+On the join with today's main, c894e238b. The parts of the API ran at the same time, each on its own database. The contract parts hold plans-late-close and pxblock-places.
 
 ```
 Web, whole run                           Test Files  228 passed (228)    Tests  2999 passed (2999)
-Web, first screens (part of its run)     67 measured, 0 over 300.0 KB
+Cost map (services/agents)               Test Files  2 passed (2)        Tests  61 passed (61)
+API contract tests, part 1 of 3          Test Files  31 passed (31)      Tests  484 passed (484)
+API contract tests, part 2 of 3          Test Files  30 passed (30)      Tests  438 passed (438)
+API contract tests, part 3 of 3          Test Files  30 passed (30)      Tests  382 passed (382)
+API, WhatsApp module                     Test Files  12 passed (12)      Tests  121 passed (121)
+```
+
+On 944551a24, which holds main 27ffd33b4, before main moved:
+
+```
 Phone app, whole, nothing beside it      Test Files  183 passed (183)    Tests  2819 passed | 2 skipped (2821)
+Web, whole run                           Test Files  228 passed (228)    Tests  2999 passed (2999)
+Web, first screens (part of its run)     67 measured, 0 over 300.0 KB
 Cost map (services/agents)               Test Files  2 passed (2)        Tests  61 passed (61)
 API, plans-late-close.test.ts            Test Files  1 passed (1)        Tests  37 passed (37)
 API, pxblock-places.test.ts              Test Files  1 passed (1)        Tests  68 passed (68)
 ```
 
-- The two API files first failed to start, because this session gave them the wrong database address. The counts are from the run with the right one, each file on its own database.
+- The two API files first failed to start, because this session gave them the wrong database address. The counts here are from the run with the right one, each file on its own database.
 - The biggest first screen, a plan's page, is at 299.3 KB of 300. This repair does not touch that page. The next change to it may go over.
 
 ## Not checked:
@@ -80,14 +93,14 @@ API, pxblock-places.test.ts              Test Files  1 passed (1)        Tests  
 - A guest by link: read only. The guest page and its answer are not in this repair.
 - Finding 1 was read in the code, not tried.
 - Branches with no commit since 21 December, for the step numbers.
-- Database rules, all API contract tests, types, lint, and a full CI run. None was asked for here.
+- Database rules, the API tests outside `test/contract` and the WhatsApp module, types, lint, and a full CI run. None was asked for here.
 - What round 2 already checked and this repair did not touch.
 
-## Verdict: may it land: waiting for the counts on the join with c894e238b
+## Verdict: may it land: yes
 
 Major 1 is closed on the web, in both directions. Finding 1 is minor and can wait as a row.
 
-At landing: rename the branch (decision 146), and look at the three step numbers again.
+At landing: rename the branch (decision 146), keep both sets of rows in `docs/OPEN-ITEMS.md`, and look at the three step numbers again.
 
 ## Row for docs/OPEN-ITEMS.md
 

@@ -47,7 +47,8 @@ export function SeenFeedScreen() {
   const { more, loadMore, nearEnd } = useMore(cursor, async (at) => {
     setError(null);
     const next = await page(at);
-    feed.setData((d) => (d ? joinSeen(d, next) : next));
+    // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
+    feed.setData((d) => (d?.nextPage === at ? joinSeen(d, next) : d));
   }, (e) => setError(messageFor(e)));
 
   const reactions = useReactions(
@@ -112,13 +113,12 @@ export function SeenFeedScreen() {
 
   const empty = !!feed.data && (!!feed.data.coldStart || items.length === 0);
   return (
-    <Screen testID="seen" list={(scroller) => (
+    <Screen testID="seen" bottom={error ? <Notice tone="error">{error}</Notice> : undefined} list={(scroller) => (
       <List {...scroller} testID="seen-list" data={empty || feed.notServed ? [] : items} keyOf={(i) => i.id} renderItem={card} gap={space[4]} getItemType={(i) => i.kind}
         onEndReached={nearEnd}
         ListFooterComponent={
           <View style={{ gap: space[4], marginTop: space[4] }}>
             {cursor !== null && cursor !== undefined && items.length ? <Button variant="secondary" loading={more} onPress={() => void loadMore()}>Show more</Button> : null}
-            {error ? <Notice tone="error">{error}</Notice> : null}
           </View>
         } />
     )}>

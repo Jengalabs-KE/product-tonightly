@@ -132,10 +132,13 @@ describe("M6-09: a face carries from the row to the profile", () => {
     press(await screen.findByTestId(`person-${FRIEND}`));
     expect(router.push).toHaveBeenCalled();
     cleanup();
-    const held = h.hold(`GET /users/${FRIEND}`);
+    const held = h.hold(`GET /users/${FRIEND}$`);
     draw(h, <UserProfile userId={FRIEND} />);
-    expect(await screen.findByRole("heading", { name: "Wanjiru" })).toBeTruthy();
+    // Looked at before any answer can have come, so the name is the tapped one.
+    expect(screen.getByRole("heading", { name: "Wanjiru" })).toBeTruthy();
+    expect(screen.getByLabelText("Loading")).toBeTruthy();
     held.answer();
+    expect(await screen.findByText("Out most Fridays.")).toBeTruthy();
   });
 });
 
@@ -207,6 +210,8 @@ describe("M8-06: the screen changes first, then sends", () => {
     // Someone who follows you and whom you do not follow yet.
     const held = h.hold("GET /me/following");
     held.refuse();
+    // The read after the refusal: the server has no such follow.
+    h.hold("GET /me/following").answer({ users: [] });
     draw(h, <PeopleList list="followers" />);
     const back = await screen.findByText("Follow back");
     const send = h.hold(`POST /users/${FRIEND}/follow`);

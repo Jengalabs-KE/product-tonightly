@@ -15,6 +15,7 @@ import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
+import { useKept } from "../me/data/choices";
 import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
@@ -64,6 +65,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     return a;
   }, [api, userId]);
   useFocusEffect(useCallback(() => { void readAudience(); }, [readAudience]));
+  // Changed in Settings and saved only now.
+  useKept("profile", (p) => setAudience(p.privacy.takes), readAudience);
 
   // What is being reviewed (name, art), the four details and the tag list; the Take itself when editing.
   const head = useLoad(async () => {

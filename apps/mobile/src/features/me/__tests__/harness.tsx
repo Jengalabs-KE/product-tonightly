@@ -11,7 +11,7 @@ import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { MediaProvider, type Media } from "../../takes/media";
-import { forgetLoads } from "../data/memory";
+import { forgetPerson } from "@/src/shell/personMemory";
 import { clearNameCache } from "../data/names";
 import { b17World } from "./b17Fake";
 
@@ -34,15 +34,15 @@ vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
 export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dark"; media?: Partial<Media> } = {}) {
   clearNameCache();
   // Each harness is a new world: nothing an earlier test read may be drawn in it.
-  forgetLoads();
+  forgetPerson();
   const api = fakeApi({ newAccount: false });
   const world = b17World();
   const through = world.wrap(api.fetch);
-  /** Calls a test holds back, by "METHOD /path" (the start of the path is enough). */
+  /** Calls a test holds back, by "METHOD /path" (the start of the path is enough; a "$" at the end asks for exactly this path). */
   const held: Array<{ call: string; wait: Promise<Response | null> }> = [];
   const f = (async (url: string, init?: RequestInit) => {
     const call = `${init?.method ?? "GET"} ${new URL(url, "http://api.test").pathname.replace(/^\/api/, "")}`;
-    const i = held.findIndex((x) => call.startsWith(x.call));
+    const i = held.findIndex((x) => (x.call.endsWith("$") ? `${call}$` === x.call : call.startsWith(x.call)));
     if (i >= 0) {
       const refused = await held.splice(i, 1)[0]!.wait;
       if (refused) return refused;
@@ -50,14 +50,16 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
     return through(url, init);
   }) as typeof fetch;
   const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  /** The next such call waits: `answer()` lets it through, or answers with `body`; `refuse()` answers with an error. Either of
-   *  the last two never reaches the server. */
+  /** The next such call waits: `answer()` lets it through, or answers with `body`; `refuse()` answers with an error;
+   *  `lose()` is a dead connection. Only a plain `answer()` reaches the server. */
   const hold = (call: string) => {
     let settle!: (r: Response | null) => void;
-    held.push({ call, wait: new Promise((r) => (settle = r)) });
+    let lose!: (e: Error) => void;
+    held.push({ call, wait: new Promise((r, no) => { settle = r; lose = no; }) });
     return {
       answer: (body?: unknown) => settle(body === undefined ? null : reply(200, body)),
-      refuse: () => settle(reply(500, { error: { code: "internal", message: "Something went wrong." } })),
+      refuse: (status = 500, message = "Something went wrong.") => settle(reply(status, { error: { code: status === 404 ? "not_found" : status === 403 ? "forbidden" : "internal", message } })),
+      lose: () => lose(new TypeError("Network request failed")),
     };
   };
   vi.stubGlobal("fetch", f);

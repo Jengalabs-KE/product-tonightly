@@ -3,8 +3,9 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSaidUnder18, useSession } from "@/src/shell/Shell";
 import { isNotServed } from "./caller";
-import { forgetLoad, keepLoad, recallLoad } from "./memory";
+import { forgetLoad, keepLoad, onRemoved, recallLoad, timesEmptied, timesRemoved } from "./memory";
 import { sayError } from "./say";
+import { forgetTapped } from "./tapped";
 
 export interface Loaded<T> {
   data: T | null;
@@ -37,6 +38,8 @@ export interface Loaded<T> {
  * `fn` is given what is on screen, so a long list can be read again as far as it had been.
  * With `onFocus`, it loads again each time the screen comes back into view (after an edit or a post
  * on a screen pushed on top of it).
+ * A 403 or a 404 takes away what is on screen too: it is gone, or no longer this person's to see. After a block or a
+ * deleted Take, a remembered page that is not in view lets go of its rows at once and is read again when it comes back.
  */
 export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, enabled = true, opts: { onFocus?: boolean; remember?: boolean } = {}): Loaded<T> {
   const session = useSession();
@@ -58,6 +61,8 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
     setLoading(enabled);
   }
   const gen = useRef(0);
+  /** The last removal that what is on screen was read after. */
+  const removedRef = useRef(timesRemoved());
   const fnRef = useRef(fn);
   const shownRef = useRef(held.data);
   const fullRef = useRef(full);
@@ -75,19 +80,27 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
   const settle = useCallback(async (mine: number) => {
     const of = fullRef.current;
     const keepAs = nameRef.current;
+    const emptied = timesEmptied();
+    const removed = timesRemoved();
     try {
       let d: T = await fnRef.current(shownRef.current);
       if (mine !== gen.current) return;
       patches.current = patches.current.filter((p) => p.until >= mine);
       for (const p of patches.current) if (p.full === of && d !== null) d = p.apply(d);
-      if (keepAs) keepLoad(keepAs, d);
+      // Emptied while this was on its way (a block, an unfollow): the answer may be from before it.
+      if (keepAs && emptied === timesEmptied()) keepLoad(keepAs, d);
+      removedRef.current = removed;
       setHeld((h) => (h.full === of ? { full: of, data: d } : h));
       setNotServed(false);
       setError(null);
     } catch (e) {
       if (mine !== gen.current) return;
-      // Gone, or no longer yours to see: never draw the old copy again.
-      if (keepAs && e instanceof ApiCallError && (e.status === 403 || e.status === 404)) forgetLoad(keepAs);
+      // Gone, or no longer yours to see: never draw the old copy again, on this page or the next.
+      if (e instanceof ApiCallError && (e.status === 403 || e.status === 404)) {
+        if (keepAs) forgetLoad(keepAs);
+        forgetTapped();
+        setHeld((h) => (h.full === of ? { full: of, data: null } : h));
+      }
       if (isNotServed(e)) setNotServed(true);
       else setError(sayError(e));
     } finally {
@@ -112,19 +125,37 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
 
   // Fresh again when the screen is shown again (not on the first showing: the effect above loads).
   const focused = useRef(false);
+  const inView = useRef(false);
+  const dropped = useRef(false);
   const onFocus = !!opts.onFocus;
+  const remember = !!opts.remember;
+  const drop = useCallback(() => {
+    removedRef.current = timesRemoved();
+    dropped.current = true;
+    gen.current++;
+    setLoading(true);
+    setError(null);
+    setHeld((h) => ({ full: h.full, data: null }));
+  }, []);
+  useEffect(() => (remember ? onRemoved(() => { if (!inView.current) drop(); }) : undefined), [remember, drop]);
   useFocusEffect(
     useCallback(() => {
-      if (!onFocus || !enabled) return;
+      inView.current = true;
+      const away = () => { inView.current = false; };
+      if (!enabled) return away;
       if (!focused.current) {
         focused.current = true;
-        return;
+        return away;
       }
-      void settle(++gen.current);
-    }, [onFocus, enabled, settle]),
+      if (remember && removedRef.current !== timesRemoved()) drop();
+      if (onFocus || dropped.current) {
+        dropped.current = false;
+        void settle(++gen.current);
+      }
+      return away;
+    }, [onFocus, enabled, remember, settle, drop]),
   );
 
-  const remember = !!opts.remember;
   const setData = useCallback((f: (d: T | null) => T | null) => setHeld((h) => {
     if (h.full !== full) return h;
     const data = f(h.data);

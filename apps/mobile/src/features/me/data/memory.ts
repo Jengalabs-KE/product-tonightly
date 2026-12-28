@@ -11,9 +11,28 @@ import { forgetWithPerson } from "@/src/shell/personMemory";
 export const KEPT_LOADS = 60;
 const loads = new Map<string, unknown>();
 forgetWithPerson(forgetLoads);
+/** How often it was emptied: a read that set out before must not put its answer back. */
+let emptied = 0;
+/** How often something was taken off the screens (a block, a deleted Take), and the open pages to tell. */
+let removals = 0;
+const pages = new Set<() => void>();
 
 export function forgetLoads(): void {
+  emptied++;
   loads.clear();
+}
+export const timesEmptied = (): number => emptied;
+
+/** After a block or a deleted Take: the memory goes, and the pages underneath stop drawing what they had read. */
+export function forgetRemoved(): void {
+  forgetLoads();
+  removals++;
+  pages.forEach((p) => p());
+}
+export const timesRemoved = (): number => removals;
+export function onRemoved(page: () => void): () => void {
+  pages.add(page);
+  return () => void pages.delete(page);
 }
 
 export function recallLoad<T>(key: string): T | null {

@@ -107,7 +107,8 @@ export function ActivityScreen() {
   const { more, loadMore, nearEnd } = useMore(cursor, async (before) => {
     setMoreError(null);
     const next = await page(before);
-    feed.setData((d) => (d ? joinFeed(d, next) : next));
+    // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
+    feed.setData((d) => (d?.nextBefore === before ? joinFeed(d, next) : d));
   }, (e) => setMoreError(messageFor(e)));
 
   const sendAppeal = () => once(async () => {
@@ -184,7 +185,7 @@ export function ActivityScreen() {
   };
 
   return (
-    <Screen testID="activity" tilly={contextFor("activity")} list={(scroller) => (
+    <Screen testID="activity" tilly={contextFor("activity")} bottom={error ? <Notice tone="error">{error}</Notice> : undefined} list={(scroller) => (
       <List {...scroller} testID="activity-list" data={lines} keyOf={(l) => l.id} renderItem={row} getItemType={(l) => ("header" in l ? "header" : "row")}
         onEndReached={nearEnd}
         ListFooterComponent={
@@ -219,7 +220,6 @@ export function ActivityScreen() {
         </View>
       ) : null}
       {notices.error && !notices.data ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
-      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
 
       <View style={{ marginTop: space[4] }}>
         {feed.error && feed.data ? <Notice tone="dusk">{STALE}</Notice> : null}

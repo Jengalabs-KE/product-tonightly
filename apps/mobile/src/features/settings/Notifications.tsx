@@ -15,11 +15,13 @@ import { STILL_SENDING, useSends } from "@/src/features/me/data/sends";
 import { accountClient } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
+import { wantedNow } from "../me/data/choices";
 import { useLoad } from "../me/data/load";
 import type { NotificationSettings, UpdateNotificationSettingBody } from "../me/data/types";
 import { LoadError, Loading, OpensSoon, PageHeader, Section } from "../me/ui";
 import { useOnce } from "../me/data/once";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
+import { useConsents } from "./choices";
 import { ASKS, latestConsents } from "./consents";
 import { phonePushSwitch, turnOnPush, type PushResult, type PushSwitch } from "./pushSwitch";
 
@@ -54,7 +56,7 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
   const { kv, session } = useShell();
   const s = useLoad(() => api.call("getNotificationSettings"), "notify-settings");
   // "On" needs more than the switches: the account's yes and this phone's permission.
-  const consents = useLoad(() => api.call("listConsents"), "consents", true, { onFocus: true });
+  const { consents, granted } = useConsents({ onFocus: true });
   // And this phone on the account's list: put there again each time the page is shown, so "On" is never a guess.
   // A phone that allows them already is not asked anything.
   const phone = useLoad<{ allowed: boolean; listed: PushResult | null }>(async () => {
@@ -62,10 +64,11 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
     const allowed = await push.allowed();
     if (!allowed || !userId) return { allowed, listed: null };
     const answers = (await api.call("listConsents")).consents;
-    if (!latestConsents(answers).get("notifications")?.granted) return { allowed, listed: null };
+    // A yes that is being taken back never lists this phone again.
+    if (!latestConsents(answers).get("notifications")?.granted || wantedNow("consent", "notifications") === false) return { allowed, listed: null };
     return { allowed, listed: await turnOnPush({ api, session, kv, userId }, push) };
   }, "push-phone", true, { onFocus: true });
-  const yes = latestConsents(consents.data?.consents ?? []).get("notifications")?.granted === true;
+  const yes = granted("notifications");
   const listed = phone.data?.listed ?? null;
   const gets = yes && phone.data?.allowed === true && listed === "on";
   const notReachable = yes && phone.data?.allowed === true && listed !== null && listed !== "on" ? NOT_REACHABLE[listed] : null;

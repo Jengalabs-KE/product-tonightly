@@ -11,25 +11,24 @@
  * Kenya Data Protection Act 2019: consent can be withdrawn at any time.
  */
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import type { ComponentProps } from "react";
 import { IconTile, ListGroup, ListRow, NavBar } from "@/src/ui";
 
 type TileIcon = ComponentProps<typeof IconTile>["icon"];
+import { SAVING } from "@/src/features/me/data/choices";
 import { sayError as messageFor } from "@/src/features/me/data/say";
-import { useSends } from "@/src/features/me/data/sends";
-import { PLATFORM } from "@/src/shell/config";
 import { C_SEN } from "@/src/shell/consents";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { Button, Notice, Sheet, space, Text } from "../me/kit";
-import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import { nav } from "../me/nav";
 import { LoadError, Loading } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
-import { ASKS, latestConsents, OPENS_SOON, SETTINGS_LINES, type ConsentType } from "./consents";
+import { useConsents } from "./choices";
+import { ASKS, OPENS_SOON, SETTINGS_LINES, type ConsentType } from "./consents";
 
 type Kind = "contacts" | "location" | "sensitive_profile";
 
@@ -65,19 +64,12 @@ export function ConsentsPage() {
   const router = useRouter();
   const api = useApi();
   const analytics = useAnalytics();
-  const consents = useLoad(() => api.call("listConsents"), "consents", true, { onFocus: true });
-  const latest = latestConsents(consents.data?.consents ?? []);
+  const { consents, latest, saving, granted: isOn, withdraw } = useConsents({ onFocus: true });
   const [off, setOff] = useState<Kind | null>(null);
   const [ask, setAsk] = useState<"location" | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "success" | "error" | "plain"; text: string } | null>(null);
   const once = useOnce();
-  /** Withdrawals on their way. */
-  const sends = useSends("consents");
-  const going = useRef(new Set<Kind>());
-
-  const saving = (t: Kind) => sends.wanted.has(t);
-  const isOn = (t: Kind) => sends.wanted.get(t) ?? latest.get(t)?.granted === true;
 
   const tap = (t: Kind) => {
     setNote(null);
@@ -88,26 +80,12 @@ export function ConsentsPage() {
 
   const turnOff = () => {
     const type = off;
-    if (!type || going.current.has(type)) return;
-    going.current.add(type);
-    // A withdrawal is its own row, against the words that were agreed to (rule 7).
+    if (!type) return;
     const version = latest.get(type)?.wordingVersion ?? (type === "sensitive_profile" ? C_SEN.version : ASKS[type]!.version);
     setOff(null);
     setNote(null);
-    void sends.send(type, false, async () => {
-      try {
-        await api.call("recordConsent", { body: { type, granted: false, wordingVersion: version, surface: `${PLATFORM}.settings` } });
-        analytics.track("consent_declined", { type });
-      } finally {
-        // The withdrawal may be on record even if the answer failed: reload, so a retry does not record it twice.
-        await consents.reload();
-        going.current.delete(type);
-      }
-    }, {
-      queue: "consent",
-      ok: () => setNote({ tone: "success", text: OFF[type].done }),
-      fail: (e) => setNote({ tone: "error", text: `We couldn't confirm that was saved. ${messageFor(e)}` }),
-    });
+    // A withdrawal that was not saved is said by the page itself (Screen), and stays until it is read.
+    void withdraw(type, version).then((saved) => { if (saved) setNote({ tone: "success", text: OFF[type].done }); });
   };
 
   const answer = (yes: boolean) => once(async () => {
@@ -145,7 +123,7 @@ export function ConsentsPage() {
             {ROWS.map((r) => {
               const soon = isOn(r.type) ? undefined : OPENS_SOON[r.type];
               return (
-                <ListRow key={r.type} testID={`consent-${r.id}`} title={r.title} subtitle={saving(r.type) ? "Saving…" : soon ? `${r.line} ${soon}` : r.line} lead={<IconTile icon={r.icon} />}
+                <ListRow key={r.type} testID={`consent-${r.id}`} title={r.title} subtitle={saving(r.type) ? SAVING : soon ? `${r.line} ${soon}` : r.line} lead={<IconTile icon={r.icon} />}
                   toggle={{ checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || saving(r.type) || !!soon }} />
               );
             })}

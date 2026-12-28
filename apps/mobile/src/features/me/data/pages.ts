@@ -2,7 +2,7 @@
  * Reading a long list again without losing the person's place (M5-08): a refresh on coming back reads page after page
  * until it holds as many rows as were on screen. The next page loads as the person nears the end.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Enough for anything a person scrolls through; past it, the rest loads again near the end. */
 export const AGAIN_PAGES = 20;
@@ -37,6 +37,8 @@ export function useMore<C>(cursor: C | null | undefined, load: (cursor: C) => Pr
   const [more, setMore] = useState(false);
   const going = useRef<string | null>(null);
   const tried = useRef<string | null>(null);
+  // Another end of the list (a page was added, or a refresh gave fewer): the list may ask by itself again.
+  useEffect(() => { tried.current = null; }, [cursor]);
   const loadMore = async () => {
     if (cursor === null || cursor === undefined || going.current === String(cursor)) return;
     const asked = String(cursor);

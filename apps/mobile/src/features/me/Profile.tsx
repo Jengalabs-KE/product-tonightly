@@ -185,7 +185,8 @@ function MyTakes() {
   const { more, loadMore, nearEnd } = useMore(cursor, async (before) => {
     setError(null);
     const next = await page(before);
-    list.setData((d) => (d ? joinTakes(d, next) : next));
+    // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
+    list.setData((d) => (d?.nextBefore === before ? joinTakes(d, next) : d));
   }, (e) => setError(messageFor(e)));
 
   const row = (t: Take, i: number) => {
@@ -315,9 +316,8 @@ function Spots({ asLists }: { asLists?: boolean }) {
   };
 
   return (
-    <Screen testID={asLists ? "me-lists" : "me-spots"} list={(scroller) => (
-      <List {...scroller} testID="saves-list" data={lines} keyOf={(l) => l.id} renderItem={row} getItemType={(l) => ("title" in l ? "title" : "row")}
-        ListFooterComponent={error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null} />
+    <Screen testID={asLists ? "me-lists" : "me-spots"} bottom={error ? <Notice tone="error">{error}</Notice> : undefined} list={(scroller) => (
+      <List {...scroller} testID="saves-list" data={lines} keyOf={(l) => l.id} renderItem={row} getItemType={(l) => ("title" in l ? "title" : "row")} />
     )}>
       <MineHeader list={asLists ? "lists" : "spots"} />
       {saves.error && saves.data ? <Notice tone="dusk">{STALE}</Notice> : null}

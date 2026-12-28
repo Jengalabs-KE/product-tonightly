@@ -46,7 +46,8 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
     setError(null);
     const next = await page(before);
     // Switched tabs meanwhile: `setData` belongs to the tab that asked, so it is dropped.
-    list.setData((d) => (d ? joinTakes(d, next) : next));
+    // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
+    list.setData((d) => (d?.nextBefore === before ? joinTakes(d, next) : d));
   }, (e) => setError(messageFor(e)));
 
   const reactions = useReactions(
@@ -76,13 +77,15 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
     );
   };
   return (
-    <Screen testID="place-takes" bottom={<Button full icon="pencil-simple-line" onPress={() => router.push(nav.write(target) as never)} testID="write-take">Write a Take</Button>}
+    <Screen testID="place-takes" bottom={<>
+      {error ? <View style={{ marginBottom: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
+      <Button full icon="pencil-simple-line" onPress={() => router.push(nav.write(target) as never)} testID="write-take">Write a Take</Button>
+    </>}
       list={(scroller) => (
         <List {...scroller} testID="place-takes-list" data={list.notServed ? [] : takes} keyOf={(t) => t.id} renderItem={card} gap={space[4]} onEndReached={nearEnd}
           ListFooterComponent={
             <View style={{ gap: space[4], marginTop: space[4] }}>
               {cursor ? <Button variant="secondary" loading={more} onPress={() => void loadMore()}>Show more</Button> : null}
-              {error ? <Notice tone="error">{error}</Notice> : null}
             </View>
           } />
       )}>

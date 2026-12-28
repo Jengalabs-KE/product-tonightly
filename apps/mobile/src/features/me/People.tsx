@@ -8,32 +8,30 @@ import { Avatar, Button, Card, EmptyState, IconButton, Notice, Sheet, space, Tex
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { sayError as messageFor } from "@/src/features/me/data/say";
+import { SAVING } from "@/src/features/me/data/choices";
 import { SharedPhoto } from "@/src/ui";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { useApi, useSession } from "@/src/shell/Shell";
 import { ReportSheet } from "../takes/Report";
 import { TakeBlock } from "../takes/TakeBlock";
 import { useB17 } from "./data/client";
 import { BLOCKED_WORDS, BlockSheet } from "./BlockSheet";
 import { useLoad } from "./data/load";
-import { forgetLoads } from "./data/memory";
-import { useSends } from "./data/sends";
 import { tappedPerson, tapPerson } from "./data/tapped";
 import { targetOf, useTargetNames } from "./data/names";
-import { useFollows } from "./data/social";
+import { useFollow, useFollows } from "./data/social";
 import { nav } from "./nav";
 import { PERSONA_LABEL } from "./Profile";
-import { LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "./ui";
+import { LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section, STALE } from "./ui";
 
 export function UserProfile({ userId }: { userId: string }) {
   const router = useRouter();
   const api = useApi();
   const b17 = useB17();
-  const analytics = useAnalytics();
   const session = useSession();
   const me = session.status === "signedIn" ? session.user : null;
   const follows = useFollows();
+  const sendFollow = useFollow();
   const user = useLoad(() => api.call("getUser", { params: { userId } }), `user:${userId}`, !!me, { remember: true });
   const takes = useLoad(() => b17.call("listUserTakes", { params: { userId }, query: { limit: 20 } }), `user-takes:${userId}`, true, { remember: true });
   const names = useTargetNames((takes.data?.takes ?? []).map(targetOf));
@@ -43,29 +41,14 @@ export function UserProfile({ userId }: { userId: string }) {
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [blocked, setBlocked] = useState(false);
 
-  /** A follow or an unfollow on its way. */
-  const sends = useSends(`follow:${userId}`);
-
   if (me && me.id === userId) return <Redirect href="/me" />;
-  const following = sends.wanted.get(userId) ?? follows.following.has(userId);
+  const following = follows.follows(userId);
   const followsYou = follows.followers.has(userId);
 
   const toggleFollow = () => {
     if (!me) return router.push("/welcome");
     setNote(null);
-    const on = !following;
-    void sends.send(userId, on, () => api.call(on ? "follow" : "unfollow", { params: { userId } }), {
-      ok: () => {
-        if (on) analytics.track("follow", { target: "user" });
-        follows.lists.following.write((d) => ({ users: on ? [...d.users.filter((x) => x.id !== userId), { ...user.data!, id: userId }] : d.users.filter((x) => x.id !== userId) }));
-        void follows.reload();
-      },
-      fail: (e) => setNote({ tone: "error", text: `That wasn't saved. ${messageFor(e)}` }),
-    });
-    // What an unfollowed person shared with friends only is not to be drawn again from memory.
-    if (!on) {
-      forgetLoads();
-    }
+    void sendFollow({ userId, name, user: user.data ? { ...user.data, id: userId } : undefined }, !following);
   };
 
   const u = user.data;
@@ -83,7 +66,9 @@ export function UserProfile({ userId }: { userId: string }) {
               {blocked ? null : <Button size="sm" variant={following ? "secondary" : "primary"} haptic="light" onPress={toggleFollow} style={{ marginTop: space[3] }} testID="follow">
                 {following ? "Following" : followsYou ? "Follow back" : "Follow"}
               </Button>}
+              {!blocked && follows.saving(userId) ? <Text variant="footnote" color="muted" testID="follow-saving">{SAVING}</Text> : null}
             </View>
+            {user.error && !blocked ? <View style={{ marginTop: space[3] }}><Notice tone="dusk">{STALE}</Notice></View> : null}
             {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
             {blocked ? null : <>
             {u.bio || u.favouriteCuisine ? (
@@ -93,6 +78,7 @@ export function UserProfile({ userId }: { userId: string }) {
               </Section>
             ) : null}
             <Text variant="title-3" heading style={{ marginTop: space[5], marginBottom: space[3] }}>Takes</Text>
+            {takes.error && takes.data && !user.error ? <Notice tone="dusk">{STALE}</Notice> : null}
             {takes.loading ? <Loading /> : takes.notServed ? <OpensSoon plural what="Takes" /> : takes.error && !takes.data ? <LoadError message={takes.error} onRetry={() => void takes.reload()} /> :
               (takes.data?.takes ?? []).length === 0 ? <Text variant="body" color="text-2">{`No Takes you can see. ${name} may share them with friends only.`}</Text> : (
                 <View style={{ gap: space[4] }}>
@@ -136,26 +122,14 @@ function PersonComing({ userId }: { userId: string }) {
 /** People you follow, or who follow you, with Follow back. */
 export function PeopleList({ list }: { list: "followers" | "following" }) {
   const router = useRouter();
-  const api = useApi();
-  const analytics = useAnalytics();
   const follows = useFollows();
-  const [error, setError] = useState<string | null>(null);
-  const sends = useSends("follow-back");
+  const sendFollow = useFollow();
   const data = list === "followers" ? follows.lists.followers : follows.lists.following;
   const people = data.data?.users ?? [];
-  const follow = (p: (typeof people)[number]) => {
-    setError(null);
-    void sends.send(p.id, true, () => api.call("follow", { params: { userId: p.id } }), {
-      ok: () => {
-        analytics.track("follow", { target: "user" });
-        follows.lists.following.write((d) => ({ users: [...d.users.filter((x) => x.id !== p.id), p] }));
-      },
-      fail: (e) => setError(`That wasn't saved. ${messageFor(e)}`),
-    });
-  };
   return (
     <Screen testID={`people-${list}`}>
       <PageHeader title={list === "followers" ? "Followers" : "Following"} />
+      {data.error && data.data ? <Notice tone="dusk">{STALE}</Notice> : null}
       {data.loading ? <Loading /> : data.error && !data.data ? <LoadError message={data.error} onRetry={() => void follows.reload()} /> : people.length === 0 ? (
         <EmptyState kind="quiet-feed" title={list === "followers" ? "No followers yet." : "You don't follow anyone yet."} body="Plan a night with friends: the people in your plans are the easiest to follow." action="Start a plan" onAction={() => router.push("/plans")} />
       ) : (
@@ -164,11 +138,10 @@ export function PeopleList({ list }: { list: "followers" | "following" }) {
             <Row key={p.id} label={nameOf(p)} detail={p.handle ? `@${p.handle}` : null} last={i === people.length - 1} testID={`person-${p.id}`}
               lead={<SharedPhoto kind="thing" id={`person-${p.id}`}><Avatar name={nameOf(p)} size={space[10]} decorative /></SharedPhoto>}
               onPress={() => { tapPerson({ id: p.id, name: nameOf(p) }); router.push(nav.user(p.id) as never); }}
-              right={list === "followers" && !follows.following.has(p.id) && !sends.wanted.has(p.id) ? <Button size="xs" variant="secondary" haptic="light" onPress={() => follow(p)}>Follow back</Button> : undefined} />
+              right={follows.saving(p.id) ? <Text variant="caption" color="muted">{SAVING}</Text> : list === "followers" && !follows.follows(p.id) ? <Button size="xs" variant="secondary" haptic="light" onPress={() => void sendFollow({ userId: p.id, name: nameOf(p), user: p }, true)}>Follow back</Button> : undefined} />
           ))}
         </Card>
       )}
-      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </Screen>
   );
 }
@@ -186,6 +159,7 @@ export function CrewsList() {
   return (
     <Screen testID="crews">
       <PageHeader title="Crews" sub="The groups you go out with" />
+      {crews.error && crews.data ? <Notice tone="dusk">{STALE}</Notice> : null}
       {crews.loading ? <Loading /> : crews.error && !crews.data ? <LoadError message={crews.error} onRetry={() => void crews.reload()} /> : list.length === 0 ? (
         <EmptyState kind="no-plans" title="No crews yet." body="You can start a plan without one and invite your friends." onAction={() => router.push("/plans")} />
       ) : (

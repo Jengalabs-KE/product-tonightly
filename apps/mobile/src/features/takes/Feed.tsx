@@ -226,14 +226,13 @@ function AccountFeed() {
   };
 
   return (
-    <Screen testID="takes" padded={false} list={(scroller) => (
+    <Screen testID="takes" padded={false} bottom={error ? <Notice tone="error">{error}</Notice> : undefined} list={(scroller) => (
       <List {...scroller} testID="takes-list" data={listed ? shown : []} keyOf={(r) => r.take.id} renderItem={card} gap={space[4]}
         // With a vibe picked the list is short: reading on by itself would read every page.
         onEndReached={vibe ? undefined : nearEnd}
         ListFooterComponent={
           <View style={{ paddingHorizontal: space.gutter, gap: space[4], marginTop: space[4] }}>
             {listed ? moreButton : null}
-            {error ? <Notice tone="error">{error}</Notice> : null}
           </View>
         } />
     )}>

@@ -23,7 +23,7 @@ import { useLoad } from "../me/data/load";
 import { sayError } from "../me/data/say";
 import { Badge, Button, Card, Icon, Notice, Sheet, Text, space, useTheme, TAP } from "../me/kit";
 import { param } from "../me/nav";
-import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
+import { LoadError, Loading, PageHeader, Row, Section, STALE } from "../me/ui";
 import { useBookingWords } from "../plan/booking/words";
 
 export type PlusView = "compare" | "upgrade" | "not-open" | "plan";
@@ -179,6 +179,7 @@ export function MePlus({ t = TIERS }: { t?: TierSettings }) {
         <ExampleTag t={t} />
       </View>
       {p?.notifyWhenOpenAt ? <View style={{ marginTop: space[3] }}><Notice tone="success" icon="check-circle">We've noted your interest. Nothing has been charged.</Notice></View> : null}
+      {plan.error && p ? <View style={{ marginTop: space[3] }}><Notice tone="dusk">{STALE}</Notice></View> : null}
       {plan.loading ? <Loading rows={3} lead={0} /> : plan.error && !plan.notServed && !p ? <LoadError message={plan.error} onRetry={() => void plan.reload()} /> : (
         <Section title="Your plan" footer="Asks come back at midnight, Nairobi time.">
           <Row label="Tilly asks today" right={<Text variant="body" color="muted" testID="asks-today">{asksToday(p)}</Text>} />

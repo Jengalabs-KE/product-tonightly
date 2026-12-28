@@ -1,7 +1,8 @@
 /** The plan page never says an answer is saved when it is not, nor keeps a line that is no longer true. Made-up people only. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usePlan } from "../data/usePlan";
 import { reread } from "../data/told";
 import { addDays, dayOf, isoAt } from "../logic/time";
 import { PlanMembersScreen } from "../screens/Members";
@@ -196,4 +197,124 @@ describe("a called-off plan, for somebody who did not vote", () => {
     expect(screen.queryByTestId("voters")).toBeNull();
     expect(text()).not.toMatch(/0 of \d+ voted/);
   });
+});
+
+describe("an answer saved after its page was left", () => {
+  /** Taps an answer, leaves the page before the reply, opens the plan again, and only then lets the reply come. */
+  async function leaveAndReturn(h: H, tap: string) {
+    const page = show(h, <PlanScreen />);
+    await find("time-works");
+    await rest();
+    const release = h.api.hold(TIME);
+    const before = answers(h);
+    fireEvent.click(id(tap));
+    await waitFor(() => expect(answers(h)).toBe(before + 1));
+    page.unmount();
+    show(h, <PlanScreen />);
+    await find("time-works");
+    await rest();
+    release();
+    await rest();
+  }
+
+  it("shows a first answer on the page opened again", async () => {
+    const h = await planHarness();
+    await seedPlan(h);
+    await leaveAndReturn(h, "time-works");
+    await waitFor(() => expect(label("time-works")).toBe(MINE));
+  });
+
+  it("shows a changed answer on the page opened again", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(ME).works(planId);
+    await leaveAndReturn(h, "time-cant");
+    await waitFor(() => expect(label("time-cant")).toBe("Can't make it, your answer"));
+    expect(label("time-works")).not.toBe(MINE);
+  });
+});
+
+/** The plan's data alone, as a page has it. */
+async function hookOn(h: H, planId: string) {
+  const hook = renderHook(() => usePlan(planId, { realtime: null }), { wrapper: ({ children }) => h.wrap(children) });
+  await waitFor(() => expect(hook.result.current.data).not.toBeNull());
+  await rest();
+  return hook;
+}
+const reads = (h: H) => h.api.calls.filter((c) => c.method === "GET" && ANSWERS.test(`${c.method} ${c.path}`)).length;
+
+it("an answer whose reply is lost is not told as unsaved because another change was saved meanwhile", async () => {
+  const h = await planHarness();
+  const planId = await seedPlan(h);
+  const hook = await hookOn(h, planId);
+  const release = h.api.holdReply(ANSWERS);
+  const before = reads(h);
+  const { plan } = hook.result.current.data!;
+  let out: Promise<{ ok: boolean }>;
+  act(() => {
+    out = hook.result.current.ask(
+      { about: "time", lost: LOST, unsure: UNSURE, held: (b) => b.availability?.answers.some((a) => a.userId === ME) },
+      // The server takes it; the reply never gets here.
+      () => h.client.call("putAvailability", { params: { planId: plan.id }, body: { answer: "works" } }).then(() => Promise.reject(new Error("The reply was lost."))),
+    );
+  });
+  // The look after the lost reply has set out; another change is saved before it lands.
+  await waitFor(() => expect(reads(h)).toBe(before + 1));
+  await rest();
+  act(() => hook.result.current.patch((b) => ({ ...b })));
+  release();
+  await act(async () => expect((await out).ok).toBe(true));
+  expect(hook.result.current.data!.availability!.answers.map((a) => a.userId)).toContain(ME);
+});
+
+it("a plan that keeps being changed while it is read is not read without end, and shows what was saved", async () => {
+  const h = await planHarness();
+  const planId = await seedPlan(h);
+  const hook = await hookOn(h, planId);
+  const before = reads(h);
+  let release = h.api.holdReply(ANSWERS);
+  let done = false;
+  let out: Promise<unknown>;
+  act(() => {
+    out = hook.result.current.refresh().finally(() => (done = true));
+  });
+  let saves = 0;
+  while (!done && saves < 8) {
+    await rest();
+    act(() => hook.result.current.patch((b) => ({ ...b, plan: { ...b.plan, seats: ++saves + 10 } })));
+    const landing = release;
+    release = h.api.holdReply(ANSWERS);
+    landing();
+    await rest();
+  }
+  await act(async () => expect(await out).toBeNull());
+  expect(reads(h) - before).toBe(3);
+  expect(hook.result.current.data!.plan.seats).toBe(saves + 10);
+});
+
+it("the second of two quick yeses is told also when the page was left", async () => {
+  const h = await planHarness();
+  const planId = await seedPlan(h, "open");
+  const p = row(h, planId);
+  p.iDecide = {
+    phase: "asking", rev: 5, place: { name: PLACES[0]!.name, area: null, kind: "place" }, ...p.proposedWindow, timeZone: "Africa/Nairobi", timeFixed: false,
+    wallpaper: "night-dinner", inCount: 1, inBeforeChange: 0, changed: null, showName: true, people: null, suggestions: null,
+  };
+  const page = show(h, <PlanScreen />);
+  await find("time-works");
+  await rest();
+  const first = h.api.hold(TIME);
+  fireEvent.click(id("time-works"));
+  await waitFor(() => expect(answers(h)).toBe(1));
+  fireEvent.click(id("time-works"));
+  page.unmount();
+  const second = h.api.hold(TIME);
+  first();
+  await waitFor(() => expect(answers(h)).toBe(2));
+  p.iDecide = { ...p.iDecide!, rev: p.iDecide!.rev + 1, changed: "time" };
+  second();
+  await rest();
+  show(h, <PlanScreen />);
+  await find("time-works");
+  await waitFor(() => expect(text()).toContain(CHANGED));
 });

@@ -41,13 +41,17 @@ const PLAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** The last copy of each Plan, per account, for this run of the app (screens share it). */
 const memory = new Map<string, PlanBundle>();
 const memKey = (userId: string, planId: string) => `${userId}:${planId}`;
-/** Numbers reads and saved changes in the order they set out, and the number each copy was made at. */
+/** Numbers reads and saved changes in the order they set out: the read each copy came from, and the last saved change. */
 let order = 0;
 const copyAt = new Map<string, number>();
+const savedAt = new Map<string, number>();
+/** How often one call reads the plan when changes keep being saved while it reads. */
+const MAX_READS = 3;
 
 export function forgetPlanMemory(): void {
   memory.clear();
   copyAt.clear();
+  savedAt.clear();
 }
 forgetWithPerson(forgetPlanMemory);
 
@@ -187,17 +191,26 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       setLoading(false);
       return null;
     }
-    const since = linesSoFar();
-    const at = ++order;
     try {
-      const b = await loadBundle(api, kv, myId, planId);
-      // A read that set out before the copy we hold was made says nothing newer: the copy stands.
-      const newer = memory.get(k);
-      if (newer && (copyAt.get(k) ?? 0) > at) {
-        store(newer);
-        return newer;
+      let since: number, at: number, b: PlanBundle, held: PlanBundle | undefined;
+      for (let reads = 1; ; reads++) {
+        since = linesSoFar();
+        at = ++order;
+        b = await loadBundle(api, kv, myId, planId);
+        held = memory.get(k);
+        if (!held || (savedAt.get(k) ?? 0) <= at) break;
+        // A change was saved after this read set out, so it may lack it: what is held is shown, and the plan read again.
+        store(held);
+        // Still being changed: the copy stands, and a later read catches up.
+        if (reads === MAX_READS) return null;
       }
-      copyAt.set(k, at);
+      // A read that set out later has landed already: its copy stands.
+      if (held && (copyAt.get(k) ?? 0) > at) {
+        store(held);
+        return held;
+      }
+      // Only a page that is open keeps what it read.
+      if (alive.current) copyAt.set(k, at);
       store(b);
       check(k, b, since);
       setError(null);
@@ -359,6 +372,20 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     return () => clearInterval(t);
   }, [myId, live, offline, queued, refresh, flush, opts.pollMs]);
 
+  /** A change the server has taken. */
+  const save = useCallback(
+    (fn: (b: PlanBundle) => PlanBundle) => {
+      const cur = k ? memory.get(k) : null;
+      if (!k || !cur) return;
+      savedAt.set(k, ++order);
+      const next = fn(cur);
+      // Kept also when this page has gone: the ones open now show it.
+      memory.set(k, next);
+      store(next);
+    },
+    [k, store],
+  );
+
   const vote = useCallback(
     async (pitchId: string, value: AppVote | null, via: "list" | "swipe" = "list"): Promise<VoteOutcome> => {
       if (!myId || !k) return { ok: false, message: "Sign in to vote.", here: true };
@@ -408,16 +435,5 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     [api, kv, session, myId, planId, k, store, live, offline, flush, look, askTotals],
   );
 
-  const patch = useCallback(
-    (fn: (b: PlanBundle) => PlanBundle) => {
-      const cur = k ? memory.get(k) : null;
-      if (!k || !cur) return;
-      // A saved change: a read that set out before it must not undo it.
-      copyAt.set(k, ++order);
-      store(fn(cur));
-    },
-    [k, store],
-  );
-
-  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => { if (k) readAll(k); }, refresh, settle, ask, flush, vote, patch, myId };
+  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => { if (k) readAll(k); }, refresh, settle, ask, flush, vote, patch: save, myId };
 }

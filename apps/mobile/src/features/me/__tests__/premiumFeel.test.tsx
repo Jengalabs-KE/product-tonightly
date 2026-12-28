@@ -250,7 +250,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(row());
     expect(row().getAttribute("aria-checked")).not.toBe(was);
     for (const other of screen.getAllByRole("switch")) expect(other.getAttribute("aria-disabled")).not.toBe("true");
-    send.refuse();
+    send.refuse(400);
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
     expect(row().getAttribute("aria-checked")).toBe(was);
   });

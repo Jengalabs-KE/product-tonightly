@@ -165,6 +165,7 @@ export class DbHuddleClient implements HuddleClient {
         organiserRef: p.organiserId ?? "",
         windowStart: start,
         windowEnd: end,
+        ...(p.ws ? {} : { noTime: true }),
         deadline: p.deadline ?? start,
         status: statusOf(p.status),
         pitches: summary,
@@ -195,7 +196,12 @@ export class DbHuddleClient implements HuddleClient {
         const s = await callAs(this.deps, "setMyState", who, { params: { planId }, body: { state: "in" } });
         if (s.waitingPosition) return { ok: true, alreadyIn: true, waitingPosition: s.waitingPosition };
       }
-      return { ok: true, alreadyIn: p.already };
+      // The reply names a decided plan's place and time: only to someone the app itself shows the plan.
+      const hidden = await callAs(this.deps, "getPlan", who, { params: { planId } }).then(() => false, (e: unknown) => {
+        if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return true;
+        throw e;
+      });
+      return { ok: true, alreadyIn: p.already, ...(hidden ? { hidden } : {}) };
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.code === "plan_full") return { ok: false, reason: "full" };

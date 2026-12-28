@@ -84,11 +84,15 @@ const SHORT_PLAN_WORDS = 8;
 const OFF_PLAN = /\b(help|assignment|essay|homework|hospital|exam|school|class|doctor|rent|chama|what do i do|how do i|for work|to work|for class)\b|\?/;
 /**
  * Plan codes: the 6-letter keycode said out loud, or the share link's 10-character code (case
- * kept). A word is not a code: a letters-only keycode is typed in capitals and has no I or O (the
- * keycode alphabet), and a mixed code needs a digit, so "join dinner" or "join please" do not use
- * a guess. "JOIN: ABCDEF" and "join code ABCDEF" work.
+ * kept). A word is not a code: a letters-only keycode has no I or O (the keycode alphabet), and a
+ * mixed code needs a digit, so "join dinner" does not use a guess. A letters-only keycode in small
+ * letters counts only when the message is just JOIN and the code, and is not a common word, so
+ * "join please" does not use a guess either. "JOIN: ABCDEF" and "join code ABCDEF" work.
  */
 const JOIN = /\bjoin(?:\s*:|\s+code:?|\s+plan:?)?\s+([A-Za-z0-9_-]{6}|[A-Za-z0-9_-]{10})(?![A-Za-z0-9_-])/i;
+const JOIN_ONLY = /^\s*join(?:\s*:|\s+code:?|\s+plan:?)?\s+([A-HJ-NP-Z]{6})(?:\s+please)?\s*[.!]*\s*$/i;
+/** Six-letter words with no I or O that follow "join" in ordinary talk. */
+const NOT_CODES = new Set(['PLEASE', 'THANKS', 'ASANTE', 'BRUNCH', 'SUPPER']);
 const PLAN_LINK = /\/p\/([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/;
 
 function looksLikeCode(c: string): boolean {
@@ -161,6 +165,8 @@ export function classifyText(raw: string, opts: { venue?: boolean } = {}): Inten
   const join = words <= 6 ? JOIN.exec(raw) : null;
   if (join && looksLikeCode(join[1]!)) return { kind: 'join', code: planCode(join[1]!) };
   if (link) return { kind: 'join', code: planCode(link[1]!) };
+  const small = JOIN_ONLY.exec(raw)?.[1]?.toUpperCase();
+  if (small && !NOT_CODES.has(small)) return { kind: 'join', code: small };
   if (HELP.has(bare) || HELP.has(t)) return { kind: 'help' };
   const aboutThePlan = words <= SHORT_PLAN_WORDS && !OFF_PLAN.test(t);
   if (aboutThePlan && CANT.test(bare)) return { kind: 'cant_make_it' };

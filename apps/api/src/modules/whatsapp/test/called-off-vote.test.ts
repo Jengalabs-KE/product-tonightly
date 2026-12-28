@@ -65,3 +65,41 @@ describe("an old vote button after the lock", () => {
     expect(plan.calledOff).toBeUndefined();
   });
 });
+
+describe("JOIN on a decided plan", () => {
+  /** The plan's link code, after adding `settings` to the decided plan. */
+  async function link(planId: string, settings: Record<string, boolean | string> = {}) {
+    const [r] = await e.admin.sql<{ linkCode: string }[]>`
+      update public.plans set settings = settings || ${e.admin.sql.json(settings)} where id = ${planId} returning link_code`;
+    return r!.linkCode;
+  }
+  async function saysWhereAndWhen(who: string, code: string, title: string) {
+    await e.say(who, `JOIN ${code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toContain(`It's on at ${title}`);
+    expect(e.lastTo(who)?.text).toMatch(/\d(am|pm)?–\d/);
+    expect(e.lastTo(who)?.text).not.toContain("to vote");
+    expect(JSON.stringify(e.graph.last(who)!.body)).not.toContain("Vote now");
+  }
+
+  it("says where and when to someone already in, and offers no vote", async () => {
+    const p = await lockedOn("scheduled");
+    await saysWhereAndWhen(p.friend, await link(p.planId), p.title);
+  });
+
+  it("says where and when to someone new whom the plan still lets in", async () => {
+    const p = await lockedOn("scheduled");
+    await saysWhereAndWhen(waNumber(), await link(p.planId, { loop: "v2" }), p.title);
+  });
+
+  it.each([
+    ["the plan takes nobody new", {}],
+    ["they wait to be let in", { loop: "v2", approval_needed: true }],
+  ] as const)("says nothing about the place when %s", async (_, settings) => {
+    const p = await lockedOn("scheduled");
+    const code = await link(p.planId, settings);
+    const who = waNumber();
+    await e.say(who, `JOIN ${code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toBeDefined();
+    expect(e.lastTo(who)?.text).not.toContain(p.title);
+  });
+});

@@ -42,6 +42,15 @@ describe('join a plan from a link', () => {
     await join(A);
     expect(lastText(d, A)).toContain('has ended');
   });
+  it('JOIN on a decided plan says where and when, and offers no vote', async () => {
+    await join(A);
+    d.huddle.lock(PLAN.planId);
+    await join(A);
+    expect(lastText(d, A)).toMatch(/already in .* It's on at Saffron Yard, Westlands, .+\d/);
+    const sent = JSON.stringify(d.graph.last(A)!.body);
+    expect(sent).not.toContain('Vote now');
+    expect(sent).not.toContain('to vote');
+  });
   it('the member ref given to the Huddle engine holds no phone number', async () => {
     await join(A);
     expect(d.ref(A)).toMatch(/^wa:ph_[0-9a-f]{32}$/);

@@ -189,14 +189,33 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
     await say(copy.waitingInLine(occasion, r.waitingPosition), 'waiting_in_line');
     return;
   }
-  const buttons = [
-    { id: encodePayload({ action: 'votemenu', planId: plan.planId }), title: 'Vote now' },
-    { id: encodePayload({ action: 'out', planId: plan.planId }), title: "Can't make it" },
-  ];
+  const cant = { id: encodePayload({ action: 'out', planId: plan.planId }), title: "Can't make it" };
+  if (plan.status === 'locked') {
+    const decided = decidedText(plan, ctx.cfg.timeZone, r.hidden === true);
+    await say(
+      { type: 'buttons', body: r.alreadyIn ? copy.alreadyInDecided(occasion, decided) : copy.joinedDecided(firstName, occasion, decided), buttons: [cant] },
+      r.alreadyIn ? 'already_in' : 'joined',
+    );
+    return;
+  }
+  // Called off or over: nothing to vote on.
+  if (plan.status !== 'open') {
+    await say(copy.planClosed(occasion), 'plan_closed');
+    return;
+  }
+  const buttons = [{ id: encodePayload({ action: 'votemenu', planId: plan.planId }), title: 'Vote now' }, cant];
   await say(
     { type: 'buttons', body: r.alreadyIn ? copy.alreadyIn(occasion) : copy.joined(firstName, occasion, planWhen(plan, ctx.cfg.timeZone)), buttons },
     r.alreadyIn ? 'already_in' : 'joined',
   );
+}
+
+/** Where and when a decided plan is, for someone who just sent JOIN. */
+function decidedText(plan: PlanSummary, tz: string, hidden: boolean): string {
+  if (hidden) return copy.itsOn(undefined, undefined);
+  if (plan.calledOff) return `${plan.calledOff.name} was ${plan.calledOff.how}. Check with the organiser.`;
+  const place = plan.winner ? [plan.winner.placeName, plan.winner.area].filter(Boolean).join(', ') : undefined;
+  return copy.itsOn(place, plan.noTime ? undefined : planWhen(plan, tz));
 }
 
 /** The reply to a vote after the vote closed. An event that was called off is never "on". */

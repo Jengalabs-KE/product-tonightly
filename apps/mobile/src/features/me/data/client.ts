@@ -3,6 +3,7 @@ import { API_URL } from "@/src/shell/config";
 import { useShell } from "@/src/shell/Shell";
 import { makeB17Client, type B17Client } from "./caller";
 import { forgetLoads } from "./memory";
+import { forgetTapped } from "./tapped";
 
 export { isNotServed, makeB17Client, type B17Client } from "./caller";
 
@@ -16,7 +17,10 @@ export function useB17(): B17Client {
     return {
       async call(name, ...req) {
         const answer = await plain.call(name, ...req);
-        if (FORGETS.has(name)) forgetLoads();
+        if (FORGETS.has(name)) {
+          forgetLoads();
+          forgetTapped();
+        }
         return answer;
       },
     } as B17Client;

@@ -411,6 +411,13 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
           if (!offline) void flush();
           return { ok: true, queued: true };
         }
+        // A saved change: a read that set out before it must not take it off the page.
+        if (newest()) save((b) => {
+          const votes = new Map(b.votes);
+          if (value) votes.set(pitchId, value);
+          else votes.delete(pitchId);
+          return { ...b, votes };
+        });
         if (!live) await askTotals();
         return { ok: true, queued: false };
       } catch (e) {
@@ -435,7 +442,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         return { ok: false, message: now ? reason : `${line.unsure} ${reason}`, here };
       }
     },
-    [api, kv, session, myId, planId, k, store, live, offline, flush, look, askTotals],
+    [api, kv, session, myId, planId, k, store, save, live, offline, flush, look, askTotals],
   );
 
   return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => { if (k) readAll(k); }, refresh, settle, ask, flush, vote, patch: save, myId };

@@ -1,5 +1,5 @@
 /** The plan page never says an answer is saved when it is not, nor keeps a line that is no longer true. Made-up people only. */
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePlan } from "../data/usePlan";
@@ -334,4 +334,25 @@ it("the same answer tapped again with no connection leaves no line once the plan
   await readAgain(h);
   expect(text()).not.toContain(UNSURE);
   expect(text()).not.toContain(LOST);
+});
+
+it("a read that set out before a vote was saved does not take it off the page", async () => {
+  const h = await planHarness();
+  const planId = await seedPlan(h);
+  h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+  show(h, <PlanVoteScreen />);
+  const group = await screen.findByRole("radiogroup");
+  const mine = () => within(screen.getByRole("radiogroup")).getAllByRole("radio")[0]!;
+  await rest();
+  // An old read: it has my votes already (none), and lands late.
+  const release = h.api.holdReply(/^GET \/plans\/[^/]+\/votes/);
+  act(() => void reread(`${ME}:${planId}`));
+  await rest();
+  h.api.holdReply(/^nothing$/);
+  fireEvent.click(within(group).getAllByRole("radio")[0]!);
+  await rest();
+  expect(mine().getAttribute("aria-checked")).toBe("true");
+  release();
+  await rest(120);
+  expect(mine().getAttribute("aria-checked")).toBe("true");
 });

@@ -482,3 +482,41 @@ describe("rows that a block or a deleted Take took away do not come back", () =>
     await waitFor(() => expect(reads()).toBe(2));
   });
 });
+
+describe("the visit check of a new Take, while location is being turned off", () => {
+  const checks = (h: H) => h.api.callsTo("/location-checks").length;
+  async function writing(h: H) {
+    await yes(h, "location");
+    open(h, <Composer target={{ kind: "place", id: PLACE }} />);
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(screen.getByTestId("check-here").getAttribute("aria-disabled")).not.toBe("true"));
+    await calm();
+  }
+
+  it("does not read the phone's place, on its way or saved", async () => {
+    const h = await b17Harness();
+    await writing(h);
+    const send = takeBack(h, "location");
+    press(screen.getByTestId("check-here"));
+    expect(await screen.findByText(/the Take just won't say Visited/)).toBeTruthy();
+    send.answer();
+    await calm();
+    press(screen.getByTestId("check-here"));
+    expect(await screen.findByTestId("ask-location")).toBeTruthy();
+    expect(h.media.locationPermission).not.toHaveBeenCalled();
+    expect(h.media.here).not.toHaveBeenCalled();
+  });
+
+  it("does not send a place that was being read at the tap", async () => {
+    let place!: (at: { lat: number; lng: number; accuracyM: number }) => void;
+    const h = await b17Harness({ media: { here: vi.fn(() => new Promise<{ lat: number; lng: number; accuracyM: number }>((r) => { place = r; })) } });
+    await writing(h);
+    press(screen.getByTestId("check-here"));
+    await waitFor(() => expect(h.media.here).toHaveBeenCalledTimes(1));
+    takeBack(h, "location");
+    await act(async () => place({ lat: -1.26, lng: 36.8, accuracyM: 20 }));
+    await calm();
+    expect(checks(h)).toBe(0);
+    expect(await screen.findByText(/the Take just won't say Visited/)).toBeTruthy();
+  });
+});

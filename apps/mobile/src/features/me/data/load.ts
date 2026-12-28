@@ -95,8 +95,9 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
       setError(null);
     } catch (e) {
       if (mine !== gen.current) return;
-      // Gone, or no longer yours to see: never draw the old copy again, on this page or the next.
-      if (e instanceof ApiCallError && (e.status === 403 || e.status === 404)) {
+      // Gone, or no longer yours to see: never draw the old copy again, on this page or the next. Only when our API
+      // says so: the client gives "unavailable" or "internal" to an answer that is not one of its own.
+      if (e instanceof ApiCallError && (e.status === 403 || e.status === 404) && e.code !== "unavailable" && e.code !== "internal") {
         if (keepAs) forgetLoad(keepAs);
         forgetTapped();
         setHeld((h) => (h.full === of ? { full: of, data: null } : h));

@@ -59,8 +59,16 @@ grant all on realtime.messages to postgres;
 grant all on sequence realtime.messages_id_seq to postgres, authenticated, service_role;
 grant execute on function realtime.send(jsonb, text, text, boolean) to public;
 SQL
+    # The record of the steps applied, as `supabase db reset` keeps it: the terms records test reads it.
+    psql_as postgres "$DB" >/dev/null <<'SQL'
+create schema supabase_migrations;
+create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
+SQL
     for f in "$repo"/supabase/migrations/*.sql; do
       psql_as postgres "$DB" < "$f" >/dev/null || { echo "migration failed: $(basename "$f")" >&2; exit 1; }
+      n=$(basename "$f" .sql)
+      { printf "insert into supabase_migrations.schema_migrations values ('%s', array[\$step\$" "${n%%_*}"; cat "$f"; printf "\$step\$], '%s');\n" "${n#*_}"; } |
+        psql_as postgres "$DB" >/dev/null
     done
     echo "built $DB from $(ls "$repo"/supabase/migrations/*.sql | wc -l) migrations" ;;
   pgtap)

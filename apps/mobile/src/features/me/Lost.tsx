@@ -21,7 +21,7 @@ export function LostOnTab() {
   const inset = useTabBarInset();
   if (!lines.length) return null;
   return (
-    <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: inset + space[3], backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
+    <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: inset + space[3], backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.hair }}>
       <Lost lines={lines} />
     </View>
   );

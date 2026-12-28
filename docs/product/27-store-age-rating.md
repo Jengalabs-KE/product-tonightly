@@ -116,7 +116,7 @@ Look at each one, signed out and signed in, before every store release.
 | Friends' feed, Takes, chat | Whatever people write, with reports and moderation. | `apps/api/src/modules/takes/moderation.ts` |
 | Collections our team makes | Our team chooses. Nothing in code stops a bar, so keep bars out of the ones on first screens. | the staff console |
 | Collections fixed on the website | "Date nights", "Big groups" and "Sunday brunch" show no bars or clubs. "Rooftops" and "Live music" can, because a bar is a fair answer to them. | `apps/web/src/consumer/lib/collections.ts`, `apps/api/src/modules/places/discovery.ts` |
-| Sign-up, website, store pictures | Food and days out first. No drinks shown. | `apps/mobile/src/features/onboarding/model.ts`, `apps/site/src/components/sections/Categories.astro`, `apps/mobile/scripts/store-shots/config.mjs` |
+| Sign-up, website, store pictures | Food and days out first. No drinks shown. | `apps/mobile/src/features/onboarding/model.ts`, `apps/site/src/pages/index.astro`, `apps/mobile/scripts/store-shots/config.mjs` |
 
 What counts as a bar, a club or a drinks offer is written once: `packages/ranking/src/engine/nightlife.ts`.
 
@@ -163,7 +163,6 @@ Files that mention nightlife or drinks today:
 - `apps/mobile/src/features/search/model.ts`
 - `apps/mobile/src/features/takes/model.ts`
 - `apps/mobile/src/features/thing/words.ts`
-- `apps/site/src/components/sections/Categories.astro`
 - `apps/site/src/lib/forms/schema.ts`
 - `apps/site/src/pages/terms/index.astro`
 - `apps/web/app/(consumer)/_lib/TakesPanel.tsx`

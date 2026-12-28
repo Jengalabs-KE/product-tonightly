@@ -1,7 +1,7 @@
 {
   "name": "Plansy",
   "short_name": "Plansy",
-  "description": "Everyone's in. Pitch a spot, vote with your crew, and Tilly books it.",
+  "description": "Everyone's in. From maybe to it's on. One link and a quick vote.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#17181C",

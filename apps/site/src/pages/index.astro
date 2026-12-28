@@ -1,21 +1,15 @@
 ---
+// The home page: the promise, how it works, the doubts and the waiting list. Every claim on it must be
+// true in the app today (tests/screen-claims.test.ts). Words follow the marketing message guide.
 import Base from '../layouts/Base.astro';
 import Hero from '../components/sections/Hero.astro';
-import Problem from '../components/sections/Problem.astro';
-import Promises from '../components/sections/Promises.astro';
-import HowItWorks from '../components/sections/HowItWorks.astro';
-import Categories from '../components/sections/Categories.astro';
-import ForBusiness from '../components/sections/ForBusiness.astro';
+import Messages from '../components/sections/Messages.astro';
 import Faq from '../components/sections/Faq.astro';
 import Waitlist from '../components/sections/Waitlist.astro';
 ---
-<Base>
+<Base header="plain" landing>
   <Hero />
-  <Problem />
-  <Promises />
-  <HowItWorks />
-  <Categories />
-  <ForBusiness />
+  <Messages />
   <Faq />
   <Waitlist />
 </Base>

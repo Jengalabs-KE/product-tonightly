@@ -1,8 +1,8 @@
 ---
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-interface Props { variant?: 'night' | 'plain' }
-const { variant = 'night' } = Astro.props;
+interface Props { variant?: 'night' | 'plain'; landing?: boolean }
+const { variant = 'night', landing = false } = Astro.props;
 const night = variant === 'night';
 ---
 <header class:list={['site-header', night ? 'is-night on-night' : 'is-plain']}>
@@ -18,8 +18,8 @@ const night = variant === 'night';
     <nav aria-label="Main">
       <ul>
         <li class="hide-sm"><a href="/#how">How it works</a></li>
-        <li class="hide-sm"><a href="/venues/">Venues</a></li>
-        <li class="hide-sm"><a href="/organisers/">Organisers</a></li>
+        {!landing && <li class="hide-sm"><a href="/venues/">Venues</a></li>}
+        {!landing && <li class="hide-sm"><a href="/organisers/">Organisers</a></li>}
         <li class="hide-sm"><a href="/#faq">FAQ</a></li>
         <li>
           <button type="button" class="theme-toggle" aria-label="Switch to dark mode" data-theme-toggle>
@@ -27,7 +27,10 @@ const night = variant === 'night';
             <Icon name="sun" class="icon icon-sun" />
           </button>
         </li>
-        <li><a class="btn btn-glow btn-sm" href="/#join">Join the waitlist</a></li>
+        <li>
+          {/* One blue action per screen: on the home page the hero has it. */}
+          <a class:list={['btn btn-sm', landing ? 'btn-outline' : 'btn-glow']} href="/#join">Join<span class="long"> the waiting list</span></a>
+        </li>
       </ul>
     </nav>
   </div>
@@ -44,10 +47,12 @@ const night = variant === 'night';
   nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
   nav a:not(.btn):hover { text-decoration: underline; }
   .btn-sm { min-height: 44px; padding: 0 18px; font-size: 0.9375rem; box-shadow: none; }
+  /* On a phone the button says "Join"; the words stay for screen readers. */
+  @media (max-width: 559px) { .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
   .hide-sm { display: none; }
   @media (min-width: 900px) { .hide-sm { display: list-item; } }
   .is-night { position: absolute; inset: 0 0 auto 0; }
-  .only-dark { display: none; }
+  .is-plain :global(.only-dark) { display: none; }
   /* Dark logo: follows the device setting unless the header button chose a mode (data-theme on <html>). */
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .is-plain :global(.only-light) { display: none; }

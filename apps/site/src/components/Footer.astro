@@ -1,5 +1,7 @@
 ---
 import Logo from './Logo.astro';
+interface Props { landing?: boolean }
+const { landing = false } = Astro.props;
 const year = 2026;
 ---
 <footer class="site-footer on-night">
@@ -7,24 +9,26 @@ const year = 2026;
     <div class="top">
       <div class="about">
         <Logo variant="wordmark-dark" class="footer-logo" label="Plansy" />
-        <p class="tag">Everyone's in.<br />Made in Nairobi, for friends everywhere.</p>
+        <p class="tag">Everyone's in.<br />Made in Nairobi.</p>
       </div>
       <nav aria-label="Footer" class="cols">
         <div>
           <h2 class="col-head">Plansy</h2>
           <ul>
-            <li><a href="/#how">How a plan works</a></li>
+            <li><a href="/#how">How it works</a></li>
             <li><a href="/#faq">Questions</a></li>
-            <li><a href="/#join">Join the waitlist</a></li>
+            <li><a href="/#join">Join the waiting list</a></li>
           </ul>
         </div>
-        <div>
-          <h2 class="col-head">For business</h2>
-          <ul>
-            <li><a href="/venues/">Claim your venue</a></li>
-            <li><a href="/organisers/">List your event</a></li>
-          </ul>
-        </div>
+        {!landing && (
+          <div>
+            <h2 class="col-head">For business</h2>
+            <ul>
+              <li><a href="/venues/">Claim your venue</a></li>
+              <li><a href="/organisers/">List your event</a></li>
+            </ul>
+          </div>
+        )}
         <div>
           <h2 class="col-head">Trust</h2>
           <ul>
@@ -60,7 +64,7 @@ const year = 2026;
   .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 28px; }
   .col-head { font-size: var(--type-overline-size); font-weight: 600; color: var(--text-muted); margin-bottom: 12px; }
   ul { list-style: none; display: grid; gap: 4px; }
-  ul a { color: var(--c-paper); text-decoration: none; font-weight: 500; display: inline-block; padding: 8px 0; }
+  ul a { color: var(--c-paper); text-decoration: none; font-weight: 500; display: inline-block; padding: 10px 0; }
   ul a:hover { text-decoration: underline; }
   .bottom {
     margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line);

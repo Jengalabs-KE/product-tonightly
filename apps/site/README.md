@@ -1,6 +1,12 @@
 # Plansy public site
 
-The one-page site for Plansy: what it is, the two promises, how a plan works, for venues and organisers, questions, and the waitlist. Also pages to claim a venue, list an event, ask for a removal or correction, and the privacy notice.
+The site for Plansy. The home page is a landing page with a waiting list: the promise, how it works, the likeliest doubts and one form. Also pages to claim a venue, list an event, ask for a removal or correction, and the privacy notice. A draft: nothing is deployed.
+
+The home page's words follow the marketing message guide (`docs/marketing/MESSAGE-GUIDE-2026-12-22.md`), and every claim on it must be true in the app today. `tests/screen-claims.test.ts` fails if it speaks of what the app does not do yet.
+
+## The waiting list
+
+The form asks for a phone number or an email address and a tick, nothing else. Storage is behind one function, `saveEntry` in `src/lib/waitlist.ts`. Today it is a test version: entries stay in memory until the page is closed and nothing is sent, and the page says so. To collect for real, replace `saveEntry` and set `SAVES_FOR_REAL` to true. The stores below do not handle the waiting list on the home page.
 
 It is a static site built with Astro. Every page is plain HTML and CSS and reads fine without JavaScript. A small script (about 4 KB gzipped) sends the forms.
 
@@ -22,7 +28,7 @@ pnpm preview    # serve dist/ on http://localhost:5184
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm test` | Form rules, contact clean-up, referral codes, spam guard, the Netlify, Supabase and dev stores (15 tests) |
+| `pnpm test` | What the pages claim, the waiting list, form rules, contact clean-up, spam guard, the Netlify, Supabase and dev stores |
 | `npm run e2e` | Every form end to end in a browser against `pnpm dev`, plus reading with JavaScript off (9 checks). Restart the dev server first: its rate limit remembers earlier runs. |
 | `npm run a11y` | axe-core WCAG 2.1 A and AA on every page, phone and desktop, light and dark. Needs `pnpm preview` running. |
 | `pnpm shots` | Screenshots into `shots/`, phone (390 px) and desktop (1440 px), light and dark. Needs a server running. |
@@ -56,16 +62,15 @@ One interface, four stores (`src/lib/forms/store.ts`):
 
 Force one with `PUBLIC_STORE=json|netlify|supabase|none`. See `.env.example`.
 
-The forms: waitlist (`waitlist`), venue claims (`venue_claims`), event submissions (`event_submissions`) and removal or correction requests (`takedown_requests`, with a 24-hour `due_by`). The last three are the verification team's queues (`status`: new, checking, verified or done, rejected).
+The store forms: an older, longer waitlist (`waitlist`, no page uses it now), venue claims (`venue_claims`), event submissions (`event_submissions`) and removal or correction requests (`takedown_requests`, with a 24-hour `due_by`). The last three are the verification team's queues (`status`: new, checking, verified or done, rejected).
 
 ### Forms on Netlify (the default)
 
-Each form is in the built HTML with a unique `name` (`waitlist`, `venue-claim`, `event-submission`, `takedown`), `data-netlify="true"`, `netlify-honeypot="leave_blank"`, a hidden `form-name`, `method="POST"` and `action="/thanks/"`. Netlify finds them when it deploys; nothing to set up first.
+Each form is in the built HTML with a unique `name` (`venue-claim`, `event-submission`, `takedown`), `data-netlify="true"`, `netlify-honeypot="leave_blank"`, a hidden `form-name`, `method="POST"` and `action="/thanks/"`. Netlify finds them when it deploys; nothing to set up first.
 
 - **JavaScript on:** the page checks the fields, then posts them URL-encoded to `/` and shows the success panel.
 - **JavaScript off:** the plain form posts and Netlify sends the person to `/thanks/`. The browser checks (`required`) still apply; the extra rules in `schema.ts` do not.
-- **What is kept:** every field in the form, plus `consent_version` and, for the waitlist, a 6-character `referral_code` made in the browser. Phone numbers are sent in +254 form.
-- **Referrals on Netlify:** the code is shown and shared as before, and each entry records `referred_by`. Nobody's place in line is worked out or shown (that needs the Supabase view); count referrals from the Netlify export.
+- **What is kept:** every field in the form, plus `consent_version`. Phone numbers are sent in +254 form.
 - **Duplicates:** Netlify keeps every entry, so a second sign-up with the same contact is a second row.
 - **Read entries:** Netlify dashboard, your site, Forms. Export as CSV from there.
 - **Email on each entry:** Netlify dashboard, your site, Site configuration (or Project configuration), Notifications, Emails and webhooks, Form submission notifications, Add notification, Email notification. Pick the form (or any form) and the inbox.
@@ -79,7 +84,7 @@ Each form is in the built HTML with a unique `name` (`waitlist`, `venue-claim`, 
 
 Screenshots in `shots/` predate the Plansy v2 rebrand and the Netlify forms; rerun `pnpm shots` to refresh them.
 
-**Referral codes:** each waitlist sign-up gets a 6-character code. Each friend who joins with it moves them 10 places up. The ops view `private.waitlist_ranked` works out the order.
+**The older waitlist:** the store code, the SQL and the referral view `private.waitlist_ranked` still describe a longer sign-up (area, persona, referral code). No page uses it. Change or remove them when a real store is picked for the waiting list.
 
 ### Setting up Supabase (later, when the founder decides)
 
@@ -135,9 +140,9 @@ Or drag the `dist/` folder onto the Netlify dashboard.
 
 - **Astro, not Next.js:** the site is mostly reading. Astro sends plain HTML and CSS and no framework, so it reads without JavaScript and loads fast on low-end Android phones.
 - **Brand tokens** are copied from `brand/v2/tokens.json` (Plansy v2) into `src/styles/tokens.css` as CSS variables by `pnpm tokens`. The light/dark button sets `data-theme` on `<html>`; the script writes those selectors too. TODO (B10 or later): swap to `@tonightly/tokens`; not a simple swap because the shared package names variables `--color-brand-*` and the site uses `--c-*`.
-- **Fonts:** v2 type: the system face for text, Figtree for headings when the device has it, otherwise the system face. Figtree is not bundled yet (it would be a new package, `@fontsource/figtree`). The share card uses Plus Jakarta Sans until then. No requests to other sites; no cookies; no trackers.
+- **Fonts:** v2 type: the system face for text, Figtree for headings. Figtree (OFL) is served from this site; `pnpm assets` copies it and its licence from `brand/social/src/fonts/`. The share card uses Plus Jakarta Sans, because its drawing tool cannot read the WOFF2 file. No requests to other sites; no cookies; no trackers.
 - **Icons:** Phosphor (MIT), regular weight, as the brand spec asks.
-- **Illustrations:** the phone mock-up and small icon tiles (`src/components/art/`). The v1 moon, skyline, crew, storefront and ticket art were removed for v2. Venues, people and events shown are made up.
+- **Illustrations:** the home page shows one example vote, drawn in HTML and marked "Example", with made-up "(demo)" places.
 - **Light and dark** follow the device setting, and the header button switches them (remembered in this browser).
 
 ```
@@ -145,11 +150,11 @@ src/
   pages/              index, venues, organisers, takedown, privacy (and privacy/app), thanks, 404, sitemap, robots
   components/
     sections/         the home page sections
-    art/              inline SVG illustrations and the phone mock-up
     forms/            form fields and the shared form frame
+  lib/waitlist.ts     the home page's waiting list and its one storage function
   lib/forms/          form rules (schema.ts), stores (store.ts), dev JSON store
-  scripts/forms.ts    the only browser script
-  styles/             tokens.css (generated) and global.css
+  scripts/            waitlist.ts (home page), forms.ts (the other forms)
+  styles/             tokens.css (generated), global.css, forms.css
 scripts/              tokens, assets (share card, icons), screenshots
 supabase/migrations/  the SQL for the four tables
 tests/                unit tests; e2e/ browser checks

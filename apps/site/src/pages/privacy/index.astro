@@ -4,6 +4,7 @@ import PageIntro from '../../components/PageIntro.astro';
 import { CONSENT_VERSION } from '../../lib/forms/schema.ts';
 import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
 import { storeName } from '../../lib/forms/store.ts';
+import { SAVES_FOR_REAL } from '../../lib/waitlist.ts';
 // Where the forms go depends on the build (see lib/forms/store.ts), and so does what the host records.
 const supabase = storeName({
   PUBLIC_STORE: import.meta.env.PUBLIC_STORE,
@@ -40,7 +41,7 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         <table role="table">
           <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Form</th><th scope="col" role="columnheader">What we keep</th><th scope="col" role="columnheader">Why</th></tr></thead>
           <tbody role="rowgroup">
-            <tr role="row"><td role="cell" data-label="Form">Waitlist</td><td role="cell" data-label="What we keep">Phone or email, area, which group fits you, your name if you add it, your referral code and the code you joined with</td><td role="cell" data-label="Why">To invite you, and to decide which areas to open first</td></tr>
+            <tr role="row"><td role="cell" data-label="Form">Waiting list</td><td role="cell" data-label="What we keep">Your phone number or email address</td><td role="cell" data-label="Why">To tell you when you can try Plansy</td></tr>
             <tr role="row"><td role="cell" data-label="Form">Venue claim</td><td role="cell" data-label="What we keep">Your name, role, phone or email, the venue's name, area and link, and whether you ticked the WhatsApp box</td><td role="cell" data-label="Why">To check the venue is yours and to talk to you about it. If you ticked the box, to send you booking requests on WhatsApp, which WhatsApp's owner, Meta, carries.</td></tr>
             <tr role="row"><td role="cell" data-label="Form">Event</td><td role="cell" data-label="What we keep">Your phone or email, the organiser's name and the event's details</td><td role="cell" data-label="Why">To check the event and to contact you about it. Your contact is not shown on the listing.</td></tr>
             <tr role="row"><td role="cell" data-label="Form">Removal or correction</td><td role="cell" data-label="What we keep">Your phone or email, how you are connected to the item, and your request with any link you add</td><td role="cell" data-label="Why">To act on it and tell you what we did</td></tr>
@@ -48,6 +49,9 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         </table>
       </div>
       <p>Each entry also records the date and which version of this notice you agreed to.</p>
+      {!SAVES_FOR_REAL && (
+        <p>The waiting list form is a draft: today it saves nothing and sends nothing.</p>
+      )}
       {supabase ? (
         <p>
           To stop spam, our database also keeps a scrambled code made from your internet address, mixed with a secret
@@ -85,7 +89,7 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
 
       <h2>How long we keep it</h2>
       <ul>
-        <li><b>Waitlist:</b> until you ask us to delete it, and no longer than 12 months after the app opens in your area.</li>
+        <li><b>Waiting list:</b> until you ask us to delete it, and no longer than 12 months after Plansy opens.</li>
         <li><b>Venue claims:</b> until the claim ends, and 7 years after that. Your contact details go 12 months after we last spoke.</li>
         <li><b>Events:</b> while the listing is on Plansy. Your contact details go 12 months after we last spoke.</li>
         <li><b>Removal requests:</b> your contact details go 12 months after we close them. We keep the request and what we did for 7 years, to show we acted.</li>
@@ -111,7 +115,7 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
       </p>
 
       <h2>Children</h2>
-      <p>The waitlist is for people aged 13 and over. If you're under 18, sign up with a parent's or guardian's permission.</p>
+      <p>The waiting list is for people aged 13 and over. If you're under 18, sign up with a parent's or guardian's permission.</p>
 
       <h2>Changes</h2>
       <p>If we change this notice, we'll update the date at the top. Each sign-up records the version you agreed to.</p>

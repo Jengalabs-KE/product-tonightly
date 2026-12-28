@@ -10,12 +10,15 @@ interface Props {
   /** Header style: over the dark hero band, or on a plain page. */
   header?: 'night' | 'plain';
   noindex?: boolean;
+  /** The home page: the header and footer carry no links to the pages for venues and organisers. */
+  landing?: boolean;
 }
 const {
   title = "Plansy: everyone's in",
-  description = "Pitch a spot, vote with your crew, and Tilly books it. Lunch, a day out, a show or a night out, any day, any hour. Coming to Nairobi first.",
+  description = "From “what are we doing tonight?” to one plan, with one link and a quick vote. Not open yet: join the waiting list.",
   header = 'night',
   noindex = false,
+  landing = false,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 // Share card: always the full Netlify address, so link previews work wherever the page is opened.
@@ -49,17 +52,17 @@ const og = 'https://plansy.netlify.app/generated/og.png';
     <meta property="og:image" content={og} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Plansy. Everyone's in. From maybe to it's on. Pitch a spot, vote with your crew, and Tilly books it." />
+    <meta property="og:image:alt" content="Plansy. Everyone's in. From maybe to it's on. One link and a quick vote." />
     <meta property="og:locale" content="en_KE" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content={og} />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <Header variant={header} />
+    <Header variant={header} landing={landing} />
     <main id="main">
       <slot />
     </main>
-    <Footer />
+    <Footer landing={landing} />
   </body>
 </html>

@@ -1,0 +1,48 @@
+---
+// The three messages of the message guide, each held to what the app on main does.
+import Icon from '../Icon.astro';
+const messages = [
+  {
+    icon: 'link',
+    title: "One link. Your friends don't need the app.",
+    text: 'You start the plan in Plansy. The invite for WhatsApp is written for you, and you send it. Your friends open the link in their browser and tap In, Maybe or Pass.',
+  },
+  {
+    icon: 'eye-slash',
+    title: 'A vote where nobody gets put on the spot.',
+    text: "Once you've voted you see totals, not names. The organiser can hide them until the vote closes. If you set a budget, only you see it.",
+    note: "Who's coming is shown to the plan. In a small plan, the totals can still show how someone voted.",
+  },
+  {
+    icon: 'check-circle',
+    title: 'After the vote: book it, get there, square up.',
+    text: "You book: where we have the place's number, the message or the words to say are written for you. Directions and ride links get you there. Split the bill and see who says they've paid.",
+    note: 'You send, you call and you pay each other. Plansy holds no money.',
+  },
+];
+---
+<section id="how" class="section surface" aria-labelledby="how-title">
+  <div class="container">
+    <div class="section-head">
+      <h2 id="how-title" class="display">How it works.</h2>
+    </div>
+    <ul class="cards">
+      {messages.map((m) => (
+        <li>
+          <span class="icon-tile"><Icon name={m.icon} /></span>
+          <h3 class="title-3">{m.title}</h3>
+          <p>{m.text}</p>
+          {m.note && <p class="note">{m.note}</p>}
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .cards { list-style: none; display: grid; gap: 16px; }
+  @media (min-width: 900px) { .cards { grid-template-columns: repeat(3, 1fr); gap: 24px; } }
+  li { background: var(--bg); border-radius: var(--radius-xl); padding: 24px; display: grid; gap: 12px; align-content: start; }
+  li p { margin: 0; color: var(--text-2); }
+  li .note { font-size: 0.875rem; color: var(--text-muted); }
+</style>

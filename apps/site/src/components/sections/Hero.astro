@@ -1,69 +1,72 @@
 ---
-import PhoneHuddle from '../art/PhoneHuddle.astro';
-import Icon from '../Icon.astro';
+// The promise, and one example of the vote. The places in the example are made up and say so.
+const places = [
+  { name: 'Garden Table (demo)', area: 'Westlands', tally: '3 In · 1 Maybe · 0 Pass', mine: 'In' },
+  { name: 'Corner Grill (demo)', area: 'Kilimani', tally: '1 In · 2 Maybe · 1 Pass', mine: 'Maybe' },
+];
+const votes = ['In', 'Maybe', 'Pass'];
 ---
-<section class="hero on-night" aria-labelledby="hero-title">
+<section class="hero" aria-labelledby="hero-title">
   <div class="container grid">
     <div class="copy">
-      <p class="overline"><span class="dot" aria-hidden="true"></span>Coming to Nairobi first</p>
+      <p class="overline">Not open yet · Nairobi first</p>
       <h1 id="hero-title" class="display-xl">Everyone's in.</h1>
-      <p class="lead">
-        From maybe to it's on. Pitch a spot, vote with your crew, and Tilly books it.
-        Lunch, a day out, a show or a night out, any day, any hour.
-      </p>
-      <div class="btn-row">
-        <a class="btn btn-glow" href="#join">Join the waitlist</a>
-        <a class="btn btn-outline" href="#how">How a plan works <Icon name="arrow-down" /></a>
-      </div>
-      <p class="note small">Free for people going out. Friends vote from a WhatsApp link, no app needed.</p>
+      <p class="lead">From “what are we doing tonight?” to one plan, with one link and a quick vote.</p>
+      <p class="second">From maybe to it's on.</p>
+      <p><a class="btn btn-primary cta" href="#join">Join the waiting list</a></p>
     </div>
 
-    <div class="art">
-      <div class="phone-wrap">
-        <PhoneHuddle />
-        <div class="chip chip-a" aria-hidden="true">
-          <Icon name="link" />
-          <span><b>1 link</b> · 6 friends · 0 installs</span>
-        </div>
-        <div class="chip chip-b" aria-hidden="true">
-          <Icon name="check-circle" weight="fill" class="icon tick" />
-          <span><b>It's on.</b> Friday, 8pm</span>
-        </div>
+    <figure class="example" aria-label="Example of a vote in Plansy, with made-up places. Two places for Saturday lunch, each with its totals and the choices In, Maybe and Pass.">
+      <div aria-hidden="true">
+        <p class="tag">Example</p>
+        <p class="plan">Saturday lunch</p>
+        <ul>
+          {places.map((p) => (
+            <li>
+              <p class="name">{p.name}</p>
+              <p class="meta">{p.area} · {p.tally}</p>
+              <p class="choices">
+                {votes.map((v) => <span class:list={['choice', { mine: v === p.mine }]}>{v}</span>)}
+              </p>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </figure>
   </div>
-
 </section>
 
 <style>
-  .hero { position: relative; overflow: hidden; padding-top: clamp(104px, 14vw, 148px); }
-  .grid { position: relative; z-index: 1; display: grid; gap: 40px; align-items: center; padding-bottom: 72px; }
-  @media (min-width: 960px) { .grid { grid-template-columns: 1.05fr 1fr; gap: 24px; padding-bottom: 96px; } }
+  .hero { padding-block: clamp(32px, 7vw, 96px) clamp(16px, 4vw, 48px); }
+  .grid { display: grid; gap: 40px; align-items: center; }
+  @media (min-width: 900px) { .grid { grid-template-columns: 1.15fr 1fr; gap: 64px; } }
+  .overline { margin: 0 0 16px; }
+  h1 { margin-bottom: 20px; }
+  .lead { margin-bottom: 12px; max-width: 30ch; }
+  .second { font-weight: 700; margin-bottom: 28px; }
+  .cta { width: 100%; }
+  @media (min-width: 480px) { .cta { width: auto; } }
 
-  .copy { max-width: 600px; }
-  .overline { margin: 0 0 18px; }
-  .overline .dot { color: var(--primary); }
-  h1 { margin-bottom: 22px; }
-  .lead { margin-bottom: 30px; max-width: 34ch; }
-  .note { margin-top: 18px; color: var(--text-muted); }
-
-  .art { position: relative; display: grid; place-items: center; min-height: 560px; }
-  .phone-wrap { position: relative; animation: lift 700ms var(--ease-enter) 120ms both; }
-  @keyframes lift { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-
-  .chip {
-    position: absolute; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 999px;
-    background: #FFFFFF; color: #17181C; font-size: 13px; white-space: nowrap;
-    box-shadow: 0 12px 40px -8px rgba(23, 24, 28, 0.5);
+  .example {
+    margin: 0 auto; width: 100%; max-width: 380px; padding: 20px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-md);
   }
-  .chip :global(.icon) { width: 18px; height: 18px; color: #2457F5; }
-  .chip :global(.tick) { color: #1A7F46; }
-  .chip-a { top: -18px; left: -110px; }
-  .chip-b { bottom: 150px; right: -88px; }
-  @media (max-width: 560px) {
-    .chip-a { left: -6px; top: -22px; }
-    .chip-b { right: -10px; bottom: 172px; }
-    .art { min-height: 0; }
+  .example p { margin: 0; }
+  .tag {
+    display: inline-block; font-size: 0.75rem; font-weight: 700; color: var(--text-2);
+    border: 1px solid currentColor; border-radius: var(--radius-pill); padding: 1px 10px;
   }
-
+  .example .plan { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; letter-spacing: -0.02em; margin: 10px 0 12px; }
+  ul { list-style: none; display: grid; gap: 10px; }
+  li { background: var(--bg); border-radius: var(--radius-lg); padding: 14px; }
+  .name { font-weight: 700; }
+  .meta { font-size: 0.875rem; color: var(--text-muted); }
+  .example .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .choice {
+    text-align: center; padding: 8px 0; border-radius: var(--radius-sm); background: var(--secondary);
+    color: var(--on-secondary); font-weight: 600; font-size: 0.875rem;
+  }
+  /* Brand v2: In is green, Maybe is jacaranda. The border and weight carry it too, never colour alone. */
+  .choice.mine { font-weight: 800; box-shadow: inset 0 0 0 2px var(--success); }
+  li + li .choice.mine { box-shadow: inset 0 0 0 2px var(--accent); }
 </style>

@@ -281,7 +281,8 @@ test('the venue and organiser pages say when Plansy opens, at the top and in the
     assert.match(text(sent), /Plansy is not open yet/, `${page}: the sent message does not say it`);
   }
   assert.match(text(read('organisers/index.html')), /dated before we open, it will not be shown/);
-  assert.match(text(read('index.html')), /We open in Nairobi first, in 2027/);
+  // The home page gives no date (message guide, section 8).
+  assert.ok(!/\b20[3-9]\d\b|We open in/.test(text(read('index.html'))));
 });
 
 // Under 720 px each row shows as a block, and a cell is named by its data-label instead of the header row.

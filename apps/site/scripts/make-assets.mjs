@@ -20,6 +20,11 @@ for (const f of ['plansy-wordmark.svg', 'plansy-wordmark-dark.svg', 'plansy-mark
   copyFileSync(resolve(logo, f), resolve(gen, f));
 }
 
+// The brand's display face (brand/v2): Figtree, served from this site with its licence.
+const figtree = resolve(root, '../../brand/social/src/fonts');
+copyFileSync(resolve(figtree, 'figtree-latin-wght-normal.woff2'), resolve(pub, 'figtree.woff2'));
+copyFileSync(resolve(figtree, 'OFL-Figtree.txt'), resolve(pub, 'OFL-Figtree.txt'));
+
 // 2. Favicons and app icons.
 const icon = readFileSync(resolve(logo, 'plansy-icon.svg'));
 const iconRounded = readFileSync(resolve(logo, 'plansy-icon-rounded.svg'));
@@ -53,9 +58,9 @@ const card = h('div', {
     { type: 'img', props: { src: dataUri(wordmarkDark), width: 264, height: 100 } },
     h('div', { display: 'flex', flexDirection: 'column' }, [
       h('div', { fontFamily: 'Jakarta', fontWeight: 800, fontSize: 104, letterSpacing: -3, lineHeight: 1 }, "Everyone's in."),
-      h('div', { marginTop: 24, fontSize: 34, fontWeight: 500, color: '#D3D6DC', lineHeight: 1.3, maxWidth: 620 }, 'From maybe to it\'s on. Pitch a spot, vote with your crew, and Tilly books it.'),
+      h('div', { marginTop: 24, fontSize: 34, fontWeight: 500, color: '#D3D6DC', lineHeight: 1.3, maxWidth: 620 }, 'From maybe to it\'s on. One link and a quick vote.'),
     ]),
-    h('div', { display: 'flex', fontSize: 26, fontWeight: 700, color: '#93B2FF' }, 'Coming to Nairobi first · Join the waitlist'),
+    h('div', { display: 'flex', fontSize: 26, fontWeight: 700, color: '#93B2FF' }, 'Nairobi first · Join the waiting list'),
   ]),
   h('div', { display: 'flex', width: 336, height: 502, justifyContent: 'flex-end', alignItems: 'center' }, [
     { type: 'img', props: { src: dataUri(markDark), width: 213, height: 300 } },

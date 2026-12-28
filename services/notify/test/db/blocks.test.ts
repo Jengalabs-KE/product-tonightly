@@ -67,6 +67,9 @@ describe.each(["the reader made the block", "the other person made it"])("%s", (
     const [a, b] = across(reader, org);
     await block(a, b);
     expect(await activity(reader)).not.toContain("Zawadi");
+    // Nor once they are called something else: the words were kept as they went out.
+    await owner()`update public.users set first_name = 'Imani' where id = ${org.id}`;
+    expect(await activity(reader)).not.toContain("Zawadi");
     await unblock(a, b);
     expect(await activity(reader)).toContain("Zawadi");
   });

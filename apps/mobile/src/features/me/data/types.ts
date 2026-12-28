@@ -138,6 +138,6 @@ export type BlockList = { blocked: BlockedPerson[] };
 export type BlockResponse = { blocked: boolean };
 /** My own plans and crews that this person leaves if I block them. */
 export type BlockEffects = {
-  plans: { planId: Uuid; title: string | null; planDate: string | null; booked: boolean }[];
+  plans: { planId: Uuid; title: string | null; planDate: string | null; booked: boolean; bill?: boolean }[];
   crews: { crewId: Uuid; name: string }[];
 };

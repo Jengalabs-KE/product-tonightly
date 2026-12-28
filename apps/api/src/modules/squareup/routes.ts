@@ -23,6 +23,7 @@
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
+import { blockedBetween, blockedWith } from "../blocks/between";
 import { billChangedWords, type GuestSquareUpView, type SeenShare, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
 import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
@@ -258,6 +259,7 @@ export const squareUpHandlers: Handlers = {
         values (${params.planId}, ${user.userId}, ${result.totalShillings * 100}, ${result.tipShillings * 100}, 'KES', ${body.split.mode},
                 'organiser', ${body.payToNumber}, ${tx.json(body.split as never)}, ${body.venueName ?? null})
         returning id`;
+      const across = await blockedWith(tx, user.userId, inPlan.map((m) => m.userId));
       for (const l of result.lines) {
         let s = newShare(l.memberId, l.due);
         // Paying the collector back: they paid the bill, so their own part is settled.
@@ -270,7 +272,8 @@ export const squareUpHandlers: Handlers = {
         }
         await tx`insert into public.square_up_shares (square_up_id, user_id, amount_minor, state)
                  values (${row!.id}, ${l.memberId}, ${s.amount * 100}, ${s.state})`;
-        if (s.state === "owed")
+        // Asking somebody for money does not cross a block. They still see their part in the Plan.
+        if (s.state === "owed" && !across.has(l.memberId))
           await queueNotification(tx, { userId: l.memberId, type: "squareup_request", payload: { planId: params.planId }, dedupeKey: `squareup_request:${row!.id}` });
       }
       return view(tx, await current(tx, params.planId), user.userId);
@@ -324,7 +327,7 @@ export const squareUpHandlers: Handlers = {
       const notArrived = body.action === "not_received" ? s.paidIn ?? "mpesa" : body.action === "remind" ? s.notArrived : null;
       await saveShare(tx, r.id, s, next, paidIn, notArrived);
       // Someone who has left the Plan cannot open the bill, so nothing is queued for them in the app.
-      if (body.action === "remind" && (await membership(tx, params.planId, params.userId))?.joinApproved)
+      if (body.action === "remind" && (await membership(tx, params.planId, params.userId))?.joinApproved && !(await blockedBetween(tx, user.userId, params.userId)))
         await queueNotification(tx, { userId: params.userId, type: "squareup_reminder", payload: { planId: params.planId }, dedupeKey: `squareup_reminder:${r.id}:${next.remindersSent}` });
       await settleIfDone(tx, r.id);
       return view(tx, await current(tx, params.planId), user.userId);

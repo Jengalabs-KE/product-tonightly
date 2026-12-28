@@ -19,8 +19,10 @@
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, notFound } from "../../lib/errors";
 import { FINAL_STATES } from "../bookings/self/routes";
+import { enqueue } from "../../worker/queue";
+import { retrying } from "../consents/retry";
 import { lockPlanRow } from "../plans/engine";
-import { LIVE_STATUSES, takeOutQuietly } from "../plans/take-out";
+import { LIVE_STATUSES, takeOutQuietly, waiting } from "../plans/take-out";
 import { takeHandler, type TakeHandlers } from "../takes/binder";
 
 /** Statuses of a Plan that is over. A called-off one can be brought back; that takes them out then (plans/close.ts). */
@@ -43,14 +45,68 @@ const liveOwnPlans = (tx: Tx, organiser: string, person: string) => tx`
   p.kind = 'plan' and p.organiser_id = ${organiser} and p.status = any(${LIVE_STATUSES as string[]}::text[])
   and exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${person} and m.role <> 'organiser')`;
 
-/** An invitation nobody answered (someone waiting in line for a seat did answer), or a request to join nobody let in. */
-const waiting = (tx: Tx) => tx`(not m.join_approved or (m.state = 'invited'
-  and not exists (select 1 from public.plan_seat_line l where l.plan_id = m.plan_id and l.user_id = m.user_id)))`;
-
 /** What waits between the two, in Plans that `organiser` runs. */
 const waitingIn = (tx: Tx, organiser: string, person: string) => tx`
   p.kind = 'plan' and p.organiser_id = ${organiser} and p.status <> all(${OVER}::text[])
   and exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${person} and m.role <> 'organiser' and ${waiting(tx)})`;
+
+export const SETTLE_BLOCK_JOB = "blocks.settle";
+/** Seconds after a block. The second is well past the longest a request can run. */
+const SETTLE_AGAIN = [10, 120];
+
+/** Everything a block ends, for a block that is there. Safe to run again: it only takes away. */
+async function settleBlock(tx: Tx, me: string, them: string): Promise<void> {
+    await tx`delete from public.follows
+              where (follower_id = ${me} and followed_id = ${them}) or (follower_id = ${them} and followed_id = ${me})`;
+
+    // Every Plan either of them runs is locked first, in one order, whoever is in it: an invitation or a join
+    // on its way holds that lock, so it is either in the Plan by now or reads the block when its turn comes.
+    const plans = await tx<{ id: string }[]>`
+      select p.id from public.plans p
+       where p.kind = 'plan' and p.organiser_id in (${me}, ${them}) and p.status <> all(${OVER}::text[])
+       order by p.id for update`;
+    const ids = plans.map((p) => p.id);
+    if (ids.length) {
+      const leave = await tx<{ id: string; who: string }[]>`
+        select p.id, ${them}::uuid as who from public.plans p
+         where p.id = any(${ids}::uuid[]) and ((${liveOwnPlans(tx, me, them)}) or (${waitingIn(tx, me, them)}))
+        union all
+        select p.id, ${me}::uuid from public.plans p
+         where p.id = any(${ids}::uuid[]) and ${waitingIn(tx, them, me)}
+        order by 1`;
+      for (const l of leave) await takeOutQuietly(tx, await lockPlanRow(tx, l.id, true), l.who);
+    }
+
+    // Parties: neither sees the other's any more, so the answers go too, and an unblock does not bring them back.
+    await tx`delete from public.party_rsvps r using public.plans p
+              where p.id = r.plan_id and p.kind = 'party' and p.status <> all(${OVER}::text[])
+                and ((p.organiser_id = ${me} and r.user_id = ${them}) or (p.organiser_id = ${them} and r.user_id = ${me}))`;
+
+    // Nor do they stay on as a co-host of a party the blocker hosts.
+    await tx`delete from public.plan_members m using public.plans p
+              where p.id = m.plan_id and p.kind = 'party' and p.organiser_id = ${me} and p.status <> all(${OVER}::text[])
+                and m.user_id = ${them} and m.role <> 'organiser'`;
+
+    // Crews the blocker owns. The row lock is the one joining by link takes.
+    const crews = await tx<{ id: string }[]>`
+      select c.id from public.crews c join public.crew_members o on o.crew_id = c.id and o.user_id = ${me} and o.role = 'owner'
+       where c.deleted_at is null order by c.id for update of c`;
+    if (crews.length)
+      await tx`delete from public.crew_members where crew_id = any(${crews.map((c) => c.id)}::uuid[]) and user_id = ${them} and role <> 'owner'`;
+
+    // A notice about one of them to the other, written before the block and not sent yet, is not sent.
+    await tx`update public.notifications n
+                set state = 'suppressed', suppression_reason = 'stale', claimed_at = null, updated_at = now()
+              where n.user_id in (${me}, ${them}) and n.state in ('queued', 'whatsapp_queued')
+                and private.notice_across_block(n.user_id, n.type, n.payload)`;
+}
+
+/** The job: again a little later, unless the block has been taken off since. */
+export async function settleBlockAgain(tx: Tx, blockerId: string, blockedId: string): Promise<{ settled: boolean }> {
+  const [there] = await tx`select 1 from public.blocks where blocker_id = ${blockerId} and blocked_id = ${blockedId}`;
+  if (there) await settleBlock(tx, blockerId, blockedId);
+  return { settled: Boolean(there) };
+}
 
 export const blockHandlers: TakeHandlers = {
   listBlocks: takeHandler("listBlocks", async ({ deps, user }) => {
@@ -66,11 +122,12 @@ export const blockHandlers: TakeHandlers = {
   getBlockEffects: takeHandler("getBlockEffects", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
       const them = await requireOther(tx, user.userId, params.userId);
-      const plans = await tx<{ planId: string; title: string | null; planDate: string | null; booked: boolean }[]>`
+      const plans = await tx<{ planId: string; title: string | null; planDate: string | null; booked: boolean; bill: boolean }[]>`
         select p.id as plan_id, p.title, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
                p.status in ('booking', 'booked')
                  or exists (select 1 from public.bookings b where b.plan_id = p.id
-                             and (b.state = 'confirmed' or b.state <> all(${FINAL_STATES as unknown as string[]}::text[]))) as booked
+                             and (b.state = 'confirmed' or b.state <> all(${FINAL_STATES as unknown as string[]}::text[]))) as booked,
+               exists (select 1 from public.square_ups s where s.plan_id = p.id and s.status = 'open' and s.created_by = ${them}) as bill
           from public.plans p where ${liveOwnPlans(tx, user.userId, them)}
          order by p.plan_date nulls last, p.id limit 100`;
       const crews = await tx<{ crewId: string; name: string }[]>`
@@ -83,48 +140,17 @@ export const blockHandlers: TakeHandlers = {
 
   blockUser: takeHandler("blockUser", async ({ deps, user, params }) => {
     const me = user.userId;
-    await deps.db.service(me, async (tx) => {
+    // Again when the database broke a deadlock with somebody moving between two of these Plans. Nothing was written.
+    await retrying(() => deps.db.service(me, async (tx) => {
       const them = await requireOther(tx, me, params.userId);
       await tx`insert into public.blocks (blocker_id, blocked_id) values (${me}, ${them}) on conflict do nothing`;
-      await tx`delete from public.follows
-                where (follower_id = ${me} and followed_id = ${them}) or (follower_id = ${them} and followed_id = ${me})`;
-
-      // Every Plan either of them runs is locked first, in one order, whoever is in it: an invitation or a join
-      // on its way holds that lock, so it is either in the Plan by now or reads the block when its turn comes.
-      const plans = await tx<{ id: string }[]>`
-        select p.id from public.plans p
-         where p.kind = 'plan' and p.organiser_id in (${me}, ${them}) and p.status <> all(${OVER}::text[])
-         order by p.id for update`;
-      const ids = plans.map((p) => p.id);
-      if (ids.length) {
-        const leave = await tx<{ id: string; who: string }[]>`
-          select p.id, ${them}::uuid as who from public.plans p
-           where p.id = any(${ids}::uuid[]) and ((${liveOwnPlans(tx, me, them)}) or (${waitingIn(tx, me, them)}))
-          union all
-          select p.id, ${me}::uuid from public.plans p
-           where p.id = any(${ids}::uuid[]) and ${waitingIn(tx, them, me)}
-          order by 1`;
-        for (const l of leave) await takeOutQuietly(tx, await lockPlanRow(tx, l.id, true), l.who);
-      }
-
-      // Parties: neither sees the other's any more, so the answers go too, and an unblock does not bring them back.
-      await tx`delete from public.party_rsvps r using public.plans p
-                where p.id = r.plan_id and p.kind = 'party' and p.status <> all(${OVER}::text[])
-                  and ((p.organiser_id = ${me} and r.user_id = ${them}) or (p.organiser_id = ${them} and r.user_id = ${me}))`;
-
-      // Crews the blocker owns. The row lock is the one joining by link takes.
-      const crews = await tx<{ id: string }[]>`
-        select c.id from public.crews c join public.crew_members o on o.crew_id = c.id and o.user_id = ${me} and o.role = 'owner'
-         where c.deleted_at is null order by c.id for update of c`;
-      if (crews.length)
-        await tx`delete from public.crew_members where crew_id = any(${crews.map((c) => c.id)}::uuid[]) and user_id = ${them} and role <> 'owner'`;
-
-      // A notice about one of them to the other, written before the block and not sent yet, is not sent.
-      await tx`update public.notifications n
-                  set state = 'suppressed', suppression_reason = 'stale', claimed_at = null, updated_at = now()
-                where n.user_id in (${me}, ${them}) and n.state in ('queued', 'whatsapp_queued')
-                  and private.notice_across_block(n.user_id, n.type, n.payload)`;
-    });
+      await settleBlock(tx, me, them);
+      // Something the other was doing in the same second (starting a Plan with you, following you, taking a Plan
+      // over) may not have seen the block, and is not there to be seen here. Look again once it has ended.
+      for (const [n, seconds] of SETTLE_AGAIN.entries())
+        await enqueue(tx, SETTLE_BLOCK_JOB, { blockerId: me, blockedId: them },
+          { runAt: new Date(Date.now() + seconds * 1000), dedupeKey: `${SETTLE_BLOCK_JOB}:${me}:${them}:${n}` });
+    }));
     return { blocked: true };
   }),
 

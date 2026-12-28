@@ -332,6 +332,8 @@ export const BlockEffects = z.object({
     planDate: z.string().nullable(),
     /** A booking stands or was asked for: it still counts this person, and we do not change it. */
     booked: z.boolean(),
+    /** They paid the bill and it is still open: it ends for everyone when they go, as when a payer leaves. */
+    bill: z.boolean(),
   })),
   crews: z.array(z.object({ crewId: Uuid, name: z.string() })),
 });

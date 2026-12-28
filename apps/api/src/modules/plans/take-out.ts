@@ -55,14 +55,21 @@ export async function takeOutQuietly(tx: Tx, row: PlanRow, personId: string): Pr
   return true;
 }
 
-/** Everyone this organiser has blocked leaves the Plan. The caller holds the Plan row lock. */
+/** An invitation nobody answered (someone waiting in line for a seat did answer), or a request to join nobody let in. */
+export const waiting = (tx: Tx) => tx`(not m.join_approved or (m.state = 'invited'
+  and not exists (select 1 from public.plan_seat_line l where l.plan_id = m.plan_id and l.user_id = m.user_id)))`;
+
+/**
+ * For a Plan that has a new organiser, or is back on: everyone the organiser has blocked leaves it, and an
+ * invitation or request that waits goes, whoever of the two made the block. The caller holds the Plan row lock.
+ */
 export async function takeOutBlockedBy(tx: Tx, planId: string, organiserId: string): Promise<void> {
-  const people = await tx<{ userId: string }[]>`
-    select m.user_id from public.plan_members m
-      join public.blocks b on b.blocker_id = ${organiserId} and b.blocked_id = m.user_id
-     where m.plan_id = ${planId} and m.role <> 'organiser' order by m.user_id`;
+  const people = await tx<{ userId: string; waits: boolean }[]>`
+    select m.user_id, ${waiting(tx)} as waits from public.plan_members m
+     where m.plan_id = ${planId} and m.role <> 'organiser' and private.is_blocked_between(${organiserId}::uuid, m.user_id)
+       and (${waiting(tx)} or exists (select 1 from public.blocks b where b.blocker_id = ${organiserId} and b.blocked_id = m.user_id))
+     order by m.user_id`;
   if (people.length === 0) return;
   const row = await lockPlanRow(tx, planId, true);
-  if (!LIVE_STATUSES.includes(row.status)) return;
-  for (const p of people) await takeOutQuietly(tx, row, p.userId);
+  for (const p of people) if (p.waits || LIVE_STATUSES.includes(row.status)) await takeOutQuietly(tx, row, p.userId);
 }

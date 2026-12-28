@@ -123,7 +123,7 @@ export interface ActivityItem {
  * "tonight" or "has a table for 4" is not read days later as news. "How was it?" stays: its expiry only
  * stops delivery, and the ask is still true the next day. An older idea or alert about an 18+ place is
  * left out while the person says they are under 18, so a page can be shorter than its limit. A message about
- * somebody the person shares a block with, or that starts with that organiser's name, is left out while the block stands.
+ * somebody the person shares a block with, or that names that organiser (whatever they are called now), is left out while the block stands.
  */
 /**
  * The page cursor is "<created_at as Postgres prints it>_<id>": the exact microseconds (a JS Date
@@ -154,7 +154,7 @@ export async function listActivity(db: NotifyDb, userId: string, opts: { before?
        and not (type in ('plan_reopened', 'plan_restored', 'plan_helper_request') and exists (
              select 1 from public.plans p join public.users o on o.id = p.organiser_id
               where p.id::text = payload ->> 'planId' and private.is_blocked_between(o.id, notifications.user_id)
-                and starts_with(content ->> 'body', btrim(o.first_name) || ' ')))
+                and not starts_with(content ->> 'body', 'The organiser ')))
        and (type = 'review_nudge' or not coalesce(coalesce(
              case when payload ->> 'expiresAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (payload ->> 'expiresAt')::timestamptz end,
              created_at + make_interval(mins => (select s.mins from unnest(${ALERTS.map((d) => d.type)}::text[], ${ALERTS.map((d) => d.staleAfterMin)}::int[]) as s(t, mins)

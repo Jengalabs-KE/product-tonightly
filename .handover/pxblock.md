@@ -1,5 +1,88 @@
-# pxblock: finish blocking a person
+# pxblock: block a person, unblock, and the list of people you blocked
 
-Status: started
+Status: REVIEWING
+Ran as: opus, effort medium. Branch: `claude/pxblock-build-2rumny`, from main at 38d5ae279. High-risk: ROUNDS
 
-Branch base: `origin/main` at 38d5ae279.
+**For the merge session:** the session was given this branch name. It names the vendor, which decision 146 forbids: rename it when merging. Nothing of `oracle/plsblock` was merged; that branch can be closed once this lands.
+
+## What was on main already
+The `blocks` table and its own-row reading rule, `private.is_blocked_between`, Takes, profiles, follows and feeds hidden across a block, invitations by name, link and Crew refused, and the phone's Block button calling a route that nobody served.
+
+## What changed
+- **Server** (`apps/api/src/modules/blocks/routes.ts`): `GET /me/blocks`, `PUT` and `DELETE /users/:userId/block`, and `GET /users/:userId/block`, which lists the caller's own plans and Crews the person would leave (it says nothing about the other person's).
+- **A block:** ends follows both ways; cancels unanswered invitations and requests to join between the two; takes the blocked person out of the blocker's live plans and Crews; deletes party answers between the two; stops messages already waiting to be sent. No notice, no chat line, no booking change.
+- **Phone:** one block sheet, from a profile and from a Take. It says what happens, that they are not told, and lists your plans and Crews they leave. For a booked plan it asks you to change the number with the venue. Settings, Privacy, Blocked people: list, Unblock, empty state, error state with a retry.
+- **Gaps closed:** the table below.
+
+## Database steps (the final number is given at landing)
+Written from main's present rules, next free numbers on main:
+1. `20261224090200_pxblock_01_comment_blocks.sql`: comments, and answers to a hidden comment.
+2. `20261224090300_pxblock_02_plan_words.sql`: plan chat, and the note and name on a place put forward. The note can no longer be read from the `pitches` table directly.
+3. `20261224090400_pxblock_03_notices.sql`: which messages are about a person.
+Run them before the API is updated: the API calls the functions in 01 and 03.
+
+## One choice, for Nilay
+A plan that is already locked or booked: the blocked person is taken out there too, and the booking still counts them. To change it: `TAKE_OUT_OF_DECIDED_PLANS` in `apps/api/src/modules/plans/take-out.ts`, one line. If you change it, change the words in `apps/mobile/src/features/me/BlockSheet.tsx` too.
+
+## Step 2: every place one person can reach another
+"Fixed" means the check was missing and is now there.
+
+| Place | Block applied? |
+| --- | --- |
+| Plan view: card lines, "Most people" line, "I decide" answers, bill lines of people who left, "Confirmed by" on a booking | Yes, fixed (name left out) |
+| Plan view: list of who is in it | Known limit (finding 6) |
+| Plan chat | Yes, fixed (step 02) |
+| Places put forward: note and name | Yes, fixed (step 02); the place itself stays |
+| "Ask for another place" | Yes, fixed (no name, no notice) |
+| Invitations by name, by link, through a Crew; Crew links | Yes, on main |
+| Requests to join | Yes, fixed (cancelled at the block) |
+| "Nudge", "Running late" | Yes, fixed |
+| Parties: guests and host | Yes, on main; answers between the two now go with the block |
+| Parties: co-host's updates, co-host's guest list, notice of an answer | Yes, fixed |
+| Night: who is here, who is home safe, album | Yes, fixed |
+| Night: "home safe" and "ask everyone" notices | Yes, on main |
+| Takes and reactions | Yes, on main |
+| Comments, answers and the comment count | Yes, fixed (step 01 and the queries) |
+| "Popular here", ratings, buzz, trends | Not needed: counts only, no person |
+| Place photos | Not needed: public, shown without a name |
+| Profile, followers, Seen, feeds, "planned with" | Yes, on main |
+| Messages: push, WhatsApp, in-app Activity | Yes, fixed (step 03: queued before the block, and already in Activity) |
+| Email | Not needed: none is sent about a person |
+| New organiser when one leaves or deletes their account | Yes, fixed: somebody with no block among those who stay comes first; else the people they blocked leave |
+| A called-off plan brought back | Yes, fixed (blocked people are taken out first) |
+| New Crew owner | Yes, fixed, the same way |
+| Data download | Not needed: your own rows only |
+| Reports and the staff queue | Staff see everything, unchanged |
+| Web and guest pages, plan preview | Not needed: signed-out people and guests have no block |
+
+## Step 3: the review's findings
+- 5 party updates: fixed, tested both ways.
+- 6 names in plans run by others: known limit, below.
+- 7 report after blocking: fixed for a comment, a Take and a person. Someone who was blocked gets the same "not found" as for a comment that is gone.
+- 8 and 9 refused place reports: settled on main (they have their own route and show the server's words).
+- 10 weak tests: the phone tests now check the words shown.
+- 11 answer under a hidden comment: fixed in the database and in the count.
+- 12 reports from the web: settled on main (`PlaceActions.tsx` sends them).
+- 13 your own ID in capitals: fixed.
+- 14 "opens soon" words: gone, with a test.
+
+## Known limits
+- In a plan or Crew somebody else runs, both stay. Each still sees the other's first name in the list of who is in it, their answer and votes, and lines the app wrote before the block ("Amina is in").
+- An unblock brings nothing back: follow or invite again.
+- The web app has no block screen. One is needed before the web app opens to the public as a place where people post; not for the phone stores.
+
+## Tests (only the changed files and those beside them; not the full suite)
+TESTS
+
+## Done when
+DONE
+
+## What is left
+- Nilay's choice above.
+- A new phone build: older builds say "opens soon".
+
+## Line for STATUS.md
+pxblock: block, unblock and the list of blocked people are built (server, phone, messages), three database steps, reviewed; to land before any store release.
+
+## Founder said
+Nothing.

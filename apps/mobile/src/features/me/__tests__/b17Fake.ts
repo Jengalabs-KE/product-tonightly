@@ -56,7 +56,7 @@ export function b17World() {
   };
   const blocks = new Set<string>();
   /** My plans and crews that a person leaves when I block them, as the block sheet asks. */
-  const blockEffects = { plans: [] as Array<{ planId: string; title: string | null; planDate: string | null; booked: boolean }>, crews: [] as Array<{ crewId: string; name: string }> };
+  const blockEffects = { plans: [] as Array<{ planId: string; title: string | null; planDate: string | null; booked: boolean; bill?: boolean }>, crews: [] as Array<{ crewId: string; name: string }> };
   let deleted: Record<string, unknown> | null = null;
   /** The API's privacy routes (GET/POST/DELETE /me/account-deletion). */
   let deletion: { scheduled: boolean; deleteAt: string | null; keepTakes: boolean; dueBy: string | null } = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };

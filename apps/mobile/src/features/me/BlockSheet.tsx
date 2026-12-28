@@ -43,7 +43,7 @@ export function BlockSheet({ userId, name, onClose, onBlocked }: { userId: strin
     <Sheet open title={`Block ${name}?`} onClose={onClose}>
       <View style={{ gap: space[3] }}>
         <Text variant="body" color="text-2">You won't see each other's Takes, comments or profile, and you stop following each other. Neither of you can invite or add the other. We don't tell them.</Text>
-        <Text variant="body" color="text-2">In plans and crews somebody else runs, you both stay, but you don't see each other's messages.</Text>
+        <Text variant="body" color="text-2">Invitations and party answers between you are cancelled. In plans and crews somebody else runs, you both stay, but you don't see each other's messages.</Text>
         {effects.loading ? <Loading /> : e ? (mine.length ? (
           <View testID="block-effects">
             <Text variant="label">They are taken out of your:</Text>
@@ -51,6 +51,7 @@ export function BlockSheet({ userId, name, onClose, onBlocked }: { userId: strin
           </View>
         ) : null) : <Text variant="body" color="text-2" testID="block-effects-unknown">They are taken out of plans and crews you run. If one of those plans is booked, the booking still counts them: change the number with the venue.</Text>}
         {e?.plans.some((p) => p.booked) ? <Notice tone="warning">A booking still counts them. We don't change it, so change the number with the venue.</Notice> : null}
+        {e?.plans.some((p) => p.bill) ? <Notice tone="warning">They paid a bill that is still open in one of these plans. When they go, it closes for everyone, so settle it first.</Notice> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Button variant="danger" full loading={busy} onPress={() => void block()} testID="block-confirm">Block</Button>
         <Button variant="ghost" full onPress={onClose}>Cancel</Button>

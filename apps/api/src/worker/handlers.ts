@@ -1,4 +1,5 @@
 import type { Deps } from "../deps";
+import { SETTLE_BLOCK_JOB, settleBlockAgain } from "../modules/blocks/routes";
 import { endOpenDoorSessions } from "../modules/auth/testers";
 import { agentJobHandlers } from "../modules/bookings/agent/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
@@ -184,6 +185,9 @@ export const jobHandlers: Record<string, JobHandler> = {
     }),
   // B31: party reminders, submission drafts and unsent posters.
   /** T36: a seat came free or an offered seat ran out: offer the free seats to the next in line. */
+  /** A block looks again for what crossed it in the same second (blocks/routes.ts). */
+  [SETTLE_BLOCK_JOB]: (deps, job) => deps.db.service(null, (tx) => settleBlockAgain(tx, str(job.payload.blockerId), str(job.payload.blockedId))),
+
   "plan.seats": (deps, job) => deps.db.service(null, (tx) => settleSeats(tx, str(job.payload.planId))),
 
   ...partyJobHandlers,

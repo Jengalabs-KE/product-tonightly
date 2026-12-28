@@ -520,7 +520,7 @@ describe("Seen, Me and people", () => {
   it("the block sheet says what happens, that they are not told, and which plans and crews of mine they leave", async () => {
     const h = await b17Harness();
     h.world.blockEffects.plans.push(
-      { planId: "44444444-4444-4444-8444-000000000001", title: "Friday dinner", planDate: "2027-01-08", booked: true },
+      { planId: "44444444-4444-4444-8444-000000000001", title: "Friday dinner", planDate: "2027-01-08", booked: true, bill: true },
       { planId: "44444444-4444-4444-8444-000000000002", title: null, planDate: null, booked: false },
     );
     h.world.blockEffects.crews.push({ crewId: "44444444-4444-4444-8444-000000000003", name: "Test Crew" });
@@ -530,6 +530,7 @@ describe("Seen, Me and people", () => {
     expect(screen.getByText("Test Crew")).toBeTruthy();
     expect(screen.getByText(/We don't tell them\./)).toBeTruthy();
     expect(screen.getByText(/A booking still counts them\. We don't change it, so change the number with the venue\./)).toBeTruthy();
+    expect(screen.getByText(/They paid a bill that is still open/)).toBeTruthy();
     expect(h.world.callsTo("PUT", `/users/${FRIEND}/block`)).toHaveLength(0); // nothing happens before the tap
     press(tid("block-confirm"));
     await screen.findByText(/Blocked\. You won't see/);

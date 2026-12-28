@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { takesClient, type TakesClient } from "../../src/modules/takes/test/helpers";
 import { handOverGoneOrganisers } from "../../src/modules/plans/organiser-gone";
 import { ok, testCode } from "./bookings-self-helpers";
-import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { settleBlockAgain } from "../../src/modules/blocks/routes";
+import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 let places: string[];
@@ -121,6 +122,70 @@ describe("what a block does to the plans, requests and crews of the two", () => 
     expect(await inPlan(plan.id, b)).toBe(false);
     expect(await notices(b, "plan_restored")).toHaveLength(0);
     expect(await notices(c, "plan_restored")).toHaveLength(1);
+  });
+});
+
+describe("a refusal never shows that there is a block", () => {
+  bothWays("joining by code or link, and the link's page, say what they say to anybody", async (doBlock) => {
+    const [org, p, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(org, []);
+    const over = await planBy(org, [], "expired");
+    await doBlock(org, p);
+    const said = async (x: Promise<unknown>) => { const e = await expectApiError(x, 404); return [e.code, e.message]; };
+    const wrongCode = await said(p.client.call("joinPlan", { body: { keycode: "ZZZZZZ" } }));
+    expect(await said(p.client.call("joinPlan", { body: { keycode: plan.keycode! } }))).toEqual(wrongCode);
+    const ended = await said(p.client.call("planPreview", { params: { linkCode: over.linkCode! } }));
+    expect(await said(p.client.call("planPreview", { params: { linkCode: plan.linkCode! } }))).toEqual(ended);
+    expect(await said(p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } }))).toEqual(ended);
+    expect((await c.client.call("planPreview", { params: { linkCode: plan.linkCode! } })).joinable).toBe(true);
+    expect((await caller(env).client.call("planPreview", { params: { linkCode: plan.linkCode! } })).joinable).toBe(true);
+  });
+});
+
+describe("a block and something that did not see it", () => {
+  const again = (a: P, b: P) => env.deps.db.service(null, (tx) => settleBlockAgain(tx, a.userId, b.userId));
+
+  it("looks again twice after a block, on its own, and not once it is off", async () => {
+    const [a, b] = [await named("Amina"), await named("Baraka")];
+    await block(a, b);
+    const jobs = await sql()<{ runAt: Date }[]>`select run_at from public.jobs where kind = 'blocks.settle' and payload ->> 'blockerId' = ${a.userId} order by run_at`;
+    expect(jobs).toHaveLength(2);
+    await sql()`insert into public.follows (follower_id, followed_id) values (${b.userId}, ${a.userId})`;
+    await sql()`update public.jobs set run_at = now() - interval '1 second' where kind = 'blocks.settle' and payload ->> 'blockerId' = ${a.userId}`;
+    await env.worker.tick();
+    const follows = () => sql()`select 1 from public.follows where follower_id = ${b.userId} and followed_id = ${a.userId}`;
+    expect(await follows()).toHaveLength(0);
+    await a.api.call("unblockUser", { params: { userId: b.userId } });
+    await sql()`insert into public.follows (follower_id, followed_id) values (${b.userId}, ${a.userId})`;
+    expect(await again(a, b)).toEqual({ settled: false });
+    expect(await follows()).toHaveLength(1);
+  });
+
+  it("a plan started, and a plan taken over, in the same second are put right", async () => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const theirs = await planBy(b, []);
+    const mine = await planBy(c, [a, b]);
+    await block(a, b);
+    // As if each had committed a moment after the block looked.
+    await sql()`insert into public.plan_members (plan_id, user_id, role, state) values (${theirs.id}, ${a.userId}, 'member', 'invited')`;
+    await sql()`update public.plan_members set role = 'member' where plan_id = ${mine.id} and user_id = ${c.userId}`;
+    await sql()`update public.plan_members set role = 'organiser' where plan_id = ${mine.id} and user_id = ${a.userId}`;
+    await sql()`update public.plans set organiser_id = ${a.userId} where id = ${mine.id}`;
+    await again(a, b);
+    expect(await inPlan(theirs.id, a)).toBe(false);
+    expect(await inPlan(mine.id, b)).toBe(false);
+    expect(await inPlan(mine.id, a) && (await inPlan(mine.id, c))).toBe(true);
+  });
+
+  bothWays("an invitation nobody answered does not come back with a plan that was called off", async (doBlock) => {
+    const [org, p] = [await named("Amina"), await named("Baraka")];
+    const plan = await planBy(org, []);
+    await sql()`insert into public.plan_members (plan_id, user_id, role, state) values (${plan.id}, ${p.userId}, 'member', 'invited')`;
+    await org.client.call("cancelPlan", { params: { planId: plan.id } });
+    await doBlock(org, p);
+    await org.client.call("restorePlan", { params: { planId: plan.id } });
+    expect(await inPlan(plan.id, p)).toBe(false);
+    expect(await notices(p, "plan_restored")).toHaveLength(0);
   });
 });
 
@@ -321,6 +386,28 @@ describe("a plan whose organiser a member blocked: neither is named to the other
   });
 });
 
+describe("paying back", () => {
+  bothWays("no request or reminder crosses; the part is still on the bill", async (doBlock) => {
+    const [org, payer, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+    const plan = await planBy(org, [payer, m, c], "happened");
+    await doBlock(payer, m);
+    await payer.client.call("createSquareUp", { params: { planId: plan.id }, body: {
+      split: { mode: "even", members: [payer.userId, m.userId, c.userId], totalCents: 300_000 }, payToNumber: "+254700000002", shareNumber: true, venueName: "Made-up Grill" } });
+    for (const p of [m, c]) await payer.client.call("squareUpShare", { params: { planId: plan.id, userId: p.userId }, body: { action: "remind" } });
+    expect(await notices(m)).toHaveLength(0);
+    expect((await notices(c)).map((x) => x.type).filter((t) => t.startsWith("squareup")).sort()).toEqual(["squareup_reminder", "squareup_request"]);
+    expect((await m.client.call("getSquareUp", { params: { planId: plan.id } })).squareUp!.lines.map((l) => l.userId)).toContain(m.userId);
+  });
+
+  it("before a block, says that the person paid a bill that is still open", async () => {
+    const [org, payer] = [await named("Amina"), await named("Baraka")];
+    const plan = await planBy(org, [payer], "booked");
+    await payer.client.call("createSquareUp", { params: { planId: plan.id }, body: {
+      split: { mode: "even", members: [payer.userId, org.userId], totalCents: 200_000 }, payToNumber: "+254700000002", shareNumber: true, venueName: "Made-up Grill" } });
+    expect((await org.api.call("getBlockEffects", { params: { userId: payer.userId } })).plans).toMatchObject([{ planId: plan.id, bill: true }]);
+  });
+});
+
 describe("parties", () => {
   const party = async (host: P) => {
     const d = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
@@ -352,6 +439,15 @@ describe("parties", () => {
     const list = async (p: P) => (await p.client.call("listPartyGuests", { params: { planId } })).guests.map((x) => x.userId).sort();
     expect(await list(co)).toEqual([other.userId]);
     expect(await list(host)).toEqual([g.userId, other.userId].sort());
+  });
+
+  it("a co-host of the blocker's party does not stay on", async () => {
+    const [host, co] = [await named("Host"), await named("Cohost")];
+    const { party: p } = await party(host);
+    await sql()`insert into public.plan_members (plan_id, user_id, role, state) values (${p.planId}, ${co.userId}, 'cohost', 'in')`;
+    await block(host, co);
+    expect(await inPlan(p.planId, co)).toBe(false);
+    expect(await inPlan(p.planId, host)).toBe(true);
   });
 
   bothWays("the answer to a party goes with the block, and an unblock does not bring it back", async (doBlock) => {

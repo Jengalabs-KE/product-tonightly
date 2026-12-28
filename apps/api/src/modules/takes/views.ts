@@ -108,6 +108,14 @@ export async function readTake(deps: Deps, viewer: string | null, takeId: string
   return (await decorate(deps, viewer, rows))[0]!;
 }
 
+/**
+ * This comment, or the one it answers, is by somebody the reader shares a block with. The policy asks the same;
+ * it is said again in the queries because staff see every row there, and counts are read as the service.
+ */
+export const commentAcrossBlock = (tx: Tx, a: "c" | "take_comments", reader: string | null) => tx`(${reader}::uuid is not null and (
+  private.is_blocked_between(${tx(a)}.author_id, ${reader}::uuid)
+  or exists (select 1 from public.take_comments up where up.id = ${tx(a)}.parent_id and private.is_blocked_between(up.author_id, ${reader}::uuid))))`;
+
 /** Is this Take visible to the caller (under row-level security)? Live only, unless it is theirs. */
 export async function visibleTake(deps: Deps, viewer: string | null, takeId: string, liveOnly = false) {
   const [r] = await deps.db.asCaller(viewer, (tx) => tx<{ id: string; authorId: string | null; status: string; placeId: string | null; commentsOff: boolean }[]>`
@@ -137,7 +145,7 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
         from public.take_reactions where take_id = any (${ids}::uuid[]) group by take_id, kind`;
     const comments = await tx<{ takeId: string; n: number }[]>`
       select take_id, count(*)::int as n from public.take_comments
-       where take_id = any (${ids}::uuid[]) and status = 'live' group by take_id`;
+       where take_id = any (${ids}::uuid[]) and status = 'live' and not ${commentAcrossBlock(tx, "take_comments", viewer)} group by take_id`;
     const replies = await tx<{ id: string; takeId: string; placeId: string; body: string; createdAt: Date; updatedAt: Date; editedUntil: Date | null }[]>`
       select id, take_id, place_id, body, created_at, updated_at, edited_until from public.venue_replies where take_id = any (${ids}::uuid[])`;
     return { authors, media, reactions, comments, replies };

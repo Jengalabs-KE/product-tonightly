@@ -176,6 +176,16 @@ describe("consent words follow docs/legal/07 (with the app's new name)", () => {
   });
 });
 
+describe("Report and block are served", () => {
+  it("no Report or Block button promises that it opens soon", () => {
+    for (const file of ["takes/Report.tsx", "me/People.tsx", "me/BlockSheet.tsx", "settings/Privacy.tsx", "takes/TakeView.tsx"])
+      expect(read(`apps/mobile/src/features/${file}`), file).not.toMatch(/(Reporting|Blocking|Unblocking) opens soon/i);
+  });
+  it("the block routes are built", () => {
+    for (const n of ["listBlocks", "getBlockEffects", "blockUser", "unblockUser"] as const) expect(b17Routes[n].backend, n).toBe("built");
+  });
+});
+
 describe("route table against the real contracts", () => {
   const real: Record<string, { method: string; path: string; access: string }> = { ...takesContract.takeRoutes, ...notifyRoutes, ...privacyRoutes, ...seenRoutes };
   for (const [name, def] of Object.entries(b17Routes)) {

@@ -174,8 +174,12 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   const occasion = occasionLabel(plan.occasion);
   const ref = memberRefFor(who);
   const r = await ctx.huddle.join(plan.planId, ref, firstName);
+  // A decided plan stays "locked" for a while after its time is over.
+  const decided = plan.status === 'locked' && (plan.noTime === true || plan.windowEnd > now);
+  const goesOn = plan.status === 'open' || decided;
   if (!r.ok) {
-    await say(r.reason === 'full' ? copy.planFull : r.reason === 'not_found' ? copy.unknownCode : r.reason === 'approval_needed' ? copy.notInPlan : copy.planClosed(occasion), 'join_refused');
+    const closed = goesOn ? copy.notTakingNew : copy.planClosed(occasion);
+    await say(r.reason === 'full' ? copy.planFull : r.reason === 'not_found' ? copy.unknownCode : r.reason === 'approval_needed' ? copy.notInPlan : closed, 'join_refused');
     return;
   }
   // The person asked to join by sending JOIN (or tapping "I'm in"); the reply says what we send and how to stop.
@@ -189,14 +193,35 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
     await say(copy.waitingInLine(occasion, r.waitingPosition), 'waiting_in_line');
     return;
   }
-  const buttons = [
-    { id: encodePayload({ action: 'votemenu', planId: plan.planId }), title: 'Vote now' },
-    { id: encodePayload({ action: 'out', planId: plan.planId }), title: "Can't make it" },
-  ];
+  if (r.backIn) await ctx.tilly.memberEvent({ type: 'back_in', planId: plan.planId, memberRef: ref, at: now });
+  const cant = { id: encodePayload({ action: 'out', planId: plan.planId }), title: "Can't make it" };
+  if (decided) {
+    const onAt = decidedText(plan, ctx.cfg.timeZone, r.hidden === true);
+    const body = r.backIn ? `${copy.backIn(occasion)} ${onAt}` : r.alreadyIn ? copy.alreadyInDecided(occasion, onAt) : copy.joinedDecided(firstName, occasion, onAt);
+    await say(
+      { type: 'buttons', body, buttons: [cant] },
+      r.alreadyIn ? 'already_in' : 'joined',
+    );
+    return;
+  }
+  // Called off or over: nothing to vote on.
+  if (!goesOn) {
+    await say(copy.planClosed(occasion), 'plan_closed');
+    return;
+  }
+  const buttons = [{ id: encodePayload({ action: 'votemenu', planId: plan.planId }), title: 'Vote now' }, cant];
   await say(
-    { type: 'buttons', body: r.alreadyIn ? copy.alreadyIn(occasion) : copy.joined(firstName, occasion, planWhen(plan, ctx.cfg.timeZone)), buttons },
+    { type: 'buttons', body: r.backIn ? `${copy.backIn(occasion)} Tap below to vote.` : r.alreadyIn ? copy.alreadyIn(occasion) : copy.joined(firstName, occasion, planWhen(plan, ctx.cfg.timeZone)), buttons },
     r.alreadyIn ? 'already_in' : 'joined',
   );
+}
+
+/** Where and when a decided plan is, for someone who just sent JOIN. */
+function decidedText(plan: PlanSummary, tz: string, hidden: boolean): string {
+  if (hidden) return copy.itsOn(undefined, undefined);
+  if (plan.calledOff) return `${plan.calledOff.name} was ${plan.calledOff.how}. Check with the organiser.`;
+  const place = plan.winner ? [plan.winner.placeName, plan.winner.area].filter(Boolean).join(', ') : undefined;
+  return copy.itsOn(place, plan.noTime ? undefined : planWhen(plan, tz));
 }
 
 /** The reply to a vote after the vote closed. An event that was called off is never "on". */

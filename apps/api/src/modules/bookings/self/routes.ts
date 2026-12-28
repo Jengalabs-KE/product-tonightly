@@ -91,6 +91,7 @@ async function labelFor(tx: Tx, b: BookingRow, viewer: string, organiser: string
   const [by] = await tx<{ actor: string | null; firstName: string | null }[]>`
     select e.detail ->> 'by' as actor, u.first_name
       from public.booking_events e left join public.users u on u.id::text = e.detail ->> 'by' and u.deleted_at is null
+                                                            and not private.is_blocked_between(u.id, ${viewer}::uuid)
      where e.booking_id = ${b.id} and e.detail ->> 'what' in ('recorded', 'said_yes', 'another_time', 'organiser_ok')
      order by e.seq desc limit 1`;
   return by?.actor === viewer ? label : `Confirmed by ${by?.firstName ?? "the organiser"}`;

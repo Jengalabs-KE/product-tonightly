@@ -187,7 +187,8 @@ export async function seatsView(tx: Tx, planId: string, callerId: string, organi
   if (!p || CLOSED_STATUSES.includes(p.status)) return null;
   const line = await tx<{ kind: "member" | "guest"; id: string; firstName: string | null; until: Date | null }[]>`
     select case when l.user_id is not null then 'member' else 'guest' end as kind, coalesce(l.user_id, l.guest_id) as id,
-           coalesce(u.first_name, g.first_name) as first_name,
+           case when l.user_id is null or not private.is_blocked_between(l.user_id, ${callerId}::uuid)
+                then coalesce(u.first_name, g.first_name) end as first_name,
            case when l.offer_expires_at > now() then l.offer_expires_at end as until
       from public.plan_seat_line l
       left join public.users u on u.id = l.user_id

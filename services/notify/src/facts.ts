@@ -146,7 +146,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
                where pi.id = p.decided_pitch_id) as place_name,
              (select ev.status in ('cancelled', 'postponed') from public.pitches pi join public.events ev on ev.id = pi.event_id
                where pi.id = p.decided_pitch_id) as event_off,
-             (select o.first_name from public.users o where o.id = p.organiser_id and o.deleted_at is null) as organiser_first_name,
+             (select o.first_name from public.users o where o.id = p.organiser_id and o.deleted_at is null
+                 and not private.is_blocked_between(o.id, ${row.userId}::uuid)) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,
              (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
              (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved and x.state = 'in') as in_count,
@@ -231,6 +232,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
               -- A ticket: still on sale, still listed, and no takedown request on the event or its venue.
               or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
       : [];
+  // About somebody the person shares a block with, made after this was queued: dropped, as if it no longer applied.
+  const [across] = await tx<{ yes: boolean }[]>`select private.notice_across_block(${row.userId}::uuid, ${row.type}, ${tx.json(p as never)}) as yes`;
   // Someone who says they are under 18 when it is sent is not offered an 18+ place, however old the message is.
   const kept = await keptFrom(tx, row.userId, offeredIds(row.type, p));
   const ideas = Array.isArray(p.ideas) ? (p.ideas as { id?: unknown }[]).filter((i) => !kept.has(String(i?.id))) : null;
@@ -260,7 +263,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     devices: devices.length,
     whatsapp: { linked: wa !== undefined, optedOut: wa?.optedOut ?? false },
     plan,
-    targetGone: (target?.gone ?? false) || tooYoung,
+    targetGone: (target?.gone ?? false) || tooYoung || across?.yes === true,
     counts,
   };
   const ctx: RenderCtx = {

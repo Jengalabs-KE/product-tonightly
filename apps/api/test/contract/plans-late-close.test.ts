@@ -479,8 +479,10 @@ describe("an older plan (no group loop) for soon", () => {
   async function olderPlan(starts: number, closes?: number) {
     const places = await alwaysOpen(2);
     const org = await signIn(env);
+    // One reading of the clock, as in groupPlan.
+    const now = Date.now();
     const { plan } = await org.client.call("createPlan", {
-      body: { occasion: "dinner", ...soon(starts), ...(closes === undefined ? {} : { deadline: new Date(Date.now() + closes * MIN).toISOString() }) },
+      body: { occasion: "dinner", ...soon(starts, NAIROBI, now), ...(closes === undefined ? {} : { deadline: new Date(now + closes * MIN).toISOString() }) },
     });
     const friend = await signIn(env);
     await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });

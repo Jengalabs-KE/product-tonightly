@@ -12,6 +12,7 @@ import { View } from "react-native";
 import { notSaved, sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { BLOCKED_WORDS, BlockSheet } from "../me/BlockSheet";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useReactions } from "../me/data/reactions";
@@ -64,6 +65,9 @@ export function TakeView({ takeId }: { takeId: string }) {
   const [menu, setMenu] = useState(false);
   const [report, setReport] = useState<{ type: ReportTargetType; id: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [blockAsk, setBlockAsk] = useState(false);
+  /** Which Take's author was blocked from here: its page then says so in place of the Take. */
+  const [blockedOn, setBlockedOn] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [busy, setBusy] = useState(false);
@@ -155,6 +159,7 @@ export function TakeView({ takeId }: { takeId: string }) {
     }
   };
 
+  if (blockedOn === takeId) return <Screen testID="take-blocked"><PageHeader title="Take" /><Notice tone="success">{BLOCKED_WORDS}</Notice></Screen>;
   if (take.loading) return <TakeComing takeId={takeId} />;
   if (take.notServed) return <Screen><PageHeader title="Take" /><OpensSoon plural what="Takes" /></Screen>;
   if (take.error || !t) return <Screen><PageHeader title="Take" /><LoadError message={take.error ?? "This Take isn't available."} onRetry={() => void take.reload()} /></Screen>;
@@ -261,7 +266,8 @@ export function TakeView({ takeId }: { takeId: string }) {
         ) : (
           <View>
             {t.author ? <Row icon="user-circle" label={`${nameOf(t.author)}'s profile`} onPress={() => { setMenu(false); router.push(nav.user(t.author!.id) as never); }} /> : null}
-            <Row icon="warning-circle" label="Report this Take" danger last onPress={() => { setMenu(false); setReport({ type: "take", id: t.id }); }} testID="take-report" />
+            <Row icon="warning-circle" label="Report this Take" danger last={!me || !t.author} onPress={() => { setMenu(false); setReport({ type: "take", id: t.id }); }} testID="take-report" />
+            {me && t.author ? <Row icon="x" label={`Block ${nameOf(t.author)}`} danger last onPress={() => { setMenu(false); setBlockAsk(true); }} testID="take-block" /> : null}
           </View>
         )}
       </Sheet>
@@ -274,6 +280,8 @@ export function TakeView({ takeId }: { takeId: string }) {
         </View>
       </Sheet>
 
+      {blockAsk && t.author ? <BlockSheet userId={t.author.id} name={nameOf(t.author)} onClose={() => setBlockAsk(false)}
+        onBlocked={() => { setBlockAsk(false); setBlockedOn(takeId); void follows.reload(); }} /> : null}
       {report ? <ReportSheet open targetType={report.type} targetId={report.id} onClose={() => setReport(null)} /> : null}
     </Screen>
   );

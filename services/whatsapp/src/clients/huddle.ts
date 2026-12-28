@@ -24,6 +24,8 @@ export interface PlanSummary {
   organiserRef: string;
   windowStart: Date;
   windowEnd: Date;
+  /** The plan has no time yet, so the window above is only a stand-in: never told to anyone. */
+  noTime?: boolean;
   deadline: Date;
   status: PlanStatus;
   pitches: PitchSummary[];
@@ -41,7 +43,12 @@ export interface Tally {
   pass: number;
 }
 
-export type JoinResult = { ok: true; alreadyIn: boolean; waitingPosition?: number } | { ok: false; reason: 'not_found' | 'closed' | 'full' | 'approval_needed' };
+/**
+ * `alreadyIn`: they had said yes before (false for someone invited who had not answered).
+ * `backIn`: they had said they can't come, and this JOIN put them back in.
+ * `hidden`: the app does not show this person the plan, so no reply names its place or time.
+ */
+export type JoinResult = { ok: true; alreadyIn: boolean; backIn?: boolean; waitingPosition?: number; hidden?: boolean } | { ok: false; reason: 'not_found' | 'closed' | 'full' | 'approval_needed' };
 export type VoteResult = { ok: true; tally: Tally } | { ok: false; reason: 'not_member' | 'locked' | 'unknown_pitch' | 'out' };
 
 export interface HuddleClient {
@@ -89,11 +96,13 @@ export class MockHuddleClient implements HuddleClient {
   async join(planId: string, memberRef: string, firstName?: string): Promise<JoinResult> {
     const p = this.plans.get(planId);
     if (!p) return { ok: false, reason: 'not_found' };
-    if (p.status !== 'open') return { ok: false, reason: 'closed' };
     const existing = p.members.get(memberRef);
+    // Someone already on a decided plan may send JOIN again; nobody new gets in.
+    if (p.status !== 'open' && !(existing && p.status === 'locked')) return { ok: false, reason: 'closed' };
     if (existing) {
+      const backIn = existing.out;
       existing.out = false;
-      return { ok: true, alreadyIn: true };
+      return { ok: true, alreadyIn: true, ...(backIn ? { backIn } : {}) };
     }
     if (p.members.size >= p.maxMembers) return { ok: false, reason: 'full' };
     p.members.set(memberRef, { ...(firstName ? { firstName } : {}), out: false });

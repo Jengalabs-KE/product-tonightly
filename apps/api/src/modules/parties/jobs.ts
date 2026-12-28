@@ -33,14 +33,18 @@ export async function scheduleReminders(tx: Tx, planId: string): Promise<number>
   return n;
 }
 
-/** People who hear about the party: the host and co-hosts, and accepted guests going or maybe (never anyone blocked). */
-export async function partyAudience(tx: Tx, planId: string, opts: { hosts: boolean; waiting?: boolean }): Promise<string[]> {
+/**
+ * People who hear about the party: the host and co-hosts, and accepted guests going or maybe (never anyone the host
+ * shares a block with). `from`: the co-host whose words these are; nobody who shares a block with them hears either.
+ */
+export async function partyAudience(tx: Tx, planId: string, opts: { hosts: boolean; waiting?: boolean; from?: string }): Promise<string[]> {
   const rows = await tx<{ userId: string }[]>`
     select r.user_id from public.party_rsvps r join public.users u on u.id = r.user_id
       join public.plans p on p.id = r.plan_id
      where r.plan_id = ${planId} and r.answer in ('going', 'maybe') and not r.declined
        and (r.accepted or ${opts.waiting ?? false}) and u.deleted_at is null
        and not private.is_blocked_between(p.organiser_id, r.user_id)
+       and (${opts.from ?? null}::uuid is null or not private.is_blocked_between(${opts.from ?? null}::uuid, r.user_id))
     union
     select m.user_id from public.plan_members m
      where ${opts.hosts} and m.plan_id = ${planId} and m.role in ('organiser', 'cohost')`;

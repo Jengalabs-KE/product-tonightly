@@ -18,10 +18,10 @@ import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { ALLERGENS, DIETS, foodFacts, sameFood, sensitiveBody, toggle, type FoodFacts } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
 import { isFoodChanged } from "../onboarding/save";
-import { isNotServed, useB17 } from "../me/data/client";
+import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
-import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
+import { ago, LoadError, Loading, nameOf, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
 import { ASKS, latestConsents, ON_AGAIN, ON_ELSEWHERE, OPENS_SOON, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
 import { CrewNotTold, useLeaving } from "./leaving";
@@ -323,11 +323,12 @@ export function BlockedPage() {
   const unblock = async (id: string) => {
     if (working) return;
     setWorking(id);
+    setError(null);
     try {
       await b17.call("unblockUser", { params: { userId: id } });
       list.setData((d) => (d ? { blocked: d.blocked.filter((b) => b.id !== id) } : d));
     } catch (e) {
-      setError(isNotServed(e) ? "Unblocking opens soon." : messageFor(e));
+      setError(messageFor(e));
     } finally {
       setWorking(null);
     }
@@ -336,9 +337,9 @@ export function BlockedPage() {
   return (
     <Screen testID="settings-blocked-page">
       <PageHeader title="Blocked people" />
-      {list.loading ? <Loading /> : list.notServed ? <OpensSoon what="Blocking" still="You can report someone from their profile." /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
+      {list.loading ? <Loading /> : list.error || list.notServed ? <LoadError message={list.error ?? "We couldn't load this list."} onRetry={() => void list.reload()} /> :
         people.length === 0 ? <Text variant="body" color="text-2">You haven't blocked anyone.</Text> : (
-          <Section>
+          <Section footer="They are not told. When you unblock someone, nothing comes back by itself: follow or invite them again if you want to.">
             {people.map((p, i) => (
               <Row key={p.id} label={nameOf(p)} detail={`Blocked ${ago(p.blockedAt)}`} last={i === people.length - 1}
                 right={<Button size="xs" variant="secondary" label={`Unblock ${nameOf(p)}`} disabled={working === p.id} onPress={() => void unblock(p.id)}>Unblock</Button>} />

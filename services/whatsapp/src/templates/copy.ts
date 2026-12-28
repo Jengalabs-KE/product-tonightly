@@ -22,8 +22,16 @@ export const copy = {
   waitingInLine: (occasion: string, position: number) =>
     `The ${occasion} plan has its most people going, so you're number ${position} in line for a seat. We'll tell you here if one comes free.`,
   alreadyIn: (occasion: string) => `You're already in the ${occasion} plan. Tap below to vote.`,
+  /** JOIN once the plan is decided: where and when, and no vote to offer. */
+  joinedDecided: (firstName: string | undefined, occasion: string, decided: string) =>
+    `${firstName ? `Hi ${firstName}, you're` : "You're"} in the ${occasion} plan. ${decided} ` +
+    "We'll send plan updates and reminders here. Reply STOP any time to stop them.",
+  alreadyInDecided: (occasion: string, decided: string) => `You're already in the ${occasion} plan. ${decided}`,
+  itsOn: (place: string | undefined, when: string | undefined) =>
+    place ? `It's on at ${place}${when ? `, ${when}` : ''}.` : when ? `It's on ${when}.` : 'Open the plan in the app for the place and time.',
   unknownCode: 'That plan code didn\'t work. Check the link from your crew, or open the plan in the app.',
   planClosed: (occasion: string) => `The ${occasion} plan has ended, so it can't take new votes.`,
+  notTakingNew: "This plan isn't taking new people. Ask the organiser.",
   planFull: 'That plan is full (40 people). Ask the organiser to start another one.',
   notInPlan: "You're not in that plan yet. Open the invite link from your crew to join.",
   voteMenu: (occasion: string, left: number) =>

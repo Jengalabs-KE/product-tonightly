@@ -33,9 +33,9 @@ Read from `apps/mobile/app/`, `apps/mobile/src/features/`, `apps/mobile/src/shel
 | F16 | Seen: friends' Takes feed | opens soon | no | `apps/mobile/src/features/me/data/routes.ts`, `apps/mobile/src/features/tonight/TonightScreen.tsx` |
 | F17 | Explore and Tonight feeds (ranked lists such as "Right now") | opens soon | no | `apps/mobile/src/features/explore/FeedScreen.tsx`, `apps/mobile/src/features/tonight/TonightScreen.tsx` |
 | F18 | Find friends from contacts | opens soon | no | `apps/mobile/src/features/plan/screens/Members.tsx` |
-| F19 | Block a person | opens soon | no | `apps/mobile/src/features/me/People.tsx`, `apps/mobile/src/features/me/data/routes.ts` |
+| F19 | Block a person | works | no | `apps/mobile/src/features/me/BlockSheet.tsx`, `apps/api/src/modules/blocks/routes.ts` |
 | F20 | Report a person, Take or comment | works | no | `apps/mobile/src/features/takes/Report.tsx`, `apps/api/src/modules/takes/moderation.ts` |
-| F21 | Report a place or event | opens soon | no | `apps/mobile/src/features/place/sheets.tsx` |
+| F21 | Report a place or event | works | no | `apps/mobile/src/features/place/sheets.tsx` |
 | F22 | Delete account from the app, download my data | works | no | `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts` |
 | F23 | Sign in with Google or Apple | opens soon | no | `apps/mobile/src/features/onboarding/__tests__/screens.test.tsx` |
 | F24 | Kiswahili | opens soon | no | `apps/mobile/src/features/settings/Account.tsx` |
@@ -44,7 +44,7 @@ Notes on the table:
 
 - F08: the Ask routes run, but with no model keys set the API answers from a fixture. Real answers need the production model keys (a Nilay decision).
 - F22: the app calls `/me/account-deletion` and `/me/data-export`. "Download my data" needs a new native build.
-- F19: `PUT /users/:userId/block` and `GET /me/blocks` are not served by the API (no route in `packages/contracts` or `apps/api/src`). Apple 1.2 needs blocking.
+- F19: the API serves block, unblock and the list (pxblock). The 3 Dec build says "opens soon", so a new build is needed. Apple 1.2 needs blocking.
 - F15: the release build has no booking routes (`apps/api/src/modules/bookings/self/` is not mounted in `apps/api/src/app.ts`). The copy does not promise booking.
 - F16: the Seen module is not mounted in the API (`apps/api/src/modules/seen/mount.ts` says so).
 - F05: the pages work, but how many real places and events a build shows depends on the data loaded in that database. Check before screenshots.
@@ -351,7 +351,7 @@ Blockers (the stores would reject the app today):
 
 1. Try in-app account deletion and data download on the native build you submit (checklist 1, F22).
 2. Publish `<site>/delete-account/` once the domain is set (page built; checklist 2).
-3. Serve "block a person", and make reports about places and events work (checklist 3, F19, F21).
+3. Submit a build made after pxblock is on `main`, so that "block a person" works (checklist 3, F19).
 4. Ask permission before the first Ask is sent (consent `c-ai-1`, being added) and say in the Ask screen that Tilly is an AI (checklist 5). Providers are named (Groq, Cerebras, Google Gemini API).
 5. Switch on or hide Google and Apple sign-in buttons (checklist 7).
 6. Remove every "coming soon" and "opens soon" the user can see, or hide those screens (checklist 15).

@@ -4,12 +4,21 @@
  */
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+// First: it stands in for the native modules that the screens below load.
+import { b17Harness } from "./harness";
 import { aiAnswer, C_AI } from "../../ask/aiConsent";
 import { useAiGate } from "../../ask/useAiGate";
 import ExploreTab from "../../../../app/(tabs)/explore";
 import { ActivityScreen } from "../../activity";
 import { TonightScreen } from "../../tonight/TonightScreen";
+import { TillyPicks } from "../../tonight/TillyPicks";
+import { fixturePicksPort } from "../../tonight/picks/fixture";
+import type { PicksRequest } from "../../tonight/picks/port";
+import { useTakesTab } from "../../place/ReviewsTab";
+import { Composer } from "../../takes/Composer";
+import { TakeView } from "../../takes/TakeView";
 import { SeenFeedScreen } from "../../seen/Feed";
 import { FindFriendsScreen } from "../../seen/FindFriends";
 import { InviteScreen } from "../../seen/Invite";
@@ -17,14 +26,15 @@ import { PeopleList, UserProfile } from "../People";
 import { TakesFeed } from "../../takes/Feed";
 import { PlaceTakes } from "../../takes/PlaceTakes";
 import { MineScreen } from "..";
+import { useLoad } from "../data/load";
 import { forgetRemoved } from "../data/memory";
+import { notSaved } from "../data/say";
 import { FRIEND, MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
 import { HubLocationProvider, useHubLocation, type DeviceLocation } from "../../explore/hub/location";
 import { AccountPage } from "../../settings/Account";
 import { FoodPage, PermissionsPage, PrivacyPage } from "../../settings/Privacy";
 import { usePersonalisation } from "../../tonight/picks/usePersonalised";
 import { CHOICE_TIMEOUT_MS, choose } from "../data/choices";
-import { b17Harness } from "./harness";
 
 vi.setConfig({ testTimeout: 20_000 });
 type H = Awaited<ReturnType<typeof b17Harness>>;
@@ -347,5 +357,39 @@ describe("an unfollow on its way", () => {
     expect(screen.queryByTestId("invite-follow")).toBeNull();
     send.answer({ ok: true });
     expect(await screen.findByTestId("invite-follow")).toBeTruthy();
+  });
+});
+
+describe("the picks, once the withdrawal is settled", () => {
+  /** The shelf as the server fills it: from the person's taste for as long as the server has the yes. */
+  async function shelf() {
+    const h = await b17Harness();
+    await yes(h, "personalisation");
+    const personal: boolean[] = [];
+    const real = fixturePicksPort();
+    const port = { ...real, load: (r: PicksRequest) => { personal.push(h.api.consent("personalisation") === true); return real.load(r); } };
+    open(h, <HubLocationProvider device={phone}><TillyPicks port={port} /></HubLocationProvider>);
+    await waitFor(() => expect(personal.length).toBeGreaterThan(0));
+    await calm();
+    return { h, personal };
+  }
+
+  it("saved: the shelf is read again, so no card chosen from the person's taste stays", async () => {
+    const { h, personal } = await shelf();
+    const send = takeBack(h, "personalisation");
+    await calm();
+    expect(personal.at(-1)).toBe(true);
+    send.answer();
+    await waitFor(() => expect(personal.at(-1)).toBe(false));
+  });
+
+  it("saved, but the answer is lost: also then", async () => {
+    const { h, personal } = await shelf();
+    const send = takeBack(h, "personalisation");
+    await calm();
+    // The server has it; only its answer goes missing.
+    h.api.lose("POST /me/consents");
+    send.answer();
+    await waitFor(() => expect(personal.at(-1)).toBe(false));
   });
 });

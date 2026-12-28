@@ -68,7 +68,7 @@ select is((select count(*)::int from public.audit_log where action = 'admin.repo
   'taking words out is logged with who did it');
 select is((select count(*)::int from public.moderation_actions where target_id = pg_temp.w(4) and action = 'remove' and staff_id = pg_temp.uid('mo')), 1, '...and is a decision like any other');
 select is((select (detail ->> 'words_removed')::boolean from public.audit_log where action = 'admin.report.decide' and target_id = pg_temp.r(1)::text), true, 'a closing that took words out says so');
-select is((select count(*)::int from public.audit_log a where a.target_id in (select pg_temp.r(n)::text from generate_series(1, 6) n) and to_jsonb(a)::text ~* 'testname|0700'), 0, 'no log line holds the words');
+select is((select count(*)::int from public.audit_log a where a.target_id in (select pg_temp.r(n)::text from generate_series(1, 6) n) and (to_jsonb(a) - 'prev_hash' - 'row_hash' - 'created_at')::text ~* 'testname|0700'), 0, 'no log line holds the words');
 select is((select count(*)::int from public.moderation_actions a where to_jsonb(a)::text ~* 'testname|0700 000'), 0, '...and no decision does');
 
 -- The table itself -------------------------------------------------------------------------------

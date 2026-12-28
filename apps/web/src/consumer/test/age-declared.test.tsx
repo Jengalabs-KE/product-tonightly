@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => {
 
 const { SessionProvider } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
+const { TERMS_VERSION } = await import("../session/onboarding");
 const { RequireSignIn } = await import("../session/RequireSignIn");
 const Plan = () => <RequireSignIn><p>the plan</p></RequireSignIn>;
 
@@ -138,7 +139,7 @@ describe("sign-up asks no age", () => {
 
   it("back at the name step with the terms accepted: no age on the account is not a reason to ask again", async () => {
     localStorage.setItem(SESSION_KEY, JSON.stringify(session()));
-    localStorage.setItem("tonightly.terms.u-made-up", "{}");
+    localStorage.setItem("tonightly.terms.u-made-up", JSON.stringify({ version: TERMS_VERSION, acceptedAt: "2026-12-01T09:00:00.000Z", sent: true }));
     await mount(<SignIn />);
     expect(box.querySelector("[data-testid=terms]")).toBeNull();
     await type("input[name=firstName]", "Amani");

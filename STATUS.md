@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: food needs and the terms at sign-up (pxneeds), tested, not yet landed
+
+A full account with no record of the terms is now asked wherever it signs in: at the name step, after "Keep my account", and on a plan or party link. Nobody is asked twice. On the phone a food need that is tapped and not saved is never forgotten. An older phone build that would drop a food need it has no button for is told "Not saved", and nothing is lost. Two tests that failed now and then are mended. Three food rows and two notes stay open in `docs/OPEN-ITEMS.md`; one of them (nut allergy after a restart) needs a choice by the owner. No database step, no switch changed. Update the API first. Needs a new phone build. Counts: `.handover/pxneeds.md`.
+
 ## 28 Dec 2026: premium feel, the last group (pfp7)
 
 Me, Seen, Takes, Activity, Settings and Plus on the phone answer a tap at once and keep what is on screen while they reload. Choices that protect a person (who sees what, under 18, an unfollow, a consent or permission taken back) say "Saving…" until the server has them, and one that was not saved leaves a line until it is read. A profile or Take the server no longer gives goes from the screen. Needs a phone check: `.review/pfp7-r1.md` and `.review/pfp7-r2.md`, "Needs a real phone".

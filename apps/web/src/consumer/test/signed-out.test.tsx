@@ -241,9 +241,10 @@ describe("a sign-in that ends during sign-up leaves nothing for the next person"
 
   let person: { id: string; firstName: string | null };
   let sent: { path: string; who: string; body: unknown }[];
+  /** Both people are new, so the API says so, and that it has no record of the terms. */
   const working: Answer = (path) =>
     path === "/auth/otp/start" ? json(202, { resendAfterSeconds: 30, codeKind: "sms" })
-    : path === "/auth/otp/verify" ? json(200, { ...session(person.id === "u-one" ? 1 : 2), user: { ...session(1).user, ...person } })
+    : path === "/auth/otp/verify" ? json(200, { ...session(person.id === "u-one" ? 1 : 2), isNewAccount: true, askTerms: true, user: { ...session(1).user, ...person } })
     : path === "/me" ? json(200, { ...session(1).user, ...person, firstName: person.id })
     : json(200, {});
 

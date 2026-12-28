@@ -33,7 +33,7 @@ rules (current token, one retry after a 401):
 | `GET /search` (B25) | B25, to B09 | Place names (`GET /places?q=`) and event titles in the next 14 days |
 | `GET /places/:id/ratings`, `/places/:id/takes`, `/events/:id/takes` | B30 (merged, not mounted) | Ratings tiles say "Coming soon"; the Takes tab says Takes aren't switched on |
 | `GET /places/:id/menu` | proposed by B13 | The Menu tab says menus aren't on Plansy yet |
-| `POST /reports` with a place or event | B30 (asked to add the target types) | The sheet says reports about places open soon, and that nothing was sent |
+| `POST /listing-reports` (`reportListing`: a place, event or thing to do) | in `packages/contracts`, served | On an older API the sheet says it couldn't be sent and that nothing was sent |
 
 The query names for `/feeds` and `/search` are the app's proposal (B25's `FeedRequest` and
 `SearchRequest`, flattened: `lat, lng, page, pageSize, planId, includeWeekend, occasion, collectionId`;

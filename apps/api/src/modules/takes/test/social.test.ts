@@ -176,8 +176,8 @@ describe("blocks", () => {
     const me = await env.person();
     const them = await env.person();
     const who = { params: { userId: them.userId } };
-    for (const name of ["listBlocks", "getBlockEffects", "blockUser", "unblockUser"] as const)
-      await expectError(env.anon.call(name, name === "listBlocks" ? undefined : who), 401);
+    await expectError(env.anon.call("listBlocks"), 401);
+    for (const name of ["getBlockEffects", "blockUser", "unblockUser"] as const) await expectError(env.anon.call(name, who), 401);
     expect(await me.api.call("getBlockEffects", who)).toEqual({ plans: [], crews: [] });
     expect(await me.api.call("blockUser", who)).toEqual({ blocked: true });
     expect((await me.api.call("listBlocks")).blocked.map((b) => b.id)).toEqual([them.userId]);

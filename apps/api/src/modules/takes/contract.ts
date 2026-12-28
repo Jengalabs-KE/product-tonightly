@@ -313,6 +313,31 @@ export const ReportResponse = z.object({
   report: z.object({ id: Uuid, status: z.enum(["open", "reviewing", "actioned", "dismissed"]), createdAt: IsoTime }),
 });
 
+// Blocks ---------------------------------------------------------------------------------------------------
+
+export const BlockedPerson = z.object({
+  id: Uuid,
+  handle: z.string().nullable(),
+  firstName: z.string().nullable(),
+  photoPath: z.string().nullable(),
+  blockedAt: IsoTime,
+});
+export const BlockList = z.object({ blocked: z.array(BlockedPerson) });
+export const BlockResponse = z.object({ blocked: z.boolean() });
+/** Only the caller's own Plans and Crews: it says nothing about the other person's. */
+export const BlockEffects = z.object({
+  plans: z.array(z.object({
+    planId: Uuid,
+    title: z.string().nullable(),
+    planDate: z.string().nullable(),
+    /** A booking stands or was asked for: it still counts this person, and we do not change it. */
+    booked: z.boolean(),
+    /** They paid the bill and it is still open: it ends for everyone when they go, as when a payer leaves. */
+    bill: z.boolean(),
+  })),
+  crews: z.array(z.object({ crewId: Uuid, name: z.string() })),
+});
+
 export const Notice = z.object({
   id: Uuid,
   targetType: ReportTargetType,
@@ -521,6 +546,16 @@ export const takeRoutes = {
   appealNotice: r({ method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", limit: "report", allowSuspended: true,
     params: z.strictObject({ noticeId: Uuid }), body: AppealBody, response: NoticeResponse, status: 200,
     summary: "Appeal a decision, once." }),
+
+  // Blocks (modules/blocks) -----------------------------------------------------------------------------
+  listBlocks: r({ method: "GET", path: "/me/blocks", access: "member", limit: "read", response: BlockList, status: 200,
+    summary: "People you blocked, newest first. Nobody else can see this list." }),
+  getBlockEffects: r({ method: "GET", path: "/users/:userId/block", access: "member", limit: "read", params: z.strictObject({ userId: Uuid }),
+    response: BlockEffects, status: 200, summary: "Before you block: your own Plans and Crews this person would be taken out of." }),
+  blockUser: r({ method: "PUT", path: "/users/:userId/block", access: "member", limit: "write", params: z.strictObject({ userId: Uuid }),
+    response: BlockResponse, status: 200, summary: "Block a person. They are never told. Twice is fine." }),
+  unblockUser: r({ method: "DELETE", path: "/users/:userId/block", access: "member", limit: "write", params: z.strictObject({ userId: Uuid }),
+    response: BlockResponse, status: 200, summary: "Take your own block off. Nothing comes back by itself. Twice is fine." }),
 
   // Staff -----------------------------------------------------------------------------------------------
   staffModerationQueue: r({ method: "GET", path: "/staff/moderation/queue", access: "staff", staffRoles: MOD, limit: "staff",

@@ -18,7 +18,7 @@ import {
 import { takeHandler, type TakeHandlers } from "./binder";
 import { autoHide, autoHoldsFor, categoryOf, configValue, dueTimes } from "./shared";
 import { refreshTrust } from "./trust-sweep";
-import { visibleTake } from "./views";
+import { commentAcrossBlock, visibleTake } from "./views";
 
 const TABLE_OF = { take: "takes", comment: "take_comments", reply: "venue_replies", user: "users" } as const;
 const TYPE_OF: Record<ModerationTarget, "take" | "comment" | "reply" | "user"> = {
@@ -212,17 +212,33 @@ async function rolesOf(deps: Deps, userId: string) {
   return staffRolesOf(deps, userId);
 }
 
+/**
+ * May this person report the Take (or a comment on it)? If they can see it, or if it is live and the only thing
+ * between them is a block they made themself: blocking somebody must not take away the report. Somebody who was
+ * blocked gets the same "not found" as for a Take that is gone, so the answer never shows there is a block.
+ */
+async function canReportTake(deps: Deps, userId: string, takeId: string): Promise<boolean> {
+  if (await visibleTake(deps, userId, takeId)) return true;
+  const [k] = await deps.db.service(null, (tx) => tx`
+    select 1 from public.takes k join public.blocks b on b.blocker_id = ${userId} and b.blocked_id = k.author_id
+     where k.id = ${takeId} and k.status = 'live' and k.deleted_at is null and private.take_listed(k.place_id, k.event_id)`);
+  return !!k;
+}
+
 export const takeModerationHandlers: TakeHandlers = {
   createReport: takeHandler("createReport", async ({ deps, user, body }) => {
     const table = TABLE_OF[body.targetType];
     // The reporter must be able to see what they report.
     if (body.targetType === "take") {
-      const t = await visibleTake(deps, user.userId, body.targetId);
-      if (!t) throw notFound("We couldn't find that.");
+      if (!(await canReportTake(deps, user.userId, body.targetId))) throw notFound("We couldn't find that.");
     } else if (body.targetType === "comment") {
-      const [c] = await deps.db.asUser(user.userId, (tx) => tx<{ takeId: string }[]>`
-        select take_id from public.take_comments where id = ${body.targetId} and (status = 'live' or author_id = ${user.userId})`);
-      if (!c || !(await visibleTake(deps, user.userId, c.takeId))) throw notFound("We couldn't find that.");
+      // Read as the service: blocking its author hides the comment, and it can still be reported.
+      const [c] = await deps.db.service(null, (tx) => tx<{ takeId: string; hidden: boolean; iBlocked: boolean }[]>`
+        select c.take_id, ${commentAcrossBlock(tx, "c", user.userId)} as hidden,
+               exists (select 1 from public.blocks b where b.blocker_id = ${user.userId}
+                         and (b.blocked_id = c.author_id or b.blocked_id = (select up.author_id from public.take_comments up where up.id = c.parent_id))) as i_blocked
+          from public.take_comments c where c.id = ${body.targetId} and (c.status = 'live' or c.author_id = ${user.userId})`);
+      if (!c || (c.hidden && !c.iBlocked) || !(await canReportTake(deps, user.userId, c.takeId))) throw notFound("We couldn't find that.");
     } else if (body.targetType === "reply") {
       const [v] = await deps.db.asUser(user.userId, (tx) => tx<{ takeId: string }[]>`select take_id from public.venue_replies where id = ${body.targetId}`);
       if (!v) throw notFound("We couldn't find that.");

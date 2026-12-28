@@ -392,10 +392,12 @@ export const planHandlers: Handlers = {
 
   // Share link ------------------------------------------------------------------------------------
 
-  planPreview: handler("planPreview", ({ deps, params, ip }) => countingLinkMisses(deps.limiter, ip, async () => {
+  planPreview: handler("planPreview", ({ deps, params, ip, auth }) => countingLinkMisses(deps.limiter, ip, async () => {
     const [p] = await deps.db.service(null, (tx) => tx<
-      { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
-    >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
+      { blocked: boolean; title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
+    >`select private.is_blocked_between(p.organiser_id, ${auth?.userId ?? null}::uuid)
+               and not exists (select 1 from public.plan_members me where me.plan_id = p.id and me.user_id = ${auth?.userId ?? null}::uuid and me.join_approved) as blocked,
+             p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
              lower(${toldWindow(tx, "p")}) as w_start, upper(${toldWindow(tx, "p")}) as w_end, p.status, p.settings, p.max_members, case when u.deleted_at is null then u.first_name end as organiser_first_name,
              (select count(*)::int from public.plan_members m where m.plan_id = p.id) as member_count
         from public.plans p left join public.users u on u.id = p.organiser_id
@@ -403,6 +405,8 @@ export const planHandlers: Handlers = {
     // A link stops working when the Plan ends (docs/product/04 step 2).
     // A switched-off link shows nothing, like an expired one.
     if (!p) throw notFound("This link has expired.");
+    // Across a block the page says what joining would say, so the two never disagree. Somebody still in the Plan reads it.
+    if (p.blocked) throw new EndedLink(404, "not_found", "This link has expired.");
     if (p.status === "cancelled" && p.settings.anyone_with_link !== false) throw new EndedLink(404, "not_found", "This plan was called off.");
     if (["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false) throw new EndedLink(404, "not_found", "This link has expired.");
     const linkOn = true;
@@ -485,7 +489,8 @@ export const planHandlers: Handlers = {
       if (removed) throw forbidden("The organiser took you off this Plan. Ask them to add you again.");
       if (row.organiserId) {
         const [b] = await tx<{ blocked: boolean }[]>`select private.is_blocked_between(${row.organiserId}::uuid, ${user.userId}::uuid) as blocked`;
-        if (b?.blocked) throw notFound("This link has expired.");
+        // The words of a wrong code, or of a link that ended: never words that only a block can give.
+        if (b?.blocked) throw notFound("keycode" in body ? "That code doesn't match an open Plan." : "This link has expired.");
       }
       // Said only to someone the open Plan would have let in or shown: after the link, removal and block checks.
       if (off) throw new ApiError(409, "plan_closed", calledOffLine(off.by));

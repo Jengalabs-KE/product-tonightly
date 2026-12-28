@@ -12,7 +12,8 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { ReportSheet } from "../takes/Report";
 import { TakeBlock } from "../takes/TakeBlock";
-import { isNotServed, useB17 } from "./data/client";
+import { useB17 } from "./data/client";
+import { BLOCKED_WORDS, BlockSheet } from "./BlockSheet";
 import { useLoad } from "./data/load";
 import { targetOf, useTargetNames } from "./data/names";
 import { useFollows } from "./data/social";
@@ -35,7 +36,7 @@ export function UserProfile({ userId }: { userId: string }) {
   const [report, setReport] = useState(false);
   const [blockAsk, setBlockAsk] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ tone: "error" | "success" | "plain"; text: string } | null>(null);
+  const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [blocked, setBlocked] = useState(false);
 
   if (me && me.id === userId) return <Redirect href="/me" />;
@@ -52,22 +53,6 @@ export function UserProfile({ userId }: { userId: string }) {
       await follows.reload();
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const block = async () => {
-    setBusy(true);
-    try {
-      await b17.call("blockUser", { params: { userId } });
-      setBlockAsk(false);
-      setBlocked(true);
-      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, plans or profile. Undo it in Settings › Privacy › Blocked people." });
-      await follows.reload();
-    } catch (e) {
-      setBlockAsk(false);
-      setNote({ tone: isNotServed(e) ? "plain" : "error", text: isNotServed(e) ? "Blocking opens soon. You can report this person now." : messageFor(e) });
     } finally {
       setBusy(false);
     }
@@ -114,13 +99,12 @@ export function UserProfile({ userId }: { userId: string }) {
         <Row icon="warning-circle" label="Report" onPress={() => { setMenu(false); setReport(true); }} testID="user-report" />
         <Row icon="x" label="Block" danger last onPress={() => { setMenu(false); setBlockAsk(true); }} testID="user-block" />
       </Sheet>
-      <Sheet open={blockAsk} title={`Block ${name}?`} onClose={() => setBlockAsk(false)}>
-        <View style={{ gap: space[3] }}>
-          <Text variant="body" color="text-2">You won't see each other's Takes, plans or profile, and they can't invite you. We don't tell them.</Text>
-          <Button variant="danger" full loading={busy} onPress={() => void block()} testID="block-confirm">Block</Button>
-          <Button variant="ghost" full onPress={() => setBlockAsk(false)}>Cancel</Button>
-        </View>
-      </Sheet>
+      {blockAsk ? <BlockSheet userId={userId} name={name} onClose={() => setBlockAsk(false)} onBlocked={() => {
+        setBlockAsk(false);
+        setBlocked(true);
+        setNote({ tone: "success", text: BLOCKED_WORDS });
+        void follows.reload();
+      }} /> : null}
       {report ? <ReportSheet open targetType="user" targetId={userId} onClose={() => setReport(false)} /> : null}
     </Screen>
   );

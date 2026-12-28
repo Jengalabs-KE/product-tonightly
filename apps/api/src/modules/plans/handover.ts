@@ -4,7 +4,9 @@
  * The role goes to the co-organiser first. If there is none, it goes to the member who joined first.
  * People who are out come last, and a person whose join the organiser has not approved is never
  * chosen. Nor is an account that is not active (suspended, or being deleted), or a person the leaver or a
- * member who stays has blocked. If nobody is left, the Plan is called off and its timers stop. A confirmed table stays;
+ * member who stays has blocked. Somebody who has themself blocked a member who stays comes after the others; if
+ * they take over all the same, the people they blocked are taken out without a word (take-out.ts), as when they
+ * blocked them. If nobody is left, the Plan is called off and its timers stop. A confirmed table stays;
  * a request the booking agent still has open is withdrawn (pf25).
  *
  * The leaver's standing approval ("book inside these limits", G4) stops with them, so nothing is
@@ -27,6 +29,7 @@ import { bookingsChangeHands, bookingsLeftBehind } from "../bookings/agent/hando
 import { dropDeskRequests } from "./close";
 import type { PlanRow } from "./engine";
 import { bumpVersion } from "./lock";
+import { takeOutBlockedBy } from "./take-out";
 import { lapseOpenAsks } from "./timers";
 
 /** Booking states in which the venue has no table for the group any more, or was never asked. */
@@ -57,7 +60,10 @@ export async function nextOrganiser(tx: Tx, planId: string, leaverId: string | n
        and not private.is_blocked_between(${leaverId}::uuid, m.user_id)
        and not exists (select 1 from public.blocks k join public.plan_members o on o.user_id = k.blocker_id
                         where k.blocked_id = m.user_id and o.plan_id = m.plan_id and o.join_approved)
-     order by (m.role = 'co_organiser') desc, (m.state = 'out'), m.created_at, m.user_id limit 1`;
+     order by (m.role = 'co_organiser') desc, (m.state = 'out'),
+              exists (select 1 from public.blocks k join public.plan_members o on o.user_id = k.blocked_id
+                       where k.blocker_id = m.user_id and o.plan_id = m.plan_id and o.user_id is distinct from ${leaverId}::uuid),
+              m.created_at, m.user_id limit 1`;
   return next ?? null;
 }
 
@@ -114,5 +120,6 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string |
     await tx`insert into public.plan_changes (plan_id, what, by_kind, summary)
              values (${row.id}, 'booking', 'system', ${TABLE_NAME_CHANGE_LINE})`;
   }
+  await takeOutBlockedBy(tx, row.id, next.userId);
   return { organiserId: next.userId, via: next.role === "co_organiser" ? "co_organiser" : "first_joined", tableNameFlagged: booking };
 }

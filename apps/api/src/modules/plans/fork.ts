@@ -15,13 +15,13 @@ import { keycode, linkCode } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { enqueue } from "../../worker/queue";
-import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
+import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { handOverOrganiser } from "./handover";
 import { bumpVersion } from "./lock";
 import { settleLoop } from "./loop";
 import { attendees, offerResizeAfterLeaving } from "./night";
 import { membership, readPlanView, requireMember } from "./read";
+import { afterSomeoneWent, withdrawPlacesOf } from "./take-out";
 
 type Question = z.infer<typeof LeaveFirstQuestion>;
 
@@ -115,24 +115,11 @@ export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promis
  * the rule is in handover.ts), and the lock is checked again. `removeMember` and "Leave the first plan?" both use this, so the rules are in one place.
  */
 export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string, before: Awaited<ReturnType<typeof attendees>>): Promise<void> {
-  // After the lock the pitches stay: the winner must not disappear when its pitcher leaves.
-  if (isOpen(row.status)) {
-    await tx`update public.pitches set status = 'withdrawn', updated_at = now()
-              where plan_id = ${row.id} and pitched_by = ${leaverId} and status = 'active'`;
-  }
+  await withdrawPlacesOf(tx, row, leaverId);
   // The organiser left: the co-organiser takes over, else the member who joined first (plans/handover.ts).
   if (row.organiserId === leaverId) await handOverOrganiser(tx, row, leaverId);
   await offerResizeAfterLeaving(tx, row.id, before, leaverId);
-  // The database bumps the version when a co-organiser leaves. The Plan's open timers are for the same Plan,
-  // so they follow it (an older Plan drops a nudge from an old version). A timer already stale before the leave
-  // (version below the one read under the lock) stays stale.
-  const [now] = await tx<{ stateVersion: number }[]>`select state_version from public.plans where id = ${row.id}`;
-  if (now && now.stateVersion !== row.stateVersion) {
-    await tx`update public.job_timers set expected_version = ${now.stateVersion}, updated_at = now()
-              where target_id = ${row.id} and fired_at is null and expected_version is not null
-                and expected_version <> ${now.stateVersion} and expected_version >= ${row.stateVersion}`;
-  }
-  if (isOpen(row.status)) await enqueue(tx, "plan.check_lock", { planId: row.id }, { dedupeKey: `plan.check_lock:${row.id}`, priority: 1 });
+  await afterSomeoneWent(tx, row);
 }
 
 /**
@@ -163,7 +150,8 @@ export async function leaveFirstGate(
 
   if (answer === undefined) {
     const [org] = probe.organiserId
-      ? await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${probe.organiserId} and deleted_at is null`
+      ? await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${probe.organiserId} and deleted_at is null
+                                                          and not private.is_blocked_between(id, ${userId}::uuid)`
       : [];
     return {
       ask: {

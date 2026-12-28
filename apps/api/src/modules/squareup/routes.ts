@@ -12,7 +12,7 @@
  * - "I've paid" is saved only for the bill and the amount the payer saw (`seen`, pwfix M1);
  * - the collector can start over only while nobody else has paid;
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
- *   once it is settled or dropped;
+ *   once it is settled or dropped. A person who shares a block with the collector never gets it;
  * - when the collector leaves the Plan or deletes their account, their open Square up is cancelled and the
  *   number cleared (migration pf37a_01), so someone else can start one. Until then everyone else still reads
  *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown;
@@ -23,6 +23,7 @@
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
+import { blockedBetween, blockedWith } from "../blocks/between";
 import { billChangedWords, type GuestSquareUpView, type SeenShare, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
 import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
@@ -107,12 +108,13 @@ async function saveShare(tx: Tx, squareUpId: string, s: ShareRow, next: Share, p
 
 /**
  * Members in the split who have since left the Plan: the app no longer has their names from its member list.
- * Someone who asked to be deleted is not named, as on the plan card and the guest page.
+ * Someone who asked to be deleted is not named, as on the plan card and the guest page. Nor is anyone across a block.
  */
-async function goneNames(tx: Tx, planId: string, ids: string[]): Promise<Map<string, string>> {
+async function goneNames(tx: Tx, planId: string, ids: string[], viewer: string | null): Promise<Map<string, string>> {
   const rows = await tx<{ id: string; firstName: string }[]>`
     select u.id, u.first_name from public.users u
      where u.id = any (${ids}::uuid[]) and u.first_name is not null and u.deleted_at is null
+       and not private.is_blocked_between(u.id, ${viewer}::uuid)
        and not exists (select 1 from public.plan_members m where m.plan_id = ${planId} and m.user_id = u.id and m.join_approved)`;
   return new Map(rows.map((r) => [r.id, r.firstName]));
 }
@@ -140,15 +142,17 @@ async function requireSeenBill(tx: Tx, seen: SeenShare | undefined, r: Row | nul
   throw new ApiError(409, "conflict", billChangedWords(seen, r?.status === "open" && s ? s.amountMinor / 100 : null));
 }
 
-async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | null }> {
+async function view(tx: Tx, r: Row | null, viewer: string | null): Promise<{ squareUp: SquareUpView | null }> {
   if (!r) return { squareUp: null };
   const closed = r.status === "cancelled"; // `current` reads a cancelled one only when its payer is gone
   // Gone from the Plan: the others cannot look them up, so their own line goes out without their ID.
   const kept = await shares(tx, r.id);
-  const gone = await goneNames(tx, r.planId, kept.filter((s) => !s.guest).map((s) => s.id));
+  const gone = await goneNames(tx, r.planId, kept.filter((s) => !s.guest).map((s) => s.id), viewer);
   const all = kept.map((s) => (closed && s.id === r.createdBy ? { ...s, id: NO_ONE } : { ...s, name: s.name ?? gone.get(s.id) ?? null }));
   const order = r.draft?.members ?? [];
   all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
+  // The number does not cross a block. To the reader it is a bill without a number, and nothing says why.
+  const number = r.status === "open" && r.payToNumber && !(viewer && r.createdBy && (await blockedBetween(tx, r.createdBy, viewer))) ? r.payToNumber : null;
   const total = r.totalMinor / 100;
   const tip = r.tipMinor / 100;
   return {
@@ -160,7 +164,7 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
       mode: r.mode,
       status: r.status === "settled" ? "settled" : "open",
       currency: "KES",
-      payTo: r.status === "open" && r.payToNumber ? { kind: "mpesa", number: r.payToNumber } : null,
+      payTo: number ? { kind: "mpesa", number } : null,
       venueName: r.venueName,
       billShillings: total - tip,
       tipShillings: tip,
@@ -179,7 +183,7 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
 
 /** The same Square up as a guest by link sees it: no member ids, and their own line marked. */
 async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squareUp: GuestSquareUpView | null }> {
-  const full = (await view(tx, r)).squareUp;
+  const full = (await view(tx, r, null)).squareUp;
   if (!full) return { squareUp: null };
   const { lines, ...rest } = full;
   delete (rest as Partial<typeof rest>).collectorId;
@@ -220,7 +224,7 @@ export const squareUpHandlers: Handlers = {
   getSquareUp: handler("getSquareUp", ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
       await requireMember(tx, params.planId, user.userId);
-      return view(tx, await current(tx, params.planId));
+      return view(tx, await current(tx, params.planId), user.userId);
     })),
 
   createSquareUp: handler("createSquareUp", ({ deps, user, params, body }) =>
@@ -257,6 +261,7 @@ export const squareUpHandlers: Handlers = {
         values (${params.planId}, ${user.userId}, ${result.totalShillings * 100}, ${result.tipShillings * 100}, 'KES', ${body.split.mode},
                 'organiser', ${body.payToNumber}, ${tx.json(body.split as never)}, ${body.venueName ?? null})
         returning id`;
+      const across = await blockedWith(tx, user.userId, inPlan.map((m) => m.userId));
       for (const l of result.lines) {
         let s = newShare(l.memberId, l.due);
         // Paying the collector back: they paid the bill, so their own part is settled.
@@ -269,10 +274,11 @@ export const squareUpHandlers: Handlers = {
         }
         await tx`insert into public.square_up_shares (square_up_id, user_id, amount_minor, state)
                  values (${row!.id}, ${l.memberId}, ${s.amount * 100}, ${s.state})`;
-        if (s.state === "owed")
+        // Asking somebody for money does not cross a block. They still see their part in the Plan.
+        if (s.state === "owed" && !across.has(l.memberId))
           await queueNotification(tx, { userId: l.memberId, type: "squareup_request", payload: { planId: params.planId }, dedupeKey: `squareup_request:${row!.id}` });
       }
-      return view(tx, await current(tx, params.planId));
+      return view(tx, await current(tx, params.planId), user.userId);
     })),
 
   squareUpShare: handler("squareUpShare", ({ deps, user, params, body }) =>
@@ -323,10 +329,10 @@ export const squareUpHandlers: Handlers = {
       const notArrived = body.action === "not_received" ? s.paidIn ?? "mpesa" : body.action === "remind" ? s.notArrived : null;
       await saveShare(tx, r.id, s, next, paidIn, notArrived);
       // Someone who has left the Plan cannot open the bill, so nothing is queued for them in the app.
-      if (body.action === "remind" && (await membership(tx, params.planId, params.userId))?.joinApproved)
+      if (body.action === "remind" && (await membership(tx, params.planId, params.userId))?.joinApproved && !(await blockedBetween(tx, user.userId, params.userId)))
         await queueNotification(tx, { userId: params.userId, type: "squareup_reminder", payload: { planId: params.planId }, dedupeKey: `squareup_reminder:${r.id}:${next.remindersSent}` });
       await settleIfDone(tx, r.id);
-      return view(tx, await current(tx, params.planId));
+      return view(tx, await current(tx, params.planId), user.userId);
     })),
 
   squareUpPosted: handler("squareUpPosted", ({ deps, user, params }) =>
@@ -336,7 +342,7 @@ export const squareUpHandlers: Handlers = {
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       if (r.createdBy !== user.userId) throw forbidden("Only the person who paid the bill can do that.");
       await tx`update public.square_ups set posted_at = coalesce(posted_at, now()), updated_at = now() where id = ${r.id}`;
-      return view(tx, await current(tx, params.planId));
+      return view(tx, await current(tx, params.planId), user.userId);
     })),
 
   discardSquareUp: handler("discardSquareUp", ({ deps, user, params }) =>

@@ -1,6 +1,7 @@
 import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { locksOf, quietFor } from "../plans/decided-by";
 import { lockPlanRow } from "../plans/engine";
 import { requireMember } from "../plans/read";
 
@@ -27,6 +28,17 @@ export const chatHandlers: Handlers = {
                                                          where m.id = ${query.before} and m.plan_id = ${params.planId})` : tx``}
          order by created_at desc, id desc limit ${query.limit}`;
     });
+    // "Wanjiru picked this." is the app's line, with no author, so the policy lets it through: a person across
+    // a block from her reads "The organiser".
+    const decided = rows.filter((r) => r.authorKind === "system" && r.kind === "locked" && r.body);
+    if (decided.length > 0) {
+      await deps.db.service(user.userId, async (tx) => {
+        const quiet = await quietFor(tx, params.planId, user.userId);
+        if (!quiet) return;
+        const locks = await locksOf(tx, params.planId, "plan_messages", decided.map((r) => r.id));
+        for (const r of decided) r.body = quiet(r.body!, locks.get(r.id)?.code ?? null, locks.get(r.id)?.by ?? null);
+      });
+    }
     return { messages: rows.map(toMessage) };
   }),
 

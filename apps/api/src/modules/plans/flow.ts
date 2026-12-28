@@ -13,6 +13,7 @@ import { v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { blockedBetween } from "../blocks/between";
 import { lockPlanRow, type PlanRow } from "./engine";
 import { noVoteHere } from "./i-decide-state";
 import { loadLoop, pitchUntilOf, requireLoopOpen } from "./loop";
@@ -79,8 +80,8 @@ async function rejectAsMember(tx: Tx, planId: string, userId: string, pitchId: s
            on conflict (pitch_id, user_id) where user_id is not null do nothing returning pitch_id`;
   // Their pick on a place they turned down goes: they cannot both pick and turn it down.
   await tx`delete from public.votes where plan_id = ${planId} and user_id = ${userId} and pitch_id = ${pitchId} and kind = 'pick'`;
-  // Only the organiser hears, and only that the next best came up (never who).
-  if (added.length > 0 && row.organiserId && row.organiserId !== userId) {
+  // Only the organiser hears, and only that the next best came up (never who). One person's act, so not across a block.
+  if (added.length > 0 && row.organiserId && row.organiserId !== userId && !(await blockedBetween(tx, row.organiserId, userId))) {
     await tx`insert into public.notifications (user_id, type, payload)
              values (${row.organiserId}, 'plan_option_turned_down', ${tx.json({ planId, pitchId })})`;
   }

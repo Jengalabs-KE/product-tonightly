@@ -170,7 +170,8 @@ export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promis
   if (canSeeNames && nameIds.size > 0) {
     const ids = [...nameIds];
     const users = await tx<{ id: string; firstName: string | null }[]>`
-      select id, first_name from public.users where id = any(${ids}::uuid[]) and deleted_at is null`;
+      select id, first_name from public.users where id = any(${ids}::uuid[]) and deleted_at is null
+         and not private.is_blocked_between(id, ${callerId}::uuid)`;
     for (const u of users) nameOf.set(u.id, u.firstName ?? "A friend");
     const mine = await tx<{ userId: string }[]>`
       select user_id from public.plan_members

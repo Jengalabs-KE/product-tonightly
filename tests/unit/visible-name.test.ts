@@ -50,6 +50,7 @@ const CODE_NAMES_IN: Record<string, RegExp[]> = {
   "apps/mobile/src/features/settings/appearance.ts": [/"tonightly\.(?:theme|reduce-motion)"/g],
   "apps/mobile/src/features/suggest/afterSave/controller.ts": [/`tonightly\.aftersave\.(?:settings|last-tray)\.\$\{who\}`/g],
   "apps/web/src/consumer/session/SignIn.tsx": [/`tonightly\.terms\.\$\{userId\}`/g, /"tonightly\.web\.answers"/g],
+  "apps/web/src/consumer/session/terms.ts": [/`tonightly\.terms\.\$\{userId\}`/g],
   "apps/web/src/consumer/session/browserKept.ts": [/"tonightly\.browser\.saves"/g],
   "apps/mobile/src/features/plan/data/remindSheet.ts": [/`tonightly\.plan\.remind-sheet\.\$\{userId\}`/g],
   "apps/mobile/src/shell/leaving.ts": [/"tonightly\.leaving"/g],

@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: blocking a person (pxblock)
+
+A person can block and unblock somebody and see the list. Across a block, no first name, photo, words or M-Pesa number of the other is shown, in plans, chats, bills, Takes, invitations and notices. The two still see that the other is in a plan or Crew somebody else runs. A person you block is taken out of your own plans, also a booked one. Three database steps (20261224090200, 090300, 090400): run them before the API is updated. Review: `.review/pxblock-r3.md`.
+
 ## 28 Dec 2026: joining a plan by WhatsApp message (pxwaminor), WhatsApp stays off
 
 A join code in small letters is accepted. JOIN on a decided plan says where and when, only to somebody who is in, and offers no vote. Somebody invited or in line is counted as in or reads their number in line; a full plan stays full. Nobody is told a made-up time. Review: `.review/pxwaminor-r2.md`.

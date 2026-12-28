@@ -131,8 +131,13 @@ export type DeleteAccountBody = {
 /** The API's privacy routes (B37r, built): GET/POST/DELETE /me/account-deletion. */
 export type DeletionStatus = { scheduled: boolean; deleteAt: IsoTime | null; keepTakes: boolean; dueBy: string | null };
 
-// PROPOSED: blocks (B09; table public.blocks exists) ------------------------------------------------
+// Blocks (apps/api modules/blocks) ------------------------------------------------------------------
 
 export type BlockedPerson = { id: Uuid; handle: string | null; firstName: string | null; photoPath: string | null; blockedAt: IsoTime };
 export type BlockList = { blocked: BlockedPerson[] };
 export type BlockResponse = { blocked: boolean };
+/** My own plans and crews that this person leaves if I block them. */
+export type BlockEffects = {
+  plans: { planId: Uuid; title: string | null; planDate: string | null; booked: boolean; bill?: boolean }[];
+  crews: { crewId: Uuid; name: string }[];
+};

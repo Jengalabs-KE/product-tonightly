@@ -51,7 +51,7 @@ method, path and access against B30's and B24's real contracts.
 | `POST /me/uploads` | B09 | Proposed (B20's upload shape) |
 | `POST /takes/drafts` | B28 | Proposed |
 | `GET`, `POST`, `DELETE /me/account-deletion`, `GET /me/data-export` | B37 | Built (API privacy module) |
-| `GET /me/blocks`, `PUT` and `DELETE /users/:id/block` | B09 | Proposed |
+| `GET /me/blocks`, `GET`, `PUT` and `DELETE /users/:id/block` | API blocks module | Built. `GET /users/:id/block` lists your own plans and crews they would leave, for the block sheet |
 
 ## Privacy rules the code keeps
 

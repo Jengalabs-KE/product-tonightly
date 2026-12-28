@@ -62,12 +62,14 @@ interface Row { id: string; path: string; userId: string | null; guestId: string
 interface Counts { mine: number; plan: number; today: number }
 
 async function readRows(tx: Tx, c: AlbumCaller): Promise<{ rows: Row[]; counts: Counts }> {
+  // A member does not see the photos of somebody on the other side of a block. The limits still count them.
+  const across = c.kind === "member" ? tx`and (a.user_id is null or not private.is_blocked_between(a.user_id, ${c.userId}::uuid))` : tx``;
   const rows = await tx<Row[]>`
     select a.id, a.path, a.user_id, a.guest_id, coalesce(u.first_name, g.first_name) as first_name, a.created_at
       from public.plan_album_photos a
       left join public.users u on u.id = a.user_id
       left join public.plan_guests g on g.id = a.guest_id
-     where a.plan_id = ${c.planId} and a.removed_at is null and a.held_at is null and a.ready_at is not null
+     where a.plan_id = ${c.planId} and a.removed_at is null and a.held_at is null and a.ready_at is not null ${across}
      order by a.created_at, a.id`;
   // Unfinished uploads still inside their window count too, so parallel adds cannot pass a limit.
   const live = tx`a.removed_at is null and (a.ready_at is not null or a.created_at > now() - make_interval(mins => ${ALBUM_PENDING_MINUTES}))`;

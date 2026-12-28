@@ -55,6 +55,8 @@ export function b17World() {
     mutedCrews: [],
   };
   const blocks = new Set<string>();
+  /** My plans and crews that a person leaves when I block them, as the block sheet asks. */
+  const blockEffects = { plans: [] as Array<{ planId: string; title: string | null; planDate: string | null; booked: boolean; bill?: boolean }>, crews: [] as Array<{ crewId: string; name: string }> };
   let deleted: Record<string, unknown> | null = null;
   /** The API's privacy routes (GET/POST/DELETE /me/account-deletion). */
   let deletion: { scheduled: boolean; deleteAt: string | null; keepTakes: boolean; dueBy: string | null } = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };
@@ -238,10 +240,13 @@ export function b17World() {
       return json(200, { ended: 2 });
     }
     if ((m = /^\/users\/([^/]+)\/block$/.exec(path))) {
+      if (method === "GET") return json(200, blockEffects);
       if (method === "PUT") blocks.add(m[1]!);
       else blocks.delete(m[1]!);
       return json(200, { blocked: method === "PUT" });
     }
+    if (method === "GET" && path === "/me/blocks")
+      return json(200, { blocked: [...blocks].map((id) => ({ id, handle: null, firstName: "Wanjiru", photoPath: null, blockedAt: iso(60) })) });
     if (method === "GET" && path === "/me/seen") {
       if (seenEmpty) return json(200, { items: [], coldStart: false, nextPage: null });
       // Friends' Takes (not mine), newest first, each with its place name.
@@ -262,7 +267,7 @@ export function b17World() {
   }
 
   return {
-    takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy, plan,
+    takes, comments, notices, activity, blocks, blockEffects, calls, notServed, profilePrivacy, plan,
     saveEvent(id: string) {
       saves.push({ id: uuid(), placeId: null, eventId: id, collectionId: null, folder: null, createdAt: iso(1) });
     },

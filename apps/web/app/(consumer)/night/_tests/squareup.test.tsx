@@ -585,6 +585,26 @@ describe("Square up says why, and only what is true (pwfix7)", () => {
     expect(await payerView(world, su)).not.toContain("hasn't arrived");
   });
 
+  it("a bill with no number keeps the pay box: their M-Pesa, both ways to say they paid, and the payment that did not arrive", async () => {
+    const { world, su } = await open();
+    const out = await payerView(world, withLine({ ...su, payTo: null }, WANJIRU, { notArrived: "mpesa" }));
+    expect(out).toContain("Send KSh 2,920 to Amani");
+    expect(out).toContain("their M-Pesa");
+    expect(out).toContain("In M-Pesa: Send money, KSh 2,920.");
+    expect(out).toContain("I've paid KSh 2,920");
+    expect(out).toContain("I paid in cash");
+    expect(out).toContain("Amani says it hasn't arrived.");
+    expect(out).toContain("Copy amount");
+    expect(out).not.toContain("Copy number");
+    expect(out).not.toContain("this number");
+  });
+
+  it("a bill with no number says to ask in the plan; one with a number does not", async () => {
+    const { world, su } = await open();
+    expect(await payerView(world, { ...su, payTo: null })).toContain("Ask in the plan how to pay them.");
+    expect(await payerView(world, su)).not.toContain("Ask in the plan how to pay them.");
+  });
+
   it("with one share paid, the reason Start over is gone shows", async () => {
     const { card, su } = await open();
     const reason = "Someone has paid or says they have, so you can't start over.";

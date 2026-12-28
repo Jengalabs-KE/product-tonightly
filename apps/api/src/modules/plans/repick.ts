@@ -45,10 +45,12 @@ interface AskRow {
   firstName: string | null;
 }
 
-async function askRows(tx: Tx, planId: string): Promise<AskRow[]> {
+/** With a reader, the name of somebody on the other side of a block with them is left out. */
+async function askRows(tx: Tx, planId: string, reader: string | null = null): Promise<AskRow[]> {
   return tx<AskRow[]>`
     select a.id, a.user_id, a.guest_id, a.reason_chip, a.preferred_place_id, a.status, a.free, a.closed_at, a.created_at,
-           coalesce(u.first_name, g.first_name) as first_name
+           case when a.user_id is null or ${reader}::uuid is null or not private.is_blocked_between(a.user_id, ${reader}::uuid)
+                then coalesce(u.first_name, g.first_name) end as first_name
       from public.plan_repick_asks a
       left join public.users u on u.id = a.user_id
       left join public.plan_guests g on g.plan_id = a.plan_id and g.id = a.guest_id
@@ -241,6 +243,8 @@ export async function createAsk(
   if (!recent) {
     const hosts = [...new Set([row.organiserId, row.coOrganiserId].filter((h): h is string => !!h))];
     for (const host of hosts) {
+      const [b] = await tx<{ blocked: boolean }[]>`select private.is_blocked_between(${host}::uuid, ${userId}::uuid) as blocked`;
+      if (b!.blocked) continue; // still in their list, without the name
       await tx`insert into public.notifications (user_id, type, payload)
                values (${host}, 'plan_repick_ask', ${tx.json({ planId })})`;
     }
@@ -249,8 +253,8 @@ export async function createAsk(
   return askOut(mine!, false);
 }
 
-async function askRowsOf(tx: Tx, planId: string, askId: string): Promise<AskRow[]> {
-  return (await askRows(tx, planId)).filter((a) => a.id === askId);
+async function askRowsOf(tx: Tx, planId: string, askId: string, reader: string | null = null): Promise<AskRow[]> {
+  return (await askRows(tx, planId, reader)).filter((a) => a.id === askId);
 }
 
 /** The asks of a plan: all of them (and the groups) for the organiser and co-organiser, else the caller's own. */
@@ -259,7 +263,7 @@ export async function listAsks(tx: Tx, planId: string, userId: string) {
   await requireMember(tx, row.id, userId);
   if (!isLoop(row)) throw bad("Asking for another place is for group-loop Plans only.");
   const host = userId === row.organiserId || userId === row.coOrganiserId;
-  const all = await askRows(tx, planId);
+  const all = await askRows(tx, planId, userId);
   const [p] = await tx<{ asksOn: boolean; closeAt: Date | null }[]>`
     select repick_asks_on as asks_on, repick_close_at as close_at from public.plans where id = ${planId}`;
   const visible = host ? all : all.filter((a) => a.userId === userId);
@@ -293,8 +297,10 @@ export async function keepAsk(tx: Tx, planId: string, askId: string, by: string)
      where plan_id = ${planId} and status = 'open' and id = any(${ids.map((a) => a.id)}::uuid[]) returning id, user_id`;
   for (const a of closed) {
     if (!a.userId) continue;
+    // "The organiser answered your ask" is about one person's act, so it does not cross a block. The ask itself shows as closed.
     await tx`insert into public.notifications (user_id, type, payload)
-             values (${a.userId}, 'plan_repick_answer', ${tx.json({ planId, askId: a.id, answer: "kept" })})`;
+             select ${a.userId}, 'plan_repick_answer', ${tx.json({ planId, askId: a.id, answer: "kept" })}
+              where not private.is_blocked_between(${a.userId}::uuid, ${by}::uuid)`;
   }
   const [stillOpen] = await tx<{ n: number }[]>`
     select count(*)::int as n from public.plan_repick_asks where plan_id = ${planId} and status = 'open'`;
@@ -302,7 +308,7 @@ export async function keepAsk(tx: Tx, planId: string, askId: string, by: string)
     await tx`update public.job_timers set fired_at = now(), result = 'closed', updated_at = now()
               where target_id = ${planId} and kind = 'repick_ask_lapse' and fired_at is null`;
   }
-  const [kept] = await askRowsOf(tx, planId, askId);
+  const [kept] = await askRowsOf(tx, planId, askId, by);
   return askOut(kept!, true);
 }
 

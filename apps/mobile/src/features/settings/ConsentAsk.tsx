@@ -3,6 +3,7 @@ import type { Client } from "@tonightly/contracts";
 import { Button, Icon, type IconName, radius, space, TAP, Text, useTheme } from "../me/kit";
 import { View } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
+import { sendYes } from "../me/data/choices";
 import type { AskWords } from "./consents";
 
 /**
@@ -10,7 +11,14 @@ import type { AskWords } from "./consents";
  * `where` names the screen: "settings", "take".
  */
 export async function recordAnswer(d: { api: Client; analytics: Analytics }, words: AskWords, granted: boolean, where: string): Promise<void> {
-  await d.api.call("recordConsent", { body: { type: words.type, granted, wordingVersion: words.version, surface: `${PLATFORM}.${where}` } });
+  const answered = granted ? sendYes("consent", words.type) : null;
+  let saved = false;
+  try {
+    await d.api.call("recordConsent", { body: { type: words.type, granted, wordingVersion: words.version, surface: `${PLATFORM}.${where}` } });
+    saved = true;
+  } finally {
+    answered?.(saved);
+  }
   d.analytics.track(granted ? "consent_given" : "consent_declined", { type: words.type });
 }
 

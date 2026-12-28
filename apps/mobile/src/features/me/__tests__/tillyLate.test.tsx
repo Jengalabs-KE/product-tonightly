@@ -159,3 +159,80 @@ describe("an Allow that is answered after Tilly was turned off", () => {
     await waitFor(() => expect(asked.texts).toEqual(["Something outdoors this Saturday"]));
   });
 });
+
+describe("a withdrawal that nobody confirmed", () => {
+  it("never reached the server: the person is asked once, and not at the next question", async () => {
+    const { h, sent } = await opened({ yes: true });
+    takeBack(h).lose();
+    await calm();
+    ask();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+    press(button("yes"));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    await back();
+    ask();
+    await calm();
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(card()).toBeNull();
+  });
+
+  it("is also asked about on a page opened later", async () => {
+    const { h, page } = await opened({ yes: true });
+    takeBack(h).lose();
+    await calm();
+    page.unmount();
+    const sent = vi.fn();
+    render(h.wrap(<Ask sent={sent} />));
+    await calm();
+    ask();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("an Allow that the server got after the withdrawal does not count later either", async () => {
+    const { h, sent } = await opened();
+    ask();
+    await calm();
+    const allow = h.hold(CONSENT);
+    press(button("yes"));
+    takeBack(h).answer();
+    await calm();
+    allow.answer();
+    await calm();
+    expect(h.api.consent(C_AI.type)).toBe(true);
+    await back();
+    ask();
+    await calm();
+    expect(sent).not.toHaveBeenCalled();
+    expect(card()).toBeTruthy();
+  });
+
+  it("turned on again in Permissions: nothing more is asked", async () => {
+    const { h, sent } = await opened({ yes: true });
+    h.api.lose(CONSENT);
+    takeBack(h).answer();
+    await calm();
+    const settings = render(h.wrap(<PermissionsPage />));
+    press(await screen.findByTestId("perm-ai_assistant-on"));
+    press(await screen.findByTestId(`ask-${C_AI.type}-yes`));
+    await waitFor(() => expect(h.api.consent(C_AI.type)).toBe(true));
+    await calm();
+    settings.unmount();
+    await back();
+    ask();
+    await calm();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(card()).toBeNull();
+  });
+
+  it("refused by the server: the yes goes on counting, as before", async () => {
+    const { h, sent } = await opened({ yes: true });
+    takeBack(h).refuse(400);
+    await calm();
+    ask();
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+});

@@ -198,9 +198,15 @@ export function sendYes(about: About, field: string): (saved: boolean) => boolea
   yesOut.add(mine);
   return (saved) => {
     if (!yesOut.delete(mine)) return false;
-    return saved && !back() && (unsureNo.get(key) ?? 0) <= at;
+    const counts = saved && !back() && (unsureNo.get(key) ?? 0) <= at;
+    // Asked once: from here on the server's yes is this one.
+    if (counts) unsureNo.delete(key);
+    return counts;
   };
 }
+
+/** A "no" was given and nobody can say whether the server kept it: a yes it still shows means "ask again", until a new yes is saved. */
+export const inDoubt = (about: About, field: string): boolean => unsureNo.has(keyOf(about, field));
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

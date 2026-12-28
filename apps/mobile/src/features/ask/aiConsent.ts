@@ -9,7 +9,7 @@
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
-import { takenBack } from "../me/data/choices";
+import { inDoubt, takenBack } from "../me/data/choices";
 
 export const C_AI = {
   id: "C-AI",
@@ -42,7 +42,8 @@ export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): 
       }
       if (!latest) return null;
       // A yes counts only for the current words (docs/legal/07 rule 9); new words ask again.
-      if (latest.granted) return latest.wordingVersion === C_AI.version ? "yes" : null;
+      // After a withdrawal that nobody confirmed, a yes may be the one from before it: ask again.
+      if (latest.granted) return latest.wordingVersion === C_AI.version && !inDoubt("consent", C_AI.type) ? "yes" : null;
       return "no";
     } catch {
       // Signed in, the account's answer is the truth (it may have been turned off in Settings): ask again.

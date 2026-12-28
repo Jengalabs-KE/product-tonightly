@@ -32,10 +32,11 @@ export interface Loaded<T> {
  * is cleared at once on such a change (never one Crew's or one person's data under another's name),
  * and an answer that arrives after a newer load, or after the screen moved on, is dropped.
  * With `remember`, the last answer of each key is kept (memory.ts) and drawn at once while it is read again.
+ * `fn` is given what is on screen, so a long list can be read again as far as it had been.
  * With `onFocus`, it loads again each time the screen comes back into view (after an edit or a post
  * on a screen pushed on top of it).
  */
-export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, opts: { onFocus?: boolean; remember?: boolean } = {}): Loaded<T> {
+export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, enabled = true, opts: { onFocus?: boolean; remember?: boolean } = {}): Loaded<T> {
   const session = useSession();
   const who = session.status === "signedIn" ? session.user.id : "-";
   const young = useSaidUnder18();
@@ -56,10 +57,12 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
   }
   const gen = useRef(0);
   const fnRef = useRef(fn);
+  const shownRef = useRef(held.data);
   const fullRef = useRef(full);
   const nameRef = useRef(opts.remember ? name : null);
   useEffect(() => {
     fnRef.current = fn;
+    shownRef.current = held.data;
     fullRef.current = full;
     nameRef.current = opts.remember ? name : null;
   });
@@ -71,7 +74,7 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
     const of = fullRef.current;
     const keepAs = nameRef.current;
     try {
-      let d: T = await fnRef.current();
+      let d: T = await fnRef.current(shownRef.current);
       if (mine !== gen.current) return;
       patches.current = patches.current.filter((p) => p.until >= mine);
       for (const p of patches.current) if (p.full === of && d !== null) d = p.apply(d);
@@ -119,8 +122,13 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
     }, [onFocus, enabled, settle]),
   );
 
-  const setData = useCallback((f: (d: T | null) => T | null) => setHeld((h) => (h.full === full ? { full, data: f(h.data) } : h)), [full]);
   const remember = !!opts.remember;
+  const setData = useCallback((f: (d: T | null) => T | null) => setHeld((h) => {
+    if (h.full !== full) return h;
+    const data = f(h.data);
+    if (remember) keepLoad(name, data);
+    return { full, data };
+  }), [full, name, remember]);
   const write = useCallback((f: (d: T) => T) => {
     patches.current.push({ full, until: gen.current, apply: f });
     const last = remember ? recallLoad<T>(name) : null;

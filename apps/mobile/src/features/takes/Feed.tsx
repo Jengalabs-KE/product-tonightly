@@ -19,7 +19,7 @@ import { useTargetNames, targetOf } from "../me/data/names";
 import { useFollows } from "../me/data/social";
 import type { ReactionKind, Take } from "../me/data/types";
 import { nav } from "../me/nav";
-import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
+import { artFor, LoadError, Loading, OpensSoon, STALE } from "../me/ui";
 import { TakeBlock } from "./TakeBlock";
 
 /** Undo after posting stays open this long (v3 `take-posted`). */
@@ -86,8 +86,7 @@ const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "yours", label: "Yours" },
 ];
 
-/** Shown over a list that could not be read again (the same words as the web). */
-export const STALE = "We couldn't refresh this. It's what was here before.";
+export { STALE };
 
 /** One feed per account: when it changes, the tab, an open menu or question, and any late answer go with the old one. */
 export function TakesFeed() {

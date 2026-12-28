@@ -11,6 +11,7 @@ import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { MediaProvider, type Media } from "../../takes/media";
+import { forgetLoads } from "../data/memory";
 import { clearNameCache } from "../data/names";
 import { b17World } from "./b17Fake";
 
@@ -32,6 +33,8 @@ vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
 /** A signed-in app around one B17 screen, on the shell's fake API plus B17's routes. */
 export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dark"; media?: Partial<Media> } = {}) {
   clearNameCache();
+  // Each harness is a new world: nothing an earlier test read may be drawn in it.
+  forgetLoads();
   const api = fakeApi({ newAccount: false });
   const world = b17World();
   const f = world.wrap(api.fetch);

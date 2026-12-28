@@ -27,6 +27,9 @@ export function PageHeader({ title, right, back = true, sub, onBack }: { title: 
   );
 }
 
+/** Shown over a list that could not be read again (the same words as the web). */
+export const STALE = "We couldn't refresh this. It's what was here before.";
+
 /** A group header and an inset grouped list of rows (kit: grouped list, header 13 points, sentence case). */
 export function Section({ title, children, footer }: { title?: string; children: ReactNode; footer?: string }) {
   return (

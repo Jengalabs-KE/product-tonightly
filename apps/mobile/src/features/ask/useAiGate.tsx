@@ -145,8 +145,10 @@ export function useAiGate(surface: string): AiGate {
   }, [holding]);
 
   const answer = async (yes: boolean) => {
-    if (busy) return;
+    // A withdrawal on its way lands first: a yes given now could reach the server before it, and end as a no.
+    if (busy || wantedNow("consent", C_AI.type) === false) return;
     setBusy(true);
+    setNote(null);
     // What a read that is out brings may be from before this answer.
     gen.current++;
     const saved = await answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}` }, yes);
@@ -171,7 +173,10 @@ export function useAiGate(surface: string): AiGate {
   };
 
   const card = pendingFor === who && ai !== "loading" && (ai !== "yes" || off)
-    ? <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy} onAnswer={(y) => void answer(y)} />
+    ? <>
+        {note ? <Notice tone="plain" icon="info">{note}</Notice> : null}
+        <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy || off} onAnswer={(y) => void answer(y)} />
+      </>
     : holding && waiting ? <Notice tone="plain" icon="info">{WAITING}</Notice>
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
   return { run, card };

@@ -164,6 +164,40 @@ describe("a Tilly page that stays open while Tilly is turned off", () => {
   });
 });
 
+describe("Tilly's card", () => {
+  const button = (which: "yes" | "no") => screen.getByTestId(`ask-${C_AI.type}-${which}`);
+  const isBusy = (which: "yes" | "no") => button(which).getAttribute("aria-disabled") === "true" || button(which).hasAttribute("disabled");
+
+  it("takes no answer while a withdrawal is on its way, so a yes cannot overtake it", async () => {
+    const { h, sent } = await opened();
+    const send = takeBack(h);
+    ask();
+    expect([isBusy("yes"), isBusy("no")]).toEqual([true, true]);
+    h.api.calls.length = 0;
+    press(button("yes"));
+    await calm();
+    expect(h.api.callsTo("/me/consents").filter((c) => c.method === "POST")).toHaveLength(0);
+    send.answer();
+    await waitFor(() => expect(isBusy("yes")).toBe(false));
+    press(button("yes"));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(h.api.consent(C_AI.type)).toBe(true);
+  });
+
+  it("says when the answer could not be saved, and the question still waits", async () => {
+    const { h, sent } = await opened({ yes: false });
+    ask();
+    await calm();
+    h.hold(CONSENT).lose();
+    press(button("yes"));
+    expect(await screen.findByText(/^We couldn't save your answer\./)).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+    press(button("yes"));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/^We couldn't save your answer\./)).toBeNull();
+  });
+});
+
 describe("a Tilly page that comes back into view", () => {
   it("sends without asking when Tilly was turned on again in Settings", async () => {
     const { h, sent } = await opened();

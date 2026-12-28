@@ -1,6 +1,6 @@
 # pfp7: premium feel, group P7 (rows PF33 and PF34)
 
-Status: started (work built and pushed; the whole phone app test run is still going)
+Status: finished
 
 Ran as: the model set in the brief (named in the session's reply, not in committed files), effort high. No helper sessions.
 
@@ -71,7 +71,18 @@ Stored screen snapshots were refreshed for Me, Seen, place Takes, Takes feed, Ac
 
 Before any change, the group's own tests passed (21 files, 347 tests; the packages had to be built first).
 
-The whole phone app run is in progress in four parts. Its count lines are not here yet.
+The whole phone app run, `vitest run` in four parts (`--shard=1/4` to `4/4`), at the end, on the code of commit b416bad20:
+
+    Part 1   Test Files  46 passed (46)    Tests  623 passed (623)
+    Part 2   Test Files  46 passed (46)    Tests  651 passed (651)
+    Part 3   Test Files  46 passed (46)    Tests  799 passed (799)
+    Part 4   Test Files  45 passed (45)    Tests  745 passed | 2 skipped (747)
+
+That is 183 files, 2818 tests passed, 2 skipped, none failed. The skips are in files this work did not change.
+
+Main was fetched again after the run and had not moved (27ffd33b4), so there was nothing to merge and no second run.
+
+Type check (`tsc` with `tsconfig.json` and `tsconfig.node.json`) and lint on the changed folders and the one shared test: clean. GitHub Actions were not run.
 
 ## Done when
 

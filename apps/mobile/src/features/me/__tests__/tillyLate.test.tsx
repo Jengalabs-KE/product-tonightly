@@ -8,7 +8,7 @@ import { C_AI } from "../../ask/aiConsent";
 import { AskScreen } from "../../ask/AskScreen";
 import { useAiGate } from "../../ask/useAiGate";
 import { PermissionsPage } from "../../settings/Privacy";
-import { CHOICE_TIMEOUT_MS, choose } from "../data/choices";
+import { CHOICE_TIMEOUT_MS, choose, useLost } from "../data/choices";
 import { b17Harness } from "./harness";
 
 /** A page's focus effects, kept so a test can bring the page back into view. */
@@ -47,6 +47,7 @@ vi.mock("../../ask/voice/recorder", () => ({
 vi.setConfig({ testTimeout: 20_000 });
 type H = Awaited<ReturnType<typeof b17Harness>>;
 const CONSENT = "POST /me/consents";
+const READ = "GET /me/consents";
 const press = (el: HTMLElement) => fireEvent.click(el);
 const calm = (ms = 40) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
 const back = async () => { await act(async () => { for (const p of [...focus.pages]) p(); }); await calm(); };
@@ -66,6 +67,8 @@ function Ask({ sent, dropped }: { sent: () => void; dropped?: () => void }) {
   const gate = useAiGate("ask");
   return <><button onClick={() => gate.run(sent, { onDrop: dropped })}>send</button>{gate.card}</>;
 }
+
+const Lines = () => <>{useLost().map((l) => <p key={l}>{l}</p>)}</>;
 
 /** A Tilly page, open; `sent` counts the questions that went out. */
 async function opened(o: { yes?: boolean } = {}) {
@@ -234,5 +237,52 @@ describe("a withdrawal that nobody confirmed", () => {
     await calm();
     ask();
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a Not now on Tilly's card", () => {
+  /** The server has a yes that the page could not read, so the card is up. */
+  async function unread() {
+    const o = await opened({ yes: true });
+    const read = o.h.hold(READ);
+    await act(async () => { for (const p of [...focus.pages]) p(); });
+    read.lose();
+    await calm();
+    o.h.hold(READ).lose();
+    ask();
+    await calm();
+    return o;
+  }
+
+  it("that was not saved holds when the page is opened again, and leaves a line", async () => {
+    const { h, sent, dropped, page } = await unread();
+    const send = h.hold(CONSENT);
+    press(button("no"));
+    // It counts at once, before the server has answered.
+    expect(await screen.findByText(C_AI.ifNo)).toBeTruthy();
+    expect(dropped).toHaveBeenCalledTimes(1);
+    page.unmount();
+    send.lose();
+    await calm();
+    render(h.wrap(<><Ask sent={sent} /><Lines /></>));
+    await calm();
+    expect(screen.getByText(/^We couldn't confirm that was saved: turning off Tilly, the AI helper\./)).toBeTruthy();
+    ask();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("that the server refused still holds on the open page", async () => {
+    const { h, sent } = await unread();
+    const send = h.hold(CONSENT);
+    press(button("no"));
+    await calm();
+    send.refuse(400);
+    await calm();
+    ask();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
   });
 });

@@ -75,7 +75,7 @@ export function useAiGate(surface: string): AiGate {
     if (aiRef.current === "yes") aiRef.current = "loading";
     const got = await inTime(aiAnswer({ kv, who, api: signedIn ? api : null }));
     if (mine !== gen.current) return;
-    if (got === "no") declined.current = false;
+    if (got === "no" && wantedNow("consent", C_AI.type) !== false) declined.current = false;
     know(wantedNow("consent", C_AI.type) === false || (got === "yes" && declined.current) ? "no" : got);
   }, [needsAi, kv, who, api, signedIn, know]);
   const readRef = useRef(read);

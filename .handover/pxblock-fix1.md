@@ -1,7 +1,7 @@
 # pxblock-fix1: blocking a person, the repair of review round 1
 
 Status: finished
-Ran as: opus, effort medium. Branch: `claude/pxblock-fix1-cz8z05`, from the pxblock branch at 9fced21b5, joined with main at 27ffd33 (first 0aa3865ff, then again when main moved). The review is in `.review/pxblock-r1.md`.
+Ran as: the model and effort the brief sets, unchanged (no name here, as the brief asks). Branch: the one this session was given, from the pxblock branch at 9fced21b5, joined with main at 27ffd33 (first 0aa3865ff, then again when main moved). The review is in `.review/pxblock-r1.md`.
 
 **For the merge session:** the branch name breaks decision 146. Rename it when merging. The three database steps are those of pxblock, unchanged, with the same numbers; look at the numbers again on the day of landing. No new step, no switch.
 

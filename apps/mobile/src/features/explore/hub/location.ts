@@ -256,7 +256,8 @@ function useLocationState(device: DeviceLocation): HubLocation {
     void read();
   }, read);
   useEffect(() => {
-    if (off) void read();
+    // After this render, as above.
+    if (off) void Promise.resolve().then(read);
   }, [off, read]);
 
   return useMemo(() => {

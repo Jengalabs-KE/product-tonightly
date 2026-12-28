@@ -138,8 +138,20 @@ describe("a refusal never shows that there is a block", () => {
     expect(await said(p.client.call("planPreview", { params: { linkCode: plan.linkCode! } }))).toEqual(ended);
     expect(await said(p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } }))).toEqual(ended);
     expect((await c.client.call("planPreview", { params: { linkCode: plan.linkCode! } })).joinable).toBe(true);
+    // Called off: the page and joining still agree.
+    await org.client.call("cancelPlan", { params: { planId: plan.id } });
+    expect(await said(p.client.call("planPreview", { params: { linkCode: plan.linkCode! } }))).toEqual(ended);
+    expect(await said(p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } }))).toEqual(ended);
+    await org.client.call("restorePlan", { params: { planId: plan.id } });
     expect((await caller(env).client.call("planPreview", { params: { linkCode: plan.linkCode! } })).joinable).toBe(true);
   });
+});
+
+it("a member who blocked the organiser, and stays, can still open the plan's link", async () => {
+  const [org, m] = [await named("Amina"), await named("Baraka")];
+  const plan = await planBy(org, [m]);
+  await block(m, org);
+  expect((await m.client.call("planPreview", { params: { linkCode: plan.linkCode! } })).memberCount).toBe(2);
 });
 
 describe("a block and something that did not see it", () => {
@@ -175,6 +187,33 @@ describe("a block and something that did not see it", () => {
     expect(await inPlan(theirs.id, a)).toBe(false);
     expect(await inPlan(mine.id, b)).toBe(false);
     expect(await inPlan(mine.id, a) && (await inPlan(mine.id, c))).toBe(true);
+  });
+
+  it("a crew taken over in the same second is put right", async () => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    for (const p of [a, b]) await p.client.call("follow", { params: { userId: c.userId } });
+    const { crew } = await c.client.call("createCrew", { body: { name: "Friday", memberIds: [a.userId, b.userId] } });
+    await block(a, b);
+    await sql()`update public.crew_members set role = 'member' where crew_id = ${crew.id} and user_id = ${c.userId}`;
+    await sql()`update public.crew_members set role = 'owner' where crew_id = ${crew.id} and user_id = ${a.userId}`;
+    await again(a, b);
+    const left = await sql()<{ userId: string }[]>`select user_id from public.crew_members where crew_id = ${crew.id}`;
+    expect(left.map((x) => x.userId).sort()).toEqual([a.userId, c.userId].sort());
+  });
+
+  it("an unblock waits for the second look, so nobody let back in is taken out", async () => {
+    const [a, b] = [await named("Amina"), await named("Baraka")];
+    await block(a, b);
+    let off = false;
+    let unblocking: Promise<unknown> | undefined;
+    await env.deps.db.service(null, async (tx) => {
+      await settleBlockAgain(tx, a.userId, b.userId);
+      unblocking = a.api.call("unblockUser", { params: { userId: b.userId } }).then(() => (off = true));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(off).toBe(false);
+    });
+    await unblocking;
+    expect(off).toBe(true);
   });
 
   bothWays("an invitation nobody answered does not come back with a plan that was called off", async (doBlock) => {

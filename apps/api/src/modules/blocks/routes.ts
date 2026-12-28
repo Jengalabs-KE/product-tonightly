@@ -103,7 +103,8 @@ async function settleBlock(tx: Tx, me: string, them: string): Promise<void> {
 
 /** The job: again a little later, unless the block has been taken off since. */
 export async function settleBlockAgain(tx: Tx, blockerId: string, blockedId: string): Promise<{ settled: boolean }> {
-  const [there] = await tx`select 1 from public.blocks where blocker_id = ${blockerId} and blocked_id = ${blockedId}`;
+  // Held until this ends, so an unblock waits for it, and nobody let back in after one is taken out again.
+  const [there] = await tx`select 1 from public.blocks where blocker_id = ${blockerId} and blocked_id = ${blockedId} for update`;
   if (there) await settleBlock(tx, blockerId, blockedId);
   return { settled: Boolean(there) };
 }

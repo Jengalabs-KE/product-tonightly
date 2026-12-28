@@ -395,7 +395,8 @@ export const planHandlers: Handlers = {
   planPreview: handler("planPreview", ({ deps, params, ip, auth }) => countingLinkMisses(deps.limiter, ip, async () => {
     const [p] = await deps.db.service(null, (tx) => tx<
       { blocked: boolean; title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
-    >`select private.is_blocked_between(p.organiser_id, ${auth?.userId ?? null}::uuid) as blocked,
+    >`select private.is_blocked_between(p.organiser_id, ${auth?.userId ?? null}::uuid)
+               and not exists (select 1 from public.plan_members me where me.plan_id = p.id and me.user_id = ${auth?.userId ?? null}::uuid and me.join_approved) as blocked,
              p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
              lower(${toldWindow(tx, "p")}) as w_start, upper(${toldWindow(tx, "p")}) as w_end, p.status, p.settings, p.max_members, case when u.deleted_at is null then u.first_name end as organiser_first_name,
              (select count(*)::int from public.plan_members m where m.plan_id = p.id) as member_count
@@ -404,9 +405,10 @@ export const planHandlers: Handlers = {
     // A link stops working when the Plan ends (docs/product/04 step 2).
     // A switched-off link shows nothing, like an expired one.
     if (!p) throw notFound("This link has expired.");
+    // Across a block the page says what joining would say, so the two never disagree. Somebody still in the Plan reads it.
+    if (p.blocked) throw new EndedLink(404, "not_found", "This link has expired.");
     if (p.status === "cancelled" && p.settings.anyone_with_link !== false) throw new EndedLink(404, "not_found", "This plan was called off.");
-    // Across a block the page says what joining would say, so the two never disagree.
-    if (p.blocked || ["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false) throw new EndedLink(404, "not_found", "This link has expired.");
+    if (["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false) throw new EndedLink(404, "not_found", "This link has expired.");
     const linkOn = true;
     return {
       title: p.title,

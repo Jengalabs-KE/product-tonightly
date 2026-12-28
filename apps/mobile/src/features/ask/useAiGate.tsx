@@ -14,6 +14,7 @@ import { PLATFORM } from "@/src/shell/config";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Notice } from "@/src/ui";
 import { CHOICE_TIMEOUT_MS, sendYes, useKept, useWanted, wantedNow } from "../me/data/choices";
+import { notSaved } from "../me/data/say";
 import { ConsentAsk } from "../settings/ConsentAsk";
 import { aiAnswer, answerAi, C_AI, type AiAnswer } from "./aiConsent";
 import { tillyMode, useWho } from "./model/useTilly";
@@ -61,6 +62,8 @@ export function useAiGate(surface: string): AiGate {
   const know = useCallback((a: AiAnswer) => {
     aiRef.current = a;
     setAi(a);
+    // An older line, about an answer that was not saved, is no longer true.
+    if (a === "yes") setNote(null);
     const held = pendingRef.current;
     if (a !== "yes" || !held) return;
     pendingRef.current = null;
@@ -153,13 +156,14 @@ export function useAiGate(surface: string): AiGate {
     gen.current++;
     const counts = yes ? sendYes("consent", C_AI.type) : null;
     // Also when the answer comes after it was given up: until then the yes is on its way.
-    const given = answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}` }, yes)
+    let why: unknown = null;
+    const given = answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}`, failed: (e) => { why = e; } }, yes)
       .then((saved) => ({ saved, stands: counts?.(saved) }));
     const got = await inTime(given);
     setBusy(false);
     if (!got?.saved) {
       know(null);
-      return setNote("We couldn't save your answer. Check your connection and try again.");
+      return setNote(notSaved(why));
     }
     gen.current++;
     declined.current = !yes;

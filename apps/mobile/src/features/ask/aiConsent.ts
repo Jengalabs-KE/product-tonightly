@@ -56,16 +56,16 @@ export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): 
 
 /**
  * Records the answer: with the API when signed in (ID and version, docs/legal/07 rule 8), and on the
- * phone. Signed in, a "yes" counts only once the API has it; returns false if it did not save. A "no" counts from the
+ * phone. Signed in, a "yes" counts only once the API has it; returns false if it did not save, with why in `failed`. A "no" counts from the
  * tap: it is kept until the API has it, also when the page is closed, and leaves a line when it was not saved.
  */
-export async function answerAi(d: { kv: Kv; who: string; api: Client | null; analytics: Analytics; surface: string }, yes: boolean): Promise<boolean> {
+export async function answerAi(d: { kv: Kv; who: string; api: Client | null; analytics: Analytics; surface: string; failed?: (e: unknown) => void }, yes: boolean): Promise<boolean> {
   d.analytics.track(yes ? "consent_given" : "consent_declined", { type: "ai_assistant" });
   const api = d.api;
   if (api) {
     const send = () => api.call("recordConsent", { body: { type: "ai_assistant", granted: yes, wordingVersion: C_AI.version, surface: d.surface } });
     if (!yes) void choose({ about: "consent", field: C_AI.type, value: false, what: "turning off Tilly, the AI helper", queue: C_AI.type, unsure: true, run: async () => (await send()).consent });
-    else if (!(await send().then(() => true, () => false))) return false;
+    else if (!(await send().then(() => true, (e: unknown) => { d.failed?.(e); return false; }))) return false;
   }
   await d.kv.set(aiKey(d.who), yes ? `yes:${C_AI.version}` : "no").catch(() => undefined);
   return true;

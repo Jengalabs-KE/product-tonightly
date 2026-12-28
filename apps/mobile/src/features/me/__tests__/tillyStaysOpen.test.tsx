@@ -190,11 +190,11 @@ describe("Tilly's card", () => {
     await calm();
     h.hold(CONSENT).lose();
     press(button("yes"));
-    expect(await screen.findByText(/^We couldn't save your answer\./)).toBeTruthy();
+    expect(await screen.findByText("We couldn't confirm that was saved. We can't reach Plansy right now. Check your connection and try again.")).toBeTruthy();
     expect(sent).not.toHaveBeenCalled();
     press(button("yes"));
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText(/^We couldn't save your answer\./)).toBeNull();
+    expect(screen.queryByText(/^We couldn't confirm/)).toBeNull();
   });
 });
 

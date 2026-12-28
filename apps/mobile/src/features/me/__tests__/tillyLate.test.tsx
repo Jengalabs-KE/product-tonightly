@@ -328,3 +328,30 @@ describe("an Allow that gets no answer", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 });
+
+describe("the line about an Allow that was not saved", () => {
+  it.each([
+    ["the server refused it", (h: H) => h.hold(CONSENT).refuse(400, "Pick one."), "That wasn't saved. Pick one."],
+    ["the server had an error", (h: H) => h.hold(CONSENT).refuse(500), "We couldn't confirm that was saved. That didn't work on our side. Try again in a moment."],
+    ["only the answer was lost", (h: H) => h.api.lose(CONSENT), "We couldn't confirm that was saved. We can't reach Plansy right now. Check your connection and try again."],
+  ])("is true when %s", async (_what, fail, line) => {
+    const { h } = await opened();
+    ask();
+    await calm();
+    fail(h);
+    press(button("yes"));
+    expect(await screen.findByText(line)).toBeTruthy();
+  });
+
+  it("goes when the page reads the yes and the question has gone out", async () => {
+    const { h, sent } = await opened();
+    ask();
+    await calm();
+    h.api.lose(CONSENT);
+    press(button("yes"));
+    await screen.findByText(/^We couldn't confirm/);
+    await back();
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/^We couldn't confirm/)).toBeNull();
+  });
+});

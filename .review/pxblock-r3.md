@@ -53,6 +53,44 @@ Phone, line also on a called-off plan    Tests  1 failed | 1 passed | 111 skippe
 
 With the repair in place, both files are green in the same runs. The clock repair has no such proof: that test was red only when a millisecond passed between two readings.
 
-## Tests: still running
+## Joined with today's main
 
-Draft. The counts, "Not checked:" and "Verdict:" follow.
+- Main has not moved since 27ffd33b4 (looked at again at the end), and it is inside the reviewed commit. There is nothing to join, so the full set of API contract tests was not needed and was not run.
+- The numbers of the three database steps, 20261224090200, 090300 and 090400, are **free**. Main's last is 20261224090100. Of the 828 branches with a commit since 21 December, only the three pxblock branches hold them. Look again on the day of landing.
+
+## Tests: pass
+
+All on 944551a24, which holds main. Nothing was red in the runs below.
+
+```
+Web, whole run                           Test Files  228 passed (228)    Tests  2999 passed (2999)
+Web, first screens (part of its run)     67 measured, 0 over 300.0 KB
+Phone app, whole, nothing beside it      Test Files  183 passed (183)    Tests  2819 passed | 2 skipped (2821)
+Cost map (services/agents)               Test Files  2 passed (2)        Tests  61 passed (61)
+API, plans-late-close.test.ts            Test Files  1 passed (1)        Tests  37 passed (37)
+API, pxblock-places.test.ts              Test Files  1 passed (1)        Tests  68 passed (68)
+```
+
+- The two API files first failed to start, because this session gave them the wrong database address. The counts are from the run with the right one, each file on its own database.
+- The biggest first screen, a plan's page, is at 299.3 KB of 300. This repair does not touch that page. The next change to it may go over.
+
+## Not checked:
+
+- A real phone, and the web in a real browser. The web page was drawn and tapped in a stand-in for one.
+- A guest by link: read only. The guest page and its answer are not in this repair.
+- Finding 1 was read in the code, not tried.
+- Branches with no commit since 21 December, for the step numbers.
+- Database rules, all API contract tests, types, lint, and a full CI run. None was asked for here.
+- What round 2 already checked and this repair did not touch.
+
+## Verdict: may it land: yes
+
+Major 1 is closed on the web, in both directions. Finding 1 is minor and can wait as a row.
+
+At landing: rename the branch (decision 146), and look at the three step numbers again.
+
+## Row for docs/OPEN-ITEMS.md
+
+| Source | File | Finding | Severity |
+|---|---|---|---|
+| pxblock round 3, #1 | `.review/pxblock-r3.md`; `apps/web/app/(consumer)/night/_night/SquareUpView.tsx:512`; `apps/web/src/consumer/plan/Chat.tsx:67` | On the web, a person who owes on a bill with no number and has since said they can't make it reads "Ask in the plan how to pay them.", but has no message box there. Leave the line out for them, or show the box. | minor |

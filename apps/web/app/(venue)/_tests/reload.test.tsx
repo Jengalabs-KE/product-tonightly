@@ -1,7 +1,8 @@
 // A reload in the middle of a claim: the choices are still there.
+import { act } from "react";
 import { VENUE_TERMS } from "@tonightly/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
-import { calls, PLACE, world } from "./claim";
+import { calls, PLACE, session, world } from "./claim";
 import { button, click, mount, render, type, until } from "./dom";
 
 const { ClaimFlow } = await import("../_components/claim/ClaimFlow");
@@ -19,14 +20,14 @@ async function open() {
   await until(() => text().includes("Yes, it's mine"), "the start");
   await click(button("Yes, it's mine"));
 }
-async function reload() {
+async function reload(place = PLACE) {
   await page.unmount();
-  page = await render(<ClaimFlow place={PLACE} />);
+  page = await render(<ClaimFlow place={place} />);
   await until(() => !text().includes("Checking your claims"), "the claims");
 }
 
 describe("a reload in the middle of a claim", () => {
-  beforeEach(() => { world.claims = []; calls.length = 0; });
+  beforeEach(() => { world.claims = []; calls.length = 0; session.mockOn = false; });
 
   it("keeps the step and the choices on the method step", async () => {
     await open();
@@ -75,5 +76,46 @@ describe("a reload in the middle of a claim", () => {
     sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), termsVersion: "old" }));
     await reload();
     expect(box().checked).toBe(false);
+  });
+
+  it.each(["the terms", "the opt-in question"])("on %s, with the number taken off the listing meanwhile: asks how to prove it again", async (step) => {
+    await open();
+    await click(button("Next"));
+    await click(box());
+    if (step === "the opt-in question") await click(button("Next"));
+    await reload({ ...PLACE, whatsapp: null });
+    expect(text()).toContain("How will you prove it");
+    expect(picked()).toContain("A link from your website");
+    await click(button("Next"));
+    expect(text()).toContain("Paste the full link");
+    expect(calls.some((c) => c.name === "startVenueClaim")).toBe(false);
+  });
+
+  it("never lands on the terms with a claim by link and no link", async () => {
+    await open();
+    await click([...document.querySelectorAll('[role="radio"]')][1]!);
+    await type(link(), "https://saffron.example/about");
+    await click(button("Next"));
+    await reload();
+    expect(text()).toContain("Three promises first");
+    const key = sessionStorage.key(0)!;
+    sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)!), siteLink: "" }));
+    await reload();
+    expect(text()).toContain("How will you prove it");
+  });
+
+  it("a claim by documents goes back to choose the files again", async () => {
+    session.mockOn = true;
+    await open();
+    await click([...document.querySelectorAll('[role="radio"]')][2]!);
+    const files = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(files, "files", { value: [new File(["made up"], "permit.pdf", { type: "application/pdf" })], configurable: true });
+    await act(async () => { files.dispatchEvent(new window.Event("change", { bubbles: true })); });
+    await click(button("Next"));
+    expect(text()).toContain("Three promises first");
+    await reload();
+    expect(text()).toContain("How will you prove it");
+    expect(picked()).toContain("Documents");
+    expect(text()).not.toContain("permit.pdf");
   });
 });

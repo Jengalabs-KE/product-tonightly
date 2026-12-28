@@ -92,7 +92,7 @@ The six older tests: only the refusal changed from 500 to 400. No assertion chan
 
 ## The join
 
-5c3ea1f75 joined with baabb7d8e, in private: 21b568c6f, not pushed. Only `docs/OPEN-ITEMS.md` conflicts: keep every row there except the nine "pfp7 round 2" ones, which this work closes.
+5c3ea1f75 joined with baabb7d8e, in private: 21b568c6f, not pushed. Only `docs/OPEN-ITEMS.md` conflicts. Drop the nine "pfp7 round 2" rows, which this work closes, and the `pxtermt` row, which the other branch took out (my private join still had it; no code reads it). Keep the "pxrows round 2" rows that main has now.
 
 While I worked, baabb7d8e landed on main as 37d60549e. The code there is the same. Main 37d60549e with 5c3ea1f75 gives the same `apps`, `packages` and `services` as the join I tested, and again only `docs/OPEN-ITEMS.md` conflicts. So the counts below hold for today's main.
 

@@ -86,7 +86,7 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
         {photos.length ? (
           <View style={{ flexDirection: "row", gap: space[1] }}>
             {photos.slice(0, 3).map((p, i) => {
-              const picture = <Photo uri={p.url!} height={150} radius={0} alt="Photo from the Take" />;
+              const picture = <View accessible role="img" aria-label="Photo from the Take"><Photo uri={p.url!} height={150} radius={0} /></View>;
               return i === 0
                 ? <SharedPhoto key={p.id} kind="thing" id={`take-${take.id}`} style={{ flex: 1 }}>{picture}</SharedPhoto>
                 : <View key={p.id} style={{ flex: 1 }}>{picture}</View>;

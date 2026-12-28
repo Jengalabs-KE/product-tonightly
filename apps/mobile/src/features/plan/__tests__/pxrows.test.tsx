@@ -183,3 +183,17 @@ it("on a page that stays open, \"couldn't check\" goes once the plan was read", 
   expect(text()).not.toContain(UNSURE);
   expect(text()).toContain(LOST);
 });
+
+describe("a called-off plan, for somebody who did not vote", () => {
+  it("says nothing about how many voted", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    row(h, planId).status = "cancelled";
+    show(h, <PlanVoteScreen />);
+    await find("plan-vote");
+    await rest();
+    expect(screen.queryByTestId("voters")).toBeNull();
+    expect(text()).not.toMatch(/0 of \d+ voted/);
+  });
+});

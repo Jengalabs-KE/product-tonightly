@@ -427,7 +427,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (sub === "votes/me") return json(200, { votes: [...(p.votes.get(me) ?? new Map()).entries()].map(([pitchId, value]) => ({ pitchId, value, via: "list", castAt: iso() })) });
     if (sub === "votes") return err(403, "votes_are_private", "Votes in this Plan are private. You can see the totals.");
-    if (sub === "totals") return json(200, { totals: ["draft", "gathering", "voting"].includes(p.status) && !p.votes.get(ME)?.size ? { planId: p.id, pitches: [], voters: 0 } : totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
+    if (sub === "totals") return json(200, { totals: ["draft", "gathering", "voting", "cancelled", "expired"].includes(p.status) && !p.votes.get(ME)?.size ? { planId: p.id, pitches: [], voters: 0 } : totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
     if (sub === "lock") {
       if (totals(p).voters === 0 && p.mode !== "simple") return err(409, "quorum_not_met", "Not enough votes yet to lock.");
       decide(p, "organiser");

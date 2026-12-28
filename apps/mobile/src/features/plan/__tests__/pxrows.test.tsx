@@ -136,3 +136,22 @@ describe("a yes on top of a yes from before", () => {
     expect(text()).not.toContain(UNSURE);
   });
 });
+
+it("a read that set out before the answer was saved does not take it off the page", async () => {
+  const h = await planHarness();
+  const planId = await seedPlan(h);
+  show(h, <PlanScreen />);
+  await find("time-works");
+  await rest();
+  // An old read: it has its answers already, and lands late.
+  const release = h.api.holdReply(ANSWERS);
+  act(() => void reread(`${ME}:${planId}`));
+  await rest();
+  h.api.holdReply(/^nothing$/);
+  fireEvent.click(screen.getByTestId("time-works"));
+  await waitFor(() => expect(label("time-works")).toBe(MINE));
+  await rest();
+  release();
+  await rest();
+  expect(label("time-works")).toBe(MINE);
+});

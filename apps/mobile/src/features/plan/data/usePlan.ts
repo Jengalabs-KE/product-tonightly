@@ -40,9 +40,13 @@ const PLAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** The last copy of each Plan, per account, for this run of the app (screens share it). */
 const memory = new Map<string, PlanBundle>();
 const memKey = (userId: string, planId: string) => `${userId}:${planId}`;
+/** Numbers reads and saved changes in the order they set out, and the number each copy was made at. */
+let order = 0;
+const copyAt = new Map<string, number>();
 
 export function forgetPlanMemory(): void {
   memory.clear();
+  copyAt.clear();
 }
 forgetWithPerson(forgetPlanMemory);
 
@@ -173,8 +177,16 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       return null;
     }
     const since = linesSoFar();
+    const at = ++order;
     try {
       const b = await loadBundle(api, kv, myId, planId);
+      // A read that set out before the copy we hold was made says nothing newer: the copy stands.
+      const newer = memory.get(k);
+      if (newer && (copyAt.get(k) ?? 0) > at) {
+        store(newer);
+        return newer;
+      }
+      copyAt.set(k, at);
       store(b);
       check(k, b, since);
       setError(null);
@@ -388,7 +400,10 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const patch = useCallback(
     (fn: (b: PlanBundle) => PlanBundle) => {
       const cur = k ? memory.get(k) : null;
-      if (cur) store(fn(cur));
+      if (!k || !cur) return;
+      // A saved change: a read that set out before it must not undo it.
+      copyAt.set(k, ++order);
+      store(fn(cur));
     },
     [k, store],
   );

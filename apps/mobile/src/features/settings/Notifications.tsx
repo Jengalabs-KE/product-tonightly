@@ -5,11 +5,13 @@
  * that needs your answer); B24 lists only the ones that can.
  * The page says Off, with a button that asks, until the account has said yes (C-NOT), this phone
  * allows notifications and it is on the account's list: without all three, no push arrives.
+ * A switch or a chip moves at once and is saved behind it, one after another; if a save fails it goes back and says so.
  */
 import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
-import { sayError as messageFor } from "@/src/features/me/data/say";
+import { notSaved, sayError as messageFor } from "@/src/features/me/data/say";
+import { STILL_SENDING, useSends } from "@/src/features/me/data/sends";
 import { accountClient } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
@@ -70,21 +72,21 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const once = useOnce();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Each answer is the whole set of settings, so the saves go one at a time.
+  const sends = useSends<unknown>("notify");
+  const shown = <T,>(field: string, saved: T): T => (sends.wanted.has(field) ? (sends.wanted.get(field) as T) : saved);
 
-  const update = async (type: string, body: UpdateNotificationSettingBody, via = api) => {
-    setBusy(type);
+  const update = (field: string, value: unknown, type: string, body: UpdateNotificationSettingBody, via = api) => {
     setError(null);
-    try {
-      const next = await via.call("updateNotificationSetting", { params: { type }, body });
-      s.setData(() => next);
-    } catch (e) {
-      setError(messageFor(e));
-    } finally {
-      setBusy(null);
-    }
+    return sends.send(field, value, () => via.call("updateNotificationSetting", { params: { type }, body }), {
+      queue: "notify",
+      ok: (next) => s.write(() => next),
+      fail: (e) => setError(notSaved(e)),
+    });
   };
+  const setType = (type: string, on: boolean) => void update(type, on, type, on ? { push: true, whatsapp: true } : { push: false });
 
   /** Ask the phone, then show what it said. All for the account that tapped. */
   const askPhone = async (userId: string) => {
@@ -94,7 +96,7 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
     phone.setData(() => ({ allowed, listed: allowed ? result : null }));
     if (!allowed) setNote(PHONE_STILL_NOT);
     // The person asked to have them on: a main switch left off would still send nothing.
-    else if (result === "on" && s.data && !s.data.all.push) await update("all", { push: true }, accountClient(session, api, userId));
+    else if (result === "on" && s.data && !s.data.all.push) await update("all", true, "all", { push: true }, accountClient(session, api, userId));
   };
   const turnOn = () => {
     setNote(null);
@@ -102,11 +104,11 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
     if (!userId) return;
     if (!yes) setAsking(true);
     else void once(async () => {
-      setBusy("ask");
+      setBusy(true);
       try {
         await askPhone(userId);
       } finally {
-        setBusy(null);
+        setBusy(false);
       }
     });
   };
@@ -114,7 +116,7 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
     const words = ASKS.notifications!;
     const userId = session.accountId();
     if (!userId) return;
-    setBusy("ask");
+    setBusy(true);
     try {
       await recordAnswer({ api: accountClient(session, api, userId), analytics }, words, said, "settings");
       await consents.reload();
@@ -125,15 +127,24 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
       setError(messageFor(e));
       await consents.reload();
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   });
 
   const data = s.data;
   const loading = s.loading || consents.loading || (phone.loading && !phone.data);
   const failed = s.error || consents.error || phone.error;
+  const all = data ? shown("all", data.all.push) : false;
+  const quiet = data ? shown("quiet", data.all.quietHours) : null;
   return (
-    <Screen testID="settings-notifications-page">
+    <Screen testID="settings-notifications-page"
+      // At the bottom of the screen, so it is seen from any switch in the list.
+      bottom={error || sends.slow ? (
+        <View style={{ gap: space[2] }}>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {sends.slow ? <Text variant="footnote" color="muted">{STILL_SENDING}</Text> : null}
+        </View>
+      ) : undefined}>
       <PageHeader title="Notifications" />
       {loading ? <Loading /> : s.notServed ? <OpensSoon plural what="Notification settings" still="Your phone's own Settings can turn Plansy notifications off." /> : failed || !data ? <LoadError message={failed ?? ""} onRetry={() => { void s.reload(); void consents.reload(); void phone.reload(); }} /> : (
         <View>
@@ -142,13 +153,13 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
               {/* Off stops every channel (B24 also turns WhatsApp off); on turns both back on, as there is
                   no separate WhatsApp switch here (WhatsApp still needs its own consent per plan). */}
               {gets ? (
-                <Toggle checked={data.all.push} disabled={busy !== null} onChange={(v) => void update("all", v ? { push: true, whatsapp: true } : { push: false })}
-                  label="Notifications" description={data.all.push ? "On. Choose below what you get." : "Off. We won't send you plan updates, reminders or ideas. Sign-in codes still come by text message."} />
+                <Toggle checked={all} disabled={busy} onChange={(v) => setType("all", v)}
+                  label="Notifications" description={all ? "On. Choose below what you get." : "Off. We won't send you plan updates, reminders or ideas. Sign-in codes still come by text message."} />
               ) : (
                 <View style={{ gap: space[3] }} testID="notify-off">
                   <Text variant="label">Notifications</Text>
                   <Text variant="body" color="text-2">{yes ? notReachable ?? PHONE_NOT_ALLOWING : NOT_SAID_YES}</Text>
-                  <Button size="sm" variant="secondary" disabled={busy !== null} onPress={turnOn} testID="notify-turn-on" style={{ alignSelf: "flex-start" }}>{notReachable ? "Try again" : "Turn on"}</Button>
+                  <Button size="sm" variant="secondary" disabled={busy} onPress={turnOn} testID="notify-turn-on" style={{ alignSelf: "flex-start" }}>{notReachable ? "Try again" : "Turn on"}</Button>
                   {note ? <Notice tone="plain">{note}</Notice> : null}
                 </View>
               )}
@@ -157,30 +168,29 @@ export function NotificationsPage({ push = phonePushSwitch }: { push?: PushSwitc
           <Section title="Quiet hours" footer="We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through.">
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingVertical: space[3] }} role="radiogroup" aria-label="Quiet hours">
               {QUIET.map((q) => {
-                const on = JSON.stringify(q.value) === JSON.stringify(data.all.quietHours);
-                return <Chip key={q.label} size="sm" selected={on} onPress={busy !== null ? undefined : () => void update("all", { quietHours: q.value })}>{q.label}</Chip>;
+                const on = JSON.stringify(q.value) === JSON.stringify(quiet);
+                return <Chip key={q.label} size="sm" selected={on} onPress={() => void update("quiet", q.value, "all", { quietHours: q.value })}>{q.label}</Chip>;
               })}
             </View>
           </Section>
-          {gets && data.all.push ? GROUPS.map((g) => {
+          {gets && all ? GROUPS.map((g) => {
             const types = data.types.filter((t) => t.group === g.key);
             if (!types.length) return null;
             return (
               <Section key={g.key} title={g.title} footer={g.note}>
                 {types.map((t) => (
                   <View key={t.type} style={{ paddingVertical: space[1] }}>
-                    <Toggle checked={t.push} disabled={busy !== null} label={t.label} onChange={(v) => void update(t.type, v ? { push: true, whatsapp: true } : { push: false })} />
+                    <Toggle checked={shown(t.type, t.push)} label={t.label} onChange={(v) => setType(t.type, v)} />
                   </View>
                 ))}
               </Section>
             );
           }) : null}
-          {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
           <Text variant="caption" color="muted" style={{ marginTop: space[4] }}>WhatsApp reminders go only to plans where you said yes to them.</Text>
         </View>
       )}
       <Sheet open={asking} title="Turn on" onClose={() => setAsking(false)}>
-        {asking ? <ConsentAsk words={ASKS.notifications!} icon="bell" busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+        {asking ? <ConsentAsk words={ASKS.notifications!} icon="bell" busy={busy} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
   );

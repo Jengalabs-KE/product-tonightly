@@ -3,19 +3,22 @@
  * Three switches: Contacts, Location and Health facts, each showing the real state from GET /me/consents.
  *   - Turning one off asks first (a sheet), then records the withdrawal against the words that were agreed to
  *     (docs/legal/07 rule 7). The API deletes what the note says: contact matches, and the saved food needs (B09).
+ *     The switch moves at once and says "Saving…" until the server has recorded it; nothing is ever shown as given
+ *     before that.
  *   - Turning location back on shows the same consent words again; nothing is recorded until Yes. Contacts
  *     cannot be turned on while contact matching does not exist (OPENS_SOON): no question is asked.
  *   - Turning health facts back on opens the allergies, diet and faith form with nothing ticked, behind its own tick.
  * Kenya Data Protection Act 2019: consent can be withdrawn at any time.
  */
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import type { ComponentProps } from "react";
 import { IconTile, ListGroup, ListRow, NavBar } from "@/src/ui";
 
 type TileIcon = ComponentProps<typeof IconTile>["icon"];
 import { sayError as messageFor } from "@/src/features/me/data/say";
+import { useSends } from "@/src/features/me/data/sends";
 import { PLATFORM } from "@/src/shell/config";
 import { C_SEN } from "@/src/shell/consents";
 import { Screen } from "@/src/shell/Screen";
@@ -69,8 +72,12 @@ export function ConsentsPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "success" | "error" | "plain"; text: string } | null>(null);
   const once = useOnce();
+  /** Withdrawals on their way. */
+  const sends = useSends("consents");
+  const going = useRef(new Set<Kind>());
 
-  const isOn = (t: Kind) => latest.get(t)?.granted === true;
+  const saving = (t: Kind) => sends.wanted.has(t);
+  const isOn = (t: Kind) => sends.wanted.get(t) ?? latest.get(t)?.granted === true;
 
   const tap = (t: Kind) => {
     setNote(null);
@@ -79,28 +86,29 @@ export function ConsentsPage() {
     else if (t === "location") setAsk(t);
   };
 
-  const turnOff = () => once(async () => {
-    if (!off) return;
-    const row = latest.get(off);
-    setBusy(true);
-    try {
-      // A withdrawal is its own row, against the words that were agreed to (rule 7).
-      const version = row?.wordingVersion ?? (off === "sensitive_profile" ? C_SEN.version : ASKS[off]!.version);
-      await api.call("recordConsent", { body: { type: off, granted: false, wordingVersion: version, surface: `${PLATFORM}.settings` } });
-      analytics.track("consent_declined", { type: off });
-      const done = OFF[off].done;
-      setOff(null);
-      await consents.reload();
-      setNote({ tone: "success", text: done });
-    } catch (e) {
-      setNote({ tone: "error", text: messageFor(e) });
-      setOff(null);
-      // The withdrawal may be on record even if the answer failed: reload, so a retry does not record it twice.
-      await consents.reload();
-    } finally {
-      setBusy(false);
-    }
-  });
+  const turnOff = () => {
+    const type = off;
+    if (!type || going.current.has(type)) return;
+    going.current.add(type);
+    // A withdrawal is its own row, against the words that were agreed to (rule 7).
+    const version = latest.get(type)?.wordingVersion ?? (type === "sensitive_profile" ? C_SEN.version : ASKS[type]!.version);
+    setOff(null);
+    setNote(null);
+    void sends.send(type, false, async () => {
+      try {
+        await api.call("recordConsent", { body: { type, granted: false, wordingVersion: version, surface: `${PLATFORM}.settings` } });
+        analytics.track("consent_declined", { type });
+      } finally {
+        // The withdrawal may be on record even if the answer failed: reload, so a retry does not record it twice.
+        await consents.reload();
+        going.current.delete(type);
+      }
+    }, {
+      queue: "consent",
+      ok: () => setNote({ tone: "success", text: OFF[type].done }),
+      fail: (e) => setNote({ tone: "error", text: `We couldn't confirm that was saved. ${messageFor(e)}` }),
+    });
+  };
 
   const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask as ConsentType] : undefined;
@@ -137,8 +145,8 @@ export function ConsentsPage() {
             {ROWS.map((r) => {
               const soon = isOn(r.type) ? undefined : OPENS_SOON[r.type];
               return (
-                <ListRow key={r.type} testID={`consent-${r.id}`} title={r.title} subtitle={soon ? `${r.line} ${soon}` : r.line} lead={<IconTile icon={r.icon} />}
-                  toggle={{ checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || !!soon }} />
+                <ListRow key={r.type} testID={`consent-${r.id}`} title={r.title} subtitle={saving(r.type) ? "Saving…" : soon ? `${r.line} ${soon}` : r.line} lead={<IconTile icon={r.icon} />}
+                  toggle={{ checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || saving(r.type) || !!soon }} />
               );
             })}
           </ListGroup>
@@ -154,7 +162,7 @@ export function ConsentsPage() {
         {off ? (
           <View style={{ gap: space[3] }} testID={`turn-off-${off}`}>
             <Text variant="body" color="text-2">{OFF[off].body}</Text>
-            <Button variant="danger" full loading={busy} onPress={() => void turnOff()} testID="turn-off-confirm">{OFF[off].button}</Button>
+            <Button variant="danger" full onPress={turnOff} testID="turn-off-confirm">{OFF[off].button}</Button>
             <Button variant="ghost" full onPress={() => setOff(null)}>Keep it on</Button>
           </View>
         ) : null}

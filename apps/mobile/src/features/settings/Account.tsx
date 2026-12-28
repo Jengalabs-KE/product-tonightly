@@ -6,7 +6,8 @@ import { ApiCallError } from "@tonightly/contracts";
 import { Button, Chip, Notice, space, Text, TextField, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
-import { sayError as messageFor } from "@/src/features/me/data/say";
+import { notSaved, sayError as messageFor } from "@/src/features/me/data/say";
+import { useSends } from "@/src/features/me/data/sends";
 import { accountClient } from "@/src/shell/api";
 import { accountKeys } from "@/src/shell/prefs";
 import { Screen } from "@/src/shell/Screen";
@@ -29,6 +30,7 @@ export function AccountPage() {
   const [form, setForm] = useState<{ firstName: string; handle: string; bio: string; food: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const sends = useSends("account");
 
   if (!form && me && profile.data) {
     setForm({ firstName: me.firstName ?? "", handle: me.handle ?? "", bio: profile.data.bio ?? "", food: profile.data.favouriteCuisine ?? "" });
@@ -39,7 +41,7 @@ export function AccountPage() {
   const { onBack, guard } = useUnsaved(dirty);
   if (!me) return null;
   // Once the form is up it stays up: the profile loads again after a save and when the switch below changes.
-  if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+  if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading shape="form" rows={4} />}</Screen>;
 
   // A username can be changed but not removed (the API has no "none"); none yet is fine.
   const handleOk = form.handle ? HANDLE.test(form.handle) : !me.handle;
@@ -71,14 +73,11 @@ export function AccountPage() {
     }
   };
 
-  // Saved at once, like the same switch on the web: it should not wait for the Save button.
-  const setUnder18 = async (v: boolean) => {
+  // Saved at once, like the same switch on the web: it should not wait for the Save button. The switch moves first.
+  const setUnder18 = (v: boolean) => {
     setNote(null);
-    try {
-      await store.setUser(await api.call("updateMe", { body: { saidUnder18: v } }));
-    } catch (e) {
-      setNote({ tone: "error", text: messageFor(e) });
-    }
+    void sends.send("under18", v, async () => store.setUser(await api.call("updateMe", { body: { saidUnder18: v } })),
+      { fail: (e) => setNote({ tone: "error", text: notSaved(e) }) });
   };
 
   return (
@@ -93,7 +92,7 @@ export function AccountPage() {
         <TextField label="About me" value={form.bio} onChangeText={(v) => setForm({ ...form, bio: v })} maxLength={300} multiline placeholder="Weekend brunch hunter, Westlands" testID="bio" />
         <TextField label="Favourite food" value={form.food} onChangeText={(v) => setForm({ ...form, food: v })} maxLength={60} placeholder="Nyama choma" />
         <Text variant="caption" color="muted">Your name, username, about and favourite food are on your profile. Your phone number never is.</Text>
-        <Toggle checked={me.saidUnder18 ?? false} onChange={(v) => void setUnder18(v)} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
+        <Toggle checked={sends.wanted.get("under18") ?? me.saidUnder18 ?? false} onChange={setUnder18} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
         {!nameOk ? <Notice tone="warning">Your first name can be changed, not removed: friends see it in plans.</Notice> : null}
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
       </View>
@@ -138,7 +137,7 @@ export function InterestsPage() {
       if (!profile.data) void profile.reload();
       if (!taste.data) void taste.reload();
     };
-    return <Screen><PageHeader title="Interests" />{failed ? <LoadError message={failed} onRetry={again} /> : <Loading />}</Screen>;
+    return <Screen><PageHeader title="Interests" />{failed ? <LoadError message={failed} onRetry={again} /> : <Loading shape="form" />}</Screen>;
   }
 
   const save = async () => {

@@ -7,7 +7,8 @@ import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { sayError as messageFor } from "@/src/features/me/data/say";
+import { notSaved, sayError as messageFor } from "@/src/features/me/data/say";
+import { STILL_SENDING, useSends } from "@/src/features/me/data/sends";
 import { accountClient } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
@@ -38,28 +39,35 @@ const FIELDS: Array<{ key: "visits" | "takes" | "plans"; label: string; detail: 
   { key: "plans", label: "My plans", detail: "Never the private answers: those stay yours." },
 ];
 
+type PrivacyPatch = Partial<{ visits: Audience; takes: Audience; plans: Audience; hideFromSearch: boolean }>;
+
 export function PrivacyPage() {
   const api = useApi();
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const p = profile.data?.privacy;
+  // A choice shows at once; each answer is the whole profile, so the saves go one at a time.
+  const sends = useSends<unknown>("privacy");
+  const saved = profile.data?.privacy;
+  const p = saved && { ...saved, ...Object.fromEntries(sends.wanted) as PrivacyPatch };
 
-  const set = async (patch: Partial<{ visits: Audience; takes: Audience; plans: Audience; hideFromSearch: boolean }>) => {
-    setBusy(true);
+  const set = (patch: PrivacyPatch) => {
+    const [field, value] = Object.entries(patch)[0]!;
     setError(null);
-    try {
-      const next = await api.call("updateMyProfile", { body: { privacy: patch } });
-      profile.setData(() => next);
-    } catch (e) {
-      setError(messageFor(e));
-    } finally {
-      setBusy(false);
-    }
+    void sends.send(field, value, () => api.call("updateMyProfile", { body: { privacy: patch } }), {
+      queue: "profile",
+      ok: (next) => profile.write(() => next),
+      fail: (e) => setError(notSaved(e)),
+    });
   };
 
   return (
-    <Screen testID="settings-privacy-page">
+    <Screen testID="settings-privacy-page"
+      bottom={error || sends.slow ? (
+        <View style={{ gap: space[2] }}>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {sends.slow ? <Text variant="footnote" color="muted">{STILL_SENDING}</Text> : null}
+        </View>
+      ) : undefined}>
       <PageHeader title="Who sees what" />
       {profile.loading ? <Loading /> : profile.error || !p ? <LoadError message={profile.error ?? "We couldn't load your privacy settings."} onRetry={() => void profile.reload()} /> : (
         <View>
@@ -68,18 +76,17 @@ export function PrivacyPage() {
             <Section key={f.key} title={f.label} footer={f.detail}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingVertical: space[3] }} role="radiogroup" aria-label={f.label}>
                 {AUDIENCE.map((a) => (
-                  <Chip key={a.value} size="sm" selected={p[f.key] === a.value} onPress={busy ? undefined : () => void set({ [f.key]: a.value })}>{a.label}</Chip>
+                  <Chip key={a.value} size="sm" selected={p[f.key] === a.value} onPress={() => set({ [f.key]: a.value })}>{a.label}</Chip>
                 ))}
               </View>
             </Section>
           ))}
           <Section title="Finding me">
             <View style={{ paddingVertical: space[2] }}>
-              <Toggle checked={!p.hideFromSearch} disabled={busy} onChange={(v) => void set({ hideFromSearch: !v })}
+              <Toggle checked={!p.hideFromSearch} onChange={(v) => set({ hideFromSearch: !v })}
                 label="Show me in search and friend suggestions" description={p.hideFromSearch ? "Hidden: people find you only by a plan link." : "People can find you by name."} />
             </View>
           </Section>
-          {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
         </View>
       )}
     </Screen>
@@ -98,23 +105,23 @@ export function PermissionsPage({ push = phonePushSwitch }: { push?: PushSwitch 
   const [error, setError] = useState<string | null>(null);
   const [again, setAgain] = useState<string | null>(null);
   const latest = latestConsents(consents.data?.consents ?? []);
+  /** Withdrawals on their way. */
+  const sends = useSends("permissions");
 
-  const turnOff = async (type: ConsentType) => {
+  const turnOff = (type: ConsentType) => {
     const row = latest.get(type);
-    if (!row) return;
-    setBusy(type);
+    if (!row || sends.wanted.has(type)) return;
     setError(null);
     setAgain(null);
-    try {
-      // A withdrawal is its own row, against the words that were agreed to (rule 7).
-      await api.call("recordConsent", { body: { type, granted: false, wordingVersion: row.wordingVersion, surface: `${PLATFORM}.settings` } });
-      analytics.track("consent_declined", { type });
-      await consents.reload();
-    } catch (e) {
-      setError(messageFor(e));
-    } finally {
-      setBusy(null);
-    }
+    void sends.send(type, false, async () => {
+      try {
+        // A withdrawal is its own row, against the words that were agreed to (rule 7).
+        await api.call("recordConsent", { body: { type, granted: false, wordingVersion: row.wordingVersion, surface: `${PLATFORM}.settings` } });
+        analytics.track("consent_declined", { type });
+      } finally {
+        await consents.reload();
+      }
+    }, { queue: "consent", fail: (e) => setError(`We couldn't confirm that was saved. ${messageFor(e)}`) });
   };
   const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask] : undefined;
@@ -153,8 +160,8 @@ export function PermissionsPage({ push = phonePushSwitch }: { push?: PushSwitch 
               const canAsk = !!ASKS[l.type] && !soon;
               return (
                 <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : soon ? `${l.line} ${soon}` : row && !on && !canAsk ? `${l.line} ${ON_ELSEWHERE}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
-                  right={on ? (
-                    <Button size="xs" variant="secondary" loading={busy === l.type} label={`Turn off ${l.label}`} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
+                  right={sends.wanted.has(l.type) ? <Text variant="caption" color="muted">Off. Saving…</Text> : on ? (
+                    <Button size="xs" variant="secondary" label={`Turn off ${l.label}`} onPress={() => turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
                   ) : canAsk ? (
                     <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAgain(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
                   ) : <Text variant="caption" color="muted">{soon ? "Opens soon" : "Off"}</Text>} />

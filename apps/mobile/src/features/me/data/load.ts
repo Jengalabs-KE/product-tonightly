@@ -1,11 +1,14 @@
+import { ApiCallError } from "@tonightly/contracts";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSaidUnder18, useSession } from "@/src/shell/Shell";
 import { isNotServed } from "./caller";
+import { forgetLoad, keepLoad, recallLoad } from "./memory";
 import { sayError } from "./say";
 
 export interface Loaded<T> {
   data: T | null;
+  /** A read is on its way and there is nothing to show yet. A reload keeps the old data on screen, so this stays false. */
   loading: boolean;
   /** A sentence safe to show, or null. */
   error: string | null;
@@ -17,27 +20,36 @@ export interface Loaded<T> {
    * it was taken under: once either has changed, it does nothing.
    */
   setData: (f: (d: T | null) => T | null) => void;
+  /**
+   * Like `setData`, for what the server has just saved: a read that was already on its way may have been answered
+   * before the save, so the change is put on its answer too. `f` must give the same result when run twice.
+   */
+  write: (f: (d: T) => T) => void;
 }
 
 /**
  * Loads once on mount and whenever `key`, the signed-in account or its "I'm under 18" answer changes, with a reload. Old data
  * is cleared at once on such a change (never one Crew's or one person's data under another's name),
  * and an answer that arrives after a newer load, or after the screen moved on, is dropped.
+ * With `remember`, the last answer of each key is kept (memory.ts) and drawn at once while it is read again.
  * With `onFocus`, it loads again each time the screen comes back into view (after an edit or a post
  * on a screen pushed on top of it).
  */
-export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, opts: { onFocus?: boolean } = {}): Loaded<T> {
+export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, opts: { onFocus?: boolean; remember?: boolean } = {}): Loaded<T> {
   const session = useSession();
   const who = session.status === "signedIn" ? session.user.id : "-";
   const young = useSaidUnder18();
-  const full = `${who}${young ? ":u18" : ""}:${key}:${enabled ? 1 : 0}`;
-  const [held, setHeld] = useState<{ full: string; data: T | null }>({ full, data: null });
+  // What a remembered answer is kept under, and `full`, which also says whether the load is on.
+  const name = `${who}${young ? ":u18" : ""}:${key}`;
+  const full = `${name}:${enabled ? 1 : 0}`;
+  const kept = () => (opts.remember && enabled ? recallLoad<T>(name) : null);
+  const [held, setHeld] = useState<{ full: string; data: T | null }>(() => ({ full, data: kept() }));
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
   const [notServed, setNotServed] = useState(false);
   // A changed key resets the state during render, so old data is never shown under the new key.
   if (held.full !== full) {
-    setHeld({ full, data: null });
+    setHeld({ full, data: kept() });
     setError(null);
     setNotServed(false);
     setLoading(enabled);
@@ -45,22 +57,32 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
   const gen = useRef(0);
   const fnRef = useRef(fn);
   const fullRef = useRef(full);
+  const nameRef = useRef(opts.remember ? name : null);
   useEffect(() => {
     fnRef.current = fn;
     fullRef.current = full;
+    nameRef.current = opts.remember ? name : null;
   });
+  /** Saved changes to put on the answers of reads that were already on their way (`until`: the last of them). */
+  const patches = useRef<Array<{ full: string; until: number; apply: (d: T) => T }>>([]);
 
   // Applies one load's answer to the account and key it was made for, unless a newer load or an unmount came first.
   const settle = useCallback(async (mine: number) => {
     const of = fullRef.current;
+    const keepAs = nameRef.current;
     try {
-      const d = await fnRef.current();
+      let d: T = await fnRef.current();
       if (mine !== gen.current) return;
+      patches.current = patches.current.filter((p) => p.until >= mine);
+      for (const p of patches.current) if (p.full === of && d !== null) d = p.apply(d);
+      if (keepAs) keepLoad(keepAs, d);
       setHeld((h) => (h.full === of ? { full: of, data: d } : h));
       setNotServed(false);
       setError(null);
     } catch (e) {
       if (mine !== gen.current) return;
+      // Gone, or no longer yours to see: never draw the old copy again.
+      if (keepAs && e instanceof ApiCallError && (e.status === 403 || e.status === 404)) forgetLoad(keepAs);
       if (isNotServed(e)) setNotServed(true);
       else setError(sayError(e));
     } finally {
@@ -98,5 +120,13 @@ export function useLoad<T>(fn: () => Promise<T>, key: string, enabled = true, op
   );
 
   const setData = useCallback((f: (d: T | null) => T | null) => setHeld((h) => (h.full === full ? { full, data: f(h.data) } : h)), [full]);
-  return { data: held.data, loading: enabled && loading, error, notServed, reload, setData };
+  const remember = !!opts.remember;
+  const write = useCallback((f: (d: T) => T) => {
+    patches.current.push({ full, until: gen.current, apply: f });
+    const last = remember ? recallLoad<T>(name) : null;
+    // Also when the page has gone: the next visit starts from what was saved.
+    if (last !== null) keepLoad(name, f(last));
+    setHeld((h) => (h.full === full && h.data !== null ? { full, data: f(h.data) } : h));
+  }, [full, name, remember]);
+  return { data: held.data, loading: enabled && loading && held.data === null, error, notServed, reload, setData, write };
 }

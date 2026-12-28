@@ -7,3 +7,8 @@ import { messageFor } from "@/src/shell/api";
 export function sayError(e: unknown): string {
   return messageFor(e).replace(/Tonightly/g, "Plansy");
 }
+
+/** For a change that was shown before it was saved: say that it wasn't, then why. */
+export function notSaved(e: unknown): string {
+  return `That wasn't saved. ${sayError(e)}`;
+}

@@ -4,8 +4,9 @@
  */
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Button, Card, Icon, IconButton, Notice, Text, space, useTheme, TAP, type IconName } from "./kit";
+import { View } from "react-native";
+import { FormSkeleton, ListRowSkeleton, Pressable, Skeleton, type HapticKind } from "@/src/ui";
+import { Button, Card, Icon, IconButton, Notice, Text, radius, space, useTheme, TAP, type IconName } from "./kit";
 
 export { ago, artFor, nameOf, variantFor } from "./format";
 
@@ -37,21 +38,25 @@ export function Section({ title, children, footer }: { title?: string; children:
   );
 }
 
-/** One row: optional icon, label and detail, and a value or chevron on the right. Tappable when `onPress`. */
-export function Row({ label, detail, icon, right, onPress, danger, testID, last }: {
+/** One row: optional icon or picture, label and detail, and a value or chevron on the right. Tappable when `onPress`. */
+export function Row({ label, detail, icon, lead, right, onPress, danger, testID, last, haptic }: {
   label: string;
   detail?: string | null;
   icon?: IconName;
+  /** A face or a picture before the words, in place of the icon. */
+  lead?: ReactNode;
   right?: ReactNode;
   onPress?: () => void;
   danger?: boolean;
   testID?: string;
   last?: boolean;
+  /** A row that only opens something stays quiet; one that deletes or leaves passes "warning". */
+  haptic?: HapticKind | "none";
 }) {
   const c = useTheme().colors;
   const main = (
     <>
-      {icon ? <Icon name={icon} size={20} color={danger ? c.error : c["text-2"]} /> : null}
+      {lead ?? (icon ? <Icon name={icon} size={20} color={danger ? c.error : c["text-2"]} /> : null)}
       <View style={{ flex: 1 }}>
         <Text variant="body-lg" color={danger ? "error" : "text"}>{label}</Text>
         {detail ? <Text variant="footnote" color="muted">{detail}</Text> : null}
@@ -65,8 +70,8 @@ export function Row({ label, detail, icon, right, onPress, danger, testID, last 
   return (
     <View style={[line, { borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.hair }]} testID={onPress ? undefined : testID}>
       {onPress ? (
-        <Pressable role="button" aria-label={detail ? `${label}, ${detail}` : label} onPress={onPress} testID={testID}
-          style={({ pressed }) => [{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP }, pressed && { opacity: 0.7 }]}>
+        <Pressable role="button" aria-label={detail ? `${label}, ${detail}` : label} onPress={onPress} testID={testID} feedback="dim" haptic={haptic}
+          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP }}>
           {main}
         </Pressable>
       ) : main}
@@ -82,13 +87,31 @@ export function OpensSoon({ what, still, plural }: { what: string; still?: strin
   );
 }
 
-export function Loading({ label = "Loading" }: { label?: string }) {
-  const c = useTheme().colors;
-  return (
-    <View style={{ paddingVertical: space[6], alignItems: "center" }} accessibilityLabel={label} role="progressbar">
-      <ActivityIndicator color={c["primary-text"]} />
-    </View>
-  );
+/**
+ * What a page shows while its first answer is on the way: the shape of what is coming, so nothing jumps when it lands
+ * (M9-07). "rows" for a list, "form" for fields and a button, "take" for one Take.
+ */
+export function Loading({ label = "Loading", shape = "rows", rows, lead = space[12] }: { label?: string; shape?: "rows" | "form" | "take"; rows?: number; /** Size of the picture in each row; 0 for none. */ lead?: number }) {
+  // The kit's row and form shapes bring their own gutter; the screen already has one.
+  const out = { marginHorizontal: -space.gutter, paddingVertical: space[3] };
+  if (shape === "form") return <View style={out}><FormSkeleton label={label} fields={rows ?? 3} /></View>;
+  if (shape === "take") {
+    return (
+      <View accessibilityLabel={label} role="progressbar" aria-busy style={{ gap: space[3], paddingVertical: space[3] }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
+          <Skeleton width={space[12]} height={space[12]} radius={radius.pill} />
+          <View style={{ flex: 1, gap: space[2] }}>
+            <Skeleton width="55%" height={space[4]} radius={radius.sm} />
+            <Skeleton width="35%" height={space[3]} radius={radius.sm} />
+          </View>
+        </View>
+        <Skeleton height={space[16] * 3} radius={radius.lg} />
+        <Skeleton height={space[4]} radius={radius.sm} />
+        <Skeleton width="70%" height={space[4]} radius={radius.sm} />
+      </View>
+    );
+  }
+  return <View style={out}><ListRowSkeleton label={label} rows={rows ?? 4} lead={lead} /></View>;
 }
 
 /**

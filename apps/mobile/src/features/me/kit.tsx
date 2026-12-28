@@ -5,11 +5,13 @@
  * screen, capsule buttons, 44-point tap targets, sentence case.
  */
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text as RNText, View, ActivityIndicator, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ScrollView, Text as RNText, View, ActivityIndicator, type DimensionValue, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import {
-  Avatar as KitAvatar, EmptyCopy, TillyAvatar as ShellTillyAvatar, Icon as ShellIcon, Notice as ShellNotice, Photo, Segmented, Sheet as KitSheet, Stars, Field, radius, space, typeStyle, useTheme, TAP,
-  type IconName as ShellIconName, type NoticeTone,
+  Avatar as KitAvatar, EmptyCopy, TillyAvatar as ShellTillyAvatar, Icon as ShellIcon, Notice as ShellNotice, Photo, Segmented, Pressable, Sheet as KitSheet, Stars, Field, radius, space, typeStyle, useTheme, TAP,
+  type HapticKind, type IconName as ShellIconName, type NoticeTone,
 } from "@/src/ui";
+import { useThumb } from "@/src/ui/motion";
 import type { Colors, TypeStyle } from "@tonightly/ui-native/v2";
 import type { EmptyKind } from "@/src/ui";
 
@@ -55,7 +57,7 @@ export function Icon({ name, size, color, weight, label }: { name: IconName; siz
 
 /* ---------------- buttons: filled, tinted, plain (and the soft red one for danger) ---------------- */
 
-export function Button({ children, onPress, variant = "primary", size = "lg", icon, iconWeight, full, loading, disabled, label, style, testID }: {
+export function Button({ children, onPress, variant = "primary", size = "lg", icon, iconWeight, full, loading, disabled, label, style, testID, haptic }: {
   children: string;
   onPress?: () => void;
   variant?: "primary" | "secondary" | "ghost" | "danger";
@@ -68,6 +70,8 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
   label?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** By default the filled button taps lightly, a delete or leave button warns, the others are quiet (design/MOTION.md). */
+  haptic?: HapticKind | "none";
 }) {
   const c = useTheme().colors;
   const off = disabled || loading;
@@ -83,11 +87,12 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
   const lowest = plain || small ? TAP : 50;
   return (
     <Pressable role="button" testID={testID} aria-label={label ?? children} aria-disabled={off || undefined} aria-busy={loading || undefined} disabled={off} onPress={onPress}
-      style={({ pressed }) => [{
+      haptic={haptic ?? (variant === "primary" ? "light" : variant === "danger" ? "warning" : "none")}
+      style={[{
         minHeight: lowest, paddingVertical: space[1], borderRadius: lowest / 2, paddingHorizontal: plain ? space[2] : small ? space[4] : 22,
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2], backgroundColor: look.bg,
-        alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
-      }, style]}>
+        alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1,
+      }, style] as StyleProp<ViewStyle>}>
       {loading ? <ActivityIndicator color={look.fg} /> : icon ? <Icon name={icon} size={small ? 17 : 20} color={look.fg} weight={iconWeight} /> : null}
       <Text variant={small ? "label" : "headline"} color="inherit" style={{ color: look.fg, flexShrink: 1 }}>{children}</Text>
     </Pressable>
@@ -95,7 +100,7 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
 }
 
 /** A round glass icon button. 44 points to tap, whatever it looks like. */
-export function IconButton({ icon, label, onPress, variant = "soft", size = TAP, iconWeight, selected, dot }: {
+export function IconButton({ icon, label, onPress, variant = "soft", size = TAP, iconWeight, selected, dot, haptic }: {
   icon: IconName;
   label: string;
   onPress?: () => void;
@@ -104,13 +109,14 @@ export function IconButton({ icon, label, onPress, variant = "soft", size = TAP,
   iconWeight?: "regular" | "fill" | "bold";
   selected?: boolean;
   dot?: boolean;
+  haptic?: HapticKind | "none";
 }) {
   const c = useTheme().colors;
   const bg = variant === "primary" ? c.primary : selected ? c["primary-soft"] : variant === "glass" ? c["photo-glass"] : variant === "plain" ? "transparent" : c.glass;
   const fg = variant === "primary" ? c["on-primary"] : variant === "glass" ? c["on-photo"] : selected ? c["primary-text"] : c.text;
   const box = Math.max(size, TAP);
   return (
-    <Pressable role="button" aria-label={dot ? `${label}, new` : label} aria-pressed={selected} onPress={onPress}
+    <Pressable role="button" aria-label={dot ? `${label}, new` : label} aria-pressed={selected} haptic={haptic} onPress={onPress}
       style={{ width: box, height: box, borderRadius: box / 2, alignItems: "center", justifyContent: "center", backgroundColor: bg, borderWidth: variant === "soft" ? 0.5 : 0, borderColor: c["glass-edge"] }}>
       <Icon name={icon} size={Math.round(Math.min(size, 40) / 2) + 2} weight={iconWeight === "fill" || selected ? "fill" : "regular"} color={fg} />
       {dot ? <View aria-hidden style={{ position: "absolute", top: space[2], right: space[2], width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: c.accent }} /> : null}
@@ -123,7 +129,7 @@ export function IconButton({ icon, label, onPress, variant = "soft", size = TAP,
 /** A chip's lowest height. Half of it is the corner, at any height. */
 const CHIP = 36;
 
-export function Chip({ children, onPress, icon, selected, variant = "default" }: {
+export function Chip({ children, onPress, icon, selected, variant = "default", haptic }: {
   children: ReactNode;
   onPress?: () => void;
   icon?: IconName;
@@ -132,6 +138,8 @@ export function Chip({ children, onPress, icon, selected, variant = "default" }:
   size?: "md" | "sm";
   /** Kept so older call sites read the same; the kit has one selected look. */
   selectedLook?: "fill" | "soft";
+  /** By default a chip that can be on or off ticks (design/MOTION.md). A reaction passes "light". */
+  haptic?: HapticKind | "none";
 }) {
   const c = useTheme().colors;
   const tilly = variant === "tilly";
@@ -139,7 +147,9 @@ export function Chip({ children, onPress, icon, selected, variant = "default" }:
   const fg = selected ? c["primary-text"] : tilly ? c["accent-text"] : c.text;
   const ic = icon ?? (tilly ? "sparkle" : undefined);
   return (
-    <Pressable role="button" aria-selected={selected} onPress={onPress} style={{ minHeight: TAP, maxWidth: "100%", justifyContent: "center", alignSelf: "flex-start" }}>
+    <Pressable role="button" aria-selected={selected} onPress={onPress} feedback={onPress ? "scale" : "none"}
+      haptic={onPress ? haptic ?? (selected === undefined ? "none" : "selection") : "none"}
+      style={{ minHeight: TAP, maxWidth: "100%", justifyContent: "center", alignSelf: "flex-start" }}>
       {/* A lowest height and a corner of 18, as the app's other chip: large text wraps and the chip grows. */}
       <View style={{ minHeight: CHIP, paddingVertical: space[1], borderRadius: CHIP / 2, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: space[2], backgroundColor: bg }}>
         {ic ? <Icon name={ic} size={16} color={fg} weight={selected || tilly ? "fill" : "regular"} /> : null}
@@ -173,17 +183,24 @@ export function Sheet({ open, title, onClose, children, detent }: { open: boolea
 
 export const TextField = Field;
 
+/** The 52 by 32 track, and how far its 24-point thumb slides inside a 4-point edge. */
+const TRACK = space[12] + space[1];
+const TRAVEL = TRACK - space[6] - space[1] * 2;
+
 export function Toggle({ checked, onChange, label, description, disabled }: { checked: boolean; onChange?: (v: boolean) => void; label: string; description?: string; disabled?: boolean }) {
   const c = useTheme().colors;
+  // The thumb slides on a spring; with Reduce Motion it moves at once and fades in.
+  const { place, seen } = useThumb(checked ? 1 : 0);
+  const thumb = useAnimatedStyle(() => ({ opacity: seen.get(), transform: [{ translateX: place.get() * TRAVEL }] }), [seen, place]);
   return (
-    <Pressable role="switch" aria-checked={checked} aria-label={label} aria-disabled={disabled || undefined} disabled={disabled} onPress={() => onChange?.(!checked)}
+    <Pressable role="switch" aria-checked={checked} aria-label={label} aria-disabled={disabled || undefined} disabled={disabled} feedback="dim" haptic="selection" onPress={() => onChange?.(!checked)}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP, opacity: disabled ? 0.4 : 1 }}>
       <View style={{ flex: 1 }}>
         <Text variant="body-lg">{label}</Text>
         {description ? <Text variant="footnote" color="muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: space[12] + space[1], height: space[8], borderRadius: radius.pill, backgroundColor: checked ? c.success : c["text-muted"], justifyContent: "center", padding: space[1], alignItems: checked ? "flex-end" : "flex-start" }}>
-        <View style={{ width: space[6], height: space[6], borderRadius: radius.pill, backgroundColor: c["on-photo"] }} />
+      <View aria-hidden style={{ width: TRACK, height: space[8], borderRadius: radius.pill, backgroundColor: checked ? c.success : c["text-muted"], justifyContent: "center", padding: space[1], alignItems: "flex-start" }}>
+        <Animated.View style={[{ width: space[6], height: space[6], borderRadius: radius.pill, backgroundColor: c["on-photo"] }, thumb]} />
       </View>
     </Pressable>
   );

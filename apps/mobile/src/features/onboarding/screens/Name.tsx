@@ -8,7 +8,7 @@ import { useSession, useShell } from "@/src/shell/Shell";
 import { AnotherNumber } from "../AnotherNumber";
 import { moveIn } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
-import { readTerms, recordTerms, sendTerms } from "../terms";
+import { hasAgreed, recordTerms, sendTerms } from "../terms";
 import { TermsLine } from "../TermsLine";
 import { AuthPage } from "../v3";
 import { perPerson, useSignedInGuard } from "./useStep";
@@ -16,7 +16,8 @@ import { perPerson, useSignedInGuard } from "./useStep";
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
  * With no acceptance kept for this account (the number was new but came in through Sign in), the same unticked
- * box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
+ * box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too. A copy from an older
+ * build never went to the API, so it is asked too.
  */
 export const NameScreen = perPerson(function NameScreen() {
   const router = useRouter();
@@ -30,7 +31,7 @@ export const NameScreen = perPerson(function NameScreen() {
   useEffect(() => {
     if (!userId) return;
     let live = true;
-    void readTerms(kv, userId).then((t) => live && setAccepted(t !== null));
+    void hasAgreed(kv, userId).then((yes) => live && setAccepted(yes));
     return () => {
       live = false;
     };

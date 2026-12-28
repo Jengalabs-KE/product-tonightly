@@ -11,7 +11,7 @@ import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { ALL_MOVED, anyNotMoved, moveIn } from "../moveIn";
-import { readTerms, recordTerms, sendTerms } from "../terms";
+import { noteTerms, readTerms, recordTerms, sendTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
 /** How many wrong tries a code takes before the server ends it (apps/api limits, OTP.maxAttempts). */
@@ -65,16 +65,21 @@ export function CodeScreen() {
       if (termsTickedAt) {
         const accepted = { version: TERMS_VERSION, acceptedAt: termsTickedAt };
         await recordTerms(kv, s.user.id, accepted);
-        void sendTerms(accountClient(session, api, s.user.id), kv, s.user.id, accepted);
+        // The API takes nothing from an account waiting to be deleted: it goes once the account is kept (shell/Gate.tsx).
+        if (!s.user.deleteAt) void sendTerms(accountClient(session, api, s.user.id), kv, s.user.id, accepted);
       }
       // Waiting to be deleted: every other screen and call refuses this account, so go to "Keep my
       // account". Saves kept on the phone stay there until a sign-in that can take them.
       if (s.user.deleteAt) {
+        // No record at the API: asked once the account is kept, never before (shell/Gate.tsx).
+        if (s.askTerms) await noteTerms(kv, s.user.id, "ask");
         if (router.canDismiss()) router.dismissAll();
         router.replace(nav.settings("delete") as never);
         return;
       }
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
+      // Left at the name step, with a record at the API from another device: the name step does not ask again.
+      if (!termsTickedAt && !s.askTerms && !s.isNewAccount && !s.user.firstName) await noteTerms(kv, s.user.id, "has");
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
       const { plans, saves: moved, notMoved } = held ? { plans: [], saves: [], notMoved: ALL_MOVED } : await moveIn(session, api, kv, s.user.id);
       setMovedPlans(plans);

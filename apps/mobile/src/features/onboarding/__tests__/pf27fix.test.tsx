@@ -231,7 +231,8 @@ describe("pxname: Use another number on the name step", () => {
 // that sign-up was never finished. The app's real services (bootShell) on the stand-in API.
 describe("pxname fix 1: back with the same number after leaving the name step", () => {
   async function booted(o: { firstName?: string } = {}) {
-    const api = fakeApi({ newAccount: false, firstName: o.firstName });
+    // As the API: an account with no terms record is told so at every sign-in. One with a name has its record.
+    const api = fakeApi({ newAccount: false, firstName: o.firstName, askTerms: !o.firstName });
     const kv = memoryKv();
     const boot = () => bootShell({ kv, fetch: api.fetch, baseUrl: "http://api.test" });
     const deps = await boot();

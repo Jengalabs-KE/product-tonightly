@@ -32,6 +32,32 @@ export async function recordTerms(kv: Kv, userId: string, accepted: TermsAccepta
 
 const write = (kv: Kv, userId: string, t: TermsAcceptance): Promise<void> => kv.set(termsKey(userId), JSON.stringify(t)).catch(() => undefined);
 
+/**
+ * What a sign-in said about an account that cannot answer yet, or has answered already. It is no answer: it is never
+ * sent, and it goes with the rest at sign-out.
+ * - `ask`: waiting to be deleted, with no record at the API. Asked once the account is kept (shell/Gate.tsx).
+ * - `has`: the API has the record, so the name step does not ask again.
+ */
+export async function noteTerms(kv: Kv, userId: string, note: "ask" | "has"): Promise<void> {
+  // An answer still waiting on this phone stands.
+  if ((await readTerms(kv, userId))?.sent === false) return;
+  await kv.set(termsKey(userId), JSON.stringify({ note })).catch(() => undefined);
+}
+
+async function readNote(kv: Kv, userId: string): Promise<unknown> {
+  try {
+    return (JSON.parse((await kv.get(termsKey(userId))) ?? "null") as { note?: unknown } | null)?.note ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export const mustAskTerms = async (kv: Kv, userId: string): Promise<boolean> => (await readNote(kv, userId)) === "ask";
+
+/** Ticked for this account, or the API has it. A copy from an older build, which never went to the API, does not count. */
+export const hasAgreed = async (kv: Kv, userId: string): Promise<boolean> =>
+  typeof (await readTerms(kv, userId))?.sent === "boolean" || (await readNote(kv, userId)) === "has";
+
 const sending = new Set<string>();
 forgetWithPerson(() => sending.clear());
 

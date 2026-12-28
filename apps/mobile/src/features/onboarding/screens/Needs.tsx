@@ -37,7 +37,8 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
     const now = latest();
     const patch = withSaved(now, s);
     const next = { ...now, ...patch };
-    const theirs = next.sensitiveConsent === true ? s.needs : null;
+    // With the yes and nothing saved yet the account holds none: a tap that is not saved stays a tap.
+    const theirs = next.sensitiveConsent === true ? (s.needs ?? []) : null;
     const needs = theirs ? FOOD_NEEDS.map((n) => n.key).filter((k) => (now.tapped.includes(k) ? next.needs : theirs).includes(k)) : next.needs;
     // At once, not at the next render: a Done already waiting its turn sends what the account says now.
     update({

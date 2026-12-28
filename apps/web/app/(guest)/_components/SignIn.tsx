@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentType, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
 import { inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
 import { privacyHref } from "@/src/legal-links";
 import { deviceId, saveSession } from "../_lib/store";
 import { errorCode, errorText } from "../_lib/errors";
+import type { TermsStepProps } from "./TermsStep";
 import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
 
 export type SignInResult = { remindersConsent: boolean; isNewAccount: boolean };
@@ -163,6 +164,8 @@ function CodeStep({
   const [firstSent] = useState(step.sentAt);
   const input = useRef<HTMLInputElement>(null);
   const sentRef = useRef("");
+  /** A full account with no answer to the terms at the API: the same step as on the main sign-in. */
+  const [ask, setAsk] = useState<{ Step: ComponentType<TermsStepProps>; props: TermsStepProps } | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -180,7 +183,11 @@ function CodeStep({
         body: { phone: step.phone, code: value, deviceId: deviceId(), platform: "web", guest: { firstName: step.firstName } },
       });
       saveSession(session);
-      await onSignedIn({ remindersConsent: step.reminders, isNewAccount: session.isNewAccount });
+      const go = () => onSignedIn({ remindersConsent: step.reminders, isNewAccount: session.isNewAccount });
+      // Loaded only when needed. If it cannot load, the person goes on and is asked at the next sign-in.
+      const terms = session.askTerms && !session.user.deleteAt ? await import("./TermsStep").catch(() => null) : null;
+      if (terms && !terms.sentLater(session.user.id)) setAsk({ Step: terms.TermsStep, props: { user: session.user, onDone: go, onOther: onBack } });
+      else await go();
     } catch (e) {
       const c = errorCode(e);
       sentRef.current = "";
@@ -198,6 +205,7 @@ function CodeStep({
   const waitResend = Math.max(0, Math.ceil((step.resendAt - now) / 1000));
   const expired = !step.invite && now >= step.expiresAt;
 
+  if (ask) return <ask.Step {...ask.props} />;
   if (step.invite) {
     return (
       <section className="g-card" aria-labelledby="g-code-title">

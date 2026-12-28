@@ -1,0 +1,161 @@
+/**
+ * Answers on Tilly's card that come late, are lost, or meet a newer withdrawal: a yes counts only while nothing newer
+ * says no, and no question goes without a word. Made-up people only.
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { C_AI } from "../../ask/aiConsent";
+import { AskScreen } from "../../ask/AskScreen";
+import { useAiGate } from "../../ask/useAiGate";
+import { PermissionsPage } from "../../settings/Privacy";
+import { CHOICE_TIMEOUT_MS, choose } from "../data/choices";
+import { b17Harness } from "./harness";
+
+/** A page's focus effects, kept so a test can bring the page back into view. */
+const focus = vi.hoisted(() => ({ pages: new Set<() => unknown>() }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router } = await import("@/src/shell/__tests__/setup");
+  return {
+    router,
+    useRouter: () => router,
+    useLocalSearchParams: () => ({}),
+    useFocusEffect: (fn: () => void | (() => void)) => React.useEffect(() => {
+      focus.pages.add(fn);
+      const off = fn();
+      return () => {
+        focus.pages.delete(fn);
+        if (off) off();
+      };
+    }, [fn]),
+    usePathname: () => "/",
+    Redirect: () => null,
+  };
+});
+/** The questions that left the phone, by the words. */
+const asked = vi.hoisted(() => ({ texts: [] as string[] }));
+vi.mock("expo/fetch", () => ({
+  fetch: async (url: string, init?: RequestInit) => {
+    if (/\/ask$/.test(url)) asked.texts.push((JSON.parse(String(init?.body)) as { text: string }).text);
+    return new Response("{}", { status: 404 });
+  },
+}));
+vi.mock("../../ask/voice/recorder", () => ({
+  useRecorder: () => ({ available: false, requestPermission: async () => false, start: async () => undefined, stop: async () => null, cancel: async () => undefined, discard: () => undefined }),
+}));
+
+vi.setConfig({ testTimeout: 20_000 });
+type H = Awaited<ReturnType<typeof b17Harness>>;
+const CONSENT = "POST /me/consents";
+const press = (el: HTMLElement) => fireEvent.click(el);
+const calm = (ms = 40) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const back = async () => { await act(async () => { for (const p of [...focus.pages]) p(); }); await calm(); };
+const record = (h: H, granted: boolean) => h.deps.api.call("recordConsent", { body: { type: C_AI.type, granted, wordingVersion: C_AI.version, surface: "ios.settings" } });
+const card = () => screen.queryByText(C_AI.title);
+const button = (which: "yes" | "no") => screen.getByTestId(`ask-${C_AI.type}-${which}`);
+const ask = () => press(screen.getByText("send"));
+
+/** A withdrawal as Settings sends it, held on its way until the test answers. */
+function takeBack(h: H) {
+  const send = h.hold(CONSENT);
+  act(() => void choose({ about: "consent", field: C_AI.type, value: false, what: "Tilly", queue: C_AI.type, unsure: true, run: async () => (await record(h, false)).consent }));
+  return send;
+}
+
+function Ask({ sent, dropped }: { sent: () => void; dropped?: () => void }) {
+  const gate = useAiGate("ask");
+  return <><button onClick={() => gate.run(sent, { onDrop: dropped })}>send</button>{gate.card}</>;
+}
+
+/** A Tilly page, open; `sent` counts the questions that went out. */
+async function opened(o: { yes?: boolean } = {}) {
+  const h = await b17Harness();
+  if (o.yes) await record(h, true);
+  const sent = vi.fn();
+  const dropped = vi.fn();
+  const page = render(h.wrap(<Ask sent={sent} dropped={dropped} />));
+  await calm();
+  return { h, sent, dropped, page };
+}
+
+/** The card is up and "Allow" was tapped: the server has the yes, its answer is still on the way. */
+async function allowedLate() {
+  const o = await opened();
+  ask();
+  await calm();
+  const answer = o.h.api.hold(CONSENT);
+  press(button("yes"));
+  await calm();
+  expect(o.h.api.consent(C_AI.type)).toBe(true);
+  return { ...o, answer };
+}
+
+beforeEach(() => void (asked.texts = []));
+afterEach(() => {
+  cleanup();
+  focus.pages.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("an Allow that is answered after Tilly was turned off", () => {
+  it("does not count when the withdrawal was saved", async () => {
+    const { h, sent, answer } = await allowedLate();
+    takeBack(h).answer();
+    await calm();
+    answer();
+    await calm();
+    expect(sent).not.toHaveBeenCalled();
+    expect(card()).toBeTruthy();
+    ask();
+    await calm();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("does not count when the withdrawal was saved and its answer was lost", async () => {
+    const { h, sent, answer } = await allowedLate();
+    h.api.lose(CONSENT);
+    takeBack(h).answer();
+    await calm();
+    answer();
+    await calm();
+    expect(sent).not.toHaveBeenCalled();
+    expect(card()).toBeTruthy();
+  });
+
+  it("does not count while the withdrawal is on its way, and counts when that one is refused", async () => {
+    const { h, sent, answer } = await allowedLate();
+    const send = takeBack(h);
+    answer();
+    await calm();
+    expect(sent).not.toHaveBeenCalled();
+    expect(card()).toBeTruthy();
+    send.refuse(400);
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  });
+
+  it("on the real Ask and Permissions pages: no question goes out, and Permissions shows Tilly as off", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<AskScreen />));
+    await calm();
+    press(screen.getByText("Comedy tomorrow"));
+    await screen.findByText(C_AI.title);
+    const answer = h.api.hold(CONSENT);
+    press(button("yes"));
+    await calm();
+    render(h.wrap(<PermissionsPage />));
+    press(await screen.findByTestId("perm-ai_assistant-off"));
+    await screen.findByTestId("perm-ai_assistant-on");
+    answer();
+    await calm();
+    expect(asked.texts).toEqual([]);
+    press(screen.getByText("Something outdoors this Saturday"));
+    await calm();
+    expect(asked.texts).toEqual([]);
+    expect(screen.getByTestId("perm-ai_assistant-on")).toBeTruthy();
+    // Allowed again on the card: the question that waits goes out, once.
+    press(button("yes"));
+    await waitFor(() => expect(asked.texts).toEqual(["Something outdoors this Saturday"]));
+  });
+});

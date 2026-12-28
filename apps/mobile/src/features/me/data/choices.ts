@@ -58,6 +58,10 @@ let last = 0;
 /** The "no"s the server has taken, by choice: when each was taken, counted by `taken`. */
 const takenNo = new Map<string, number>();
 let taken = 0;
+/** The "no"s after which nobody can say what the server ends up with, counted by `taken` too: no answer came, or a yes was on its way. */
+const unsureNo = new Map<string, number>();
+/** The yeses on their way (`sendYes`), also those that were given up. */
+const yesOut = new Set<{ key: string }>();
 /** Tries up to here were made by someone who has left. */
 let left = 0;
 const changed = () => listeners.forEach((l) => l());
@@ -67,6 +71,8 @@ forgetWithPerson(() => {
   tries.clear();
   queues.clear();
   takenNo.clear();
+  unsureNo.clear();
+  yesOut.clear();
   left = last;
   changed();
 });
@@ -95,6 +101,8 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
   const n = ++last;
   tries.set(key, n);
   const gone = () => n <= left;
+  /** A yes still on its way may reach the server after this no. */
+  const crossed = c.value === false && [...yesOut].some((y) => y.key === key);
   const readAgain = () => {
     for (const p of pages) if (p.about === c.about) void p.read();
     void c.read?.().catch(() => undefined);
@@ -110,10 +118,12 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
       await c.ok?.(answer);
       if (gone()) return false;
       if (c.value === false) takenNo.set(key, ++taken);
+      if (crossed) unsureNo.set(key, ++taken);
       for (const p of pages) if (p.about === c.about) p.saved(answer as never);
     } catch (e) {
       if (gone()) return false;
       failed = { e };
+      if (c.value === false && !refused(e)) unsureNo.set(key, ++taken);
     }
     // An older try has nothing to say once a newer one is waiting.
     const newest = tries.get(key) === n;
@@ -174,6 +184,22 @@ export const wantedNow = (about: About, field: string): unknown => wanted.get(ke
 export function takenBack(about: About, field: string): () => boolean {
   const at = taken;
   return () => wantedNow(about, field) === false || (takenNo.get(keyOf(about, field)) ?? 0) > at;
+}
+
+/**
+ * For a yes that is about to be sent. Call what it gives back once, when the answer is in: true when the yes was saved
+ * and counts. It does not when a newer "no" was saved, was lost or is still on its way, or when the person has left.
+ */
+export function sendYes(about: About, field: string): (saved: boolean) => boolean {
+  const key = keyOf(about, field);
+  const back = takenBack(about, field);
+  const at = taken;
+  const mine = { key };
+  yesOut.add(mine);
+  return (saved) => {
+    if (!yesOut.delete(mine)) return false;
+    return saved && !back() && (unsureNo.get(key) ?? 0) <= at;
+  };
 }
 
 const subscribe = (l: () => void) => {

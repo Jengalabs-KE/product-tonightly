@@ -13,7 +13,7 @@ import { AppState } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Notice } from "@/src/ui";
-import { CHOICE_TIMEOUT_MS, useKept, useWanted, wantedNow } from "../me/data/choices";
+import { CHOICE_TIMEOUT_MS, sendYes, useKept, useWanted, wantedNow } from "../me/data/choices";
 import { ConsentAsk } from "../settings/ConsentAsk";
 import { aiAnswer, answerAi, C_AI, type AiAnswer } from "./aiConsent";
 import { tillyMode, useWho } from "./model/useTilly";
@@ -151,7 +151,9 @@ export function useAiGate(surface: string): AiGate {
     setNote(null);
     // What a read that is out brings may be from before this answer.
     gen.current++;
+    const counts = yes ? sendYes("consent", C_AI.type) : null;
     const saved = await answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}` }, yes);
+    const stands = counts?.(saved);
     setBusy(false);
     if (!saved) {
       know(null);
@@ -161,7 +163,8 @@ export function useAiGate(surface: string): AiGate {
     declined.current = !yes;
     // Somebody else is signed in by now: the question was dropped, and their own answer is read.
     if (readRef.current !== read) return void readRef.current();
-    if (yes) return know("yes");
+    // Turned off since "Allow" was tapped: this answer is the older one, and the question goes on waiting.
+    if (yes) return know(stands ? "yes" : "no");
     const held = pendingRef.current;
     pendingRef.current = null;
     setPendingFor(null);

@@ -2,7 +2,7 @@
 
 Status: finished
 Ran as: the model the brief set, high effort (the name is left out, repo rule 8).
-Reviewed: `claude/pxneeds-fix-wjn1fi` at `3abad479c`, against `e15619795`, and joined in private with main at `37d60549e`, which landed during the check.
+Reviewed: the branch `pxneeds-fix-wjn1fi` at `3abad479c`, against `e15619795`, and joined in private with main at `37d60549e`, which landed during the check.
 
 Result: 0 blockers, 1 major (main has it too), 6 minors. May it land: **yes**. Report: `.review/pxneeds-r1.md`.
 

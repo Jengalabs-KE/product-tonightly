@@ -1,6 +1,6 @@
 # pxneeds, round 1: food needs and the terms at sign-up
 
-Reviewed commit: `3abad479c` (`claude/pxneeds-fix-wjn1fi`), against `e15619795`. Main moved during the check, so every count was taken again on a private join with main at `37d60549e`.
+Reviewed commit: `3abad479c` (the branch `pxneeds-fix-wjn1fi`), against `e15619795`. Main moved during the check, so every count was taken again on a private join with main at `37d60549e`.
 Blockers: 0
 Majors: 1 (main has it too)
 Minors: 6

@@ -13,6 +13,7 @@ import { LOW_DATA_KEY, resetLowData, useLowData } from "../../settings/lowData";
 import { THEME_KEY, resetAppearance, themeChoice } from "../../settings/appearance";
 import { MeProfile } from "../Profile";
 import { nav } from "../nav";
+import { MeStack } from "./meStack";
 import { b17Harness } from "./harness";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -63,10 +64,12 @@ describe("Me (v3)", () => {
 
   it("the profile row opens Your Takes; Appearance and Taste open their pages", async () => {
     const h = await b17Harness();
-    render(h.wrap(<MeProfile />));
+    render(h.wrap(<MeStack />));
     press(await screen.findByTestId("me-card"));
+    expect(router.push).toHaveBeenCalledWith(nav.mine("takes"));
     expect(await screen.findByTestId("me-takes")).toBeTruthy();
     press(screen.getByLabelText("Back to Me"));
+    expect(screen.queryByTestId("me-takes")).toBeNull();
     press(await screen.findByTestId("me-appearance"));
     expect(router.push).toHaveBeenCalledWith(nav.settings("appearance"));
     press(tid("me-food"));

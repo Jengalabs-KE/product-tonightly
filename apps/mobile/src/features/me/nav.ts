@@ -9,6 +9,7 @@
  *   /seen?view=takes&kind=place&id=<placeId>&name=…  Takes on a place/event   (wanted: /place/<id>/takes)
  *   /seen?view=user&id=<userId>                      someone's profile        (wanted: /user/<id>)
  *   /seen?view=crews                                 your Crews               (wanted: /crews)
+ *   /seen?view=mine&list=takes|spots|lists           your Takes, saves, lists (opened from Me)
  *   /seen?view=people&list=followers|following       people                   (wanted: /me/people)
  *   /settings?page=<page>                            a settings page          (wanted: /settings/<page>)
  *
@@ -31,6 +32,9 @@ export type SettingsPage =
   | "consents"
   | "food-on";
 
+/** The three lists that open from Me. */
+export type MineList = "takes" | "spots" | "lists";
+
 export type TakeTarget = { kind: "place" | "event"; id: string; name?: string };
 
 const q = (o: Record<string, string | undefined>) =>
@@ -51,6 +55,7 @@ export const nav = {
   takes: (t: TakeTarget) => `/seen?${q({ view: "takes", kind: t.kind, id: t.id, name: t.name })}`,
   user: (userId: string) => `/seen?${q({ view: "user", id: userId })}`,
   crews: () => "/seen?view=crews",
+  mine: (list: MineList) => `/seen?${q({ view: "mine", list })}`,
   people: (list: "followers" | "following") => `/seen?${q({ view: "people", list })}`,
   settings: (page?: SettingsPage) => (page ? `/settings?${q({ page })}` : "/settings"),
   place: (placeId: string) => `/place/${placeId}`,

@@ -9,11 +9,13 @@ import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UNDO_MS, undoOpen } from "./Feed";
-import { AccessibilityInfo, Image, Keyboard, Pressable, View } from "react-native";
+import { AccessibilityInfo, Keyboard, View } from "react-native";
+import { Photo as Picture, Pressable } from "@/src/ui";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
+import { useKept } from "../me/data/choices";
 import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
@@ -63,6 +65,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     return a;
   }, [api, userId]);
   useFocusEffect(useCallback(() => { void readAudience(); }, [readAudience]));
+  // Changed in Settings and saved only now.
+  useKept("profile", (p) => setAudience(p.privacy.takes), readAudience);
 
   // What is being reviewed (name, art), the four details and the tag list; the Take itself when editing.
   const head = useLoad(async () => {
@@ -213,7 +217,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const releasedEarly = useRef(false);
   const startVoice = async () => {
     // Until we know the answer, ask nothing and record nothing (a quick tap must not re-ask).
-    if (consents.loading || consents.error) return;
+    if (consents.reading || consents.error) return;
     // Voice notes do not work yet, so no yes is asked for them.
     if (micAnswer !== true) {
       setVoiceOff(`${OPENS_SOON.microphone} Type your Take for now.`);
@@ -277,7 +281,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [visited, setVisited] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const checkHere = async (justAgreed = false) => {
-    if (consents.loading || consents.error) return;
+    if (consents.reading || consents.error) return;
     if (locAnswer !== true && !justAgreed) {
       setLocAsk(true);
       return;
@@ -399,7 +403,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </Screen>
     );
   }
-  if (editId && editing.loading) return <Screen><Loading /></Screen>;
+  if (editId && editing.loading) return <Screen><Loading shape="form" /></Screen>;
   if (editId && editing.error) return <Screen><LoadError message={editing.error} onRetry={() => void editing.reload()} /></Screen>;
   // Only the author edits a Take (B30 refuses anyone else); never show someone else's words as yours to edit.
   if (editId && editing.data && !editing.data.take.mine) {
@@ -515,7 +519,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </View>
 
       {/* The four details, collapsed (G2) */}
-      <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle"
+      <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle" feedback="dim"
         style={{ flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP, marginTop: space[3] }}>
         <Icon name="sliders-horizontal" size={18} color={c["primary-text"]} />
         <Text variant="label" color="primary" style={{ flex: 1 }}>{showDetails ? "Hide the details" : "Rate the details (optional)"}</Text>
@@ -533,7 +537,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
                   return { ...x, criteria: next };
                 })} />
             ))
-          ) : criteria.notServed ? <View style={{ paddingVertical: space[3] }}><OpensSoon plural what="Details" /></View> : <Loading />}
+          ) : criteria.notServed ? <View style={{ paddingVertical: space[3] }}><OpensSoon plural what="Details" /></View> : <Loading rows={3} lead={0} />}
         </View>
       ) : null}
 
@@ -551,7 +555,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[3], borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, backgroundColor: c.card }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
-              disabled={consents.loading} aria-disabled={consents.loading}
+              disabled={consents.reading} aria-disabled={consents.reading}
               style={{ width: space[12], height: space[12], borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.error : c["primary-soft"] }}>
               <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-primary"] : c["primary-text"]} />
             </Pressable>
@@ -605,7 +609,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           {d.photos.map((p) => (
             <View key={p.localUri} style={{ width: space[16], height: space[16], borderRadius: radius.md, overflow: "hidden", backgroundColor: c.fill }}>
               {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
-                <Image source={{ uri: p.localUri }} style={{ width: space[16], height: space[16], opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
+                <View accessible role="img" aria-label={p.state === "failed" ? "Photo, failed to upload" : "Photo"} style={{ opacity: p.state === "ready" ? 1 : 0.5 }}>
+                  <Picture uri={p.localUri} width={space[16]} height={space[16]} radius={0} />
+                </View>
               ) : (
                 // A stored photo with no address to show it from (no signed link and no public base).
                 <View accessible aria-label="Photo" style={{ width: space[16], height: space[16], alignItems: "center", justifyContent: "center" }}>
@@ -638,7 +644,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {target.kind === "place" && !editId ? (
           locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" busy={answering} onAnswer={(y) => void answerLoc(y)} /> : (
             <View style={{ gap: space[2] }}>
-              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.loading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
+              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.reading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
                 I'm here now: add a Visited badge
               </Button>
               {visited ? <Text variant="caption" color="text-2" testID="visited-note">{visited}</Text> : null}

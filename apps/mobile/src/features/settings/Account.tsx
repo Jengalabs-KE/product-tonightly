@@ -2,10 +2,11 @@
  * Name and profile (also "Correct my details", the Act's right to correction), Interests
  * (persona, taste picks, start areas and budget from onboarding) and Language.
  */
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, type Me } from "@tonightly/contracts";
 import { Button, Chip, Notice, space, Text, TextField, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
+import { choose, SAVING, useWanted } from "@/src/features/me/data/choices";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { accountClient } from "@/src/shell/api";
 import { accountKeys } from "@/src/shell/prefs";
@@ -15,6 +16,7 @@ import { AREAS, BUDGET_BANDS, MAX_AREAS, PERSONAS, sameKeys, TASTES, toggle, typ
 import { readLocalAnswers, type LocalAnswers } from "../onboarding/save";
 import { useLoad } from "../me/data/load";
 import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
+import { useConsents } from "./choices";
 import { latestConsents } from "./consents";
 import { useUnsaved } from "./unsaved";
 
@@ -29,6 +31,7 @@ export function AccountPage() {
   const [form, setForm] = useState<{ firstName: string; handle: string; bio: string; food: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const wanted = useWanted("account");
 
   if (!form && me && profile.data) {
     setForm({ firstName: me.firstName ?? "", handle: me.handle ?? "", bio: profile.data.bio ?? "", food: profile.data.favouriteCuisine ?? "" });
@@ -39,12 +42,17 @@ export function AccountPage() {
   const { onBack, guard } = useUnsaved(dirty);
   if (!me) return null;
   // Once the form is up it stays up: the profile loads again after a save and when the switch below changes.
-  if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+  if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading shape="form" rows={4} />}</Screen>;
 
   // A username can be changed but not removed (the API has no "none"); none yet is fine.
   const handleOk = form.handle ? HANDLE.test(form.handle) : !me.handle;
   // A name, once given, can be changed but not emptied (the API needs one); without one, the rest still saves.
   const nameOk = !!form.firstName.trim() || !me.firstName;
+  /** This answer may have set out before the switch below was saved: what the phone last heard about that stays. */
+  const keepUser = async (next: Me) => {
+    const now = store.getState();
+    await store.setUser(now.status === "signedIn" ? { ...next, saidUnder18: now.user.saidUnder18 } : next);
+  };
   const save = async () => {
     if (!nameOk || !handleOk) return;
     // Both parts of the save belong to the account that tapped it.
@@ -56,7 +64,7 @@ export function AccountPage() {
       if (form.firstName.trim() && form.firstName.trim() !== (me.firstName ?? "")) meBody.firstName = form.firstName.trim();
       if (form.handle && form.handle !== (me.handle ?? "")) meBody.handle = form.handle;
       // The session keeps the name the app shows: give it the updated account.
-      if (Object.keys(meBody).length) await store.setUser(await mine.call("updateMe", { body: meBody }));
+      if (Object.keys(meBody).length) await keepUser(await mine.call("updateMe", { body: meBody }));
       const bio = form.bio.trim() || null;
       const food = form.food.trim() || null;
       if (bio !== profile.data?.bio || food !== profile.data?.favouriteCuisine) {
@@ -71,15 +79,17 @@ export function AccountPage() {
     }
   };
 
-  // Saved at once, like the same switch on the web: it should not wait for the Save button.
-  const setUnder18 = async (v: boolean) => {
+  // Sent at once, like the same switch on the web: it should not wait for the Save button.
+  const setUnder18 = (v: boolean) => {
     setNote(null);
-    try {
-      await store.setUser(await api.call("updateMe", { body: { saidUnder18: v } }));
-    } catch (e) {
-      setNote({ tone: "error", text: messageFor(e) });
-    }
+    void choose({
+      about: "account", field: "under18", value: v, what: "\"I'm under 18\"",
+      run: () => api.call("updateMe", { body: { saidUnder18: v } }),
+      ok: (user) => store.setUser(user),
+      read: async () => store.setUser(await api.call("getMe")),
+    });
   };
+  const going = wanted("under18");
 
   return (
     <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!nameOk || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
@@ -93,7 +103,7 @@ export function AccountPage() {
         <TextField label="About me" value={form.bio} onChangeText={(v) => setForm({ ...form, bio: v })} maxLength={300} multiline placeholder="Weekend brunch hunter, Westlands" testID="bio" />
         <TextField label="Favourite food" value={form.food} onChangeText={(v) => setForm({ ...form, food: v })} maxLength={60} placeholder="Nyama choma" />
         <Text variant="caption" color="muted">Your name, username, about and favourite food are on your profile. Your phone number never is.</Text>
-        <Toggle checked={me.saidUnder18 ?? false} onChange={(v) => void setUnder18(v)} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
+        <Toggle checked={going ?? me.saidUnder18 ?? false} onChange={setUnder18} label="I'm under 18" description={going !== undefined ? SAVING : "Turn this on and we leave out 18+ and 21+ places for you."} />
         {!nameOk ? <Notice tone="warning">Your first name can be changed, not removed: friends see it in plans.</Notice> : null}
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
       </View>
@@ -115,7 +125,7 @@ export function InterestsPage() {
   const local = useLoad(async () => (await readLocalAnswers(kv, userId)) ?? { areas: [], tastes: [], budget: null }, `local:${userId}`, !!userId);
   const taste = useLoad(() => api.call("getMyTaste"), "my-taste");
   // With popular picks on (a no to personalisation) the account keeps no taste picks.
-  const consents = useLoad(() => api.call("listConsents"), "consents");
+  const { latest } = useConsents();
   const [persona, setPersona] = useState<string | null | undefined>(undefined);
   const [answers, setAnswers] = useState<LocalAnswers | null>(null);
   const [busy, setBusy] = useState(false);
@@ -130,7 +140,7 @@ export function InterestsPage() {
   const dirty = !!kept && !!answers && ((persona ?? null) !== kept.persona || answers.budget !== kept.answers.budget
     || !sameKeys(answers.tastes, kept.answers.tastes) || !sameKeys(answers.areas, kept.answers.areas));
   const { onBack, guard } = useUnsaved(dirty);
-  const popularOnly = latestConsents(consents.data?.consents ?? []).get("personalisation")?.granted === false;
+  const popularOnly = latest.get("personalisation")?.granted === false;
 
   if (profile.loading || local.loading || taste.loading || !answers) {
     const failed = profile.error ?? taste.error ?? (taste.notServed ? "We can't show your interests right now. Try again in a while." : null);
@@ -138,7 +148,7 @@ export function InterestsPage() {
       if (!profile.data) void profile.reload();
       if (!taste.data) void taste.reload();
     };
-    return <Screen><PageHeader title="Interests" />{failed ? <LoadError message={failed} onRetry={again} /> : <Loading />}</Screen>;
+    return <Screen><PageHeader title="Interests" />{failed ? <LoadError message={failed} onRetry={again} /> : <Loading shape="form" />}</Screen>;
   }
 
   const save = async () => {

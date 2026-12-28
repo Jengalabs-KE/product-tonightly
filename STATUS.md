@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: premium feel, the last group (pfp7)
+
+Me, Seen, Takes, Activity, Settings and Plus on the phone answer a tap at once and keep what is on screen while they reload. Choices that protect a person (who sees what, under 18, an unfollow, a consent or permission taken back) say "Saving…" until the server has them, and one that was not saved leaves a line until it is read. A profile or Take the server no longer gives goes from the screen. Needs a phone check: `.review/pfp7-r1.md` and `.review/pfp7-r2.md`, "Needs a real phone".
+
 ## 28 Dec 2026: blocking a person (pxblock)
 
 A person can block and unblock somebody and see the list. Across a block, no first name, photo, words or M-Pesa number of the other is shown, in plans, chats, bills, Takes, invitations and notices. The two still see that the other is in a plan or Crew somebody else runs. A person you block is taken out of your own plans, also a booked one. Three database steps (20261224090200, 090300, 090400): run them before the API is updated. Review: `.review/pxblock-r3.md`.

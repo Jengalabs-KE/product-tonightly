@@ -15,14 +15,15 @@ import {
 } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Pressable } from "@/src/ui";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
 import { sayError } from "../me/data/say";
 import { Badge, Button, Card, Icon, Notice, Sheet, Text, space, useTheme, TAP } from "../me/kit";
 import { param } from "../me/nav";
-import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
+import { LoadError, Loading, PageHeader, Row, Section, STALE } from "../me/ui";
 import { useBookingWords } from "../plan/booking/words";
 
 export type PlusView = "compare" | "upgrade" | "not-open" | "plan";
@@ -117,7 +118,7 @@ export function PlusUpgrade({ t = TIERS, initial = "month" }: { t?: TierSettings
 function Choice({ label, detail, selected, onPress, testID }: { label: string; detail: string | null; selected: boolean; onPress: () => void; testID?: string }) {
   const c = useTheme().colors;
   return (
-    <Pressable role="radio" aria-checked={selected} aria-label={detail ? `${label}, ${detail}` : label} onPress={onPress} testID={testID}
+    <Pressable role="radio" aria-checked={selected} aria-label={detail ? `${label}, ${detail}` : label} onPress={onPress} testID={testID} feedback="dim" haptic="selection"
       style={{ minHeight: TAP + space[2], flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], borderRadius: space[3], borderWidth: selected ? 2 : 1, borderColor: selected ? c["primary-text"] : c.hair, backgroundColor: c.fill }}>
       <View style={{ flex: 1 }}>
         <Text variant="body-lg" weight={600}>{label}</Text>
@@ -167,7 +168,7 @@ export function PlusNotOpen() {
 export function MePlus({ t = TIERS }: { t?: TierSettings }) {
   const router = useRouter();
   const api = useApi();
-  const plan = useLoad<MyPlan>(() => api.call("getMyPlan"), "my-plan", true, { onFocus: true });
+  const plan = useLoad<MyPlan>(() => api.call("getMyPlan"), "my-plan", true, { onFocus: true, remember: true });
   const p = plan.data;
   const tierName = p?.tier === "plus" ? "Plus" : "Free";
   return (
@@ -178,7 +179,8 @@ export function MePlus({ t = TIERS }: { t?: TierSettings }) {
         <ExampleTag t={t} />
       </View>
       {p?.notifyWhenOpenAt ? <View style={{ marginTop: space[3] }}><Notice tone="success" icon="check-circle">We've noted your interest. Nothing has been charged.</Notice></View> : null}
-      {plan.loading ? <Loading /> : plan.error && !plan.notServed ? <LoadError message={plan.error} onRetry={() => void plan.reload()} /> : (
+      {plan.error && p ? <View style={{ marginTop: space[3] }}><Notice tone="dusk">{STALE}</Notice></View> : null}
+      {plan.loading ? <Loading rows={3} lead={0} /> : plan.error && !plan.notServed && !p ? <LoadError message={plan.error} onRetry={() => void plan.reload()} /> : (
         <Section title="Your plan" footer="Asks come back at midnight, Nairobi time.">
           <Row label="Tilly asks today" right={<Text variant="body" color="muted" testID="asks-today">{asksToday(p)}</Text>} />
           <Row label="Tilly reminds people in a plan" right={<Text variant="body" color="muted">{p?.tier === "plus" ? `Up to ${p.remindPerPlan}` : `Up to ${p?.remindPerPlan ?? t.free.remindPerPlan}`}</Text>} />

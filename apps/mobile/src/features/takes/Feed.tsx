@@ -3,23 +3,27 @@
  * feed in place (the prototype sends them to Explore; filtering here keeps the person in Takes). Each Take is the
  * kit card the rest of the app uses (TakeBlock), with its reactions. Only our own members' Takes show here: never a
  * scraped reviewer's name or photo (decision 46). Near you needs a feed of Takes by area, which the API does not
- * have yet, so it says it opens soon rather than showing made-up Takes.
+ * have yet, so it says it opens soon rather than showing made-up Takes. The list recycles its rows and reads the next
+ * page near the end.
  */
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { ArtEmptyState, NavBar } from "@/src/ui";
-import { sayError as messageFor } from "@/src/features/me/data/say";
+import { ArtEmptyState, List, NavBar } from "@/src/ui";
+import { notSaved, sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useSession } from "@/src/shell/Shell";
 import { Button, Chip, IconButton, Notice, SegmentedControl, Sheet, space, Text } from "../me/kit";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useTargetNames, targetOf } from "../me/data/names";
+import { useMore } from "../me/data/pages";
+import { useReactions } from "../me/data/reactions";
 import { useFollows } from "../me/data/social";
-import type { ReactionKind, Take } from "../me/data/types";
+import { tapPerson } from "../me/data/tapped";
+import type { SeenFeed, Take } from "../me/data/types";
 import { nav } from "../me/nav";
-import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
+import { artFor, LoadError, Loading, nameOf, OpensSoon, STALE } from "../me/ui";
 import { TakeBlock } from "./TakeBlock";
 
 /** Undo after posting stays open this long (v3 `take-posted`). */
@@ -86,8 +90,7 @@ const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "yours", label: "Yours" },
 ];
 
-/** Shown over a list that could not be read again (the same words as the web). */
-export const STALE = "We couldn't refresh this. It's what was here before.";
+export { STALE };
 
 /** One feed per account: when it changes, the tab, an open menu or question, and any late answer go with the old one. */
 export function TakesFeed() {
@@ -105,7 +108,6 @@ function AccountFeed() {
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [moreBusy, setMoreBusy] = useState(false);
   // Your own Take's "…" menu, then the ask before deleting.
   const [menuFor, setMenuFor] = useState<Take | null>(null);
   const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
@@ -116,23 +118,19 @@ function AccountFeed() {
   const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
   // How far the friends' feed had been read, for reading it again.
   const reach = useRef<{ next: number | null } | null>(null);
-  // The reactions answered since each read still running began. That read may have asked for the Take before.
-  const reading = useRef(new Set<Map<string, Take["reactions"]>>());
-  const readFriends = async () => {
-    const given = new Map<string, Take["reactions"]>();
-    reading.current.add(given);
-    try {
-      const got = await readSeenAgain(seenPage, () => reach.current?.next);
-      return { ...got, items: got.items.map((i) => (i.kind === "take" && given.has(i.id) ? { ...i, take: { ...i.take, reactions: given.get(i.id)! } } : i)) };
-    } finally {
-      reading.current.delete(given);
-    }
-  };
-  const friends = useLoad(readFriends, "seen", signedIn && seg === "friends", { onFocus: true });
+  // Set by a change of tab: the next read of the friends' feed stops at its first page.
+  const firstOnly = useRef(false);
+  const friends = useLoad<SeenFeed>(async (shown) => {
+    // Taken as the read starts: coming back to the tab may start two, and both must stop at the first page.
+    const only = firstOnly.current;
+    const got = await readSeenAgain(seenPage, () => (only ? undefined : reach.current ? reach.current.next : shown?.nextPage));
+    firstOnly.current = false;
+    return got;
+  }, "takes-friends", signedIn && seg === "friends", { onFocus: true, remember: true });
   useEffect(() => {
     if (friends.data) reach.current = { next: friends.data.nextPage };
   }, [friends.data]);
-  const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
+  const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true, remember: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
   const myTakes = mine.data?.takes ?? [];
@@ -142,50 +140,42 @@ function AccountFeed() {
   const shown = vibe ? rows.filter((r) => r.take.tags.includes(vibe)) : rows;
   const list = seg === "friends" ? friends : mine;
 
-  const react = async (take: Take, kind: ReactionKind, on: boolean) => {
-    try {
-      const summary = await b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId: take.id, kind } });
-      for (const given of reading.current) given.set(take.id, summary);
-      const swap = (t: Take) => (t.id === take.id ? { ...t, reactions: summary } : t);
-      friends.setData((d) => (d ? { ...d, items: d.items.map((i) => (i.kind === "take" ? { ...i, take: swap(i.take) } : i)) } : d));
+  // Shown at once; the server's counts are put on whatever is on screen, and on any read already on its way.
+  const reactions = useReactions(
+    (takeId, kind, on) => b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId, kind } }).then((summary) => {
       if (on) analytics.track("reaction", { kind });
-    } catch (e) {
-      setError(messageFor(e));
-    }
-  };
+      return summary;
+    }),
+    {
+      saved: (takeId, summary) => friends.write((d) => ({ ...d, items: d.items.map((i) => (i.kind === "take" && i.take.id === takeId ? { ...i, take: { ...i.take, reactions: summary } } : i)) })),
+      failed: (e) => setError(notSaved(e)),
+    },
+  );
   const leave = () => router.push("/explore");
 
   // Older friends' Takes: the next Seen page, added below without repeats.
-  const loadMore = async () => {
-    const next = friends.data?.nextPage;
-    if (next === null || next === undefined || moreBusy) return;
-    setMoreBusy(true);
+  const cursor = seg === "friends" ? friends.data?.nextPage : null;
+  const { more, loadMore, nearEnd } = useMore(cursor, async (next) => {
     setError(null);
-    try {
-      const read: NonNullable<typeof friends.data>["items"] = [];
-      const page = async (n: number) => {
-        const got = await seenPage(n);
-        read.push(...got.items);
-        return got;
-      };
-      const { nextPage } = await readSeenPages(page, next, friends.data);
-      // Only what these pages held is added, under what is on screen now: a reaction given while they loaded stays, and
-      // a Take that a newer read left out does not come back.
-      friends.setData((d) => {
-        if (!d) return d;
-        const ids = new Set(d.items.map((i) => i.id));
-        const fresh = read.filter((i) => !ids.has(i.id) && !!ids.add(i.id));
-        return { ...d, nextPage, items: [...d.items, ...fresh] };
-      });
-    } catch (e) {
-      setError(messageFor(e));
-    } finally {
-      setMoreBusy(false);
-    }
-  };
+    const read: SeenFeed["items"] = [];
+    const page = async (n: number) => {
+      const got = await seenPage(n);
+      read.push(...got.items);
+      return got;
+    };
+    const { nextPage } = await readSeenPages(page, next, friends.data);
+    // Only what these pages held is added, under what is on screen now: a reaction given while they loaded stays, and
+    // a Take that a newer read left out does not come back.
+    friends.setData((d) => {
+      if (!d) return d;
+      const ids = new Set(d.items.map((i) => i.id));
+      const fresh = read.filter((i) => !ids.has(i.id) && !!ids.add(i.id));
+      return { ...d, nextPage, items: [...d.items, ...fresh] };
+    });
+  }, (e) => setError(messageFor(e)));
 
   const moreButton = seg === "friends" && friends.data?.nextPage != null
-    ? <Button variant="secondary" size="sm" loading={moreBusy} disabled={moreBusy} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
+    ? <Button variant="secondary" size="sm" loading={more} disabled={more} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
     : null;
 
   const remove = async (take: Take) => {
@@ -208,7 +198,10 @@ function AccountFeed() {
   };
   // Another tab starts the friends' feed at its first page again, so coming back to it is quick.
   const pick = (v: string) => {
-    if (v !== seg) reach.current = null;
+    if (v !== seg) {
+      reach.current = null;
+      firstOnly.current = true;
+    }
     setSeg(v as Seg);
     setVibe(null);
   };
@@ -217,11 +210,35 @@ function AccountFeed() {
     return `your Take${where ? ` at ${where}` : ""}`;
   };
 
+  const listed = seg !== "near" && !list.loading && !list.notServed && !(list.error && !list.data) && rows.length > 0;
+  const card = (r: (typeof shown)[number]) => {
+    const take = seg === "friends" ? reactions.shown(r.take) : r.take;
+    return (
+      <View testID={`takes-card-${take.id}`} style={{ paddingHorizontal: space.gutter }}>
+        <TakeBlock take={take} where={r.where} art={artFor(r.category)}
+          mutual={follows.isMutual(take.author?.id)}
+          onOpen={() => router.push(nav.take(take.id) as never)}
+          onAuthor={take.author && !take.mine ? () => { tapPerson({ id: take.author!.id, name: nameOf(take.author) }); router.push(nav.user(take.author!.id) as never); } : undefined}
+          onReact={seg === "friends" ? (k, on) => reactions.react(take, k, on) : undefined}
+          menu={take.mine ? <IconButton icon="dots-three" label={`More for ${nameFor(take)}`} onPress={() => setMenuFor(take)} /> : undefined} />
+      </View>
+    );
+  };
+
   return (
-    <Screen testID="takes" padded={false}>
+    <Screen testID="takes" padded={false} bottom={error ? <Notice tone="error">{error}</Notice> : undefined} list={(scroller) => (
+      <List {...scroller} testID="takes-list" data={listed ? shown : []} keyOf={(r) => r.take.id} renderItem={card} gap={space[4]}
+        // With a vibe picked the list is short: reading on by itself would read every page.
+        onEndReached={vibe ? undefined : nearEnd}
+        ListFooterComponent={
+          <View style={{ paddingHorizontal: space.gutter, gap: space[4], marginTop: space[4] }}>
+            {listed ? moreButton : null}
+          </View>
+        } />
+    )}>
       <NavBar title="Takes" onBack={() => (router.canGoBack() ? router.back() : router.replace("/me"))}
         right={<IconButton icon="plus" label="Leave a Take" onPress={leave} />} />
-      <View style={{ paddingHorizontal: space.gutter, gap: space[3], marginTop: space[2] }}>
+      <View style={{ paddingHorizontal: space.gutter, gap: space[3], marginTop: space[2], marginBottom: space[3] }}>
         <SegmentedControl label="Whose Takes" value={seg} options={SEGS} onChange={pick} />
         {vibes.length ? (
           <View role="group" aria-label="Vibes" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[2] }}>
@@ -237,22 +254,7 @@ function AccountFeed() {
                 body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={leave} />
               {moreButton}
             </View>
-          ) : (
-            <View style={{ gap: space[4] }}>
-              {shown.map((r) => (
-                <View key={r.take.id} testID={`takes-card-${r.take.id}`}>
-                  <TakeBlock take={r.take} where={r.where} art={artFor(r.category)}
-                    mutual={follows.isMutual(r.take.author?.id)}
-                    onOpen={() => router.push(nav.take(r.take.id) as never)}
-                    onAuthor={r.take.author && !r.take.mine ? () => router.push(nav.user(r.take.author!.id) as never) : undefined}
-                    onReact={seg === "friends" ? (k, on) => void react(r.take, k, on) : undefined}
-                    menu={r.take.mine ? <IconButton icon="dots-three" label={`More for ${nameFor(r.take)}`} onPress={() => setMenuFor(r.take)} /> : undefined} />
-                </View>
-              ))}
-              {moreButton}
-            </View>
-          )}
-        {error ? <Notice tone="error">{error}</Notice> : null}
+          ) : null}
       </View>
 
       <Sheet open={!!menuFor} title="Your Take" onClose={() => setMenuFor(null)}>

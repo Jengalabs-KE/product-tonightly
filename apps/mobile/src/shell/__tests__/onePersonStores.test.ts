@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { notForMe, useNotForMe } from "@/src/features/explore/hub/notForMe";
 import { saveStore } from "@/src/features/explore/hub/saves";
 import { homeSafeRefusal, planClosed } from "@/src/features/night/data/homeSafeTell";
+import { choose, useLost, wantedNow } from "@/src/features/me/data/choices";
 import { note, sentFor } from "@/src/features/night/data/nightSends";
 import { sendTerms } from "@/src/features/onboarding/terms";
 import { rememberRow, tappedRow } from "@/src/features/party/ui/shared";
@@ -55,10 +56,27 @@ const KEPT: Record<string, string> = {
   "src/features/explore/hub/saves.ts: unsavedListeners": LISTENERS,
   "src/features/explore/hub/useHub.ts: sources": "the app's client, and the routes this API does not have",
   "src/features/explore/saveLink/SaveLinkScreen.tsx: NOT_THEIRS": FIXED,
+  "src/features/me/data/choices.ts: NO_ANSWER": FIXED,
+  "src/features/me/data/choices.ts: last": COUNT,
+  "src/features/me/data/choices.ts: left": COUNT,
+  "src/features/me/data/choices.ts: listeners": LISTENERS,
+  "src/features/me/data/choices.ts: lost": GOES,
+  "src/features/me/data/choices.ts: pages": LISTENERS,
+  "src/features/me/data/choices.ts: queues": GOES,
+  "src/features/me/data/choices.ts: tries": GOES,
+  "src/features/me/data/choices.ts: wanted": GOES,
+  "src/features/me/data/client.ts: FORGETS": FIXED,
+  "src/features/me/data/client.ts: REMOVES": FIXED,
+  "src/features/me/data/memory.ts: emptied": COUNT,
+  "src/features/me/data/memory.ts: pages": LISTENERS,
+  "src/features/me/data/memory.ts: removals": COUNT,
+  "src/features/me/data/memory.ts: loads": GOES,
   "src/features/me/data/names.ts: cache": GOES,
   "src/features/me/data/names.ts: inFlight": GOES,
   "src/features/me/data/names.ts: listeners": LISTENERS,
   "src/features/me/data/names.ts: version": COUNT,
+  "src/features/me/data/tapped.ts: people": GOES,
+  "src/features/me/data/tapped.ts: takes": GOES,
   "src/features/night/data/homeSafeTell.ts: inFlight": GOES,
   "src/features/night/data/homeSafeTell.ts: refused": GOES,
   "src/features/night/data/homeSafeTell.ts: tells": GOES,
@@ -198,6 +216,9 @@ const STORES: Array<[string, (me: string) => unknown, (me: string) => boolean]> 
     void sendTermsTick(me, async () => { asked = true; });
     return !asked;
   }],
+  // A choice that never gets its answer, and one that was refused and not read yet.
+  ["a privacy choice on its way", () => act(() => void choose({ about: "profile", field: "takes", value: "only_me", what: "who sees your Takes", run: () => new Promise<never>(() => {}) })), () => wantedNow("profile", "takes") !== undefined],
+  ["the line of a refused choice", () => act(async () => void (await choose({ about: "profile", field: "plans", value: "only_me", what: "who sees your plans", queue: "alone", run: async () => { throw new Error("made up"); } }))), () => renderHook(() => useLost()).result.current.length > 0],
   ["the hearts", (me) => saveStore.load({ call: async () => ({ saves: [{ id: "s1", placeId: PLACE }] }) } as unknown as Client, me), () => saveStore.isSaved({ placeId: PLACE })],
 ];
 

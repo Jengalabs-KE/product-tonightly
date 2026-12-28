@@ -11,11 +11,12 @@ import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
-import { useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useSession, useShell } from "@/src/shell/Shell";
 import { SettingsHome } from "./Home";
 import { API_URL } from "@/src/shell/config";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { useMyProfile } from "./choices";
 import { useOnce } from "../me/data/once";
 import type { DeletionStatus } from "../me/data/types";
 import { nav } from "../me/nav";
@@ -95,13 +96,12 @@ export function DeletePage() {
 function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () => void }) {
   const router = useRouter();
   const b17 = useB17();
-  const api = useApi();
   const { session } = useShell();
   const status = useLoad<DeletionStatus>(() => b17.call("getAccountDeletion"), "account-deletion");
   const [keepTakes, setKeepTakes] = useState(false);
   // Takes kept as "Former user" are shown to everyone (B08 treats a missing owner as public), so a
   // person who kept their Takes to friends or to themselves is told plainly what "keep" would mean.
-  const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
+  const profile = useMyProfile();
   // Until the setting is known (still loading, or it failed), give the plain warning, never the mild one.
   const audience = profile.data?.privacy.takes ?? null;
   const [word, setWord] = useState("");

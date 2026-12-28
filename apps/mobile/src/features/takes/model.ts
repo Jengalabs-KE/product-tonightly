@@ -59,6 +59,13 @@ export function starTap(star: number, leftHalf: boolean): number {
   return halfStep(leftHalf ? star - 0.5 : star);
 }
 
+/** The stars under a finger at `x` points along a row of stars `size` wide with `gap` between them. */
+export function starAt(x: number, size: number, gap: number): number {
+  const slot = size + gap;
+  const star = Math.min(5, Math.max(1, Math.floor(x / slot) + 1));
+  return starTap(star, x - (star - 1) * slot < size / 2);
+}
+
 /** Cleans a typed tag the way B30 does: trimmed, one space, at most 40 characters. */
 export function cleanCustomTag(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, 40);

@@ -27,7 +27,7 @@ export function LimitsPage() {
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const once = useOnce();
   const d = saved.data;
-  if (!d) return <Screen testID="settings-limits-page"><PageHeader title="Spending and travel" />{saved.error ? <LoadError message={saved.error} onRetry={() => void saved.reload()} /> : <Loading />}</Screen>;
+  if (!d) return <Screen testID="settings-limits-page"><PageHeader title="Spending and travel" />{saved.error ? <LoadError message={saved.error} onRetry={() => void saved.reload()} /> : <Loading shape="form" rows={2} />}</Screen>;
 
   const now = edit?.from === d ? edit : { from: d, cap: d.cap, avoid: d.avoid };
   const change = (p: Partial<{ cap: number | null; avoid: string[] }>) => {

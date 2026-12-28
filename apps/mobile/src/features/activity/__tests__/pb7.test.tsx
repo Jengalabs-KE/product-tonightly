@@ -61,9 +61,14 @@ describe("the Activity screen", () => {
     const h = await b17Harness();
     render(h.wrap(<ActivityScreen />));
     const needs = await screen.findByTestId("activity-needs");
-    expect(within(needs).getByText("Wanjiru pitched Kiko's Kitchen.")).toBeTruthy();
     const earlier = screen.getByTestId("activity-earlier");
-    expect(within(earlier).getByText("Wanjiru commented on your Take.")).toBeTruthy();
+    // One list now: each group is its heading and then its rows, so order says which group a row is in.
+    const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const pitch = screen.getByText("Wanjiru pitched Kiko's Kitchen.");
+    const comment = screen.getByText("Wanjiru commented on your Take.");
+    expect(within(needs).getByText("Needs you")).toBeTruthy();
+    expect(after(needs, pitch) && after(pitch, earlier)).toBe(true);
+    expect(after(earlier, comment)).toBe(true);
     expect(screen.getByText("Needs you")).toBeTruthy();
     expect(screen.getByText("Earlier")).toBeTruthy();
   });

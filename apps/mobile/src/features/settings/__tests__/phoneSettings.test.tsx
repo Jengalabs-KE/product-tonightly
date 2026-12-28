@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MeProfile } from "../../me/Profile";
+import { MeStack } from "../../me/__tests__/meStack";
 import { b17Harness } from "../../me/__tests__/harness";
 import { PLACE } from "../../me/__tests__/b17Fake";
 import { Composer } from "../../takes/Composer";
@@ -85,13 +86,16 @@ describe("A: Me counts are true each time Me is shown", () => {
 
   it("reads the count again on the way back from Saved places", async () => {
     const h = await b17Harness();
-    render(h.wrap(<MeProfile />));
+    render(h.wrap(<MeStack />));
     await waitFor(() => expect(label("open-spots")).toContain("Want to go, 1"));
     press(tid("open-spots"));
     await screen.findByTestId("me-spots");
     // The list on the server changes while Saved places is open (a removal there, a save elsewhere).
     h.world.saveEvent("44444444-4444-4444-8444-000000000002");
     press(screen.getByLabelText("Back to Me"));
+    expect(screen.queryByTestId("me-spots")).toBeNull();
+    // Back on Me, the phone gives it the focus again.
+    await showAgain();
     await waitFor(() => expect(label("open-spots")).toContain("Want to go, 2"));
   });
 

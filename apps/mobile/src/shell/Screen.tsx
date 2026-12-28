@@ -7,6 +7,8 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TillyHeaderButton, type TillyContext } from "@/src/features/ask/anywhere";
+import { useLost } from "@/src/features/me/data/choices";
+import { Lost } from "@/src/features/me/Lost";
 import { fadeTo } from "@/src/ui/motion";
 import { useOnTab, useTabBarInset } from "./frame";
 
@@ -42,6 +44,7 @@ export function gutterFor(width: number): number {
 /**
  * A page: kit v2 page colour, safe-area padding, a scrolling body, an optional large-title header and an optional
  * sticky bottom bar (the one filled button sits there). On a tab the body's bottom inset clears the floating tab bar.
+ * A protecting choice that was not saved is said above the bottom bar, on whatever page is open, until it is read.
  * `tilly`: draws the Tilly button in a header row at the top right, inside the safe area (UI plan 2.4).
  * The row is part of the page's top bar and does not scroll; without the prop the page is unchanged.
  * Use `header` or `tilly`, not both: the two bars would overlap.
@@ -65,8 +68,9 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
   const tabInset = useTabBarInset();
   const gutter = gutterFor(useWindowDimensions().width);
   const [collapsed, setCollapsed] = useState(false);
+  const lost = useLost();
   const top = tilly ? 6 : insets.top + (header ? BAR : space[2]);
-  const end = bottom ? space[6] : onTab ? tabInset : insets.bottom + space[6];
+  const end = bottom || lost.length ? space[6] : onTab ? tabInset : insets.bottom + space[6];
   const body = [{ paddingHorizontal: padded ? gutter : 0, paddingTop: top, paddingBottom: end }, style];
   // A list lays out its own rows: the page's gap belongs to what sits above them.
   const { gap, ...around } = StyleSheet.flatten(body) ?? {};
@@ -101,8 +105,9 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
         <View style={[{ flex: 1 }, body]}>{content}</View>
       )}
       {header ? <HeaderBar header={header} collapsed={collapsed} topInset={insets.top} gutter={gutter} /> : null}
-      {bottom ? (
-        <View style={{ paddingHorizontal: gutter, paddingTop: space[3], paddingBottom: (onTab ? tabInset : insets.bottom) + space[3], backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
+      {bottom || lost.length ? (
+        <View style={{ gap: space[3], paddingHorizontal: gutter, paddingTop: space[3], paddingBottom: (onTab ? tabInset : insets.bottom) + space[3], backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
+          {lost.length ? <Lost lines={lost} /> : null}
           {bottom}
         </View>
       ) : null}

@@ -1,11 +1,13 @@
 /**
  * One Take as a card (prototype "Seen feed" first card): who, where and when, the verification
  * badge, stars and the details line, the words, photos, reactions and the comment count. Built from
- * the UI kit's Card, Avatar, Badge, Stars and Chip.
+ * the UI kit's Card, Avatar, Badge, Stars and Chip. Its first photo grows into the same photo on the Take's page.
  */
 import { Avatar, Badge, Card, Chip, Icon, type IconName, space, Stars, TAP, Text, useTheme } from "../me/kit";
 import type { ReactNode } from "react";
-import { Image, Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Photo, Pressable, SharedPhoto } from "@/src/ui";
+import { tapTake } from "../me/data/tapped";
 import type { ReactionKind, Take } from "../me/data/types";
 import { ago, nameOf } from "../me/ui";
 import { useLowData } from "../settings/lowData";
@@ -70,7 +72,7 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
       {/* The author link sits outside the body, so screen readers reach both. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[3] }}>
         {onAuthor && take.author ? (
-          <Pressable onPress={onAuthor} aria-label={`Open ${who}'s profile`} role="link" style={{ minHeight: TAP, justifyContent: "center" }}>
+          <Pressable onPress={onAuthor} aria-label={`Open ${who}'s profile`} role="link" feedback="dim" style={{ minHeight: TAP, justifyContent: "center" }}>
             <Avatar name={who} size={space[10]} decorative />
           </Pressable>
         ) : <Avatar name={who} size={space[10]} decorative />}
@@ -80,10 +82,15 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
         </View>
         {menu}
       </View>
-      <Body onOpen={onOpen} testID={`take-open-${take.id}`}>
+      <Body onOpen={onOpen ? () => { tapTake(take); onOpen(); } : undefined} testID={`take-open-${take.id}`}>
         {photos.length ? (
           <View style={{ flexDirection: "row", gap: space[1] }}>
-            {photos.slice(0, 3).map((p) => <Image key={p.id} source={{ uri: p.url! }} style={{ flex: 1, height: 150 }} accessibilityLabel="Photo from the Take" />)}
+            {photos.slice(0, 3).map((p, i) => {
+              const picture = <View accessible role="img" aria-label="Photo from the Take"><Photo uri={p.url!} height={150} radius={0} /></View>;
+              return i === 0
+                ? <SharedPhoto key={p.id} kind="thing" id={`take-${take.id}`} style={{ flex: 1 }}>{picture}</SharedPhoto>
+                : <View key={p.id} style={{ flex: 1 }}>{picture}</View>;
+            })}
           </View>
         ) : null}
         <View style={{ paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: showReactions ? 4 : 14 }}>
@@ -112,14 +119,14 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
             const n = take.reactions.counts[r.kind] ?? 0;
             const on = take.reactions.mine.includes(r.kind);
             return (
-              <Chip key={r.kind} size="sm" icon={r.icon} selectedLook="soft" selected={on}
+              <Chip key={r.kind} size="sm" icon={r.icon} selectedLook="soft" selected={on} haptic="light"
                 onPress={onReact && !take.mine && (!r.mutual || mutual || on) ? () => onReact(r.kind, !on) : undefined}>
                 {n ? `${r.label} · ${n}` : r.label}
               </Chip>
             );
           })}
           {!take.commentsOff ? (
-            <Pressable onPress={onOpen} disabled={!onOpen} role="link" aria-label={`${take.commentCount} comments`} style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: TAP, paddingHorizontal: space[1] }}>
+            <Pressable onPress={onOpen ? () => { tapTake(take); onOpen(); } : undefined} disabled={!onOpen} feedback="dim" role="link" aria-label={`${take.commentCount} comments`} style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: TAP, paddingHorizontal: space[1] }}>
               <Icon name="list-bullets" size={16} color={c["text-muted"]} />
               <Text variant="caption" color="muted">{take.commentCount === 1 ? "1 comment" : `${take.commentCount} comments`}</Text>
             </Pressable>
@@ -137,5 +144,5 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
  */
 function Body({ onOpen, children, testID }: { onOpen?: () => void; children: ReactNode; testID: string }) {
   if (!onOpen) return <View>{children}</View>;
-  return <Pressable role="link" accessibilityHint="Opens the Take and its comments" onPress={onOpen} testID={testID}>{children}</Pressable>;
+  return <Pressable role="link" feedback="dim" accessibilityHint="Opens the Take and its comments" onPress={onOpen} testID={testID}>{children}</Pressable>;
 }

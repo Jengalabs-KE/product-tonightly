@@ -10,6 +10,7 @@ import { accountClient } from "@/src/shell/api";
 import { TERMS_VERSION } from "@/src/shell/config";
 import { router } from "@/src/shell/__tests__/setup";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
+import { wired } from "@/src/shell/__tests__/wired";
 import { useKeptAccountTerms } from "@/src/shell/Gate";
 import { memoryKv } from "@/src/shell/kv.web";
 import { bootShell } from "@/src/shell/Shell";
@@ -62,8 +63,11 @@ describe("the tick at sign-up", () => {
   it("goes to the API from the name too", async () => {
     const h = await harness({ newAccount: true });
     render(h.wrap(<NameScreen />));
-    fireEvent.click(await screen.findByTestId("terms-agree"));
+    const box = await screen.findByTestId("terms-agree");
+    wired();
+    fireEvent.click(box);
     fireEvent.change(byTestId("name-input"), { target: { value: "Amani" } });
+    wired();
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(h.api.terms()).toEqual([RECORD]));
   });
@@ -177,6 +181,7 @@ describe("someone stopped at the name step", () => {
   const goOn = async () => {
     fireEvent.change(byTestId("name-input"), { target: { value: "Amani" } });
     await waitFor(() => expect(byTestId("next").getAttribute("aria-disabled")).not.toBe("true"));
+    wired();
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
   };
@@ -185,7 +190,9 @@ describe("someone stopped at the name step", () => {
     const h = await harness({ newAccount: true });
     await h.kv.set(termsKey(idOf(h)), JSON.stringify(accepted));
     render(h.wrap(<NameScreen />));
-    fireEvent.click(await screen.findByTestId("terms-agree"));
+    const box = await screen.findByTestId("terms-agree");
+    wired();
+    fireEvent.click(box);
     expect(posts(h)).toHaveLength(0);
     await goOn();
     await waitFor(() => expect(h.api.terms()).toEqual([RECORD]));

@@ -12,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createLazyClient } from "@/src/consumer/lib/lazy-client";
 import { createVenueCaller, type VenueCaller } from "./client";
 import { apiBase, MOCK_BASE } from "./config";
+import { clearDrafts } from "./draft";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -140,29 +141,33 @@ export function VenueSessionProvider({ children, mockOn, claimsOpen }: { childre
     return s;
   }, [adopt, bare]);
 
-  const getToken = useCallback(async (): Promise<string | null> => {
-    let s = current.current ?? readStored();
-    if (!s) return null;
-    if (Date.parse(s.expiresAt) - Date.now() < 60_000) s = await refresh();
-    return s?.accessToken ?? null;
+  const fresh = useCallback(async (): Promise<Stored | null> => {
+    const s = current.current ?? readStored();
+    return s && Date.parse(s.expiresAt) - Date.now() < 60_000 ? refresh() : s;
   }, [refresh]);
 
-  // A refused token gets one refresh and one retry; then the page goes back to sign-in.
+  // A refused token gets one refresh and one retry; then the page goes back to sign-in. Both belong to
+  // the account the call went out with: if someone else is signed in by then, the refusal stands.
   const retrying = useCallback(
     <T,>(run: (token: () => Promise<string | null>) => Promise<T>): Promise<T> => {
-      // The token this call went out with. By the time it is refused, a newer one may be in place.
-      let sent: string | null = null;
-      const token = async () => (sent = await getToken());
-      return run(token).catch(async (e: unknown) => {
-        if (!(e instanceof ApiCallError) || e.status !== 401 || !current.current) throw e;
-        const refused = sent ?? current.current.accessToken;
+      // The session this call went out with. By the time it is refused, a newer one may be in place.
+      let sent = null as Stored | null;
+      return run(async () => (sent = await fresh())?.accessToken ?? null).catch(async (e: unknown) => {
+        if (!(e instanceof ApiCallError) || e.status !== 401 || !sent) throw e;
+        const { accessToken: refused, user } = sent;
+        if (current.current?.user.id !== user.id) throw e;
         const s = await refresh(refused);
         // No new token (offline, or the API is down): keep the session and show the error.
         if (!s || s.accessToken === refused) throw e;
         try {
-          return await run(token);
+          return await run(async () => {
+            const again = await fresh();
+            if (again?.user.id !== user.id) throw e;
+            return again.accessToken;
+          });
         } catch (e2) {
-          if (e2 instanceof ApiCallError && e2.status === 401) {
+          const now = readStored() ?? current.current;
+          if (e2 instanceof ApiCallError && e2.status === 401 && now?.user.id === user.id) {
             writeStored(null);
             adopt(null);
           }
@@ -170,10 +175,10 @@ export function VenueSessionProvider({ children, mockOn, claimsOpen }: { childre
         }
       });
     },
-    [adopt, getToken, refresh],
+    [adopt, fresh, refresh],
   );
 
-  // getToken reads refs when a call is made, never during render (same as the consumer provider).
+  // The token is read from refs when a call is made, never during render (same as the consumer provider).
   // A client per call, so each call knows which token it sent; the contracts load once all the same.
   const api = useMemo<Client>(
     () => ({ call: (name, req) => retrying((token) => createLazyClient({ baseUrl: apiBase(), getToken: token, fetch: withDevice, validate: process.env.NODE_ENV !== "production" }).call(name, req)) }),
@@ -206,6 +211,14 @@ export function VenueSessionProvider({ children, mockOn, claimsOpen }: { childre
     }, 30_000);
     return () => clearInterval(t);
   }, [state.status, refresh]);
+
+  // An unsent claim stays in the tab only for the person signed in. Whatever ended the session (signing
+  // out here or in another tab, or a refused renewal), it is cleared once their pages are gone, so
+  // nothing on screen can write it again.
+  const userId = state.me?.id;
+  useEffect(() => {
+    if (state.status !== "loading") clearDrafts(userId);
+  }, [state.status, userId]);
 
   const signedIn = useCallback(
     (s: Session) => {

@@ -1,7 +1,9 @@
 // The venue page's session: what is kept, when the token is renewed, and what a refused token does.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVenueSession, VenueSessionProvider, SESSION_KEY } from "../_lib/session";
-import { mount, settle, until } from "./dom";
+import { act } from "react";
+import { button, click, mount, render, settle, type, until } from "./dom";
+import { ClaimFlow } from "../_components/claim/ClaimFlow";
 import { VenueArea } from "../_components/VenueArea";
 
 type Sent = { path: string; token: string | undefined };
@@ -26,7 +28,6 @@ async function start(stored: ReturnType<typeof session> | null) {
   page = await mount(null);
   await page.unmount();
   if (stored) localStorage.setItem(SESSION_KEY, JSON.stringify(stored));
-  const { render } = await import("./dom");
   page = await render(<VenueSessionProvider mockOn claimsOpen><Probe on={(c) => { ctx = c; }} /></VenueSessionProvider>);
   await until(() => ctx.state.status !== "loading", "the session");
 }
@@ -131,6 +132,150 @@ describe("a refused token", () => {
   });
 });
 
+// A shared computer: one person's refused call must not go out again as the next person.
+describe("a refused call, with another account in the tab by then", () => {
+  const other = (token: string) => ({ ...session(token), user: { id: "u2", kind: "member", firstName: "Baraka" } });
+  /** Every token of the first account is refused; `held` calls wait for `answer`. */
+  function hold() {
+    const waiting: Array<() => void> = [];
+    serve = (s) => (s.token === "a" ? new Promise((r) => { waiting.push(() => r(refused)); }) : venues);
+    return { waiting, answer: () => waiting.forEach((go) => go()) };
+  }
+
+  it.each([
+    ["the venue caller", () => ctx.venue("listMyVenues") as Promise<unknown>],
+    ["the shared client", () => ctx.api.call("getMe") as Promise<unknown>],
+  ])("%s: is not tried again, and the new person stays signed in", async (_what, run) => {
+    await start(session("a"));
+    const { waiting, answer } = hold();
+    const call = run();
+    const failed = expect(call).rejects.toMatchObject({ status: 401 });
+    await until(() => waiting.length === 1, "the first call");
+    ctx.signedIn(other("b") as never);
+    answer();
+    await failed;
+    await settle();
+    expect(sent.map((s) => s.token)).toEqual(["a"]);
+    expect(ctx.state).toMatchObject({ status: "signed-in", me: { id: "u2" } });
+    expect(kept()?.accessToken).toBe("b");
+  });
+
+  it("nor when the other tab changed the account and this one has not heard yet", async () => {
+    await start(session("a"));
+    const { waiting, answer } = hold();
+    const failed = expect(ctx.venue("listMyVenues")).rejects.toMatchObject({ status: 401 });
+    await until(() => waiting.length === 1, "the first call");
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other("b")));
+    answer();
+    await failed;
+    await settle();
+    expect(sent.map((s) => s.token)).toEqual(["a"]);
+    expect(kept()?.accessToken).toBe("b");
+  });
+
+  it("nor when the account changes during the second try: its refusal does not sign the new person out", async () => {
+    await start(session("a"));
+    let answer!: (r: typeof refused) => void;
+    serve = (s) => (s.path === `${API}/refresh` ? { status: 200, body: session("a2") } : s.token === "a2" ? new Promise((r) => { answer = r; }) : s.token === "a" ? refused : venues);
+    const failed = expect(ctx.venue("listMyVenues")).rejects.toMatchObject({ status: 401 });
+    await until(() => sent.at(-1)?.token === "a2", "the second try");
+    ctx.signedIn(other("b") as never);
+    answer(refused);
+    await failed;
+    await settle();
+    expect(ctx.state).toMatchObject({ status: "signed-in", me: { id: "u2" } });
+    expect(kept()?.accessToken).toBe("b");
+  });
+
+  it("nor a call made while signed out", async () => {
+    await start(null);
+    let answer!: (r: typeof refused) => void;
+    serve = (s) => (s.token ? venues : new Promise((r) => { answer = r; }));
+    const failed = expect(ctx.venue("listMyVenues")).rejects.toMatchObject({ status: 401 });
+    await until(() => sent.length === 1, "the first call");
+    ctx.signedIn(other("b") as never);
+    answer(refused);
+    await failed;
+    expect(sent.map((s) => s.token)).toEqual([undefined]);
+    expect(kept()?.accessToken).toBe("b");
+  });
+});
+
+// A claim not yet sent is kept in the tab for a reload. It goes when the person does.
+describe("the unsent claim", () => {
+  const LINK = "https://saffron.example/about";
+  const place = { id: "p1", name: "Saffron Yard", category: "food", subcategory: null, address: null, isClaimed: false, whatsapp: null, lastVerified: null, source: null };
+  const person = (id: string, token: string) => ({ ...session(token), user: { id, kind: "member", firstName: null } });
+  const text = () => document.body.textContent ?? "";
+  const drafts = () => Array.from({ length: sessionStorage.length }, (_, i) => `${sessionStorage.key(i)} ${sessionStorage.getItem(sessionStorage.key(i)!)}`).join("\n");
+  const nameBox = () => document.querySelector<HTMLInputElement>('input[autocomplete="given-name"]')!;
+  const otherTab = (next: unknown) => act(async () => {
+    if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    else localStorage.removeItem(SESSION_KEY);
+    window.dispatchEvent(new window.StorageEvent("storage", { key: SESSION_KEY }));
+  });
+
+  /** Signed in, on the method step, with a link and a first name typed. */
+  async function halfway() {
+    serve = (s) => (s.path === "/me/venue-claims" ? { status: 200, body: { claims: [] } } : { status: 200, body: { ok: true } });
+    await start(person("u1", "a") as never);
+    await page.unmount();
+    page = await render(<VenueSessionProvider mockOn={false} claimsOpen><Probe on={(c) => { ctx = c; }} /><ClaimFlow place={place} /></VenueSessionProvider>);
+    await until(() => text().includes("Yes, it's mine"), "the start");
+    await click(button("Yes, it's mine"));
+    await type(document.querySelector('input[type="url"]')!, LINK);
+    await type(nameBox(), "Asha");
+    expect(drafts()).toContain("Asha");
+    expect(drafts()).toContain(LINK);
+    sessionStorage.setItem("tn.other", "kept");
+  }
+  const onlyOther = () => expect(drafts()).toBe("tn.other kept");
+
+  it("is cleared by signing out, for every venue, and nothing else in the tab is", async () => {
+    await halfway();
+    sessionStorage.setItem("tn.venue.claim.v1.u1.p2", JSON.stringify({ firstName: "Asha" }));
+    await click(button("Sign out"));
+    await until(() => ctx.state.status === "signed-out", "sign-out");
+    onlyOther();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("also when the API cannot be reached", async () => {
+    await halfway();
+    serve = () => { throw new TypeError("down"); };
+    await click(button("Sign out"));
+    await until(() => ctx.state.status === "signed-out", "sign-out");
+    onlyOther();
+  });
+
+  it("also when another tab signs out", async () => {
+    await halfway();
+    await otherTab(null);
+    expect(ctx.state.status).toBe("signed-out");
+    onlyOther();
+  });
+
+  it("does not pass to the next person when another tab changes the account", async () => {
+    await halfway();
+    await otherTab(person("u2", "b"));
+    await until(() => text().includes("Yes, it's mine"), "the start, for the next person");
+    expect(drafts()).not.toContain("Asha");
+    expect(drafts()).not.toContain(LINK);
+    await click(button("Yes, it's mine"));
+    expect(nameBox().value).toBe("");
+  });
+
+  it("stays through a reload and a renewed token", async () => {
+    await halfway();
+    await act(async () => ctx.signedIn(person("u1", "a2") as never));
+    expect(nameBox().value).toBe("Asha");
+    await page.unmount();
+    page = await render(<VenueSessionProvider mockOn={false} claimsOpen><ClaimFlow place={place} /></VenueSessionProvider>);
+    await until(() => nameBox(), "the method step");
+    expect(nameBox().value).toBe("Asha");
+  });
+});
+
 // pwalk13 M1: the web server is asked to drop the public page's cached reads, as the signed-in person.
 describe("refreshing the public page", () => {
   it("sends the token, and answers whether it worked", async () => {
@@ -155,7 +300,6 @@ describe("a venue that is not there", () => {
     };
     await start(session("a"));
     await page.unmount();
-    const { render } = await import("./dom");
     page = await render(<VenueSessionProvider mockOn claimsOpen><VenueArea placeId={placeId}>x</VenueArea></VenueSessionProvider>);
     await until(() => document.querySelector("h1") || document.body.textContent?.includes("Try again"), "the answer");
   }

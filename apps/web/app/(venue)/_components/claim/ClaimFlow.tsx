@@ -38,6 +38,7 @@ export type ClaimPlace = {
 
 type Phase = "start" | "method" | "terms" | "optin" | "waiting" | "done";
 const POLL_MS = 4000;
+const isLink = (s: string) => /^https?:\/\/[^\s]+\.[^\s]+/.test(s.trim());
 
 export function ClaimFlow({ place }: { place: ClaimPlace }) {
   const { state, claimsOpen } = useVenueSession();
@@ -57,7 +58,8 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
               <SignIn title="First, sign in" intro={VENUE_TERMS.final ? "Use your own phone number. Next you'll prove the venue is yours." : "Use your own phone number."} />
             </>
           ) : (
-            <Steps place={place} onClaimed={onClaimed} />
+            // One person's choices never stay on screen for the next.
+            <Steps key={state.me.id} place={place} onClaimed={onClaimed} />
           )}
         </div>
       </main>
@@ -139,10 +141,12 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
   const [siteLink, setSiteLink] = useState(draft.siteLink ?? "");
   const [files, setFiles] = useState<File[]>([]);
   const [terms, setTerms] = useState(draft.terms ?? false);
-  // Chosen files do not survive a reload, so a claim by documents goes back to choose them again.
+  // Back to the method step when its answer is gone: chosen files do not survive a reload, the way picked
+  // may no longer be open (the number left the listing), and a claim by link needs its link.
   const [phase, setPhase] = useState<Phase>(() => {
     const p = draft.phase ?? "start";
-    if (p !== "start" && method === "documents") return "method";
+    if (p === "start") return p;
+    if (method === "documents" || (draft.method && draft.method !== method) || (method === "site_link" && !isLink(siteLink))) return "method";
     return p === "optin" && (method !== "code" || !VENUE_TERMS.final) ? "terms" : p;
   });
   const [loaded, setLoaded] = useState(false);
@@ -299,7 +303,7 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
 
   function nextFromMethod() {
     setError(null);
-    if (method === "site_link" && !/^https?:\/\/[^\s]+\.[^\s]+/.test(siteLink.trim())) return setError("Paste the full link, starting with https://");
+    if (method === "site_link" && !isLink(siteLink)) return setError("Paste the full link, starting with https://");
     if (method === "documents" && !files.length) return setError("Add at least one document.");
     if (needName && !firstName.trim()) return setError("Add your first name.");
     setPhase("terms");

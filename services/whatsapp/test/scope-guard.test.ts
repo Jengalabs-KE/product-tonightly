@@ -30,6 +30,12 @@ describe('scope guard', () => {
   ])('"%s" is %s', (text, kind) => {
     expect(classifyText(text).kind).toBe(kind);
   });
+  it.each(['join tcplzj', 'Join: tcplzj', 'join code tcplzj please.'])('"%s" joins with the code in capitals', (text) => {
+    expect(classifyText(text)).toEqual({ kind: 'join', code: 'TCPLZJ' });
+  });
+  it.each(['join dinner', 'join please', 'join brunch', 'can i join supper', 'join the crew', 'join plansy', 'join Sunday', 'join events', 'join tables', 'join member', 'join myself', 'join always', 'join baadae', 'join nakuru'])('"%s" is not a code', (text) => {
+    expect(classifyText(text).kind).not.toBe('join');
+  });
   it('reads the plan code from a pasted link', () => {
     expect(classifyText('https://plansy.example/p/K7Q2XD')).toEqual({ kind: 'join', code: 'K7Q2XD' });
   });

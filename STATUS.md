@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: joining a plan by WhatsApp message (pxwaminor), WhatsApp stays off
+
+A join code in small letters is accepted. JOIN on a decided plan says where and when, only to somebody who is in, and offers no vote. Somebody invited or in line is counted as in or reads their number in line; a full plan stays full. Nobody is told a made-up time. Review: `.review/pxwaminor-r2.md`.
+
 ## 28 Dec 2026: phone tests that failed on a busy machine (pxshaky)
 
 Tests only, no app code. The phone app's tests now wait up to five seconds for the screen in place of one, and two test files of the shared parts that never ran are in the run (20 tests, all green). One test can still go red now and then for a second cause: see the pxshaky row in `docs/OPEN-ITEMS.md`.

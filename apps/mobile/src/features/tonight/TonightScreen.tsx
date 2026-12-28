@@ -19,6 +19,7 @@ import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
 import { Empty, FollowCrew, LoadError, ModeNote, RowsLoading } from "../explore/components/Parts";
 import { LostOnTab } from "@/src/features/me/Lost";
+import { onRemoved } from "@/src/features/me/data/memory";
 import { nav } from "@/src/features/me/nav";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
@@ -177,6 +178,9 @@ function Seen() {
   const analytics = useAnalytics();
   const session = useSession();
   const data = useAsync(session.status === "signedIn" ? `friends:${session.user.id}` : null, () => loadFeed(src, "friends", loc.where, { pageSize: 10 }));
+  // A block or a deleted Take: what is on screen may hold it.
+  const { reload } = data;
+  useEffect(() => onRemoved(reload), [reload]);
   useEffect(() => {
     analytics.track("feed_viewed", { feed: "seen" });
   }, [analytics]);

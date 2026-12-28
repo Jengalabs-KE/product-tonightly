@@ -8,6 +8,7 @@ import { Button, Chip, ChipRow, ListRowSkeleton, Notice, Segmented, Surface, Tak
 import { isMissingRoute } from "../explore/hub/call";
 import type { PlaceRatings, PopularDishes, Take, TakeList } from "../explore/hub/routes";
 import { useB17 } from "../me/data/client";
+import { onRemoved, timesRemoved } from "../me/data/memory";
 import { agoText } from "../explore/hub/time";
 import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 import { brandWords, ratingText } from "../explore/hub/words";
@@ -227,6 +228,12 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
   const ready = list.status === "ready";
   const page = older.key === key ? older : { key, takes: [] as Take[], next: ready ? list.data?.nextBefore ?? null : null };
   const [moreError, setMoreError] = useState<string | null>(null);
+  // A block or a deleted Take: what is on screen may hold it, so the list is read again from its first page.
+  const { reload } = list;
+  useEffect(() => onRemoved(() => {
+    setOlder({ key: "", takes: [], next: null });
+    reload();
+  }), [reload]);
   const more = page.takes;
   const next = page.next;
   const loadMore = async () => {
@@ -234,11 +241,12 @@ export function useTakesTab({ target, ratings, where = "this place", on }: { tar
     setBusy(true);
     setMoreError(null);
     try {
+      const removed = timesRemoved();
       const r = "placeId" in target
         ? await src.hub("listPlaceTakes", { params: { placeId: target.placeId }, query: { view, limit: 20, before: next } })
         : await src.hub("listEventTakes", { params: { eventId: target.eventId }, query: { view, limit: 20, before: next } });
       // The person or the list changed meanwhile: this page belongs to the other one.
-      if (keyNow.current !== key) return;
+      if (keyNow.current !== key || timesRemoved() !== removed) return;
       setOlder({ key, takes: [...page.takes, ...r.takes], next: r.nextBefore });
     } catch (e) {
       setMoreError(brandWords(messageFor(e)));

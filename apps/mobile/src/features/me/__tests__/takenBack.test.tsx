@@ -418,3 +418,67 @@ describe("a choice whose older try landed last", () => {
     await waitFor(() => expect(chip("Friends").getAttribute("aria-pressed") ?? chip("Friends").getAttribute("aria-selected") ?? chip("Friends").getAttribute("aria-checked")).toBe("true"));
   });
 });
+
+describe("rows that a block or a deleted Take took away do not come back", () => {
+  it("the next comments of a Take add nothing", async () => {
+    const h = await b17Harness();
+    const comment = (n: number) => ({ id: `44444444-4444-4444-8444-00000000000${n}`, takeId: TAKE, parentId: null, author: { id: FRIEND, handle: null, firstName: "Wanjiru", photoPath: null }, body: `Comment ${n}`, byTakeAuthor: false, up: 0, down: 0, myVote: 0, status: "live", createdAt: new Date().toISOString() });
+    h.hold(`GET /takes/${TAKE}/comments`).answer({ comments: [comment(1)], nextAfter: "after-1" });
+    open(h, <TakeView takeId={TAKE} />);
+    await screen.findByText("Comment 1");
+    const next = h.hold(`GET /takes/${TAKE}/comments`);
+    press(screen.getByText("More comments"));
+    act(() => forgetRemoved());
+    next.answer({ comments: [comment(2)], nextAfter: null });
+    await calm();
+    expect(screen.queryByText("Comment 2")).toBeNull();
+  });
+
+  it("a refresh that set out before it is asked for again", async () => {
+    const h = await b17Harness();
+    const answers: Array<(v: string) => void> = [];
+    const { result } = renderHook(() => useLoad(() => new Promise<string>((r) => answers.push(r)), "made-up", true, { remember: true }), inside(h));
+    await act(async () => answers[0]!("with the Take"));
+    act(() => void result.current.reload());
+    act(() => forgetRemoved());
+    await act(async () => answers[1]!("with the Take, from before"));
+    expect(answers).toHaveLength(3);
+    expect(result.current.data).toBe("with the Take");
+    await act(async () => answers[2]!("without it"));
+    expect(result.current.data).toBe("without it");
+  });
+
+  const theirs = (n: number) => take({ id: n === 1 ? TAKE : MY_TAKE, mine: false, text: `Words ${n}` });
+  function Tab() {
+    const t = useTakesTab({ target: { placeId: PLACE }, on: true });
+    return <>{t.head}{t.rows.map((r) => <div key={r.id}>{t.renderRow(r)}</div>)}{t.foot}</>;
+  }
+  const TAKES = `GET /places/${PLACE}/takes`;
+
+  it("the Takes on a place's page are read again, and a next page from before adds nothing", async () => {
+    const h = await b17Harness();
+    h.hold(TAKES).answer({ takes: [theirs(1)], nextBefore: "older" });
+    open(h, <Tab />);
+    await screen.findByText("Words 1");
+    const next = h.hold(TAKES);
+    press(screen.getByRole("button", { name: "More Takes" }));
+    const again = h.hold(TAKES);
+    act(() => forgetRemoved());
+    next.answer({ takes: [theirs(2)], nextBefore: null });
+    again.answer({ takes: [], nextBefore: null });
+    await calm();
+    expect(screen.queryByText("Words 1")).toBeNull();
+    expect(screen.queryByText("Words 2")).toBeNull();
+  });
+
+  it("the friends' row on Today is read again", async () => {
+    const h = await b17Harness();
+    const reads = () => h.api.calls.filter((c) => c.path === "/feeds/friends").length;
+    open(h, <TonightScreen />);
+    press(await screen.findByText("Seen"));
+    await waitFor(() => expect(reads()).toBe(1));
+    await calm();
+    act(() => forgetRemoved());
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+});

@@ -15,6 +15,7 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { BLOCKED_WORDS, BlockSheet } from "../me/BlockSheet";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { timesRemoved } from "../me/data/memory";
 import { useReactions } from "../me/data/reactions";
 import { useSends } from "../me/data/sends";
 import { useFollows } from "../me/data/social";
@@ -53,7 +54,10 @@ export function TakeView({ takeId }: { takeId: string }) {
     if (!after) return;
     setMoreComments(true);
     try {
+      const removed = timesRemoved();
       const next = await b17.call("listTakeComments", { params: { takeId }, query: { after, limit: 100 } });
+      // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
+      if (timesRemoved() !== removed) return;
       comments.setData((d) => (d ? { comments: [...d.comments, ...next.comments.filter((c) => !d.comments.some((x) => x.id === c.id))], nextAfter: next.nextAfter } : next));
     } catch (e) {
       setError(messageFor(e));

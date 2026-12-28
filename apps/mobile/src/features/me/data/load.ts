@@ -80,10 +80,16 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
   const settle = useCallback(async (mine: number) => {
     const of = fullRef.current;
     const keepAs = nameRef.current;
-    const emptied = timesEmptied();
-    const removed = timesRemoved();
+    let emptied = timesEmptied();
+    let removed = timesRemoved();
     try {
       let d: T = await fnRef.current(shownRef.current);
+      // A block or a deleted Take meanwhile: the answer may be from before it, so it is asked for again.
+      while (mine === gen.current && removed !== timesRemoved()) {
+        emptied = timesEmptied();
+        removed = timesRemoved();
+        d = await fnRef.current(shownRef.current);
+      }
       if (mine !== gen.current) return;
       patches.current = patches.current.filter((p) => p.until >= mine);
       for (const p of patches.current) if (p.full === of && d !== null) d = p.apply(d);

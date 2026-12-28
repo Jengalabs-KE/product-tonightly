@@ -57,8 +57,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const voters = d.totals?.voters ?? 0;
   const inMembers = plan.members.filter((m) => m.state === "in" || m.state === "maybe").length;
   const open = isOpen(plan.status);
-  // Before your own vote the API sends no counts, so 0 on an open Plan is not "nobody voted" (GD-10).
-  const countsKnown = !open || voters > 0;
+  // Before your own vote the API sends no counts, so 0 is not "nobody voted" (GD-10), also on a
+  // Plan that ended with no decision.
+  const countsKnown = isDecided(plan.status) || voters > 0;
   // My vote on a listed place with no voter counted: these totals are from before I voted. A vote
   // still waiting to send, or a failed read, has its own words on screen.
   const stale = open && voters === 0 && pool.some((p) => d.votes.has(p.id));

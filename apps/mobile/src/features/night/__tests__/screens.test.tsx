@@ -1545,8 +1545,11 @@ const press = (el: HTMLElement) => fireEvent.mouseDown(el, { button: 0 });
 const release = (el: HTMLElement) => fireEvent.mouseUp(el, { button: 0 });
 const dim = (el: HTMLElement) => Number(el.style.opacity || "1");
 const shrink = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? "1");
+/** A row just found may not be listening yet: a press made then is dropped. */
+const settled = () => act(async () => {});
 /** Pressed: dimmed, and shrunk unless it is a full-width row. Let go: back. */
 async function answersTouch(el: HTMLElement, scales = true) {
+  await settled();
   press(el);
   await waitFor(() => expect(dim(el)).toBeCloseTo(MOTION.pressOpacity, 2));
   expect(shrink(el)).toBeCloseTo(scales ? MOTION.pressScale : 1, 2);
@@ -1568,6 +1571,7 @@ describe("M3-15: the night answers a touch", () => {
     cleanup();
     render(withPorts(h, { device: fakeDevice(), now: () => start - 2 * H })(felt(played, <PlanDirectionsScreen />, true)));
     const tile = await find("act-ride");
+    await settled();
     press(tile);
     await waitFor(() => expect(dim(tile)).toBeCloseTo(MOTION.pressOpacity, 2));
     expect(shrink(tile)).toBe(1);
@@ -1595,6 +1599,7 @@ describe("M3-15: the night answers a touch", () => {
     render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
     const row = await find(`share-${WANJIRU}`);
     const rest = row.style.backgroundColor;
+    await settled();
     press(row);
     await waitFor(() => expect(row.style.backgroundColor).not.toBe(rest));
     expect(shrink(row)).toBe(1);

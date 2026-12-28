@@ -11,7 +11,7 @@ import { planHarness } from "./harness";
 const env = vi.hoisted(() => ({ params: {} as Record<string, string> }));
 vi.mock("expo-router", async () => {
   const { router: r } = await import("@/src/shell/__tests__/setup");
-  return { router: r, useRouter: () => r, useLocalSearchParams: () => env.params, usePathname: () => "/", Stack: Object.assign(() => null, { Screen: () => null }) };
+  return { router: r, useRouter: () => r, useLocalSearchParams: () => env.params, useFocusEffect: () => undefined, usePathname: () => "/", Stack: Object.assign(() => null, { Screen: () => null }) };
 });
 vi.mock("expo-network", () => ({ useNetworkState: () => ({ isConnected: true, isInternetReachable: true }) }));
 vi.mock("expo-notifications", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }) }));

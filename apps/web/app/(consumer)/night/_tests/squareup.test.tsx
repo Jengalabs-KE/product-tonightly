@@ -569,10 +569,10 @@ describe("Square up says why, and only what is true (pwfix7)", () => {
   const nothing = () => undefined;
   const collectorView = (card: NightCard, su: SquareUpView) =>
     text(html(<CollectorView card={card} su={su} names={NAMES} busy={null} error={null} postBusy={false} postError={null} restartError={null} onAct={nothing} onPostAgain={nothing} onRestart={nothing} />));
-  const payerView = async (world: Awaited<ReturnType<typeof open>>["world"], su: SquareUpView) => {
+  const payerView = async (world: Awaited<ReturnType<typeof open>>["world"], su: SquareUpView, mine: Partial<NightCard> = {}) => {
     const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
     if (n.kind !== "ready") throw new Error("card");
-    return text(html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={nothing} onPaidCash={nothing} />));
+    return text(html(<PayerView card={{ ...n.card, ...mine }} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={nothing} onPaidCash={nothing} />));
   };
   const withLine = (su: SquareUpView, id: string, change: object) => SquareUpViewShape.parse({ ...su, lines: su.lines.map((l) => (l.userId === id ? { ...l, ...change } : l)) });
 
@@ -603,6 +603,13 @@ describe("Square up says why, and only what is true (pwfix7)", () => {
     const { world, su } = await open();
     expect(await payerView(world, { ...su, payTo: null })).toContain("Ask in the plan how to pay them.");
     expect(await payerView(world, su)).not.toContain("Ask in the plan how to pay them.");
+  });
+
+  it("somebody who said they can't make it has no message box in the plan, so is not sent there", async () => {
+    const { world, su } = await open();
+    const out = await payerView(world, { ...su, payTo: null }, { myState: "out" });
+    expect(out).toContain("Send KSh 2,920 to Amani");
+    expect(out).not.toContain("Ask in the plan how to pay them.");
   });
 
   it("with one share paid, the reason Start over is gone shows", async () => {

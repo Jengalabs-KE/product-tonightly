@@ -427,7 +427,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (sub === "votes/me") return json(200, { votes: [...(p.votes.get(me) ?? new Map()).entries()].map(([pitchId, value]) => ({ pitchId, value, via: "list", castAt: iso() })) });
     if (sub === "votes") return err(403, "votes_are_private", "Votes in this Plan are private. You can see the totals.");
-    if (sub === "totals") return json(200, { totals: ["draft", "gathering", "voting"].includes(p.status) && !p.votes.get(ME)?.size ? { planId: p.id, pitches: [], voters: 0 } : totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
+    if (sub === "totals") return json(200, { totals: ["draft", "gathering", "voting", "cancelled", "expired"].includes(p.status) && !p.votes.get(ME)?.size ? { planId: p.id, pitches: [], voters: 0 } : totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
     if (sub === "lock") {
       if (totals(p).voters === 0 && p.mode !== "simple") return err(409, "quorum_not_met", "Not enough votes yet to lock.");
       decide(p, "organiser");
@@ -493,6 +493,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   // One route made to wait, or to say no, so a test can look between the tap and the answer.
   let held: { route: RegExp; gate: Promise<void> } | null = null;
   let lost: RegExp | null = null;
+  let late: { route: RegExp; gate: Promise<void> } | null = null;
   let saysNo: { route: RegExp; message: string; times: number } | null = null;
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://api.test");
@@ -514,6 +515,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       return new Response(JSON.stringify({ error: { code: "conflict", message: "The time has just changed. Have a look, then answer." } }), { status: 409, headers: { "content-type": "application/json" } });
     const answer = handle(method, path, body, ME, u.searchParams);
     if (lost?.test(`${method} ${path}`)) await new Promise(() => undefined);
+    if (late?.route.test(`${method} ${path}`)) await late.gate;
     return answer;
   }) as typeof fetch;
 
@@ -559,6 +561,12 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     hold(route: RegExp) {
       let release = () => {};
       held = { route, gate: new Promise<void>((r) => (release = r)) };
+      return release;
+    },
+    /** Calls matching `route` are done at once, and their answers wait until the returned function is called. */
+    holdReply(route: RegExp) {
+      let release = () => {};
+      late = { route, gate: new Promise<void>((r) => (release = r)) };
       return release;
     },
     /** Calls matching `route` reach the server and are done there, but their answer never comes back. */

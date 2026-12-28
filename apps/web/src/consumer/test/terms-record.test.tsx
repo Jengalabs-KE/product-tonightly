@@ -13,6 +13,8 @@ vi.mock("next/navigation", () => {
   return { useRouter: () => router, useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => nav.path };
 });
 
+// The API client loads with the first call. Loaded here, so that the first test does not wait for it on a busy machine.
+await import("../lib/real-client");
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { TermsLater } = await import("../session/TermsLater");
@@ -97,6 +99,7 @@ afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   root = null;
   document.body.innerHTML = "";
+  vi.restoreAllMocks(); // also the full browser of a test that failed half-way
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });

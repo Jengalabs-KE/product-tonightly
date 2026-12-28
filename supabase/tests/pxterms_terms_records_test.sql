@@ -55,7 +55,11 @@ select ok((select r ? 'consents' and r ? 'plan_guest_words' from sweep), 'the sw
 create temp table before_again as select pg_get_functiondef('private.user_columns()'::regprocedure) as a, pg_get_functiondef('private.retention_sweep()'::regprocedure) as b,
   (select count(*) from public.terms_records) as n;
 set local client_min_messages = warning;
-\ir ../migrations/20261224090000_pxterms_01_terms_records.sql
+-- The test runner sees only this folder, so the step is not read from its file: the statements run are the
+-- ones the database recorded when it applied that step. None recorded would run nothing, hence the check.
+select ok((select cardinality(statements) > 0 from supabase_migrations.schema_migrations where version = '20261224090000'),
+          'the step''s statements are on record');
+select unnest(statements) from supabase_migrations.schema_migrations where version = '20261224090000' \gexec
 select ok((select a = pg_get_functiondef('private.user_columns()'::regprocedure) and b = pg_get_functiondef('private.retention_sweep()'::regprocedure)
              and n = (select count(*) from public.terms_records) from before_again), 'the step can run twice');
 select ok(not has_function_privilege('authenticated', 'private.retention_sweep()', 'EXECUTE') and has_function_privilege('service_role', 'private.retention_sweep()', 'EXECUTE'),

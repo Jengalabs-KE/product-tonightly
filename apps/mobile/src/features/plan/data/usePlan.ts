@@ -270,6 +270,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       // The plan held this already when the try was sent: that it still does proves nothing about a refused try.
       const cur = memory.get(k);
       const had = !!cur && holdsIt(cur) === true;
+      const versioned = cur?.plan.loop?.iDecide?.rev !== undefined;
       // An answer that waited its turn while someone else signed in is not theirs to send.
       if (!mine()) return stop;
       // A newer try was made while this one waited its turn: that one is what the person wants.
@@ -296,12 +297,14 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         const now = newest() ? await reading : null;
         const landed = yes as { value: T } | null;
         if (landed) return { ok: true, value: landed.value };
-        const held = had ? () => undefined : holdsIt;
+        // With no reply at all, only a plan with a version can have refused what it held already.
+        const old = had && (versioned || !isNetwork(e));
+        const held = old ? () => undefined : holdsIt;
         const holds = now ? held(now) : undefined;
         if (holds) return { ok: true, value: null };
         given = true;
         const here = alive.current && seen.current && newest() && (!now || !fits || fits(now));
-        const known = holds === false || (had && !isNetwork(e));
+        const known = holds === false || (old && !isNetwork(e));
         if (newest() && mine()) tell(k, about, { lost, unsure, reason, known, held, takeBack: here ? () => onHeld?.() : undefined, knownNow: here && onKnown ? () => onKnown(reason) : undefined });
         return { ok: false, message: reason, unsure: known ? null : unsure, here };
       }

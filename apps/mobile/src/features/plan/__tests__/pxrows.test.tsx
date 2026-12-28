@@ -318,3 +318,20 @@ it("the second of two quick yeses is told also when the page was left", async ()
   await find("time-works");
   await waitFor(() => expect(text()).toContain(CHANGED));
 });
+
+it("the same answer tapped again with no connection leaves no line once the plan is read", async () => {
+  const h = await planHarness();
+  const planId = await seedPlan(h);
+  h.api.as(ME).works(planId);
+  show(h, <PlanScreen />);
+  await find("time-works");
+  await waitFor(() => expect(label("time-works")).toBe(MINE));
+  await rest();
+  h.api.setOffline(true);
+  fireEvent.click(id("time-works"));
+  await waitFor(() => expect(text()).toContain(UNSURE));
+  h.api.setOffline(false);
+  await readAgain(h);
+  expect(text()).not.toContain(UNSURE);
+  expect(text()).not.toContain(LOST);
+});

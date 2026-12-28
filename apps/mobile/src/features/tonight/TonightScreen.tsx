@@ -18,6 +18,7 @@ import { TodayRows } from "./today/TodayRows";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
 import { Empty, FollowCrew, LoadError, ModeNote, RowsLoading } from "../explore/components/Parts";
+import { LostOnTab } from "@/src/features/me/Lost";
 import { nav } from "@/src/features/me/nav";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
@@ -91,6 +92,7 @@ function Tonight() {
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>
+      <LostOnTab />
     </View>
   );
 }

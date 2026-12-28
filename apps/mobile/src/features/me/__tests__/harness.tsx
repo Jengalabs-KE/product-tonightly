@@ -60,6 +60,8 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
       answer: (body?: unknown) => settle(body === undefined ? null : reply(200, body)),
       refuse: (status = 500, message = "Something went wrong.") => settle(reply(status, { error: { code: status === 404 ? "not_found" : status === 403 ? "forbidden" : "internal", message } })),
       lose: () => lose(new TypeError("Network request failed")),
+      /** An answer from something between the phone and the server, with its own page. */
+      foreign: (status: number) => settle(new Response("<html>Not ours</html>", { status, headers: { "content-type": "text/html" } })),
     };
   };
   vi.stubGlobal("fetch", f);

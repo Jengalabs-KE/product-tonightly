@@ -9,6 +9,7 @@
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
+import { takenBack } from "../me/data/choices";
 
 export const C_AI = {
   id: "C-AI",
@@ -28,8 +29,12 @@ export const aiKey = (who: string) => `tonightly.ask.ai.${who}`;
 /** The current answer: the account's latest when signed in (no answer if that read fails), else the phone's. */
 export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): Promise<AiAnswer> {
   if (d.api) {
+    const back = takenBack("consent", C_AI.type);
+    // Being taken back counts as taken back, whatever the server still says.
+    if (back()) return "no";
     try {
       const { consents } = await d.api.call("listConsents");
+      if (back()) return "no";
       let latest: (typeof consents)[number] | null = null;
       for (const c of consents) {
         if (c.type !== "ai_assistant") continue;

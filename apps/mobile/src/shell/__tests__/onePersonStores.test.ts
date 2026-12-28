@@ -63,6 +63,8 @@ const KEPT: Record<string, string> = {
   "src/features/me/data/choices.ts: lost": GOES,
   "src/features/me/data/choices.ts: pages": LISTENERS,
   "src/features/me/data/choices.ts: queues": GOES,
+  "src/features/me/data/choices.ts: taken": COUNT,
+  "src/features/me/data/choices.ts: takenNo": GOES,
   "src/features/me/data/choices.ts: tries": GOES,
   "src/features/me/data/choices.ts: wanted": GOES,
   "src/features/me/data/client.ts: FORGETS": FIXED,

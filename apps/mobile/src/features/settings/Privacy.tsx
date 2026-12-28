@@ -170,6 +170,8 @@ export function FoodOnPage() {
   return <FoodPage start="edit" />;
 }
 
+const FOOD_SAVED = "Saved. We'll filter places with this.";
+
 /** Allergies, diet and faith (C-SEN): edit with the separate tick, or delete everything at once. */
 export function FoodPage({ start }: { start?: "edit" } = {}) {
   const api = useApi();
@@ -206,7 +208,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
       setEdit(null);
       setTick(false);
       await Promise.all([sensitive.reload(), consents.reload()]);
-      setNote({ tone: "success", text: "Saved. We'll filter places with this." });
+      setNote({ tone: "success", text: FOOD_SAVED });
     } catch (e) {
       // The yes may be on record even if the save failed: reload, so a retry does not record it twice.
       await consents.reload();
@@ -218,7 +220,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
         // The save before this one had no answer, and was kept.
         if (now && sameFood(foodFacts(now.sensitive), sensitiveBody(edit))) {
           setTick(false);
-          setNote({ tone: "success", text: "Saved. We'll filter places with this." });
+          setNote({ tone: "success", text: FOOD_SAVED });
           return;
         }
         setNote({ tone: "error", text: "Your food details changed somewhere else, so this wasn't saved. Here is what is saved now. Tap Edit to change it." });
@@ -240,6 +242,8 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
     if (gone) setNote({ tone: "success", text: "Deleted. Nothing about your food is kept." });
   };
 
+  // "Saved" is about details we hold under a yes: once the yes is gone, so is what it spoke of.
+  const shownNote = note?.text === FOOD_SAVED && senRow?.granted === false ? null : note;
   const loading = sensitive.loading || consents.loading;
   // Opened to turn health facts on: the form starts with what is saved, because Save replaces the lists.
   // Set during render, once, when both loads are in (React's "adjust state on a prop change" pattern).
@@ -278,7 +282,7 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
           <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.</Text>
         </View>
       )}
-      {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
+      {shownNote ? <View style={{ marginTop: space[3] }}><Notice tone={shownNote.tone}>{shownNote.text}</Notice></View> : null}
       <Sheet open={confirm} title="Delete all food details?" onClose={() => setConfirm(false)}>
         <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. Your spending limit and the areas you can't travel to are cleared too. You can add them again any time.</Text>

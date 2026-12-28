@@ -37,6 +37,8 @@ export function useConsents(opts: { onFocus?: boolean; enabled?: boolean } = {})
       field: type,
       value: false,
       what: `turning off ${nameOf(type)}`,
+      // Each consent is its own record: none waits for another, so each goes out in its own tap.
+      queue: type,
       unsure: true,
       run: async () => (await api.call("recordConsent", { body: { type, granted: false, wordingVersion, surface: `${PLATFORM}.settings` } })).consent,
       ok: () => analytics.track("consent_declined", { type }),

@@ -14,6 +14,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { timesRemoved } from "../me/data/memory";
 import { useOnce } from "../me/data/once";
 import { addNew, readUpTo, useMore } from "../me/data/pages";
 import { useSends } from "../me/data/sends";
@@ -106,7 +107,10 @@ export function ActivityScreen() {
   const cursor = feed.data?.nextBefore;
   const { more, loadMore, nearEnd } = useMore(cursor, async (before) => {
     setMoreError(null);
+    const removed = timesRemoved();
     const next = await page(before);
+    // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
+    if (timesRemoved() !== removed) return;
     // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
     feed.setData((d) => (d?.nextBefore === before ? joinFeed(d, next) : d));
   }, (e) => setMoreError(messageFor(e)));

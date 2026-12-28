@@ -9,7 +9,7 @@ import { Share, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
-import { useKept, useWanted } from "../me/data/choices";
+import { SAVING, useKept, useWanted } from "../me/data/choices";
 import { sayError } from "../me/data/say";
 import { useFollow } from "../me/data/social";
 import { nav } from "../me/nav";
@@ -80,7 +80,8 @@ export function FindFriendsScreen() {
               {list.map((p, i) => (
                 <Row key={p.userId} label={nameOf(p)} detail={sharedLine(p) || (p.handle ? `@${p.handle}` : null)} last={i === list.length - 1} testID={`friend-${p.userId}`}
                   onPress={() => router.push(nav.user(p.userId) as never)}
-                  right={wanted(p.userId) ?? p.following ? <Text variant="footnote" color="muted">Following</Text> : (
+                  // An unfollow on its way is not offered back as done.
+                  right={wanted(p.userId) === false ? <Text variant="footnote" color="muted">{SAVING}</Text> : wanted(p.userId) ?? p.following ? <Text variant="footnote" color="muted">Following</Text> : (
                     <Button size="xs" onPress={() => void sendFollow({ userId: p.userId, name: nameOf(p) }, true)} testID={`follow-${p.userId}`}>Follow</Button>
                   )} />
               ))}

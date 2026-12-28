@@ -72,7 +72,7 @@ describe("Who sees what", () => {
   });
 
   it.each([
-    ["refused", (s: ReturnType<H["hold"]>) => s.refuse(), /^That wasn't saved: who sees your Takes\./],
+    ["refused", (s: ReturnType<H["hold"]>) => s.refuse(400), /^That wasn't saved: who sees your Takes\./],
     ["with no network", (s: ReturnType<H["hold"]>) => s.lose(), /^We couldn't confirm that was saved: who sees your Takes\. We can't reach Plansy/],
   ])("%s after the page was left: any page says so until it is read, and the choice is the server's", async (_how, end, line) => {
     const h = await b17Harness();
@@ -143,7 +143,7 @@ describe("Who sees what", () => {
     press(takesChip("Only me"));
     press(findMe());
     expect(screen.getAllByText("Saving…")).toHaveLength(2);
-    first.refuse();
+    first.refuse(400);
     expect(await screen.findByText(/^That wasn't saved: who sees your Takes/)).toBeTruthy();
     second.answer();
     expect(await screen.findByText(/^Hidden/)).toBeTruthy();
@@ -244,7 +244,7 @@ describe("I'm under 18", () => {
   });
 
   it.each([
-    ["refused", (s: ReturnType<H["hold"]>) => s.refuse(), /^That wasn't saved: "I'm under 18"/],
+    ["refused", (s: ReturnType<H["hold"]>) => s.refuse(400), /^That wasn't saved: "I'm under 18"/],
     ["with no network", (s: ReturnType<H["hold"]>) => s.lose(), /^We couldn't confirm that was saved: "I'm under 18"/],
   ])("%s after the page was left: the next page says so, and the switch is the server's", async (_how, end, line) => {
     const h = await b17Harness();
@@ -312,7 +312,7 @@ describe("Unfollow", () => {
   });
 
   it.each([
-    ["refused", (s: ReturnType<H["hold"]>) => s.refuse(), /^That wasn't saved: unfollowing Wanjiru/],
+    ["refused", (s: ReturnType<H["hold"]>) => s.refuse(400), /^That wasn't saved: unfollowing Wanjiru/],
     ["with no network", (s: ReturnType<H["hold"]>) => s.lose(), /^We couldn't confirm that was saved: unfollowing Wanjiru/],
   ])("%s after the page was left: the next page says so, and the profile says Following", async (_how, end, line) => {
     const h = await b17Harness();

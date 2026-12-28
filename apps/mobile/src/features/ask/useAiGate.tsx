@@ -120,6 +120,16 @@ export function useAiGate(surface: string): AiGate {
     };
   }, [needsAi, who, read]);
 
+  // The page is closed: nobody would see the reply, so the question that waits is not sent.
+  useEffect(() => {
+    const p = pendingRef;
+    return () => {
+      const held = p.current;
+      p.current = null;
+      held?.onDrop?.();
+    };
+  }, []);
+
   // Turned on or off somewhere else meanwhile. Not on the first showing: the effect above reads.
   const shown = useRef(false);
   useFocusEffect(useCallback(() => {

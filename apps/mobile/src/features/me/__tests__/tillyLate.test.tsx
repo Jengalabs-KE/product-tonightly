@@ -453,3 +453,18 @@ describe("two questions asked while the answer is read", () => {
     expect(asked.texts[0]).toContain("What's on now near me");
   });
 });
+
+describe("a Tilly page closed while Allow is on its way", () => {
+  it("sends nothing when the answer comes, and the yes is kept", async () => {
+    const { h, sent, dropped, page, answer } = await allowedLate();
+    page.unmount();
+    expect(dropped).toHaveBeenCalledTimes(1);
+    answer();
+    await calm();
+    expect(sent).not.toHaveBeenCalled();
+    render(h.wrap(<Ask sent={sent} />));
+    await calm();
+    ask();
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+});

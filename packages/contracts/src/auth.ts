@@ -40,8 +40,11 @@ export const Session = z.object({
   sessionEndsAt: IsoTime,
   sessionId: Uuid,
   isNewAccount: z.boolean(),
-  /** Set only by a sign-in (never a refresh) to a full account with no record of agreeing to the terms: ask once, now. */
-  askTerms: z.literal(true).optional(),
+  /**
+   * Said by a sign-in (never a refresh) to a full account. True: no record of agreeing to the terms, so ask. False: there
+   * is one. Missing: a web guest, or an API from before this. An app must not take that for a record.
+   */
+  askTerms: z.boolean().optional(),
   user: Me,
 });
 export type Session = z.infer<typeof Session>;

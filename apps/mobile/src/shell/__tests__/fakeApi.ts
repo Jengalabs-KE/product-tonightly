@@ -22,6 +22,7 @@ export const FAKE_AREAS = ["Westlands", "Kilimani", "Lavington", "Karen", "CBD",
 }));
 export const fakeAreaId = (slug: string) => FAKE_AREAS.find((a) => a.slug === slug)!.id;
 
+/** `askTerms`: true, no record of the terms yet; false, there is one; left out, an API from before that says nothing. */
 export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string; askTerms?: boolean } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
@@ -109,7 +110,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     }
     if (path === "/auth/otp/verify") {
       if (codes.get(body.phone) !== body.code) return err(400, "bad_request", "That code didn't work. Check it, or ask for a new one.");
-      return json(200, { ...session(opts.newAccount ?? true), ...(opts.askTerms && terms.size === 0 ? { askTerms: true } : {}) });
+      return json(200, { ...session(opts.newAccount ?? true), ...(opts.askTerms === undefined ? {} : { askTerms: opts.askTerms && terms.size === 0 }) });
     }
     if (path === "/auth/refresh") {
       if (refreshGate) await refreshGate;

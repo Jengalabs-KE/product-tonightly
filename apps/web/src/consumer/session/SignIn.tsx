@@ -212,8 +212,9 @@ function SignInForm() {
         if (s.askTerms) noteTerms(s.user.id, "ask");
         router.replace("/me/privacy#rights");
       } else if (to === "name") {
-        // Left at this step before, with a record at the API from another device: not asked again.
-        if (!terms && !s.askTerms && s.isNewAccount === false) {
+        // Left at this step before, with a record at the API from another device: not asked again. Only when the API says
+        // so: an older one says nothing, and then this step asks.
+        if (!terms && s.askTerms === false) {
           noteTerms(s.user.id, "has");
           setResumed({ accepted: true });
         }

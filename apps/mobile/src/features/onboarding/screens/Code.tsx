@@ -78,8 +78,9 @@ export function CodeScreen() {
         return;
       }
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
-      // Left at the name step, with a record at the API from another device: the name step does not ask again.
-      if (!termsTickedAt && !s.askTerms && !s.isNewAccount && !s.user.firstName) await noteTerms(kv, s.user.id, "has");
+      // Left at the name step, with a record at the API from another device: the name step does not ask again. Only when
+      // the API says so: an older one says nothing, and then the name step asks.
+      if (!termsTickedAt && s.askTerms === false && !s.user.firstName) await noteTerms(kv, s.user.id, "has");
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
       const { plans, saves: moved, notMoved } = held ? { plans: [], saves: [], notMoved: ALL_MOVED } : await moveIn(session, api, kv, s.user.id);
       setMovedPlans(plans);

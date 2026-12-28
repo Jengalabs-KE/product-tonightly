@@ -257,7 +257,7 @@ describe("someone stopped at the name step", () => {
   });
 
   it("with a record at the API from another device is not asked, also after a reload, and nothing is sent", async () => {
-    await signIn({ user: user(null), isNewAccount: false });
+    await signIn({ user: user(null), isNewAccount: false, askTerms: false });
     expect(step()).toBe("name");
     expect(box1()).toBeNull();
     await act(async () => root!.unmount());
@@ -266,6 +266,12 @@ describe("someone stopped at the name step", () => {
     expect(step()).toBe("name");
     expect(box1()).toBeNull();
     expect(sent).toEqual([]);
+  });
+
+  it("is asked when the API says nothing about a record: one from before the terms step", async () => {
+    await signIn({ user: user(null), isNewAccount: false });
+    expect(step()).toBe("name");
+    expect(box1()).toBeTruthy();
   });
 
   it("with no record at the API is asked, a new account or not", async () => {

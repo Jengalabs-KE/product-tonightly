@@ -201,7 +201,7 @@ describe("someone stopped at the name step", () => {
   });
 
   it("with a record at the API from another device is not asked, and nothing is sent", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, askTerms: false });
     await code(h, null);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name"));
     cleanup();
@@ -209,6 +209,15 @@ describe("someone stopped at the name step", () => {
     await goOn();
     expect(screen.queryByTestId("terms-line")).toBeNull();
     expect(posts(h)).toHaveLength(0);
+  });
+
+  it("is asked when the API says nothing about a record: one from before the terms step", async () => {
+    const h = await harness({ signedIn: false, newAccount: false });
+    await code(h, null);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name"));
+    cleanup();
+    render(h.wrap(<NameScreen />));
+    expect(await screen.findByTestId("terms-agree")).toBeTruthy();
   });
 
   it("with no record at the API is asked", async () => {

@@ -1,6 +1,8 @@
 import { Redirect, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
+import { mustAskTerms, sendTerms } from "@/src/features/onboarding/terms";
+import { accountClient } from "./api";
 import { useSession, useShell } from "./Shell";
 
 export type GateTarget = "/first-open" | "/name" | "/taste" | "/tonight" | "/settings?page=delete";
@@ -83,4 +85,31 @@ export function useNameGate() {
   useEffect(() => {
     if (unnamed && !OPEN_WITHOUT_NAME.has(path)) router.replace("/name");
   }, [unnamed, path, router]);
+}
+
+/**
+ * An account that was waiting to be deleted has just been kept. If its sign-in said that the API has no answer to the
+ * terms, it is asked now, on the same screen as any other account (Agree.tsx). A tick from before goes to the API.
+ */
+export function useKeptAccountTerms() {
+  const router = useRouter();
+  const { api, kv, session } = useShell();
+  const s = useSession();
+  const user = s.status === "signedIn" ? s.user : null;
+  const id = user?.id ?? null;
+  const leaving = !!user?.deleteAt;
+  const named = !!user?.firstName;
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    const kept = !leaving && id !== null && was.current === id;
+    was.current = leaving ? id : null;
+    if (!kept) return;
+    void (async () => {
+      const ask = await mustAskTerms(kv, id);
+      if (session.accountId() !== id) return;
+      if (!ask) return sendTerms(accountClient(session, api, id), kv, id);
+      // With no name yet, the name step asks.
+      if (named) router.push("/agree");
+    })();
+  }, [id, leaving, named, api, kv, session, router]);
 }

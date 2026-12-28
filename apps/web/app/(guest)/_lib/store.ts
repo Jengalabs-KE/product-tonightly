@@ -80,6 +80,13 @@ export function saveSession(session: Session): void {
 
 export function clearSession(): void {
   onAccess?.("", 0);
+  try {
+    // The copy of a terms tick made here goes too, unless the main sign-in is the same person's.
+    const userId = readSession()?.userId;
+    if (userId && !localStorage.getItem("tn.session.v1")?.includes(userId)) localStorage.removeItem(`tonightly.terms.${userId}`);
+  } catch {
+    // Nothing to clear.
+  }
   memoryStore = null;
   try {
     storage()?.removeItem(SESSION_KEY);

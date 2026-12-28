@@ -16,7 +16,7 @@ import { perPerson, useSignedInGuard } from "./useStep";
 
 /**
  * pxterms: an account from before, which the API has no answer to the terms from, is asked once, right after its next
- * sign-in (Code.tsx sends it here). The same box and words as sign-up. Never opened any other way: someone who closes
+ * sign-in (Code.tsx sends it here), or once an account waiting to be deleted is kept (shell/Gate.tsx). The same box and words as sign-up. Never opened any other way: someone who closes
  * the app here goes on as before, and is asked at the sign-in after.
  */
 export const AgreeScreen = perPerson(function AgreeScreen() {

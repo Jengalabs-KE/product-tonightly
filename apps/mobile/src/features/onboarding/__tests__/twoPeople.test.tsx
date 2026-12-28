@@ -59,6 +59,30 @@ describe("two people in turn", () => {
     expect(router.push).not.toHaveBeenCalledWith("/moved");
   });
 
+  it("Next on the taste page with nothing picked does not move the next person on, and keeps nothing", async () => {
+    const h = await harness();
+    const first = me(h).id;
+    render(h.wrap(<TasteScreen />));
+    // The phone is slow to keep the answers, and someone else signs in meanwhile.
+    let open = () => {};
+    const real = h.kv.get;
+    vi.spyOn(h.kv, "get").mockImplementation(async (key) => {
+      if (key.includes("onboarding.local")) await new Promise<void>((r) => (open = r));
+      return real(key);
+    });
+    fireEvent.click(byTestId("next"));
+    await quiet();
+    h.api.nextPerson();
+    await act(async () => {
+      await h.deps.session.startPhone(h.api.phone);
+      await h.deps.session.verifyPhone(h.api.phone, "123456");
+    });
+    open();
+    await quiet();
+    expect(me(h).id).not.toBe(first);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it("a Done that waits with nothing to save does not move the next person on", async () => {
     const h = await harness();
     const open = h.api.hold("GET /me/sensitive");

@@ -32,12 +32,20 @@ function privacyIn(cur: DbPrivacy, p: Partial<PrivacyT>): DbPrivacy {
 const sameFacts = (a: string[], b: string[]) => new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
 const sameFood = (a: FoodFactsT, b: FoodFactsT) => sameFacts(a.allergies, b.allergies) && sameFacts(a.diet, b.diet) && sameFacts(a.faithRules, b.faithRules);
 
-/** The allergies that the sign-up page of app builds before `was` shows as one tick: only whole groups. */
-const SIGN_UP_ALLERGIES = [["peanut", "tree_nut"], ["gluten"]];
-const notInSignUp = (saved: string[]) => {
-  const shown = new Set(SIGN_UP_ALLERGIES.filter((g) => g.every((a) => saved.includes(a))).flat());
-  return saved.filter((a) => !shown.has(a));
-};
+/** What the sign-up page of app builds before `was` has a button for: a need shows as ticked only when all of it is saved. */
+const SIGN_UP_NEEDS = [["halal"], ["vegetarian"], ["no_pork"], ["peanut", "tree_nut"], ["gluten"]];
+/**
+ * What such a build's save leaves out and its sign-up page has no button for. That page may not have read the account,
+ * and the same build's Privacy page sends the same body for a real removal: the two cannot be told apart.
+ */
+function leftOutUnseen(cur: FoodFactsT, sent: Partial<FoodFactsT>): string[] {
+  const saved = [...cur.allergies, ...cur.diet, ...cur.faithRules];
+  const shown = new Set(SIGN_UP_NEEDS.filter((n) => n.every((k) => saved.includes(k))).flat());
+  return (["allergies", "diet", "faithRules"] as const).flatMap((l) => {
+    const list = sent[l];
+    return list ? cur[l].filter((k) => !list.includes(k) && !shown.has(k)) : [];
+  });
+}
 
 /** Fields of the sensitive profile's row that are plain limits. The rest needs the sensitive_profile consent. */
 const NOT_SENSITIVE: ReadonlySet<string> = new Set<keyof SensitiveT>(["maxSpendMinor", "currency", "cantTravelAreaIds"]);
@@ -150,9 +158,11 @@ export const userHandlers: Handlers = {
         };
         if (was && !sameFood(was, cur)) throw conflict("conflict", "Your food needs changed somewhere else. Look at them again, then save.");
         const n = { ...cur, ...fields };
-        // An older app build does not say what its list is based on, and its sign-up page cannot show every allergy:
-        // what that page cannot show is never taken away. Turning food needs off still deletes everything.
-        if (!was && fields.allergies) n.allergies = [...new Set([...fields.allergies, ...notInSignUp(cur.allergies)])];
+        // An older app build does not say what its lists are based on. One that leaves out a fact its sign-up page cannot
+        // show is refused whole: nothing is lost, and it never says "saved" for something that was not removed. Once its
+        // page has read the account it sends those facts too, and saves. Turning food needs off still deletes everything.
+        if (!was && leftOutUnseen(cur, fields).length > 0)
+          throw conflict("conflict", "Not saved. Your account holds a food need that this version of the app can't take off. Go back and open this page again, or update the app.");
         await tx`insert into public.user_sensitive (user_id, allergies, intolerances, diet, faith_rules, date_of_birth,
                                                     usual_start_areas, usual_spend_minor, currency, max_spend_minor, cant_travel_areas)
                  values (${user.userId}, ${n.allergies}, ${n.intolerances}, ${n.diet}, ${n.faithRules}, ${n.dateOfBirth},

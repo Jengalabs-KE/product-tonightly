@@ -155,3 +155,17 @@ it("a read that set out before the answer was saved does not take it off the pag
   await rest();
   expect(label("time-works")).toBe(MINE);
 });
+
+it("a page that is covered leaves the reason for the page on top", async () => {
+  const { h, change } = await oldYes();
+  change();
+  const release = h.api.hold(TIME);
+  fireEvent.click(id("time-works"));
+  await waitFor(() => expect(answers(h)).toBe(1));
+  env.cover.forEach((blur) => blur());
+  show(h, <PlanMembersScreen />);
+  await find("plan-members");
+  release();
+  // Both pages are drawn here; on a phone only the one on top is seen.
+  expect((await screen.findAllByTestId("plan-note")).at(-1)!.textContent).toContain(CHANGED);
+});

@@ -9,6 +9,7 @@
  * - Private needs are never part of this bundle: only the needs sheet reads them, for their owner.
  */
 import { type Client } from "@tonightly/contracts";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -69,7 +70,7 @@ export async function loadBundle(api: Client, kv: Kv, userId: string, planId: st
   return { plan, pitches, votes: shown, totals, availability, result, at: Date.now() };
 }
 
-/** `here`: this page shows the reason itself. Not when it has gone, or when a newer try of the same vote is on its way. */
+/** `here`: this page shows the reason itself. Not when it has gone or is covered by another, or when a newer try of the same vote is on its way. */
 export type VoteOutcome = { ok: true; queued: boolean } | { ok: false; message: string; here: boolean };
 
 /**
@@ -151,6 +152,14 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const note = useSyncExternalStore(onTold, () => toldLine(k), () => null);
   const status = useRef<PlanStatus | null>(data?.plan.status ?? null);
   const alive = useRef(true);
+  // A page under another one is not seen: what it has to say is kept for the page on top.
+  const seen = useRef(true);
+  useFocusEffect(useCallback(() => {
+    seen.current = true;
+    return () => {
+      seen.current = false;
+    };
+  }, []));
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -276,7 +285,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         const holds = now ? held(now) : undefined;
         if (holds) return { ok: true, value: null };
         given = true;
-        const here = alive.current && newest() && (!now || !fits || fits(now));
+        const here = alive.current && seen.current && newest() && (!now || !fits || fits(now));
         const known = holds === false || (had && !isNetwork(e));
         if (newest() && mine()) tell(k, about, { lost, unsure, reason, known, held, takeBack: here ? () => onHeld?.() : undefined });
         return { ok: false, message: reason, unsure: known ? null : unsure, here };
@@ -389,7 +398,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         if (now && held(now)) return { ok: true, queued: false };
         const line = { lost: `Your vote${to} wasn't saved.`, unsure: `We couldn't check if your vote${to} was saved.`, reason, known: !!now, held };
         // Once the plan is decided the vote page makes way for the result, which shows the kept line.
-        const here = alive.current && newest() && !(now && isDecided(now.plan.status));
+        const here = alive.current && seen.current && newest() && !(now && isDecided(now.plan.status));
         if (!here && newest() && signedInAs(session, myId)()) tell(k, about, line);
         return { ok: false, message: now ? reason : `${line.unsure} ${reason}`, here };
       }

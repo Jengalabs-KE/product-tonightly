@@ -11,11 +11,14 @@ import ExploreTab from "../../../../app/(tabs)/explore";
 import { ActivityScreen } from "../../activity";
 import { TonightScreen } from "../../tonight/TonightScreen";
 import { SeenFeedScreen } from "../../seen/Feed";
+import { FindFriendsScreen } from "../../seen/FindFriends";
+import { InviteScreen } from "../../seen/Invite";
+import { PeopleList, UserProfile } from "../People";
 import { TakesFeed } from "../../takes/Feed";
 import { PlaceTakes } from "../../takes/PlaceTakes";
 import { MineScreen } from "..";
 import { forgetRemoved } from "../data/memory";
-import { MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
+import { FRIEND, MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
 import { HubLocationProvider, useHubLocation, type DeviceLocation } from "../../explore/hub/location";
 import { AccountPage } from "../../settings/Account";
 import { FoodPage, PermissionsPage, PrivacyPage } from "../../settings/Privacy";
@@ -295,5 +298,54 @@ describe("a choice that was given up", () => {
     await screen.findByText("Saved. We'll filter places with this.");
     await act(async () => dead.answer());
     await waitFor(() => expect(screen.queryByText("Saved. We'll filter places with this.")).toBeNull());
+  });
+});
+
+describe("a 403 or a 404 that is not from our API", () => {
+  it.each([403, 404])("a %s keeps what is on screen", async (status) => {
+    const h = await b17Harness();
+    const { unmount } = open(h, <PeopleList list="following" />);
+    await screen.findByTestId(`person-${FRIEND}`);
+    unmount();
+    const again = h.hold("GET /me/following");
+    open(h, <PeopleList list="following" />);
+    again.foreign(status);
+    await calm();
+    expect(screen.getByTestId(`person-${FRIEND}`)).toBeTruthy();
+  });
+});
+
+describe("an unfollow on its way", () => {
+  const row = () => ({ userId: FRIEND, handle: "wanjiru.ke", firstName: "Wanjiru", photoPath: null, sharedCrews: 1, sharedPlans: 0, following: true });
+  async function unfollowing() {
+    const h = await b17Harness();
+    open(h, <UserProfile userId={FRIEND} />);
+    await waitFor(() => expect(screen.getByTestId("follow").textContent).toBe("Following"));
+    const send = h.hold(`DELETE /users/${FRIEND}/follow`);
+    press(screen.getByTestId("follow"));
+    cleanup();
+    return { h, send };
+  }
+
+  it("Find friends says Saving…, and offers Follow only when the server has it", async () => {
+    const { h, send } = await unfollowing();
+    h.hold("GET /me/planned-with").answer({ people: [row()] });
+    open(h, <FindFriendsScreen />);
+    await screen.findByTestId(`friend-${FRIEND}`);
+    expect(screen.getByText("Saving…")).toBeTruthy();
+    expect(screen.queryByTestId(`follow-${FRIEND}`)).toBeNull();
+    send.answer({ ok: true });
+    expect(await screen.findByTestId(`follow-${FRIEND}`)).toBeTruthy();
+  });
+
+  it("an invite says Saving…, and offers Follow only when the server has it", async () => {
+    const { h, send } = await unfollowing();
+    const token = `${"a".repeat(27)}.${"b".repeat(22)}`;
+    h.hold("GET /seen/invites/").answer({ inviter: { id: FRIEND, handle: "wanjiru.ke", firstName: "Wanjiru", photoPath: null }, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), following: true, mine: false });
+    open(h, <InviteScreen token={token} />);
+    expect((await screen.findByTestId("invite-saving")).textContent).toBe("Saving…");
+    expect(screen.queryByTestId("invite-follow")).toBeNull();
+    send.answer({ ok: true });
+    expect(await screen.findByTestId("invite-follow")).toBeTruthy();
   });
 });

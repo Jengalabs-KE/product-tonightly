@@ -7,7 +7,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
     id=phosphor-react-native-export-regular
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=me-card name="You, 1 Take, Your Takes"
+      role=button id=me-card name="You, 1 Take, Your Takes" bg=rgba(243,244,246,0)
         bg=rgb(42,44,50)
           ink=rgb(211,214,220) "Y"
         role=heading id=me-name ink=rgb(243,244,246) "You"
@@ -156,7 +156,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
     id=phosphor-react-native-export-regular
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=me-card name="You, 1 Take, Your Takes"
+      role=button id=me-card name="You, 1 Take, Your Takes" bg=rgba(23,24,28,0)
         bg=rgb(236,237,241)
           ink=rgb(71,74,81) "Y"
         role=heading id=me-name ink=rgb(23,24,28) "You"

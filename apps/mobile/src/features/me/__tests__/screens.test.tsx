@@ -26,6 +26,7 @@ import { SeenFeedScreen } from "../../seen/Feed";
 import { nav } from "../nav";
 import { CrewsList, UserProfile } from "../People";
 import { MeProfile } from "../Profile";
+import { MeStack } from "./meStack";
 import { CREW_A, CREW_B, FRIEND, MY_TAKE, NOTICE, PLACE, PLAN, TAKE, take } from "./b17Fake";
 import { PlanTake } from "../../takes/PlanTake";
 import { b17Harness } from "./harness";
@@ -378,13 +379,16 @@ describe("Seen, Me and people", () => {
 
   it("Me shows your Takes and, under the Saved places row, saved places by name", async () => {
     const h = await b17Harness();
-    render(h.wrap(<MeProfile />));
+    render(h.wrap(<MeStack />));
     press(await screen.findByTestId("open-takes"));
     expect(await screen.findByTestId(`my-take-${MY_TAKE}`)).toBeTruthy();
     // The place's name arrives even though the profile's other loads finish after it.
     await waitFor(() => expect(tid(`my-take-${MY_TAKE}`).textContent).toContain("Saffron Yard"));
+    expect(router.push).toHaveBeenCalledWith(nav.mine("takes"));
     press(screen.getByLabelText("Back to Me"));
+    expect(screen.queryByTestId("me-takes")).toBeNull();
     press(await screen.findByTestId("open-spots"));
+    expect(router.push).toHaveBeenCalledWith(nav.mine("spots"));
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
     press(screen.getByLabelText("Back to Me"));
     press(await screen.findByTestId("open-seen"));
@@ -395,7 +399,7 @@ describe("Seen, Me and people", () => {
     const h = await b17Harness();
     const thing = "00000000-0000-4000-8000-0000000000a1";
     h.world.saveThing(thing, "Test Forest Walk");
-    render(h.wrap(<MeProfile />));
+    render(h.wrap(<MeStack />));
     press(await screen.findByTestId("open-spots"));
     press(await screen.findByText("Test Forest Walk"));
     expect(router.push).toHaveBeenCalledWith(`/thing/${thing}`);
@@ -421,7 +425,7 @@ describe("Seen, Me and people", () => {
       const saves = useSaves();
       return <span data-testid="hearts">{targets.map((t) => (saves.isSaved(t) ? "on" : "off")).join(" ")}</span>;
     };
-    render(h.wrap(<><MeProfile /><Hearts /></>));
+    render(h.wrap(<><MeStack /><Hearts /></>));
     await waitFor(() => expect(tid("hearts").textContent).toBe("on on on"));
     press(await screen.findByTestId("open-spots"));
     await waitFor(() => expect(screen.getAllByLabelText("Remove from saved")).toHaveLength(3));
@@ -459,7 +463,7 @@ describe("Seen, Me and people", () => {
 
   it("Me: Lists opens the saves grouped in lists, and Remove from saved still works", async () => {
     const h = await b17Harness();
-    render(h.wrap(<MeProfile />));
+    render(h.wrap(<MeStack />));
     press(await screen.findByTestId("open-lists"));
     expect(screen.getByRole("heading", { name: "Lists" })).toBeTruthy();
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();

@@ -6,7 +6,7 @@ import { useLocalSearchParams } from "expo-router";
 import { NotFoundScreen } from "@/src/shell/NotFound";
 import { isUuid, param } from "./nav";
 import { CrewsList, PeopleList, UserProfile } from "./People";
-import { MeProfile } from "./Profile";
+import { MeProfile, Mine } from "./Profile";
 
 export { CrewsList, PeopleList, UserProfile } from "./People";
 export { MeProfile } from "./Profile";
@@ -29,6 +29,13 @@ export function PeopleScreen({ params: given }: { params?: P } = {}) {
   const local = useLocalSearchParams<P>();
   const list = param((given ?? local).list);
   return <PeopleList list={list === "followers" ? "followers" : "following"} />;
+}
+
+/** `list`: your Takes, your saved places or your lists, pushed over Me. */
+export function MineScreen({ params: given }: { params?: P } = {}) {
+  const local = useLocalSearchParams<P>();
+  const list = param((given ?? local).list);
+  return <Mine list={list === "spots" || list === "lists" ? list : "takes"} />;
 }
 
 export function CrewsScreen() {

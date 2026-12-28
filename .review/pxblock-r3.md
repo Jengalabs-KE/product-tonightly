@@ -1,6 +1,6 @@
 # pxblock: blocking a person, round 3 (short check of the small repair)
 
-Reviewed commit: 944551a24 (pxblock-fix2), against 5856adbab. Main 27ffd33b4 is already inside and is still today's main, so the reviewed commit is the join.
+Reviewed commit: 944551a24 (pxblock-fix2), against 5856adbab. Main 27ffd33b4 is inside. Main moved to c894e238b (WhatsApp join) while this report was being finished, so the join with it is being tested now. **The verdict below waits for those counts.**
 
 Blockers: 0
 
@@ -83,7 +83,7 @@ API, pxblock-places.test.ts              Test Files  1 passed (1)        Tests  
 - Database rules, all API contract tests, types, lint, and a full CI run. None was asked for here.
 - What round 2 already checked and this repair did not touch.
 
-## Verdict: may it land: yes
+## Verdict: may it land: waiting for the counts on the join with c894e238b
 
 Major 1 is closed on the web, in both directions. Finding 1 is minor and can wait as a row.
 

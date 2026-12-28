@@ -1,9 +1,9 @@
 # pxblock-chk3: blocking a person, short check of the small repair (round 3)
 
-Status: finished
+Status: started (main moved at the end; all API contract tests are running on the new join)
 Ran as: the model and effort the brief sets (effort high), unchanged. No name here, as the brief asks. Branch: the one this session was given.
 
-**Verdict: it may land.** 0 blockers, 0 majors, 1 minor. The report is `.review/pxblock-r3.md`.
+**Verdict: waits for those counts.** 0 blockers, 0 majors, 1 minor. The report is `.review/pxblock-r3.md`.
 
 ## What changed
 Only two files, the report and this hand-over. No code, no database step, no switch.

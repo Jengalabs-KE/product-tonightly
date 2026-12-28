@@ -612,6 +612,13 @@ describe("Square up says why, and only what is true (pwfix7)", () => {
     expect(out).not.toContain("Ask in the plan how to pay them.");
   });
 
+  it.each(["cancelled", "expired"] as const)("a plan that is %s has no message box, so nobody is sent there", async (status) => {
+    const { world, su } = await open();
+    const out = await payerView(world, { ...su, payTo: null }, { status });
+    expect(out).toContain("Send KSh 2,920 to Amani");
+    expect(out).not.toContain("Ask in the plan how to pay them.");
+  });
+
   it("with one share paid, the reason Start over is gone shows", async () => {
     const { card, su } = await open();
     const reason = "Someone has paid or says they have, so you can't start over.";

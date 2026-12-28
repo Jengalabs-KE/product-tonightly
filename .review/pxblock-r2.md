@@ -1,6 +1,6 @@
 # pxblock: blocking a person, round 2 (check of the repair)
 
-Reviewed commit: 5856adbab (`claude/pxblock-fix1-cz8z05`), against 9fced21b5. Main 27ffd33b4 is already inside, and it is today's main.
+Reviewed commit: 5856adbab (the repair branch, pxblock-fix1), against 9fced21b5. Main 27ffd33b4 is already inside, and it is today's main.
 
 Blockers: 0
 

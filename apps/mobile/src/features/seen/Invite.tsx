@@ -8,7 +8,7 @@ import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
-import { useKept, useWanted } from "../me/data/choices";
+import { SAVING, useKept, useWanted } from "../me/data/choices";
 import { useFollow } from "../me/data/social";
 import { nav } from "../me/nav";
 import { LoadError, Loading, nameOf, OpensSoon, PageHeader } from "../me/ui";
@@ -47,6 +47,9 @@ export function InviteScreen({ token: raw }: { token: string }) {
           <Text variant="title-3" style={{ textAlign: "center" }}>{d.mine ? "This is your invite link" : `${who} invited you to Plansy`}</Text>
           {d.mine ? (
             <Text variant="body" color="text-2" style={{ textAlign: "center" }}>Send it to a friend. When they open it, they can follow you.</Text>
+          ) : wanted(d.inviter.id) === false ? (
+            // An unfollow on its way is not offered back as done.
+            <Text variant="body" color="text-2" testID="invite-saving">{SAVING}</Text>
           ) : wanted(d.inviter.id) ?? d.following ? (
             <View style={{ gap: space[3], alignItems: "center" }}>
               <Text variant="body" color="text-2" style={{ textAlign: "center" }} testID="invite-following">{`You follow ${who}. Their Takes show in Seen.`}</Text>

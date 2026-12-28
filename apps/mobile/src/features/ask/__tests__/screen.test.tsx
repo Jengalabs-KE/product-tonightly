@@ -18,7 +18,7 @@ process.env.EXPO_PUBLIC_TILLY = "fixture";
 const params: Record<string, string | undefined> = {};
 vi.mock("expo-router", async () => {
   const s = await import("@/src/shell/__tests__/setup");
-  return { router: s.router, useRouter: () => s.router, useLocalSearchParams: () => params, usePathname: () => "/ask", Redirect: () => null };
+  return { router: s.router, useRouter: () => s.router, useLocalSearchParams: () => params, usePathname: () => "/ask", useFocusEffect: () => undefined, Redirect: () => null };
 });
 
 const fake = { available: true, permission: true, asked: 0, started: 0, cancelled: 0, startDelay: 0, startedAtLastCancel: 0 };

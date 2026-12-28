@@ -72,6 +72,8 @@ export function messageFor(e: unknown): string {
       return s ? `Too many tries. Try again in ${s < 90 ? `${s} seconds` : `${Math.ceil(s / 60)} minutes`}.` : "Too many tries. Try again in a little while.";
     }
     if (e.status >= 500) return "That didn't work on our side. Try again in a moment.";
+    // The client's own note about an answer that is not our API's: not for people.
+    if (/^HTTP \d+/.test(e.message)) return "Something went wrong. Try again in a moment.";
     return e.message;
   }
   return "Something went wrong. Try again in a moment.";

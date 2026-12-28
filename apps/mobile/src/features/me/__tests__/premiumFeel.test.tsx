@@ -160,7 +160,7 @@ describe("M7-05: swipes on rows and across the stars", () => {
     const held = h.hold("DELETE /me/saves");
     press(screen.getByRole("button", { name: "Remove", hidden: true }));
     await waitFor(() => expect(screen.queryByText("Saffron Yard")).toBeNull());
-    held.refuse();
+    held.refuse(400);
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
   });
@@ -200,7 +200,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(chip());
     expect(chip().textContent).not.toBe(was);
     expect(felt).toEqual(["light"]);
-    send.refuse();
+    send.refuse(400);
     await waitFor(() => expect(chip().textContent).toBe(was));
     expect(screen.getByText(/That wasn't saved/)).toBeTruthy();
   });
@@ -218,7 +218,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(back);
     expect(screen.queryByText("Follow back")).toBeNull();
     expect(felt).toEqual(["light"]);
-    send.refuse();
+    send.refuse(400);
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
     expect(screen.getByText("Follow back")).toBeTruthy();
   });
@@ -233,7 +233,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(button);
     expect(screen.queryByTestId(`follow-${FRIEND}`)).toBeNull();
     expect(screen.getByText("Following")).toBeTruthy();
-    send.refuse();
+    send.refuse(400);
     expect(await screen.findByTestId(`follow-${FRIEND}`)).toBeTruthy();
     expect(screen.getByText(/That wasn't saved/)).toBeTruthy();
   });
@@ -250,7 +250,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(row());
     expect(row().getAttribute("aria-checked")).not.toBe(was);
     for (const other of screen.getAllByRole("switch")) expect(other.getAttribute("aria-disabled")).not.toBe("true");
-    send.refuse();
+    send.refuse(400);
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
     expect(row().getAttribute("aria-checked")).toBe(was);
   });

@@ -173,6 +173,7 @@ export class SessionStore {
   }
 
   private async accept(s: Session, isNewAccount: boolean) {
+    const gen = this.generation;
     this.access = { token: s.accessToken, expiresAt: Date.parse(s.expiresAt) };
     this.stored = { refreshToken: s.refreshToken, sessionId: s.sessionId, user: s.user };
     try {
@@ -181,7 +182,13 @@ export class SessionStore {
       // The keychain refused. This run works, but the next launch would offer the old (used) refresh
       // token. The API gives this one again only if no call used it yet; otherwise the person signs in again.
     }
-    this.set({ status: "signedIn", user: s.user, isNewAccount });
+    if (gen !== this.generation) {
+      // Signed out, or in as someone else, while the phone was writing. This copy may have landed on top of theirs.
+      if (this.stored) await this.kv.set(KEY, JSON.stringify(this.stored)).catch(() => undefined);
+      return;
+    }
+    // What was saved meanwhile ("I'm under 18", a name) is in `stored`.
+    this.set({ status: "signedIn", user: this.stored?.user ?? s.user, isNewAccount });
   }
 
   /** The access token for the next call, refreshed first when it is about to run out. */
@@ -212,12 +219,15 @@ export class SessionStore {
     const stored = this.stored;
     try {
       this.spent.add(stored.refreshToken);
+      const was = this.state;
       const s = await this.auth.call("refresh", { body: { refreshToken: stored.refreshToken } });
       // Signed out (or in as someone else) while this was on its way: drop the answer.
       if (gen !== this.generation) return false;
       const keepNew = this.state.status === "signedIn" ? this.state.isNewAccount : false;
-      await this.accept(s, keepNew);
-      return true;
+      // Saved while this was on its way ("I'm under 18", a name): its answer may be from before that.
+      const now = this.state;
+      await this.accept(now !== was && now.status === "signedIn" && now.user.id === s.user.id ? { ...s, user: now.user } : s, keepNew);
+      return gen === this.generation;
     } catch (e) {
       if (gen !== this.generation) return false;
       // An answer lost on the way ends here too. The old token stays saved, and the next try sends it again:

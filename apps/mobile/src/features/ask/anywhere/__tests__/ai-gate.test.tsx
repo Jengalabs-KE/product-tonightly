@@ -25,7 +25,7 @@ delete process.env.EXPO_PUBLIC_TILLY; // the app's own setting: live
 const hold = vi.hoisted(() => ({ ask: null as null | ReturnType<typeof vi.fn> }));
 vi.mock("expo-router", async () => {
   const { router: r } = await import("@/src/shell/__tests__/setup");
-  return { router: r, useRouter: () => r, useLocalSearchParams: () => ({}), usePathname: () => "/", Redirect: () => null };
+  return { router: r, useRouter: () => r, useLocalSearchParams: () => ({}), usePathname: () => "/", useFocusEffect: () => undefined, Redirect: () => null };
 });
 vi.mock("../../voice/recorder", () => ({
   useRecorder: () => ({ available: false, requestPermission: async () => false, start: async () => undefined, stop: async () => null, cancel: async () => undefined, discard: () => undefined }),

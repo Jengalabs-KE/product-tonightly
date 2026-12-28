@@ -80,10 +80,16 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
   const settle = useCallback(async (mine: number) => {
     const of = fullRef.current;
     const keepAs = nameRef.current;
-    const emptied = timesEmptied();
-    const removed = timesRemoved();
+    let emptied = timesEmptied();
+    let removed = timesRemoved();
     try {
       let d: T = await fnRef.current(shownRef.current);
+      // A block or a deleted Take meanwhile: the answer may be from before it, so it is asked for again.
+      while (mine === gen.current && removed !== timesRemoved()) {
+        emptied = timesEmptied();
+        removed = timesRemoved();
+        d = await fnRef.current(shownRef.current);
+      }
       if (mine !== gen.current) return;
       patches.current = patches.current.filter((p) => p.until >= mine);
       for (const p of patches.current) if (p.full === of && d !== null) d = p.apply(d);
@@ -95,8 +101,9 @@ export function useLoad<T>(fn: (shown: T | null) => Promise<T>, key: string, ena
       setError(null);
     } catch (e) {
       if (mine !== gen.current) return;
-      // Gone, or no longer yours to see: never draw the old copy again, on this page or the next.
-      if (e instanceof ApiCallError && (e.status === 403 || e.status === 404)) {
+      // Gone, or no longer yours to see: never draw the old copy again, on this page or the next. Only when our API
+      // says so: the client gives "unavailable" or "internal" to an answer that is not one of its own.
+      if (e instanceof ApiCallError && (e.status === 403 || e.status === 404) && e.code !== "unavailable" && e.code !== "internal") {
         if (keepAs) forgetLoad(keepAs);
         forgetTapped();
         setHeld((h) => (h.full === of ? { full: of, data: null } : h));

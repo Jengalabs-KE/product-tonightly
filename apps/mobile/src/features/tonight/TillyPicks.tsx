@@ -13,6 +13,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAnalytics } from "@/src/shell/Shell";
+import { useKept } from "@/src/features/me/data/choices";
 import { nav } from "@/src/features/me/nav";
 import { WhereSheet } from "../explore/components/LocationParts";
 import { useHubLocation } from "../explore/hub/location";
@@ -106,6 +107,11 @@ export function TillyPicks({ port: given }: { port?: PicksPort }) {
   const known = loc.state.kind !== "loading" && personalisation !== "loading";
   // The personalisation answer is part of the key: when it changes (a withdrawal in Settings), the reply is asked again.
   const data = useAsync<PicksReply>(known && port ? `${who}:${personalisation}:picks:${JSON.stringify(request)}` : null, () => port!.load(request));
+  // At the tap the server still has the yes, so what was read then can be chosen from the person's taste: read again
+  // once it has the no, or once nobody can say what it has.
+  useKept("consent", (row) => {
+    if (row.type === "personalisation") data.reload();
+  }, data.reload);
 
   const reply = data.data;
   // Personal lines need the person's own yes AND the reply saying it was personalised: either one off means off.

@@ -15,12 +15,13 @@ import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
-import { useKept } from "../me/data/choices";
+import { takenBack, useKept } from "../me/data/choices";
 import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
 import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
-import { ASKS, latestConsents, OPENS_SOON } from "../settings/consents";
+import { useConsents } from "../settings/choices";
+import { ASKS, OPENS_SOON } from "../settings/consents";
 import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
@@ -32,6 +33,8 @@ import {
 /** The clock, read in handlers and effects only. */
 const nowMs = () => Date.now();
 
+/** What still works without the location check. */
+const NO_VISIT = "You can still post; the Take just won't say Visited.";
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
 
 export function Composer({ target, planId, editId }: { target: TakeTarget; planId?: string; editId?: string }) {
@@ -153,8 +156,10 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   };
 
   // Voice -------------------------------------------------------------------------------------------
-  const consents = useLoad(() => api.call("listConsents"), "consents", !!userId);
-  const micAnswer = consents.data ? latestConsents(consents.data.consents).get("microphone")?.granted ?? null : null;
+  // As Settings holds them: a permission counts as off from the tap that turns it off, also on this open page.
+  const { consents, latest: answers, saving, granted } = useConsents({ enabled: !!userId, onFocus: true });
+  const answerOf = (type: "microphone" | "location") => (answers.has(type) ? granted(type) : null);
+  const micAnswer = answerOf("microphone");
   const [voiceOff, setVoiceOff] = useState<string | null>(null);
   const [drafting, setDrafting] = useState(false);
   // The text Tilly last put in the box (null: the box holds the person's own words), and a version
@@ -276,12 +281,15 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     }
   };
   // Visited badge (location check) --------------------------------------------------------------------
-  const locAnswer = consents.data ? latestConsents(consents.data.consents).get("location")?.granted ?? null : null;
+  const locAnswer = answerOf("location");
   const [locAsk, setLocAsk] = useState(false);
   const [visited, setVisited] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const checkHere = async (justAgreed = false) => {
     if (consents.reading || consents.error) return;
+    // Being turned off right now: the phone's place is not read, and nothing is asked until that is settled.
+    const back = takenBack("consent", "location");
+    if (back()) return setVisited(NO_VISIT);
     if (locAnswer !== true && !justAgreed) {
       setLocAsk(true);
       return;
@@ -292,7 +300,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         setVisited("Your phone said no to location. You can still post; the Take just won't say Visited.");
         return;
       }
+      if (back()) return setVisited(NO_VISIT);
       const at = await media.here();
+      if (back()) return setVisited(NO_VISIT);
       if (!at) {
         setVisited("We couldn't find your phone's location just now. Try again outside, or post without it.");
         return;
@@ -314,7 +324,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       setLocAsk(false);
       if (yes) await checkHere(true);
       // After a No, say what still works (docs/legal/07 rule 4).
-      else setVisited("You can still post; the Take just won't say Visited.");
+      else setVisited(NO_VISIT);
     } catch (e) {
       setNote(messageFor(e));
     }
@@ -642,7 +652,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       {/* Visited and safety */}
       <View style={{ marginTop: space[4], gap: space[3] }}>
         {target.kind === "place" && !editId ? (
-          locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" busy={answering} onAnswer={(y) => void answerLoc(y)} /> : (
+          locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" busy={answering || saving("location")} onAnswer={(y) => void answerLoc(y)} /> : (
             <View style={{ gap: space[2] }}>
               <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.reading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
                 I'm here now: add a Visited badge

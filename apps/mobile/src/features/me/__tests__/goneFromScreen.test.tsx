@@ -297,7 +297,7 @@ describe("lists", () => {
     const h = await b17Harness();
     open(h, <MineScreen params={{ list: "spots" }} />);
     await screen.findByText("Saffron Yard");
-    h.hold("DELETE /me/saves").refuse();
+    h.hold("DELETE /me/saves").refuse(400);
     press(screen.getByLabelText("Remove from saved"));
     const line = await screen.findByText(/That wasn't saved/);
     expect(tid("saves-list").contains(line)).toBe(false);

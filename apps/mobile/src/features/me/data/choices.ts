@@ -9,11 +9,9 @@
  * CHOICE_TIMEOUT_MS; if its answer comes later after all, the open pages read again.
  * In memory only, and it goes when the person does. An app closed on the way starts from what the server has.
  */
-import { ApiCallError } from "@tonightly/contracts";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { isNetworkError } from "@/src/shell/api";
 import { forgetWithPerson } from "@/src/shell/personMemory";
-import { sayError } from "./say";
+import { refused, sayError } from "./say";
 
 /** As long as a plan's vote is waited for. */
 export const CHOICE_TIMEOUT_MS = 15_000;
@@ -57,6 +55,13 @@ const queues = new Map<string, Promise<unknown>>();
 const pages = new Set<Page>();
 const listeners = new Set<() => void>();
 let last = 0;
+/** The "no"s the server has taken, by choice: when each was taken, counted by `taken`. */
+const takenNo = new Map<string, number>();
+let taken = 0;
+/** The "no"s after which nobody can say what the server ends up with, counted by `taken` too: no answer came, or a yes was on its way. */
+const unsureNo = new Map<string, number>();
+/** The yeses on their way (`sendYes`), also those that were given up. */
+const yesOut = new Set<{ key: string }>();
 /** Tries up to here were made by someone who has left. */
 let left = 0;
 const changed = () => listeners.forEach((l) => l());
@@ -65,6 +70,9 @@ forgetWithPerson(() => {
   lost = new Map();
   tries.clear();
   queues.clear();
+  takenNo.clear();
+  unsureNo.clear();
+  yesOut.clear();
   left = last;
   changed();
 });
@@ -81,9 +89,7 @@ function inTime<A>(call: Promise<A>): Promise<A> {
 
 function lineFor(what: string, e: unknown, unsure = false): string {
   if (e === NO_ANSWER) return `We couldn't confirm that was saved: ${what}. Plansy didn't answer in time. Check it, and try again if you need to.`;
-  // A lost connection can lose the answer as well as the question.
-  const known = !unsure && e instanceof ApiCallError && !isNetworkError(e);
-  return `${known ? "That wasn't saved" : "We couldn't confirm that was saved"}: ${what}. ${sayError(e)}`;
+  return `${!unsure && refused(e) ? "That wasn't saved" : "We couldn't confirm that was saved"}: ${what}. ${sayError(e)}`;
 }
 
 /** Sends a choice. Resolves once it is settled: true when the server has it. */
@@ -95,6 +101,8 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
   const n = ++last;
   tries.set(key, n);
   const gone = () => n <= left;
+  /** A yes still on its way may reach the server after this no. */
+  const crossed = c.value === false && [...yesOut].some((y) => y.key === key);
   const readAgain = () => {
     for (const p of pages) if (p.about === c.about) void p.read();
     void c.read?.().catch(() => undefined);
@@ -103,28 +111,39 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
     if (gone()) return false;
     const call = c.run();
     let failed: { e: unknown } | null = null;
+    let tookLine = false;
     try {
       const answer = await inTime(call);
       if (gone()) return false;
       await c.ok?.(answer);
       if (gone()) return false;
+      if (c.value === false) takenNo.set(key, ++taken);
+      if (crossed) unsureNo.set(key, ++taken);
       for (const p of pages) if (p.about === c.about) p.saved(answer as never);
     } catch (e) {
       if (gone()) return false;
       failed = { e };
+      if (c.value === false && !refused(e)) unsureNo.set(key, ++taken);
     }
     // An older try has nothing to say once a newer one is waiting.
     const newest = tries.get(key) === n;
     if (newest) {
       wanted = without(wanted, key);
-      if (failed) lost = new Map(lost).set(key, lineFor(c.what, failed.e, c.unsure));
+      // Saved: an older try's line, also one a late answer left while this one was on its way, has nothing left to say.
+      // The older one may have landed last all the same: then the pages show what the server has.
+      tookLine = !failed && lost.has(key);
+      lost = failed ? new Map(lost).set(key, lineFor(c.what, failed.e, c.unsure)) : without(lost, key);
       changed();
     }
+    if (failed || tookLine) readAgain();
     if (failed) {
-      readAgain();
-      if (failed.e === NO_ANSWER) void call.then(late, () => undefined);
+      if (failed.e === NO_ANSWER) void call.then(late, lateFailure);
     }
     return !failed;
+  };
+  /** It failed after it was given up. It may have landed on top of something newer all the same: read what the server has. */
+  const lateFailure = () => {
+    if (!gone() && tries.get(key) !== n) readAgain();
   };
   /** The answer came after it was given up. */
   const late = (answer: A) => {
@@ -135,6 +154,7 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
       lost = without(lost, key);
       void c.ok?.(answer);
     }
+    if (c.value === false) takenNo.set(key, ++taken);
     changed();
     readAgain();
   };
@@ -156,6 +176,37 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
 
 /** What is on its way for a choice, or undefined. For code outside a page. */
 export const wantedNow = (about: About, field: string): unknown => wanted.get(keyOf(about, field))?.value;
+
+/**
+ * For a read of a yes that is about to set out: the answer says whether it was taken back meanwhile, so it cannot be
+ * trusted. True while a "no" is on its way, and for one the server took after this was called.
+ */
+export function takenBack(about: About, field: string): () => boolean {
+  const at = taken;
+  return () => wantedNow(about, field) === false || (takenNo.get(keyOf(about, field)) ?? 0) > at;
+}
+
+/**
+ * For a yes that is about to be sent. Call what it gives back once, when the answer is in: true when the yes was saved
+ * and counts. It does not when a newer "no" was saved, was lost or is still on its way, or when the person has left.
+ */
+export function sendYes(about: About, field: string): (saved: boolean) => boolean {
+  const key = keyOf(about, field);
+  const back = takenBack(about, field);
+  const at = taken;
+  const mine = { key };
+  yesOut.add(mine);
+  return (saved) => {
+    if (!yesOut.delete(mine)) return false;
+    const counts = saved && !back() && (unsureNo.get(key) ?? 0) <= at;
+    // Asked once: from here on the server's yes is this one.
+    if (counts) unsureNo.delete(key);
+    return counts;
+  };
+}
+
+/** A "no" was given and nobody can say whether the server kept it: a yes it still shows means "ask again", until a new yes is saved. */
+export const inDoubt = (about: About, field: string): boolean => unsureNo.has(keyOf(about, field));
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

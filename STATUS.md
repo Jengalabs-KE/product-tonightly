@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: choices that a person takes back on the phone (pxrows2)
+
+On the phone, a choice that a person takes back (Tilly, where they are, picks for them, who sees what) holds from the tap on, on every page, also when the server's answer is late or lost. After turning Tilly off without a confirmed answer, the person is asked once more before a question goes out. With no connection the Ask page says so and keeps the question. The phone app only; no database step, no switch. Needs a new phone build and a phone check. Review: `.review/pxrows2-r3.md`; the open rows are in docs/OPEN-ITEMS.md, "pxrows2".
+
 ## 28 Dec 2026: food needs and the terms at sign-up (pxneeds)
 
 A full account with no record of the terms is now asked wherever it signs in: at the name step, after "Keep my account", and on a plan or party link. Somebody who leaves the terms step without an answer is asked again at the next opening, on the phone, the web and links, also with no connection (repair of round 1, `.handover/pxneeds-fix1.md`). On the phone a food need that is tapped and not saved is never forgotten. An older phone build that would drop a food need it has no button for is told "Not saved", and nothing is lost. Two tests that failed now and then are mended. Three food rows and two notes stay open in `docs/OPEN-ITEMS.md`; one of them (nut allergy after a restart) needs a choice by the owner. No database step, no switch changed. Update the API first. Needs a new phone build. Counts: `.handover/pxneeds.md`. Review: `.review/pxneeds-r2.md`; the open rows are in docs/OPEN-ITEMS.md, "pxneeds round 2".

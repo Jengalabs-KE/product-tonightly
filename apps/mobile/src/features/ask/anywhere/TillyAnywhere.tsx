@@ -106,7 +106,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
 
   const signedIn = session.status === "signedIn";
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, card: aiCard } = useAiGate("tilly_sheet");
+  const { run: aiRun, held: aiHeld, card: aiCard } = useAiGate("tilly_sheet");
 
   const runAsk = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
     // Offline: nothing is sent.
@@ -157,9 +157,9 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
   }, [tilly, analytics]);
 
   const ask = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
-    if (offlineRef.current || !prompt.trim()) return;
+    if (offlineRef.current || aiHeld || !prompt.trim()) return;
     aiRun(() => void runAsk(prompt, opts));
-  }, [aiRun, runAsk]);
+  }, [aiRun, aiHeld, runAsk]);
 
   const leave = (href: string) => {
     inflight.current?.ctrl.abort();
@@ -213,7 +213,8 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         value={text}
         onChangeText={setText}
         onSend={(t) => {
-          if (offlineRef.current) return;
+          // Also while a question waits: the words stay in the field.
+          if (offlineRef.current || aiHeld) return;
           setText("");
           // A link already has its card: only the words around it go to Tilly.
           const words = shared.askText(t);

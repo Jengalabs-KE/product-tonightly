@@ -69,7 +69,7 @@ export function AskScreen() {
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, card: aiCard } = useAiGate("ask");
+  const { run: aiRun, held: aiHeld, card: aiCard } = useAiGate("ask");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -185,6 +185,7 @@ export function AskScreen() {
 
   /** Every way into Tilly: sent at once with a yes to C-AI, otherwise held until the person answers. */
   const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+    if (aiHeld) return;
     setNotice(null);
     aiRun(() => void runAsk(input, opts), {
       onDrop: () => {
@@ -193,7 +194,7 @@ export function AskScreen() {
         if (input.voice) recorder.discard(input.voice);
       },
     });
-  }, [runAsk, aiRun, recorder]);
+  }, [runAsk, aiRun, aiHeld, recorder]);
 
   // Opened with a question (the microphone and poster sheets open from their own params above).
   const started = useRef(false);
@@ -229,6 +230,7 @@ export function AskScreen() {
     onFeedback: (t: Turn) => setFeedbackFor(t),
     // A voice note that failed before it was heard is gone from the phone: record it again.
     onRetry: (t: Turn) => {
+      if (aiHeld) return;
       if (t.mode === "voice" && !t.text) return setVoiceOpen(true);
       // The only Ask failed: start the results page again rather than turn it into a chat.
       if (thread.turns.length === 1) {
@@ -292,8 +294,8 @@ export function AskScreen() {
       bottom={
         <Composer ref={composer} chips={busy ? [] : chips} busy={busy}
           line={<AsksLeftLine text={asksLine(thread.quota)} />}
-          sendOff={outOfAsks}
-          onBlocked={() => setLimitOpen(true)}
+          sendOff={outOfAsks || aiHeld}
+          onBlocked={() => { if (outOfAsks) setLimitOpen(true); }}
           placeholder={outOfAsks ? "No Asks left today" : thread.turns.length ? "Ask Tilly a follow-up" : "Ask for anything"}
           autoFocus={!params.q && params.voice !== "1" && params.poster !== "1" && Platform.OS !== "web"}
           onSend={(t, o) => {
@@ -307,7 +309,7 @@ export function AskScreen() {
             } else void ask({ text: t }, { followUp: thread.turns.length > 0 });
           }}
           onChip={(t) => handlers.onFollowUp(t)}
-          onVoice={() => setVoiceOpen(true)}
+          onVoice={() => { if (!aiHeld) setVoiceOpen(true); }}
           onPoster={() => setPosterOpen(true)} />
       }>
       {header}

@@ -13,6 +13,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { timesRemoved } from "../me/data/memory";
 import { addNew, readUpTo, useMore } from "../me/data/pages";
 import { useReactions } from "../me/data/reactions";
 import { useFollows } from "../me/data/social";
@@ -44,7 +45,10 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
   const cursor = list.data?.nextBefore;
   const { more, loadMore, nearEnd } = useMore(cursor, async (before) => {
     setError(null);
+    const removed = timesRemoved();
     const next = await page(before);
+    // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
+    if (timesRemoved() !== removed) return;
     // Switched tabs meanwhile: `setData` belongs to the tab that asked, so it is dropped.
     // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
     list.setData((d) => (d?.nextBefore === before ? joinTakes(d, next) : d));

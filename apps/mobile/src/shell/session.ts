@@ -212,11 +212,14 @@ export class SessionStore {
     const stored = this.stored;
     try {
       this.spent.add(stored.refreshToken);
+      const was = this.state;
       const s = await this.auth.call("refresh", { body: { refreshToken: stored.refreshToken } });
       // Signed out (or in as someone else) while this was on its way: drop the answer.
       if (gen !== this.generation) return false;
       const keepNew = this.state.status === "signedIn" ? this.state.isNewAccount : false;
-      await this.accept(s, keepNew);
+      // Saved while this was on its way ("I'm under 18", a name): its answer may be from before that.
+      const now = this.state;
+      await this.accept(now !== was && now.status === "signedIn" && now.user.id === s.user.id ? { ...s, user: now.user } : s, keepNew);
       return true;
     } catch (e) {
       if (gen !== this.generation) return false;

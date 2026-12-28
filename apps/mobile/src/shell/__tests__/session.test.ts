@@ -161,6 +161,25 @@ describe("phone sign-in and the session", () => {
     expect(removed).toBe(2);
   });
 
+  it("a refresh that set out before a change of the account was saved does not put the old answer back", async () => {
+    const { api, store } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    const release = api.holdRefresh();
+    const refreshed = store.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    const before = store.getState();
+    if (before.status !== "signedIn") throw new Error("not signed in");
+    await store.setUser({ ...before.user, saidUnder18: true });
+    release();
+    expect(await refreshed).toBe(true);
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { saidUnder18: true } });
+    // A refresh with nothing saved meanwhile takes what the API says.
+    await store.refresh();
+    expect(store.getState()).not.toMatchObject({ user: { saidUnder18: true } });
+  });
+
   it("a sign-out while a refresh is on its way stays signed out, and the API hears about it", async () => {
     const first = setup();
     await first.store.restore();

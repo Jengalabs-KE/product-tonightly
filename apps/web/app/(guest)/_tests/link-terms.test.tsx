@@ -248,3 +248,17 @@ it.each(PAGES)("%s: a tick that did not reach the API goes again when it is open
   }
   expect(sent).toEqual([{ body: TERMS, auth: "Bearer made-up-access" }]);
 });
+
+it("when going on fails after the tick, the step says so and Next works again; the tick is sent once", async () => {
+  over = { askTerms: true };
+  onSignedIn.mockRejectedValueOnce(new Error("made up"));
+  await signIn();
+  await act(async () => tick().click());
+  await act(async () => button("Next").click());
+  await until(() => expect(box.querySelector('[role="alert"]')?.textContent).toBeTruthy());
+  expect(button("Next").disabled).toBe(false);
+  await act(async () => button("Next").click());
+  await until(() => expect(onSignedIn).toHaveBeenCalledTimes(2));
+  expect(box.querySelector('[role="alert"]')).toBeNull();
+  await until(() => expect(sent).toHaveLength(1));
+});

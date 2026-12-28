@@ -2,12 +2,13 @@
 // A full account that signs in on a plan or party link, and that the API has no answer to the terms from, is asked here
 // once: the same words and the same call as the main sign-in (src/consumer/session/SignIn.tsx). Loaded only then, so the
 // link's first screen stays small.
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button, Text } from "@tonightly/ui-web";
 import type { Client } from "@tonightly/contracts";
 import { TERMS_VERSION } from "@/src/consumer/session/onboarding";
 import { agreeToTerms, sendWaitingTerms, termsWait } from "@/src/consumer/session/terms";
 import { call } from "../_lib/api";
+import { errorText } from "../_lib/errors";
 import { clearSession, readSession } from "../_lib/store";
 
 export type TermsStepProps = {
@@ -43,14 +44,24 @@ export function sentLater(userId: string): boolean {
 export function TermsStep({ user, onDone, onOther }: TermsStepProps) {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const told = useRef(false);
 
-  function next(e: FormEvent) {
+  async function next(e: FormEvent) {
     e.preventDefault();
     if (!agreed || busy) return;
     setBusy(true);
-    // Nothing waits for it: a failed write is sent again later, as on the main sign-in.
-    agreeToTerms(accountCalls(user.id), user.id, TERMS_VERSION);
-    void onDone();
+    setError(null);
+    // Nothing waits for it: a failed write is sent again later, as on the main sign-in. Once, also when Next is tapped again.
+    if (!told.current) agreeToTerms(accountCalls(user.id), user.id, TERMS_VERSION);
+    told.current = true;
+    try {
+      await onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function other() {
@@ -64,11 +75,12 @@ export function TermsStep({ user, onDone, onOther }: TermsStepProps) {
     <section className="g-card" aria-labelledby="g-terms-title">
       <Text variant="title-3" as="h2" id="g-terms-title">{`Welcome back${user.firstName ? `, ${user.firstName}` : ""}.`}</Text>
       <Text as="p" color="text-2" className="g-gap-xs">One thing before you go on.</Text>
-      <form className="g-form" data-step="terms" onSubmit={next}>
+      <form className="g-form" data-step="terms" onSubmit={(e) => void next(e)}>
         <label className="g-check">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
           <span className="tn-t-body g-check-text">I agree to the <a className="g-inline-link" href="/terms" target="_blank" rel="noopener">terms of use</a>.</span>
         </label>
+        {error ? <p className="g-error" role="alert">{error}</p> : null}
         <Button type="submit" full loading={busy} disabled={!agreed}>Next</Button>
         <Button variant="ghost" type="button" disabled={busy} onClick={() => void other()}>Use another number</Button>
       </form>

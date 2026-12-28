@@ -11,7 +11,7 @@ Reviewer: a fresh session that did not write this code. Report only; nothing was
 
 In short: findings 1 to 5 are closed. In no case I tried was a claim filed under another account, or an earlier person put back in. The same person, signed in again, is not stopped. What stays is small. Most of it was there before, and none of it is worse than on main.
 
-"Tried" means 23 component cases of my own, on the repair and on the code before it, with a made-up API and made-up people. No real browser this round.
+"Tried" means 25 component cases of my own on the repair, and 23 of them on the code before it, with a made-up API and made-up people. No real browser this round.
 
 ## Blockers:
 
@@ -50,8 +50,8 @@ None.
 6. [low, there before] `apps/web/app/(venue)/_lib/session.tsx:248`. **A sign-out still on its way clears whoever is signed in when it ends.** If the next person signs in from another tab within those few seconds, they are signed out too and must sign in again. Nothing of theirs is shown or sent.
    - Smallest fix: note who is leaving, and clear only their session.
 
-7. [low, tests] `apps/web/app/(venue)/_lib/session.tsx:167`, `:169`, `:183`. **Three lines of the repair have no test.** Each can be put back as it was and all 33 session tests stay green. They decide whether the word is shown when the claim call itself is refused. My own cases show that `:169` and `:183` work.
-   - Smallest fix: one case where the claim call is refused and the account changes during the renewal, and one where the renewal is refused for good.
+7. [low, tests] `apps/web/app/(venue)/_lib/session.tsx:167`, `:169`, `:183`. **Three lines of the repair have no test.** Each can be put back as it was and all 33 session tests stay green. They decide whether the word is shown when the claim call itself is refused. They work: I made a case for each, and each goes red when its line is put back.
+   - Smallest fix: three cases of a refused claim call: the account has changed by then, the renewal is refused for good, and the second try is refused for good.
 
 I tried the fixes for 1, 2, 3 and 6 together in a private copy, about 12 lines: my cases for them turn green, and the session and reload tests stay green (`Tests  41 passed (41)`).
 
@@ -77,7 +77,8 @@ I tried the fixes for 1, 2, 3 and 6 together in a private copy, about 12 lines: 
 | The same person out and in again, not seen by the page | no: filed once, for them | yes, the claim shows |
 | The claim call is refused, then renewed, same person | no: tried again and filed once | yes, the claim shows |
 | The claim call is refused, the renewal is late, another person signs in | no; the next person stays signed in | yes |
-| The claim call is refused, and the renewal too | no; signed out | yes |
+| The claim call is refused, and the renewal or the second try too | no; signed out | yes |
+| Another person signs in while the claim call is on its way, and it is refused | no; the next person stays signed in | yes |
 | The first call fails after the account has changed | no, nothing filed | no (minor 2) |
 | The second try is refused after the account has changed | no; the next person stays signed in | no (minor 2) |
 
@@ -98,7 +99,7 @@ On the join, no GitHub Actions:
 - The whole web run, once: `Test Files  228 passed (228)`, `Tests  2997 passed (2997)`.
 - The first-screen check of the same script: `First screens: 67 measured, 0 over 300.0 KB; biggest /plans/00000000-0000-4000-8000-000000000000 at 299.3 KB.`
 - Type check of `apps/web` (`tsc --noEmit`): clean. Lint of all of `apps/web`: clean.
-- My own cases, not kept in the repository. On the repair: `Tests  10 failed | 13 passed (23)`. The ten are minors 1 to 6. On the code before it: `Tests  16 failed | 7 passed (23)`. None passes before and fails now.
+- My own cases, not kept in the repository. On the repair: `Tests  10 failed | 15 passed (25)`. The ten are minors 1 to 6. The first 23 on the code before it: `Tests  16 failed | 7 passed (23)`. None passes before and fails now.
 - Each repair taken out and put back: the counts are in the table above; the three with no test are minor 7.
 - Seen once: the main app's own test "a sign-out takes all of it" (`src/consumer/test/browserKeys.test.tsx`) failed in one run with others beside it. It passed in the whole run and in ten runs after it. I did not look for the cause. This repair does not touch the code it tests.
 

@@ -17,8 +17,8 @@ On `844c9ea6f`, which already holds today's `origin/main` (`38d5ae279`):
 - The whole web run, once: `Test Files  228 passed (228)`, `Tests  2997 passed (2997)`.
 - The first-screen check: `First screens: 67 measured, 0 over 300.0 KB; biggest /plans/00000000-0000-4000-8000-000000000000 at 299.3 KB.`
 - Type check and lint of all of `apps/web`: clean.
-- My own 23 cases, not kept in the repository: `Tests  10 failed | 13 passed (23)` on the repair, where the ten are the report's minors 1 to 6; `Tests  16 failed | 7 passed (23)` on the code before it.
-- Each repair taken out in turn: every new test goes red. Three lines have no test (minor 7).
+- My own cases, not kept in the repository: `Tests  10 failed | 15 passed (25)` on the repair, where the ten are the report's minors 1 to 6. The first 23 on the code before it: `Tests  16 failed | 7 passed (23)`.
+- Each repair taken out in turn: every new test goes red. Three lines have no test in the repository (minor 7); my own cases show that they work.
 
 ## Done when
 

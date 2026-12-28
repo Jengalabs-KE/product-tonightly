@@ -156,12 +156,18 @@ export const crewHandlers: Handlers = {
       if (rows[0]!.role === "owner") {
         // The owner left: the member who joined first takes over, someone who joined by the link only when
         // no hand-added member is left (so a link joiner cannot end up over the friends added by hand);
-        // an empty Crew is deleted.
+        // an empty Crew is deleted. Somebody blocked by a member who stays, or who blocked one, comes after the
+        // others; if they own it all the same, the people they blocked leave it, as when they blocked them.
         const [next] = await tx<{ userId: string }[]>`
-          select user_id from public.crew_members where crew_id = ${params.crewId}
-           order by (joined_via is not distinct from 'link'), joined_at, user_id limit 1`;
-        if (next) await tx`update public.crew_members set role = 'owner' where crew_id = ${params.crewId} and user_id = ${next.userId}`;
-        else await tx`update public.crews set deleted_at = now() where id = ${params.crewId}`;
+          select m.user_id from public.crew_members m where m.crew_id = ${params.crewId}
+           order by (m.joined_via is not distinct from 'link'),
+                    exists (select 1 from public.crew_members o where o.crew_id = m.crew_id and private.is_blocked_between(o.user_id, m.user_id)),
+                    m.joined_at, m.user_id limit 1`;
+        if (next) {
+          await tx`update public.crew_members set role = 'owner' where crew_id = ${params.crewId} and user_id = ${next.userId}`;
+          await tx`delete from public.crew_members m using public.blocks b
+                    where m.crew_id = ${params.crewId} and b.blocker_id = ${next.userId} and b.blocked_id = m.user_id`;
+        } else await tx`update public.crews set deleted_at = now() where id = ${params.crewId}`;
       }
     });
     return { ok: true as const };

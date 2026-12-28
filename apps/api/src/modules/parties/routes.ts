@@ -327,7 +327,8 @@ export const partyHandlers: Handlers = {
                  confirmed_18_plus_at = coalesce(public.party_rsvps.confirmed_18_plus_at, excluded.confirmed_18_plus_at),
                  updated_at = now()`;
       if (!before || before.answer !== body.answer || before.plusOnes !== plusOnes) {
-        const hosts = await tx<{ userId: string }[]>`select user_id from public.plan_members where plan_id = ${p.id} and role in ('organiser', 'cohost')`;
+        const hosts = await tx<{ userId: string }[]>`select user_id from public.plan_members where plan_id = ${p.id} and role in ('organiser', 'cohost')
+                                                         and not private.is_blocked_between(user_id, ${user.userId}::uuid)`;
         await notifyAll(tx, hosts.map((h) => h.userId), coming && !accepted ? "party_join_request" : "party_rsvp", { planId: p.id, userId: user.userId });
       }
     });
@@ -338,7 +339,8 @@ export const partyHandlers: Handlers = {
     deps.db.service(user.userId, async (tx) => {
       const p = await loadParty(tx, params.planId);
       await requireHost(tx, p, user.userId);
-      const rows = await tx<{ userId: string }[]>`select user_id from public.party_rsvps where plan_id = ${p.id} order by created_at`;
+      const rows = await tx<{ userId: string }[]>`select user_id from public.party_rsvps where plan_id = ${p.id}
+                                                    and not private.is_blocked_between(user_id, ${user.userId}::uuid) order by created_at`;
       const guests = [];
       for (const r of rows) guests.push(await guestRow(tx, p.id, r.userId));
       return { guests, counts: await counts(tx, p.id) };
@@ -372,7 +374,8 @@ export const partyHandlers: Handlers = {
         throw notFound("No such party.");
       const rows = await tx<{ id: string; body: string; createdAt: Date }[]>`
         select id, body, created_at from public.plan_messages
-         where plan_id = ${p.id} and kind = 'party_update' order by created_at desc, id desc limit 50`;
+         where plan_id = ${p.id} and kind = 'party_update'
+           and (author_id is null or author_id = ${user.userId} or not private.is_blocked_between(author_id, ${user.userId}::uuid)) order by created_at desc, id desc limit 50`;
       return { messages: rows.map((m) => ({ id: m.id, body: m.body, createdAt: isoReq(m.createdAt) })) };
     })),
 
@@ -387,7 +390,7 @@ export const partyHandlers: Handlers = {
       const [m] = await tx<{ id: string; createdAt: Date }[]>`
         insert into public.plan_messages (plan_id, author_id, author_kind, kind, body)
         values (${p.id}, ${user.userId}, 'user', 'party_update', ${body.body}) returning id, created_at`;
-      await notifyAll(tx, await partyAudience(tx, p.id, { hosts: false }), "party_message", { planId: p.id, messageId: m!.id });
+      await notifyAll(tx, await partyAudience(tx, p.id, { hosts: false, from: user.userId }), "party_message", { planId: p.id, messageId: m!.id });
       return { id: m!.id, body: body.body, createdAt: isoReq(m!.createdAt) };
     });
   }),

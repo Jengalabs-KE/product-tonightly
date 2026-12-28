@@ -5,7 +5,7 @@
  * - "Did you go?" only once the agreed time has started (or the Plan has happened).
  * - "We're here" and "Yes, we went" end the night (plans/happened.ts). "No" changes nothing else.
  * - Words and times only. No location is sent or kept; leaving the Plan removes the row.
- * - Everyone in the Plan sees who is here and who is home safe; "Did you go?" shows as counts.
+ * - Everyone in the Plan sees who is here and who is home safe, never across a block; "Did you go?" shows as counts.
  * - The first "I'm home safe" tap also puts one system line in the Plan chat and queues one notification
  *   for each other member who is still in (not the sender, nor anyone blocked either way). A second tap does neither.
  * - "Home safe?" (T42): a member who is in asks the crew once the Plan has started; one notification to
@@ -35,13 +35,13 @@ async function decidedPlan(tx: Tx, planId: string, userId: string, forUpdate = f
 }
 
 async function readNight(tx: Tx, planId: string, userId: string) {
-  const rows = await tx<{ userId: string; hereAt: Date | null; homeSafeAt: Date | null; went: boolean | null }[]>`
-    select n.user_id, n.here_at, n.home_safe_at, n.went from public.plan_night n
+  const rows = await tx<{ userId: string; hereAt: Date | null; homeSafeAt: Date | null; went: boolean | null; blocked: boolean }[]>`
+    select n.user_id, n.here_at, n.home_safe_at, n.went, private.is_blocked_between(n.user_id, ${userId}::uuid) as blocked from public.plan_night n
       join public.plan_members m on m.plan_id = n.plan_id and m.user_id = n.user_id and m.join_approved
      where n.plan_id = ${planId}`;
   const me = rows.find((r) => r.userId === userId);
   const marks = (pick: (r: (typeof rows)[number]) => Date | null) =>
-    rows.filter((r) => pick(r)).sort((a, b) => pick(a)!.getTime() - pick(b)!.getTime() || a.userId.localeCompare(b.userId))
+    rows.filter((r) => !r.blocked && pick(r)).sort((a, b) => pick(a)!.getTime() - pick(b)!.getTime() || a.userId.localeCompare(b.userId))
       .map((r) => ({ userId: r.userId, at: pick(r)!.toISOString() }));
   // An ask from someone on either side of a block is not shown to this person. The 30-minute limit still holds.
   // "To me" is true only for someone the last ask was sent to: its notice is written in the same transaction.

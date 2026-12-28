@@ -901,7 +901,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     // The next step's place would name the leader, so it goes too.
     result: hidden ? { ...result, winner: null, reason: null, runnerUp: null, next: { ...result.next, pitchId: null } } : result,
     pinnedNote: await pinnedNoteOf(tx, planId),
-    nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
+    nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop, callerId) : null,
     // T35: "Still coming?" for the caller, on a decided plan only.
     ...(["locked", "booking", "booked"].includes(loop.row.status) ? { stillComing: await memberStillComing(tx, planId, callerId) } : {}),
     ...(iDecide ? { iDecide } : {}),

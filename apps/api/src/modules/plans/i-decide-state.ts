@@ -13,6 +13,7 @@ import {
 import type { z } from "zod";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
+import { blockedWith } from "../blocks/between";
 import { bookedWindow, toldWindow } from "./booked-time";
 import { closedIn } from "./engine";
 
@@ -178,10 +179,11 @@ export async function iDecideView(tx: Tx, planId: string, callerId: string): Pro
   const r = await readIDecide(tx, planId);
   if (!r) return null;
   const host = callerId === r.organiserId || callerId === r.coOrganiserId;
+  const across = host ? await blockedWith(tx, callerId, r.people.filter((p) => !p.guest).map((p) => p.id)) : new Set<string>();
   return {
     ...r.facts,
     showName: r.mark.show_name,
-    people: host ? r.people.map((p) => ({ name: p.name ?? "Someone", state: p.state, you: p.id === callerId, beforeChange: p.beforeChange })) : null,
+    people: host ? r.people.map((p) => ({ name: (across.has(p.id) ? null : p.name) ?? "Someone", state: p.state, you: p.id === callerId, beforeChange: p.beforeChange })) : null,
     suggestions: host ? r.suggestions.map(shown) : null,
   };
 }

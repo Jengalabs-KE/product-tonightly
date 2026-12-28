@@ -24,6 +24,7 @@ import { isLoop, lockPlanRow, organiserOnly, type PlanRow } from "./engine";
 import { isIDecide, noVoteHere, requireToldTime } from "./i-decide-state";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
+import { blockedBetween, blockedWith } from "../blocks/between";
 import { joinLine, leaveLine, settleSeats, takeSeatOr } from "./seats";
 import { clearSlotAnswers } from "./slots";
 import { reopenedAtOf } from "./timers";
@@ -116,7 +117,9 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
   // The older flow saves every vote as kind `vote` on a plan whose mode reads `simple` (the column's
   // default), where the engine looks for a `pick` only: there, any vote on a live place is an answer.
   const answered = new Set(isLoop(loop.row) ? [] : loop.input.votes.map((v) => v.personId));
-  const who = v2.nudgeTargets(loop.input, last).filter((id) => mem.has(id) && id !== by && !answered.has(id) && canAct(loop, id));
+  // The app's own reminders still reach them; this one is one person asking another.
+  const across = await blockedWith(tx, by, [...mem]);
+  const who = v2.nudgeTargets(loop.input, last).filter((id) => mem.has(id) && id !== by && !answered.has(id) && !across.has(id) && canAct(loop, id));
   for (const id of who) {
     await tx`insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${planId}, ${id}, 'manual')`;
   }
@@ -125,12 +128,13 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
 }
 
 /** How many people the organiser's "Nudge N people" would reach now (organiser view only). */
-export async function nudgeCount(tx: Tx, loop: Loop): Promise<number> {
+export async function nudgeCount(tx: Tx, loop: Loop, by: string): Promise<number> {
   if (loop.plan.state !== "open" || isIDecide(loop.row)) return 0;
   const rows = await tx<{ userId: string; at: Date }[]>`
     select user_id, max(sent_at) as at from public.plan_reminders_sent where plan_id = ${loop.row.id} and slot = 'manual' group by user_id`;
   const mem = members(loop);
-  return v2.nudgeTargets(loop.input, new Map(rows.map((r) => [r.userId, r.at.getTime()]))).filter((id) => mem.has(id) && canAct(loop, id)).length;
+  const across = await blockedWith(tx, by, [...mem]);
+  return v2.nudgeTargets(loop.input, new Map(rows.map((r) => [r.userId, r.at.getTime()]))).filter((id) => mem.has(id) && !across.has(id) && canAct(loop, id)).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -321,7 +325,8 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
       sp`update public.plan_members set state = 'in', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`);
     if (!seated) await joinLine(tx, planId, { userId });
   }
-  if (answer === "late" && row.organiserId && row.organiserId !== userId) {
+  // "Someone is running late" is about one person, so it does not cross a block.
+  if (answer === "late" && row.organiserId && row.organiserId !== userId && !(await blockedBetween(tx, row.organiserId, userId))) {
     await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${userId}` });
   }
   const r = await offerResize(tx, row, before, userId, answer);

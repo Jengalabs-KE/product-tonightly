@@ -18,6 +18,7 @@ import { isIDecide, noVoteHere } from "./i-decide-state";
 import { scheduleTimers } from "./lock";
 import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop, storeFreshCutoff } from "./loop";
 import { requireOrganiser } from "./read";
+import { takeOutBlockedBy } from "./take-out";
 import { lapseOpenAsks } from "./timers";
 
 /** Decision D4 is open: on "Re-open the vote" the old votes stay. `false` clears them. */
@@ -297,6 +298,8 @@ export async function restorePlan(tx: Tx, planId: string, userId: string): Promi
   if (open) await freshCutoff(tx, row, now, table);
   await tx`update public.plans set status = ${to}, settings = settings - 'called_off',
              state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+  // Somebody the organiser blocked while the Plan was off does not come back with it.
+  await takeOutBlockedBy(tx, row.id, userId);
 
   if (isLoop(row)) {
     if (open) await settleLoop(tx, row.id);

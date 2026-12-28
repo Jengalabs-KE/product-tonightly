@@ -36,3 +36,15 @@ if [ "${1:-}" = "pgtap" ]; then
 fi
 
 TEST_DB_NAME="$DB" bash "$repo/apps/api/scripts/test-db.sh"
+
+# The record of the steps applied, as `supabase db reset` keeps it: the terms records test reads it.
+{
+  echo "create schema supabase_migrations;"
+  echo "create table supabase_migrations.schema_migrations (version text primary key, statements text[], name text);"
+  for f in "$repo"/supabase/migrations/*.sql; do
+    n=$(basename "$f" .sql)
+    printf "insert into supabase_migrations.schema_migrations values ('%s', array[\$step\$" "${n%%_*}"
+    cat "$f"
+    printf "\$step\$], '%s');\n" "${n#*_}"
+  done
+} | psql_as postgres >/dev/null

@@ -120,15 +120,17 @@ export class DbHuddleClient implements HuddleClient {
     return this.deps.db.service(null, async (tx) => {
       const [p] = await tx<{
         id: string; linkCode: string | null; keycode: string | null; occasion: string | null; status: string; deadline: Date | null;
-        ws: Date | null; we: Date | null; maxMembers: number; organiserId: string | null; organiserFirstName: string | null;
+        ws: Date | null; we: Date | null; maxMembers: number; organiserId: string | null; organiserFirstName: string | null; lastDay: Date | null;
         inCount: number; winner: string | null;
       }[]>`
         select p.id, p.link_code, p.keycode, p.occasion, p.status, p.deadline,
                lower(${toldWindow(tx, "p")}) as ws, upper(${toldWindow(tx, "p")}) as we,
+               (p.plan_date + 1)::timestamp at time zone coalesce(pc.time_zone, 'Africa/Nairobi') as last_day,
                p.max_members, p.organiser_id, case when u.deleted_at is null then u.first_name end as organiser_first_name,
                (select count(*)::int from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out') as in_count,
                (select r.winning_pitch_id from public.plan_results r where r.plan_id = p.id order by r.created_at desc limit 1) as winner
           from public.plans p left join public.users u on u.id = p.organiser_id
+          left join public.cities pc on pc.id = p.city_id
          where p.id = ${planId} and p.kind = 'plan'`;
       if (!p) return null;
       // A pitch that is gone is not offered. A decided Plan still names the one it decided on.
@@ -166,6 +168,7 @@ export class DbHuddleClient implements HuddleClient {
         windowStart: start,
         windowEnd: end,
         ...(p.ws ? {} : { noTime: true }),
+        ...(p.lastDay ? { lastDay: p.lastDay } : {}),
         deadline: p.deadline ?? start,
         status: statusOf(p.status),
         pitches: summary,

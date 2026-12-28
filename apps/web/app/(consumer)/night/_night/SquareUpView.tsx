@@ -509,7 +509,7 @@ export function PayerView(p: PayerProps) {
                   {mine.notArrived ? <Notice tone="warning">{notArrivedWords(collector, mine.notArrived)}</Notice> : null}
                   <Text variant="label" as="p">Send {amount} to {collector}</Text>
                   <div className="c-row-between"><Text variant="title-3" as="p">{number ? formatPhone(number) : "their M-Pesa"}</Text>{number ? <Button size="sm" variant="secondary" onClick={() => void copy("number")}>{copied === "number" ? "Copied" : "Copy number"}</Button> : null}</div>
-                  {number ? null : <Text variant="caption" color="muted" as="p">Ask in the plan how to pay them.</Text>}
+                  {number || card.myState === "out" || card.status === "cancelled" || card.status === "expired" ? null : <Text variant="caption" color="muted" as="p">Ask in the plan how to pay them.</Text>}
                   <div className="c-row-between"><Text variant="title-3" as="p">{amount}</Text><Button size="sm" variant="secondary" onClick={() => void copy("amount")}>{copied === "amount" ? "Copied" : "Copy amount"}</Button></div>
                   {copied === "failed" ? <Notice tone="warning">Your browser wouldn&apos;t copy. Select the {number ? "number and amount" : "amount"} above instead.</Notice> : null}
                   <Text variant="caption" color="muted" as="p">In M-Pesa: Send money, {number ? "this number, " : ""}{amount}. Then come back and tap below. {collector} confirms when it arrives. Plansy never touches the money and never asks for your PIN.</Text>

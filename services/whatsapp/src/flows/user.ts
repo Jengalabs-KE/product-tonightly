@@ -173,13 +173,17 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   const now = ctx.clock.now();
   const occasion = occasionLabel(plan.occasion);
   const ref = memberRefFor(who);
+  // A plan stays open, or "locked", for a while after its time is over. With no time set, its day says when that is.
+  const over = plan.noTime ? plan.lastDay !== undefined && plan.lastDay <= now : plan.windowEnd <= now;
+  const decided = plan.status === 'locked' && !over;
+  // Called off or over: said before anybody is counted in.
+  if (!decided && (plan.status !== 'open' || over)) {
+    await say(copy.planClosed(occasion), 'plan_closed');
+    return;
+  }
   const r = await ctx.huddle.join(plan.planId, ref, firstName);
-  // A decided plan stays "locked" for a while after its time is over.
-  const decided = plan.status === 'locked' && (plan.noTime === true || plan.windowEnd > now);
-  const goesOn = plan.status === 'open' || decided;
   if (!r.ok) {
-    const closed = goesOn ? copy.notTakingNew : copy.planClosed(occasion);
-    await say(r.reason === 'full' ? copy.planFull : r.reason === 'not_found' ? copy.unknownCode : r.reason === 'approval_needed' ? copy.notInPlan : closed, 'join_refused');
+    await say(r.reason === 'full' ? copy.planFull : r.reason === 'not_found' ? copy.unknownCode : r.reason === 'approval_needed' ? copy.notInPlan : copy.notTakingNew, 'join_refused');
     return;
   }
   // The person asked to join by sending JOIN (or tapping "I'm in"); the reply says what we send and how to stop.
@@ -188,7 +192,8 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   }
   ctx.threads.add(plan.planId, who, now, plan.windowEnd);
   ctx.threads.markOut(plan.planId, who, false);
-  if (!r.alreadyIn) await ctx.tilly.memberEvent({ type: 'joined', planId: plan.planId, memberRef: ref, at: now });
+  // "Joined" is for somebody with a seat: a place in line is not one.
+  if (!r.alreadyIn && !r.waitingPosition) await ctx.tilly.memberEvent({ type: 'joined', planId: plan.planId, memberRef: ref, at: now });
   if (r.waitingPosition) {
     await say(copy.waitingInLine(occasion, r.waitingPosition), 'waiting_in_line');
     return;
@@ -202,11 +207,6 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
       { type: 'buttons', body, buttons: [cant] },
       r.alreadyIn ? 'already_in' : 'joined',
     );
-    return;
-  }
-  // Called off or over: nothing to vote on.
-  if (!goesOn) {
-    await say(copy.planClosed(occasion), 'plan_closed');
     return;
   }
   const buttons = [{ id: encodePayload({ action: 'votemenu', planId: plan.planId }), title: 'Vote now' }, cant];

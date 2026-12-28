@@ -1,5 +1,9 @@
 # Status
 
+## 28 Dec 2026: small open rows of the plan page (pxrows)
+
+On the phone, an answer or a vote that was saved stays on the plan page, also when the page was left before the reply came, and one that was refused is told. On WhatsApp, which stays off, joining a plan that is called off or over says so before anybody is counted in. On the web, "Ask in the plan" is left out where there is no message box. Two side scripts and three shaky tests are mended. Needs a phone check; the open rows are in docs/OPEN-ITEMS.md, "pxrows round 2".
+
 ## 28 Dec 2026: premium feel, the last group (pfp7)
 
 Me, Seen, Takes, Activity, Settings and Plus on the phone answer a tap at once and keep what is on screen while they reload. Choices that protect a person (who sees what, under 18, an unfollow, a consent or permission taken back) say "Saving…" until the server has them, and one that was not saved leaves a line until it is read. A profile or Take the server no longer gives goes from the screen. Needs a phone check: `.review/pfp7-r1.md` and `.review/pfp7-r2.md`, "Needs a real phone".

@@ -24,6 +24,8 @@ type P = Awaited<ReturnType<typeof plan>>;
 const members = (p: P) => e.admin.sql<{ userId: string; state: string; joinedVia: string; joinApproved: boolean }[]>`
   select user_id, state, joined_via, join_approved from public.plan_members where plan_id = ${p.id} and role = 'member' order by created_at`;
 const guests = (p: P) => e.admin.sql<{ firstName: string; state: string }[]>`select first_name, state from public.plan_guests where plan_id = ${p.id}`;
+const joinedEvents = (p: P) => e.admin.sql`
+  select 1 from public.whatsapp_agent_events where plan_ref = ${p.id} and type = 'joined'`;
 const webGuest = (p: P, firstName: string) =>
   caller(e).client.call("joinGuestPlan", { params: { linkCode: p.code }, body: { firstName } });
 const inCount = async (p: P) => (await caller(e).client.call("getGuestPlan", { params: { linkCode: p.code } })).inCount;
@@ -70,6 +72,55 @@ describe("JOIN on WhatsApp", () => {
     expect(await guests(p)).toHaveLength(0);
     expect(await members(p)).toMatchObject([{ userId: b.userId, state: "in", joinedVia: "whatsapp" }]);
     expect(await inCount(p)).toBe(2);
+  });
+
+  it("a decided plan whose time is over counts nobody in and tells the booking agent nothing", async () => {
+    const p = await plan();
+    await e.admin.sql`update public.plans set status = 'locked', agreed_window = null,
+      proposed_window = tstzrange(now() - interval '29 hours', now() - interval '26 hours') where id = ${p.id}`;
+    const who = waNumber();
+    await e.say(who, `JOIN ${p.code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toBe("The Dinner plan has ended, so it can't take new votes.");
+    expect(await members(p)).toHaveLength(0);
+    expect(await joinedEvents(p)).toHaveLength(0);
+  });
+
+  it("a new person who only gets a place in line is not told to the booking agent as joined", async () => {
+    const p = await plan();
+    await p.org.client.call("updatePlan", { params: { planId: p.id }, body: { seatLimit: 2 } });
+    const b = await signIn(e);
+    await b.client.call("joinPlan", { body: { linkCode: p.code } });
+    const who = waNumber();
+    await e.say(who, `JOIN ${p.code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toContain("in line");
+    expect(await joinedEvents(p)).toHaveLength(0);
+  });
+
+  it.each(["locked", "voting"])("a plan (%s) with no time whose day has passed counts nobody in", async (status) => {
+    const p = await plan();
+    await e.admin.sql`update public.plans set status = ${status}, agreed_window = null, proposed_window = null,
+      plan_date = current_date - 2 where id = ${p.id}`;
+    const who = waNumber();
+    await e.say(who, `JOIN ${p.code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toBe("The Dinner plan has ended, so it can't take new votes.");
+    expect(await members(p)).toHaveLength(0);
+  });
+
+  it("a plan still open after its time counts nobody in", async () => {
+    const p = await plan();
+    await e.admin.sql`update public.plans set status = 'voting', agreed_window = null,
+      proposed_window = tstzrange(now() - interval '29 hours', now() - interval '26 hours') where id = ${p.id}`;
+    const who = waNumber();
+    await e.say(who, `JOIN ${p.code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toBe("The Dinner plan has ended, so it can't take new votes.");
+    expect(await members(p)).toHaveLength(0);
+  });
+
+  it("a plan with no time, on a day still to come, counts a person in", async () => {
+    const p = await plan();
+    await e.admin.sql`update public.plans set agreed_window = null, proposed_window = null where id = ${p.id}`;
+    await e.say(waNumber(), `JOIN ${p.code}`, { name: "Amani Demo" });
+    expect(await members(p)).toHaveLength(1);
   });
 
   it("where the organiser lets people in, they wait to be let in", async () => {

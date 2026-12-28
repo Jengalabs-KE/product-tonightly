@@ -1,0 +1,368 @@
+/**
+ * Every place outside Takes and chat where one person's name, words, photo or act could still reach somebody
+ * across a block (pxblock step 2). Each is tried from both sides: the one who blocked, and the one who was.
+ * Made-up people only.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { takesClient, type TakesClient } from "../../src/modules/takes/test/helpers";
+import { handOverGoneOrganisers } from "../../src/modules/plans/organiser-gone";
+import { ok, testCode } from "./bookings-self-helpers";
+import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+
+let env: TestEnv;
+let places: string[];
+beforeAll(async () => {
+  env = await testEnv({ parties: true });
+  places = await seedPlaces(env, 3);
+});
+afterAll(async () => env.close());
+
+type P = Awaited<ReturnType<typeof signIn>> & { api: TakesClient; name: string };
+let n = 0;
+async function named(first: string): Promise<P> {
+  const p = await signIn(env);
+  const name = `${first}${++n}`;
+  await env.admin.sql`update public.users set first_name = ${name} where id = ${p.userId}`;
+  return Object.assign(p, { name, api: takesClient(env, { token: p.token ?? null }) });
+}
+const block = (a: P, b: P) => a.api.call("blockUser", { params: { userId: b.userId } });
+const sql = () => env.admin.sql;
+
+/** A Plan by `owner` that `others` joined by its link, and said "in" to. */
+async function planBy(owner: P, others: P[], status?: string, extra: Record<string, unknown> = {}) {
+  const { plan } = await owner.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), ...extra } as never });
+  for (const o of others) {
+    await o.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await o.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+  }
+  if (status) await sql()`update public.plans set status = ${status} where id = ${plan.id}`;
+  return plan;
+}
+const inPlan = async (planId: string, p: P) => (await sql()`select 1 from public.plan_members where plan_id = ${planId} and user_id = ${p.userId}`).length === 1;
+const notices = (p: P, type?: string) => sql()<{ type: string; payload: Record<string, unknown> }[]>`
+  select type, payload from public.notifications where user_id = ${p.userId} and (${type ?? null}::text is null or type = ${type ?? null})`;
+const everyNotice = async () => (await sql()<{ n: number }[]>`select count(*)::int as n from public.notifications`)[0]!.n;
+
+/** Runs `fn` for both directions: a blocks b, and b blocks a. */
+const bothWays = (title: string, fn: (block: (a: P, b: P) => Promise<unknown>) => Promise<void>) => {
+  it(`${title} (the one who blocked)`, () => fn((a, b) => block(a, b)));
+  it(`${title} (the one who was blocked)`, () => fn((a, b) => block(b, a)));
+};
+
+describe("what a block does to the plans, requests and crews of the two", () => {
+  it.each(["locked", "booking", "booked"])("a %s plan the blocker runs: out, without a word, and no booking is changed", async (status) => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(a, [b, c], status);
+    const [bk] = await sql()<{ id: string }[]>`
+      insert into public.bookings (code, plan_id, place_id, attempt, route, state, confirmed_by, party_size, requested_slot)
+      values (${testCode()}, ${plan.id}, ${places[0]!}, 1, 'whatsapp', 'confirmed', 'venue', 3, now() + interval '1 day') returning id`;
+    const before = await everyNotice();
+    const lines = (await sql()`select 1 from public.plan_messages where plan_id = ${plan.id}`).length;
+
+    expect((await a.api.call("getBlockEffects", { params: { userId: b.userId } })).plans).toEqual([expect.objectContaining({ planId: plan.id, booked: true })]);
+    await block(a, b);
+
+    expect(await inPlan(plan.id, b)).toBe(false);
+    expect(await inPlan(plan.id, c)).toBe(true);
+    expect(await everyNotice()).toBe(before);
+    expect((await sql()`select 1 from public.plan_messages where plan_id = ${plan.id}`).length).toBe(lines);
+    expect(await sql()`select 1 from public.plan_removals where plan_id = ${plan.id}`).toHaveLength(0);
+    expect(await sql()`select 1 from public.booking_events where booking_id = ${bk!.id}`).toHaveLength(0);
+    const [after] = await sql()<{ state: string; partySize: number }[]>`select state, party_size from public.bookings where id = ${bk!.id}`;
+    expect(after).toEqual({ state: "confirmed", partySize: 3 });
+  });
+
+  it("the sheet lists only the blocker's own live plans and crews, and says nothing about the other's", async () => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const open = await planBy(a, [b]);
+    const over = await planBy(a, [b], "happened");
+    const theirs = await planBy(b, [a]);
+    const others = await planBy(c, [a, b]);
+    const e = await a.api.call("getBlockEffects", { params: { userId: b.userId } });
+    expect(e.plans.map((p) => [p.planId, p.booked])).toEqual([[open.id, false]]);
+    expect(e.crews).toEqual([]);
+    expect((await b.api.call("getBlockEffects", { params: { userId: a.userId } })).plans.map((p) => p.planId)).toEqual([theirs.id]);
+    await block(a, b);
+    expect(await inPlan(over.id, b)).toBe(true);
+    expect(await inPlan(theirs.id, a)).toBe(true);
+    expect(await inPlan(others.id, a) && (await inPlan(others.id, b))).toBe(true);
+    expect((await a.api.call("getBlockEffects", { params: { userId: b.userId } })).plans).toEqual([]);
+  });
+
+  bothWays("a request to join that waits for an answer is gone, and cannot be answered or made again", async (doBlock) => {
+    const [a, b] = [await named("Amina"), await named("Baraka")];
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await sql()`update public.plans set settings = settings || '{"approval_needed": true}'::jsonb where id = ${plan.id}`;
+    await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    expect(await notices(a, "plan_join_request")).toHaveLength(1);
+    await doBlock(a, b);
+    expect(await inPlan(plan.id, b)).toBe(false);
+    await expectApiError(a.client.call("approveMember", { params: { planId: plan.id, userId: b.userId } } as never), 404);
+    await expectApiError(b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } }), 404);
+    // The notice about them was not sent yet, and is not sent now.
+    expect(await sql()`select 1 from public.notifications where user_id = ${a.userId} and type = 'plan_join_request' and state = 'queued'`).toHaveLength(0);
+  });
+
+  it("blocking while the other is being let in leaves nobody behind", async () => {
+    for (let i = 0; i < 5; i++) {
+      const [a, b] = [await named("Amina"), await named("Baraka")];
+      const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+      await Promise.allSettled([b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } }), block(a, b)]);
+      expect(await inPlan(plan.id, b)).toBe(false);
+    }
+  });
+
+  it("a plan called off before the block comes back without the blocked person, who hears nothing", async () => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(a, [b, c]);
+    await a.client.call("cancelPlan", { params: { planId: plan.id } });
+    await block(a, b);
+    await a.client.call("restorePlan", { params: { planId: plan.id } } as never);
+    expect(await inPlan(plan.id, b)).toBe(false);
+    expect(await notices(b, "plan_restored")).toHaveLength(0);
+    expect(await notices(c, "plan_restored")).toHaveLength(1);
+  });
+});
+
+describe("a new organiser", () => {
+  it("somebody who blocked a person who stays comes after the others", async () => {
+    const [a, b, c, d] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+    const plan = await planBy(a, [b, c, d]);
+    await block(b, c); // b joined first
+    await a.client.call("removeMember", { params: { planId: plan.id, userId: a.userId } });
+    const [p] = await sql()<{ organiserId: string }[]>`select organiser_id from public.plans where id = ${plan.id}`;
+    expect(p!.organiserId).toBe(d.userId);
+    expect(await inPlan(plan.id, b) && (await inPlan(plan.id, c))).toBe(true);
+  });
+
+  it.each(["leaves", "deletes their account"])("when only they are left to take over (the organiser %s), the person they blocked is taken out without a word", async (how) => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(a, [b, c]);
+    await block(b, c);
+    if (how === "leaves") await a.client.call("removeMember", { params: { planId: plan.id, userId: a.userId } });
+    else {
+      await sql()`update public.users set deleted_at = now() where id = ${a.userId}`;
+      await handOverGoneOrganisers(env.deps);
+    }
+    const [p] = await sql()<{ organiserId: string }[]>`select organiser_id from public.plans where id = ${plan.id}`;
+    expect(p!.organiserId).toBe(b.userId);
+    expect(await inPlan(plan.id, c)).toBe(false);
+    expect(await notices(c)).toHaveLength(0);
+  });
+
+  it("a crew: the next owner is somebody without a block in it, else the people they blocked leave", async () => {
+    const [a, b, c, d] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+    for (const p of [b, c, d]) await p.client.call("follow", { params: { userId: a.userId } });
+    const { crew } = await a.client.call("createCrew", { body: { name: "Friday", memberIds: [b.userId, c.userId, d.userId] } });
+    const { crew: two } = await a.client.call("createCrew", { body: { name: "Sunday", memberIds: [b.userId, c.userId] } });
+    const { crew: mine } = await b.client.call("createCrew", { body: { name: "Mine", memberIds: [] } });
+    // Joined in this order.
+    for (const [i, p] of [b, c, d].entries()) await sql()`update public.crew_members set joined_at = now() + make_interval(secs => ${i}) where user_id = ${p.userId}`;
+    await block(b, c);
+    expect((await b.api.call("getBlockEffects", { params: { userId: c.userId } })).crews).toEqual([]);
+    for (const id of [crew.id, two.id]) await a.client.call("removeCrewMember", { params: { crewId: id, userId: a.userId } });
+    const owner = async (id: string) => (await sql()<{ userId: string }[]>`select user_id from public.crew_members where crew_id = ${id} and role = 'owner'`)[0]!.userId;
+    const has = async (id: string, p: P) => (await sql()`select 1 from public.crew_members where crew_id = ${id} and user_id = ${p.userId}`).length === 1;
+    expect(await owner(crew.id)).toBe(d.userId);
+    expect(await has(crew.id, c)).toBe(true);
+    expect(await owner(two.id)).toBe(b.userId);
+    expect(await has(two.id, c)).toBe(false);
+    expect(await owner(mine.id)).toBe(b.userId);
+  });
+});
+
+describe("in a plan somebody else runs, neither reaches the other", () => {
+  bothWays("a place put forward: the place stays, the note and the name do not", async (doBlock) => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(c, [a, b]);
+    await sql()`update public.plans set settings = settings || '{"show_pitched_by": true, "anonymous_pitches": false}'::jsonb where id = ${plan.id}`;
+    await b.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]!, note: "Test note from B", source: "search" } });
+    const pitch = async (p: P) => (await p.client.call("listPitches", { params: { planId: plan.id } })).pitches[0]!;
+    expect(await pitch(a)).toMatchObject({ note: "Test note from B", pitchedBy: b.userId });
+    await doBlock(a, b);
+    expect(await pitch(a)).toMatchObject({ placeId: places[0], note: null, pitchedBy: null });
+    expect(await pitch(b)).toMatchObject({ note: "Test note from B", pitchedBy: b.userId });
+    expect(await pitch(c)).toMatchObject({ note: "Test note from B", pitchedBy: b.userId });
+  });
+
+  bothWays("the plan view and its card do not name the other", async (doBlock) => {
+    const [a, b] = [await named("Amina"), await named("Baraka")];
+    // Only the side that is not the organiser stays in the plan, so b runs it.
+    const plan = await planBy(b, [a]);
+    const words = async () => JSON.stringify(await a.client.call("getPlan", { params: { planId: plan.id } }));
+    expect(await words()).toContain(b.name);
+    await doBlock(a, b);
+    if (await inPlan(plan.id, a)) expect(await words()).not.toContain(b.name);
+    else await expectApiError(a.client.call("getPlan", { params: { planId: plan.id } }), 404);
+  });
+
+  bothWays("the night: who is here and who is home safe", async (doBlock) => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(c, [a, b], "booked");
+    const at = { params: { planId: plan.id } };
+    await doBlock(a, b);
+    for (const p of [a, b]) {
+      await p.client.call("nightHere", at);
+      await p.client.call("nightHomeSafe", at);
+    }
+    const night = async (p: P) => {
+      const x = await p.client.call("getNight", at);
+      return [x.here.map((m) => m.userId).sort(), x.homeSafe.map((m) => m.userId).sort()];
+    };
+    expect(await night(a)).toEqual([[a.userId], [a.userId]]);
+    expect(await night(b)).toEqual([[b.userId], [b.userId]]);
+    const both = [a.userId, b.userId].sort();
+    expect(await night(c)).toEqual([both, both]);
+    expect(await notices(a, "night_home_safe")).toHaveLength(0);
+    expect(await notices(b, "night_home_safe")).toHaveLength(0);
+    expect(await notices(c, "night_home_safe")).toHaveLength(2);
+  });
+
+  bothWays("the album: the other's photos and name", async (doBlock) => {
+    const [a, b, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(c, [a, b], "happened");
+    for (const p of [a, b]) {
+      await sql()`insert into public.plan_album_photos (plan_id, user_id, path, content_type, bytes, consent_at, ready_at)
+                  values (${plan.id}, ${p.userId}, ${`${plan.id}/${p.userId}.jpg`}, 'image/jpeg', 10, now(), now())`;
+    }
+    const names = async (p: P) => (await p.client.call("getAlbum", { params: { planId: plan.id } })).photos.map((x) => x.addedBy.firstName).sort();
+    expect(await names(a)).toEqual([a.name, b.name].sort());
+    await doBlock(a, b);
+    expect(await names(a)).toEqual([a.name]);
+    expect(await names(b)).toEqual([b.name]);
+    expect(await names(c)).toEqual([a.name, b.name].sort());
+  });
+
+  // One way round only: when the organiser blocks a member, the member is out of the plan.
+  it("\"Nudge\" and \"Running late\" do not pass between the organiser and a member who blocked them", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(org, [m, c]);
+    await block(m, org);
+    expect(await inPlan(plan.id, m)).toBe(true);
+    await org.client.call("nudgeFriends", { params: { planId: plan.id } });
+    expect(await notices(m, "plan_nudge")).toHaveLength(0);
+    expect(await notices(c, "plan_nudge")).toHaveLength(1);
+    await sql()`update public.plans set status = 'booked' where id = ${plan.id}`;
+    await m.client.call("answerStillComing", { params: { planId: plan.id }, body: { answer: "late" } });
+    expect(await notices(org, "plan_running_late")).toHaveLength(0);
+    await c.client.call("answerStillComing", { params: { planId: plan.id }, body: { answer: "late" } });
+    expect(await notices(org, "plan_running_late")).toHaveLength(1);
+  });
+});
+
+/** The organiser runs the plan, and a member of it blocked them (the member stays). */
+describe("a plan whose organiser a member blocked: neither is named to the other", () => {
+  it("\"Most people\": the line", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(org, []);
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 1 } });
+    for (const p of [m, c]) {
+      await p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+      await p.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    }
+    const line = async () => (await org.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!.line!.map((l) => l.firstName);
+    expect(await line()).toEqual([m.name, c.name]);
+    await block(m, org);
+    expect(await line()).toEqual([null, c.name]);
+  });
+
+  it("\"I decide\": who answered", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date(Date.now() + 3 * 86_400_000));
+    const { plan } = await org.client.call("createIDecide", { body: { placeId: places[0]!, when: { day, time: "19:00" }, showName: true } });
+    for (const p of [m, c]) await p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const people = async () => (await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop!.iDecide!.people!.map((p) => p.name);
+    expect(await people()).toEqual(expect.arrayContaining([m.name, c.name]));
+    await block(m, org);
+    expect(await people()).toEqual(expect.arrayContaining(["Someone", c.name]));
+    expect(await people()).not.toContain(m.name);
+  });
+
+  it("\"Ask for another place\": the ask is there, without the name, and no notice goes either way", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options: places } });
+    for (const p of [m, c]) await p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    const vote = (p: P, i: number) => p.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[i]!.id }, body: { value: "in" } });
+    await vote(org, 0);
+    await vote(m, 1);
+    await vote(c, 0);
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    await block(m, org);
+    await m.client.call("createRepickAsk", { params: { planId: plan.id }, body: { reason: "too_far" } });
+    const raw = JSON.stringify(await org.client.call("listRepickAsks", { params: { planId: plan.id } }));
+    expect(raw).toContain("too_far");
+    expect(raw).not.toContain(m.name);
+    expect(await notices(org, "plan_repick_ask")).toHaveLength(0);
+  });
+
+  it("the booking's \"Confirmed by …\"", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(org, [m, c], "locked");
+    await ok(org, "POST", `/plans/${plan.id}/bookings/self`, { route: "call", saidYes: true, placeId: places[0], slot: tomorrowEvening().proposedWindow.start, partySize: 3 }, 201);
+    const label = async (p: P) => (await ok(p, "GET", `/plans/${plan.id}/bookings`)).booking.label;
+    expect(await label(m)).toBe(`Confirmed by ${org.name}`);
+    await block(m, org);
+    expect(await label(m)).toBe("Confirmed by the organiser");
+    expect(await label(c)).toBe(`Confirmed by ${org.name}`);
+  });
+
+  it("the bill: somebody who left the plan is not named to a person across a block", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const plan = await planBy(org, [m, c], "happened");
+    await org.client.call("createSquareUp", { params: { planId: plan.id }, body: {
+      split: { mode: "even", members: [org.userId, m.userId, c.userId], totalCents: 300_000 }, payToNumber: "+254700000002", shareNumber: true, venueName: "Made-up Grill" } });
+    await sql()`delete from public.plan_members where plan_id = ${plan.id} and user_id = ${c.userId}`;
+    const read = async (p: P) => (await p.client.call("getSquareUp", { params: { planId: plan.id } })).squareUp!.lines.map((l) => l.name);
+    expect(await read(m)).toContain(c.name);
+    await block(c, m);
+    expect(await read(m)).not.toContain(c.name);
+    expect(await read(org)).toContain(c.name);
+  });
+});
+
+describe("parties", () => {
+  const party = async (host: P) => {
+    const d = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const start = `${d}T17:00:00.000Z`;
+    return host.client.call("createParty", { body: {
+      title: "Test party", type: "birthday", planDate: d, window: { start, end: new Date(Date.parse(start) + 5 * 3600_000).toISOString() },
+      plusOnesAllowed: 0, questions: [], adultsOnly: false, approvalNeeded: false,
+    } as never });
+  };
+  const going = (p: P, planId: string, linkCode: string) =>
+    p.client.call("rsvpParty", { params: { planId }, body: { linkCode, answer: "going", answers: {}, plusOnes: 0 } as never });
+
+  bothWays("a co-host's update, and a guest's answer, do not cross", async (doBlock) => {
+    const [host, co, g, other] = [await named("Host"), await named("Cohost"), await named("Guest"), await named("Other")];
+    const made = await party(host);
+    const planId = made.party.planId;
+    await sql()`insert into public.plan_members (plan_id, user_id, role, state) values (${planId}, ${co.userId}, 'cohost', 'in')`;
+    await doBlock(co, g);
+    for (const p of [g, other]) await going(p, planId, made.host!.linkCode);
+    expect((await notices(co, "party_rsvp")).map((x) => x.payload.userId)).toEqual([other.userId]);
+    expect((await notices(host, "party_rsvp")).map((x) => x.payload.userId).sort()).toEqual([g.userId, other.userId].sort());
+    await co.client.call("postPartyMessage", { params: { planId }, body: { body: "Test update from the co-host" } });
+    await host.client.call("postPartyMessage", { params: { planId }, body: { body: "Test update from the host" } });
+    const read = async (p: P) => (await p.client.call("listPartyMessages", { params: { planId } })).messages.map((m) => m.body).sort();
+    expect(await read(g)).toEqual(["Test update from the host"]);
+    expect(await read(other)).toEqual(["Test update from the co-host", "Test update from the host"]);
+    expect(await notices(g, "party_message")).toHaveLength(1);
+    expect(await notices(other, "party_message")).toHaveLength(2);
+    const list = async (p: P) => (await p.client.call("listPartyGuests", { params: { planId } })).guests.map((x) => x.userId).sort();
+    expect(await list(co)).toEqual([other.userId]);
+    expect(await list(host)).toEqual([g.userId, other.userId].sort());
+  });
+
+  bothWays("the answer to a party goes with the block, and an unblock does not bring it back", async (doBlock) => {
+    const [host, g] = [await named("Host"), await named("Guest")];
+    const made = await party(host);
+    await going(g, made.party.planId, made.host!.linkCode);
+    const before = await everyNotice();
+    await doBlock(host, g);
+    await host.api.call("unblockUser", { params: { userId: g.userId } });
+    await g.api.call("unblockUser", { params: { userId: host.userId } });
+    expect(await sql()`select 1 from public.party_rsvps where plan_id = ${made.party.planId}`).toHaveLength(0);
+    expect(await everyNotice()).toBe(before);
+  });
+});

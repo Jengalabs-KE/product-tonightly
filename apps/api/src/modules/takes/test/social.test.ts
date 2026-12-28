@@ -169,3 +169,20 @@ describe("venue replies", () => {
     await expectError(owner.api.call("putVenueReply", { params: { takeId: et.id }, body: { body: "Thanks for coming" } }), 400);
   });
 });
+
+// The whole of a block is in test/contract/plsblock.test.ts and pxblock-places.test.ts; this is its routes, on the Takes table.
+describe("blocks", () => {
+  it("block, list, what it touches and unblock, for a signed-in member only", async () => {
+    const me = await env.person();
+    const them = await env.person();
+    const who = { params: { userId: them.userId } };
+    for (const name of ["listBlocks", "getBlockEffects", "blockUser", "unblockUser"] as const)
+      await expectError(env.anon.call(name, name === "listBlocks" ? undefined : who), 401);
+    expect(await me.api.call("getBlockEffects", who)).toEqual({ plans: [], crews: [] });
+    expect(await me.api.call("blockUser", who)).toEqual({ blocked: true });
+    expect((await me.api.call("listBlocks")).blocked.map((b) => b.id)).toEqual([them.userId]);
+    expect((await them.api.call("listBlocks")).blocked).toEqual([]);
+    expect(await me.api.call("unblockUser", who)).toEqual({ blocked: false });
+    expect((await me.api.call("listBlocks")).blocked).toEqual([]);
+  });
+});

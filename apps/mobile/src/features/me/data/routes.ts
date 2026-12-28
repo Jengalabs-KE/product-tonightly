@@ -54,6 +54,7 @@ export interface B17RouteTypes {
   requestAccountDeletion: { body: T.DeleteAccountBody; res: T.DeletionStatus };
   cancelAccountDeletion: { res: T.DeletionStatus };
   listBlocks: { res: T.BlockList };
+  getBlockEffects: { params: { userId: string }; res: T.BlockEffects };
   blockUser: { params: { userId: string }; res: T.BlockResponse };
   unblockUser: { params: { userId: string }; res: T.BlockResponse };
 }
@@ -89,7 +90,8 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   getAccountDeletion: { method: "GET", path: "/me/account-deletion", access: "user", owner: "B37", backend: "built" },
   requestAccountDeletion: { method: "POST", path: "/me/account-deletion", access: "user", owner: "B37", backend: "built" },
   cancelAccountDeletion: { method: "DELETE", path: "/me/account-deletion", access: "user", owner: "B37", backend: "built" },
-  listBlocks: { method: "GET", path: "/me/blocks", access: "member", owner: "B09", backend: "pending" },
-  blockUser: { method: "PUT", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },
-  unblockUser: { method: "DELETE", path: "/users/:userId/block", access: "member", owner: "B09", backend: "pending" },
+  listBlocks: { method: "GET", path: "/me/blocks", access: "member", owner: "B09", backend: "built" },
+  getBlockEffects: { method: "GET", path: "/users/:userId/block", access: "member", owner: "B09", backend: "built" },
+  blockUser: { method: "PUT", path: "/users/:userId/block", access: "member", owner: "B09", backend: "built" },
+  unblockUser: { method: "DELETE", path: "/users/:userId/block", access: "member", owner: "B09", backend: "built" },
 };

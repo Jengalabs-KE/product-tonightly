@@ -509,6 +509,100 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByText(/Blocked\. You won't see/)).toBeTruthy();
     expect(screen.queryByTestId("follow")).toBeNull();
   });
+
+  const openBlock = async (h: Awaited<ReturnType<typeof b17Harness>>) => {
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-block"));
+  };
+
+  it("the block sheet says what happens, that they are not told, and which plans and crews of mine they leave", async () => {
+    const h = await b17Harness();
+    h.world.blockEffects.plans.push(
+      { planId: "44444444-4444-4444-8444-000000000001", title: "Friday dinner", planDate: "2027-01-08", booked: true },
+      { planId: "44444444-4444-4444-8444-000000000002", title: null, planDate: null, booked: false },
+    );
+    h.world.blockEffects.crews.push({ crewId: "44444444-4444-4444-8444-000000000003", name: "Test Crew" });
+    await openBlock(h);
+    expect(await screen.findByText("Friday dinner")).toBeTruthy();
+    expect(screen.getByText("Your plan")).toBeTruthy();
+    expect(screen.getByText("Test Crew")).toBeTruthy();
+    expect(screen.getByText(/We don't tell them\./)).toBeTruthy();
+    expect(screen.getByText(/A booking still counts them\. We don't change it, so change the number with the venue\./)).toBeTruthy();
+    expect(h.world.callsTo("PUT", `/users/${FRIEND}/block`)).toHaveLength(0); // nothing happens before the tap
+    press(tid("block-confirm"));
+    await screen.findByText(/Blocked\. You won't see/);
+    expect(h.world.callsTo("PUT", `/users/${FRIEND}/block`)).toHaveLength(1);
+  });
+
+  it("with no plan or crew of mine in it, the sheet lists none and mentions no booking", async () => {
+    const h = await b17Harness();
+    await openBlock(h);
+    await waitFor(() => expect(h.world.callsTo("GET", `/users/${FRIEND}/block`)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByLabelText("Loading")).toBeNull());
+    expect(screen.queryByTestId("block-effects")).toBeNull();
+    expect(screen.queryByText(/booking/)).toBeNull();
+  });
+
+  it("when that list cannot be read, the sheet says it in general words, and blocking still works", async () => {
+    const h = await b17Harness();
+    h.world.failing.add("GET /users/:id/block");
+    await openBlock(h);
+    expect((await screen.findByTestId("block-effects-unknown")).textContent).toMatch(/change the number with the venue/);
+    press(tid("block-confirm"));
+    await waitFor(() => expect(h.world.blocks.has(FRIEND)).toBe(true));
+  });
+
+  it("a block that fails says so in the sheet, and never 'opens soon'", async () => {
+    const h = await b17Harness();
+    h.world.failing.add("PUT /users/:id/block");
+    await openBlock(h);
+    press(await screen.findByTestId("block-confirm"));
+    expect(await screen.findByText("That didn't work on our side. Try again in a moment.")).toBeTruthy();
+    expect(screen.getByTestId("block-confirm")).toBeTruthy();
+    expect(screen.queryByText(/Blocked\. You won't see/)).toBeNull();
+    expect(screen.queryByText(/opens soon/)).toBeNull();
+  });
+
+  it("blocks the author from their Take, whose page then says so", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakeView takeId={TAKE} />));
+    press(await screen.findByLabelText("More"));
+    press(await screen.findByTestId("take-block"));
+    press(await screen.findByTestId("block-confirm"));
+    expect(await screen.findByTestId("take-blocked")).toBeTruthy();
+    expect(h.world.blocks.has(FRIEND)).toBe(true);
+    expect(screen.queryByTestId("take-view")).toBeNull();
+  });
+
+  it("my own Take, and a signed-out reader, have no Block", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakeView takeId={MY_TAKE} />));
+    press(await screen.findByLabelText("More"));
+    await screen.findByTestId("take-delete");
+    expect(screen.queryByTestId("take-block")).toBeNull();
+    cleanup();
+    const out = await b17Harness({ signedIn: false });
+    render(out.wrap(<TakeView takeId={TAKE} />));
+    press(await screen.findByLabelText("More"));
+    await screen.findByTestId("take-report");
+    expect(screen.queryByTestId("take-block")).toBeNull();
+  });
+
+  it("a report that fails shows the server's words, and no promise that it opens soon", async () => {
+    const h = await b17Harness();
+    h.world.failing.add("POST /reports");
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-report"));
+    press(await screen.findByText("Something else"));
+    press(tid("report-send"));
+    expect(await screen.findByText("That didn't work on our side. Try again in a moment.")).toBeTruthy();
+    expect(screen.queryByTestId("report-sent")).toBeNull();
+    expect(screen.queryByText(/opens soon/)).toBeNull();
+  });
 });
 
 describe("Activity", () => {

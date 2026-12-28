@@ -30,7 +30,9 @@ A plan that is already locked or booked: the blocked person is taken out there t
 | Place | Block applied? |
 | --- | --- |
 | Plan view: card lines, "Most people" line, "I decide" answers, bill lines of people who left, "Confirmed by" on a booking | Yes, fixed (name left out) |
-| Plan view: list of who is in it | Known limit (finding 6) |
+| Plan view: list of who is in it | Name and photo: yes, on main (the app shows "Friend"). That somebody is in, their answer, votes and role stay: known limit |
+| The line that says how a plan was decided: plan view, chat, result page | Yes, fixed in pxblock-fix1 ("The organiser" in place of the name, also for lines written before the block) |
+| The payer's M-Pesa number on a bill | Yes, fixed in pxblock-fix1 (sent as empty) |
 | Plan chat | Yes, fixed (step 02) |
 | Places put forward: note and name | Yes, fixed (step 02); the place itself stays |
 | "Ask for another place" | Yes, fixed (no name, no notice) |
@@ -57,7 +59,7 @@ A plan that is already locked or booked: the blocked person is taken out there t
 
 ## Step 3: the review's findings
 - 5 party updates: fixed, tested both ways.
-- 6 names in plans run by others: known limit, below.
+- 6 names in plans run by others: hidden on main in the list of who is in; in the decision line and on a bill since pxblock-fix1. What stays is below.
 - 7 report after blocking: fixed for a comment, a Take and a person. Someone who was blocked gets the same "not found" as for a comment that is gone.
 - 8 and 9 refused place reports: settled on main (they have their own route and show the server's words).
 - 10 weak tests: the phone tests now check the words shown.
@@ -67,7 +69,7 @@ A plan that is already locked or booked: the blocked person is taken out there t
 - 14 "opens soon" words: gone, with a test.
 
 ## Known limits
-- In a plan or Crew somebody else runs, both stay. Each still sees the other's first name in the list of who is in it, their answer and votes, and lines the app wrote before the block ("Amina is in").
+- In a plan or Crew somebody else runs, both stay. Neither sees the other's name or photo there (the app shows "Friend"). Each can still see that somebody is in, their answer, their votes and their role. (Corrected in pxblock-fix1: this file first said that the name still shows.)
 - An Activity line already sent keeps the name of somebody who ran the plan then and no longer does. Fixing it needs the organiser's ID stored with each message.
 - Something done in the same second as the block (a new plan with an invitation, a follow) can show for about 10 seconds, until the job above takes it away.
 - A signed-out person can open a live plan link and join as a guest under any name. We cannot link that guest to a blocked account.

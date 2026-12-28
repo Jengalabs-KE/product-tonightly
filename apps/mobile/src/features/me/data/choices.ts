@@ -108,6 +108,7 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
     if (gone()) return false;
     const call = c.run();
     let failed: { e: unknown } | null = null;
+    let tookLine = false;
     try {
       const answer = await inTime(call);
       if (gone()) return false;
@@ -124,11 +125,13 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
     if (newest) {
       wanted = without(wanted, key);
       // Saved: an older try's line, also one a late answer left while this one was on its way, has nothing left to say.
+      // The older one may have landed last all the same: then the pages show what the server has.
+      tookLine = !failed && lost.has(key);
       lost = failed ? new Map(lost).set(key, lineFor(c.what, failed.e, c.unsure)) : without(lost, key);
       changed();
     }
+    if (failed || tookLine) readAgain();
     if (failed) {
-      readAgain();
       if (failed.e === NO_ANSWER) void call.then(late, lateFailure);
     }
     return !failed;

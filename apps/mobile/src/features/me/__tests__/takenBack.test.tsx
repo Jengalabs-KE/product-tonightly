@@ -393,3 +393,28 @@ describe("the picks, once the withdrawal is settled", () => {
     await waitFor(() => expect(personal.at(-1)).toBe(false));
   });
 });
+
+describe("a choice whose older try landed last", () => {
+  it("its answer came first: when the newer one is saved, the page reads what the server has", async () => {
+    const h = await b17Harness();
+    open(h, <PrivacyPage />);
+    await screen.findByText("My Takes");
+    shortWait();
+    const dead = h.hold("PATCH /me/profile");
+    press(chip("Friends"));
+    await screen.findByTestId("choices-lost");
+    vi.restoreAllMocks();
+    const newer = h.hold("PATCH /me/profile");
+    press(chip("Only me"));
+    await act(async () => dead.answer());
+    await screen.findByTestId("choices-lost");
+    await calm();
+    const read = h.hold("GET /me/profile");
+    newer.answer();
+    await waitFor(() => expect(screen.queryByTestId("saving-takes")).toBeNull());
+    // The older one landed on top of it.
+    h.world.profilePrivacy.takes = "friends";
+    read.answer();
+    await waitFor(() => expect(chip("Friends").getAttribute("aria-pressed") ?? chip("Friends").getAttribute("aria-selected") ?? chip("Friends").getAttribute("aria-checked")).toBe("true"));
+  });
+});

@@ -24,6 +24,7 @@ import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
 import { tappedPlanRow } from "../ui/sharedTitle";
 import { useReasons } from "../ui/reasons";
+import { StillSending } from "../ui/stillSending";
 import { Swap } from "../ui/swap";
 import { ChatSkeleton, FieldsSkeleton } from "../ui/skeletons";
 import { Appear } from "@/src/ui/motion";
@@ -251,12 +252,14 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
   // My answer as tapped, shown until the server has spoken (M8-04).
   const [tapped, setTapped] = useState<"works" | "other_time" | "cant" | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // The server has not answered the last time answer, or the confirm, yet.
+  const [waiting, setWaiting] = useState<{ time?: boolean; confirm?: boolean }>({});
   const why = useReasons();
   const play = useHaptics();
   // This block leaves the page when the plan closes; a reason that comes with that is kept instead.
   const here = (b: PlanBundle) => isOpen(b.plan.status);
   // Answers go in the order they were tapped; only the last one clears what is shown.
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const sending = useRef<Promise<unknown> | undefined>(undefined);
   const taps = useRef(0);
   const hist = useMemo(() => histogram(d.availability, proposed, day, min, max), [d.availability, proposed, day, min, max]);
   const best = bestOption(d.availability);
@@ -265,6 +268,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
   const answer = (a: "works" | "other_time" | "cant") => {
     const n = ++taps.current;
     setTapped(a);
+    setWaiting((w) => ({ ...w, time: true }));
     setOtherOpen(false);
     why.clear();
     // plan/25: on an "I decide" plan, the version on screen goes with the answer.
@@ -281,6 +285,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
         params: { planId: plan.id },
         body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
       }));
+      if (newest()) setWaiting((w) => ({ ...w, time: false }));
       if (r.ok) {
         analytics.track("availability_answered", { answer: a }, { planId: plan.id });
         // Saved, so it stands also when the read after it fails.
@@ -303,11 +308,13 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
     setConfirming(true);
     why.clear();
     setAgreeing(best.range);
+    setWaiting((w) => ({ ...w, confirm: true }));
     const r = await q.ask({
       about: "confirm", lost: "The time wasn't confirmed.", unsure: "We couldn't check if the time was confirmed.",
       here, held: (b) => !!b.plan.agreedWindow && sameTime(b.plan.agreedWindow, best.range),
       onHeld: () => why.takeBack("confirm"),
     }, () => api.call("confirmWindow", { params: { planId: plan.id }, body: best.range }));
+    setWaiting((w) => ({ ...w, confirm: false }));
     if (r.ok) {
       const saved = r.value?.plan;
       if (saved) q.patch((b) => ({ ...b, plan: saved }));
@@ -337,6 +344,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
         <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(agreed, day)}.`}</Notice>
       )}
       </Swap>
+      <StillSending on={!!waiting.time || !!waiting.confirm} />
       {best && !agreed ? (
         <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
           <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>

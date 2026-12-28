@@ -69,6 +69,7 @@ The phone's own strip starts at 520, so every button is clear of it. The x measu
 | Ask from any page | Test Files 1 passed (1), Tests 43 passed (43) |
 | API: `plans.test.ts` | Test Files 1 passed (1), Tests 10 passed (10) |
 | API: all plan contract tests and `guest-place` | Test Files 32 passed (32), Tests 623 passed (623) |
+| API, counts of the third check (`.review/pfp5-r3.md`), not of this session | Plan contract tests: Test Files 16 passed (16), Tests 280 passed (280), and Test Files 15 passed (15), Tests 302 passed (302). All guest tests and the other plan and pitch tests: Test Files 26 passed (26), Tests 372 passed (372) |
 | Type check: app, app's node config, API | no errors |
 | Lint: plan folder, `ui`, the changed store test; API plans and its test | no errors |
 

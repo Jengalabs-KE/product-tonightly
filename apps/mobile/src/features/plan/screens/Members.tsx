@@ -22,6 +22,7 @@ import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
 import { useReasons } from "../ui/reasons";
+import { StillSending } from "../ui/stillSending";
 import { Swap } from "../ui/swap";
 import { RowsSkeleton } from "../ui/skeletons";
 
@@ -155,12 +156,13 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   // Shown as let in at the tap; put back, with why, if the server says no (M8-04).
   const play = useHaptics();
   const why = useReasons();
-  const [approving, setApproving] = useState<ReadonlySet<string>>(new Set());
+  // Per person: whether the server has still to answer.
+  const [approving, setApproving] = useState<ReadonlyMap<string, boolean>>(new Map());
   const approve = async (userId: string) => {
     if (approving.has(userId)) return;
     setErr(null);
     why.clear();
-    setApproving((s) => new Set(s).add(userId));
+    setApproving((s) => new Map(s).set(userId, true));
     const who = plan.members.find((m) => m.userId === userId);
     const name = who ? nameOf(who) : "Someone";
     const about = `in:${userId}`;
@@ -169,6 +171,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       held: (b) => b.plan.members.some((m) => m.userId === userId && m.joinApproved),
       onHeld: () => why.takeBack(about),
     }, () => api.call("approveMember", { params: { planId: plan.id, userId } }));
+    setApproving((s) => new Map(s).set(userId, false));
     if (r.ok) {
       q.patch((b) => ({ ...b, plan: { ...b.plan, members: b.plan.members.map((m) => (m.userId === userId ? { ...m, joinApproved: true } : m)) } }));
       await q.settle();
@@ -176,7 +179,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       why.say(about, r);
       play("error");
     }
-    setApproving((s) => new Set([...s].filter((x) => x !== userId)));
+    setApproving((s) => new Map([...s].filter(([x]) => x !== userId)));
   };
 
   const toggle = (id: string) => setPicked((s) => {
@@ -243,7 +246,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}
       {plan.members.map((m) => (
         <MemberRow key={m.userId} m={approving.has(m.userId) ? { ...m, joinApproved: true } : m} me={m.userId === q.myId} availability={answers.get(m.userId)}
-          right={!iOrganise || m.userId === q.myId || approving.has(m.userId) ? null : !m.joinApproved ? (
+          right={approving.has(m.userId) ? <StillSending on={!!approving.get(m.userId)} /> : !iOrganise || m.userId === q.myId ? null : !m.joinApproved ? (
             <View style={{ gap: 4 }}>
               <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button>
               <Button size="xs" variant="ghost" onPress={() => setDropping(m)} testID={`say-no-${m.userId}`}>Say no</Button>

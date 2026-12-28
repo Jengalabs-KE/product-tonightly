@@ -224,15 +224,20 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const settle = useCallback(() => withTimeout(refresh(), VOTE_TIMEOUT_MS).then(() => undefined, () => undefined), [refresh]);
 
   const ask = useCallback(
-    async <T>({ about, lost, unsure, held, here: fits, after, noLimit, onHeld }: AskOptions, send: () => Promise<T>): Promise<AskOutcome<T>> => {
+    async <T>({ about, lost, unsure, held: holdsIt, here: fits, after, noLimit, onHeld }: AskOptions, send: () => Promise<T>): Promise<AskOutcome<T>> => {
       const mine = () => !!myId && signedInAs(session, myId)();
       const stop = { ok: false as const, message: "Sign in to change this plan.", unsure: null, here: alive.current };
       if (!k || !mine()) return stop;
       const n = newTry(k, about);
       const newest = () => isNewest(k, about, n);
-      await after?.catch(() => undefined);
+      // The plan held this already at the tap: that it still does proves nothing about a refused try.
+      const cur = memory.get(k);
+      const had = !!cur && holdsIt(cur) === true;
+      if (after) await after.catch(() => undefined);
       // An answer that waited its turn while someone else signed in is not theirs to send.
       if (!mine()) return stop;
+      // A newer try was made while this one waited its turn: that one is what the person wants.
+      if (after && !newest()) return { ok: false, message: "", unsure: null, here: false };
       const call = send();
       let yes: { value: T } | null = null;
       let given = false;
@@ -255,11 +260,13 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         const now = newest() ? await reading : null;
         const landed = yes as { value: T } | null;
         if (landed) return { ok: true, value: landed.value };
+        const again = had && !isNetwork(e);
+        const held = again ? () => undefined : holdsIt;
         const holds = now ? held(now) : undefined;
         if (holds) return { ok: true, value: null };
         given = true;
         const here = alive.current && newest() && (!now || !fits || fits(now));
-        const known = holds === false;
+        const known = holds === false || (again && !!now);
         if (newest() && mine()) tell(k, about, { lost, unsure, reason, known, held, takeBack: here ? () => onHeld?.() : undefined });
         return { ok: false, message: reason, unsure: known ? null : unsure, here };
       }

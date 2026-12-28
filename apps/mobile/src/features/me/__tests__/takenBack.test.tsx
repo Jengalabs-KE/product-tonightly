@@ -520,3 +520,24 @@ describe("the visit check of a new Take, while location is being turned off", ()
     expect(await screen.findByText(/the Take just won't say Visited/)).toBeTruthy();
   });
 });
+
+describe("a place asked for before the person left", () => {
+  it("is not used for whoever is there afterwards", async () => {
+    const h = await b17Harness();
+    await yes(h, "location");
+    let place!: (at: { lat: number; lng: number }) => void;
+    let slow = false;
+    const device: DeviceLocation = { ...phone, current: () => (slow ? new Promise((r) => { place = r; }) : Promise.resolve(null)) };
+    const { result } = renderHook(() => useHubLocation(), inside(h, (c) => <HubLocationProvider device={device}>{c}</HubLocationProvider>));
+    await waitFor(() => expect(result.current.canUseDevice).toBe(true));
+    slow = true;
+    act(() => void result.current.locateMe());
+    await calm();
+    await act(async () => h.deps.session.signOut());
+    await calm();
+    await act(async () => place({ lat: -1.264, lng: 36.803 }));
+    await calm();
+    expect(result.current.state.kind).not.toBe("device");
+    expect(result.current.where).toEqual({});
+  });
+});

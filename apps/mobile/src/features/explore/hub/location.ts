@@ -107,7 +107,7 @@ const listeners = new Set<() => void>();
 const changed = (except: () => void) => listeners.forEach((l) => l !== except && l());
 
 function useLocationState(device: DeviceLocation): HubLocation {
-  const { api, analytics, kv } = useShell();
+  const { api, analytics, kv, session: store } = useShell();
   const session = useSession();
   const [held, setState] = useState<LocationState>({ kind: "loading" });
   const [answered, setConsent] = useState<LocationConsent>("unknown");
@@ -192,15 +192,18 @@ function useLocationState(device: DeviceLocation): HubLocation {
     // The phone is never asked, and its position never read, without a recorded yes (docs/legal/07 rule 6).
     if (!signedIn || consentRef.current !== "yes" || wantedNow("consent", "location") === false) return;
     const back = takenBack("consent", "location");
+    // Asked for by this person: once they have left the phone, it is not used for whoever is there.
+    const left = store.timesLeft();
     gen.current++;
     setBusy(true);
     setNote(null);
     try {
       const ok = (await device.allowed()) || (await device.ask());
       const p = ok ? await device.current() : null;
-      if (back()) return;
+      if (back() || store.timesLeft() !== left) return;
       if (p) {
         await kv.remove(areaKey(who)).catch(() => undefined);
+        if (store.timesLeft() !== left) return;
         setState({ kind: "device", ...p });
         notify();
       } else {
@@ -210,10 +213,11 @@ function useLocationState(device: DeviceLocation): HubLocation {
     } finally {
       if (live.current) setBusy(false);
     }
-  }, [device, fromArea, kv, notify, signedIn, who]);
+  }, [device, fromArea, kv, notify, signedIn, store, who]);
 
   const answer = useCallback(async (yes: boolean) => {
     if (!signedIn) return false;
+    const left = store.timesLeft();
     setBusy(true);
     setNote(null);
     try {
@@ -224,13 +228,14 @@ function useLocationState(device: DeviceLocation): HubLocation {
       return false;
     }
     setBusy(false);
+    if (store.timesLeft() !== left) return false;
     gen.current++; // a read that started before this answer must not bring the ask back
     keep(yes ? "yes" : "no");
     if (yes) await locateMe();
     else setState((await fromArea()) ?? { kind: "none", reason: "declined" });
     notify();
     return true;
-  }, [analytics, api, fromArea, keep, notify, locateMe, signedIn]);
+  }, [analytics, api, fromArea, keep, notify, locateMe, signedIn, store]);
 
   const pickArea = useCallback(async (name: string | null) => {
     if (!name) {

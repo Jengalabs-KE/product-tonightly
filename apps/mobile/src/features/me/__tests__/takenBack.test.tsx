@@ -7,6 +7,13 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aiAnswer, C_AI } from "../../ask/aiConsent";
 import { useAiGate } from "../../ask/useAiGate";
+import { ActivityScreen } from "../../activity";
+import { SeenFeedScreen } from "../../seen/Feed";
+import { TakesFeed } from "../../takes/Feed";
+import { PlaceTakes } from "../../takes/PlaceTakes";
+import { MineScreen } from "..";
+import { forgetRemoved } from "../data/memory";
+import { MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
 import { HubLocationProvider, useHubLocation, type DeviceLocation } from "../../explore/hub/location";
 import { PermissionsPage } from "../../settings/Privacy";
 import { usePersonalisation } from "../../tonight/picks/usePersonalised";
@@ -135,5 +142,36 @@ describe("a permission on its way off is not used", () => {
     await calm();
     press(screen.getByText("send"));
     expect(sent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a next page that was asked for before a block", () => {
+  const words = (n: number) => take({ id: n === 1 ? TAKE : MY_TAKE, mine: false, text: `Words ${n}` });
+  const act_ = (n: number) => ({ id: `33333333-3333-4333-8333-00000000001${n}`, type: "take_comment", title: `Words ${n}`, body: "", url: null, at: new Date(Date.now() - n * 60_000).toISOString(), opened: true });
+  const seen = (n: number) => ({ kind: "take", id: words(n).id, at: words(n).createdAt, take: words(n), name: "Saffron Yard", category: "food", why: null });
+  const mine = (n: number) => take({ id: n === 1 ? TAKE : MY_TAKE, mine: true, text: `Words ${n}` });
+  const seenBody = (n: number, more: boolean) => ({ items: [seen(n)], coldStart: false, nextPage: more ? 1 : null });
+  const takeBody = (t: ReturnType<typeof take>, more: boolean) => ({ takes: [t], nextBefore: more ? "after-1" : null });
+
+  it.each([
+    ["Seen", () => <SeenFeedScreen />, "GET /me/seen", "Show more", (n: number, more: boolean) => seenBody(n, more), /Words 1/, /Words 2/],
+    ["Activity", () => <ActivityScreen />, "GET /me/activity", "Show more", (n: number, more: boolean) => ({ items: [act_(n)], nextBefore: more ? "after-1" : null }), /Words 1/, /Words 2/],
+    ["a place's Takes", () => <PlaceTakes target={{ kind: "place", id: PLACE, name: "Saffron Yard" }} />, `GET /places/${PLACE}/takes`, "Show more", (n: number, more: boolean) => takeBody(words(n), more), /Words 1/, /Words 2/],
+    ["your Takes", () => <MineScreen params={{ list: "takes" }} />, "GET /me/takes", "Show more", (n: number, more: boolean) => takeBody({ ...mine(n), overall: n }, more), /, 1 stars/, /, 2 stars/],
+    ["the Takes tab", () => <TakesFeed />, "GET /me/seen", "More Takes", (n: number, more: boolean) => seenBody(n, more), /Words 1/, /Words 2/],
+  ])("%s: it adds nothing", async (_what, page, call, button, body, first, late) => {
+    const h = await b17Harness();
+    // The Takes tab reads on past a page only while it brings no Take, so its first page has one.
+    h.hold(call).answer(body(1, true));
+    open(h, page());
+    const shown = () => screen.queryAllByText(first).length + screen.queryAllByLabelText(first).length;
+    const added = () => screen.queryAllByText(late).length + screen.queryAllByLabelText(late).length;
+    await waitFor(() => expect(shown()).toBeGreaterThan(0));
+    const next = h.hold(call);
+    press(screen.getByText(button));
+    act(() => forgetRemoved());
+    next.answer(body(2, false));
+    await calm();
+    expect(added()).toBe(0);
   });
 });

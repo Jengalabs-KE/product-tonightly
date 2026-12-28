@@ -16,6 +16,7 @@ import { useAnalytics, useSession } from "@/src/shell/Shell";
 import { Button, Chip, IconButton, Notice, SegmentedControl, Sheet, space, Text } from "../me/kit";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { timesRemoved } from "../me/data/memory";
 import { useTargetNames, targetOf } from "../me/data/names";
 import { useMore } from "../me/data/pages";
 import { useReactions } from "../me/data/reactions";
@@ -163,7 +164,10 @@ function AccountFeed() {
       read.push(...got.items);
       return got;
     };
+    const removed = timesRemoved();
     const { nextPage } = await readSeenPages(page, next, friends.data);
+    // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
+    if (timesRemoved() !== removed) return;
     // Only what these pages held is added, under what is on screen now: a reaction given while they loaded stays, and
     // a Take that a newer read left out does not come back.
     friends.setData((d) => {

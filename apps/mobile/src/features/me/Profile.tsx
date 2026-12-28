@@ -18,6 +18,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "./data/client";
 import { useLoad } from "./data/load";
+import { timesRemoved } from "./data/memory";
 import { addNew, readUpTo, useMore } from "./data/pages";
 import { useSends } from "./data/sends";
 import { tapTake } from "./data/tapped";
@@ -184,7 +185,10 @@ function MyTakes() {
   const cursor = list.data?.nextBefore;
   const { more, loadMore, nearEnd } = useMore(cursor, async (before) => {
     setError(null);
+    const removed = timesRemoved();
     const next = await page(before);
+    // A block or a deleted Take since this page was asked for: it may hold what was just taken away.
+    if (timesRemoved() !== removed) return;
     // Only under the list it was read for: a refresh meanwhile may have moved the end, and the rows between would be missing.
     list.setData((d) => (d?.nextBefore === before ? joinTakes(d, next) : d));
   }, (e) => setError(messageFor(e)));

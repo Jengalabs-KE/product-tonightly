@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { C_AI } from "../../ask/aiConsent";
 import { AskScreen } from "../../ask/AskScreen";
-import { useAiGate } from "../../ask/useAiGate";
+import { OFFLINE_WAITS, useAiGate } from "../../ask/useAiGate";
 import { PermissionsPage } from "../../settings/Privacy";
 import { CHOICE_TIMEOUT_MS, choose, useLost } from "../data/choices";
 import { b17Harness } from "./harness";
@@ -32,6 +32,9 @@ vi.mock("expo-router", async () => {
     Redirect: () => null,
   };
 });
+/** The phone's connection; a page hears of a change at its next drawing. */
+const net = vi.hoisted(() => ({ on: true }));
+vi.mock("expo-network", () => ({ useNetworkState: () => ({ isConnected: net.on, isInternetReachable: net.on }) }));
 /** The questions that left the phone, by the words. */
 const asked = vi.hoisted(() => ({ texts: [] as string[] }));
 vi.mock("expo/fetch", () => ({
@@ -99,7 +102,10 @@ async function allowedLate() {
   return { ...o, answer };
 }
 
-beforeEach(() => void (asked.texts = []));
+beforeEach(() => {
+  asked.texts = [];
+  net.on = true;
+});
 afterEach(() => {
   cleanup();
   focus.pages.clear();
@@ -378,5 +384,30 @@ describe("somebody else signs in while an answer is on its way", () => {
     expect(card()).toBeTruthy();
     expect(screen.queryByText(/^We couldn't confirm/)).toBeNull();
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe("a Tilly page without a connection", () => {
+  it("says so in place of asking for a permission that is there, and sends the question once back online", async () => {
+    const { h, sent, dropped, page } = await opened({ yes: true });
+    net.on = false;
+    const again = () => page.rerender(h.wrap(<Ask sent={sent} dropped={dropped} />));
+    again();
+    const read = h.hold(READ);
+    await act(async () => { for (const p of [...focus.pages]) p(); });
+    ask();
+    read.lose();
+    await calm();
+    expect(screen.getByText(OFFLINE_WAITS)).toBeTruthy();
+    expect(card()).toBeNull();
+    expect(sent).not.toHaveBeenCalled();
+    net.on = true;
+    const online = h.hold(READ);
+    await act(async () => again());
+    expect(card()).toBeNull();
+    online.answer();
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(OFFLINE_WAITS)).toBeNull();
+    expect(dropped).not.toHaveBeenCalled();
   });
 });

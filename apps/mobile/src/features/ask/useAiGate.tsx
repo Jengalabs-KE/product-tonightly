@@ -11,6 +11,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { PLATFORM } from "@/src/shell/config";
+import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Notice } from "@/src/ui";
 import { CHOICE_TIMEOUT_MS, sendYes, useKept, useWanted, wantedNow } from "../me/data/choices";
@@ -22,6 +23,8 @@ import { tillyMode, useWho } from "./model/useTilly";
 /** A question that waits longer than this for the answer says so. */
 const SAY_WAITING_MS = 1_000;
 export const WAITING = "Checking if Tilly may answer. Your question waits until we know.";
+
+export const OFFLINE_WAITS = "You're offline. Your question waits until you're back online.";
 
 /** What came in, or null when the server does not answer in time: then the person is asked, or told. */
 function inTime<T>(answer: Promise<T>): Promise<T | null> {
@@ -138,6 +141,19 @@ export function useAiGate(surface: string): AiGate {
     if (aiRef.current === null) void readRef.current();
   }, [who]);
 
+  // No connection to read the answer with: asking for a permission that may be there already helps nobody.
+  const offline = useOffline();
+  const cut = pendingFor === who && signedIn && offline && !off && ai === null;
+  useEffect(() => {
+    if (offline || !pendingRef.current || aiRef.current === "yes" || aiRef.current === "no") return;
+    // Back online: the question goes on waiting, without the card, until the answer is in.
+    void Promise.resolve().then(() => {
+      aiRef.current = "loading";
+      setAi("loading");
+      return readRef.current();
+    });
+  }, [offline]);
+
   // Held while the answer is read: nothing for a moment, then a line, so a slow answer never looks like a lost question.
   const holding = pendingFor === who && !off && (ai === "loading" || ai === "yes");
   useEffect(() => {
@@ -183,7 +199,8 @@ export function useAiGate(surface: string): AiGate {
     void read();
   };
 
-  const card = pendingFor === who && ai !== "loading" && (ai !== "yes" || off)
+  const card = cut ? <Notice tone="warning" icon="wifi-slash">{OFFLINE_WAITS}</Notice>
+    : pendingFor === who && ai !== "loading" && (ai !== "yes" || off)
     ? <>
         {note ? <Notice tone="plain" icon="info">{note}</Notice> : null}
         <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy || off} onAnswer={(y) => void answer(y)} />

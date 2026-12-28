@@ -706,6 +706,8 @@ function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: A
               <Text variant="title-3" testID="pay-to-number" style={{ flex: 1 }}>{payToText(su.payTo)}</Text>
               {su.payTo.number ? <Button size="sm" variant="secondary" onPress={() => void copy("number")} testID="copy-number">{copied === "number" ? "Copied" : "Copy number"}</Button> : null}
             </View>
+            {/* A plan that was called off takes no more messages. */}
+            {su.payTo.number || card.status === "cancelled" || card.status === "expired" ? null : <Text variant="caption" color="muted">Ask in the plan how to pay them.</Text>}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Text variant="title-3" testID="pay-to-amount" style={{ flex: 1 }}>{amount}</Text>
               <Button size="sm" variant="secondary" onPress={() => void copy("amount")} testID="copy-amount">{copied === "amount" ? "Copied" : "Copy amount"}</Button>

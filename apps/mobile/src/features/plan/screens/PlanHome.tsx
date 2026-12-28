@@ -280,7 +280,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
       const r = await q.ask({
         about: "time", lost: "Your time answer wasn't saved.", unsure: "We couldn't check if your time answer was saved.",
         after: before, here, held: (b) => holdsAnswer(b, q.myId, a, a === "other_time" ? ranges : []),
-        onHeld: () => why.takeBack("time"),
+        onHeld: () => why.takeBack("time"), onKnown: (message) => why.say("time", { message, unsure: "Your time answer wasn't saved." }),
       }, () => api.call("putAvailability", {
         params: { planId: plan.id },
         body: { ...(a === "other_time" ? { answer: a, ranges } : { answer: a }), ...(rev === undefined ? {} : { rev }) },
@@ -312,7 +312,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
     const r = await q.ask({
       about: "confirm", lost: "The time wasn't confirmed.", unsure: "We couldn't check if the time was confirmed.",
       here, held: (b) => !!b.plan.agreedWindow && sameTime(b.plan.agreedWindow, best.range),
-      onHeld: () => why.takeBack("confirm"),
+      onHeld: () => why.takeBack("confirm"), onKnown: (message) => why.say("confirm", { message, unsure: "The time wasn't confirmed." }),
     }, () => api.call("confirmWindow", { params: { planId: plan.id }, body: best.range }));
     setWaiting((w) => ({ ...w, confirm: false }));
     if (r.ok) {

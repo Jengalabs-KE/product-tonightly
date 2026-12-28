@@ -92,6 +92,8 @@ export interface AskOptions {
   here?(b: PlanBundle): boolean;
   /** Sent when this has settled. The try counts from the tap. */
   after?: Promise<unknown>;
+  /** The plan was read since the refusal and still lacks the change: the page's own reason can say so. */
+  onKnown?(reason: string): void;
   /** The page says "still on its way" by itself, so no limit is needed. */
   noLimit?: boolean;
   /** The plan holds the change after all (a late yes): the page takes back the reason it showed. */
@@ -245,7 +247,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const settle = useCallback(() => withTimeout(refresh(), VOTE_TIMEOUT_MS).then(() => undefined, () => undefined), [refresh]);
 
   const ask = useCallback(
-    async <T>({ about, lost, unsure, held: holdsIt, here: fits, after, noLimit, onHeld }: AskOptions, send: () => Promise<T>): Promise<AskOutcome<T>> => {
+    async <T>({ about, lost, unsure, held: holdsIt, here: fits, after, noLimit, onHeld, onKnown }: AskOptions, send: () => Promise<T>): Promise<AskOutcome<T>> => {
       const mine = () => !!myId && signedInAs(session, myId)();
       const stop = { ok: false as const, message: "Sign in to change this plan.", unsure: null, here: alive.current };
       if (!k || !mine()) return stop;
@@ -287,7 +289,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         given = true;
         const here = alive.current && seen.current && newest() && (!now || !fits || fits(now));
         const known = holds === false || (had && !isNetwork(e));
-        if (newest() && mine()) tell(k, about, { lost, unsure, reason, known, held, takeBack: here ? () => onHeld?.() : undefined });
+        if (newest() && mine()) tell(k, about, { lost, unsure, reason, known, held, takeBack: here ? () => onHeld?.() : undefined, knownNow: here && onKnown ? () => onKnown(reason) : undefined });
         return { ok: false, message: reason, unsure: known ? null : unsure, here };
       }
     },

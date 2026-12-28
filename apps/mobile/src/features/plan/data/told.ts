@@ -21,6 +21,8 @@ export interface Told {
   held: (b: PlanBundle) => boolean | undefined;
   /** The page that asked is open and shows the reason itself: how it takes it back. No line is shown for it. */
   takeBack?: () => void;
+  /** The same page: how it says the change was not saved, once a read shows that. */
+  knownNow?: () => void;
 }
 
 const told = new Map<string, Map<string, Told & { at: number }>>();
@@ -83,7 +85,10 @@ export function check(plan: string, b: PlanBundle, since: number): void {
     if (t.at > since) continue;
     const held = t.held(b);
     if (held) untell(plan, about);
-    else if (held === false && !t.known) tell(plan, about, { ...t, known: true });
+    else if (held === false && !t.known) {
+      tell(plan, about, { ...t, known: true });
+      t.knownNow?.();
+    }
   }
 }
 

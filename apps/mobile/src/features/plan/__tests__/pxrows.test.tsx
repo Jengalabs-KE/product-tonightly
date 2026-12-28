@@ -169,3 +169,17 @@ it("a page that is covered leaves the reason for the page on top", async () => {
   // Both pages are drawn here; on a phone only the one on top is seen.
   expect((await screen.findAllByTestId("plan-note")).at(-1)!.textContent).toContain(CHANGED);
 });
+
+it("on a page that stays open, \"couldn't check\" goes once the plan was read", async () => {
+  const h = await planHarness();
+  await seedPlan(h);
+  show(h, <PlanScreen />);
+  await find("time-works");
+  h.api.setOffline(true);
+  fireEvent.click(id("time-works"));
+  await waitFor(() => expect(text()).toContain(UNSURE));
+  h.api.setOffline(false);
+  await readAgain(h);
+  expect(text()).not.toContain(UNSURE);
+  expect(text()).toContain(LOST);
+});

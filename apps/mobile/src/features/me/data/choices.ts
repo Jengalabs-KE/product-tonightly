@@ -123,14 +123,19 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
     const newest = tries.get(key) === n;
     if (newest) {
       wanted = without(wanted, key);
-      if (failed) lost = new Map(lost).set(key, lineFor(c.what, failed.e, c.unsure));
+      // Saved: an older try's line, also one a late answer left while this one was on its way, has nothing left to say.
+      lost = failed ? new Map(lost).set(key, lineFor(c.what, failed.e, c.unsure)) : without(lost, key);
       changed();
     }
     if (failed) {
       readAgain();
-      if (failed.e === NO_ANSWER) void call.then(late, () => undefined);
+      if (failed.e === NO_ANSWER) void call.then(late, lateFailure);
     }
     return !failed;
+  };
+  /** It failed after it was given up. It may have landed on top of something newer all the same: read what the server has. */
+  const lateFailure = () => {
+    if (!gone() && tries.get(key) !== n) readAgain();
   };
   /** The answer came after it was given up. */
   const late = (answer: A) => {

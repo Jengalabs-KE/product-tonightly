@@ -18,9 +18,9 @@ import { forgetRemoved } from "../data/memory";
 import { MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
 import { HubLocationProvider, useHubLocation, type DeviceLocation } from "../../explore/hub/location";
 import { AccountPage } from "../../settings/Account";
-import { PermissionsPage, PrivacyPage } from "../../settings/Privacy";
+import { FoodPage, PermissionsPage, PrivacyPage } from "../../settings/Privacy";
 import { usePersonalisation } from "../../tonight/picks/usePersonalised";
-import { choose } from "../data/choices";
+import { CHOICE_TIMEOUT_MS, choose } from "../data/choices";
 import { b17Harness } from "./harness";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -230,5 +230,70 @@ describe("I'm under 18", () => {
     read.answer({ ...user, saidUnder18: false });
     await calm();
     expect(sw().getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+/** A dead call is given up after a moment, not after the app's whole limit. */
+const shortWait = () => {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: unknown[]) => real(f, ms === CHOICE_TIMEOUT_MS ? 60 : ms, ...(a as []))) as typeof setTimeout);
+};
+
+describe("a choice that was given up", () => {
+  const PATCH = "PATCH /me/profile";
+  it("that fails after a newer one was saved: the page reads what the server has", async () => {
+    const h = await b17Harness();
+    open(h, <PrivacyPage />);
+    await screen.findByText("My Takes");
+    shortWait();
+    const dead = h.hold(PATCH);
+    press(chip("Friends"));
+    await screen.findByTestId("choices-lost");
+    press(chip("Only me"));
+    await waitFor(() => expect(screen.queryByTestId("saving-takes")).toBeNull());
+    await calm();
+    // It landed on top of the newer one, and its answer was lost.
+    h.world.profilePrivacy.takes = "friends";
+    await act(async () => dead.lose());
+    await waitFor(() => expect(chip("Friends").getAttribute("aria-pressed") ?? chip("Friends").getAttribute("aria-selected") ?? chip("Friends").getAttribute("aria-checked")).toBe("true"));
+  });
+
+  it("answered while the newer one is on its way: its line goes when the newer one is saved", async () => {
+    const h = await b17Harness();
+    open(h, <PrivacyPage />);
+    await screen.findByText("My Takes");
+    shortWait();
+    const dead = h.hold(PATCH);
+    press(chip("Friends"));
+    await screen.findByTestId("choices-lost");
+    vi.restoreAllMocks();
+    const newer = h.hold(PATCH);
+    press(chip("Only me"));
+    await act(async () => dead.answer());
+    await screen.findByTestId("choices-lost");
+    newer.answer();
+    await waitFor(() => expect(screen.queryByTestId("saving-takes")).toBeNull());
+    expect(screen.queryByTestId("choices-lost")).toBeNull();
+  });
+
+  it("an old Saved note does not stay once the food details are deleted", async () => {
+    const h = await b17Harness();
+    await yes(h, "sensitive_profile");
+    await h.deps.api.call("putMySensitive", { body: { diet: ["vegan"], allergies: [], faithRules: [] } as never });
+    open(h, <FoodPage />);
+    await screen.findByTestId("food-delete");
+    shortWait();
+    // Deleted, without an answer.
+    const dead = h.hold(CONSENT);
+    press(screen.getByTestId("food-delete"));
+    press(await screen.findByTestId("food-delete-confirm"));
+    await screen.findByTestId("choices-lost");
+    vi.restoreAllMocks();
+    // Edited and saved, then the deletion lands.
+    press(await screen.findByTestId("food-edit"));
+    press(screen.getByTestId("food-save"));
+    await screen.findByText("Saved. We'll filter places with this.");
+    await act(async () => dead.answer());
+    await waitFor(() => expect(screen.queryByText("Saved. We'll filter places with this.")).toBeNull());
   });
 });

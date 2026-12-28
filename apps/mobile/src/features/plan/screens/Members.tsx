@@ -1,8 +1,9 @@
 /** Invite and who's coming (screen 22): WhatsApp share, link, keycode, crews and recents, contacts. */
 import { Avatar, Button, Card, Icon, IconButton, Notice, Sheet, Text, useTheme, AppIcon } from "@tonightly/ui-native";
+import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, Share, View } from "react-native";
+import { Linking, Share, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
@@ -16,10 +17,14 @@ import { usePlan } from "../data/usePlan";
 import type { PlanMember } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { OPENS_SOON } from "../../settings/consents";
-import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
+import { CantMakeIt, IconTile, MemberRow, NoteLine, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
+import { useReasons } from "../ui/reasons";
+import { StillSending } from "../ui/stillSending";
+import { Swap } from "../ui/swap";
+import { RowsSkeleton } from "../ui/skeletons";
 
 export function PlanMembersScreen() {
   const { planId, new: isNew } = useLocalSearchParams<{ planId: string; new?: string }>();
@@ -148,13 +153,33 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     }
   };
 
+  // Shown as let in at the tap; put back, with why, if the server says no (M8-04).
+  const play = useHaptics();
+  const why = useReasons();
+  // Per person: whether the server has still to answer.
+  const [approving, setApproving] = useState<ReadonlyMap<string, boolean>>(new Map());
   const approve = async (userId: string) => {
-    try {
-      await api.call("approveMember", { params: { planId: plan.id, userId } });
-      await q.refresh();
-    } catch (e) {
-      setErr(messageFor(e));
+    if (approving.has(userId)) return;
+    setErr(null);
+    why.clear();
+    setApproving((s) => new Map(s).set(userId, true));
+    const who = plan.members.find((m) => m.userId === userId);
+    const name = who ? nameOf(who) : "Someone";
+    const about = `in:${userId}`;
+    const r = await q.ask({
+      about, lost: `${name} wasn't let in.`, unsure: `We couldn't check if ${name} was let in.`,
+      held: (b) => b.plan.members.some((m) => m.userId === userId && m.joinApproved),
+      onHeld: () => why.takeBack(about),
+    }, () => api.call("approveMember", { params: { planId: plan.id, userId } }));
+    setApproving((s) => new Map(s).set(userId, false));
+    if (r.ok) {
+      q.patch((b) => ({ ...b, plan: { ...b.plan, members: b.plan.members.map((m) => (m.userId === userId ? { ...m, joinApproved: true } : m)) } }));
+      await q.settle();
+    } else if (r.here) {
+      why.say(about, r);
+      play("error");
     }
+    setApproving((s) => new Map([...s].filter(([x]) => x !== userId)));
   };
 
   const toggle = (id: string) => setPicked((s) => {
@@ -164,10 +189,20 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
     return n;
   });
 
+  // What went wrong has one place, above the button (M9-04).
+  const bottom = (
+    <View style={{ gap: 8 }}>
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      {why.text ? <Notice tone="error">{why.text}</Notice> : null}
+      <Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>
+    </View>
+  );
   return (
-    <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
+    <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={bottom}>
       <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
+      <NoteLine q={q} />
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
+      <Swap k={open ? "open" : "closed"}>
       {open && plan.linkCode ? (
         <>
           <Text variant="body" color="text-2" style={{ marginTop: 8 }}>Friends without the app can still vote from the link.</Text>
@@ -205,12 +240,13 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
           ) : null}
         </>
       ) : null}
+      </Swap>
 
       <SectionLabel>{`In the plan · ${comingText(coming)}`}</SectionLabel>
       {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}
       {plan.members.map((m) => (
-        <MemberRow key={m.userId} m={m} me={m.userId === q.myId} availability={answers.get(m.userId)}
-          right={!iOrganise || m.userId === q.myId ? null : !m.joinApproved ? (
+        <MemberRow key={m.userId} m={approving.has(m.userId) ? { ...m, joinApproved: true } : m} me={m.userId === q.myId} availability={answers.get(m.userId)}
+          right={approving.has(m.userId) ? <StillSending on={!!approving.get(m.userId)} /> : !iOrganise || m.userId === q.myId ? null : !m.joinApproved ? (
             <View style={{ gap: 4 }}>
               <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button>
               <Button size="xs" variant="ghost" onPress={() => setDropping(m)} testID={`say-no-${m.userId}`}>Say no</Button>
@@ -228,15 +264,14 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       ) : null}
       <SeatsCard plan={plan} onChanged={() => void q.refresh()} />
       <HideVotesToggle plan={plan} onChanged={() => void q.refresh()} />
-      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
 
       <Sheet open={addOpen} title="Add people" onClose={() => setAddOpen(false)}>
         <View style={{ gap: 4 }}>
-          {people === null ? <Text variant="body" color="muted">Looking…</Text> : null}
+          {people === null ? <RowsSkeleton label="Looking for people" testID="people-skeleton" lead={36} round /> : null}
           {people && listed.length === 0 ? <Text variant="body" color="text-2">Nobody else to add from your crews or recent plans. Share the link instead.</Text> : null}
           {listed.map((p) => (
-            <Pressable key={p.userId} role="checkbox" aria-checked={picked.has(p.userId)} aria-label={`${p.name}, from ${p.from}`} onPress={() => toggle(p.userId)} testID={`cand-${p.userId}`}
+            <Pressable key={p.userId} role="checkbox" aria-checked={picked.has(p.userId)} aria-label={`${p.name}, from ${p.from}`} feedback="row" haptic="selection" onPress={() => toggle(p.userId)} testID={`cand-${p.userId}`}
               style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
               <Avatar name={p.name} size={36} decorative />
               <View style={{ flex: 1 }}>

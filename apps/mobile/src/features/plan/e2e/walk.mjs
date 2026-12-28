@@ -204,8 +204,7 @@ async function run(scheme, idx) {
   await page.waitForTimeout(300);
   await shot("lock-sheet");
   await tid("lock-confirm").click();
-  await tid("deciding").waitFor({ timeout: 10000 });
-  await shot("deciding");
+  // The deciding words show only while the result is on its way, so there may be nothing to catch.
   await tid("winner").waitFor({ timeout: 15000 });
   await page.waitForTimeout(1200);
   await shot("its-on");

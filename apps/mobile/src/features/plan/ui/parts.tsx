@@ -1,8 +1,9 @@
 import { Avatar, Badge, Button, EmptyState, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
+import { Pressable } from "@tonightly/ui-native/v2";
 import { usePathname, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
@@ -10,6 +11,8 @@ import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
+import { SharedTitle } from "./sharedTitle";
+import { PlanSkeleton } from "./skeletons";
 
 export function useBack(fallback: string) {
   const router = useRouter();
@@ -17,12 +20,13 @@ export function useBack(fallback: string) {
 }
 
 /** Back, title with a small line under it, and one thing on the right (prototype `hdr`). */
-export function PlanHeader({ title, sub, onBack, right, close }: { title: string; sub?: string | null; onBack?: () => void; right?: ReactNode; close?: boolean }) {
+export function PlanHeader({ title, sub, onBack, right, close, shared }: { title: string; sub?: string | null; onBack?: () => void; right?: ReactNode; close?: boolean; /** The plan's id, on the plan's own page: its title moves there from the row. */ shared?: string }) {
+  const words = <Text variant="title-3" heading truncate>{title}</Text>;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, marginBottom: 8 }}>
       {onBack ? <IconButton icon={close ? "x" : "caret-left"} label={close ? "Close" : "Back"} onPress={onBack} /> : null}
       <View style={{ flex: 1 }}>
-        <Text variant="title-3" heading truncate>{title}</Text>
+        {shared ? <SharedTitle planId={shared}>{words}</SharedTitle> : words}
         {sub ? <Text variant="caption" color="muted" truncate>{sub}</Text> : null}
       </View>
       {right}
@@ -58,7 +62,7 @@ export function Row({ left, title, detail, detailTone, right, onPress, testID, l
   );
   if (!onPress) return <View testID={testID}>{body}</View>;
   return (
-    <Pressable role="button" aria-label={label ?? title} onPress={onPress} testID={testID}>
+    <Pressable role="button" aria-label={label ?? title} onPress={onPress} testID={testID} feedback="row">
       {body}
     </Pressable>
   );
@@ -160,7 +164,7 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
   };
   return (
     <View style={{ alignItems: "center", marginTop: 18 }}>
-      <Pressable role="button" onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
+      <Pressable role="button" feedback="dim" haptic={out ? "none" : "warning"} onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
         <Icon name="calendar-x" size={18} color={light ? "#FFFFFF" : undefined} />
         <Text variant="label" color={light ? "inherit" : "muted"} style={light ? { color: "#FFFFFF" } : undefined}>
@@ -183,8 +187,18 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
   );
 }
 
-/** Loading, sign-in, not found and error states around a Plan screen. */
-export function PlanFrame({ q, back, children, title, testID }: { q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string }) {
+/** How much lower a page starts with the Tilly row of `Screen`: 6 + the button 44 + 6, less the 8 it has without. */
+const TILLY_ROW = 48;
+
+/**
+ * Loading, sign-in, not found and error states around a Plan screen. While it loads: the header where it will
+ * be (with what the tapped row already knew) and the page's shape. `tillyRow` keeps the room of the page's Tilly
+ * button, so nothing drops. The button itself comes with the plan: a sheet opened here would vanish as the plan lands.
+ */
+export function PlanFrame({ q, back, children, title, testID, skeleton, known, shared, tillyRow }: {
+  q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string;
+  skeleton?: ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tillyRow?: boolean;
+}) {
   const router = useRouter();
   const s = useSession();
   const { kv } = useShell();
@@ -221,33 +235,44 @@ export function PlanFrame({ q, back, children, title, testID }: { q: UsePlan; ba
   }
   return (
     <Screen testID={testID}>
-      <PlanHeader title={title} onBack={goBack} />
-      <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading">
-        <ActivityIndicator />
-      </View>
+      {tillyRow ? <View style={{ height: TILLY_ROW }} testID="tilly-room" /> : null}
+      <PlanHeader title={known?.title ?? title} sub={known?.sub} shared={known ? shared : undefined} onBack={goBack} />
+      {skeleton ?? <PlanSkeleton />}
     </Screen>
   );
 }
 
-/** "Your vote is saved and will send when you're back online." and other one-off lines. */
+/** "Your vote is saved and will send when you're back online." Beside the buttons; a refusal stands in the page (`NoteLine`). */
 export function QueueNotice({ q }: { q: UsePlan }) {
+  if (q.queued <= 0) return null;
   return (
-    <View style={{ gap: 8 }}>
-      {q.queued > 0 ? (
-        <View testID="queued-notice">
-          <Notice tone="warning" icon={q.offline ? "wifi-slash" : "clock"}>
-            {q.offline
-              ? q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`
-              : q.queued === 1 ? "Your vote is saved and will send in a moment." : `Your ${q.queued} votes are saved and will send in a moment.`}
-          </Notice>
-        </View>
-      ) : null}
-      {q.note ? (
-        <Pressable onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`}>
-          <Notice tone="error">{q.note}</Notice>
-        </Pressable>
-      ) : null}
+    <View testID="queued-notice">
+      <Notice tone="warning" icon={q.offline ? "wifi-slash" : "clock"}>
+        {q.offline
+          ? q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`
+          : q.queued === 1 ? "Your vote is saved and will send in a moment." : `Your ${q.queued} votes are saved and will send in a moment.`}
+      </Notice>
     </View>
+  );
+}
+
+/**
+ * What was refused after its page was left, or a late vote that was. It stays until it is tapped away: the x shows
+ * that, and the whole line takes the tap. In the part of the page that scrolls, so long words with large text never
+ * cover the page or its buttons.
+ */
+export function NoteLine({ q }: { q: UsePlan }) {
+  const c = useTheme().colors;
+  if (!q.note) return null;
+  return (
+    <Pressable feedback="dim" onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`} testID="plan-note" style={{ marginBottom: 12 }}>
+      <Notice tone="error">
+        <View style={{ flexDirection: "row", alignItems: "center", marginVertical: -12, marginRight: -14 }}>
+          <Text variant="caption" color="inherit" weight={500} style={{ flex: 1, color: c.text, fontSize: 13, lineHeight: 18, paddingVertical: 12 }}>{q.note}</Text>
+          <View aria-hidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" }} testID="plan-note-x"><Icon name="x" size={16} color={c.text} /></View>
+        </View>
+      </Notice>
+    </Pressable>
   );
 }
 

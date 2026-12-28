@@ -123,7 +123,7 @@ export function ChipRow({ children, scroll, label }: { children: ReactNode; scro
 }
 
 /** About how wide a word is, in letter heights: a little too much rather than too little. */
-const wordWidth = (word: string): number => [...word].reduce((w, ch) => w + (/[iljtfrI1'’.,:;!|()-]/.test(ch) ? 0.36 : /[mwMW@%]/.test(ch) ? 0.88 : /[A-Z]/.test(ch) ? 0.7 : 0.57), 0);
+const wordWidth = (word: string): number => [...word].reduce((w, ch) => w + (/[iljtfrI1'’.,:;!|()-]/.test(ch) ? 0.36 : /[mwMW@%]/.test(ch) ? 0.88 : /[A-Z]/.test(ch) ? 0.7 : /\d/.test(ch) ? 0.64 : 0.57), 0);
 
 /**
  * How many tabs stand side by side. All of them at normal text. With large text a word can need more than its share, and

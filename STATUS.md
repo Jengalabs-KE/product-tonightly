@@ -6,7 +6,7 @@ On the phone, an answer or a vote that was saved stays on the plan page, also wh
 
 ## 28 Dec 2026: food needs and the terms at sign-up (pxneeds), tested, not yet landed
 
-A full account with no record of the terms is now asked wherever it signs in: at the name step, after "Keep my account", and on a plan or party link. Nobody is asked twice. On the phone a food need that is tapped and not saved is never forgotten. An older phone build that would drop a food need it has no button for is told "Not saved", and nothing is lost. Two tests that failed now and then are mended. Three food rows and two notes stay open in `docs/OPEN-ITEMS.md`; one of them (nut allergy after a restart) needs a choice by the owner. No database step, no switch changed. Update the API first. Needs a new phone build. Counts: `.handover/pxneeds.md`.
+A full account with no record of the terms is now asked wherever it signs in: at the name step, after "Keep my account", and on a plan or party link. Somebody who leaves the terms step without an answer is asked again at the next opening, on the phone, the web and links, also with no connection (repair of round 1, `.handover/pxneeds-fix1.md`). On the phone a food need that is tapped and not saved is never forgotten. An older phone build that would drop a food need it has no button for is told "Not saved", and nothing is lost. Two tests that failed now and then are mended. Three food rows and two notes stay open in `docs/OPEN-ITEMS.md`; one of them (nut allergy after a restart) needs a choice by the owner. No database step, no switch changed. Update the API first. Needs a new phone build. Counts: `.handover/pxneeds.md`.
 
 ## 28 Dec 2026: premium feel, the last group (pfp7)
 

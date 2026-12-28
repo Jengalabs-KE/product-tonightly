@@ -48,13 +48,13 @@ async function write(kv: Kv, userId: string, t: TermsAcceptance): Promise<void> 
  * An API from before says nothing, and nothing is kept. Never throws.
  */
 export async function noteSignIn(kv: Kv, s: { askTerms?: boolean; user: { id: string } }): Promise<void> {
-  const { id } = s.user;
+  const userId = s.user.id;
   if (s.askTerms === undefined) return;
   // An answer still waiting on this phone stands. So does one the API took, unless the API says it has none.
-  const { sent } = (await readTerms(kv, id)) ?? {};
+  const { sent } = (await readTerms(kv, userId)) ?? {};
   if (sent === false || (sent && !s.askTerms)) return;
-  ticked.delete(id);
-  await kv.set(termsKey(id), JSON.stringify({ note: s.askTerms ? "ask" : "has" })).catch(() => undefined);
+  ticked.delete(userId);
+  await kv.set(termsKey(userId), JSON.stringify({ note: s.askTerms ? "ask" : "has" })).catch(() => undefined);
 }
 
 async function readNote(kv: Kv, userId: string): Promise<unknown> {

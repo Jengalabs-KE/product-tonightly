@@ -56,6 +56,12 @@ const card = () => screen.queryByText(C_AI.title);
 const button = (which: "yes" | "no") => screen.getByTestId(`ask-${C_AI.type}-${which}`);
 const ask = () => press(screen.getByText("send"));
 
+/** A dead call is given up after a moment, not after the app's whole limit. */
+const shortWait = () => {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: unknown[]) => real(f, ms === CHOICE_TIMEOUT_MS ? 60 : ms, ...(a as []))) as typeof setTimeout);
+};
+
 /** A withdrawal as Settings sends it, held on its way until the test answers. */
 function takeBack(h: H) {
   const send = h.hold(CONSENT);
@@ -280,6 +286,42 @@ describe("a Not now on Tilly's card", () => {
     await calm();
     send.refuse(400);
     await calm();
+    ask();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe("an Allow that gets no answer", () => {
+  it("is given up after the limit: the card says so, and its buttons work again", async () => {
+    const { h, sent } = await opened();
+    ask();
+    await calm();
+    shortWait();
+    h.hold(CONSENT);
+    press(button("yes"));
+    await calm(120);
+    expect(screen.getByText(/^We couldn't /)).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+    press(button("yes"));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  });
+
+  it("and reaches the server after a withdrawal: it does not count at the next question", async () => {
+    const { h, sent } = await opened();
+    ask();
+    await calm();
+    shortWait();
+    const allow = h.hold(CONSENT);
+    press(button("yes"));
+    await calm(120);
+    takeBack(h).answer();
+    await calm();
+    allow.answer();
+    await calm();
+    expect(h.api.consent(C_AI.type)).toBe(true);
+    await back();
     ask();
     await calm();
     expect(card()).toBeTruthy();

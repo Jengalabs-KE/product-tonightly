@@ -22,8 +22,8 @@ import { tillyMode, useWho } from "./model/useTilly";
 const SAY_WAITING_MS = 1_000;
 export const WAITING = "Checking if Tilly may answer. Your question waits until we know.";
 
-/** The answer, or none when the server does not say in time: then the person is asked. */
-function inTime(answer: Promise<AiAnswer>): Promise<AiAnswer> {
+/** What came in, or null when the server does not answer in time: then the person is asked, or told. */
+function inTime<T>(answer: Promise<T>): Promise<T | null> {
   let t: ReturnType<typeof setTimeout>;
   const late = new Promise<null>((r) => { t = setTimeout(() => r(null), CHOICE_TIMEOUT_MS); });
   return Promise.race([answer, late]).finally(() => clearTimeout(t));
@@ -152,10 +152,12 @@ export function useAiGate(surface: string): AiGate {
     // What a read that is out brings may be from before this answer.
     gen.current++;
     const counts = yes ? sendYes("consent", C_AI.type) : null;
-    const saved = await answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}` }, yes);
-    const stands = counts?.(saved);
+    // Also when the answer comes after it was given up: until then the yes is on its way.
+    const given = answerAi({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.${surface}` }, yes)
+      .then((saved) => ({ saved, stands: counts?.(saved) }));
+    const got = await inTime(given);
     setBusy(false);
-    if (!saved) {
+    if (!got?.saved) {
       know(null);
       return setNote("We couldn't save your answer. Check your connection and try again.");
     }
@@ -164,7 +166,7 @@ export function useAiGate(surface: string): AiGate {
     // Somebody else is signed in by now: the question was dropped, and their own answer is read.
     if (readRef.current !== read) return void readRef.current();
     // Turned off since "Allow" was tapped: this answer is the older one, and the question goes on waiting.
-    if (yes) return know(stands ? "yes" : "no");
+    if (yes) return know(got.stands ? "yes" : "no");
     const held = pendingRef.current;
     pendingRef.current = null;
     setPendingFor(null);

@@ -218,7 +218,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(back);
     expect(screen.queryByText("Follow back")).toBeNull();
     expect(felt).toEqual(["light"]);
-    send.refuse();
+    send.refuse(400);
     expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
     expect(screen.getByText("Follow back")).toBeTruthy();
   });
@@ -233,7 +233,7 @@ describe("M8-06: the screen changes first, then sends", () => {
     press(button);
     expect(screen.queryByTestId(`follow-${FRIEND}`)).toBeNull();
     expect(screen.getByText("Following")).toBeTruthy();
-    send.refuse();
+    send.refuse(400);
     expect(await screen.findByTestId(`follow-${FRIEND}`)).toBeTruthy();
     expect(screen.getByText(/That wasn't saved/)).toBeTruthy();
   });

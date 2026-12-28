@@ -2,7 +2,7 @@
  * What a person takes back counts at once: several withdrawals go out together, a page asked for before a block adds
  * nobody, and nothing is said as saved, off or deleted before the server has it. Made-up people only.
  */
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aiAnswer, C_AI } from "../../ask/aiConsent";
@@ -15,7 +15,7 @@ import { MineScreen } from "..";
 import { forgetRemoved } from "../data/memory";
 import { MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
 import { HubLocationProvider, useHubLocation, type DeviceLocation } from "../../explore/hub/location";
-import { PermissionsPage } from "../../settings/Privacy";
+import { PermissionsPage, PrivacyPage } from "../../settings/Privacy";
 import { usePersonalisation } from "../../tonight/picks/usePersonalised";
 import { choose } from "../data/choices";
 import { b17Harness } from "./harness";
@@ -173,5 +173,24 @@ describe("a next page that was asked for before a block", () => {
     next.answer(body(2, false));
     await calm();
     expect(added()).toBe(0);
+  });
+});
+
+const chip = (name: string) => within(screen.getByRole("radiogroup", { name: "My Takes" })).getByRole("button", { name });
+
+describe("what the line says after an error", () => {
+  it.each([
+    [400, /^That wasn't saved: who sees your Takes\./],
+    [429, /^That wasn't saved: who sees your Takes\./],
+    [500, /^We couldn't confirm that was saved: who sees your Takes\./],
+    [502, /^We couldn't confirm that was saved: who sees your Takes\./],
+  ])("a %s", async (status, line) => {
+    const h = await b17Harness();
+    open(h, <PrivacyPage />);
+    await screen.findByText("My Takes");
+    const send = h.hold("PATCH /me/profile");
+    press(chip("Only me"));
+    send.refuse(status);
+    expect(await screen.findByText(line)).toBeTruthy();
   });
 });

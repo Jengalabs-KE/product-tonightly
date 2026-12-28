@@ -1,5 +1,5 @@
 "use client";
-// pb6 web: Privacy and consents (prototype v3 `privacy`, Journey 27). Contacts, location and health facts, each with
+// pb6 web: Privacy and consents (prototype v3 `privacy`, Journey 27). Contacts, location, health facts and Tilly, each with
 // its real state. Off asks first, then records the withdrawal (the API deletes matches and food needs). On shows the
 // consent words and records only a Yes; health facts go through the food-needs form, which opens with what is saved ticked, with its own tick for the yes.
 // The rules live in src/consumer/me/consentFlow.ts (tested there).
@@ -8,15 +8,15 @@ import { Button, Chip, Notice, Text } from "@tonightly/ui-web";
 import { IconTile, ListGroup, ListRow } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { C_SEN, foodChanges, foodFacts, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
-import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, latestConsents, onAnswer, tapConsent, withdrawalBody, type ConsentKind } from "@/src/consumer/me/consentFlow";
+import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, TILLY_UNANSWERED, latestConsents, onAnswer, tapConsent, withdrawalBody, type AskKind, type ConsentKind } from "@/src/consumer/me/consentFlow";
 import type { Answers } from "./useAnswers";
 
-type Panel = { mode: "off"; type: ConsentKind } | { mode: "ask"; type: "contacts" | "location" } | { mode: "food" } | null;
+type Panel = { mode: "off"; type: ConsentKind } | { mode: "ask"; type: AskKind } | { mode: "food" } | null;
 
 /** The food form: the chips and what was ticked when it opened, or why there is no form yet. */
 type Food = { status: "loading" | "failed" } | { status: "ready"; chips: FoodChip[]; before: string[] };
 
-const TILE = { contacts: "users-three", location: "navigation-arrow", sensitive_profile: "fork-knife" } as const;
+const TILE = { contacts: "users-three", location: "navigation-arrow", sensitive_profile: "fork-knife", ai_assistant: "sparkle" } as const;
 
 /**
  * One panel (turn off, turn on, food needs): announced as a dialog, focus moves to its title when it opens, Escape
@@ -75,7 +75,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     const a = tapConsent(t, isOn(t));
     if (a === "confirm-off") setPanel({ mode: "off", type: t });
     else if (a === "food") openFood();
-    else if (!OPENS_SOON[t]) setPanel({ mode: "ask", type: t as "contacts" | "location" });
+    else if (!OPENS_SOON[t]) setPanel({ mode: "ask", type: t as AskKind });
   };
 
   /** Runs one change; whatever happens, reloads the real state so a retry never records twice. */
@@ -99,8 +99,8 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     await record(withdrawalBody(t, latest));
     return OFF[t].done;
   });
-  const answer = (t: "contacts" | "location", yes: boolean) => {
-    const body = onAnswer(t, yes);
+  const answer = (t: AskKind, yes: boolean) => {
+    const body = onAnswer(t, yes, latest.get(t)?.granted);
     if (!body) {
       setPanel(null);
       setNote({ tone: "dusk", text: ASK[t].ifNo });
@@ -108,7 +108,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     }
     void run(async () => {
       await record(body);
-      return null;
+      return yes ? null : ASK[t].ifNo;
     });
   };
   /**
@@ -162,7 +162,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       {status === "failed" ? <AnswersFailed answers={answers} /> : (
         <ListGroup header="Privacy and consents" footer="Turn any of these off in one tap. Saying no never stops the rest of Plansy working." lead>
           {CONSENT_ROWS.map((r) => (
-            <ListRow key={r.type} title={r.title} subtitle={OPENS_SOON[r.type] ?? r.line} lead={<IconTile icon={TILE[r.type]} />}
+            <ListRow key={r.type} title={r.title} subtitle={OPENS_SOON[r.type] ?? (r.type === "ai_assistant" && status === "ready" && !latest.has(r.type) ? `${r.line} ${TILLY_UNANSWERED}` : r.line)} lead={<IconTile icon={TILE[r.type]} />}
               toggle={status === "ready" ? { checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || (!!OPENS_SOON[r.type] && !isOn(r.type)) } : undefined} />
           ))}
           {status === "ready" && healthOn ? <ListRow title="Food needs" subtitle="Add or change what you saved" accessory="chevron" onClick={openFood} /> : null}

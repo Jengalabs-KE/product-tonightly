@@ -28,6 +28,7 @@ import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
+import { NOT_NOW, SAID_NO, tillyMay } from "./said-no";
 import { askRuntime, isOptedOut, limitsOf, type AskRuntime } from "./runtime";
 import { VOICE_MAX_BYTES } from "./voice";
 
@@ -198,8 +199,16 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     const rt = await askRuntime(deps);
     // Staff paused Tilly (console, Agents): nothing is read, searched, counted or recorded.
     const off = await agentOff(deps, "finder", ASK_CITY);
-    if (off && body.voicePath) await rt.voice?.remove(body.voicePath).catch(() => undefined);
-    const previous = body.followUpOf && asker.user.signedIn ? await previousQuery(deps, asker.user.userId, body.followUpOf) : undefined;
+    /** The line that ends this Ask, or null: staff paused Tilly, the person said no, or their answer cannot be read. */
+    const refusal = async (): Promise<AskStreamEvent | null> => {
+      if (off) return { type: "error", message: OFF.ask };
+      const may = await tillyMay(deps, asker.user.signedIn ? asker.user.userId : null);
+      if (may === "no") return { type: "error", message: SAID_NO[body.channel === "web" ? "web" : "app"], code: "consent_needed" };
+      return may === "unknown" ? { type: "error", message: NOT_NOW } : null;
+    };
+    const refused = await refusal();
+    if (refused && body.voicePath) await rt.voice?.remove(body.voicePath).catch(() => undefined);
+    const previous = !refused && body.followUpOf && asker.user.signedIn ? await previousQuery(deps, asker.user.userId, body.followUpOf) : undefined;
     const runId = randomUUID();
     const signal = c.req.raw.signal;
 
@@ -216,8 +225,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
       };
       try {
         await send({ type: "run", runId, quota: await quotaOf(rt, asker) });
-        if (off) {
-          await send({ type: "error", message: OFF.ask });
+        if (refused) {
+          await send(refused);
           return;
         }
         let text = body.text ?? "";
@@ -230,6 +239,12 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           }
           text = heard.text;
           sttCost = heard.costUsd;
+          // Listening takes a while: a no saved meanwhile counts before the words are read.
+          const late = await refusal();
+          if (late) {
+            await send(late);
+            return;
+          }
           await send({ type: "heard", text });
         }
         // One after another, so a checked event keeps its place. A check that fails sends nothing.
@@ -253,7 +268,7 @@ export function mountAskStream(app: Hono, deps: Deps): void {
         await send({ type: "answer", answer: publicAnswer(await stillShowable(deps, answer)), quota: await quotaOf(rt, asker) });
       } catch (e) {
         deps.log.error("ask failed", { error: e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : "unknown" });
-        await send({ type: "error", message: "I can't answer right now. You can still search our places and events." });
+        await send({ type: "error", message: NOT_NOW });
       }
     });
   });

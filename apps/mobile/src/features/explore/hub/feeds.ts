@@ -132,7 +132,7 @@ export function weekendWindow(now: Date): { from: Date; to: Date } {
 
 async function basicPlaces(s: HubSource, where: Where, radiusM: number, now: Date, limit = 20): Promise<HubItem[]> {
   const near = where.lat !== undefined && where.lng !== undefined ? { lat: where.lat, lng: where.lng } : CITY_CENTRE;
-  const r = await s.api.call("searchPlaces", { query: { near: nearText(near), radiusM, limit } });
+  const r = await s.api.call("searchPlaces", { query: { near: nearText(near), pointFrom: markerOf(where), radiusM, limit } });
   // GET /places has no status filter: places that aren't open don't belong in "near you" lists.
   const fromCentre = near === CITY_CENTRE;
   return r.places.filter((p) => p.status === "open").map((p) => {
@@ -216,7 +216,7 @@ export async function search(s: HubSource, q: string, f: Filters, where: Where, 
   if (wantEvents && !wantPlaces && category) return { items: [], hasMore: false, mode: "basic", filtersNotApplied: true };
   const [places, events] = await Promise.all([
     wantPlaces && (text.length >= 2 || category)
-      ? s.api.call("searchPlaces", { query: { q: text.length >= 2 ? text.slice(0, 80) : undefined, category, near, radiusM: near ? 50_000 : undefined, limit: 30 } })
+      ? s.api.call("searchPlaces", { query: { q: text.length >= 2 ? text.slice(0, 80) : undefined, category, near, pointFrom: near ? markerOf(where) : undefined, radiusM: near ? 50_000 : undefined, limit: 30 } })
       : Promise.resolve({ places: [] }),
     // A place category ("Food") says nothing about events: leave them out rather than mix them in.
     wantEvents && !category && (text.length >= 2 || browseEvents)

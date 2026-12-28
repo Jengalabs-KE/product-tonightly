@@ -1,22 +1,39 @@
 // pb6 web: the rules behind Me > Privacy and consents (prototype v3 `privacy` and its turn-off and turn-on screens).
-// Contacts, location and health facts. Turning one off asks first, then records a withdrawal against the words that
+// Contacts, location, health facts and Tilly. Turning one off asks first, then records a withdrawal against the words that
 // were agreed to (docs/legal/07 rule 7); the API deletes contact matches and the saved food needs. Turning contacts or
 // location on shows the consent words again and records only a Yes. Health facts on goes through the food form.
 // Same words as the phone (apps/mobile/src/features/settings/Consents.tsx).
 import { C_CON, C_LOC, C_SEN } from "../session/onboarding";
 
-export type ConsentKind = "contacts" | "location" | "sensitive_profile";
+/** What is turned on by reading its words and saying yes. */
+export type AskKind = "contacts" | "location" | "ai_assistant";
+export type ConsentKind = AskKind | "sensitive_profile";
 export type ConsentRow = { type: string; granted: boolean; at: string; wordingVersion: string };
 
 export const SURFACE = "web.privacy";
 
-export const ASK = { contacts: C_CON, location: C_LOC } as const;
+/** C-AI, exactly as docs/legal/07-consent-wording.md v1 and the phone (apps/mobile/src/features/ask/aiConsent.ts). */
+export const C_AI = {
+  type: "ai_assistant" as const,
+  version: "c-ai-1",
+  title: "Ask Tilly, our AI helper?",
+  body: "To answer, Plansy sends your question, and the details Tilly needs such as area, time, budget and group size, to an outside AI service: Groq, Cerebras or Google Gemini. When Tilly looks on the web, search words from your question go to Brave Search. We don't send your name, phone number or contacts, so please leave personal details out of your questions. These services may keep what they receive under their own terms. Tilly can get things wrong, so check before you go.",
+  yes: "Allow and ask",
+  no: "Not now",
+  ifNo: "You can still explore places and plan with friends without Tilly.",
+};
+
+export const ASK = { contacts: C_CON, location: C_LOC, ai_assistant: C_AI } as const;
 
 export const CONSENT_ROWS: Array<{ type: ConsentKind; title: string; line: string }> = [
   { type: "contacts", title: "Contacts", line: "Used to find friends already on Plansy." },
   { type: "location", title: "Location", line: "Used for \"near me\" and fair travel." },
   { type: "sensitive_profile", title: "Health facts", line: "Allergies, diet and faith. Only used to filter places." },
+  { type: "ai_assistant", title: "Tilly, the AI helper", line: "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results." },
 ];
+
+/** The website does not ask before the first question, so with no answer Tilly works here although the switch is off. */
+export const TILLY_UNANSWERED = "You haven't answered yet, so Tilly still answers you on this website.";
 
 export const OFF: Record<ConsentKind, { title: string; body: string; button: string; done: string }> = {
   contacts: {
@@ -36,6 +53,12 @@ export const OFF: Record<ConsentKind, { title: string; body: string; button: str
     body: "Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. You can add them again any time.",
     button: "Turn off and delete",
     done: "Health facts are off. Your food needs are deleted.",
+  },
+  ai_assistant: {
+    title: "Turn off Tilly?",
+    body: "Plansy stops sending your questions to the AI services. You can still explore places and plan with friends without Tilly.",
+    button: "Turn off",
+    done: "Tilly is off.",
   },
 };
 
@@ -83,7 +106,10 @@ export function withdrawalBody(type: ConsentKind, latest: Map<string, ConsentRow
   return { type, granted: false as const, wordingVersion: latest.get(type)?.wordingVersion ?? currentVersion(type), surface: SURFACE };
 }
 
-/** A Yes is recorded with the exact words' version; a No records nothing (it is already off). */
-export function onAnswer(type: "contacts" | "location", yes: boolean) {
-  return yes ? { type, granted: true as const, wordingVersion: ASK[type].version, surface: SURFACE } : null;
+/**
+ * A Yes is recorded with the exact words' version; a No records nothing (it is already off). Except the first No to
+ * Tilly: until there is one, Tilly answers on the website, so it is recorded, as the phone does.
+ */
+export function onAnswer(type: AskKind, yes: boolean, before?: boolean) {
+  return yes || (type === "ai_assistant" && before !== false) ? { type, granted: yes, wordingVersion: ASK[type].version, surface: SURFACE } : null;
 }

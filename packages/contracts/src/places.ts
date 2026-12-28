@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AdvisoryNote, AreaAdvisory } from "./advisory";
 import { BuzzField } from "./buzz";
 import { IsoTime, LatLng, Uuid } from "./common";
+import { PointFrom } from "./discovery";
 
 export const PlaceCard = z.object({
   id: Uuid,
@@ -119,6 +120,11 @@ export const PlaceSearchQuery = z.strictObject({
    */
   scope: z.enum(["all"]).optional(),
   near: Near.optional(),
+  /**
+   * Where `near` came from, as the feeds have it. `device` (the phone's own reading) needs the location consent: without
+   * it the server leaves the point out. Unlike the feeds, missing means "not said" and changes nothing: older builds.
+   */
+  pointFrom: PointFrom.optional(),
   radiusM: z.coerce.number().int().min(100).max(50_000).default(3000),
   cityId: Uuid.optional(),
   /** One area of the city (ps25). Missing: every area. */

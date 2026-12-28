@@ -106,7 +106,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
 
   const signedIn = session.status === "signedIn";
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, held: aiHeld, card: aiCard } = useAiGate("tilly_sheet");
+  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("tilly_sheet");
 
   const runAsk = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
     // Offline: nothing is sent.
@@ -135,6 +135,13 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
     arm();
     const onEvent = (e: AskStreamEvent) => {
       if (ctrl.signal.aborted) return;
+      if (e.type === "error" && e.code === "consent_needed") {
+        // Turned off elsewhere: nothing broke, so no error. The question waits at the card.
+        clearTimeout(timer);
+        ctrl.abort();
+        dispatch({ type: "drop", id });
+        return aiRefused();
+      }
       arm();
       dispatch({ type: "event", id, event: e });
       if (e.type === "run" && UUID.test(e.runId)) analytics.track("ask_submitted", { mode: "text", run_id: e.runId });
@@ -154,7 +161,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
       clearTimeout(timer);
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
-  }, [tilly, analytics]);
+  }, [tilly, analytics, aiRefused]);
 
   const ask = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
     if (offlineRef.current || aiHeld || !prompt.trim()) return;

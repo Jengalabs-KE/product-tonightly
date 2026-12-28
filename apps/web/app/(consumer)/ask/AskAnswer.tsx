@@ -77,7 +77,8 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         ) : null}
         {view ? <Bubble avatar={avatar}>{view.words}</Bubble> : null}
         {needsUsed ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }} data-testid="change-food-needs">Change your food needs</Link> : null}
-        {result?.status === "failed" ? <Notice tone="warning">{result.message}</Notice> : null}
+        {result?.status === "failed" ? <Notice tone={result.saidNo ? "dusk" : "warning"}>{result.message}</Notice> : null}
+        {result?.status === "failed" && result.saidNo ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }}>Privacy and consents</Link> : null}
       </div>
       {/* pb2b: Tilly says today's asks are used: the limit, and Plus offered here only. */}
       {result?.status === "answer" && result.answer.kind === "rate_limited" ? (

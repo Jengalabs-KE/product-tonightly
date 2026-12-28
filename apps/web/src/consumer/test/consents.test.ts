@@ -1,8 +1,9 @@
 // pb6 web: Privacy and consents. Turning one off asks first and records the withdrawal against the words that were
 // agreed to; turning contacts or location on shows the words and records only a Yes; health facts on goes through the
 // food-needs form with nothing ticked and its own tick.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONSENT_ROWS, OFF, latestConsents, onAgainNote, onAnswer, tapConsent, withdrawalBody } from "../me/consentFlow";
+import { C_AI, CONSENT_ROWS, OFF, latestConsents, onAgainNote, onAnswer, tapConsent, withdrawalBody } from "../me/consentFlow";
 
 const row = (type: string, granted: boolean, at: string, wordingVersion = "v") => ({ type, granted, at, wordingVersion });
 
@@ -14,8 +15,8 @@ describe("consent state", () => {
     expect(m.get("sensitive_profile")).toBeUndefined();
   });
 
-  it("shows contacts, location and health facts, in that order", () => {
-    expect(CONSENT_ROWS.map((r) => r.title)).toEqual(["Contacts", "Location", "Health facts"]);
+  it("shows contacts, location, health facts and Tilly, in that order", () => {
+    expect(CONSENT_ROWS.map((r) => r.title)).toEqual(["Contacts", "Location", "Health facts", "Tilly, the AI helper"]);
   });
 });
 
@@ -44,6 +45,28 @@ describe("what a tap does", () => {
     expect(OFF.contacts.body).toMatch(/deletes your matches/);
     expect(OFF.sensitive_profile.button).toBe("Turn off and delete");
     expect(OFF.location.done).toMatch(/Distances stop showing/);
+  });
+});
+
+describe("Tilly", () => {
+  const flat = (t: string) => t.replace(/\*\*/g, "").replace(/\s+/g, " ");
+  const legal = flat(readFileSync(new URL("../../../../../docs/legal/07-consent-wording.md", import.meta.url), "utf8"));
+  const phone = readFileSync(new URL("../../../../mobile/src/features/ask/aiConsent.ts", import.meta.url), "utf8");
+  const phoneList = readFileSync(new URL("../../../../mobile/src/features/settings/consents.ts", import.meta.url), "utf8");
+
+  it("has the words and the version of the legal text and of the phone", () => {
+    for (const t of [C_AI.title, C_AI.body, C_AI.yes, C_AI.no, C_AI.ifNo, C_AI.version]) expect(phone).toContain(JSON.stringify(t));
+    for (const t of [C_AI.title, C_AI.body, C_AI.yes, C_AI.no, C_AI.ifNo]) expect(legal).toContain(t);
+    const row = CONSENT_ROWS.find((r) => r.type === "ai_assistant")!;
+    for (const t of [row.title, row.line]) expect(phoneList).toContain(JSON.stringify(t));
+  });
+
+  it("a yes is the phone's record; the first no is recorded too, a second one is not", () => {
+    const row = (granted: boolean) => ({ type: "ai_assistant", granted, wordingVersion: "c-ai-1", surface: "web.privacy" });
+    expect(tapConsent("ai_assistant", false)).toBe("ask");
+    expect(onAnswer("ai_assistant", true, false)).toEqual(row(true));
+    expect(onAnswer("ai_assistant", false)).toEqual(row(false));
+    expect(onAnswer("ai_assistant", false, false)).toBeNull();
   });
 });
 

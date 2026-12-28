@@ -38,6 +38,8 @@ export type ThreadAction =
   /** The route said "too many Asks" (HTTP 429): the same state as the daily cap. */
   | { type: "limited"; id: string; message: string }
   | { type: "stop"; id: string }
+  /** Not asked after all (the server has a no to Tilly): the turn goes, and the question waits at the card. */
+  | { type: "drop"; id: string }
   /** Out of time: ends with the cards already shown, or fails if there are none. */
   | { type: "slow"; id: string; message: string }
   | { type: "quota"; quota: AskQuota }
@@ -91,6 +93,8 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
         const answer: AskAnswer = { kind: "options", runId: x.runId, levelReached: x.usedWeb ? 2 : 1, cached: false, intro: "Here's what I found so far.", options: x.options, notes: [COPY.sourcesSlow], feedback: COPY.feedback, followUps: [] };
         return { ...x, status: "done", searching: null, answer };
       });
+    case "drop":
+      return { ...t, turns: t.turns.filter((x) => x.id !== a.id) };
     case "stop":
       return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "stopped", searching: null } : x));
     case "event": {

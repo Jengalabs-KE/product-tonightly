@@ -213,3 +213,25 @@ describe("cards", () => {
     expect(fromRanking({ kind: "something_new", id: "x", score: 1, parts: {}, flags: [], display: {} } as never, NOW)).toBeNull();
   });
 });
+
+describe("the plain place list that search falls back to", () => {
+  const point = { lat: -1.26, lng: 36.8 };
+  const listed = async (q: string, where: Parameters<typeof search>[3]) => {
+    const { src, fake } = source({ feeds: false });
+    await search(src, q, { kinds: ["place"] }, where);
+    const hit = fake.hits.find((h) => h.startsWith("GET /places"))!;
+    const sent = new URL(hit.slice(4), "http://x").searchParams;
+    return [sent.has("near"), sent.get("pointFrom")];
+  };
+
+  it.each([["places near", ""], ["words", "sushi"]])("%s: says where the point is from", async (_what, q) => {
+    expect(await listed(q, { ...point, pointFrom: "device" })).toEqual([true, "device"]);
+    expect(await listed(q, point)).toEqual([true, "device"]);
+    expect(await listed(q, { ...point, areaName: "Westlands", pointFrom: "area" })).toEqual([true, "area"]);
+  });
+
+  it("without a point of the person's it says nothing: the city centre is nobody's place", async () => {
+    expect(await listed("", {})).toEqual([true, null]);
+    expect(await listed("sushi", {})).toEqual([false, null]);
+  });
+});

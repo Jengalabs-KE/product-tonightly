@@ -12,7 +12,7 @@ import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Not
 import { SUPPORT_EMAIL, landingPage } from "@/src/legal-links";
 import { placePageHref, VENUE_TERMS_VERSION } from "../../_lib/config";
 import { readDraft, writeDraft } from "../../_lib/draft";
-import { CLAIMS_WAIT, errorText, isNotOpen } from "../../_lib/errors";
+import { AccountChanged, CLAIMS_WAIT, errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, untilText, words } from "../../_lib/format";
 import { onRadioKeys, radioTab } from "../../_lib/radios";
 import { useVenueSession } from "../../_lib/session";
@@ -38,6 +38,7 @@ export type ClaimPlace = {
 
 type Phase = "start" | "method" | "terms" | "optin" | "waiting" | "done";
 const POLL_MS = 4000;
+const CLAIM_STOPPED = "The account that started this claim is no longer signed in here, so the claim was not sent. To send it, sign in with that account and start again.";
 const isLink = (s: string) => /^https?:\/\/[^\s]+\.[^\s]+/.test(s.trim());
 
 export function ClaimFlow({ place }: { place: ClaimPlace }) {
@@ -45,6 +46,8 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
   // The page was drawn from the listing as it was: a claim that has just gone through shows at once.
   const [claimed, setClaimed] = useState(false);
   const onClaimed = useCallback(() => setClaimed(true), []);
+  // A claim stopped because its account is no longer signed in. Kept here: its steps are gone by then.
+  const [stopped, setStopped] = useState(false);
   if (!claimsOpen) return <NotOpenHere place={place} />;
   return (
     <div className="v-page">
@@ -52,6 +55,7 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
       <main className="v-claim" id="main">
         <PlaceSide place={claimed ? { ...place, isClaimed: true } : place} />
         <div className="v-claim-main">
+          {stopped ? <Notice tone="error">{CLAIM_STOPPED}</Notice> : null}
           {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
             <>
               <Intro place={place} />
@@ -59,7 +63,7 @@ export function ClaimFlow({ place }: { place: ClaimPlace }) {
             </>
           ) : (
             // One person's choices never stay on screen for the next.
-            <Steps key={state.me.id} place={place} onClaimed={onClaimed} />
+            <Steps key={state.me.id} place={place} onClaimed={onClaimed} onStopped={setStopped} />
           )}
         </div>
       </main>
@@ -128,7 +132,7 @@ function NotYours() {
   );
 }
 
-function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void }) {
+function Steps({ place, onClaimed, onStopped }: { place: ClaimPlace; onClaimed: () => void; onStopped: (stopped: boolean) => void }) {
   const { venue, api, state, mockOn } = useVenueSession();
   const me = state.status === "signed-in" ? state.me : null;
   // What was picked before a reload. Steps draws only in the browser, once signed in.
@@ -237,7 +241,9 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
   async function submit(whatsappBookings: boolean) {
     setBusy(true);
     setError(null);
+    onStopped(false);
     try {
+      // Every call goes out for the person these steps were drawn for, or not at all (session.tsx).
       if (needName && firstName.trim()) await api.call("updateMe", { body: { firstName: firstName.trim() } });
       let documentPaths: string[] | undefined;
       if (method === "documents") {
@@ -263,7 +269,8 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
       setRejected(null);
       setPhase(r.claim.status === "verified" ? "done" : "waiting");
     } catch (e) {
-      setError(isNotOpen(e) ? "Document upload comes later. Use the WhatsApp code or a link from your website for now." : errorText(e));
+      if (e instanceof AccountChanged) onStopped(true);
+      else setError(isNotOpen(e) ? "Document upload comes later. Use the WhatsApp code or a link from your website for now." : errorText(e));
     } finally {
       setBusy(false);
     }
@@ -338,7 +345,7 @@ function Steps({ place, onClaimed }: { place: ClaimPlace; onClaimed: () => void 
             <Notice tone="warning">Someone has already claimed {place.name}.{VENUE_TERMS.final ? " If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right." : ""}</Notice>
           ) : null}
           <div className="v-actions">
-            <Button onClick={() => setPhase("method")} iconRight="caret-right">Yes, it's mine</Button>
+            <Button onClick={() => { onStopped(false); setPhase("method"); }} iconRight="caret-right">Yes, it's mine</Button>
           </div>
           <NotYours />
         </section>

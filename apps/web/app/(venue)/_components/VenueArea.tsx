@@ -50,7 +50,8 @@ export function VenueArea({ placeId, children }: { placeId: string; children: Re
       </Frame>
     );
   }
-  return <Staff placeId={placeId}>{children}</Staff>;
+  // One person's unsaved text never stays on screen for the next.
+  return <Staff key={state.me.id} placeId={placeId}>{children}</Staff>;
 }
 
 function Frame({ children }: { children: ReactNode }) {

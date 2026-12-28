@@ -5,6 +5,10 @@ import { act } from "react";
 import { button, click, mount, render, settle, type, until } from "./dom";
 import { ClaimFlow } from "../_components/claim/ClaimFlow";
 import { VenueArea } from "../_components/VenueArea";
+import { VenueHome } from "../_components/VenueHome";
+import { VENUE_TERMS } from "@tonightly/contracts";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/venues/p1", useRouter: () => ({ push: () => {} }) }));
 
 type Sent = { path: string; token: string | undefined };
 let sent: Sent[] = [];
@@ -273,6 +277,166 @@ describe("the unsent claim", () => {
     page = await render(<VenueSessionProvider mockOn={false} claimsOpen><ClaimFlow place={place} /></VenueSessionProvider>);
     await until(() => nameBox(), "the method step");
     expect(nameBox().value).toBe("Asha");
+  });
+});
+
+// pxvenue2 round 1, finding 2: a claim is sent in several calls, all for the person who started it.
+describe("a claim being sent when the account changes", () => {
+  const place = { id: "p1", name: "Saffron Yard", category: "food", subcategory: null, address: null, isClaimed: false, whatsapp: null, lastVerified: null, source: null };
+  const person = (id: string, token: string, minutes = 60) => ({ ...session(token, minutes), user: { id, kind: "member", firstName: null } });
+  const text = () => document.body.textContent ?? "";
+  const me = { id: "00000000-0000-4000-8000-000000000001", kind: "member", firstName: "Asha", handle: null, photoPath: null, cityId: null, language: "en", declared18Plus: false, hasPhone: true, staffRoles: [], createdAt: "2026-12-01T00:00:00Z" };
+  const STOPPED = "so the claim was not sent";
+  const filed = () => paths().filter((p) => p.startsWith("/venue-claims"));
+  const isFinal = VENUE_TERMS.final;
+  beforeEach(() => { VENUE_TERMS.final = true; });
+  afterEach(() => { VENUE_TERMS.final = isFinal; });
+
+  /** The first person presses "Send my claim"; the answer to the first call (their name) waits for `answer`. */
+  async function sending(minutes = 60) {
+    let answer!: () => void;
+    serve = (s) => {
+      if (s.path === "/me/venue-claims") return { status: 200, body: { claims: [] } };
+      if (s.path === "/me") return new Promise((r) => { answer = () => r({ status: 200, body: me }); });
+      if (s.path === "/venue-claims") return { status: 200, body: { claim: { id: "c1", placeId: "p1", method: "site_link", status: "pending", createdAt: "2026-12-01T00:00:00Z" }, whatsappCode: null } };
+      return { status: 200, body: { ok: true } };
+    };
+    await start(person("u1", "a", minutes) as never);
+    await page.unmount();
+    page = await render(<VenueSessionProvider mockOn={false} claimsOpen><Probe on={(c) => { ctx = c; }} /><ClaimFlow place={place} /></VenueSessionProvider>);
+    await until(() => text().includes("Yes, it's mine"), "the start");
+    await click(button("Yes, it's mine"));
+    await type(document.querySelector('input[type="url"]')!, "https://saffron.example/about");
+    await type(document.querySelector('input[autocomplete="given-name"]')!, "Asha");
+    await click(button("Next"));
+    await click(document.querySelector('input[type="checkbox"]')!);
+    await click(button("Send my claim"));
+    await until(() => paths().includes("/me a"), "the first call");
+    return async () => { await act(async () => answer()); await settle(); };
+  }
+
+  it("goes out whole when nobody else signs in, also with a renewed token", async () => {
+    const answer = await sending();
+    await act(async () => ctx.signedIn(person("u1", "a2") as never));
+    await answer();
+    expect(filed()).toEqual(["/venue-claims a2"]);
+    expect(text()).not.toContain(STOPPED);
+  });
+
+  it("files nothing under the next account, and says so", async () => {
+    const answer = await sending();
+    await act(async () => ctx.signedIn(person("u2", "b") as never));
+    await answer();
+    expect(filed()).toEqual([]);
+    expect(text()).toContain(STOPPED);
+    expect(ctx.state).toMatchObject({ status: "signed-in", me: { id: "u2" } });
+    await click(button("Yes, it's mine"));
+    expect(text()).not.toContain(STOPPED);
+  });
+
+  it("files nothing with no account, and says so", async () => {
+    const answer = await sending();
+    await act(async () => {
+      localStorage.removeItem(SESSION_KEY);
+      window.dispatchEvent(new window.StorageEvent("storage", { key: SESSION_KEY }));
+    });
+    await answer();
+    expect(filed()).toEqual([]);
+    expect(text()).toContain(STOPPED);
+    expect(ctx.state.status).toBe("signed-out");
+  });
+});
+
+// pxvenue2 round 1, finding 3.
+describe("an open page when another tab changes the account", () => {
+  const other = { ...session("b"), user: { id: "u2", kind: "member", firstName: "Baraka" } };
+  const change = () => act(async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(other));
+    window.dispatchEvent(new window.StorageEvent("storage", { key: SESSION_KEY }));
+  });
+  const listing = { placeId: "p1", name: "Saffron Yard", role: "owner" };
+
+  it("a venue's page starts afresh, with nothing the first person typed", async () => {
+    serve = (s) => (s.path === "/me/venue-claims" ? { status: 200, body: { claims: [] } } : { status: 200, body: { listing } });
+    await start(session("a"));
+    await page.unmount();
+    page = await render(<VenueSessionProvider mockOn={false} claimsOpen><VenueArea placeId="p1"><input id="reply" /></VenueArea></VenueSessionProvider>);
+    const box = () => document.querySelector<HTMLInputElement>("#reply");
+    await until(box, "the page");
+    await type(box()!, "Asha's reply");
+    await change();
+    await until(box, "the page, for the next person");
+    expect(box()!.value).toBe("");
+  });
+
+  it("Your venues does not keep the first person's list", async () => {
+    const mine = { placeId: "p1", name: "Saffron Yard", areaName: null, category: "food", role: "owner" };
+    serve = (s) => (s.token === "b" ? new Promise(() => {}) : s.path === "/me/venue-claims" ? { status: 200, body: { claims: [] } } : { status: 200, body: { venues: [mine] } });
+    await start(session("a"));
+    await page.unmount();
+    page = await render(<VenueSessionProvider mockOn claimsOpen><VenueHome /></VenueSessionProvider>);
+    await until(() => document.body.textContent?.includes("Saffron Yard"), "the list");
+    await change();
+    await settle();
+    expect(document.body.textContent).toContain("Baraka");
+    expect(document.body.textContent).not.toContain("Saffron Yard");
+  });
+});
+
+// pxvenue2 round 1, findings 4 and 5.
+describe("a slow renewal, with the account changed before its answer", () => {
+  const other = { ...session("b"), user: { id: "u2", kind: "member", firstName: "Baraka" } };
+  type Answer = { status: number; body: unknown };
+  /** Signed in with a token about to run out; the renewal waits for `answer`. */
+  async function renewing() {
+    let go!: (r: Answer) => void;
+    serve = (s) => (s.path === `${API}/refresh` ? new Promise<Answer>((r) => { go = r; }) : venues);
+    await start(session("a", 0.5));
+    await until(() => sent.length === 1, "the renewal");
+    return async (r: Answer) => { await act(async () => go(r)); await settle(); };
+  }
+  const answers: Array<[string, Answer]> = [
+    ["a new token", { status: 200, body: session("a2") }],
+    ["the API down", { status: 503, body: { error: { code: "unavailable", message: "Down." } } }],
+  ];
+
+  it.each(answers)("%s: the new person stays signed in", async (_what, r) => {
+    const answer = await renewing();
+    await act(async () => ctx.signedIn(other as never));
+    await answer(r);
+    expect(ctx.state).toMatchObject({ status: "signed-in", me: { id: "u2" } });
+    expect(kept()?.accessToken).toBe("b");
+  });
+
+  it.each(answers)("%s: a sign-out stays a sign-out", async (_what, r) => {
+    const answer = await renewing();
+    await act(async () => {
+      localStorage.removeItem(SESSION_KEY);
+      window.dispatchEvent(new window.StorageEvent("storage", { key: SESSION_KEY }));
+    });
+    await answer(r);
+    expect(ctx.state.status).toBe("signed-out");
+    expect(kept()).toBeNull();
+  });
+
+  it("a conflict, which waits a moment: a sign-out stays a sign-out", async () => {
+    const answer = await renewing();
+    await act(async () => {
+      localStorage.removeItem(SESSION_KEY);
+      window.dispatchEvent(new window.StorageEvent("storage", { key: SESSION_KEY }));
+    });
+    await answer({ status: 409, body: { error: { code: "conflict", message: "Renewed elsewhere." } } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+    expect(ctx.state.status).toBe("signed-out");
+  });
+
+  it("a call that waited for it is not sent as the new person", async () => {
+    const answer = await renewing();
+    const failed = expect(ctx.venue("listMyVenues")).rejects.toMatchObject({ status: 401 });
+    await act(async () => ctx.signedIn(other as never));
+    await answer({ status: 200, body: session("a2") });
+    await failed;
+    expect(paths()).toEqual([`${API}/refresh -`]);
   });
 });
 

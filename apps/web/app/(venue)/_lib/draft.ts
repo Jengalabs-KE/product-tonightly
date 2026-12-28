@@ -15,8 +15,8 @@ export type ClaimDraft = {
   terms: boolean;
 };
 
-const PREFIX = "tn.venue.claim.v1.";
-const key = (userId: string, placeId: string) => `${PREFIX}${userId}.${placeId}`;
+const key = (userId: string, placeId: string) => `tn.venue.claim.v1.${userId}.${placeId}`;
+const PREFIX = key("", "").slice(0, -1);
 
 export function readDraft(userId: string, placeId: string): Partial<ClaimDraft> {
   try {

@@ -21,6 +21,13 @@ export class NotOpenYet extends Error {
   }
 }
 
+/** A call begun for one account when that account is no longer the one signed in here: it is not sent. */
+export class AccountChanged extends ApiCallError {
+  constructor() {
+    super(401, "unauthorised", "The account signed in here has changed. Sign in again.");
+  }
+}
+
 export function isApiError(e: unknown): e is ApiCallError {
   return e instanceof ApiCallError || (e instanceof Error && e.name === "ApiCallError" && typeof (e as { status?: unknown }).status === "number");
 }

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { PLATFORM } from "@/src/shell/config";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Notice } from "@/src/ui";
+import { useKept, useWanted, wantedNow } from "../me/data/choices";
 import { ConsentAsk } from "../settings/ConsentAsk";
 import { aiAnswer, answerAi, C_AI, type AiAnswer } from "./aiConsent";
 import { tillyMode, useWho } from "./model/useTilly";
@@ -35,6 +36,13 @@ export function useAiGate(surface: string): AiGate {
   const [pendingFor, setPendingFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Turned off in Settings while this page stays open: it counts from the tap, and stays when the server has it.
+  const off = useWanted("consent")(C_AI.type) === false;
+  useKept("consent", (row) => {
+    if (row.type !== C_AI.type || row.granted || !needsAi) return;
+    aiRef.current = "no";
+    setAi("no");
+  }, () => undefined);
 
   useEffect(() => {
     if (!needsAi) return;
@@ -64,7 +72,7 @@ export function useAiGate(surface: string): AiGate {
   }, [needsAi, kv, who, api, signedIn]);
 
   const run = useCallback((send: () => void, opts: { onDrop?: () => void } = {}) => {
-    if (aiRef.current === "yes") return send();
+    if (aiRef.current === "yes" && wantedNow("consent", C_AI.type) !== false) return send();
     pendingRef.current?.onDrop?.();
     pendingRef.current = { send, onDrop: opts.onDrop, who };
     setNote(null);
@@ -89,7 +97,7 @@ export function useAiGate(surface: string): AiGate {
     waiting?.send();
   };
 
-  const card = pendingFor === who && ai !== "loading" && ai !== "yes"
+  const card = pendingFor === who && ai !== "loading" && (ai !== "yes" || off)
     ? <ConsentAsk words={{ ...C_AI }} icon="sparkle" busy={busy} onAnswer={(y) => void answer(y)} />
     : note ? <Notice tone="plain" icon="info">{note}</Notice> : null;
   return { run, card };

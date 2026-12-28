@@ -10,6 +10,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
+import { takenBack, useKept, useWanted } from "@/src/features/me/data/choices";
 import { latestConsents } from "@/src/features/settings/consents";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { useWho } from "../../explore/hub/useHub";
@@ -36,6 +37,7 @@ export function usePersonalisation(): Personalisation {
   const read = useCallback(async () => {
     const mine = ++gen.current;
     let on = false;
+    const back = takenBack("consent", "personalisation");
     if (signedIn) {
       try {
         const r = await api.call("listConsents");
@@ -44,7 +46,7 @@ export function usePersonalisation(): Personalisation {
         on = false; // could not be read: off
       }
     }
-    if (live.current && mine === gen.current) setHeld({ who, on });
+    if (live.current && mine === gen.current) setHeld({ who, on: on && !back() });
   }, [api, signedIn, who]);
 
   useFocusEffect(useCallback(() => {
@@ -57,6 +59,14 @@ export function usePersonalisation(): Personalisation {
     return () => sub.remove();
   }, [read, ready]);
 
+  // Turned off while the tab stays in view: off from the tap, and still off when the server has it.
+  const off = useWanted("consent")("personalisation") === false;
+  useKept("consent", (row) => {
+    if (row.type !== "personalisation" || row.granted) return;
+    gen.current++;
+    setHeld({ who, on: false });
+  }, read);
+
   if (!held || held.who !== who) return "loading";
-  return held.on ? "on" : "off";
+  return held.on && !off ? "on" : "off";
 }

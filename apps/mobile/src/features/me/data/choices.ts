@@ -57,6 +57,9 @@ const queues = new Map<string, Promise<unknown>>();
 const pages = new Set<Page>();
 const listeners = new Set<() => void>();
 let last = 0;
+/** The "no"s the server has taken, by choice: when each was taken, counted by `taken`. */
+const takenNo = new Map<string, number>();
+let taken = 0;
 /** Tries up to here were made by someone who has left. */
 let left = 0;
 const changed = () => listeners.forEach((l) => l());
@@ -65,6 +68,7 @@ forgetWithPerson(() => {
   lost = new Map();
   tries.clear();
   queues.clear();
+  takenNo.clear();
   left = last;
   changed();
 });
@@ -108,6 +112,7 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
       if (gone()) return false;
       await c.ok?.(answer);
       if (gone()) return false;
+      if (c.value === false) takenNo.set(key, ++taken);
       for (const p of pages) if (p.about === c.about) p.saved(answer as never);
     } catch (e) {
       if (gone()) return false;
@@ -135,6 +140,7 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
       lost = without(lost, key);
       void c.ok?.(answer);
     }
+    if (c.value === false) takenNo.set(key, ++taken);
     changed();
     readAgain();
   };
@@ -156,6 +162,15 @@ export function choose<T extends About, A extends Answers[T]>(c: Choice<T, A>): 
 
 /** What is on its way for a choice, or undefined. For code outside a page. */
 export const wantedNow = (about: About, field: string): unknown => wanted.get(keyOf(about, field))?.value;
+
+/**
+ * For a read of a yes that is about to set out: the answer says whether it was taken back meanwhile, so it cannot be
+ * trusted. True while a "no" is on its way, and for one the server took after this was called.
+ */
+export function takenBack(about: About, field: string): () => boolean {
+  const at = taken;
+  return () => wantedNow(about, field) === false || (takenNo.get(keyOf(about, field)) ?? 0) > at;
+}
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

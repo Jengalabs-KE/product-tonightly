@@ -17,6 +17,7 @@ import { MineScreen } from "..";
 import { forgetRemoved } from "../data/memory";
 import { MY_TAKE, PLACE, TAKE, take } from "./b17Fake";
 import { HubLocationProvider, useHubLocation, type DeviceLocation } from "../../explore/hub/location";
+import { AccountPage } from "../../settings/Account";
 import { PermissionsPage, PrivacyPage } from "../../settings/Privacy";
 import { usePersonalisation } from "../../tonight/picks/usePersonalised";
 import { choose } from "../data/choices";
@@ -208,5 +209,26 @@ describe("the line about a choice that was not saved", () => {
     expect(await screen.findByText(/^We couldn't confirm that was saved: a permission\./)).toBeTruthy();
     press(screen.getByTestId("choices-read"));
     expect(screen.queryByTestId("choices-lost")).toBeNull();
+  });
+});
+
+describe("I'm under 18", () => {
+  it("a read from before the newer save does not put the old answer back", async () => {
+    const h = await b17Harness();
+    open(h, <AccountPage />);
+    await screen.findByText("First name");
+    const user = (h.deps.session.getState() as unknown as { user: object }).user;
+    const sw = () => screen.getByRole("switch", { name: "I'm under 18" });
+    const first = h.hold("PATCH /me");
+    const read = h.hold("GET /me$");
+    press(sw());
+    first.refuse(400);
+    await screen.findByTestId("choices-lost");
+    press(sw());
+    await waitFor(() => expect(sw().textContent).not.toContain("Saving…"));
+    expect(sw().getAttribute("aria-checked")).toBe("true");
+    read.answer({ ...user, saidUnder18: false });
+    await calm();
+    expect(sw().getAttribute("aria-checked")).toBe("true");
   });
 });

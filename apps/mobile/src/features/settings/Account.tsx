@@ -86,7 +86,12 @@ export function AccountPage() {
       about: "account", field: "under18", value: v, what: "\"I'm under 18\"",
       run: () => api.call("updateMe", { body: { saidUnder18: v } }),
       ok: (user) => store.setUser(user),
-      read: async () => store.setUser(await api.call("getMe")),
+      read: async () => {
+        const was = store.getState();
+        const now = await api.call("getMe");
+        // Something newer was saved while this was on its way: it may be from before that.
+        if (store.getState() === was) await store.setUser(now);
+      },
     });
   };
   const going = wanted("under18");

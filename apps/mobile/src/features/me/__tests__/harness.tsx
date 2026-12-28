@@ -37,7 +37,29 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
   forgetLoads();
   const api = fakeApi({ newAccount: false });
   const world = b17World();
-  const f = world.wrap(api.fetch);
+  const through = world.wrap(api.fetch);
+  /** Calls a test holds back, by "METHOD /path" (the start of the path is enough). */
+  const held: Array<{ call: string; wait: Promise<Response | null> }> = [];
+  const f = (async (url: string, init?: RequestInit) => {
+    const call = `${init?.method ?? "GET"} ${new URL(url, "http://api.test").pathname.replace(/^\/api/, "")}`;
+    const i = held.findIndex((x) => call.startsWith(x.call));
+    if (i >= 0) {
+      const refused = await held.splice(i, 1)[0]!.wait;
+      if (refused) return refused;
+    }
+    return through(url, init);
+  }) as typeof fetch;
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  /** The next such call waits: `answer()` lets it through, or answers with `body`; `refuse()` answers with an error. Either of
+   *  the last two never reaches the server. */
+  const hold = (call: string) => {
+    let settle!: (r: Response | null) => void;
+    held.push({ call, wait: new Promise((r) => (settle = r)) });
+    return {
+      answer: (body?: unknown) => settle(body === undefined ? null : reply(200, body)),
+      refuse: () => settle(reply(500, { error: { code: "internal", message: "Something went wrong." } })),
+    };
+  };
   vi.stubGlobal("fetch", f);
   const kv = memoryKv();
   const cd = { deviceId: "device-abc-123", fetch: f, baseUrl: "http://api.test", validate: false };
@@ -75,5 +97,5 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
     await analytics.flush();
     return transport.sent.filter((e) => e.name !== "app_opened").map((e) => [e.name, e.properties]);
   };
-  return { api, world, kv, deps, analytics, transport, media, wrap, events };
+  return { api, world, kv, deps, analytics, transport, media, wrap, events, hold };
 }

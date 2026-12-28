@@ -2,7 +2,7 @@
 
 Status: finished
 Ran as: the model the brief set, medium effort (the name is left out, repo rule 8).
-Branch: `claude/pxneeds-fix-wjn1fi`, from main of 28 Dec 2026. No database step. No switch changed. WhatsApp and booking stay off.
+Branch: the one this session was given, from main of 28 Dec 2026. No database step. No switch changed. WhatsApp and booking stay off.
 
 ## Rows of docs/OPEN-ITEMS.md
 
@@ -53,8 +53,8 @@ The new tests that stayed green there guard what must not change: who is not ask
 | --- | --- |
 | Phone, onboarding | `Test Files  17 passed (17)`, `Tests  228 passed (228)` |
 | Phone, place and shell | `Test Files  39 passed (39)`, `Tests  543 passed (543)` |
-| Web, sign-in and the rest of `src/consumer/test` | `Test Files  57 passed (57)`, `Tests  530 passed (530)` |
-| Web, guest pages and Me | `Test Files  35 passed (35)`, `Tests  506 passed (506)` |
+| Web, sign-in and the rest of `src/consumer/test` | `Test Files  35 passed (35)`, `Tests  506 passed (506)` |
+| Web, guest pages and Me | `Test Files  57 passed (57)`, `Tests  530 passed (530)` |
 | API with a database: users, auth, privacy, consents, terms, food facts, route table, coverage, cost map | `Test Files  22 passed (22)`, `Tests  307 passed (307)` |
 | Cost map, services | agents `61 passed (61)`; notify, whatsapp, payments, trust `1 passed (1)` each |
 | "saves the first name", 20 runs with other work running | 20 times `Tests  1 passed \| 45 skipped (46)` |

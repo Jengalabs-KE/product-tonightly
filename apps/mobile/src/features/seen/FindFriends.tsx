@@ -9,7 +9,8 @@ import { Share, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
-import { sayError } from "../me/data/say";
+import { useSends } from "../me/data/sends";
+import { notSaved, sayError } from "../me/data/say";
 import { nav } from "../me/nav";
 import { LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { inviteUrl, useSeenApi, type InviteLink } from "./client";
@@ -30,7 +31,8 @@ export function FindFriendsScreen() {
   const session = useSession();
   const member = session.status === "signedIn" && session.user.kind === "member";
   const people = useLoad(() => api.call("plannedWith"), "planned-with", member);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** Follows on their way. */
+  const sends = useSends("find-friends");
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<InviteLink | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -44,18 +46,15 @@ export function FindFriendsScreen() {
     );
   }
 
-  const follow = async (userId: string) => {
-    setBusy(userId);
+  const follow = (userId: string) => {
     setError(null);
-    try {
-      await api.call("follow", { params: { userId } });
-      analytics.track("follow", { target: "user" });
-      people.setData((d) => (d ? { people: d.people.map((p) => (p.userId === userId ? { ...p, following: true } : p)) } : d));
-    } catch (e) {
-      setError(sayError(e));
-    } finally {
-      setBusy(null);
-    }
+    void sends.send(userId, true, () => api.call("follow", { params: { userId } }), {
+      ok: () => {
+        analytics.track("follow", { target: "user" });
+        people.write((d) => ({ people: d.people.map((p) => (p.userId === userId ? { ...p, following: true } : p)) }));
+      },
+      fail: (e) => setError(notSaved(e)),
+    });
   };
 
   const getLink = async () => {
@@ -84,15 +83,15 @@ export function FindFriendsScreen() {
       <PageHeader title="Find friends" sub="From your crews and plans, or by link" />
       <View style={{ gap: space[4] }}>
         <Section title="People you plan with">
-          {people.loading ? <Loading /> : people.notServed ? <OpensSoon what="People you plan with" /> : people.error ? <LoadError message={people.error} onRetry={() => void people.reload()} /> : list.length === 0 ? (
+          {people.loading ? <Loading rows={3} /> : people.notServed ? <OpensSoon what="People you plan with" /> : people.error ? <LoadError message={people.error} onRetry={() => void people.reload()} /> : list.length === 0 ? (
             <EmptyState kind="quiet-feed" title="No crew-mates yet." body="Start a plan or a crew: the people in it show up here to follow." action="Start a plan" onAction={() => router.push("/plans")} />
           ) : (
             <Card flat style={{ paddingHorizontal: space[3] }}>
               {list.map((p, i) => (
                 <Row key={p.userId} label={nameOf(p)} detail={sharedLine(p) || (p.handle ? `@${p.handle}` : null)} last={i === list.length - 1} testID={`friend-${p.userId}`}
                   onPress={() => router.push(nav.user(p.userId) as never)}
-                  right={p.following ? <Text variant="footnote" color="muted">Following</Text> : (
-                    <Button size="xs" loading={busy === p.userId} onPress={() => void follow(p.userId)} testID={`follow-${p.userId}`}>Follow</Button>
+                  right={p.following || sends.wanted.has(p.userId) ? <Text variant="footnote" color="muted">Following</Text> : (
+                    <Button size="xs" onPress={() => follow(p.userId)} testID={`follow-${p.userId}`}>Follow</Button>
                   )} />
               ))}
             </Card>

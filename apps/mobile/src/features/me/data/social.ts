@@ -10,8 +10,8 @@ export function useFollows() {
   const session = useSession();
   const me = session.status === "signedIn" ? session.user : null;
   const member = me !== null && me.kind === "member";
-  const following = useLoad(() => api.call("listFollowing"), "following", member);
-  const followers = useLoad(() => api.call("listFollowers"), "followers", member);
+  const following = useLoad(() => api.call("listFollowing"), "following", member, { remember: true });
+  const followers = useLoad(() => api.call("listFollowers"), "followers", member, { remember: true });
   const out = new Set((following.data?.users ?? []).map((u) => u.id));
   const inn = new Set((followers.data?.users ?? []).map((u) => u.id));
   return {

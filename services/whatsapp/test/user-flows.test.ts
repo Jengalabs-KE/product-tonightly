@@ -115,6 +115,30 @@ describe('join a plan from a link', () => {
     expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(false);
     expect(d.tilly.memberEvents).toEqual([]);
   });
+  it.each(['open', 'locked'] as const)('JOIN on a plan (%s) with no time whose day has passed counts nobody in', async (status) => {
+    planWith({ status, noTime: true, lastDay: d.clock.now() });
+    await join(A);
+    expect(lastText(d, A)).toBe("The Dinner plan has ended, so it can't take new votes.");
+    expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(false);
+    expect(d.tilly.memberEvents).toEqual([]);
+  });
+  it('JOIN on an open plan whose time is over counts nobody in', async () => {
+    planWith({ windowEnd: d.clock.now() });
+    await join(A);
+    expect(lastText(d, A)).toBe("The Dinner plan has ended, so it can't take new votes.");
+    expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(false);
+  });
+  it.each(['open', 'locked'] as const)('JOIN on a plan (%s) with no time still counts a person in on its day', async (status) => {
+    planWith({ status: 'open', noTime: true, lastDay: new Date(d.clock.now().getTime() + 60_000), windowEnd: d.clock.now() });
+    if (status === 'locked') {
+      await join(A);
+      d.huddle.lock(PLAN.planId);
+      planWith({ noTime: true, lastDay: new Date(d.clock.now().getTime() + 60_000), windowEnd: d.clock.now() });
+    }
+    await join(A);
+    expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(true);
+    expect(lastText(d, A)).not.toContain('has ended');
+  });
   it('a new person who only gets a place in line is not told to the booking agent as joined', async () => {
     joinWith({ waitingPosition: 2 });
     await join(A);

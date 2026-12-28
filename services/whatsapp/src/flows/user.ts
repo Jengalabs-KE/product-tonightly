@@ -173,10 +173,11 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   const now = ctx.clock.now();
   const occasion = occasionLabel(plan.occasion);
   const ref = memberRefFor(who);
-  // A decided plan stays "locked" for a while after its time is over.
-  const decided = plan.status === 'locked' && (plan.noTime === true || plan.windowEnd > now);
+  // A plan stays open, or "locked", for a while after its time is over. With no time set, its day says when that is.
+  const over = plan.noTime ? plan.lastDay !== undefined && plan.lastDay <= now : plan.windowEnd <= now;
+  const decided = plan.status === 'locked' && !over;
   // Called off or over: said before anybody is counted in.
-  if (plan.status !== 'open' && !decided) {
+  if (!decided && (plan.status !== 'open' || over)) {
     await say(copy.planClosed(occasion), 'plan_closed');
     return;
   }

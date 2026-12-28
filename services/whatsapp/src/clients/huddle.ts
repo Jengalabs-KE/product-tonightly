@@ -26,6 +26,8 @@ export interface PlanSummary {
   windowEnd: Date;
   /** The plan has no time yet, so the window above is only a stand-in: never told to anyone. */
   noTime?: boolean;
+  /** When the plan's last day ends, in its city's time. Left out when no day is set. */
+  lastDay?: Date;
   deadline: Date;
   status: PlanStatus;
   pitches: PitchSummary[];

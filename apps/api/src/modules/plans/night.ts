@@ -272,7 +272,8 @@ export async function offerResize(tx: Tx, row: PlanRow, people: v2.Attendee[], p
   if (r.offerResize) {
     // The organiser and the co-organiser (both can change the head count, plan/12), never the one who dropped.
     for (const to of new Set([row.organiserId, row.coOrganiserId])) {
-      if (!to || to === personId) continue;
+      // One person's act, so not across a block. The new count still shows on the Plan. (A guest's id has no blocks.)
+      if (!to || to === personId || (await blockedBetween(tx, to, personId))) continue;
       await queueNotification(tx, {
         userId: to, type: "plan_resize_offer", payload: { planId: row.id, ...r.offerResize },
         dedupeKey: `plan_resize_offer:${row.id}:${r.offerResize.to}`,

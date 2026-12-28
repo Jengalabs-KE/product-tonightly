@@ -501,3 +501,223 @@ describe("parties", () => {
     expect(await everyNotice()).toBe(before);
   });
 });
+
+/** Two or three places at one price, so a vote can tie on everything. */
+async function loopPlanBy(owner: P, others: P[], extra: Record<string, unknown> = {}, count = 2) {
+  const options = await seedPlaces(env, count, { priceMinor: 150000 });
+  const plan = await planBy(owner, others, undefined, { preset: "simple", mode: "open", options, ...extra });
+  const { pitches } = await owner.client.call("listPitches", { params: { planId: plan.id } });
+  const ids = options.map((o) => pitches.find((x) => x.placeId === o)!.id);
+  return { planId: plan.id, ids };
+}
+const coOrganiser = (planId: string, p: P) => sql()`update public.plans set co_organiser_id = ${p.userId} where id = ${planId}`;
+const vote = (p: P, planId: string, pitchId: string) => p.client.call("castVote", { params: { planId, pitchId }, body: { value: "in" } });
+const pick = (p: P, planId: string, pitchId: string) => p.client.call("updatePlan", { params: { planId }, body: { lock: { pitchId, how: "pick" } } });
+
+/** The decision line in the three places a person reads it. */
+async function lines(p: P, planId: string) {
+  const at = { params: { planId } };
+  const { result } = await p.client.call("getResult", at);
+  const chat = (await p.client.call("listMessages", { ...at, query: {} } as never)).messages.filter((m) => m.kind === "locked").map((m) => m.body);
+  return { plan: (await p.client.call("getPlan", at)).plan.loop!.result!.reason, chat: chat[0], page: result.why!.line, summary: result.summary, reasons: result.reasons };
+}
+const same = (line: string) => ({ plan: line, chat: line, page: line, summary: line, reasons: [line] });
+const quiet = (line: string, name: string) => line.replace(name, "The organiser");
+
+describe("the line that says how a plan was decided", () => {
+  // The person who picks is the co-organiser of a plan somebody else runs, so both stay.
+  for (const when of ["before", "after"] as const) {
+    bothWays(`picked ${when} the block: the other reads "The organiser", everybody else the name`, async (doBlock) => {
+      const [org, co, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+      const { planId, ids } = await loopPlanBy(org, [co, m, c]);
+      await coOrganiser(planId, co);
+      if (when === "after") await doBlock(co, m);
+      await vote(c, planId, ids[0]!);
+      await pick(co, planId, ids[1]!);
+      const line = (await lines(org, planId)).page;
+      expect(line).toMatch(new RegExp(`^${co.name} picked this\\. The vote had .+ ahead, 1 to 0\\.$`));
+      if (when === "before") {
+        expect(await lines(m, planId)).toEqual(same(line));
+        await doBlock(co, m);
+      }
+      expect(await lines(m, planId)).toEqual(same(quiet(line, co.name)));
+      for (const p of [org, co, c]) expect(await lines(p, planId)).toEqual(same(line));
+    });
+  }
+
+  bothWays("confirmed with no votes, and a tie that one person settled", async (doBlock) => {
+    const [org, co, m] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const lockBy = (planId: string) => co.client.call("lockPlan", { params: { planId } });
+    const none = await loopPlanBy(org, [co, m]);
+    const tie = await loopPlanBy(org, [co, m]);
+    for (const x of [none, tie]) await coOrganiser(x.planId, co);
+    await vote(org, tie.planId, tie.ids[0]!);
+    await vote(co, tie.planId, tie.ids[1]!);
+    for (const x of [none, tie]) await lockBy(x.planId);
+    await doBlock(co, m);
+    const [a, b] = [(await lines(org, none.planId)).page, (await lines(org, tie.planId)).page];
+    expect(a).toMatch(new RegExp(` ${co.name} confirmed it\\.$`));
+    expect(b).toMatch(new RegExp(` ${co.name} locked it on .+\\.$`));
+    expect(await lines(m, none.planId)).toEqual(same(quiet(a, co.name)));
+    expect(await lines(m, tie.planId)).toEqual(same(quiet(b, co.name)));
+    expect(await lines(co, tie.planId)).toEqual(same(b));
+  });
+
+  it("the organiser is named by a tie and by the coin: not to a member who blocked them", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const tie = await loopPlanBy(org, [m, c], { mode: "simple" });
+    await vote(c, tie.planId, tie.ids[0]!);
+    await vote(org, tie.planId, tie.ids[1]!);
+    await org.client.call("lockPlan", { params: { planId: tie.planId } });
+    const coin = await loopPlanBy(org, [m, c]);
+    for (const id of coin.ids) await vote(c, coin.planId, id);
+    await sql()`update public.plans set deadline = now() - interval '20 minutes', settings = settings || '{"custom_deadline": true}'::jsonb where id = ${coin.planId}`;
+    await sql()`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${coin.planId} and fired_at is null`;
+    await env.worker.tick();
+    await block(m, org);
+    const [a, b] = [(await lines(c, tie.planId)).page, (await lines(c, coin.planId)).page];
+    expect(a).toContain(`${org.name}'s pick, `);
+    expect(b).toContain(`no pick from ${org.name}, so`);
+    expect(await lines(m, tie.planId)).toEqual(same(quiet(a, org.name)));
+    expect(await lines(m, coin.planId)).toEqual(same(b.replace(org.name, "the organiser")));
+  });
+
+  it("while the plan is open, the plan view does not name the organiser either", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const { planId, ids } = await loopPlanBy(org, [m, c], { mode: "simple" });
+    for (const [i, p] of [org, m, c].entries()) if (i < 2) await vote(p, planId, ids[i]!);
+    await sql()`update public.plan_members set state = 'out' where plan_id = ${planId} and user_id = ${c.userId}`;
+    const reason = async (p: P) => (await p.client.call("getPlan", { params: { planId } })).plan.loop!.result!.reason;
+    const line = (await reason(org))!;
+    expect(line).toContain(`${org.name}'s pick, `);
+    await block(m, org);
+    expect(await reason(m)).toBe(quiet(line, org.name));
+    expect(await reason(c)).toBe(line);
+  });
+
+  it("the name they had at the time is taken out too, after they changed it", async () => {
+    const [org, co, m] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const { planId, ids } = await loopPlanBy(org, [co, m]);
+    await coOrganiser(planId, co);
+    await pick(co, planId, ids[0]!);
+    await sql()`update public.users set first_name = 'Renamed' where id = ${co.userId}`;
+    await block(co, m);
+    expect(await lines(m, planId)).toEqual(same("The organiser picked this."));
+    expect(await lines(org, planId)).toEqual(same(`${co.name} picked this.`));
+  });
+});
+
+describe("the number on a bill", () => {
+  for (const when of ["before", "after"] as const) {
+    bothWays(`a bill made ${when} the block: no number for the other, wherever the bill is given out`, async (doBlock) => {
+      const [org, payer, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+      const plan = await planBy(org, [payer, m, c], "happened");
+      const number = "+254700000002";
+      const at = { params: { planId: plan.id } };
+      if (when === "after") await doBlock(payer, m);
+      const made = await payer.client.call("createSquareUp", { ...at, body: {
+        split: { mode: "even", members: [payer.userId, m.userId, c.userId], totalCents: 300_000 }, payToNumber: number, shareNumber: true, venueName: "Made-up Grill" } });
+      expect(made.squareUp!.payTo).toEqual({ kind: "mpesa", number });
+      const read = async (p: P) => (await p.client.call("getSquareUp", at)).squareUp!;
+      if (when === "before") {
+        expect((await read(m)).payTo).toEqual({ kind: "mpesa", number });
+        await doBlock(payer, m);
+      }
+      const theirs = await read(m);
+      expect(theirs).toEqual({ ...(await read(c)), payTo: null }); // nothing else differs, so nothing says why
+      expect(theirs.status).toBe("open");
+      // They still owe, and can still say they paid: that answer has no number in it either.
+      const said = await m.client.call("squareUpShare", { params: { planId: plan.id, userId: m.userId }, body: { action: "paid_cash" } });
+      expect(said.squareUp!.payTo).toBeNull();
+      expect(said.squareUp!.lines.find((l) => l.userId === m.userId)!.state).toBe("marked_paid");
+      expect(JSON.stringify([theirs, said])).not.toContain(number);
+      for (const p of [org, payer, c]) expect((await read(p)).payTo).toEqual({ kind: "mpesa", number });
+    });
+  }
+});
+
+bothWays("a member's own Crew link opens the Crew, whoever in it they share a block with", async (doBlock) => {
+  const [owner, a, b, out] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+  for (const p of [a, b]) await p.client.call("follow", { params: { userId: owner.userId } });
+  const { crew } = await owner.client.call("createCrew", { body: { name: "Friday", memberIds: [a.userId, b.userId] } });
+  const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+  const open = (p: P) => p.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+  await doBlock(a, b);
+  for (const p of [a, b, owner]) expect(await open(p)).toEqual({ crewId: crew.id, alreadyMember: true });
+  // Also a member who blocked the owner: they stay in it.
+  await block(a, owner);
+  expect(await open(a)).toEqual({ crewId: crew.id, alreadyMember: true });
+  // Somebody who is not in it is still kept out by a block.
+  await doBlock(a, out);
+  await expectApiError(open(out), 404);
+});
+
+/** The one who runs or helps run the plan is the co-organiser, so a block either way leaves both in it. */
+describe("notices about one person's act, to a co-organiser or an organiser", () => {
+  it("an option turned down: not to an organiser the person blocked", async () => {
+    const [org, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet")];
+    const { planId, ids } = await loopPlanBy(org, [m, c], { mode: "simple" }, 3);
+    await block(m, org);
+    const turnDown = (p: P, i: number) => p.client.call("rejectOption", { params: { planId, pitchId: ids[i]! } });
+    await turnDown(m, 0);
+    expect(await notices(org, "plan_option_turned_down")).toHaveLength(0);
+    await turnDown(c, 1);
+    expect(await notices(org, "plan_option_turned_down")).toHaveLength(1);
+  });
+
+  it("an option turned down: not to an organiser who shares a block made by them", async () => {
+    // The organiser's own block takes the person out, so this is one the plan was handed over with.
+    const [org, m] = [await named("Amina"), await named("Baraka")];
+    const { planId, ids } = await loopPlanBy(org, [m], { mode: "simple" }, 3);
+    await sql()`insert into public.blocks (blocker_id, blocked_id) values (${org.userId}, ${m.userId})`;
+    await m.client.call("rejectOption", { params: { planId, pitchId: ids[0]! } });
+    expect(await notices(org, "plan_option_turned_down")).toHaveLength(0);
+  });
+
+  bothWays("somebody can't make it: the offer to change the booking goes to the others only", async (doBlock) => {
+    const [org, co, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+    const { planId, ids } = await loopPlanBy(org, [co, m, c]);
+    await coOrganiser(planId, co);
+    await pick(org, planId, ids[0]!);
+    await sql()`insert into public.bookings (code, plan_id, place_id, attempt, route, state, confirmed_by, party_size, requested_slot)
+                values (${testCode()}, ${planId}, ${places[0]!}, 1, 'whatsapp', 'confirmed', 'venue', 4, now() + interval '1 day')`;
+    await sql()`update public.plans set status = 'booked' where id = ${planId}`;
+    await doBlock(co, m);
+    const no = (p: P) => p.client.call("setMyState", { params: { planId }, body: { state: "out" } });
+    await no(m);
+    expect([(await notices(org, "plan_resize_offer")).length, (await notices(co, "plan_resize_offer")).length]).toEqual([1, 0]);
+    await no(c);
+    expect([(await notices(org, "plan_resize_offer")).length, (await notices(co, "plan_resize_offer")).length]).toEqual([2, 1]);
+  });
+
+  for (const how of ["kept", "swapped"] as const) {
+    bothWays(`"Ask for another place", ${how}: the answer does not cross, and the ask is closed`, async (doBlock) => {
+      const [org, co, m, c] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+      const { planId, ids } = await loopPlanBy(org, [co, m, c]);
+      await coOrganiser(planId, co);
+      for (const p of [m, c]) await vote(p, planId, ids[1]!); // their pick didn't win, so they may ask
+      await pick(org, planId, ids[0]!);
+      const asks = [];
+      for (const p of [m, c]) asks.push((await p.client.call("createRepickAsk", { params: { planId }, body: { reason: "too_far" } })).ask);
+      await doBlock(co, m);
+      if (how === "kept") await co.client.call("keepRepickAsk", { params: { planId, askId: asks[0]!.id } });
+      else await co.client.call("updatePlan", { params: { planId }, body: { repick: { pitchId: ids[1]! } } });
+      expect((await notices(m, "plan_repick_answer")).length).toBe(0);
+      expect((await notices(c, "plan_repick_answer")).map((x) => x.payload.answer)).toEqual([how]);
+      expect((await m.client.call("listRepickAsks", { params: { planId } })).asks.map((x) => x.status)).toEqual([how]);
+    });
+  }
+});
+
+bothWays("asked to leave a first plan: its organiser is not named to a person across a block", async (doBlock) => {
+  const [org, maker, a, c] = [await named("Amina"), await named("Baraka"), await named("Chebet"), await named("Dedan")];
+  const first = await planBy(org, [maker, a, c]);
+  const { plan: second } = await maker.client.call("forkPlan", { params: { planId: first.id } });
+  const asked = async (p: P) => (await p.client.call("joinPlan", { body: { linkCode: second.linkCode! } })).leaveFirstQuestion!;
+  expect((await asked(a)).firstOrganiserFirstName).toBe(org.name);
+  // The organiser's own block would take them out of the first plan; the row alone leaves them in it.
+  await doBlock(org, a);
+  if (!(await inPlan(first.id, a))) await sql()`insert into public.plan_members (plan_id, user_id, role, state) values (${first.id}, ${a.userId}, 'member', 'in')`;
+  expect(await asked(a)).toMatchObject({ firstPlanId: first.id, firstOrganiserFirstName: null });
+  expect((await asked(c)).firstOrganiserFirstName).toBe(org.name);
+});

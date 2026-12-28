@@ -693,7 +693,7 @@ function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: A
         <Text variant="display" heading testID="pay-amount">{head.big}</Text>
         <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{head.line}</Text>
       </View>
-      {mine.state === "owed" && mine.amount > 0 && su.payTo.number ? (
+      {mine.state === "owed" && mine.amount > 0 ? (
         <Card style={{ padding: 16 }}>
           <View style={{ gap: 8 }} testID="pay-organiser">
             {su.notArrived?.[card.myId] ? (
@@ -703,14 +703,14 @@ function PayBox({ card, su, asking }: { card: NightCard; su: SquareUp; asking: A
             ) : null}
             <Text variant="label">{`Send ${amount} to ${su.collectorName}`}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <Text variant="title-3" testID="pay-to-number" style={{ flex: 1 }}>{formatPhone(su.payTo.number)}</Text>
-              <Button size="sm" variant="secondary" onPress={() => void copy("number")} testID="copy-number">{copied === "number" ? "Copied" : "Copy number"}</Button>
+              <Text variant="title-3" testID="pay-to-number" style={{ flex: 1 }}>{payToText(su.payTo)}</Text>
+              {su.payTo.number ? <Button size="sm" variant="secondary" onPress={() => void copy("number")} testID="copy-number">{copied === "number" ? "Copied" : "Copy number"}</Button> : null}
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Text variant="title-3" testID="pay-to-amount" style={{ flex: 1 }}>{amount}</Text>
               <Button size="sm" variant="secondary" onPress={() => void copy("amount")} testID="copy-amount">{copied === "amount" ? "Copied" : "Copy amount"}</Button>
             </View>
-            <Text variant="caption" color="muted">In M-Pesa: Send money, this number, {amount}. Then come back and tap below. {su.collectorName} confirms when it arrives. Plansy never touches the money and never asks for your PIN.</Text>
+            <Text variant="caption" color="muted">In M-Pesa: Send money, {su.payTo.number ? "this number, " : ""}{amount}. Then come back and tap below. {su.collectorName} confirms when it arrives. Plansy never touches the money and never asks for your PIN.</Text>
             <Button full onPress={() => ask("mark_paid")} testID="ive-paid">{`I've paid ${amount}`}</Button>
             <Button full variant="ghost" onPress={() => ask("paid_cash")} testID="paid-cash">I paid in cash</Button>
           </View>

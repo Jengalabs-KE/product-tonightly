@@ -15,7 +15,9 @@ import { OWN_UNDER_18 } from "../../lib/age";
 import { scoreAll, v2, type Constraint } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
+import { blockedBetween } from "../blocks/between";
 import { headCountOf, planCard } from "./card";
+import { locksOf, quietFor } from "./decided-by";
 import { flagsOf, isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
@@ -57,6 +59,7 @@ export interface Loop {
 }
 
 interface StoredResult {
+  id: string;
   winner: string;
   runnerUps: string[];
   line: string | null;
@@ -236,7 +239,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
 
   const [stored] = DECIDED_LIVE.includes(row.status)
     ? await tx<StoredResult[]>`
-        select winning_pitch_id as winner, runner_up_ids as runner_ups, why ->> 'line' as line, coalesce(counts -> 'pitches', '[]'::jsonb) as counts
+        select id, winning_pitch_id as winner, runner_up_ids as runner_ups, why ->> 'line' as line, coalesce(counts -> 'pitches', '[]'::jsonb) as counts
           from public.plan_results where plan_id = ${planId} and winning_pitch_id is not null order by created_at desc, id desc limit 1`
     : [];
 
@@ -704,7 +707,8 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
     update public.plan_repick_asks set status = 'swapped', closed_at = now(), updated_at = now()
      where plan_id = ${planId} and status = 'open' returning id, user_id`;
   for (const a of closed) {
-    if (!a.userId) continue;
+    // As when the place is kept (repick.ts): the answer to an ask is one person's act, so it does not cross a block.
+    if (!a.userId || (await blockedBetween(tx, a.userId, by))) continue;
     await tx`insert into public.notifications (user_id, type, payload)
              values (${a.userId}, 'plan_repick_answer', ${tx.json({ planId, askId: a.id, answer: "swapped" })})`;
   }
@@ -882,6 +886,15 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
   // T39: while votes are hidden, nobody but the organiser sees the slot counts or the standing result.
   const hidden = loop.row.settings.hide_votes === true && isOpen(loop.row.status) && callerId !== loop.row.organiserId;
   const result = resultOf(loop);
+  // The line names who decided. Not to a person across a block from them.
+  if (result.reason && !hidden) {
+    const stored = result.phase === "decided" && loop.stored?.line ? loop.stored : null;
+    const quiet = await quietFor(tx, planId, callerId, !stored);
+    if (quiet) {
+      const lock = stored ? (await locksOf(tx, planId, "plan_results", [stored.id])).get(stored.id) : undefined;
+      result.reason = quiet(result.reason, stored ? lock?.code ?? null : decideLoop(loop).place.why.code, lock?.by ?? null);
+    }
+  }
   const iDecide = isIDecide(loop.row) ? await iDecideView(tx, planId, callerId) : null;
   return {
     thenNote: note?.thenNote ?? null,

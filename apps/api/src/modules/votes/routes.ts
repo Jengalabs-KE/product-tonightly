@@ -4,6 +4,7 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
+import { locksOf, quietFor } from "../plans/decided-by";
 import { isLoop, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
 import { requireSeen, sayItsOn } from "../plans/i-decide";
 import { isIDecide, requireToldTime } from "../plans/i-decide-state";
@@ -289,6 +290,16 @@ export const voteHandlers: Handlers = {
   }),
 };
 
+/** How this reader reads the words of a result: without the name of a person across a block who decided it. */
+async function sayTo(deps: Deps, planId: string, userId: string, resultId: string): Promise<(line: string) => string> {
+  return deps.db.service(userId, async (tx) => {
+    const quiet = await quietFor(tx, planId, userId);
+    if (!quiet) return (line: string) => line;
+    const lock = (await locksOf(tx, planId, "plan_results", [resultId])).get(resultId);
+    return (line: string) => quiet(line, lock?.code ?? null, lock?.by ?? null);
+  });
+}
+
 /** The latest result, read as a member under the policy. Group-level parts only. */
 async function readResult(deps: Deps, planId: string, userId: string) {
   // While the Plan is open (also after a re-open) there is no decision to show.
@@ -296,15 +307,16 @@ async function readResult(deps: Deps, planId: string, userId: string) {
   if (!p) throw notFound("No such Plan.");
   if (["draft", "gathering", "voting"].includes(p.status)) throw notFound("No decision yet.");
   const [r] = await deps.db.asUser(userId, (tx) => tx<{
-    winningPitchId: string | null; runnerUpIds: string[]; scoreParts: Record<string, unknown>; reasons: string[];
+    id: string; winningPitchId: string | null; runnerUpIds: string[]; scoreParts: Record<string, unknown>; reasons: string[];
     lockedHow: "all_voted" | "deadline" | "organiser" | "extension"; tieBreak: string | null; engineVersion: string; createdAt: Date;
     organiserConfirmedAt: Date | null; pickedOtherAt: Date | null;
     lockReason: string | null; why: { code?: string; line?: string }; counts: { pitches?: { pitchId: string; in: number; maybe: number; pass: number; picks: number }[] };
   }[]>`
-    select winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, tie_break, engine_version, created_at,
+    select id, winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, tie_break, engine_version, created_at,
            organiser_confirmed_at, picked_other_at, lock_reason, why, counts
       from public.plan_results where plan_id = ${planId} order by created_at desc limit 1`);
   if (!r) throw notFound("No decision yet.");
+  const said = await sayTo(deps, planId, userId, r.id);
   const sp = r.scoreParts as {
     status?: string; summary?: string | null; help?: string | null; needsOrganiserConfirm?: boolean; scores?: unknown[];
     tieMessage?: string | null; tiePitchIds?: string[];
@@ -315,8 +327,8 @@ async function readResult(deps: Deps, planId: string, userId: string) {
       status: (sp.status ?? "decided") as never,
       winningPitchId: r.winningPitchId,
       runnerUpIds: r.runnerUpIds,
-      reasons: r.reasons,
-      summary: sp.summary ?? null,
+      reasons: r.reasons.map(said),
+      summary: sp.summary ? said(sp.summary) : null,
       help: sp.help ?? null,
       lockedHow: r.lockedHow,
       tieBreak: r.tieBreak,
@@ -328,7 +340,7 @@ async function readResult(deps: Deps, planId: string, userId: string) {
       engineVersion: r.engineVersion,
       lockedAt: isoReq(r.createdAt),
       lockReason: (r.lockReason ?? null) as never,
-      why: r.why?.code && r.why.line ? { code: r.why.code, line: r.why.line } : null,
+      why: r.why?.code && r.why.line ? { code: r.why.code, line: said(r.why.line) } : null,
       ...(r.counts?.pitches ? { counts: r.counts.pitches } : {}),
     },
   };

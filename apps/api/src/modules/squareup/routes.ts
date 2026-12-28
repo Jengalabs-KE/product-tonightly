@@ -12,7 +12,7 @@
  * - "I've paid" is saved only for the bill and the amount the payer saw (`seen`, pwfix M1);
  * - the collector can start over only while nobody else has paid;
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
- *   once it is settled or dropped;
+ *   once it is settled or dropped. A person who shares a block with the collector never gets it;
  * - when the collector leaves the Plan or deletes their account, their open Square up is cancelled and the
  *   number cleared (migration pf37a_01), so someone else can start one. Until then everyone else still reads
  *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown;
@@ -151,6 +151,8 @@ async function view(tx: Tx, r: Row | null, viewer: string | null): Promise<{ squ
   const all = kept.map((s) => (closed && s.id === r.createdBy ? { ...s, id: NO_ONE } : { ...s, name: s.name ?? gone.get(s.id) ?? null }));
   const order = r.draft?.members ?? [];
   all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
+  // The number does not cross a block. To the reader it is a bill without a number, and nothing says why.
+  const number = r.status === "open" && r.payToNumber && !(viewer && r.createdBy && (await blockedBetween(tx, r.createdBy, viewer))) ? r.payToNumber : null;
   const total = r.totalMinor / 100;
   const tip = r.tipMinor / 100;
   return {
@@ -162,7 +164,7 @@ async function view(tx: Tx, r: Row | null, viewer: string | null): Promise<{ squ
       mode: r.mode,
       status: r.status === "settled" ? "settled" : "open",
       currency: "KES",
-      payTo: r.status === "open" && r.payToNumber ? { kind: "mpesa", number: r.payToNumber } : null,
+      payTo: number ? { kind: "mpesa", number } : null,
       venueName: r.venueName,
       billShillings: total - tip,
       tipShillings: tip,

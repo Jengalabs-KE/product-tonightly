@@ -350,6 +350,28 @@ describe("Square up", () => {
     expect((await squareUps.get(planId, WANJIRU))!.shares.find((s) => s.memberId === me)!.state).toBe("marked_paid");
   });
 
+  it("a bill with no number says \"their M-Pesa\", and the payer can still say they paid", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const kept = localSquareUps({ kv: h.kv, shared: true });
+    await kept.create(planId, WANJIRU, [me, WANJIRU, OTIENO], {
+      collectorName: "Wanjiru", names: { [WANJIRU]: "Wanjiru", [me]: "Amani", [OTIENO]: "Otieno" }, venue: "Saffron Yard",
+      payTo: { kind: "mpesa", number: "+254000000222" }, draft: { mode: "even", total: "9,000", tip: 0, members: [WANJIRU, me, OTIENO], fixed: {}, items: [] },
+    });
+    const squareUps: typeof kept = { ...kept, get: async (...a) => {
+      const su = await kept.get(...a);
+      return su && { ...su, payTo: { kind: "mpesa", number: "" } };
+    } };
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("pay-to-number")).textContent).toBe("their M-Pesa");
+    expect(id("pay-organiser").textContent).toContain("In M-Pesa: Send money, KSh 3,000.");
+    expect(screen.queryByTestId("copy-number")).toBeNull();
+    expect(id("ive-paid")).toBeTruthy();
+    fireEvent.click(id("paid-cash"));
+    fireEvent.click(await find("ive-paid-confirm"));
+    await waitFor(() => expect(id("pay-over").textContent).toBe("Waiting for Wanjiru"));
+  });
+
 });
 
 describe("Square up: what can go wrong", () => {

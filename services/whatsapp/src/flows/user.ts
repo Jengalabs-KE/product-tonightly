@@ -191,7 +191,8 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   }
   ctx.threads.add(plan.planId, who, now, plan.windowEnd);
   ctx.threads.markOut(plan.planId, who, false);
-  if (!r.alreadyIn) await ctx.tilly.memberEvent({ type: 'joined', planId: plan.planId, memberRef: ref, at: now });
+  // "Joined" is for somebody with a seat: a place in line is not one.
+  if (!r.alreadyIn && !r.waitingPosition) await ctx.tilly.memberEvent({ type: 'joined', planId: plan.planId, memberRef: ref, at: now });
   if (r.waitingPosition) {
     await say(copy.waitingInLine(occasion, r.waitingPosition), 'waiting_in_line');
     return;

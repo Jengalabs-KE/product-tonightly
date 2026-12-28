@@ -85,6 +85,17 @@ describe("JOIN on WhatsApp", () => {
     expect(await joinedEvents(p)).toHaveLength(0);
   });
 
+  it("a new person who only gets a place in line is not told to the booking agent as joined", async () => {
+    const p = await plan();
+    await p.org.client.call("updatePlan", { params: { planId: p.id }, body: { seatLimit: 2 } });
+    const b = await signIn(e);
+    await b.client.call("joinPlan", { body: { linkCode: p.code } });
+    const who = waNumber();
+    await e.say(who, `JOIN ${p.code}`, { name: "Amani Demo" });
+    expect(e.lastTo(who)?.text).toContain("in line");
+    expect(await joinedEvents(p)).toHaveLength(0);
+  });
+
   it("where the organiser lets people in, they wait to be let in", async () => {
     const p = await plan();
     await e.admin.sql`update public.plans set settings = settings || '{"approval_needed": true}'::jsonb where id = ${p.id}`;

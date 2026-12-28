@@ -115,6 +115,12 @@ describe('join a plan from a link', () => {
     expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(false);
     expect(d.tilly.memberEvents).toEqual([]);
   });
+  it('a new person who only gets a place in line is not told to the booking agent as joined', async () => {
+    joinWith({ waitingPosition: 2 });
+    await join(A);
+    expect(lastText(d, A)).toContain('2');
+    expect(d.tilly.memberEvents).toEqual([]);
+  });
   it('JOIN on an open plan with no time names no time, and nor does the invite', async () => {
     planWith({ noTime: true });
     await join(A);

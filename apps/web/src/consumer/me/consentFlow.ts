@@ -107,9 +107,10 @@ export function withdrawalBody(type: ConsentKind, latest: Map<string, ConsentRow
 }
 
 /**
- * A Yes is recorded with the exact words' version; a No records nothing (it is already off). Except the first No to
- * Tilly: until there is one, Tilly answers on the website, so it is recorded, as the phone does.
+ * A Yes is recorded with the exact words' version; a No records nothing (it is already off). Except a No to Tilly:
+ * until there is one, Tilly answers on the website, so it is recorded, as the phone does. Also a second one: this
+ * page may still show an older No while she was turned on elsewhere.
  */
-export function onAnswer(type: AskKind, yes: boolean, before?: boolean) {
-  return yes || (type === "ai_assistant" && before !== false) ? { type, granted: yes, wordingVersion: ASK[type].version, surface: SURFACE } : null;
+export function onAnswer(type: AskKind, yes: boolean) {
+  return yes || type === "ai_assistant" ? { type, granted: yes, wordingVersion: ASK[type].version, surface: SURFACE } : null;
 }

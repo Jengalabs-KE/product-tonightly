@@ -42,9 +42,9 @@ describe("Ask while staff have paused it", () => {
     await pause(env, scope, target);
     const r = await ask(env, { token: m.token }, { text: SUSHI });
     expect(r.status).toBe(200);
-    expect(r.lines.map((l) => l.type)).toEqual(["run", "error"]);
-    expect(r.lines[1].message).toMatch(OFF);
-    expect(r.lines[1].message).not.toContain("Made-up reason");
+    expect(r.lines.map((l) => l.type)).toEqual(["error"]);
+    expect(r.lines[0].message).toMatch(OFF);
+    expect(r.lines[0].message).not.toContain("Made-up reason");
     expect(env.model.calls).toHaveLength(0);
     expect(env.web.calls).toHaveLength(0);
     expect(await n(env.admin.sql`select count(*)::int as n from public.agent_runs where user_id = ${m.userId}`)).toBe(0);

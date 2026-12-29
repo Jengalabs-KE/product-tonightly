@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Avatar, Button, EmptyState, Notice, Stars, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL } from "@/src/consumer/lib/config";
+import { mustAskTerms } from "@/src/consumer/session/termsNote";
 import { deviceId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { feedState, inviteState, listState } from "../_lib/states";
 import { makeSeenApi, mergePage, nameOf, readFeedAgain, sharedLine, targetHref, tokenFrom, visitLine, type InviteLink, type InvitePreview, type SeenApi, type SeenFeed, type SeenItem } from "../_lib/seen-api";
@@ -311,8 +312,8 @@ export function InvitePage({ token: raw }: { token: string }) {
     return () => { gone = true; };
   }, [seen, token, who, attempt]);
 
-  // No name yet (left half-way through sign-up, the terms perhaps not accepted): not offered Follow until it is finished.
-  const viewer = state.status !== "signed-in" ? { status: state.status } : !state.me.firstName ? { status: "signed-out" as const } : { status: state.status, member: state.me.kind === "member" };
+  // No name yet, or the terms still to accept (left half-way through sign-up): not offered Follow until it is finished.
+  const viewer = state.status !== "signed-in" ? { status: state.status } : !state.me.firstName || mustAskTerms(state.me.id) ? { status: "signed-out" as const } : { status: state.status, member: state.me.kind === "member" };
   const view = inviteState(token, invite, loadError, viewer);
   if (view.kind === "bad-link" || !token) {
     return (

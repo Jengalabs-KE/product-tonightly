@@ -23,7 +23,6 @@ vi.mock("../../ask/voice/recorder", () => ({
 }));
 
 const QUOTA = { asksLeft: 19, asksPerDay: 20, liveLeft: 5, livePerDay: 5 };
-const RUN = "0c9b1d8e-3f6a-4d2b-9a57-1e2f3a4b5c6d";
 const PAUSED = "Tilly is off for now. You can still explore places and events.";
 /** The Ask route: `error` answers with that line at once; without it the answer never comes until the phone stops it. */
 const server = vi.hoisted(() => ({ error: null as string | null, signals: [] as AbortSignal[] }));

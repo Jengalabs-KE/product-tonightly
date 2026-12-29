@@ -417,10 +417,19 @@ export class Finder {
     /** This person's no, or their going away, cut the search short: the answer is theirs alone, not kept for others. */
     let cut = opts.signal?.aborted ?? false;
     const stopped = async () => (cut ||= Boolean(await opts.stopWeb?.()));
+    /**
+     * A limit of this person's own, or their going away, left a step out: the answer is not kept for
+     * others either. Apart from `cut`, so that their no is still asked for before each later step.
+     */
+    let theirsAlone = false;
+    const ownLimit = (line: string) => {
+      theirsAlone = true;
+      notes.add(line);
+    };
     if (goodCount() < need && !advisoryStop && !opts.signal?.aborted && this.d.liveWeb !== false && !opts.rulesOnly) {
       if (opts.webOff) notes.add(COPY.webOff);
       else if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
-      else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
+      else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) ownLimit(COPY.liveLimitReached);
       else if (await stopped()) notes.add(COPY.webOff);
       else {
         const q = query;
@@ -431,8 +440,9 @@ export class Finder {
           emit({ type: 'searching', step: 'web' });
           return (await this.level2(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats)) ? ('slow' as const) : ('done' as const);
         });
-        if (!step.ok) notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
-        else if (step.value === 'no_quota') notes.add(COPY.liveLimitReached);
+        if (!step.ok && step.why === 'month') ownLimit(COPY.monthlyLimitReached);
+        else if (!step.ok) notes.add(COPY.budgetBreaker);
+        else if (step.value === 'no_quota') ownLimit(COPY.liveLimitReached);
         else {
           if (step.value === 'slow') notes.add(COPY.sourcesSlow);
           audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
@@ -442,7 +452,9 @@ export class Finder {
     }
 
     let followUp: { via: 'push' | 'whatsapp'; notice: string } | undefined;
-    if ((levelReached as number) === 2 && usableCount() < need && !advisoryStop && !opts.signal?.aborted) {
+    // Gone during the web search: the deep search that might have followed is not run.
+    if ((levelReached as number) === 2 && usableCount() < need && !advisoryStop && opts.signal?.aborted) theirsAlone ||= this.limits.deepPerDay > 0;
+    else if ((levelReached as number) === 2 && usableCount() < need && !advisoryStop) {
       const allowed = this.limits.deepPerDay > 0 && user.signedIn && user.phoneVerified;
       const l3Quota = (await this.quota.used(user.userId, 'deep_asks')) < this.limits.deepPerDay;
       if (!allowed || !l3Quota) {
@@ -529,7 +541,7 @@ export class Finder {
         followUps: followUpsFor(query, 'no_results'),
         searched,
       };
-      if (!cut) this.answerCache.set(cacheKey, answer, TTL.negative);
+      if (!cut && !theirsAlone) this.answerCache.set(cacheKey, answer, TTL.negative);
       return done(answer);
     }
 
@@ -557,7 +569,7 @@ export class Finder {
     };
     const ttl = picked.some((o) => o.kind === 'event') ? TTL.answerEvents : TTL.answerPlaces;
     // Answers built while a breaker or the model was down are not cached: they are worse than usual.
-    if (!cut && (parsedBy !== 'rules' || opts.previous || confidentRules)) this.answerCache.set(cacheKey, answer, ttl);
+    if (!cut && !theirsAlone && (parsedBy !== 'rules' || opts.previous || confidentRules)) this.answerCache.set(cacheKey, answer, ttl);
     return done(answer);
   }
 

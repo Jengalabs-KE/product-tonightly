@@ -115,8 +115,9 @@ describe("a browser with no note about the terms", () => {
     await opens("/plans", page);
     for (const path of ["/saved", "/me"]) {
       nav.path = path;
-      await act(async () => root!.render(<SessionProvider>{page}</SessionProvider>));
+      await act(async () => root!.render(<SessionProvider><RequireSignIn><p>{path}</p></RequireSignIn></SessionProvider>));
       await settle();
+      expect(box.textContent).toContain(path);
     }
     expect(asked()).toBe(1);
   });

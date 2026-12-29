@@ -60,7 +60,7 @@ Measured again with the size check itself (`first-screen-check.mjs --all`), 67 p
 | /takes | 294.8 | 294.4 |
 | /me | 294.0 | 294.0 |
 
-- These are the only two pages that changed; none grew. The hand-over has 299.8 before; mine was 299.7.
+- Of the 67, only the plan page and /takes changed; none grew. The hand-over has 299.8 before; mine was 299.7.
 - The limit is 300 as before. Nothing under `apps/web/scripts`, no package file and no lock file changed.
 - Before, one first-load file held the checking library. After, none does.
 - The whole page with its later files is 2.7 KB bigger, as the hand-over says (seen in all six plan states).

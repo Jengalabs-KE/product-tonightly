@@ -1,5 +1,9 @@
 # Status
 
+## 29 Dec 2026: a phone test that was red now and then (pxjoin4-test)
+
+The cause was the test: it tapped a button the moment it was drawn as free, which on a busy machine can be just before it takes a tap. Five second taps of this kind are mended. With them, from the check of pxjoin4: the phone's loading page no longer stays after a very rare sign-out and sign-in, and one missing test. Whole phone app: 0 failed. Not merged.
+
 ## 29 Dec 2026: the terms question and the small rows, joined (pxjoin4)
 
 pxterms and pxrows3 stand together, with the small findings of both checks closed. An answer about the terms that comes late is noted and counts from the next opening, on the phone and the web. While our server is asked, a page shows as loading, so nothing typed is lost; an account with no name goes to its step at once. An invite page asks before it offers Follow. A plan or party link waits three seconds at most. A question that a person stopped says only "Stopped.", and an answer cut short for one person is not given to others. No database step, no switch. Update the API first, then the website, then a new phone build. Two rows stay in docs/OPEN-ITEMS.md, "pxterms3" and "pxrows3". See `.handover/pxjoin4.md`.

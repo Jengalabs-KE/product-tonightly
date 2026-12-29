@@ -22,8 +22,9 @@ export const FAKE_AREAS = ["Westlands", "Kilimani", "Lavington", "Karen", "CBD",
 }));
 export const fakeAreaId = (slug: string) => FAKE_AREAS.find((a) => a.slug === slug)!.id;
 
-/** `askTerms`: true, no record of the terms yet; false, there is one; left out, an API from before that says nothing. */
-export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string; askTerms?: boolean } = {}) {
+/** `askTerms`: true, no record of the terms yet; false, there is one; left out, an API from before that says nothing.
+ * `termsRead`: the API can be asked whether there is a record. Left out, one from before that cannot. */
+export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string; askTerms?: boolean; termsRead?: boolean } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
   const codes = new Map<string, string>();
@@ -149,6 +150,11 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       if (body.type === "personalisation" && !body.granted) tastes = null;
       return json(201, { consent: c });
     }
+    if (path === "/me/terms" && method === "GET") {
+      if (!opts.termsRead) return err(404, "not_found", "No such route.");
+      const version = [...terms.keys()].filter((k) => k.startsWith("terms_of_use ")).pop()?.split(" ")[1] ?? null;
+      return json(200, { agreed: version !== null, version });
+    }
     if (path === "/me/terms") {
       if (termsDown) return err(503, "unavailable", "Try again.");
       const key = `${body.document} ${body.version}`;
@@ -225,6 +231,10 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     loseRefreshAnswer: () => void (loseRefresh = true),
     liveTokens: () => live.size,
     terms: () => [...terms.keys()],
+    /** The person ticked the box on another device. */
+    agreeElsewhere: () => void terms.set("terms_of_use TOU-1", new Date(now()).toISOString()),
+    /** How often the API was asked whether there is a record. */
+    termsAsked: () => calls.filter((c) => c.path === "/me/terms" && c.method === "GET").length,
     /** The API refuses to keep terms for now. */
     termsDown: (down: boolean) => void (termsDown = down),
     savedSensitive: () => sensitive,

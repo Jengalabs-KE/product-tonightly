@@ -12,7 +12,7 @@ import { saveStore } from "@/src/features/explore/hub/saves";
 import { homeSafeRefusal, planClosed } from "@/src/features/night/data/homeSafeTell";
 import { choose, useLost, wantedNow } from "@/src/features/me/data/choices";
 import { note, sentFor } from "@/src/features/night/data/nightSends";
-import { sendTerms } from "@/src/features/onboarding/terms";
+import { checkTerms, sendTerms } from "@/src/features/onboarding/terms";
 import { rememberRow, tappedRow } from "@/src/features/party/ui/shared";
 import { closeBookingSheet, openBookingSheet, useBookingSnap } from "@/src/features/plan/booking/item";
 import { reduceMotionOn, resetAppearance, setReduceMotion, setThemeChoice, themeChoice } from "@/src/features/settings/appearance";
@@ -100,6 +100,7 @@ const KEPT: Record<string, string> = {
   "src/features/night/data/ports.tsx: liveByClient": GOES,
   "src/features/night/data/squareUp.ts: seq": COUNT,
   "src/features/night/screens/SquareUp.tsx: itemSeq": COUNT,
+  "src/features/onboarding/terms.ts: checks": GOES,
   "src/features/onboarding/terms.ts: sending": GOES,
   "src/features/onboarding/terms.ts: ticked": GOES,
   "src/features/party/index.tsx: NewPartyScreen": FIXED,
@@ -213,6 +214,9 @@ const PLAN = "aaaaaaaa-bbbb-4ccc-8ddd-000000000001";
 const PLACE = "aaaaaaaa-bbbb-4ccc-8ddd-000000000002";
 const sendTermsTick = (me: string, call: () => Promise<unknown>) =>
   sendTerms({ call } as unknown as Client, memoryKv(), me, { version: "TOU-1", acceptedAt: "2026-12-24T10:00:00.000Z" });
+/** The question whether there is a record of the terms: the same promise for as long as it is kept. */
+const askTermsRecord = (me: string) => checkTerms({ call: () => new Promise(() => {}) } as unknown as Client, memoryKv(), me);
+let question: Promise<void>;
 const STORES: Array<[string, (me: string) => unknown, (me: string) => boolean]> = [
   ["the party opened last", (me) => rememberRow(me, { planId: PLAN } as never), (me) => tappedRow(me, PLAN) !== null],
   ["the booking sheet", () => act(() => openBookingSheet({} as never)), () => renderHook(() => useBookingSnap()).result.current.item !== null],
@@ -225,6 +229,7 @@ const STORES: Array<[string, (me: string) => unknown, (me: string) => boolean]> 
     void sendTermsTick(me, async () => { asked = true; });
     return !asked;
   }],
+  ["the question about the terms", (me) => void (question = askTermsRecord(me)), (me) => askTermsRecord(me) === question],
   // A choice that never gets its answer, and one that was refused and not read yet.
   ["a privacy choice on its way", () => act(() => void choose({ about: "profile", field: "takes", value: "only_me", what: "who sees your Takes", run: () => new Promise<never>(() => {}) })), () => wantedNow("profile", "takes") !== undefined],
   ["the line of a refused choice", () => act(async () => void (await choose({ about: "profile", field: "plans", value: "only_me", what: "who sees your plans", queue: "alone", run: async () => { throw new Error("made up"); } }))), () => renderHook(() => useLost()).result.current.length > 0],

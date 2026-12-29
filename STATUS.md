@@ -1,5 +1,9 @@
 # Status
 
+## 29 Dec 2026: the apps ask once whether the terms are agreed (pxterms)
+
+A phone or browser that holds nothing about the terms for the person signed in now asks our server once whether there is a record. With a record nobody is asked, also after a terms step left on one device and a tick on another. Without one the terms step comes, also for people signed in from before. With no clear answer the app goes on as before and asks again at the next opening. One small new read in the API, no database step, no switch. Update the API first, then the website, then a new phone build. See `.handover/pxterms.md`.
+
 ## 28 Dec 2026: a no to Tilly holds on the server too (pxaiyes)
 
 After somebody has said no to Tilly, our server refuses a question and the help with a Take before it reads a word, and deletes a voice note that waits. Only a recorded no refuses. The new phone build asks again; the website has the switch under Me, Privacy and consents. A phone's own place is left out of the plain place list after a no. No database step, no switch. Update the API first, then the web; needs a new phone build. Review: `.review/pxaiyes-r1.md`; the open rows are in docs/OPEN-ITEMS.md, "pxaiyes".

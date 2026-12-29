@@ -124,6 +124,16 @@ export async function call<N extends RouteName>(name: N, req?: RequestOf<N>): Pr
   }
 }
 
+/**
+ * Asks something the page can do without: once, and a refusal ends nothing here, so the page goes on as if it had not
+ * asked. Not for an account that waits to be deleted, which a renewal may only say now.
+ */
+export async function ask<N extends RouteName>(name: N, req?: RequestOf<N>): Promise<ResponseOf<N>> {
+  const token = await getToken();
+  if (!token || readSession()?.leaving) throw new Error("Not asked.");
+  return createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, getToken: () => token, validate: process.env.NODE_ENV !== "production" }).call(name, req);
+}
+
 /** Calls a public route with no token (sign-in, previews). */
 export function callPublic<N extends RouteName>(name: N, req?: RequestOf<N>): Promise<ResponseOf<N>> {
   return bare().call(name, req);

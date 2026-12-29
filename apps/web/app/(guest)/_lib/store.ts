@@ -16,6 +16,8 @@ export type StoredSession = {
   userId: string;
   firstName: string | null;
   kind: "member" | "guest";
+  /** The account waits to be deleted: the API takes nothing from it here. */
+  leaving?: true;
 };
 
 function storage(): Storage | null {
@@ -66,6 +68,7 @@ export function saveSession(session: Session): void {
     userId: session.user.id,
     firstName: session.user.firstName,
     kind: session.user.kind,
+    ...(session.user.deleteAt ? { leaving: true } : null),
   };
   memoryStore = v;
   try {

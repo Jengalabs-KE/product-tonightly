@@ -7,7 +7,9 @@ import { Button, Text } from "@tonightly/ui-web";
 import type { Client } from "@tonightly/contracts";
 import { TERMS_VERSION } from "@/src/consumer/session/onboarding";
 import { agreeToTerms, sendWaitingTerms, termsWait } from "@/src/consumer/session/terms";
-import { call } from "../_lib/api";
+import { checkTerms } from "@/src/consumer/session/termsCheck";
+import { mustAskTerms } from "@/src/consumer/session/termsNote";
+import { ask, call } from "../_lib/api";
 import { errorText } from "../_lib/errors";
 import { clearSession, readSession } from "../_lib/store";
 
@@ -20,14 +22,14 @@ export type TermsStepProps = {
 };
 
 /** This page's sign-in, for one account only: nothing is sent, or counts as taken, once it is someone else's. */
-function accountCalls(userId: string): Pick<Client, "call"> {
+function accountCalls(userId: string, send: Client["call"] = call): Pick<Client, "call"> {
   const check = () => {
     if (readSession()?.userId !== userId) throw new Error("Signed out.");
   };
   return {
     async call(name, req) {
       check();
-      const res = await call(name, req);
+      const res = await send(name, req);
       check();
       return res;
     },
@@ -39,6 +41,12 @@ export function sentLater(userId: string): boolean {
   if (!termsWait(userId)) return false;
   sendWaitingTerms(accountCalls(userId), userId, () => readSession()?.userId === userId);
   return true;
+}
+
+/** Whether to ask, once the API has been asked if it has a record. */
+export async function mustAsk(userId: string): Promise<boolean> {
+  await checkTerms(accountCalls(userId, ask), userId, () => readSession()?.userId === userId);
+  return mustAskTerms(userId);
 }
 
 export function TermsStep({ user, onDone, onOther }: TermsStepProps) {

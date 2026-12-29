@@ -142,7 +142,7 @@ export function Me() {
       </ListGroup>
       <ListGroup header="Settings" lead>
         <ListRow title="Low data" subtitle={lowData && readChoice() === null && saveDataSignal() ? "On because your browser asks to save data." : "No photos until you tap; art stays"} lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: setLow }} />
-        <ListRow title="Privacy and consents" subtitle="Contacts, location, health facts and your data" lead={<IconTile icon="lock-simple" />} accessory="chevron" onClick={() => router.push("/me/privacy#consents")} />
+        <ListRow title="Privacy and consents" subtitle="Contacts, location, health facts, Tilly and your data" lead={<IconTile icon="lock-simple" />} accessory="chevron" onClick={() => router.push("/me/privacy#consents")} />
       </ListGroup>
       {me.kind === "guest" ? <Notice tone="dusk">You joined from a plan link. Get the app with the same number and your plans come with you.</Notice> : null}
       {me.kind === "member" ? <PlanRow /> : null}

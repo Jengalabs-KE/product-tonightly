@@ -3,7 +3,7 @@
  * (contract.ts, AskStreamEvent), in the order B15's phone screens read them:
  *
  *   run → heard (voice only) → understood → searching (ours) → options (1) → searching (web) →
- *   options (2) → answer      (or error)
+ *   options (2) → answer      (or error; a question refused before it is read gets the error alone)
  *
  * Who may ask: anyone. Signed-out visitors get 10 Asks a day per IP and device, from our data
  * only; members get 20 Asks and 5 live web Asks a day (founder decision #18) and $0.50 of Tilly a
@@ -28,7 +28,7 @@ import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
-import { NOT_NOW, SAID_NO, tillyMay } from "./said-no";
+import { latestTilly, NOT_NOW, SAID_NO, tillyMay } from "./said-no";
 import { askRuntime, isOptedOut, limitsOf, type AskRuntime } from "./runtime";
 import { VOICE_MAX_BYTES } from "./voice";
 
@@ -164,14 +164,18 @@ async function previousQuery(deps: Deps, userId: string, runId: string): Promise
 /**
  * One row per Ask in `agent_runs`, the redacted words in `ask_texts`, in one transaction. Words heard
  * in a voice note, and what was read from them, are left out if the person has said no to the
- * microphone since the note was heard (the lock orders this save and that answer).
+ * microphone since the note was heard (the lock orders this save and that answer). Words and what was
+ * read from them are left out of every Ask after a no to Tilly, also one saved while the answer was
+ * worked out, and when that answer cannot be read.
  */
 export async function recordRun(deps: Deps, a: Asker, answer: FinderAnswer, text: string, trigger: string, extraCostUsd = 0): Promise<void> {
   const m = answer.meta;
   const userId = a.user.signedIn ? a.user.userId : null;
   const costMicro = Math.round((answer.cost.totalUsd + extraCostUsd) * 1_000_000);
   await deps.db.service(userId, async (tx) => {
-    const keep = !userId || trigger !== "ask_voice" || (await latestConsent(tx, userId, "microphone"))?.granted !== false;
+    const tilly = userId ? await tx.savepoint((sp) => latestTilly(sp, userId)).catch(() => "unread" as const) : null;
+    const tillyGo = tilly !== "unread" && tilly?.granted !== false;
+    const keep = tillyGo && (!userId || trigger !== "ask_voice" || (await latestConsent(tx, userId, "microphone"))?.granted !== false);
     await tx`
       insert into public.agent_runs (id, agent, user_id, trigger, level_used, model_tiers, tokens_in, tokens_out, tool_calls,
                                      cost_micro_usd, latency_ms, outcome, prompt_version, parsed_intent)
@@ -224,11 +228,12 @@ export function mountAskStream(app: Hono, deps: Deps): void {
         if (!s.aborted) await s.write(JSON.stringify(safe) + "\n");
       };
       try {
-        await send({ type: "run", runId, quota: await quotaOf(rt, asker) });
+        // A refusal stands alone: a `run` line would have the phone count a question as asked.
         if (refused) {
           await send(refused);
           return;
         }
+        await send({ type: "run", runId, quota: await quotaOf(rt, asker) });
         let text = body.text ?? "";
         let sttCost = 0;
         if (body.mode === "voice") {
@@ -255,6 +260,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           signal,
           // Reading web pages is the extraction agent's work, with its own switch.
           webOff: await agentOff(deps, "extraction", ASK_CITY),
+          // A no to Tilly saved while the answer is worked out: the words are not searched on the web.
+          stopWeb: async () => asker.user.signedIn && (await tillyMay(deps, asker.user.userId)) !== "go",
           onEvent: (e: FinderEvent) => {
             events = events
               .then(async () => send((await showableEvent(deps, e)) as AskStreamEvent))

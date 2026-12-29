@@ -133,6 +133,8 @@ export interface AskOptions {
   planId?: string;
   /** Staff paused the reading of web pages: level 2 does not run, and the answer says so. */
   webOff?: boolean;
+  /** Asked just before each web step: true when the person has since said the words must not go out. */
+  stopWeb?: () => Promise<boolean>;
 }
 
 /** One run of `find_things` inside an Ask: the request sent, the reply, and what was dropped. */
@@ -416,6 +418,7 @@ export class Finder {
       if (opts.webOff) notes.add(COPY.webOff);
       else if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
       else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
+      else if (await opts.stopWeb?.()) notes.add(COPY.webOff);
       else {
         const q = query;
         const step = await this.paidStep(user, this.est.level2, 'live_asks', ledger, async () => {
@@ -441,7 +444,7 @@ export class Finder {
       const l3Quota = (await this.quota.used(user.userId, 'deep_asks')) < this.limits.deepPerDay;
       if (!allowed || !l3Quota) {
         if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.add(COPY.deepLimitReached);
-      } else {
+      } else if (!(await opts.stopWeb?.())) {
         const q = query;
         const step = await this.paidStep(user, this.est.level3, 'deep_asks', ledger, async () => {
           if (!(await this.quota.take(user.userId, 'deep_asks', this.limits.deepPerDay))) return false;

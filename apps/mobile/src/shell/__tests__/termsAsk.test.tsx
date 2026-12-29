@@ -53,9 +53,9 @@ const wrap = (deps: ShellDeps, ui: React.ReactNode) => (
   </SafeAreaProvider>
 );
 function Root() {
-  useTermsGate();
+  const asking = useTermsGate();
   useKeptAccountTerms();
-  return null;
+  return asking ? "page covered" : null;
 }
 const landing = async (timeout = 1000) => (await waitFor(() => screen.getByText(/^redirect:/), { timeout })).textContent!.slice("redirect:".length);
 const opensAt = async (deps: ShellDeps) => {
@@ -202,8 +202,9 @@ describe("no clear answer is neither a yes nor a no", () => {
     expect(await noted(p)).toEqual({ note: "ask" });
   });
 
-  it("a slow answer holds nobody up for long, and does not count when it comes", async () => {
+  it.each([[false, "/agree"], [true, "/tonight"]])("a slow answer holds nobody up for long; it is noted when it comes and counts from the next opening (a record: %s)", async (record, next) => {
     const p = await signedIn();
+    if (record) p.api.agreeElsewhere();
     const answer = p.api.hold(READ);
     const deps = await open(p.api, p.kv);
     render(wrap(deps, <Gate />));
@@ -213,10 +214,71 @@ describe("no clear answer is neither a yes nor a no", () => {
     render(wrap(deps, <Root />));
     await quiet();
     expect(router.replace).not.toHaveBeenCalled();
-    expect(await noted(p)).toBeNull();
+    expect(await noted(p)).toEqual({ note: record ? "has" : "ask" });
+    // Another page of the same opening does not ask either.
     cleanup();
-    expect(await opensAt(await open(p.api, p.kv))).toBe("/agree");
+    at.path = "/me";
+    render(wrap(deps, <Root />));
+    await quiet();
+    expect(router.replace).not.toHaveBeenCalled();
+    cleanup();
+    // The next opening does, also when every answer is slow or none comes.
+    const down = broken(p.api, () => { throw new TypeError("Network request failed"); });
+    expect(await opensAt(await open(p.api, p.kv, down))).toBe(next);
+    expect(p.api.terms()).toEqual(record ? [`terms_of_use ${TERMS_VERSION}`] : []);
   }, 15_000);
+});
+
+describe("a page that opens without the start screen", () => {
+  const covered = () => screen.queryByText("page covered") !== null;
+
+  it.each([["nothing", null], ["that the terms step was left", ASK]])("is covered while the API is asked, by a phone that holds %s", async (_what, note) => {
+    for (const record of [false, true]) {
+      router.replace.mockClear();
+      const p = await signedIn(note);
+      if (record) p.api.agreeElsewhere();
+      const deps = await open(p.api, p.kv);
+      const answer = p.api.hold(READ);
+      render(wrap(deps, <Root />));
+      await waitFor(() => expect(covered()).toBe(true));
+      expect(router.replace).not.toHaveBeenCalled();
+      await act(async () => answer());
+      await quiet();
+      expect(covered()).toBe(false);
+      expect(router.replace.mock.calls).toEqual(record ? [] : [["/agree"]]);
+      cleanup();
+    }
+  });
+
+  it("is free again when no answer comes in time", async () => {
+    const p = await signedIn();
+    const deps = await open(p.api, p.kv);
+    p.api.hold(READ);
+    render(wrap(deps, <Root />));
+    await waitFor(() => expect(covered()).toBe(true));
+    await waitFor(() => expect(covered()).toBe(false), { timeout: 6000 });
+    expect(router.replace).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it("is not covered for somebody with a record, nor on the steps and pages that stay open", async () => {
+    const p = await signedIn(JSON.stringify({ note: "has" }));
+    render(wrap(await open(p.api, p.kv), <Root />));
+    await quiet();
+    expect(covered()).toBe(false);
+    cleanup();
+    const q = await signedIn();
+    const deps = await open(q.api, q.kv);
+    q.api.hold(READ);
+    render(wrap(deps, <Gate />));
+    await waitFor(() => expect(q.api.termsAsked()).toBe(1));
+    for (const path of ["/", "/settings", "/agree"]) {
+      at.path = path;
+      const page = render(wrap(deps, <Root />));
+      await quiet();
+      expect([path, covered()]).toEqual([path, false]);
+      page.unmount();
+    }
+  });
 });
 
 describe("the answer counts for the one who was signed in", () => {

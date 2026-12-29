@@ -7,11 +7,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
+const accountId = vi.hoisted(() => () => "u-me");
 const me = vi.hoisted(() => ({ state: { status: "signed-in", me: { id: "u-me", kind: "member", firstName: "Kip" } } as unknown }));
-vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: me.state, api }), deviceId: () => "web-test", errorText: () => "That didn't work." }));
+vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: me.state, api, accountId }), deviceId: () => "web-test", errorText: () => "That didn't work." }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => "/seen", useSearchParams: () => new URLSearchParams() }));
 
 const { FindFriendsPage, InvitePage, SeenFeedPage } = await import("../_components/SeenPages");
+const { _resetTermsChecks } = await import("@/src/consumer/session/termsCheck");
 const { default: SeenRoute } = await import("../page");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -112,6 +114,21 @@ describe("somebody who left the terms step", () => {
     me.state = before;
     // The sign-in page asks such an account nothing, and sends it straight back here.
     expect(document.querySelector('a[href^="/sign-in?next="]')).toBeNull();
+  });
+
+  it.each([[false, false], [true, true]])("the API is asked before Follow is offered to somebody with nothing noted here (a record: %s)", async (agreed, offered) => {
+    notFollowing();
+    _resetTermsChecks();
+    let answer!: () => void;
+    answers.getMyTerms = () => new Promise((done) => (answer = () => done({ agreed, version: null })));
+    await open(<InvitePage token={TOKEN} />);
+    expect(button("body", "Follow Testlink")).toBeUndefined();
+    expect(document.querySelector('a[href^="/sign-in?next="]')).toBeNull();
+    await act(async () => answer());
+    await settle();
+    delete answers.getMyTerms;
+    expect(!!button("body", "Follow Testlink")).toBe(offered);
+    expect(!!document.querySelector('a[href^="/sign-in?next="]')).toBe(!offered);
   });
 
   it("is offered it once nothing is left to answer", async () => {

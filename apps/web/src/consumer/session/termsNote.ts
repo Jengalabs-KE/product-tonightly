@@ -6,8 +6,15 @@
 // An API from before says nothing, and nothing is kept.
 import { read, termsKey } from "./terms";
 
+/** How long a page or a link waits for the API's answer about the terms (termsCheck.ts). */
+export const TERMS_CHECK_MS = 3000;
+
+/** Accounts whose "no record" came after the page had gone on: nobody is taken away from it, the next opening asks. */
+export const late = new Set<string>();
+
 export function noteSignIn(s: { askTerms?: boolean; user: { id: string } }): void {
   if (s.askTerms === undefined) return;
+  late.delete(s.user.id);
   // An answer still on its way from this browser stands. So does one the API took, unless the API says it has none.
   const sent = read(s.user.id)?.sent;
   if (sent === false || (sent && !s.askTerms)) return;
@@ -18,7 +25,7 @@ export function noteSignIn(s: { askTerms?: boolean; user: { id: string } }): voi
   }
 }
 
-export const mustAskTerms = (userId: string): boolean => read(userId)?.note === "ask";
+export const mustAskTerms = (userId: string): boolean => read(userId)?.note === "ask" && !late.has(userId);
 
 /** Ticked for this account, or the API has it. A copy from before terms records never went to the API: it does not count. */
 export function hasTerms(userId: string): boolean {

@@ -32,7 +32,8 @@ export function AccountAsk({ title, body, extra }: { title: string; body: string
 
 export function RequireSignIn({ children, title = "Plan this with friends?", body = "Plans, votes and bookings need an account. It takes a phone number and a code.", signedOut }: { children: ReactNode; title?: string; body?: string; signedOut?: ReactNode }) {
   const { state } = useSession();
-  if (state.status === "loading") return <div className="c-wrap c-narrow" style={{ paddingTop: "1.5rem" }}><PageSkeleton /></div>;
+  const loading = <div className="c-wrap c-narrow" style={{ paddingTop: "1.5rem" }}><PageSkeleton /></div>;
+  if (state.status === "loading") return loading;
   if (state.status === "signed-out") return signedOut ? <>{signedOut}</> : <AccountAsk title={title} body={body} />;
-  return <><NameGate />{children}</>;
+  return <NameGate loading={loading}>{children}</NameGate>;
 }

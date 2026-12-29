@@ -194,10 +194,10 @@ describe("no clear answer is neither a yes nor a no", () => {
     expect(noted()).toEqual(ASK);
   });
 
-  it("a slow answer holds nobody up for long, and does not count when it comes", async () => {
+  it.each([false, true])("a slow answer holds nobody up for long; it is noted when it comes and counts from the next opening (a record: %s)", async (agreed) => {
     signedIn();
     let answer!: () => void;
-    record = () => new Promise<Response>((done) => (answer = () => done(says(false)())));
+    record = () => new Promise<Response>((done) => (answer = () => done(says(agreed)())));
     nav.search = "next=%2Fsaved";
     await opens("/sign-in", <SignIn />);
     expect(nav.replace).not.toHaveBeenCalled();
@@ -208,9 +208,76 @@ describe("no clear answer is neither a yes nor a no", () => {
     }, 6000);
     await act(async () => answer());
     await settle();
-    expect(noted()).toBeNull();
+    expect(noted()).toEqual({ note: agreed ? "has" : "ask" });
     expect(step()).not.toBe("terms");
+    // Another page of the same opening does not ask either.
+    nav.replace.mockClear();
+    nav.path = "/saved";
+    await act(async () => root!.render(<SessionProvider>{page}</SessionProvider>));
+    await settle();
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("Your plans");
+    // The next opening does, also when no answer comes.
+    record = answerOf(503, { error: { code: "unavailable", message: "Try again." } });
+    await opens("/plans", page);
+    expect(nav.replace.mock.calls).toEqual(agreed ? [] : [[TO_SIGN_IN]]);
+    expect(recorded()).toBe(0);
   }, 15_000);
+});
+
+describe("nothing that somebody typed is taken away", () => {
+  const field = <RequireSignIn><input aria-label="Title" /></RequireSignIn>;
+  const waits = () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((done) => (answer = done));
+    record = async () => { await gate; return says(agreed)(); };
+    let agreed = false;
+    return (yes: boolean) => { agreed = yes; answer(); };
+  };
+
+  it.each([["nothing noted", null], ["the terms step left before", ASK]])("a page is not drawn while the API is asked about somebody with a name and %s", async (_what, note) => {
+    for (const yes of [true, false]) {
+      localStorage.clear();
+      signedIn(note);
+      const answer = waits();
+      await opens("/plans", field);
+      expect(box.querySelector("input")).toBeNull();
+      expect(box.querySelector('[aria-busy="true"]')).toBeTruthy();
+      expect(nav.replace).not.toHaveBeenCalled();
+      await act(async () => answer(yes));
+      await settle();
+      // With a record the page is there; without one they go, and it never was.
+      expect(box.querySelector("input") !== null).toBe(yes);
+      expect(nav.replace.mock.calls).toEqual(yes ? [] : [[TO_SIGN_IN]]);
+    }
+  });
+
+  it("the page is drawn when no answer comes in time", async () => {
+    signedIn();
+    waits();
+    await opens("/plans", field);
+    expect(box.querySelector("input")).toBeNull();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(box.querySelector("input")).toBeTruthy();
+    }, 6000);
+    expect(nav.replace).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it("an account with no name goes at once, and the sign-in page asks", async () => {
+    signedIn(null, { firstName: null });
+    waits();
+    await opens("/plans", field);
+    expect(nav.replace.mock.calls).toEqual([[TO_SIGN_IN]]);
+    expect(asked()).toBe(0);
+  });
+
+  it("the privacy page is drawn at once", async () => {
+    signedIn();
+    waits();
+    await opens("/me/privacy", field);
+    expect(box.querySelector("input")).toBeTruthy();
+  });
 });
 
 describe("the answer counts for the one who was signed in", () => {

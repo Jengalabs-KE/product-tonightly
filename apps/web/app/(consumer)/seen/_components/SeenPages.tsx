@@ -8,7 +8,8 @@ import Link from "next/link";
 import { Avatar, Button, EmptyState, Notice, Stars, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL } from "@/src/consumer/lib/config";
-import { mustAskTerms } from "@/src/consumer/session/termsNote";
+import { checkTerms } from "@/src/consumer/session/termsCheck";
+import { hasTerms, mustAskTerms } from "@/src/consumer/session/termsNote";
 import { deviceId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { feedState, inviteState, listState } from "../_lib/states";
 import { makeSeenApi, mergePage, nameOf, readFeedAgain, sharedLine, targetHref, tokenFrom, visitLine, type InviteLink, type InvitePreview, type SeenApi, type SeenFeed, type SeenItem } from "../_lib/seen-api";
@@ -295,7 +296,7 @@ export function FindFriendsPage() {
 
 /** The page a friend's invite link opens: who sent it, and Follow. Readable signed out. */
 export function InvitePage({ token: raw }: { token: string }) {
-  const { state, api } = useSession();
+  const { state, api, accountId } = useSession();
   const seen = useSeenApi();
   const token = tokenFrom(raw);
   const [invite, setInvite] = useState<InvitePreview | null>(null);
@@ -312,10 +313,21 @@ export function InvitePage({ token: raw }: { token: string }) {
     return () => { gone = true; };
   }, [seen, token, who, attempt]);
 
+  // With nothing noted about the terms the API is asked first, as on the pages that need an account: Follow waits for it.
+  const asks = state.status === "signed-in" && state.me.firstName && !state.me.deleteAt ? state.me.id : null;
+  const [checked, setChecked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!asks) return;
+    let gone = false;
+    void checkTerms(api, asks, () => accountId() === asks).then(() => !gone && setChecked(asks));
+    return () => { gone = true; };
+  }, [asks, api, accountId]);
+  const asking = !!asks && checked !== asks && !hasTerms(asks);
+
   // No name yet, or the terms still to accept (left half-way through sign-up): not offered Follow until it is finished.
   // Not for an account that waits to be deleted: the sign-in page does not ask it, and would send it straight back.
   const viewer = state.status !== "signed-in" ? { status: state.status } : !state.me.deleteAt && (!state.me.firstName || mustAskTerms(state.me.id)) ? { status: "signed-out" as const } : { status: state.status, member: state.me.kind === "member" };
-  const view = inviteState(token, invite, loadError, viewer);
+  const view = inviteState(token, asking ? null : invite, loadError, viewer);
   if (view.kind === "bad-link" || !token) {
     return (
       <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }}>

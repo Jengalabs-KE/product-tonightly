@@ -1,7 +1,7 @@
 import { Redirect, usePathname, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
-import { checkTerms, mustAskTerms, sendTerms } from "@/src/features/onboarding/terms";
+import { checkTerms, mustAskTerms, onTermsAsking, sendTerms, termsAsking } from "@/src/features/onboarding/terms";
 import { accountClient } from "./api";
 import { useSession, useShell } from "./Shell";
 
@@ -97,8 +97,9 @@ export function useNameGate() {
 const OPEN_WITHOUT_TERMS: ReadonlySet<string> = new Set([...OPEN_WITHOUT_NAME, "/agree"]);
 
 /** Back to the terms step from any other page, until the box is ticked. The API is asked first, once for each opening; with
- * no answer from it, what the phone noted decides, so it needs no connection. */
-export function useTermsGate() {
+ * no answer from it, what the phone noted decides, so it needs no connection. True while the API is asked: the page is
+ * covered then (RootLayout.tsx), so nothing is typed on it that the step would take away. */
+export function useTermsGate(): boolean {
   const router = useRouter();
   const path = usePathname();
   const { api, kv, session } = useShell();
@@ -115,6 +116,7 @@ export function useTermsGate() {
       live = false;
     };
   }, [id, path, api, kv, session, router]);
+  return useSyncExternalStore(onTermsAsking, () => termsAsking(id), () => false) && !OPEN_WITHOUT_TERMS.has(path);
 }
 
 /**

@@ -33,6 +33,12 @@ let record: (() => Response | Promise<Response>) | null;
 let asked: number;
 const says = (agreed: boolean) => () => Response.json({ agreed, version: agreed ? TERMS_VERSION : null });
 const onSignedIn = vi.fn();
+/** The code of the step, on a poor connection: it arrives after this long. */
+const slow = vi.hoisted(() => ({ code: 0 }));
+vi.mock("../_components/TermsStep", async (real) => {
+  const step = await real<typeof import("../_components/TermsStep")>();
+  return { ...step, mustAsk: async (id: string) => { await new Promise((r) => setTimeout(r, slow.code)); return step.mustAsk(id); } };
+});
 
 /** Each look follows an act of its own, so what the answer changed is on the page. */
 const until = (check: () => void) => vi.waitFor(async () => {
@@ -365,3 +371,32 @@ it("an answer for somebody who left meanwhile is dropped", async () => {
   expect(localStorage.getItem("tonightly.terms.u-next")).toBeNull();
   expect(tick()).toBeNull();
 });
+
+it("a poor connection: one limit for the code of the step and the question together, and the next opening asks", async () => {
+  here(null);
+  let answer!: () => void;
+  record = () => new Promise<Response>((done) => (answer = () => done(says(false)())));
+  slow.code = 2000;
+  const from = Date.now();
+  try {
+    await openPage(<PlanApp code="abcdefgh12" preview={PLAN} />);
+    await vi.waitFor(async () => {
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(box.textContent).toContain("Join as Amani?");
+    }, 8000);
+    expect(Date.now() - from).toBeGreaterThan(2800);
+    expect(Date.now() - from).toBeLessThan(4500);
+    // The answer comes while the link is in use: noted, and nobody is taken away from it.
+    await act(async () => answer());
+    await until(() => expect(kept()).toEqual({ note: "ask" }));
+    expect(tick()).toBeNull();
+    expect(box.textContent).toContain("Join as Amani?");
+  } finally {
+    slow.code = 0;
+  }
+  // Also when no answer comes in time again: what is noted here is enough.
+  await again(<PlanApp code="abcdefgh12" preview={PLAN} />);
+  await until(() => expect(tick()).toBeTruthy());
+  expect(asked).toBe(2);
+  expect(sent).toEqual([]);
+}, 20_000);

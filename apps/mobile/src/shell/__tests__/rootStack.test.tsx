@@ -153,3 +153,26 @@ describe("an account with no name", () => {
     }
   });
 });
+
+it("a page opened by a link shows the loading page while the API is asked about the terms, and stays as it is underneath", async () => {
+  let answer: (() => void) | undefined;
+  vi.stubGlobal("fetch", vi.fn((url: string) => String(url).endsWith("/me/terms")
+    ? new Promise<Response>((done) => (answer = () => done(new Response(JSON.stringify({ agreed: true, version: "made-up" }), { status: 200, headers: { "content-type": "application/json" } }))))
+    : Promise.reject(new TypeError("Network request failed"))));
+  seen.path = "/place/00000000-0000-4000-8000-000000000001";
+  vi.spyOn(SessionStore.prototype, "restore").mockImplementation(async function (this: unknown) {
+    const user = { id: "u-made-up-2", firstName: "Amani" };
+    Object.assign(this as object, { stored: { refreshToken: "made-up", sessionId: "made-up", user }, access: { token: "made-up", expiresAt: Date.now() + 900_000 } });
+    (this as { set(s: SessionState): void }).set({ status: "signedIn", isNewAccount: false, user } as SessionState);
+  });
+  try {
+    render(<RootLayout />);
+    expect(await screen.findByTestId("terms-asking")).toBeTruthy();
+    expect(options()).toBeTruthy();
+    await waitFor(() => expect(answer).toBeTruthy());
+    await act(async () => answer!());
+    await waitFor(() => expect(screen.queryByTestId("terms-asking")).toBeNull());
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

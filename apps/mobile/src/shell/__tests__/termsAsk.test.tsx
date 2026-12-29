@@ -232,7 +232,8 @@ describe("the answer counts for the one who was signed in", () => {
     await act(async () => {
       await deps.session.startPhone(p.api.phone);
       await deps.session.verifyPhone(p.api.phone, "123456");
-      await deps.session.setUser({ ...(deps.session.getState() as { user: never }).user as object, firstName: "Wanjiru" } as never);
+      const s = deps.session.getState();
+      if (s.status === "signedIn") await deps.session.setUser({ ...s.user, firstName: "Wanjiru" });
     });
     const next = deps.session.accountId()!;
     expect(next).not.toBe(p.id);

@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TERMS_VERSION } from "../../../src/consumer/session/onboarding";
+import { _resetTermsChecks } from "../../../src/consumer/session/termsCheck";
 import { _resetApiForTests } from "../_lib/api";
 import { _resetStoreForTests, clearSession, readSession, saveSession } from "../_lib/store";
 import type { PlanPreview } from "../_lib/server";
@@ -27,6 +28,10 @@ let sent: { body: unknown; auth: string | null }[];
 let calls: string[];
 let down: boolean;
 let over: Record<string, unknown>;
+/** What the API says when it is asked whether there is a record, and how often it was. Null: one from before that cannot say. */
+let record: (() => Response | Promise<Response>) | null;
+let asked: number;
+const says = (agreed: boolean) => () => Response.json({ agreed, version: agreed ? TERMS_VERSION : null });
 const onSignedIn = vi.fn();
 
 /** Each look follows an act of its own, so what the answer changed is on the page. */
@@ -55,8 +60,15 @@ beforeEach(() => {
   calls = [];
   down = false;
   over = {};
+  record = null;
+  asked = 0;
+  _resetTermsChecks();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = new URL(url, "http://web.test").pathname;
+    if (path === "/me/terms" && (init?.method ?? "GET") === "GET") {
+      asked++;
+      return record ? record() : Response.json({ error: { code: "not_found", message: "No." } }, { status: 404 });
+    }
     calls.push(path);
     if (path === "/auth/otp/start") return Response.json({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 30 });
     if (path === "/auth/otp/verify")
@@ -261,4 +273,95 @@ it("when going on fails after the tick, the step says so and Next works again; t
   await until(() => expect(onSignedIn).toHaveBeenCalledTimes(2));
   expect(box.querySelector('[role="alert"]')).toBeNull();
   await until(() => expect(sent).toHaveLength(1));
+});
+
+/* ---- The API is asked once whether there is a record, before the person is. ---- */
+
+/** The page is closed and opened again. */
+const again = async (page: React.ReactElement) => {
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  _resetTermsChecks();
+  await openPage(page);
+};
+
+it.each(PAGES)("%s, signed in from before the note: with no record asked first, with one never", async (_what, page) => {
+  here(null);
+  record = says(false);
+  await openPage(page());
+  await until(() => expect(tick()).toBeTruthy());
+  expect(sent).toEqual([]);
+  expect(kept()).toEqual({ note: "ask" });
+  localStorage.clear();
+  here(null);
+  record = says(true);
+  await again(page());
+  await until(() => expect(kept()).toEqual({ note: "has" }));
+  expect(tick()).toBeNull();
+  await again(page());
+  expect(asked).toBe(2);
+});
+
+it.each(PAGES)("%s, opened by somebody who left the terms step here and agreed on another device: not asked again", async (_what, page) => {
+  here({ note: "ask" });
+  record = says(true);
+  await openPage(page());
+  await until(() => expect(kept()).toEqual({ note: "has" }));
+  expect(tick()).toBeNull();
+});
+
+it.each<[string, () => Response]>([
+  ["down", () => Response.json({ error: { code: "unavailable", message: "Try again." } }, { status: 503 })],
+  ["refusing", () => Response.json({ error: { code: "session_ended", message: "No." } }, { status: 401 })],
+  ["out of reach", () => { throw new TypeError("Failed to fetch"); }],
+  ["not ours", () => Response.json({ hello: "wifi" })],
+])("with an API that is %s, the link opens as before, nothing is noted, the sign-in stays, and the next opening asks", async (_what, answer) => {
+  here(null);
+  record = answer;
+  await openPage(<PlanApp code="abcdefgh12" preview={PLAN} />);
+  await until(() => expect(box.textContent).toContain("Join as Amani?"));
+  expect(kept()).toBeNull();
+  expect(readSession()?.userId).toBe(ID);
+  record = says(false);
+  await again(<PlanApp code="abcdefgh12" preview={PLAN} />);
+  await until(() => expect(tick()).toBeTruthy());
+  expect(sent).toEqual([]);
+});
+
+it("the API is not asked about a guest, or an account waiting to be deleted, also when only a renewal says so", async () => {
+  record = says(false);
+  const user = { id: ID, kind: "member", firstName: "Amani" };
+  const leaving = { ...user, deleteAt: "2030-01-05T09:00:00.000Z" };
+  for (const who of [{ ...user, kind: "guest" }, leaving]) {
+    here(null, { user: who });
+    await again(<PlanApp code="abcdefgh12" preview={PLAN} />);
+    await until(() => expect(box.textContent).toContain("Join as Amani?"));
+  }
+  // Signed in here before it was set to be deleted; the renewal is the first to say so.
+  here(null);
+  _resetApiForTests();
+  const plain = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => String(url).endsWith("/auth/refresh")
+    ? Response.json({ accessToken: "a-2", refreshToken: "r-2", expiresAt: new Date(Date.now() + 900_000).toISOString(), sessionEndsAt: new Date(Date.now() + 86_400_000).toISOString(), user: leaving })
+    : plain(url, init)));
+  await again(<PlanApp code="abcdefgh12" preview={PLAN} />);
+  await until(() => expect(box.textContent).toContain("Join as Amani?"));
+  expect(readSession()?.userId).toBe(ID);
+  expect(asked).toBe(0);
+  expect(tick()).toBeNull();
+});
+
+it("an answer for somebody who left meanwhile is dropped", async () => {
+  here(null);
+  let answer!: () => void;
+  record = () => new Promise<Response>((done) => (answer = () => done(says(false)())));
+  await openPage(<PlanApp code="abcdefgh12" preview={PLAN} />);
+  await until(() => expect(asked).toBe(1));
+  clearSession();
+  here(null, { user: { id: "u-next", kind: "member", firstName: "Wanjiru" } });
+  await act(async () => answer());
+  await until(() => expect(box.textContent).toContain("Join as Wanjiru?"));
+  expect(kept()).toBeNull();
+  expect(localStorage.getItem("tonightly.terms.u-next")).toBeNull();
+  expect(tick()).toBeNull();
 });

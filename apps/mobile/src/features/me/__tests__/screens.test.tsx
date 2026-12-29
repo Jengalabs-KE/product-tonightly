@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { wired } from "@/src/shell/__tests__/wired";
 import { Gate } from "@/src/shell/Gate";
 import { SessionStore } from "@/src/shell/session";
 import { ShellProvider } from "@/src/shell/Shell";
@@ -87,6 +88,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     press(tid("voice"));
     expect(await screen.findByText(/Voice notes open soon/)).toBeTruthy();
     expect(screen.queryByTestId("ask-microphone")).toBeNull();
@@ -101,6 +103,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     let t = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(await screen.findByTestId("voice")));
@@ -132,6 +135,8 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(h.api.calls.filter((c) => c.path === "/me/consents" && c.method === "GET").length).toBeGreaterThan(0));
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     let t = 2_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(tid("voice")));
@@ -148,6 +153,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("check-here"))).toBe(false));
+    wired();
     press(tid("check-here"));
     press(await screen.findByTestId("ask-location-yes"));
     await waitFor(() => expect(h.media.here).toHaveBeenCalledTimes(1));
@@ -162,6 +168,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     press(tid("voice"));
     expect(await screen.findByText(/Your phone said no/)).toBeTruthy();
     expect(h.media.micPermission).toHaveBeenCalledTimes(1);
@@ -173,6 +180,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("check-here"))).toBe(false));
+    wired();
     press(tid("check-here"));
     press(await screen.findByTestId("ask-location-yes"));
     press(tid("ask-location-no"));
@@ -203,6 +211,7 @@ describe("Take composer", () => {
     await screen.findByText("How was Saffron Yard?");
     fireEvent.change(tid("take-text"), { target: { value: "Great lamb." } });
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     let t = 3_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(tid("voice")));

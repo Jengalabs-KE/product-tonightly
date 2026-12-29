@@ -90,6 +90,26 @@ describe("a follow can be undone", () => {
   });
 });
 
+describe("somebody who left the terms step", () => {
+  afterEach(() => localStorage.removeItem("tonightly.terms.u-me"));
+  const notFollowing = () => vi.stubGlobal("fetch", async () =>
+    new Response(JSON.stringify({ inviter: { id: "u-link", handle: null, firstName: "Testlink", photoPath: null }, expiresAt: "2099-01-01T00:00:00Z", following: false, mine: false }), { status: 200 }));
+
+  it("is not offered Follow on an invite page until they have answered", async () => {
+    notFollowing();
+    localStorage.setItem("tonightly.terms.u-me", JSON.stringify({ note: "ask" }));
+    await open(<InvitePage token={TOKEN} />);
+    expect(button("body", "Follow Testlink")).toBeUndefined();
+    expect(document.querySelector('a[href^="/sign-in?next="]')).toBeTruthy();
+  });
+
+  it("is offered it once nothing is left to answer", async () => {
+    notFollowing();
+    await open(<InvitePage token={TOKEN} />);
+    expect(button("body", "Follow Testlink")).toBeTruthy();
+  });
+});
+
 describe("no promise of friends' nights out", () => {
   const promise = /night[s]? out|places they go|where (your people|friends)/i;
   it("Seen, empty or signed out, and the invite before and after Follow", async () => {

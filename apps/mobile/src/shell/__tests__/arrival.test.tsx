@@ -12,6 +12,7 @@ import { SignInScreen } from "@/src/features/onboarding/screens/Phone";
 import { WelcomeScreen } from "@/src/features/onboarding/screens/Welcome";
 import { useOnboarding } from "@/src/features/onboarding/Onboarding";
 import { harness } from "@/src/features/onboarding/__tests__/harness";
+import { noteSignIn } from "@/src/features/onboarding/terms";
 import { dropLink, land, readReturn, RETURN_HOURS, useArrivals, type Who } from "../arrival";
 import { Gate } from "../Gate";
 import { redirectSystemPath } from "../nativeIntent";
@@ -132,6 +133,22 @@ describe("a link while the app is running", () => {
       render(h.wrap(<Root />));
       expect(await redirectSystemPath({ path: link(PLAN), initial: false }), who).toBeNull();
       expect(await readReturn(h.kv), who).toBe(PLAN);
+    }
+  });
+
+  it("a tap that leads to Today while the terms or the name step is open does not open that step again", async () => {
+    for (const [who, on] of [["name", "/name"], ["name", "/agree"]] as const) {
+      cleanup();
+      at.path = on;
+      const h = await phoneOf(who);
+      if (on === "/agree") {
+        const session = h.deps.session.getState();
+        if (session.status !== "signedIn") throw new Error("not signed in");
+        await h.deps.session.setUser({ ...session.user, firstName: "Amani" });
+        await noteSignIn(h.kv, { askTerms: true, user: { id: session.user.id } });
+      }
+      render(h.wrap(<Root />));
+      expect(await redirectSystemPath({ path: link("/tonight"), initial: false }), on).toBeNull();
     }
   });
 

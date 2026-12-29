@@ -260,6 +260,37 @@ describe("a page that opens without the start screen", () => {
     expect(router.replace).not.toHaveBeenCalled();
   }, 15_000);
 
+  it("is not left covered when a sign-in ends while the phone reads its note, and the same person signs in again", async () => {
+    // This API says at sign-in whether it has a record, so the second sign-in notes it and asks nothing more.
+    const p = await signedIn(null, { askTerms: true });
+    const deps = await open(p.api, p.kv);
+    // The phone's next read of its note waits until the test lets it go.
+    const get = p.kv.get.bind(p.kv);
+    let letGo!: () => void;
+    const held = new Promise<void>((r) => (letGo = r));
+    let reading = false;
+    vi.spyOn(p.kv, "get").mockImplementation(async (k) => {
+      if (k === termsKey(p.id) && !reading) {
+        reading = true;
+        await held;
+      }
+      return get(k);
+    });
+    render(wrap(deps, <Root />));
+    await waitFor(() => expect(reading).toBe(true));
+    await act(() => deps.session.signOut());
+    await act(async () => letGo());
+    await quiet();
+    p.api.agreeElsewhere();
+    await act(async () => {
+      await deps.session.startPhone(p.api.phone);
+      await deps.session.verifyPhone(p.api.phone, "123456");
+    });
+    expect(deps.session.accountId()).toBe(p.id);
+    await quiet();
+    expect(covered()).toBe(false);
+  });
+
   it("is not covered for somebody with a record, nor on the steps and pages that stay open", async () => {
     const p = await signedIn(JSON.stringify({ note: "has" }));
     render(wrap(await open(p.api, p.kv), <Root />));

@@ -129,7 +129,7 @@ async function askApi(api: Client, kv: Kv, userId: string, current: () => boolea
     // A phone that keeps nothing new must not go on asking somebody the API has a record of.
     await kv.set(termsKey(userId), JSON.stringify({ note: said.agreed ? "has" : "ask" })).catch(() => (said.agreed ? kv.remove(termsKey(userId)) : undefined));
   });
-  setAsking(userId, true);
+  if (current()) setAsking(userId, true);
   await Promise.race([answer, wait]).finally(() => {
     clearTimeout(timer);
     if (current()) setAsking(userId, false);

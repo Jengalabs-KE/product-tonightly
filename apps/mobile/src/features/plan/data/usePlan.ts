@@ -191,8 +191,9 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       setLoading(false);
       return null;
     }
+    let since = 0, at = 0;
     try {
-      let since: number, at: number, b: PlanBundle, held: PlanBundle | undefined;
+      let b: PlanBundle, held: PlanBundle | undefined;
       for (let reads = 1; ; reads++) {
         since = linesSoFar();
         at = ++order;
@@ -201,8 +202,12 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         if (!held || (savedAt.get(k) ?? 0) <= at) break;
         // A change was saved after this read set out, so it may lack it: what is held is shown, and the plan read again.
         store(held);
-        // Still being changed: the copy stands, and a later read catches up.
-        if (reads === MAX_READS) return null;
+        // Still being changed: the copy stays on the page, and a later read catches up. This one was read all the same,
+        // so it says what became of a change.
+        if (reads === MAX_READS) {
+          check(k, b, since);
+          return b;
+        }
       }
       // A read that set out later has landed already: its copy stands.
       if (held && (copyAt.get(k) ?? 0) > at) {
@@ -211,7 +216,8 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       }
       // Only a page that is open keeps what it read.
       if (alive.current) copyAt.set(k, at);
-      store(b);
+      // A part that could not be read keeps what was held before.
+      store({ ...b, totals: b.totals ?? held?.totals ?? null, availability: b.availability ?? held?.availability ?? null });
       check(k, b, since);
       setError(null);
       setNotFound(false);
@@ -220,7 +226,14 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     } catch (e) {
       if (!alive.current) return null;
       const code = (e as { code?: string }).code;
-      if (code === "not_found" || code === "forbidden") setNotFound(true);
+      if (code === "not_found" || code === "forbidden") {
+        setNotFound(true);
+        // Not theirs any more: the copy goes, unless a read that set out later brought it back.
+        if ((copyAt.get(k) ?? 0) < at) {
+          memory.delete(k);
+          setData(null);
+        }
+      }
       // Offline with a copy on screen: keep it, the banner says why.
       if (!isNetwork(e) || !memory.has(k)) setError(messageFor(e));
       return null;
@@ -244,6 +257,8 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     const dropped: Array<{ pitchId: string; v: QueuedVote; message: string }> = [];
     const r = await flushOutbox(api, kv, myId, planId, undefined, signedInAs(session, myId), (pitchId, v, message) => dropped.push({ pitchId, v, message }));
     if (alive.current) setQueued(r.left);
+    // A vote that waited is saved now: a read that set out before must not take it off the page.
+    if (r.sent && memory.has(k)) savedAt.set(k, ++order);
     if (!dropped.length) {
       if (alive.current && r.sent) await refresh();
       return r.left;
@@ -428,6 +443,8 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
           const prev = before?.votes.get(pitchId);
           if (prev) votes.set(pitchId, prev);
           else votes.delete(pitchId);
+          // In the kept copy too: the page may have gone.
+          memory.set(k, { ...cur, votes });
           store({ ...cur, votes });
         }
         const reason = messageFor(e);

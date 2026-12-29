@@ -7,6 +7,8 @@
  * The server holds a recorded no too. When it refuses a question that this phone sent on an older yes, `refused` puts
  * the question back at the ask.
  *
+ * A question that is already on its way is stopped by a withdrawal, from the tap on: `onOff` is the page's part.
+ *
  * The page can stay open for long, so the answer is read again after every withdrawal, whatever became of it, and when
  * the page comes back into view or the app to the front. A question asked meanwhile waits for that answer.
  */
@@ -47,7 +49,7 @@ export interface AiGate {
   card: ReactNode;
 }
 
-export function useAiGate(surface: string): AiGate {
+export function useAiGate(surface: string, onOff?: () => void): AiGate {
   const { kv } = useShell();
   const api = useApi();
   const analytics = useAnalytics();
@@ -104,6 +106,13 @@ export function useAiGate(surface: string): AiGate {
 
   // Turned off in Settings while this page stays open: it counts from the tap, and stays when the server has it.
   const off = useWanted("consent")(C_AI.type) === false;
+  const onOffRef = useRef(onOff);
+  useEffect(() => {
+    onOffRef.current = onOff;
+  });
+  useEffect(() => {
+    if (needsAi && off) onOffRef.current?.();
+  }, [needsAi, off]);
   useKept("consent", (row) => {
     if (row.type !== C_AI.type || !needsAi) return;
     if (!row.granted) know("no");

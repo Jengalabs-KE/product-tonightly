@@ -15,7 +15,7 @@ import { FeedbackSheet } from "../components/FeedbackSheet";
 import { OptionSkeleton } from "../components/skeletons";
 import { INDENT, STATUS_HEIGHT, TurnView, type TurnHandlers } from "../components/TurnView";
 import type { AskOption, AskStreamEvent } from "../model/contract";
-import { failureOf } from "../model/errors";
+import { FAIL_COPY, failureOf } from "../model/errors";
 import { uuid } from "../model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "../model/thread";
 import { useTilly } from "../model/useTilly";
@@ -105,8 +105,16 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
   const signedIn = session.status === "signedIn";
+  // Tilly was turned off: the question that is on its way is stopped.
+  const stopRunning = useCallback(() => {
+    const running = inflight.current;
+    if (!running) return;
+    inflight.current = null;
+    running.ctrl.abort();
+    dispatch({ type: "stop", id: running.id });
+  }, []);
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("tilly_sheet");
+  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("tilly_sheet", stopRunning);
 
   const runAsk = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
     // Offline: nothing is sent.
@@ -261,9 +269,11 @@ function TurnBlock({ turn, first, chat, now, latest, quota, h }: { turn: Turn; f
   const c = useTheme().colors;
   if (turn.status === "failed") {
     const offline = turn.failure === "offline";
+    // What the server said (a pause, a limit of its own) is shown as it came; our own failures keep the sheet's words.
+    const said = turn.failure === "error" && turn.error !== FAIL_COPY.error ? turn.error : undefined;
     return (
       <View style={{ gap: 8 }} testID={`tilly-state-${offline ? "offline" : "error"}`}>
-        <Notice tone={offline ? "warning" : "error"} icon={offline ? "wifi-slash" : "warning-circle"}>{offline ? WORDS.offline : WORDS.error}</Notice>
+        <Notice tone={offline ? "warning" : "error"} icon={offline ? "wifi-slash" : "warning-circle"}>{offline ? WORDS.offline : said ?? WORDS.error}</Notice>
         {offline ? null : <View style={{ alignSelf: "flex-start" }}><Button kind="tinted" size="sm" onPress={() => h.onRetry(turn)}>{WORDS.tryAgain}</Button></View>}
       </View>
     );

@@ -117,8 +117,9 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
   const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("tilly_sheet", stopRunning);
 
   const runAsk = useCallback(async (prompt: string, opts: { followUp?: boolean } = {}) => {
-    // Offline: nothing is sent.
-    if (offlineRef.current || !prompt.trim()) return;
+    if (!prompt.trim()) return;
+    // Offline: nothing is sent. A question that waited for the yes goes back into the field, not lost.
+    if (offlineRef.current) return setText((typed) => typed || prompt);
     if (inflight.current) {
       inflight.current.ctrl.abort();
       dispatch({ type: "stop", id: inflight.current.id });

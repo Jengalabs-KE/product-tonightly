@@ -68,6 +68,8 @@ export function useAiGate(surface: string, onOff?: () => void): AiGate {
   const busy = busyFor === who;
   const [note, setNote] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
+  /** The newest read brought nothing back: it failed, or took too long. */
+  const [unread, setUnread] = useState(false);
   /** The newest read, or answer given here: what an older read brings is dropped. */
   const gen = useRef(0);
   /** "Not now" was tapped here, and no read has shown yet that the server has it: a yes it still holds is not used. */
@@ -94,8 +96,11 @@ export function useAiGate(surface: string, onOff?: () => void): AiGate {
     if (!needsAi) return;
     const mine = ++gen.current;
     if (aiRef.current === "yes") aiRef.current = "loading";
-    const got = await inTime(aiAnswer({ kv, who, api: signedIn ? api : null }));
+    let failed = false;
+    const came = await inTime(aiAnswer({ kv, who, api: signedIn ? api : null, failed: () => { failed = true; } }).then((answer) => ({ answer })));
     if (mine !== gen.current) return;
+    setUnread(failed || !came);
+    const got = came?.answer ?? null;
     if (got === "no" && wantedNow("consent", C_AI.type) !== false) declined.current = false;
     know(wantedNow("consent", C_AI.type) === false || (got === "yes" && declined.current) ? "no" : got);
   }, [needsAi, kv, who, api, signedIn, know]);
@@ -190,7 +195,7 @@ export function useAiGate(surface: string, onOff?: () => void): AiGate {
 
   // No connection to read the answer with: asking for a permission that may be there already helps nobody.
   const offline = useOffline();
-  const cut = pendingFor === who && signedIn && offline && !off && ai === null;
+  const cut = pendingFor === who && signedIn && offline && !off && ai === null && unread;
   useEffect(() => {
     if (offline || !pendingRef.current || aiRef.current === "yes" || aiRef.current === "no") return;
     // Back online: the question goes on waiting, without the card, until the answer is in.

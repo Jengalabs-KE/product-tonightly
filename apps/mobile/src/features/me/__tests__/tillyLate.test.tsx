@@ -413,6 +413,37 @@ describe("a Tilly page without a connection", () => {
   });
 });
 
+describe("a phone that says it has no internet while Plansy answers", () => {
+  it("asks for the permission as usual, without the offline line", async () => {
+    net.on = false;
+    const { sent } = await opened();
+    ask();
+    await calm();
+    expect(card()).toBeTruthy();
+    expect(screen.queryByText(OFFLINE_WAITS)).toBeNull();
+    press(button("yes"));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("a question that waits on the Tilly sheet", () => {
+  it("goes back into the field when the connection goes just before the yes is read", async () => {
+    const h = await b17Harness();
+    await record(h, true);
+    const sheet = () => h.wrap(<TillyHeaderButton context={contextFor("place", { name: "Lantern House", id: "a1111111-1111-4111-8111-111111111111" })} />);
+    const page = render(sheet());
+    const read = h.hold(READ);
+    press(screen.getByRole("button", { name: "Ask Tilly" }));
+    press(await screen.findByRole("button", { name: "What's on now near me" }));
+    net.on = false;
+    await act(async () => page.rerender(sheet()));
+    read.answer();
+    await calm();
+    expect(asked.texts).toEqual([]);
+    expect((screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement).value).toBe("What's on now near me");
+  });
+});
+
 describe("two questions asked while the answer is read", () => {
   it("on the Ask page: the first goes out, and the second stays in the field", async () => {
     const h = await b17Harness();

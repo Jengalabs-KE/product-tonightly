@@ -2,7 +2,7 @@
 
 Status: finished
 Model: opus, effort: medium, as set by the brief.
-Branch: `claude/pxterms-fix-23b5q8`, from main `db6d0bc89`. No database step. No switch changed. Both rows of `docs/OPEN-ITEMS.md` are closed and taken out.
+Branch: the one this session was given, from main `db6d0bc89`. No database step. No switch changed. Both rows of `docs/OPEN-ITEMS.md` are closed and taken out.
 
 ## What changed
 - **API.** One small new read, `GET /me/terms` (`getMyTerms`). It answers `{ agreed, version }` for the terms of use: yes or no, and the newest version on record. Only the person's own record, read under the database's own-rows rule. Full accounts only, like the write beside it.
@@ -60,6 +60,7 @@ No expected result was changed. The made-up APIs of the phone and of the link te
 - Counts here, pushed, no test runs any more: yes. The database and Docker started here are stopped.
 
 ## To know when landing
+- This file name was taken: main had the hand-over of the first pxterms work here. The brief asked for this name, so the older text is kept, unchanged, in `.handover/pxterms-1.md`.
 - Order: API, web, then a new phone build. Another order does no harm: the question fails and people go on as before.
 - After the update, everybody signed in from before with no record is asked at their next opening. That is the aim, but it may be many people on one day.
 - On a slow connection the first opening can wait up to 3 seconds, until there is one answer. The web shows a loading page; the phone shows an empty page.

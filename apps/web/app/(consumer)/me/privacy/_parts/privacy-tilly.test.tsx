@@ -63,3 +63,13 @@ it("no answer yet: says that Tilly still answers here, and Not now is recorded",
   expect(host.textContent).not.toContain("You haven't answered yet");
   expect(host.textContent).toContain("You can still explore places and plan with friends without Tilly.");
 });
+
+it("a page that still shows an older no: Not now is saved again, over a yes given elsewhere meanwhile", async () => {
+  rows = [{ ...body(false), surface: "ios.settings", at: "2026-12-01T10:00:00Z" }];
+  await mount();
+  rows = [{ ...body(true), surface: "ios.settings", at: "2026-12-02T10:00:00Z" }];
+  await act(async () => sw().click());
+  await button("Not now");
+  expect(recorded()).toEqual([body(false)]);
+  expect(on()).toBe(false);
+});

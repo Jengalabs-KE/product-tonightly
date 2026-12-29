@@ -54,6 +54,7 @@ export async function noteSignIn(kv: Kv, s: { askTerms?: boolean; user: { id: st
   const { sent } = (await readTerms(kv, userId)) ?? {};
   if (sent === false || (sent && !s.askTerms)) return;
   ticked.delete(userId);
+  later.delete(userId);
   await kv.set(termsKey(userId), JSON.stringify({ note: s.askTerms ? "ask" : "has" })).catch(() => undefined);
 }
 
@@ -65,17 +66,84 @@ async function readNote(kv: Kv, userId: string): Promise<unknown> {
   }
 }
 
+/** Accounts whose "no record" came after the app had gone on: nobody is taken away from a page, the next opening asks. */
+const later = new Set<string>();
+
 /** The last sign-in on this phone said that there is no record, and nobody has ticked the box here since. */
-export const mustAskTerms = async (kv: Kv, userId: string): Promise<boolean> => (await readNote(kv, userId)) === "ask" && !ticked.has(userId);
+export const mustAskTerms = async (kv: Kv, userId: string): Promise<boolean> => (await readNote(kv, userId)) === "ask" && !ticked.has(userId) && !later.has(userId);
 
 /** Ticked for this account, or the API has it. A copy from an older build, which never went to the API, does not count. */
 export const hasAgreed = async (kv: Kv, userId: string): Promise<boolean> =>
   typeof (await readTerms(kv, userId))?.sent === "boolean" || (await readNote(kv, userId)) === "has";
 
+/** How long an opening waits for the answer. After that the app goes on. A later answer is noted, and counts from the next opening. */
+export const TERMS_CHECK_MS = 3000;
+
+/** One question for each opening of the app: everyone who needs the answer waits for the same one. */
+const checks = new Map<string, Promise<void>>();
+
+/**
+ * Before anybody is asked, or let through with nothing noted here, the API is asked once whether it has a record: for a
+ * person signed in from before the note, and for one who left the terms step here and agreed on another device. The
+ * answer becomes the note. With no clear answer (no connection, slow, refused, an API from before) nothing is noted, and
+ * the next opening asks again. Not for an account that waits to be deleted. Never throws. `api` is for this account only
+ * (`accountClient`): once somebody else is signed in, its answer fails.
+ */
+export function checkTerms(api: Client, kv: Kv, userId: string): Promise<void> {
+  const running = checks.get(userId);
+  if (running) return running;
+  const check: Promise<void> = askApi(api, kv, userId, () => checks.get(userId) === check).catch(() => undefined);
+  checks.set(userId, check);
+  return check;
+}
+
+/** The accounts the API is being asked about now, for a page that must not be used meanwhile (shell/Gate.tsx). */
+const asking = new Set<string>();
+const watchers = new Set<() => void>();
+export const termsAsking = (userId: string | null): boolean => !!userId && asking.has(userId);
+export function onTermsAsking(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
+}
+function setAsking(userId: string, on: boolean): void {
+  if (on) asking.add(userId);
+  else asking.delete(userId);
+  for (const fn of watchers) fn();
+}
+
+async function askApi(api: Client, kv: Kv, userId: string, current: () => boolean): Promise<void> {
+  if (ticked.has(userId) || (await hasAgreed(kv, userId))) return;
+  const before = await kv.get(termsKey(userId));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let slow = false;
+  const wait = new Promise<void>((done) => (timer = setTimeout(() => done(void (slow = true)), TERMS_CHECK_MS)));
+  const answer = api.call("getMyTerms").then(async (said) => {
+    // In time: the limit is for the API, not for the phone's own store.
+    clearTimeout(timer);
+    // Only a plain yes or no counts.
+    if (typeof said?.agreed !== "boolean") return;
+    const asked = await mustAskTerms(kv, userId);
+    // A tick or a new sign-in meanwhile stands.
+    if ((await kv.get(termsKey(userId))) !== before || ticked.has(userId) || !current()) return;
+    if (slow && !said.agreed && !asked) later.add(userId);
+    // A phone that keeps nothing new must not go on asking somebody the API has a record of.
+    await kv.set(termsKey(userId), JSON.stringify({ note: said.agreed ? "has" : "ask" })).catch(() => (said.agreed ? kv.remove(termsKey(userId)) : undefined));
+  });
+  if (current()) setAsking(userId, true);
+  await Promise.race([answer, wait]).finally(() => {
+    clearTimeout(timer);
+    if (current()) setAsking(userId, false);
+  });
+}
+
 const sending = new Set<string>();
 forgetWithPerson(() => {
+  checks.clear();
   sending.clear();
   ticked.clear();
+  later.clear();
+  asking.clear();
+  for (const fn of watchers) fn();
 });
 
 /**

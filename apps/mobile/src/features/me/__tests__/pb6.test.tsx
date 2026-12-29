@@ -5,7 +5,7 @@
  *   - Privacy and consents: the real state of contacts, location and health facts; turning one off asks first and
  *     deletes what the note says; turning one back on asks for the yes again.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { SettingsPageView } from "../../settings";
@@ -190,7 +190,8 @@ describe("Privacy and consents", () => {
     await waitFor(() => expect(tid("consent-location").getAttribute("aria-checked")).toBe("true"));
     press(tid("consent-location"));
     const sheet = await screen.findByTestId("turn-off-location");
-    press(within(sheet).getByText("Turn off"));
+    // Saved inside act, so the switch that is free again also takes the next tap.
+    await act(async () => press(within(sheet).getByText("Turn off")));
     expect(await screen.findByText(/Location is off\. Distances stop showing/)).toBeTruthy();
     const before = h.api.calls.length;
     press(tid("consent-location"));

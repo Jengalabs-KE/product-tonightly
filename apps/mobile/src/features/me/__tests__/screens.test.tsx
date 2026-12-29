@@ -264,7 +264,8 @@ describe("Take composer", () => {
     press(tid("star-5"));
     await waitFor(() => expect(disabled(tid("post-take"))).toBe(false));
     h.world.cleared.push(1);
-    press(tid("post-take"));
+    // The refusal comes in inside act, here and below, so the button that is free again also takes the next tap.
+    await act(async () => press(tid("post-take")));
     expect(await screen.findByText("A photo waited too long and was cleared. Remove it and add it again.")).toBeTruthy();
     const sent = (n: number) => (h.world.callsTo("POST", "/takes")[n]!.body as { photos: { path: string }[] }).photos.map((p) => p.path);
     expect(sent(0)).toHaveLength(2);
@@ -721,7 +722,7 @@ describe("Settings and privacy", () => {
     press(screen.getByText("KSh 4,000"));
     press(screen.getByText("Karen"));
     press(screen.getByText("CBD"));
-    press(tid("limits-save"));
+    await act(async () => press(tid("limits-save")));
     expect(await screen.findByText("Saved.")).toBeTruthy();
     expect(h.api.savedSensitive()).toMatchObject({ maxSpendMinor: 400_000, cantTravelAreaIds: [fakeAreaId("cbd")] });
     press(screen.getByText("No limit"));
@@ -741,7 +742,7 @@ describe("Settings and privacy", () => {
     expect(screen.getByText("Kasarani")).toBeTruthy();
     press(screen.getByText("Karen"));
     h.api.failNext(503, "unavailable", "Busy.");
-    press(tid("limits-save"));
+    await act(async () => press(tid("limits-save")));
     await waitFor(() => expect(h.api.callsTo("/me/sensitive")).toHaveLength(2));
     expect(await screen.findByText(/didn't work|try again/i)).toBeTruthy();
     expect(screen.queryByText("Saved.")).toBeNull();

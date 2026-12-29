@@ -177,7 +177,7 @@ describe("Tilly's card", () => {
     press(button("yes"));
     await calm();
     expect(h.api.callsTo("/me/consents").filter((c) => c.method === "POST")).toHaveLength(0);
-    send.answer();
+    await act(async () => send.answer());
     await waitFor(() => expect(isBusy("yes")).toBe(false));
     press(button("yes"));
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
@@ -188,8 +188,10 @@ describe("Tilly's card", () => {
     const { h, sent } = await opened({ yes: false });
     ask();
     await calm();
-    h.hold(CONSENT).lose();
+    const send = h.hold(CONSENT);
     press(button("yes"));
+    // The lost answer comes in inside act, so the button that is drawn as free again also takes the next tap.
+    await act(async () => send.lose());
     expect(await screen.findByText("We couldn't confirm that was saved. We can't reach Plansy right now. Check your connection and try again.")).toBeTruthy();
     expect(sent).not.toHaveBeenCalled();
     press(button("yes"));

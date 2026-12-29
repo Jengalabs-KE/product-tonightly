@@ -1,7 +1,7 @@
 import { Redirect, usePathname, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
-import { mustAskTerms, sendTerms } from "@/src/features/onboarding/terms";
+import { checkTerms, mustAskTerms, onTermsAsking, sendTerms, termsAsking } from "@/src/features/onboarding/terms";
 import { accountClient } from "./api";
 import { useSession, useShell } from "./Shell";
 
@@ -30,7 +30,7 @@ export async function decideStart(opts: {
 }
 
 export function Gate() {
-  const { prefs, kv } = useShell();
+  const { prefs, kv, api, session: store } = useShell();
   const session = useSession();
   const link = useNotedLink();
   const [to, setTo] = useState<string | null>(null);
@@ -43,6 +43,9 @@ export function Gate() {
     if (session.status === "loading" || linked.current) return;
     let live = true;
     void (async () => {
+      // Nothing noted here, or "ask": the API may know better. The name step reads the note too.
+      if (userId && !deletionPending) await checkTerms(accountClient(store, api, userId), kv, userId);
+      if (!live) return;
       const [seen, pending, who] = await Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor(), whoIs(session, prefs, kv)]);
       let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, askTerms: who === "terms", deletionPending });
       // Waiting to be deleted: "Keep my account" first, whatever was asked for.
@@ -69,7 +72,7 @@ export function Gate() {
     };
     // `session` changes with the values below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs, kv, link, session.status, userId, hasName, deletionPending]);
+  }, [prefs, kv, api, store, link, session.status, userId, hasName, deletionPending]);
   if (!to) return null;
   return <Redirect href={to as never} />;
 }
@@ -93,23 +96,27 @@ export function useNameGate() {
  * settings, for what someone must reach without agreeing. */
 const OPEN_WITHOUT_TERMS: ReadonlySet<string> = new Set([...OPEN_WITHOUT_NAME, "/agree"]);
 
-/** Back to the terms step from any other page, until the box is ticked. Read from the phone, so it needs no connection. */
-export function useTermsGate() {
+/** Back to the terms step from any other page, until the box is ticked. The API is asked first, once for each opening; with
+ * no answer from it, what the phone noted decides, so it needs no connection. True while the API is asked: the page is
+ * covered then (RootLayout.tsx), so nothing is typed on it that the step would take away. */
+export function useTermsGate(): boolean {
   const router = useRouter();
   const path = usePathname();
-  const { kv, session } = useShell();
+  const { api, kv, session } = useShell();
   const s = useSession();
   const id = s.status === "signedIn" && s.user.firstName && !s.user.deleteAt ? s.user.id : null;
   useEffect(() => {
     if (!id || OPEN_WITHOUT_TERMS.has(path)) return;
     let live = true;
-    void mustAskTerms(kv, id).then((ask) => {
-      if (ask && live && session.accountId() === id) router.replace("/agree");
-    });
+    void (async () => {
+      await checkTerms(accountClient(session, api, id), kv, id);
+      if ((await mustAskTerms(kv, id)) && live && session.accountId() === id) router.replace("/agree");
+    })();
     return () => {
       live = false;
     };
-  }, [id, path, kv, session, router]);
+  }, [id, path, api, kv, session, router]);
+  return useSyncExternalStore(onTermsAsking, () => termsAsking(id), () => false) && !OPEN_WITHOUT_TERMS.has(path);
 }
 
 /**
@@ -130,9 +137,12 @@ export function useKeptAccountTerms() {
     was.current = leaving ? id : null;
     if (!kept) return;
     void (async () => {
+      const mine = accountClient(session, api, id);
+      // Agreed on another device since: the API says so.
+      if (await mustAskTerms(kv, id)) await checkTerms(mine, kv, id);
       const ask = await mustAskTerms(kv, id);
       if (session.accountId() !== id) return;
-      if (!ask) return sendTerms(accountClient(session, api, id), kv, id);
+      if (!ask) return sendTerms(mine, kv, id);
       // With no name yet, the name step asks.
       if (named) router.push("/agree");
     })();

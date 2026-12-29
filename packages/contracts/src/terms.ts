@@ -22,9 +22,14 @@ export type RecordTermsBody = z.infer<typeof RecordTermsBody>;
 export const TermsRecord = z.object({ document: TermsDocument, version: z.string(), at: IsoTime });
 export const TermsRecordResponse = z.object({ record: TermsRecord });
 
+/** `agreed`: there is a record of the terms of use, in any version. `version`: the newest one on record. Nothing more. */
+export const MyTermsResponse = z.object({ agreed: z.boolean(), version: z.string().nullable() });
+
 const r = <const T extends RouteDef>(def: T): T => def;
 
 export const termsRoutes = {
+  getMyTerms: r({ method: "GET", path: "/me/terms", access: "member", limit: "read", response: MyTermsResponse, status: 200,
+    summary: "Whether you have agreed to the terms of use, and to which version. Only your own record." }),
   recordTerms: r({ method: "POST", path: "/me/terms", access: "member", limit: "write", body: RecordTermsBody,
     response: TermsRecordResponse, status: 201,
     summary: "Keep that you agreed to a version of the terms. The server sets the time; a repeat adds nothing." }),

@@ -26,8 +26,8 @@ export type AiAnswer = "yes" | "no" | null;
 
 export const aiKey = (who: string) => `tonightly.ask.ai.${who}`;
 
-/** The current answer: the account's latest when signed in (no answer if that read fails), else the phone's. */
-export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): Promise<AiAnswer> {
+/** The current answer: the account's latest when signed in (no answer if that read fails, and `failed` is told), else the phone's. */
+export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null; failed?: () => void }): Promise<AiAnswer> {
   if (d.api) {
     const back = takenBack("consent", C_AI.type);
     // Being taken back counts as taken back, whatever the server still says.
@@ -47,6 +47,7 @@ export async function aiAnswer(d: { kv: Kv; who: string; api: Client | null }): 
       return "no";
     } catch {
       // Signed in, the account's answer is the truth (it may have been turned off in Settings): ask again.
+      d.failed?.();
       return null;
     }
   }

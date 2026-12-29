@@ -227,6 +227,92 @@ describe("phone sign-in and the session", () => {
     expect(JSON.parse(kv.data["tonightly.session"]!).user.id).toBe(next.user.id);
   });
 
+  it("after that, the copy on the phone is the changed one too, also when the older write lands last", async () => {
+    const { store, kv, release, refreshed, user } = await writing();
+    await store.setUser({ ...user, saidUnder18: true });
+    release();
+    await refreshed;
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.saidUnder18).toBe(true);
+  });
+
+  /** Signed in, with a change of the account that the phone is still writing. */
+  async function changing() {
+    const kv = memoryKv();
+    const { api, store } = setup({ kv });
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    const before = store.getState();
+    if (before.status !== "signedIn") throw new Error("not signed in");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const write = kv.set;
+    let held = false;
+    const hold = () => {
+      kv.set = async (k, v) => {
+        if (k === "tonightly.session" && !held) {
+          held = true;
+          await gate;
+        }
+        return write(k, v);
+      };
+    };
+    return { api, store, kv, hold, release, user: before.user };
+  }
+
+  it("a renewal answered while the phone writes a change of the account does not undo it", async () => {
+    const { api, store, kv, user } = await changing();
+    const answer = api.holdRefresh();
+    const refreshed = store.refresh();
+    await new Promise((r) => setTimeout(r, 0));
+    // The change is written first and the renewed session after it: each write waits for the test.
+    const waiting: (() => void)[] = [];
+    const write = kv.set;
+    kv.set = async (k, v) => {
+      // Only these two wait; what is written after them goes through.
+      if (k === "tonightly.session" && waiting.length < 2) await new Promise<void>((r) => waiting.push(r));
+      return write(k, v);
+    };
+    const writes = async (n: number) => {
+      for (let i = 0; i < 50 && waiting.length < n; i++) await new Promise((r) => setTimeout(r, 0));
+      expect(waiting.length).toBeGreaterThanOrEqual(n);
+    };
+    const saved = store.setUser({ ...user, saidUnder18: true });
+    await writes(1);
+    answer();
+    await writes(2);
+    waiting[0]!();
+    await saved;
+    waiting[1]!();
+    expect(await refreshed).toBe(true);
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { saidUnder18: true } });
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.saidUnder18).toBe(true);
+  });
+
+  it("of two quick changes of the account the page shows the newer one, also when the first is written last", async () => {
+    const { store, kv, hold, release, user } = await changing();
+    hold();
+    const first = store.setUser({ ...user, firstName: "Amani" });
+    await store.setUser({ ...user, firstName: "Amani W" });
+    release();
+    await first;
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { firstName: "Amani W" } });
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.firstName).toBe("Amani W");
+  });
+
+  it("somebody else who signs in while the phone writes a change of the account stays, here and on the phone", async () => {
+    const { api, store, kv, hold, release, user } = await changing();
+    hold();
+    const saved = store.setUser({ ...user, saidUnder18: true });
+    api.nextPerson();
+    await store.startPhone(api.phone);
+    const next = await store.verifyPhone(api.phone, "123456");
+    release();
+    await saved;
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { id: next.user.id } });
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.id).toBe(next.user.id);
+  });
+
   it("a sign-out while a refresh is on its way stays signed out, and the API hears about it", async () => {
     const first = setup();
     await first.store.restore();

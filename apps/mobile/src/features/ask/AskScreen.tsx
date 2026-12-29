@@ -68,8 +68,16 @@ export function AskScreen() {
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
+  // Tilly was turned off: the question that is on its way is stopped.
+  const stopRunning = useCallback(() => {
+    const running = inflight.current;
+    if (!running) return;
+    inflight.current = null;
+    running.ctrl.abort();
+    dispatch({ type: "stop", id: running.id });
+  }, []);
   // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
-  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("ask");
+  const { run: aiRun, refused: aiRefused, held: aiHeld, card: aiCard } = useAiGate("ask", stopRunning);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.

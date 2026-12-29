@@ -7,11 +7,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
+const accountId = vi.hoisted(() => () => "u-me");
 const me = vi.hoisted(() => ({ state: { status: "signed-in", me: { id: "u-me", kind: "member", firstName: "Kip" } } as unknown }));
-vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: me.state, api }), deviceId: () => "web-test", errorText: () => "That didn't work." }));
+vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: me.state, api, accountId }), deviceId: () => "web-test", errorText: () => "That didn't work." }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => "/seen", useSearchParams: () => new URLSearchParams() }));
 
 const { FindFriendsPage, InvitePage, SeenFeedPage } = await import("../_components/SeenPages");
+const { _resetTermsChecks } = await import("@/src/consumer/session/termsCheck");
 const { default: SeenRoute } = await import("../page");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -86,6 +88,52 @@ describe("a follow can be undone", () => {
     await open(<InvitePage token={TOKEN} />);
     await press(button("body", "Unfollow"));
     expect(api.call).toHaveBeenCalledWith("unfollow", { params: { userId: "u-link" } });
+    expect(button("body", "Follow Testlink")).toBeTruthy();
+  });
+});
+
+describe("somebody who left the terms step", () => {
+  afterEach(() => localStorage.removeItem("tonightly.terms.u-me"));
+  const notFollowing = () => vi.stubGlobal("fetch", async () =>
+    new Response(JSON.stringify({ inviter: { id: "u-link", handle: null, firstName: "Testlink", photoPath: null }, expiresAt: "2099-01-01T00:00:00Z", following: false, mine: false }), { status: 200 }));
+
+  it("is not offered Follow on an invite page until they have answered", async () => {
+    notFollowing();
+    localStorage.setItem("tonightly.terms.u-me", JSON.stringify({ note: "ask" }));
+    await open(<InvitePage token={TOKEN} />);
+    expect(button("body", "Follow Testlink")).toBeUndefined();
+    expect(document.querySelector('a[href^="/sign-in?next="]')).toBeTruthy();
+  });
+
+  it.each([["with the terms still open", "Kip"], ["with no name either", null]])("is not sent round in a circle while their account waits to be deleted, %s", async (_what, firstName) => {
+    notFollowing();
+    localStorage.setItem("tonightly.terms.u-me", JSON.stringify({ note: "ask" }));
+    const before = me.state;
+    me.state = { status: "signed-in", me: { id: "u-me", kind: "member", firstName, deleteAt: "2030-01-05T09:00:00.000Z" } };
+    await open(<InvitePage token={TOKEN} />);
+    me.state = before;
+    // The sign-in page asks such an account nothing, and sends it straight back here.
+    expect(document.querySelector('a[href^="/sign-in?next="]')).toBeNull();
+  });
+
+  it.each([[false, false], [true, true]])("the API is asked before Follow is offered to somebody with nothing noted here (a record: %s)", async (agreed, offered) => {
+    notFollowing();
+    _resetTermsChecks();
+    let answer!: () => void;
+    answers.getMyTerms = () => new Promise((done) => (answer = () => done({ agreed, version: null })));
+    await open(<InvitePage token={TOKEN} />);
+    expect(button("body", "Follow Testlink")).toBeUndefined();
+    expect(document.querySelector('a[href^="/sign-in?next="]')).toBeNull();
+    await act(async () => answer());
+    await settle();
+    delete answers.getMyTerms;
+    expect(!!button("body", "Follow Testlink")).toBe(offered);
+    expect(!!document.querySelector('a[href^="/sign-in?next="]')).toBe(!offered);
+  });
+
+  it("is offered it once nothing is left to answer", async () => {
+    notFollowing();
+    await open(<InvitePage token={TOKEN} />);
     expect(button("body", "Follow Testlink")).toBeTruthy();
   });
 });

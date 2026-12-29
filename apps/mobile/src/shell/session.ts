@@ -172,21 +172,28 @@ export class SessionStore {
     await this.accept(s, s.isNewAccount);
   }
 
+  /** Writes what is stored, and again when that changed while the phone was writing: the older copy may have landed last. */
+  private async persist() {
+    let written: Stored | null = null;
+    while (this.stored && this.stored !== written) {
+      written = this.stored;
+      try {
+        await this.kv.set(KEY, JSON.stringify(written));
+      } catch {
+        // The keychain refused. This run works, but the next launch would offer the old (used) refresh
+        // token. The API gives this one again only if no call used it yet; otherwise the person signs in again.
+        return;
+      }
+    }
+  }
+
   private async accept(s: Session, isNewAccount: boolean) {
     const gen = this.generation;
     this.access = { token: s.accessToken, expiresAt: Date.parse(s.expiresAt) };
     this.stored = { refreshToken: s.refreshToken, sessionId: s.sessionId, user: s.user };
-    try {
-      await this.kv.set(KEY, JSON.stringify(this.stored));
-    } catch {
-      // The keychain refused. This run works, but the next launch would offer the old (used) refresh
-      // token. The API gives this one again only if no call used it yet; otherwise the person signs in again.
-    }
-    if (gen !== this.generation) {
-      // Signed out, or in as someone else, while the phone was writing. This copy may have landed on top of theirs.
-      if (this.stored) await this.kv.set(KEY, JSON.stringify(this.stored)).catch(() => undefined);
-      return;
-    }
+    await this.persist();
+    // Signed out, or in as someone else, while the phone was writing.
+    if (gen !== this.generation) return;
     // What was saved meanwhile ("I'm under 18", a name) is in `stored`.
     this.set({ status: "signedIn", user: this.stored?.user ?? s.user, isNewAccount });
   }
@@ -219,14 +226,14 @@ export class SessionStore {
     const stored = this.stored;
     try {
       this.spent.add(stored.refreshToken);
-      const was = this.state;
       const s = await this.auth.call("refresh", { body: { refreshToken: stored.refreshToken } });
       // Signed out (or in as someone else) while this was on its way: drop the answer.
       if (gen !== this.generation) return false;
       const keepNew = this.state.status === "signedIn" ? this.state.isNewAccount : false;
       // Saved while this was on its way ("I'm under 18", a name): its answer may be from before that.
-      const now = this.state;
-      await this.accept(now !== was && now.status === "signedIn" && now.user.id === s.user.id ? { ...s, user: now.user } : s, keepNew);
+      // The stored person changes at once; what the page shows changes only after the phone has written it.
+      const now = this.stored?.user;
+      await this.accept(now && now !== stored.user && now.id === s.user.id ? { ...s, user: now } : s, keepNew);
       return gen === this.generation;
     } catch (e) {
       if (gen !== this.generation) return false;
@@ -260,9 +267,13 @@ export class SessionStore {
   /** Updates the saved account after a change (name, photo). An answer about someone who has left since is dropped. */
   async setUser(user: Me) {
     if (this.state.status !== "signedIn" || !this.stored || this.stored.user.id !== user.id) return;
+    const gen = this.generation;
     this.stored = { ...this.stored, user };
-    await this.kv.set(KEY, JSON.stringify(this.stored)).catch(() => undefined);
-    this.set({ ...this.state, user });
+    await this.persist();
+    // Signed out, or in as someone else, while the phone was writing: the page shows them, not this.
+    if (gen !== this.generation || this.state.status !== "signedIn") return;
+    // What is stored now: a newer change may have come while the phone wrote this one.
+    this.set({ ...this.state, user: this.stored?.user ?? user });
   }
 
   /**

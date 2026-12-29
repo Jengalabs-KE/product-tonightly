@@ -100,7 +100,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     return OFF[t].done;
   });
   const answer = (t: AskKind, yes: boolean) => {
-    const body = onAnswer(t, yes, latest.get(t)?.granted);
+    const body = onAnswer(t, yes);
     if (!body) {
       setPanel(null);
       setNote({ tone: "dusk", text: ASK[t].ifNo });

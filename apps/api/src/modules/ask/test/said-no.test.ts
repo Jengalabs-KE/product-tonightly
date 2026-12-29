@@ -70,9 +70,10 @@ describe("a question after a no", () => {
     await answer(m, false);
     const r = await question(m, { text: SUSHI, channel });
     expect(r.status).toBe(200);
-    expect(r.lines.map((l) => l.type)).toEqual(["run", "error"]);
-    expect(r.lines[1]).toMatchObject({ code: "consent_needed", message: expect.stringMatching(where) });
-    expect(r.lines[1].message).toMatch(WHERE);
+    // No `run` line before a refusal: the phone counts that line as a question asked.
+    expect(r.lines.map((l) => l.type)).toEqual(["error"]);
+    expect(r.lines[0]).toMatchObject({ code: "consent_needed", message: expect.stringMatching(where) });
+    expect(r.lines[0].message).toMatch(WHERE);
     expect(env.model.calls).toHaveLength(0);
     expect(env.web.calls).toHaveLength(0);
     expect([await n("agent_runs", m), await n("usage_counters", m)]).toEqual([0, 0]);
@@ -191,9 +192,9 @@ describe("answers in flight", () => {
     const down = recordDown();
     try {
       const r = await question(m);
-      expect(r.lines.map((l) => l.type)).toEqual(["run", "error"]);
-      expect(r.lines[1].message).toBe("I can't answer right now. You can still search our places and events.");
-      expect(r.lines[1].code).toBeUndefined();
+      expect(r.lines.map((l) => l.type)).toEqual(["error"]);
+      expect(r.lines[0].message).toBe("I can't answer right now. You can still search our places and events.");
+      expect(r.lines[0].code).toBeUndefined();
       const d = await draft(m, { voicePath: path });
       expect([d.status, messageOf(d)]).toEqual([503, "Help with writing is off for now. You can still write and post your Take yourself."]);
       expect(env.voice.files.has(path)).toBe(false);
@@ -203,6 +204,70 @@ describe("answers in flight", () => {
       expect((await ask(env, { deviceId: "made-up-device-2" }, { text: SUSHI })).lines.at(-1).type).toBe("answer");
     } finally {
       down.lift();
+    }
+  });
+});
+
+describe("a no saved while the answer is worked out", () => {
+  const kept = async (m: Member) => ({
+    words: (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.ask_texts t join public.agent_runs r on r.id = t.run_id where r.user_id = ${m.userId}`)[0]!.n,
+    read: (await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.agent_runs where user_id = ${m.userId} and parsed_intent is not null`)[0]!.n,
+  });
+
+  /** The person's answer lands while the words are being read by the model, which is before the web step. */
+  function whileRead(then: () => Promise<unknown>) {
+    const read = env.model.complete.bind(env.model);
+    env.model.complete = (async (input: Parameters<typeof read>[0]) => {
+      await then();
+      return read(input);
+    }) as typeof env.model.complete;
+  }
+
+  it("stops the web search, and the words are not kept", async () => {
+    const yes = await member(env);
+    await answer(yes, true);
+    expect((await question(yes)).lines.at(-1).type).toBe("answer");
+    // The same question searches the web and is kept for somebody who did not change their mind.
+    expect(env.web.calls.length).toBeGreaterThan(0);
+    expect(await kept(yes)).toEqual({ words: 1, read: 1 });
+
+    const m = await member(env);
+    await env.rebuild({ recordings: { [classifyKey(SUSHI)]: parse({ intent: "food", categories: ["food"], tags: ["sushi"], area: "Westlands" }) } });
+    whileRead(() => answer(m, false));
+    const r = await question(m);
+    expect(r.lines.at(-1).type).toBe("answer");
+    expect(r.lines.some((l) => l.type === "searching" && l.step === "web")).toBe(false);
+    expect(env.web.calls).toHaveLength(0);
+    expect(await kept(m)).toEqual({ words: 0, read: 0 });
+    expect(await n("agent_runs", m)).toBe(1);
+  });
+
+  it("an answer whose save does not finish: after a few seconds it counts as cannot be read", async () => {
+    const m = await member(env);
+    await answer(m, true);
+    let release!: () => void;
+    let ready!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const begun = new Promise<void>((r) => (ready = r));
+    const saving = env.deps.db.service(m.userId, async (tx) => {
+      await lockConsent(tx, m.userId, "ai_assistant");
+      ready();
+      await gate;
+    });
+    await begun;
+    // Fails by itself, not by the test's own limit, if the question still waits.
+    const stuck = setTimeout(() => release(), 8_000);
+    try {
+      const started = Date.now();
+      const r = await question(m);
+      expect(Date.now() - started).toBeLessThan(7_000);
+      expect(r.lines.map((l) => l.type)).toEqual(["error"]);
+      expect(r.lines[0].message).toBe("I can't answer right now. You can still search our places and events.");
+      expect(env.model.calls).toHaveLength(0);
+    } finally {
+      clearTimeout(stuck);
+      release();
+      await saving;
     }
   });
 });

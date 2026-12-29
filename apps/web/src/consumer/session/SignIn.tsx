@@ -8,7 +8,7 @@
 // before any food need is saved, both with the exact docs/legal/07 words.
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
+import { Button, Chip, ChipRow, Notice, PageSkeleton, Text, TextField, Wordmark } from "@tonightly/ui-web";
 import { ApiCallError, inviteCodeComplete, keptPlanPassed, keptPlanTitle, tidyInviteCode, type Client } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
 import { useKeptPlans } from "../kept/useKept";
@@ -17,6 +17,7 @@ import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
 import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, foodForm, foodSave, toggle, type FoodChip, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
 import { agreeToTerms, termsWait } from "./terms";
+import { checkTerms } from "./termsCheck";
 import { hasTerms, mustAskTerms, noteSignIn } from "./termsNote";
 
 /**
@@ -146,16 +147,27 @@ function SignInForm() {
 
   // A signed-in account with no name goes back to the name step; anyone else signed in goes on.
   const unnamed = state.status === "signed-in" && !state.me.firstName && !state.me.deleteAt;
-  if (unnamed && step === "phone") {
+  // Signed in already when the page opened: the API is asked first whether it has a record of the terms (termsCheck.ts).
+  const [checked, setChecked] = useState<string | null>(null);
+  const checking = step === "phone" && state.status === "signed-in" && !state.me.deleteAt && checked !== userId && !hasTerms(state.me.id);
+  useEffect(() => {
+    if (!checking || !userId) return;
+    let live = true;
+    void checkTerms(api, userId, () => accountId() === userId).then(() => live && setChecked(userId));
+    return () => {
+      live = false;
+    };
+  }, [checking, userId, api, accountId]);
+  if (unnamed && step === "phone" && !checking) {
     setResumed({ accepted: hasTerms(state.me.id) });
     setIsNew(true);
     setStep("name");
   }
   // No answer at the API: left at that step before, or just kept after waiting to be deleted (DataRights.tsx).
-  if (step === "phone" && userId && !unnamed && state.me?.deleteAt == null && mustAskTerms(userId)) setStep("terms");
+  if (step === "phone" && userId && !checking && !unnamed && state.me?.deleteAt == null && mustAskTerms(userId)) setStep("terms");
   useEffect(() => {
-    if (state.status === "signed-in" && !unnamed && step === "phone") router.replace(next);
-  }, [state.status, unnamed, step, next, router]);
+    if (state.status === "signed-in" && !unnamed && !checking && step === "phone") router.replace(next);
+  }, [state.status, unnamed, checking, step, next, router]);
   const agreed = terms || (resumed?.accepted ?? false);
   // Create account ticked the box before the code; Sign in, or a resumed step with no record, asks here.
   const askTerms = resumed ? !resumed.accepted : !create;
@@ -333,6 +345,7 @@ function SignInForm() {
       )}
     </>
   );
+  if (checking) return <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}><PageSkeleton /></div>;
   return (
     <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}>
       <div className="c-center"><Wordmark /></div>

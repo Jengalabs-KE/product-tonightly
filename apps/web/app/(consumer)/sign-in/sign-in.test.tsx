@@ -61,7 +61,10 @@ describe("account ask on pages that need an account", () => {
     session.state = { status: "signed-out" };
     expect(renderToStaticMarkup(<RequireSignIn signedOut={<p>kept here</p>}><p>page</p></RequireSignIn>)).toContain("kept here");
     session.state = { status: "signed-in", me: { id: "u1", kind: "member", firstName: "A" } };
+    // With a record of the terms noted here: without one the API is asked before the page is drawn (terms-check.test.tsx).
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ note: "has" }) });
     expect(renderToStaticMarkup(<RequireSignIn><p>page</p></RequireSignIn>)).toContain("page");
+    vi.unstubAllGlobals();
   });
 });
 

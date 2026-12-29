@@ -7,6 +7,8 @@
  * The server holds a recorded no too. When it refuses a question that this phone sent on an older yes, `refused` puts
  * the question back at the ask.
  *
+ * A question that is already on its way is stopped by a withdrawal, from the tap on: `onOff` is the page's part.
+ *
  * The page can stay open for long, so the answer is read again after every withdrawal, whatever became of it, and when
  * the page comes back into view or the app to the front. A question asked meanwhile waits for that answer.
  */
@@ -47,7 +49,7 @@ export interface AiGate {
   card: ReactNode;
 }
 
-export function useAiGate(surface: string): AiGate {
+export function useAiGate(surface: string, onOff?: () => void): AiGate {
   const { kv } = useShell();
   const api = useApi();
   const analytics = useAnalytics();
@@ -66,6 +68,8 @@ export function useAiGate(surface: string): AiGate {
   const busy = busyFor === who;
   const [note, setNote] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
+  /** The newest read brought nothing back: it failed, or took too long. */
+  const [unread, setUnread] = useState(false);
   /** The newest read, or answer given here: what an older read brings is dropped. */
   const gen = useRef(0);
   /** "Not now" was tapped here, and no read has shown yet that the server has it: a yes it still holds is not used. */
@@ -92,8 +96,11 @@ export function useAiGate(surface: string): AiGate {
     if (!needsAi) return;
     const mine = ++gen.current;
     if (aiRef.current === "yes") aiRef.current = "loading";
-    const got = await inTime(aiAnswer({ kv, who, api: signedIn ? api : null }));
+    let failed = false;
+    const came = await inTime(aiAnswer({ kv, who, api: signedIn ? api : null, failed: () => { failed = true; } }).then((answer) => ({ answer })));
     if (mine !== gen.current) return;
+    setUnread(failed || !came);
+    const got = came?.answer ?? null;
     if (got === "no" && wantedNow("consent", C_AI.type) !== false) declined.current = false;
     know(wantedNow("consent", C_AI.type) === false || (got === "yes" && declined.current) ? "no" : got);
   }, [needsAi, kv, who, api, signedIn, know]);
@@ -104,6 +111,13 @@ export function useAiGate(surface: string): AiGate {
 
   // Turned off in Settings while this page stays open: it counts from the tap, and stays when the server has it.
   const off = useWanted("consent")(C_AI.type) === false;
+  const onOffRef = useRef(onOff);
+  useEffect(() => {
+    onOffRef.current = onOff;
+  });
+  useEffect(() => {
+    if (needsAi && off) onOffRef.current?.();
+  }, [needsAi, off]);
   useKept("consent", (row) => {
     if (row.type !== C_AI.type || !needsAi) return;
     if (!row.granted) know("no");
@@ -181,7 +195,7 @@ export function useAiGate(surface: string): AiGate {
 
   // No connection to read the answer with: asking for a permission that may be there already helps nobody.
   const offline = useOffline();
-  const cut = pendingFor === who && signedIn && offline && !off && ai === null;
+  const cut = pendingFor === who && signedIn && offline && !off && ai === null && unread;
   useEffect(() => {
     if (offline || !pendingRef.current || aiRef.current === "yes" || aiRef.current === "no") return;
     // Back online: the question goes on waiting, without the card, until the answer is in.

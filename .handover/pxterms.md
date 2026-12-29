@@ -1,63 +1,78 @@
-# pxterms: the terms of use page
+# pxterms: the apps ask the API once whether the terms are agreed
 
 Status: finished
+Branch: the one this session was given, from main `db6d0bc89`. No database step. No switch changed. Both rows of `docs/OPEN-ITEMS.md` are closed and taken out.
 
 ## What changed
-- New web page `/terms`: `apps/web/app/(consumer)/terms/page.tsx`. The words of `docs/legal/02-terms-of-use.md`, title to section 14, with every [bracketed] gap left as written. "Draft" notice at the top. Readable signed out. Print styles hide the bars and use dark ink.
-- The one change to what you see: the `[link]` after "privacy notice" is a link to `/privacy`. `/child-safety` and `/delete-account` are links only when `NEXT_PUBLIC_LANDING_URL` is set.
-- Landing site `/terms/` already existed (`apps/site/src/pages/terms/index.astro`) but did not show the accepted version: line 12 said `const version = 'Terms of use, draft 0.3';`. Its closing line now also says `Version: TOU-1.` The phone's link (site of the privacy address + `/terms`, `apps/mobile/src/shell/config.ts:46-50`) lands there when the landing site serves the privacy notice.
-- No legal wording changed. `SignIn.tsx` not touched.
+- **API.** One small new read, `GET /me/terms` (`getMyTerms`). It answers `{ agreed, version }` for the terms of use: yes or no, and the newest version on record. Only the person's own record, read under the database's own-rows rule. Full accounts only, like the write beside it.
+- **Phone.** The start screen asks before it decides where the app opens. The gate asks too, for a page reached without the start screen. A record is noted, and nobody is asked. No record: the terms step. The same for somebody who left the step here and agreed on another device, also after "Keep my account".
+- **Web.** The same, on every page that needs an account and on the sign-in page.
+- **Plan and party links.** The same, for a full account that is signed in there. The brief does not name them, but the terms are asked there too, so without this both rows would have stayed half open.
+- **No clear answer.** No connection, a refusal, an API from before, an answer that is not ours, or none within 3 seconds: nothing is noted, the app goes on as before, and the next opening asks again. A late answer is dropped.
+- **Lists.** The read is in the contracts, in the route and coverage tests, and in the list of the "nobody sees somebody else's data" test. The cost list holds paid calls only, and this one is free, so it has no row there.
 
-## Tests
-Both new tests failed first: the web one because the page did not exist, the site one with `terms page does not show TOU-1`. I also changed "18 or over" to "16 or over" on the page: the same-words test failed. Then I put it back.
+"Opening" means: the app started afresh, or the page loaded. Coming back to an app that is still running does not ask again, so nobody is taken off a page they are busy on.
 
-Web, `app/(consumer)/terms`, `app/(consumer)/_lib/test`, `src/consumer/test/nav.test.ts`:
+## Tests run
+| What | Count |
+| --- | --- |
+| Whole phone app, once | `Test Files  1 failed \| 192 passed (193)`, `Tests  1 failed \| 3058 passed \| 2 skipped (3061)` |
+| The red file, after the repair | `Test Files  1 passed (1)`, `Tests  19 passed (19)` |
+| Whole web app, once, after the phone | `Test Files  232 passed (232)`, `Tests  3099 passed (3099)` |
+| Web page size, part of that run | `67 measured, 0 over 300.0 KB; biggest … at 299.6 KB` (the plan page) |
+| API, fresh database (169 steps): terms, people, privacy, consents, auth, no-leak, coverage, route table, cost map | `Test Files  18 passed (18)`, `Tests  260 passed (260)` |
+| Contracts | `Test Files  30 passed (30)`, `Tests  378 passed (378)` |
+| Types: contracts, api, web, mobile | clean |
+| Lint: contracts; api `src/modules` and the changed tests; web `src/consumer` and the guest pages; mobile `src/shell` and onboarding | clean |
 
-     Test Files  3 passed (3)
-          Tests  217 passed (217)
+The one red test in the phone run is the list of what the app keeps in memory: the new store was not on it. It is on the list now, with a test that it goes when the person leaves. Only that test file changed after the run, so the whole phone app was not run a second time.
 
-Site, `pnpm --filter @tonightly/site test` (the package's whole small set; it builds the site):
+### New tests red without their change
+| Taken out | Phone | Web and links |
+| --- | --- | --- |
+| The whole change | `18 failed \| 8 passed (26)` | `33 failed \| 35 passed (68)` |
+| The 3 second limit | 1 failed | 1 failed |
+| Only a plain yes or no counts | 1 failed | 2 failed |
+| A tick made meanwhile stands | 1 failed | 1 failed |
+| One question for each opening | 2 failed | 1 failed |
+| A device that keeps nothing new | 1 failed | 1 failed |
+| Not for an account that waits to be deleted | 1 failed | 2 failed (links) |
+| The answer is for the person who was signed in | 17 failed | 1 failed |
+| A refused read does not end the sign-in on a link | | 2 failed |
+| "Keep my account" asks the API first | 1 failed | |
+| The question goes when the person leaves | 1 failed | |
 
-    # tests 24
-    # pass 24
-    # fail 0
+The tests that stay green without the change guard what must not change. The new API tests were not run without the read: there is nothing to call then.
 
-Web `tsc --noEmit` clean. ESLint on the new folder clean. Site `astro check`: 0 errors. The full suite was not run.
-
-Checked in Chromium: signed out, 360 px wide, dark theme: status 200, no sideways scroll. Print to A4: 3 pages, black on white, no bars.
+### Older tests
+No expected result was changed. The made-up APIs of the phone and of the link tests got the new read; left alone, they answer like an API from before. The "no-leak" list got one more call.
 
 ## Done when
-- A test that failed first and passes now: yes (web page and site version mark).
-- Type check clean: yes.
-- Only a real phone can show (not claimed): that the phone app's "terms of use" link opens the page in the phone's browser on a real build; how it reads and prints in iOS Safari and Android Chrome; screen reader use.
+- No note: the API is asked once, before the person: yes. `termsAsk` (phone), `terms-check` (web), `link-terms` (links).
+- Never an invented yes; a failed, slow or refused read changes nothing and is asked again: yes. The same three files, "no clear answer…".
+- The answer counts for the person who was signed in: yes. The same three files.
+- Older app with the new API: yes. Sign-in and the write are unchanged; `terms` (API), "an installed app from before…".
+- New app with the older API: yes. "an API from before", phone and web; the older gate tests run against such an API too.
+- The new read: own record only, with its own sign-in test: yes. `terms` (API), "reading your own record".
+- An account that waits to be deleted: not asked, no new question: yes, all three.
+- Both rows closed: yes.
+- Counts here, pushed, no test runs any more: yes. The database and Docker started here are stopped.
 
-## Legal links that lead nowhere, or to the wrong place
-Lead nowhere:
-1. Web sign-up "terms of use" (`/terms`): fixed by this task.
-2. `[link]` after "community rules" in the terms: no page publishes `docs/legal/04-community-rules.md`, on web or site. Left as plain text.
-3. `[link]` after "takedown policy" in the terms: no page publishes `docs/legal/05-takedown-policy.md`. The site's `/takedown/` is a request form, not the policy, so it is left as plain text.
-4. Only where `NEXT_PUBLIC_LANDING_URL` is not set at build: the guest privacy notice link (`app/(guest)/_components/SignIn.tsx:21`), the venue sign-in privacy link and the venue takedown links (`app/(venue)/_lib/config.ts:19`) point at `http://127.0.0.1:5184`. I did not check what any deployment sets.
-5. Only where `EXPO_PUBLIC_PRIVACY_URL` is not set: the phone's privacy and terms links point at the phone itself (`config.ts:33,48`). The app already logs the missing setting.
-
-Wrong or weak:
-6. Guest sign-in "Privacy notice" opens the website-forms notice (`/privacy`), not the app notice (`/privacy/app/`).
-7. Guest sign-in shows no terms link and asks for no acceptance, although `/terms` says guests can join a plan.
-8. Web sign-up's terms link opens in the same tab (`src/consumer/session/SignIn.tsx:242,282`), so what was typed is likely lost on the way back. For pxname: add `target="_blank" rel="noopener noreferrer"`.
-9. The site's `/terms/` words differ from the document: the privacy, child safety, delete account and removal sentences are reworded, "from V1" reads "in a later version", "(privacy notice, section 8)" is missing, and the date is filled in where the document has `[date]`. Not changed here (no wording changes). Someone should say which text is the true one, because phone users may read this one.
-
-Fine on inspection: web footer and no-account `/privacy`, `/me/privacy`, `/venues/terms` (web and phone), the site's footer, support and child safety links, the WhatsApp `/privacy` link (if its base address is the web app or the site).
-
-## Shared file lines, not made (optional)
-- `apps/web/app/(consumer)/sitemap.ts`, after the privacy line: `{ url: `${SITE_URL}/terms`, changeFrequency: "monthly", priority: 0.2 },`
-- `apps/web/src/consumer/components/Nav.tsx`, after the Privacy footer link: `<Link href="/terms">Terms<LinkWait /></Link>`
-
-## STATUS.md line
-pxterms (23 Dec): `/terms` is on the web, word for word from docs/legal/02 ([TOU-1], marked Draft); the site's terms page names TOU-1. Open: no community rules or takedown policy page; the site's terms wording differs from the document.
+## To know when landing
+- This file name was taken: main had the hand-over of the first pxterms work here. The brief asked for this name, so the older text is kept, unchanged, in `.handover/pxterms-1.md`.
+- Order: API, web, then a new phone build. Another order does no harm: the question fails and people go on as before.
+- After the update, everybody signed in from before with no record is asked at their next opening. That is the aim, but it may be many people on one day.
+- On a slow connection the first opening can wait up to 3 seconds, until there is one answer. The web shows a loading page; the phone shows an empty page.
+- `apps/web/app/(guest)/_lib/store.ts` now marks a link sign-in whose account waits to be deleted, so that it is not asked.
+- No file of the session beside this one was touched: `arrival.ts`, `session.ts`, `SeenPages.tsx`, `features/ask` and `features/plan` are as on main.
+- The branch name was given to this session. It does not follow decision 146, so join under another name.
 
 ## Known limits
-- The page is written out by hand. A change to the document fails the test until the page is changed too.
-- When the advocate approves the text, set `DRAFT = false`. The test says when.
-- `origin/main` moved during the session (`a4d287dba`); not merged in.
+- Somebody whose connection always needs more than 3 seconds is not asked until one opening is faster, or until they sign in again.
+- An older phone build does not ask. Those people are asked at their next sign-in, as today.
+- Public web pages do not ask, as before.
+- The plan page is at 299.6 KB of 300.
 
-## What is left
-Items 2, 3 and 6 to 9 above.
+## Left
+- To see on a real phone: the first opening after the update, with a slow connection.
+- Not run: browser tests, the screens by eye.

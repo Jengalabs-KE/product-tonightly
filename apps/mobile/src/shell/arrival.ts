@@ -139,7 +139,8 @@ export function useArrivals(): (path: string) => Promise<string | null> {
       const { go, keep } = land(path, who);
       if (who === "ready") await clearReturn(kv);
       else if (keep) await keepReturn(kv, path);
-      return who !== "ready" && keep && SIGN_UP_SCREENS.has(on.current) ? null : go;
+      // The step that is open already is not opened a second time on top of itself.
+      return who !== "ready" && ((who !== "signed-out" && go === on.current) || (keep && SIGN_UP_SCREENS.has(on.current))) ? null : go;
     },
     [session, prefs, kv],
   );

@@ -10,13 +10,13 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { HapticsProvider, MOTION, PhoneBottomProvider, useKeyboardRoom, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
+import { HapticsProvider, ListRowSkeleton, MOTION, PhoneBottomProvider, useKeyboardRoom, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
-import { Platform, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLeaving } from "@/src/ui/motion";
@@ -125,7 +125,7 @@ function AppStack() {
   useScreenTracking();
   useNotificationRouting();
   useNameGate();
-  useTermsGate();
+  const askingTerms = useTermsGate();
   useKeptAccountTerms();
   useEffect(() => {
     void setupNotificationChannels().catch(() => undefined);
@@ -154,6 +154,12 @@ function AppStack() {
             onOpenItem={(i) => router.push((i.kind === "event" ? `/event/${i.id}` : `/place/${i.id}`) as never)}
           />
         </OnePerson>
+        {/* Over the page, which stays as it is underneath: somebody with no note about the terms may be moved on in a moment. */}
+        {askingTerms ? (
+          <View testID="terms-asking" accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.bg, paddingTop: insets.top + 24 }]}>
+            <ListRowSkeleton label="Loading" />
+          </View>
+        ) : null}
       </SafeAreaInsetsContext.Provider>
     </View>
     </PhoneBottomProvider>

@@ -61,12 +61,12 @@ describe("Tilly", () => {
     for (const t of [row.title, row.line]) expect(phoneList).toContain(JSON.stringify(t));
   });
 
-  it("a yes is the phone's record; the first no is recorded too, a second one is not", () => {
+  it("a yes is the phone's record; every no is recorded too, also a second one", () => {
     const row = (granted: boolean) => ({ type: "ai_assistant", granted, wordingVersion: "c-ai-1", surface: "web.privacy" });
     expect(tapConsent("ai_assistant", false)).toBe("ask");
-    expect(onAnswer("ai_assistant", true, false)).toEqual(row(true));
+    expect(onAnswer("ai_assistant", true)).toEqual(row(true));
     expect(onAnswer("ai_assistant", false)).toEqual(row(false));
-    expect(onAnswer("ai_assistant", false, false)).toBeNull();
+    expect(onAnswer("location", false)).toBeNull();
   });
 });
 
@@ -81,5 +81,11 @@ describe("on again after a no", () => {
     expect(onAgainNote("personalisation", undefined)).toBeNull();
     expect(onAgainNote("personalisation", true)).toBeNull();
     expect(onAgainNote("marketing", false)).toBeNull();
+  });
+});
+
+describe("the line under Privacy and consents on Me", () => {
+  it("names Tilly, as the refusal sends people there", () => {
+    expect(readFileSync(new URL("../me/Me.tsx", import.meta.url), "utf8")).toMatch(/title="Privacy and consents" subtitle="[^"]*Tilly[^"]*"/);
   });
 });

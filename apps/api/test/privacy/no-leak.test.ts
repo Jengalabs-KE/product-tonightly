@@ -121,7 +121,7 @@ describe("no endpoint returns another member's private needs or vote", () => {
         ["listSessions", {}],
         ["listCrews", {}],
       ];
-      if (who === brian) calls.push(["getCrew", { params: { crewId: crew.crew.id } }], ["listFollowers", {}], ["listFollowing", {}], ["listSaves", {}]);
+      if (who === brian) calls.push(["getCrew", { params: { crewId: crew.crew.id } }], ["listFollowers", {}], ["listFollowing", {}], ["listSaves", {}], ["getMyTerms", {}]);
       for (const [name, req] of calls) {
         // Every one of these must answer: a route that errors would prove nothing.
         const body: unknown = await who.client.call(name, req as never);

@@ -57,6 +57,51 @@ describe("recording", () => {
   });
 });
 
+describe("reading your own record", () => {
+  it("says yes or no and which version, and nothing more", async () => {
+    const a = await signIn(env);
+    const read = async () => (await a.raw("GET", "/me/terms")).json();
+    expect(await a.client.call("getMyTerms")).toEqual({ agreed: false, version: null });
+    // The notice alone is not the terms.
+    await a.client.call("recordTerms", { body: { document: "privacy_notice", version: "PN-1" } });
+    expect(await read()).toEqual({ agreed: false, version: null });
+    await a.client.call("recordTerms", { body: TOU });
+    expect(await read()).toEqual({ agreed: true, version: "TOU-1" });
+    // Asking records nothing.
+    expect(await rowsOf(a.userId)).toHaveLength(2);
+  });
+
+  it("names the newest version on record", async () => {
+    const a = await signIn(env);
+    await a.client.call("recordTerms", { body: TOU });
+    await env.admin.sql`insert into public.terms_records (user_id, document, version) values (${a.userId}, 'terms_of_use', 'TOU-2')`;
+    expect(await a.client.call("getMyTerms")).toEqual({ agreed: true, version: "TOU-2" });
+  });
+
+  it("never says anything about somebody else, whatever is asked", async () => {
+    const [a, b] = [await signIn(env), await signIn(env)];
+    await a.client.call("recordTerms", { body: TOU });
+    for (const path of ["/me/terms", `/me/terms?userId=${a.userId}`, `/me/terms?user_id=${a.userId}`]) {
+      const res = await b.raw("GET", path);
+      if (res.status === 200) expect(await res.json(), path).toEqual({ agreed: false, version: null });
+      else expect(res.status, path).toBe(400);
+    }
+  });
+
+  it("refuses the signed out, a web guest, a sign-in that has ended and an account waiting to be deleted", async () => {
+    expect((await caller(env).raw("GET", "/me/terms")).status).toBe(401);
+    const g = await signIn(env, { guest: "Wanjiru" });
+    await expectApiError(g.client.call("getMyTerms"), 403, "guest_not_allowed");
+    const a = await signIn(env);
+    await a.client.call("recordTerms", { body: TOU });
+    await a.client.call("signOut");
+    expect((await a.raw("GET", "/me/terms")).status).toBe(401);
+    const b = await signIn(env);
+    await env.admin.sql`update public.users set deleted_at = now() + interval '7 days' where id = ${b.userId}`;
+    expect((await b.raw("GET", "/me/terms")).status).toBe(401);
+  });
+});
+
 describe("who is asked", () => {
   it("an account with no record at each sign-in until there is one, never at a refresh", async () => {
     const a = await signIn(env);

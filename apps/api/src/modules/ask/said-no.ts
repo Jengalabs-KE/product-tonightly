@@ -4,11 +4,22 @@
  *
  * - Only a recorded no refuses. No answer goes through (the website and older builds may never have asked), and the
  *   version of the words is not compared. Signed out nothing is recorded, so nothing changes.
- * - The latest saved answer counts. An answer being saved at this moment is waited for (`latestConsent`).
+ * - The latest saved answer counts. An answer being saved at this moment is waited for (`latestConsent`), for a few
+ *   seconds at most; a longer wait counts as a record that cannot be read.
  * - When the record cannot be read, nobody knows whether there is a no, so a signed-in person's words wait too.
  */
 import type { Deps } from "../../deps";
+import type { Tx } from "../../lib/db";
 import { latestConsent } from "../consents/switch";
+
+/** A save takes a few short steps. A wait past this means something is wrong, and others must not queue behind it. */
+const WAIT = "3s";
+
+/** The latest answer about Tilly, held until the transaction ends. Throws when an answer being saved takes too long. */
+export async function latestTilly(tx: Tx, userId: string) {
+  await tx`select set_config('lock_timeout', ${WAIT}, true)`;
+  return latestConsent(tx, userId, "ai_assistant");
+}
 
 /** `go`: may be read. `no`: they said no. `unknown`: the record could not be read. */
 export type TillyMay = "go" | "no" | "unknown";
@@ -16,7 +27,7 @@ export type TillyMay = "go" | "no" | "unknown";
 export async function tillyMay(deps: Deps, userId: string | null): Promise<TillyMay> {
   if (!userId) return "go";
   try {
-    const last = await deps.db.service(userId, (tx) => latestConsent(tx, userId, "ai_assistant"));
+    const last = await deps.db.service(userId, (tx) => latestTilly(tx, userId));
     return last?.granted === false ? "no" : "go";
   } catch (e) {
     deps.log.error("tilly answer not read", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });

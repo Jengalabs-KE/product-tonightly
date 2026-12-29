@@ -1,5 +1,9 @@
 # Status
 
+## 29 Dec 2026: the terms question and the small rows, joined (pxjoin4)
+
+pxterms and pxrows3 stand together, with the small findings of both checks closed. An answer about the terms that comes late is noted and counts from the next opening, on the phone and the web. While our server is asked, a page shows as loading, so nothing typed is lost; an account with no name goes to its step at once. An invite page asks before it offers Follow. A plan or party link waits three seconds at most. A question that a person stopped says only "Stopped.", and an answer cut short for one person is not given to others. No database step, no switch. Update the API first, then the website, then a new phone build. Two rows stay in docs/OPEN-ITEMS.md, "pxterms3" and "pxrows3". See `.handover/pxjoin4.md`.
+
 ## 29 Dec 2026: the apps ask once whether the terms are agreed (pxterms)
 
 A phone or browser that holds nothing about the terms for the person signed in now asks our server once whether there is a record. With a record nobody is asked, also after a terms step left on one device and a tick on another. Without one the terms step comes, also for people signed in from before. With no clear answer the app goes on as before and asks again at the next opening. One small new read in the API, no database step, no switch. Update the API first, then the website, then a new phone build. See `.handover/pxterms.md`.

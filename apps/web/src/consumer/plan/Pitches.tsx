@@ -6,13 +6,14 @@
 // them, in the words the guest page uses. The server refuses anything else there.
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ageLabel, allGoneText, ApiCallError, cardChecked, cardPrice, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
+import { ageLabel, ApiCallError, cardChecked, cardPrice, voteTotalsVisible } from "@tonightly/contracts";
 import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Chip, Empty, Heading, HuddleVote, Notice, PitchCounter, SegmentedControl, Thumb } from "./kit";
+import { allGoneText, TABLE_STATUS_TEXT } from "./lightContract";
 import { later } from "./later";
 import type { PlaceHit, SearchMsg } from "./PitchSearch";
 import type { Pitch, PlanData } from "./usePlan";

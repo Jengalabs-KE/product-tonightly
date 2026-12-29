@@ -1,6 +1,6 @@
 "use client";
 // The full vote's swipe view: one card at a time. Drawn only after "Swipe" is picked.
-import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { TABLE_STATUS_TEXT } from "./lightContract";
 import { Tag, Text } from "@tonightly/ui-web/v2";
 import { artFor, artVariant } from "../lib/format";
 import { Notice, RoundVoteButtons, SwipeCard, type Vote } from "./kit";

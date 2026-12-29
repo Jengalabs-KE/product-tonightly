@@ -131,6 +131,15 @@ describe('finder routing and guardrails', () => {
       expect(await finder.ask(user('u3'), ASK)).toMatchObject({ cached: true, levelReached: 2 });
     });
 
+    it('a "nothing found" answer cut short by a no', async () => {
+      const text = 'bowling in Nairobi';
+      const { finder } = setup({ [classifyKey(text)]: { reply: { topic: 'going_out', intent: 'venue', tags: ['bowling'] } }, 'finder.extract:https://strike-zone-bowling.example/': { reply: { items: [] } } });
+      expect(await finder.ask(user('u1'), text, { stopWeb: async () => true })).toMatchObject({ kind: 'no_results', levelReached: 1 });
+      expect(await finder.ask(user('u2'), text)).toMatchObject({ kind: 'no_results', cached: false, levelReached: 2 });
+      // A whole "nothing found" is still kept for the next one.
+      expect(await finder.ask(user('u3'), text)).toMatchObject({ cached: true, levelReached: 2 });
+    });
+
     it('and with a no meanwhile, what was missing is not counted either', async () => {
       const text = 'bowling in Nairobi';
       for (const stopWeb of [undefined, async () => true]) {

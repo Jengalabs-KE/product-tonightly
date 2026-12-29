@@ -68,14 +68,12 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pdes90 round 1, #1 | apps/api/test/contract/linkouts.test.ts | The group "counting once per user per target per day" has 3 failing tests (expected 6 got 7, expected 30 got 21, expected 25 got 21). They fail the same way on main (script at 85061070). The cause is not known. | not rated |
 | pbb1 round 2, #9 | docs/business/08-business-model.md | Plan row B1 asks for a readable copy for Nilay. Only an out-of-date private page (version 1 or 2) exists, and he has not accepted it. Held for Nilay. Review on branch `oracle/pbb1`. | minor |
 | pfsecip | apps/web/src/consumer/lib/server-api.ts | Public pages built by the web app's own server read the API without passing on the visitor's address, so those cached reads share one per-address limit (600 a minute). Guest pages, link previews and sign-in are counted per visitor. | minor |
-| pxthatsme check, #2 (main's, not that work) | apps/api/test/contract/plans-late-close.test.ts:279 | Nine tests fail when run from about 18:00 Nairobi time: the dinner made 8 hours ahead crosses midnight. Make the dinner at a set time. | minor |
 | merge seat, 23 Dec joined run | apps/mobile/src/features/night/__tests__/screens.test.tsx | "a 20 minute trip moves it: the same clock still has 24 minutes to go" failed once in a full run on a busy machine and passes alone: the test reads the screen too early. Wait for the trip time before reading. | minor |
 | walk list, 23 Dec | apps/web/app/(venue)/_components/VenueHome.tsx:26; apps/site/src/pages/venues/index.astro; apps/site/src/components/sections/ForBusiness.astro:16 | The venue home and the website promise menu, photos, allergy info and a bookings list, which have no server side yet. The words are being corrected in pxvenwords (then keep this row for the missing features only); whether to build menus and bookings is the founder's question. | major |
 | walk, staff pages | `.review/pwalk14-r1.md` | 37 minor findings, listed there as N1 to N37. | minor |
 | walk, web discovery | `.review/pwalk1-r1.md` | 20 minor findings. | minor |
 | walk, web first visit | `.review/pwalk2-r1.md` | 21 minor findings. | minor |
 | walk, web after the decision | `.review/pwalk4-r1.md` | 20 minor findings. | minor |
-| pxtworeds read | apps/api/test/contract/plans-late-close.test.ts:455 | `olderPlan` reads the clock twice, so 'the closing time is at the start' can fail by chance. | minor |
 | pxcons2 round 1 | apps/api/src/modules/whatsapp/jobs.ts | For a person who joined by WhatsApp, turning WhatsApp off in Settings does not reach the gateway. Task pxwaoff. WhatsApp must not go live before it is on main; do not run the consent clean-up with --delete before then. | major |
 | walk, web plans | `.review/pwalk3-r1.md` | 21 minor findings. | minor |
 | walk, web guest | `.review/pwalk5-r1.md` | 16 minor findings. | minor |

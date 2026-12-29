@@ -5,7 +5,7 @@
 // an answer that comes later is noted all the same, and counts from the next opening. Not for an account that waits to be deleted.
 import type { Client } from "@tonightly/contracts";
 import { termsKey } from "./terms";
-import { hasTerms, late, mustAskTerms, TERMS_CHECK_MS } from "./termsNote";
+import { hasTerms, late, mustAskTerms, TERMS_PAGE_CHECK_MS } from "./termsNote";
 
 /** One question for each account until the page is loaded again: everything that needs the answer waits for the same one. */
 const checks = new Map<string, Promise<void>>();
@@ -24,7 +24,7 @@ async function askApi(api: Pick<Client, "call">, userId: string, still: () => bo
   const before = localStorage.getItem(key);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let slow = false;
-  const wait = new Promise<void>((done) => (timer = setTimeout(() => done(void (slow = true)), TERMS_CHECK_MS)));
+  const wait = new Promise<void>((done) => (timer = setTimeout(() => done(void (slow = true)), TERMS_PAGE_CHECK_MS)));
   const answer = api.call("getMyTerms").then((said) => {
     // Only a plain yes or no counts, and a tick or a new sign-in meanwhile stands.
     if (typeof said?.agreed !== "boolean" || !still() || localStorage.getItem(key) !== before) return;

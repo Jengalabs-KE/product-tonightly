@@ -16,7 +16,8 @@ await import("../lib/real-client");
 const { SessionProvider } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { RequireSignIn } = await import("../session/RequireSignIn");
-const { _resetTermsChecks } = await import("../session/termsCheck");
+const { _resetTermsChecks, checkTerms } = await import("../session/termsCheck");
+const { mustAskTerms, TERMS_CHECK_MS, TERMS_PAGE_CHECK_MS } = await import("../session/termsNote");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -223,6 +224,30 @@ describe("no clear answer is neither a yes nor a no", () => {
     expect(nav.replace.mock.calls).toEqual(agreed ? [] : [[TO_SIGN_IN]]);
     expect(recorded()).toBe(0);
   }, 15_000);
+});
+
+describe("how long the answer is waited for", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("is 3 seconds on a plan or party link and 4 on the pages of a signed-in person", () => {
+    expect([TERMS_CHECK_MS, TERMS_PAGE_CHECK_MS]).toEqual([3000, 4000]);
+  });
+
+  // On a slow line the API client and its schemas come first, so the answer can take more than 3 seconds.
+  it.each([[3500, true], [4500, false]])("an answer after %i ms is in time for the terms step on this page: %s", async (after, inTime) => {
+    vi.useFakeTimers();
+    _resetTermsChecks();
+    const api = { call: () => new Promise((done) => setTimeout(() => done({ agreed: false, version: null }), after)) };
+    let wentOn = false;
+    void checkTerms(api as never, ID, () => true).then(() => (wentOn = true));
+    await vi.advanceTimersByTimeAsync(Math.min(after, TERMS_PAGE_CHECK_MS) - 1);
+    expect(wentOn).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(wentOn).toBe(true);
+    await vi.advanceTimersByTimeAsync(after);
+    expect(noted()).toEqual(ASK);
+    expect(mustAskTerms(ID)).toBe(inTime);
+  });
 });
 
 describe("nothing that somebody typed is taken away", () => {

@@ -15,7 +15,7 @@ describe("the light copies of the contract helpers", () => {
 
   it("says the same when every option is gone, for every plan", () => {
     const gone = { status: "active", mine: false };
-    const lists = [[], [gone], [{ ...gone, mine: true }], [{ ...gone, target: {} }], [{ ...gone, status: "removed", mine: true }], [gone, { ...gone, target: {} }]];
+    const lists = [[], [gone], [{ ...gone, mine: true }], [{ ...gone, target: {} }], [{ ...gone, status: "removed", mine: true }], [gone, { ...gone, target: {} }], [gone, { ...gone, status: "replaced", mine: true }]];
     let said = new Set<unknown>();
     for (const status of contracts.PlanStatus.options)
       for (const myState of contracts.MemberState.options)
@@ -35,7 +35,7 @@ describe("the light copies of the contract helpers", () => {
 
   it("counts who is coming the same way", () => {
     const member = (state: string, joinApproved: boolean, firstName: string | null) => ({ state, joinApproved, firstName });
-    const members = [member("in", true, "Amina"), member("in", true, null), member("in", true, "  "), member("maybe", true, "Otieno"), member("in", false, "Wanjiru"), member("out", true, "Kip")];
+    const members = [member("in", true, "Amina"), member("in", true, null), member("in", true, "  "), member("maybe", true, "Otieno"), member("in", false, "Wanjiru"), member("out", true, "Kip"), member("maybe", false, "Njeri")];
     const sent = { count: 45, maybe: 0, setByHand: true, names: [{ firstName: "Amina", guest: false }, { firstName: "Baraka", guest: true }] };
     for (const plan of [{ members: [] }, { members }, { members, coming: sent }]) {
       const original = loose(contracts.comingOf)(plan) as contracts.PlanComing;

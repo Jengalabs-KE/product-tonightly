@@ -1,6 +1,7 @@
 // The plan page has a weight limit (apps/web/scripts). One helper taken from a schema file of
 // @tonightly/contracts puts every plan schema and the checking library (about 40 KB) into its first load, and
-// nothing looks wrong until the size check fails. This reads the page's own imports and names the file that does.
+// nothing looks wrong until the size check fails. This reads the page's own imports, and those of ui-web and core behind
+// them, and names the file that does.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
@@ -8,6 +9,8 @@ import { describe, expect, it } from "vitest";
 
 const WEB = resolve(import.meta.dirname, "../../..");
 const CONTRACTS = resolve(WEB, "../../packages/contracts/src");
+/** Our other packages that a page takes code from: the walk goes into them too. */
+const PACKAGES: Record<string, string> = { "@tonightly/ui-web": "ui-web/src/index.ts", "@tonightly/ui-web/v2": "ui-web/src/v2/index.ts", "@tonightly/core": "core/src/index.ts" };
 const ENTRIES = ["app/layout.tsx", "app/(consumer)/layout.tsx", "app/(consumer)/plans/layout.tsx", "app/(consumer)/plans/[planId]/page.tsx"];
 
 type Take = { from: string; names: string[] | "all" };
@@ -67,7 +70,8 @@ function walk(entries = ENTRIES) {
             const home = definedIn.get(n);
             if (!home || heavy(home)) found.push(`${name} takes ${n} from ${home ? relative(CONTRACTS, home) : "a file this test cannot find"}`);
           }
-      } else if (from.startsWith(".") || from.startsWith("@/")) {
+      } else if (PACKAGES[from]) queue.push(join(CONTRACTS, "../..", PACKAGES[from]));
+      else if (from.startsWith(".") || from.startsWith("@/")) {
         const next = fileOf(from.startsWith("@/") ? join(WEB, from.slice(2)) : resolve(dirname(file), from));
         if (next) queue.push(next);
       }
@@ -82,6 +86,7 @@ describe("the plan page's first load", () => {
     expect(["comingOf", "allGoneText", "ApiCallError", "eventOffHeadline"].map((n) => heavy(definedIn.get(n)!))).toEqual([true, true, false, false]);
     const { files, found } = walk();
     expect(files).toEqual(expect.arrayContaining(["src/consumer/plan/PlanHome.tsx", "src/consumer/plan/Pitches.tsx", "src/consumer/plan/PlanHeader.tsx", "src/consumer/session/SessionProvider.tsx"]));
+    expect(files).toEqual(expect.arrayContaining(["../../packages/ui-web/src/index.ts", "../../packages/ui-web/src/v2/structure.tsx"]));
     expect(found).toEqual([]);
   });
 

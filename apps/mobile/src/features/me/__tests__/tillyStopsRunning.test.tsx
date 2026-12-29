@@ -74,6 +74,8 @@ describe.each(["ask", "sheet"] as const)("on the %s", (page) => {
     expect(server.signals[0]!.aborted).toBe(true);
     expect(screen.queryByTestId("tilly-loading")).toBeNull();
     expect(document.body.textContent).not.toMatch(/couldn't answer|didn't work on our side/);
+    // There is no newer question to point to.
+    expect(screen.getByText(/^Stopped\./).textContent).toBe("Stopped.");
     expect(server.signals).toHaveLength(1);
   });
 });

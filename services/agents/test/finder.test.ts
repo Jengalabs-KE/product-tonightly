@@ -112,6 +112,35 @@ describe('finder routing and guardrails', () => {
     expect(audit.forSubject(a.requestId).some((e) => e.action === 'finder.untrusted_content')).toBe(true);
   });
 
+  describe('an answer cut short for one person is not given to others', () => {
+    const ASK = 'any new bars in South B?';
+    const web = (a: { kind: string; notes?: string[] }) => !a.notes?.includes(COPY.webOff) && !a.notes?.includes(COPY.signInForLive);
+
+    it.each<[string, Partial<UserContext>, () => object]>([
+      ['a no saved meanwhile', {}, () => ({ stopWeb: async () => true })],
+      ['a person who went away meanwhile', {}, () => ({ signal: AbortSignal.abort() })],
+      ['somebody signed out, who gets no web search', { signedIn: false, liveWebAllowed: false }, () => ({})],
+    ])('%s', async (_what, over, opts) => {
+      const { finder } = setup();
+      const short = await finder.ask(user('u1', over), ASK, opts());
+      expect(short.levelReached).toBe(1);
+      const full = await finder.ask(user('u2'), ASK);
+      expect(full).toMatchObject({ cached: false, levelReached: 2 });
+      expect(web(full as never)).toBe(true);
+      // A whole answer is still kept for the next one.
+      expect(await finder.ask(user('u3'), ASK)).toMatchObject({ cached: true, levelReached: 2 });
+    });
+
+    it('and with a no meanwhile, what was missing is not counted either', async () => {
+      const text = 'bowling in Nairobi';
+      for (const stopWeb of [undefined, async () => true]) {
+        const { finder, tools } = setup({ [classifyKey(text)]: { reply: { topic: 'going_out', intent: 'venue', tags: ['bowling'] } }, 'finder.extract:https://strike-zone-bowling.example/': { reply: { items: [] } } });
+        expect((await finder.ask(user(), text, { stopWeb })).kind).toBe('no_results');
+        expect(tools.queue.items.filter((i) => i.kind === 'demand')).toHaveLength(stopWeb ? 0 : 1);
+      }
+    });
+  });
+
   it('drops a live find whose name is not in the page', async () => {
     const { finder, tools } = setup({
       [classifyKey('bowling in Nairobi')]: { reply: { topic: 'going_out', intent: 'venue', tags: ['bowling'] } },

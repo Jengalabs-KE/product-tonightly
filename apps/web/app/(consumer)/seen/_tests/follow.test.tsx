@@ -103,6 +103,17 @@ describe("somebody who left the terms step", () => {
     expect(document.querySelector('a[href^="/sign-in?next="]')).toBeTruthy();
   });
 
+  it.each([["with the terms still open", "Kip"], ["with no name either", null]])("is not sent round in a circle while their account waits to be deleted, %s", async (_what, firstName) => {
+    notFollowing();
+    localStorage.setItem("tonightly.terms.u-me", JSON.stringify({ note: "ask" }));
+    const before = me.state;
+    me.state = { status: "signed-in", me: { id: "u-me", kind: "member", firstName, deleteAt: "2030-01-05T09:00:00.000Z" } };
+    await open(<InvitePage token={TOKEN} />);
+    me.state = before;
+    // The sign-in page asks such an account nothing, and sends it straight back here.
+    expect(document.querySelector('a[href^="/sign-in?next="]')).toBeNull();
+  });
+
   it("is offered it once nothing is left to answer", async () => {
     notFollowing();
     await open(<InvitePage token={TOKEN} />);

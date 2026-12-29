@@ -169,7 +169,7 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
         </View>
       ) : null}
 
-      {turn.status === "stopped" ? <Text variant="footnote" color="text-muted" style={{ marginLeft: INDENT }}>Stopped. Tilly is on your newer question.</Text> : null}
+      {turn.status === "stopped" ? <Text variant="footnote" color="text-muted" style={{ marginLeft: INDENT }}>{latest ? "Stopped." : "Stopped. Tilly is on your newer question."}</Text> : null}
 
       {turn.status === "failed" ? (
         <View style={{ gap: space[3] }} testID={`state-${turn.failure === "offline" ? "offline" : turn.failure === "slow" || turn.failure === "cut" ? "slow" : "error"}`}>

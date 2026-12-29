@@ -45,6 +45,8 @@ const memKey = (userId: string, planId: string) => `${userId}:${planId}`;
 let order = 0;
 const copyAt = new Map<string, number>();
 const savedAt = new Map<string, number>();
+/** The newest read that said the plan is not this person's any more. */
+const goneAt = new Map<string, number>();
 /** How often one call reads the plan when changes keep being saved while it reads. */
 const MAX_READS = 3;
 
@@ -52,8 +54,12 @@ export function forgetPlanMemory(): void {
   memory.clear();
   copyAt.clear();
   savedAt.clear();
+  goneAt.clear();
 }
 forgetWithPerson(forgetPlanMemory);
+
+/** The same day and times: time answers are about these, so held ones stand only while they have not moved. */
+const timesOf = ({ planDate, proposedWindow: w, loop }: Plan) => [planDate, w?.start, w?.end, loop?.iDecide?.start, loop?.iDecide?.end].join();
 
 export async function loadBundle(api: Client, kv: Kv, userId: string, planId: string): Promise<PlanBundle> {
   const params = { planId };
@@ -214,26 +220,29 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         store(held);
         return held;
       }
+      // Set out before a read that was refused: the plan is not theirs any more, whatever this one says.
+      if (!held && (goneAt.get(k) ?? 0) > at) return null;
       // Only a page that is open keeps what it read.
       if (alive.current) copyAt.set(k, at);
       // A part that could not be read keeps what was held before.
-      store({ ...b, totals: b.totals ?? held?.totals ?? null, availability: b.availability ?? held?.availability ?? null });
+      store({ ...b, totals: b.totals ?? held?.totals ?? null, availability: b.availability ?? (held && timesOf(held.plan) === timesOf(b.plan) ? held.availability : null) });
       check(k, b, since);
       setError(null);
       setNotFound(false);
       setQueued(Object.keys(await readOutbox(kv, myId, planId)).length);
       return b;
     } catch (e) {
-      if (!alive.current) return null;
       const code = (e as { code?: string }).code;
-      if (code === "not_found" || code === "forbidden") {
-        setNotFound(true);
-        // Not theirs any more: the copy goes, unless a read that set out later brought it back.
-        if ((copyAt.get(k) ?? 0) < at) {
-          memory.delete(k);
-          setData(null);
-        }
+      const gone = code === "not_found" || code === "forbidden";
+      // Not theirs any more: the copy goes, also when the page was left, unless a read that set out later brought it back.
+      const drop = gone && (copyAt.get(k) ?? 0) < at;
+      if (drop) {
+        memory.delete(k);
+        goneAt.set(k, Math.max(goneAt.get(k) ?? 0, at));
       }
+      if (!alive.current) return null;
+      if (gone) setNotFound(true);
+      if (drop) setData(null);
       // Offline with a copy on screen: keep it, the banner says why.
       if (!isNetwork(e) || !memory.has(k)) setError(messageFor(e));
       return null;

@@ -289,6 +289,17 @@ describe("phone sign-in and the session", () => {
     expect(JSON.parse(kv.data["tonightly.session"]!).user.saidUnder18).toBe(true);
   });
 
+  it("of two quick changes of the account the page shows the newer one, also when the first is written last", async () => {
+    const { store, kv, hold, release, user } = await changing();
+    hold();
+    const first = store.setUser({ ...user, firstName: "Amani" });
+    await store.setUser({ ...user, firstName: "Amani W" });
+    release();
+    await first;
+    expect(store.getState()).toMatchObject({ status: "signedIn", user: { firstName: "Amani W" } });
+    expect(JSON.parse(kv.data["tonightly.session"]!).user.firstName).toBe("Amani W");
+  });
+
   it("somebody else who signs in while the phone writes a change of the account stays, here and on the phone", async () => {
     const { api, store, kv, hold, release, user } = await changing();
     hold();

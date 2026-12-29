@@ -313,7 +313,8 @@ export function InvitePage({ token: raw }: { token: string }) {
   }, [seen, token, who, attempt]);
 
   // No name yet, or the terms still to accept (left half-way through sign-up): not offered Follow until it is finished.
-  const viewer = state.status !== "signed-in" ? { status: state.status } : !state.me.firstName || mustAskTerms(state.me.id) ? { status: "signed-out" as const } : { status: state.status, member: state.me.kind === "member" };
+  // Not for an account that waits to be deleted: the sign-in page does not ask it, and would send it straight back.
+  const viewer = state.status !== "signed-in" ? { status: state.status } : !state.me.deleteAt && (!state.me.firstName || mustAskTerms(state.me.id)) ? { status: "signed-out" as const } : { status: state.status, member: state.me.kind === "member" };
   const view = inviteState(token, invite, loadError, viewer);
   if (view.kind === "bad-link" || !token) {
     return (

@@ -422,6 +422,24 @@ describe("the last of the small rows", () => {
     expect(hook.result.current.data!.availability?.answers.map((a) => a.userId)).toContain(ME);
   });
 
+  it("nor do they show an old answer for a time that has moved since", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(ME).works(planId);
+    const hook = await hookOn(h, planId);
+    expect(hook.result.current.data!.availability!.answers).not.toHaveLength(0);
+    const p = row(h, planId);
+    const later = (t: string) => new Date(Date.parse(t) + 3_600_000).toISOString();
+    p.proposedWindow = { start: later(p.proposedWindow!.start), end: later(p.proposedWindow!.end) };
+    h.api.refuse(ANSWERS, "That didn't work.", 1);
+    await act(async () => void (await hook.result.current.refresh()));
+    expect(hook.result.current.data!.plan.proposedWindow).toEqual(p.proposedWindow);
+    expect(hook.result.current.data!.availability).toBeNull();
+    // Read again, the answers are there.
+    await act(async () => void (await hook.result.current.refresh()));
+    expect(hook.result.current.data!.availability).not.toBeNull();
+  });
+
   it("a vote refused after its page was left is not shown as given when the plan is opened again with no connection", async () => {
     const { h, planId, hook, pitchId } = await pitched();
     h.api.refuse(VOTE, "Voting is paused for a moment.", 1);
@@ -455,5 +473,54 @@ describe("the last of the small rows", () => {
     const again = renderHook(() => usePlan(planId, { realtime: null }), { wrapper: ({ children }) => h.wrap(children) });
     await rest();
     expect(again.result.current.data).toBeNull();
+  });
+
+  /** Taken off the plan, with what the page holds from before. */
+  async function takenOff() {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const hook = await hookOn(h, planId);
+    const off = () => {
+      const p = row(h, planId);
+      p.members = p.members.filter((m) => m.userId !== ME);
+    };
+    const reopened = async () => {
+      h.api.setOffline(true);
+      const again = renderHook(() => usePlan(planId, { realtime: null }), { wrapper: ({ children }) => h.wrap(children) });
+      await rest();
+      return again.result.current.data;
+    };
+    return { h, hook, off, reopened };
+  }
+
+  it("the copy does not come back with a read that set out before the refusal and lands after it", async () => {
+    const { h, hook, off, reopened } = await takenOff();
+    const late = h.api.holdReply(ANSWERS);
+    let old: Promise<unknown>;
+    act(() => void (old = hook.result.current.refresh()));
+    await rest();
+    off();
+    await act(async () => void (await hook.result.current.refresh()));
+    expect(hook.result.current.data).toBeNull();
+    late();
+    await act(async () => void (await old));
+    expect(hook.result.current.data).toBeNull();
+    expect(hook.result.current.notFound).toBe(true);
+    hook.unmount();
+    expect(await reopened()).toBeNull();
+  });
+
+  it("the copy goes too when the page was left before the refusal came", async () => {
+    const { h, hook, off, reopened } = await takenOff();
+    off();
+    // Every part of the read waits: the first refusal ends it.
+    const release = h.api.hold(/^GET \/plans\//);
+    let out: Promise<unknown>;
+    act(() => void (out = hook.result.current.refresh()));
+    await rest();
+    hook.unmount();
+    release();
+    await act(async () => void (await out));
+    expect(await reopened()).toBeNull();
   });
 });

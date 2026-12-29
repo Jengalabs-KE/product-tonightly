@@ -414,11 +414,14 @@ export class Finder {
     if (candidates.size) emit({ type: 'options', level: 1, options: preview() });
 
     // 4. Escalate only if needed, and only if the person is still there.
+    /** This person's no, or their going away, cut the search short: the answer is theirs alone, not kept for others. */
+    let cut = opts.signal?.aborted ?? false;
+    const stopped = async () => (cut ||= Boolean(await opts.stopWeb?.()));
     if (goodCount() < need && !advisoryStop && !opts.signal?.aborted && this.d.liveWeb !== false && !opts.rulesOnly) {
       if (opts.webOff) notes.add(COPY.webOff);
       else if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
       else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
-      else if (await opts.stopWeb?.()) notes.add(COPY.webOff);
+      else if (await stopped()) notes.add(COPY.webOff);
       else {
         const q = query;
         const step = await this.paidStep(user, this.est.level2, 'live_asks', ledger, async () => {
@@ -444,7 +447,7 @@ export class Finder {
       const l3Quota = (await this.quota.used(user.userId, 'deep_asks')) < this.limits.deepPerDay;
       if (!allowed || !l3Quota) {
         if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.add(COPY.deepLimitReached);
-      } else if (!(await opts.stopWeb?.())) {
+      } else if (!(await stopped())) {
         const q = query;
         const step = await this.paidStep(user, this.est.level3, 'deep_asks', ledger, async () => {
           if (!(await this.quota.take(user.userId, 'deep_asks', this.limits.deepPerDay))) return false;
@@ -489,7 +492,7 @@ export class Finder {
       const exploreEmpty = explore?.reply?.empty;
       const advisorySentence = areaHidden?.sentence ?? (exploreEmpty?.reason === 'area_advisory' ? exploreEmpty.sentence : undefined);
       if (areaHidden) closest = closest.map((o) => ({ ...o, why: `${areaHidden.reason} · ${o.why}` }));
-      await this.d.tools.queue.insert({ kind: 'demand', query: redactPII(text), structured: query as unknown as Record<string, unknown>, foundBy: requestId });
+      if (!(await stopped())) await this.d.tools.queue.insert({ kind: 'demand', query: redactPII(text), structured: query as unknown as Record<string, unknown>, foundBy: requestId });
       // Is it the saved needs that left nothing? Our data is asked once more without them. Only yes or no is
       // kept: what that search finds is never shown. An area staff left out is its own reason.
       const needsWhy =
@@ -526,7 +529,7 @@ export class Finder {
         followUps: followUpsFor(query, 'no_results'),
         searched,
       };
-      this.answerCache.set(cacheKey, answer, TTL.negative);
+      if (!cut) this.answerCache.set(cacheKey, answer, TTL.negative);
       return done(answer);
     }
 
@@ -554,7 +557,7 @@ export class Finder {
     };
     const ttl = picked.some((o) => o.kind === 'event') ? TTL.answerEvents : TTL.answerPlaces;
     // Answers built while a breaker or the model was down are not cached: they are worse than usual.
-    if (parsedBy !== 'rules' || opts.previous || confidentRules) this.answerCache.set(cacheKey, answer, ttl);
+    if (!cut && (parsedBy !== 'rules' || opts.previous || confidentRules)) this.answerCache.set(cacheKey, answer, ttl);
     return done(answer);
   }
 
@@ -1323,6 +1326,8 @@ export class Finder {
       run ? [q.kinds ?? [], q.thingKinds ?? [], q.filters?.kids ?? false, q.filters?.setting ?? '', q.filters?.free ?? false, q.nearMe ?? false, run.planId ?? ''] : 0,
       user.city,
       user.channel === 'whatsapp' ? 'wa' : 'app',
+      // Made without the web for somebody signed out: not the answer for a member.
+      user.liveWebAllowed !== false,
       q.intent,
       (q as PlanQuery).planNight ?? false,
       q.categories,

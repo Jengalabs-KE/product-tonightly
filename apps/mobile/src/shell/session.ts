@@ -272,7 +272,8 @@ export class SessionStore {
     await this.persist();
     // Signed out, or in as someone else, while the phone was writing: the page shows them, not this.
     if (gen !== this.generation || this.state.status !== "signedIn") return;
-    this.set({ ...this.state, user });
+    // What is stored now: a newer change may have come while the phone wrote this one.
+    this.set({ ...this.state, user: this.stored?.user ?? user });
   }
 
   /**

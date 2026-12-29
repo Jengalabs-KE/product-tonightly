@@ -128,6 +128,7 @@ const KEPT: Record<string, string> = {
   "src/features/plan/data/usePlan.ts: memory": GOES,
   "src/features/plan/data/usePlan.ts: copyAt": GOES,
   "src/features/plan/data/usePlan.ts: savedAt": GOES,
+  "src/features/plan/data/usePlan.ts: goneAt": GOES,
   "src/features/plan/data/usePlan.ts: order": COUNT,
   "src/features/plan/logic/invite.ts: WEB_URL": BUILD,
   "src/features/plan/ui/sharedTitle.tsx: tapped": GOES,

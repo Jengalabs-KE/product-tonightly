@@ -256,7 +256,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     if (!l) return undefined;
     return {
       diets: l.diet.length ? l.diet : undefined,
-      allergies: l.allergies.length ? l.allergies : undefined,
+      // The search reads "nuts" as tree nuts alone; somebody who says nuts means peanuts too.
+      allergies: l.allergies.length ? l.allergies.flatMap((a) => (a === "nuts" ? ["peanut", "tree_nut"] : [a])) : undefined,
       maxPriceMinor: l.budgetMaxKes !== undefined ? l.budgetMaxKes * 100 : undefined,
       minAge: l.ageYears,
     };

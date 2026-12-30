@@ -298,3 +298,9 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxU4 round 2, minor 2 | `apps/mobile/src/features/ask/components/OptionCard.tsx` (`Proof`) | Our own event with the mark "found" reads like a verified one. Name the public page as its source, or leave it. | owner's choice |
 | pxU4 round 2, minor 3 | `apps/mobile/src/features/explore/components/TrendingNow.tsx` | One kind fails and the other loads: a second error, or a loaded list left out. | low |
 | pxU4 round 2, minor 4 | `apps/mobile/src/features/ask/AskScreen.tsx` | A comment speaks of facts that are gone. | low |
+| pxl5b, 30 Dec 2026, #1 | services/agents/src/guardrails/topic.ts (`COPY`) | The answer about the way home and the notes on age and allergy are in English only. Write them in Swahili too. | minor |
+| pxl5b, 30 Dec 2026, #2 | apps/api/src/modules/ask | What a guest typed about age or food counts for that question only; the next one starts fresh. To carry it on, more would have to be kept. | owner's choice |
+| pxl5b, 30 Dec 2026, #3 | services/agents/src/guardrails/said.ts | The Swahili and Sheng words were not read by somebody who speaks them every day. Ask one to add what is missing. | before the public launch |
+| pxl5b, 30 Dec 2026, #4 | services/agents/src/finder/router.ts | Somebody under 18 who asks for a club is told what is left out, but is not always offered an all-ages event in its place. | minor |
+| pxl5b check, r1, minor 6 | Ask Tilly (app, web); apps/api/src/modules/ask/catalog.ts | For an allergy whose food is not named, the caution is on every card, but a menu with a known allergen is not left out. Fill the menu notes there. | minor |
+| pxl5b check, r1, minor 7 (main too) | Ask Tilly (app, web); services/agents/src/finder/router.ts | A group of ten or more gets nothing when no place has its size on record. Show the places and say that the size is not confirmed. | minor |

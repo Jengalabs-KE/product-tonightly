@@ -59,3 +59,27 @@ describe("the source an event is credited to", () => {
     expect(pick(listing(), listing({ key: "a", credit: "Second" }))).toBe("Second");
   });
 });
+
+describe("a partner's link, when the event has another source too", () => {
+  const link = (ticketUrl: string, url = "https://rooftop.example/feed/events") => pickSource([partner({ ticketUrl, url }), listing({ credit: null })])?.url;
+
+  it("is given on the partner's own site only; alone, the partner's link stands", () => {
+    const elsewhere = "https://tickets.example/7";
+    expect(pickSource([partner({ ticketUrl: elsewhere })])).toEqual({ name: "Made-up Rooftop", url: elsewhere });
+    for (const other of [listing(), listing({ credit: null }), listing({ off: true })])
+      expect(pickSource([partner({ ticketUrl: elsewhere }), other, partner({ off: true, key: "partner:b", gaveTicket: false })])?.url ?? null, other.credit ?? "no credit").not.toBe(elsewhere);
+    expect(pickSource([partner({ ticketUrl: elsewhere }), listing({ off: true })])).toEqual({ name: "Made-up Rooftop", url: null });
+  });
+
+  it("judges a site by its whole domain, never by a part of a name", () => {
+    expect(link("https://tickets.rooftop.example/7", "https://feeds.rooftop.example/events")).toBe("https://tickets.rooftop.example/7");
+    expect(link("https://www.rooftop.co.ke/e/7", "https://feeds.rooftop.co.ke/events")).toBe("https://www.rooftop.co.ke/e/7");
+    for (const [ticket, feed] of [
+      ["https://notrooftop.example/7", "https://rooftop.example/feed"],
+      ["https://rooftop.example.tickets.example/7", "https://rooftop.example/feed"],
+      ["https://rooftop.co.ke/7", "https://hall.co.ke/feed"],
+      ["https://rooftop.github.io/7", "https://hall.github.io/feed"],
+    ] as const)
+      expect(link(ticket, feed), `${ticket} from ${feed}`).toBeNull();
+  });
+});

@@ -187,8 +187,7 @@ export const placeHandlers: Handlers = {
     const adult = young ? await deps.db.service(null, (tx) => adultIds(tx, rows.map((r) => r.id))) : new Set<string>();
     // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
     const a = await adviseEvents(deps, "events", rows.filter((r) => !adult.has(r.id)).map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
-    const sources = await eventSources(deps, a.events.map((e) => e.id));
-    return { events: a.events.map((e) => ({ ...e, source: sources.get(e.id) })), advisories: a.advisories };
+    return { events: a.events, advisories: a.advisories };
   }),
 
   getEvent: handler("getEvent", async ({ deps, auth, params, c }) => {

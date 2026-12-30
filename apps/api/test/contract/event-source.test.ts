@@ -1,7 +1,10 @@
 /** The event and the list of events say where the event was found: "via NAME". Made-up data. Needs the test database. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { caller, seedEvent, seedPlaces, testEnv, type TestEnv } from "../helpers";
+import { adminApp } from "../../src/modules/admin";
+import { eventSources } from "../../src/modules/places/event-source";
+import { ANON_KEY, AUTH_URL, authFetch, staffToken } from "../admin/fake-auth";
+import { caller, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -23,6 +26,7 @@ async function event(): Promise<string> {
   return seedEvent(env, p!);
 }
 const shown = async (eventId: string) => (await caller(env).client.call("getEvent", { params: { eventId } })).event;
+/** The event in the list of events, which names no source: no card shows one. */
 const listed = async (eventId: string) => {
   const { placeId } = await shown(eventId);
   return (await caller(env).client.call("listEvents", { query: { placeId: placeId! } })).events.find((e) => e.id === eventId)!;
@@ -39,11 +43,46 @@ async function fromPartner(name = `Made-up Rooftop ${randomUUID().slice(0, 6)}`)
 }
 
 describe("where an event was found", () => {
-  it("a partner's event names the partner and links to the event there, on the page and in the list", async () => {
+  it("a partner's event names the partner and links to the event there, on its page", async () => {
     const p = await fromPartner();
     expect((await shown(p.eventId)).source).toEqual({ name: p.name, url: p.link });
-    expect((await listed(p.eventId)).source).toEqual({ name: p.name, url: p.link });
     expect(JSON.stringify(await shown(p.eventId))).not.toContain("private/feed");
+  });
+
+  it("the list of events leaves the source out", async () => {
+    const p = await fromPartner();
+    expect(await listed(p.eventId)).not.toHaveProperty("source");
+  });
+
+  it.each([[["Made-up Listings"]], [{ name: "Made-up Listings" }], [77], [true]])("a stored credit that is not text is no credit: %j", async (credit) => {
+    const s = await source("feed", "Inner name of a reader");
+    const [own, queued] = [await event(), await event()];
+    await found(own, s.id, `https://${s.host}/e/1`, { credit });
+    await found(queued, s.id, `https://${s.host}/e/2`, { sources: ["a"], where: { credit } });
+    expect(await shown(own)).not.toHaveProperty("source");
+    expect(await shown(queued)).not.toHaveProperty("source");
+  });
+
+  it("each opt-out and each link is worked out once", async () => {
+    const [a, b] = [await fromPartner(), await fromPartner()];
+    for (let i = 0; i < 5; i++) await env.admin.sql`insert into public.source_optouts (pattern, scope) values (${`other-${randomUUID()}.example`}, 'domain')`;
+    const [n] = await env.admin.sql<{ optouts: number }[]>`
+      select ((select count(*) from (select pattern, scope from public.source_optouts where scope in ('domain', 'url')
+                union select value, case kind when 'domains' then 'domain' else 'url' end from public.discovery_optouts where kind in ('domains', 'urls')) x))::int as optouts`;
+    let calls = 0;
+    // As `db.service` runs it, with counting switched on first: the service role may not switch it on itself.
+    const counting = { ...env.deps, db: { service: (_: null, run: (tx: never) => Promise<unknown>) =>
+      env.deps.db.sql.begin(async (tx) => {
+        await tx`set local track_functions = 'all'`;
+        await tx`set local role service_role`;
+        const out = await run(tx as never);
+        const [c] = await tx<{ calls: number }[]>`select calls::int as calls from pg_stat_xact_user_functions where funcname = 'optout_url_key'`;
+        calls = c?.calls ?? 0;
+        return out;
+      }) } as never };
+    expect((await eventSources(counting, [a.eventId, b.eventId])).size).toBe(2);
+    // Two events, each with a feed address and an event link.
+    expect(calls).toBe(n!.optouts + 4);
   });
 
   it("another source is named only when its credit is stored", async () => {
@@ -53,7 +92,6 @@ describe("where an event was found", () => {
     await found(none, s.id, `https://${s.host}/e/2`, { title: "page" });
     expect((await shown(kept)).source).toEqual({ name: "Made-up Listings", url: `https://${s.host}/e/1` });
     expect(await shown(none)).not.toHaveProperty("source");
-    expect(await listed(none)).not.toHaveProperty("source");
   });
 
   it("an event from the staff queue has the credit when it had one source, and not when it had two", async () => {
@@ -98,5 +136,89 @@ describe("where an event was found", () => {
       await stop(p);
       expect(await shown(p.eventId), `opt-out ${i}`).not.toHaveProperty("source");
     }
+  });
+});
+
+/** A staff action through the console, as staff run it. */
+async function staffDoes(name: string, input: unknown): Promise<void> {
+  const { userId } = await signIn(env);
+  await env.admin.sql`insert into public.staff_roles (user_id, role) values (${userId}, 'ops')`;
+  const res = await adminApp(env.deps, { auth: { url: AUTH_URL, anonKey: ANON_KEY }, fetch: authFetch }).request(`http://api.test/admin/actions/${name}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${await staffToken(userId)}` },
+    body: JSON.stringify(input),
+  });
+  expect(await res.json(), name).toMatchObject({ ok: true });
+}
+/** A partner's feed sends an event that is already listed: the reader adds its sighting and leaves the ticket link. */
+async function joins(eventId: string) {
+  const s = await source("partner", `Made-up Rooftop ${randomUUID().slice(0, 6)}`, 1);
+  const [name] = await env.admin.sql<{ name: string }[]>`select name from public.sources where id = ${s.id}`;
+  await found(eventId, s.id, `https://${s.host}/private/feed.json`, { title: "json:name", ticket_url: "json:link" });
+  return name!.name;
+}
+/** An event another source listed first, with a ticket link on that source's site. */
+async function otherFirst() {
+  const s = await source("feed", "Inner name of a reader", 0.5);
+  const eventId = await event();
+  const link = `https://${s.host}/tickets/${eventId}`;
+  await env.admin.sql`update public.events set ticket_url = ${link} where id = ${eventId}`;
+  await found(eventId, s.id, link, { ticket_url: "page" });
+  return { eventId, link };
+}
+
+describe("a partner's name never stands on another source's link", () => {
+  it("a partner joins a listing another source made first", async () => {
+    const { eventId } = await otherFirst();
+    const name = await joins(eventId);
+    expect((await shown(eventId)).source).toEqual({ name, url: null });
+  });
+
+  it("an event staff approved, or changed, before the partner joined", async () => {
+    const s = await source("feed", "Inner name of a reader");
+    const [candidate] = await env.admin.sql<{ id: string }[]>`
+      insert into public.candidates (kind, fields, evidence, source_id, confidence, decision)
+      values ('event', ${env.admin.sql.json({ title: `Made-up Night ${s.host}`, category: "events", venue_text: "Made-up Hall",
+        starts_at: new Date(Date.now() + 86_400_000).toISOString(), ticket_url: `https://${s.host}/t/1` })}, '{}', ${s.id}, 0.75, 'queued') returning id`;
+    const [item] = await env.admin.sql<{ id: string }[]>`
+      insert into public.verification_queue (candidate_id, reason_codes, due_by) values (${candidate!.id}, '{mid_confidence}', now() + interval '2 hours') returning id`;
+    await staffDoes("queue.decide", { itemId: item!.id, decision: "publish" });
+    const [approved] = await env.admin.sql<{ id: string }[]>`select id from public.events where ticket_url = ${`https://${s.host}/t/1`}`;
+    const { eventId: changed } = await otherFirst();
+    await staffDoes("event.edit", { eventId: changed, changes: { ticket_url: "https://tickets.example/by-staff" }, reason: "A reason for the test" });
+    for (const eventId of [approved!.id, changed]) {
+      const name = await joins(eventId);
+      expect((await shown(eventId)).source).toEqual({ name, url: null });
+    }
+  });
+
+  it("two listings merged by staff", async () => {
+    const { eventId: kept } = await otherFirst();
+    const p = await fromPartner();
+    await staffDoes("merge.create", { kind: "event", keptId: kept, mergedId: p.eventId, reason: "A reason for the test" });
+    expect((await shown(kept)).source).toEqual({ name: p.name, url: null });
+  });
+
+  it("a partner alone keeps its link on another site, until a second source joins", async () => {
+    const eventId = await event();
+    const link = `https://tickets.example/${eventId}`;
+    await env.admin.sql`update public.events set ticket_url = ${link} where id = ${eventId}`;
+    const name = await joins(eventId);
+    expect((await shown(eventId)).source).toEqual({ name, url: link });
+    const s = await source("feed", "Inner name of a reader");
+    await found(eventId, s.id, `https://${s.host}/e/1`, {});
+    expect((await shown(eventId)).source).toEqual({ name, url: null });
+  });
+
+  it("a partner's own site under another name of the same domain is still its site", async () => {
+    const { eventId } = await otherFirst();
+    const s = await source("partner", "Made-up Terrace", 1);
+    const link = `https://tickets.${s.host}/e/${eventId}`;
+    await env.admin.sql`update public.events set ticket_url = ${link} where id = ${eventId}`;
+    await found(eventId, s.id, `https://feeds.${s.host}/private/feed.json`, { ticket_url: "json:link" });
+    expect((await shown(eventId)).source).toEqual({ name: "Made-up Terrace", url: link });
+    // A name that only holds the feed's domain inside it is another site.
+    await env.admin.sql`update public.events set ticket_url = ${`https://${s.host}.tickets.example/e/${eventId}`} where id = ${eventId}`;
+    expect((await shown(eventId)).source).toEqual({ name: "Made-up Terrace", url: null });
   });
 });

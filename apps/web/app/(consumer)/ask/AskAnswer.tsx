@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, EmptyState, Notice, Text } from "@tonightly/ui-web";
+import { Button, Notice, Text } from "@tonightly/ui-web";
 import { FAILED, askTilly, type AskAnswer as Answer, type TillyResult } from "@/src/consumer/lib/ask";
 import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
@@ -23,7 +23,12 @@ import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
 import { deviceId as browserId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { AskCard } from "./AskCard";
 import { CARD_BELOW, Dropped, OFFLINE_WAITS, SignedOutCard, TillyCard, Waiting, mayFocus, useTyping } from "./TillyCard";
-import { toCards } from "./model";
+import { byArea, ksh, toCards } from "./model";
+
+/** The server words this itself; here for an answer that came without. */
+const NOTHING = "I found nothing for that. Try another area or fewer wishes.";
+/** Before her own question, so that it never reads as if none had come (F12). */
+export const MORE = "I need a bit more to go on.";
 
 /** Tilly's words above the cards, and the cards (best first) that go with them. */
 function shape(answer: Answer, now: Date) {
@@ -42,10 +47,11 @@ function shape(answer: Answer, now: Date) {
       };
     }
     case "no_results":
-      return { words: answer.message, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
+      return { words: answer.message || NOTHING, cards: toCards(answer.closest, now), check: toCards(answer.toCheck ?? [], now), closest: true, notes: answer.notes, searched: answer.searched ?? null, leftOut: null };
     case "clarify":
-      return { words: answer.question, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
+      return { words: `${MORE} ${answer.question}`, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
     default:
+      // off_topic, refused, rate_limited: her own words, and no cards.
       return { words: answer.message, cards: [], check: [], closest: false, notes: [], searched: null, leftOut: null };
   }
 }
@@ -65,10 +71,16 @@ function Bubble({ avatar, children }: { avatar: ReactNode; children: ReactNode }
 
 export type AskWho = "visitor" | "guest" | "member";
 
+/** `understood`: how the server read the question. `areas`: the parts of town we know. `examples`: questions to start from.
+ * `onAsk`: asks again with a word of hers. `onRetry`: the same question once more. */
+type Extras = { avatar?: ReactNode; examples?: ReactNode; areas?: readonly string[] };
+
 /** What the page draws for a result. `null` is "still waiting". */
-export function AskAnswerView({ result, now, who, ended = false, avatar, onSignIn }: { avatar?: ReactNode; ended?: boolean; result: TillyResult | null; now: Date; who: AskWho; onSignIn?: () => void }) {
+export function AskAnswerView({ result, now, who, ended = false, avatar, examples, areas = [], understood = [], onAsk, onRetry, onSignIn }: Extras & { understood?: readonly string[]; onAsk?: (more: string) => void; onRetry?: () => void; ended?: boolean; result: TillyResult | null; now: Date; who: AskWho; onSignIn?: () => void }) {
   const view = result?.status === "answer" ? shape(result.answer, now) : null;
-  const [pick, ...rest] = view?.cards ?? [];
+  // "The closest we have" are not a fit anyway, so nothing is said about how far they are.
+  const { here, further } = view?.closest ? { here: view.cards, further: [] } : byArea(view?.cards ?? [], understood, areas);
+  const [pick, ...rest] = here;
   const check = view?.check ?? [];
   const needsUsed = result?.status === "answer" && result.answer.kind === "no_results" && !!result.answer.savedNeeds;
   // Today's asks are used: Tilly's line says so, the panel does not repeat it, and nothing is said about matches.
@@ -85,19 +97,29 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
             </Notice>
           </div>
         ) : null}
-        {view ? <Bubble avatar={avatar}>{view.words}</Bubble> : null}
+        {view ? <Bubble avatar={avatar}>{ksh(view.words)}</Bubble> : null}
+        {result?.status === "answer" && result.answer.kind === "clarify" && result.answer.buttons.length && onAsk ? (
+          <div className="c-ask-eg" style={{ marginTop: "0.75rem" }}>
+            {result.answer.buttons.map((b) => <button key={b} type="button" className="tn-chip" onClick={() => onAsk(b)}>{b}</button>)}
+          </div>
+        ) : null}
         {needsUsed ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }} data-testid="change-food-needs">Change your food needs</Link> : null}
-        {result?.status === "failed" ? <Notice tone="warning">{result.message}</Notice> : null}
+        {result?.status === "failed" ? (
+          <Notice tone="warning">
+            {result.message}
+            {result.final || !onRetry ? null : <span style={{ display: "block", marginTop: "0.75rem" }}><Button variant="secondary" size="sm" onClick={onRetry}>Try again</Button></span>}
+          </Notice>
+        ) : null}
       </div>
       {/* pb2b: Tilly says today's asks are used: what still works, and Plus offered here only. */}
       {limited ? (
         <div className="c-narrow" style={{ marginTop: "1rem" }}><TillyLimitPanel said member={who === "member" && !ended} guest={who === "guest" || ended} /></div>
       ) : null}
-      {view?.notes.map((n) => <div key={n} style={{ marginTop: "0.75rem" }}><Notice tone="dusk">{n}</Notice></div>)}
+      {view?.notes.map((n) => <div key={n} style={{ marginTop: "0.75rem" }}><Notice tone="dusk">{ksh(n)}</Notice></div>)}
 
       {check.length ? (
         <section aria-labelledby="check-h" style={{ marginTop: "1.5rem" }}>
-          <Text variant="overline" color="accent" as="h2" id="check-h">Places to check</Text>
+          <h2 className="c-ask-h" id="check-h">Places to check</h2>
           <div className="c-grid" style={{ marginTop: "0.75rem" }}>
             {check.map((c) => <AskCard key={c.id} card={c} />)}
           </div>
@@ -106,18 +128,27 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
 
       {pick ? (
         <section aria-labelledby="pick-h" style={{ marginTop: "1.5rem" }}>
-          <Text variant="overline" color="accent" as="h2" id="pick-h">{view?.closest ? "Closest we have" : "Tilly's pick"}</Text>
+          <h2 className="c-ask-h" id="pick-h">{view?.closest ? "Closest we have" : "Tilly's pick"}</h2>
           <div className="c-grid-2" style={{ marginTop: "0.75rem" }}>
-            <AskCard card={pick} />
+            <AskCard card={pick} pick />
           </div>
         </section>
       ) : null}
 
       {rest.length ? (
-        <section aria-labelledby="more-h" style={{ marginTop: "2rem" }}>
-          <Text variant="title-3" as="h2" id="more-h">Also worth a look</Text>
+        <section aria-labelledby="more-h" style={{ marginTop: "1.5rem" }}>
+          <h2 className="c-ask-h" id="more-h">Also worth a look</h2>
           <div className="c-grid" style={{ marginTop: "0.75rem" }}>
             {rest.map((c) => <AskCard key={c.id} card={c} />)}
+          </div>
+        </section>
+      ) : null}
+
+      {further.length ? (
+        <section aria-labelledby="further-h" style={{ marginTop: "1.5rem" }}>
+          <h2 className="c-ask-h" id="further-h">A little further away</h2>
+          <div className="c-grid" style={{ marginTop: "0.75rem" }}>
+            {further.map((c) => <AskCard key={c.id} card={c} />)}
           </div>
         </section>
       ) : null}
@@ -125,16 +156,17 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
       {view && (view.searched || view.leftOut) ? (
         <div className="c-narrow" style={{ marginTop: "1.5rem" }}>
           {view.searched ? <Text variant="caption" color="muted" as="p">{view.searched}</Text> : null}
-          {view.leftOut ? <Text variant="caption" color="muted" as="p">{view.leftOut}</Text> : null}
+          {view.leftOut ? <Text variant="caption" color="muted" as="p">{ksh(view.leftOut)}</Text> : null}
         </div>
       ) : null}
 
-      {view && !limited && !pick && !check.length && !needsUsed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
+      {/* Nothing to choose from: a way on. Not after her own question, a used-up day or a saved need: each has its own way. */}
+      {result?.status === "answer" && result.answer.kind !== "clarify" && !limited && !view?.cards.length && !check.length && !needsUsed ? examples : null}
     </>
   );
 }
 
-type Got = { key: string; result: TillyResult; now: Date; ended: boolean };
+type Got = { key: string; result: TillyResult; now: Date; ended: boolean; understood: string[] };
 
 // The visitor's last answer, so coming back from a place page does not use up another of their asks.
 // Never kept for a signed-in person: they may have changed their allergies in between. A chosen sign-out
@@ -152,7 +184,7 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
 /** `held`: where the question is kept in this tab. `onOwner`: whose it is from now on. `onOver`: their sign-in is no longer
  * taken. `onDelete`: they deleted it. `onDrop`: a "Not now". */
-export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDrop }: { text: string; held?: HeldQuestion; avatar?: ReactNode; onOwner?: (userId: string) => void; onOver?: () => void; onDelete?: () => void; onDrop?: () => void }) {
+export function AskAnswer({ text, held, avatar, examples, areas, onOwner, onOver, onDelete, onDrop }: Extras & { text: string; held?: HeldQuestion; onOwner?: (userId: string) => void; onOver?: () => void; onDelete?: () => void; onDrop?: () => void }) {
   const { state, api, getToken, accountId, signOut } = useSession();
   const router = useRouter();
   const [got, setGot] = useState<Got | null>(null);
@@ -263,11 +295,12 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
       return false;
     };
 
+    let understood: string[] = [];
     const send = (who: { token?: string; deviceId?: string }) =>
-      askTilly(text, { baseUrl: API_URL, fetch: (input, init) => fetch(input, init), conversationId: crypto.randomUUID(), signal: stop.signal, ...who });
+      askTilly(text, { onUnderstood: (s) => { understood = s; }, baseUrl: API_URL, fetch: (input, init) => fetch(input, init), conversationId: crypto.randomUUID(), signal: stop.signal, ...who });
     /** `null` when the question waits again, or the page has moved on (signed out, or someone else signed in): the next run asks. */
     const ask = async (): Promise<Got | null> => {
-      const done = (result: TillyResult, ended = false): Got => ({ key, result, now: new Date(), ended });
+      const done = (result: TillyResult, ended = false): Got => ({ key, result, now: new Date(), ended, understood });
       const deviceId = browserId();
       if (signedIn) {
         const token = await getToken();
@@ -356,6 +389,15 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
     setTurn((t) => t + 1);
   };
 
+  const retry = () => {
+    tapped.current = true;
+    setGot(null);
+    setSending(null);
+    setTurn((t) => t + 1);
+  };
+  /** Her question answered with one of her own words: the question goes again with it, held in this tab like any other. */
+  const askMore = (more: string) => router.push(holdQuestion(`${text}, ${more}`));
+
   const signInAgain = async () => {
     leaving.current = true; // signing out below must not send one more Ask
     // Drop the ended session first: the sign-in page sends a browser that still holds one straight back.
@@ -390,7 +432,7 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
   }
   return (
     <div ref={place} tabIndex={-1} style={{ outline: "none" }}>
-      <AskAnswerView result={shown?.result ?? null} now={shown?.now ?? new Date(0)} who={who} ended={shown?.ended} avatar={avatar} onSignIn={() => void signInAgain()} />
+      <AskAnswerView result={shown?.result ?? null} now={shown?.now ?? new Date(0)} who={who} ended={shown?.ended} avatar={avatar} examples={examples} areas={areas} understood={shown?.understood} onAsk={askMore} onRetry={retry} onSignIn={() => void signInAgain()} />
     </div>
   );
 }

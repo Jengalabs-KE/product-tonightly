@@ -74,6 +74,7 @@ export function parseAsk(raw: string, isArea: (word: string) => boolean): AskQue
 }
 
 /** Example Asks for the chips under the Ask bar. */
+/** Four of them stand on the Ask page. */
 export const ASK_EXAMPLES = ["Dinner for 6 tonight", "Something outdoors on Saturday", "Sunday brunch in Karen", "A day out with the kids", "Live music tonight"];
 
 // ---------------------------------------------------------------------------------------------
@@ -147,7 +148,7 @@ export type AskStreamLine =
 
 /** What the page gets back. It never throws: the page shows a plain notice for "failed". "signed_out" means
  * the API did not take the sign-in that was sent; AskAnswer.tsx renews it, or asks again as a visitor. */
-export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string; /** This person said no to Tilly: the page links to where to turn it on. */ saidNo?: true } | { status: "signed_out" };
+export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string; /** This person said no to Tilly: the page links to where to turn it on. */ saidNo?: true; /** Asking again now will not help. */ final?: true } | { status: "signed_out" };
 
 export const FAILED = "Tilly can't answer right now. Try again in a moment.";
 
@@ -163,6 +164,8 @@ export interface AskDeps {
   /** This browser's device number, so people who share an address do not share one visitor limit. */
   deviceId?: string | null;
   signal?: AbortSignal;
+  /** How the server read the question ("Near Westlands"), before its answer. */
+  onUnderstood?: (summary: string[]) => void;
 }
 
 /** Reads newline-delimited JSON from a body. A line that is not JSON is skipped, not trusted. */
@@ -279,17 +282,18 @@ export async function askTilly(text: string, deps: AskDeps): Promise<TillyResult
       signal: deps.signal,
     });
     if (res.status === 401 && deps.token) return { status: "signed_out" };
-    if (res.status === 429) return { status: "failed", message: "You have asked a lot today. Try again tomorrow, or explore by kind of place." };
+    if (res.status === 429) return { status: "failed", message: "You have asked a lot today. Try again tomorrow, or explore by kind of place.", final: true };
     if (res.status === 403) {
       // A suspended account, for one: trying again will not help, so the API's own words are shown.
       const said = ((await res.json().catch(() => null)) as { error?: { message?: unknown } } | null)?.error?.message;
-      return { status: "failed", message: isStr(said) && said ? said : FAILED };
+      return { status: "failed", message: isStr(said) && said ? said : FAILED, final: true };
     }
     if (!res.ok || !res.body) return { status: "failed", message: FAILED };
     let answer: AskAnswer | null = null;
     for await (const line of readNdjson(res.body)) {
-      const l = line as { type?: unknown; answer?: unknown; message?: unknown; code?: unknown };
+      const l = line as { type?: unknown; answer?: unknown; message?: unknown; code?: unknown; summary?: unknown };
       if (l.type === "answer") answer = readAnswer(l.answer);
+      else if (l.type === "understood") deps.onUnderstood?.(strs(l.summary));
       else if (l.type === "error") return { status: "failed", message: isStr(l.message) && l.message ? l.message : FAILED, ...(l.code === "consent_needed" ? { saidNo: true } : {}) };
     }
     return answer ? { status: "answer", answer } : { status: "failed", message: FAILED };

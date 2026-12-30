@@ -2,12 +2,10 @@
 // Rules: a card with no source is never shown (the answer must say where it found a thing);
 // a link from a source or an action is shown only if it is a plain web address; a place or event
 // that is not in our records yet (a find from the web) gets no Plan, Save or detail-page link.
-import type { TrustKind } from "@tonightly/ui-web";
+// Each fact is said once (F11): name; facts; one reason; when it was checked, and where it is from.
 import type { AskOption } from "@/src/consumer/lib/ask";
 import { ago, eventHref, joinMeta, money, placeHref, whenLabel } from "@/src/consumer/lib/format";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
-
-export type SourceView = { name: string; checked?: string; href?: string };
 
 export type CardView = {
   id: string;
@@ -15,20 +13,19 @@ export type CardView = {
   /** In our records (true) or a find from the web (false). */
   ours: boolean;
   title: string;
-  /** "Place · Rooftop bar" or "Event · Comedy". */
-  kindLine: string;
+  /** "Street food · Westlands · about KSh 300 a head", or "Tonight · 8pm · Test Rooftop · Westlands · Free". */
   meta: string;
-  when: string | null;
-  price: string | null;
-  trust: TrustKind;
+  /** Why it fits: what the server says and the line above does not. */
   why: string;
+  /** Not sure, and no caution of its own says so. */
+  unsure: boolean;
   cautions: string[];
-  /** "Checked 2h ago". */
-  checked: string | null;
-  sources: SourceView[];
+  /** "Checked 10 days ago · their website", or "Found on the ticket page, just now". */
+  proof: { text: string; href: string | null };
+  /** The part of town, for the heading "A little further away". */
+  area: string | null;
   planHref: string | null;
   detailHref: string | null;
-  detailLabel: string;
   ticketsHref: string | null;
   directionsHref: string | null;
   messageHref: string | null;
@@ -36,8 +33,6 @@ export type CardView = {
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The most sources one card lists. */
-export const MAX_SOURCES = 4;
 /** The most cards the page draws. */
 export const MAX_CARDS = 8;
 
@@ -49,16 +44,54 @@ export function priceWords(kes: number | undefined, kind: "place" | "event" = "e
   return kind === "place" ? `about ${words} a head` : `From ${words}`;
 }
 
+/** The server writes "KES 300"; people read "KSh 300" everywhere else. */
+export const ksh = (s: string) => s.replace(/\bKES (?=\d)/g, "KSh ");
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "street-food", a kind as our records keep it, reads "Street food". */
+const kindWords = (s: string) => capital(/^[a-z]+([-_][a-z]+)+$/.test(s) ? s.replace(/[-_]/g, " ") : s);
+
+/** "Their website" reads "their website"; "Venue page" reads "the venue page"; a name keeps its capital. */
+function sourceWords(label: string): string {
+  if (/^their /i.test(label)) return label.replace(/^T/, "t");
+  const name = /^(Plansy|OpenStreetMap|Foursquare|Overture|Wikidata)\b/.exec(label)?.[0];
+  return name ? (name === label ? name : `the ${label}`) : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+}
+
+const PRICE = /^((about |from )?(KES|KSh) ?[\d,]+( a person| a head)?|free( entry)?)$/i;
+const START = /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d{1,2}:\d\d[ap]m$/;
+
+/** The server's reason, less what the card says already: each fact goes only when its own line is there. */
+function reason(o: AskOption, startsOk: boolean): string {
+  const kind = o.subtitle ?? o.category;
+  // An event's line above does not say its kind.
+  const said = [o.area, o.kind === "place" && kind ? kindWords(kind) : null, o.venueName, o.venueName && o.area ? `${o.venueName}, ${o.area}` : null].map((s) => s?.toLowerCase());
+  const left = o.why.split(" · ").map((s) => s.trim()).filter((s) => s
+    && !said.includes(s.toLowerCase())
+    && !(o.priceFromKes !== undefined && PRICE.test(s))
+    && !(o.kind === "event" && startsOk && START.test(s))
+    && !(o.origin === "live" && /^seen on /i.test(s)));
+  return capital(ksh(left.join(" · ")).replace(/(KSh [\d,]+) a person/g, "$1 a head").replace(/\bfits (\d+)(?= ·|$)/g, "fits $1 people"));
+}
+
+const readable = (at: string | undefined) => !!at && !Number.isNaN(Date.parse(at));
+
+/** The one line about where it is from. A source with a link comes first, with the time that very source was read. A find on
+ * the web never says "checked": nobody at Plansy did. */
+function proofOf(o: AskOption, now: Date): CardView["proof"] {
+  const src = o.sources.find((s) => safeHttpUrl(s.url)) ?? o.sources[0]!;
+  const from = sourceWords(src.label);
+  const at = readable(src.seenAt) ? src.seenAt : o.freshness?.checkedAt;
+  const when = readable(at) ? ago(at, now) : null;
+  const text = o.freshness?.seenOnly ? `${capital(o.freshness.label)} · ${from}`
+    : o.origin === "live" ? `Found on ${from}${when ? `, ${when}` : ""}`
+    : `${o.freshness && when ? `Checked ${when}` : "Not checked"} · ${from}`;
+  return { text, href: safeHttpUrl(src.url) };
+}
+
 /** The card, or null when it has no source to show. */
 export function toCard(o: AskOption, now: Date): CardView | null {
-  const sources: SourceView[] = [];
-  for (const s of o.sources) {
-    const href = safeHttpUrl(s.url) ?? undefined;
-    const checked = !o.freshness?.seenOnly && s.seenAt && !Number.isNaN(Date.parse(s.seenAt)) ? (ago(s.seenAt, now) ?? undefined) : undefined;
-    sources.push({ name: s.label, ...(checked ? { checked } : {}), ...(href ? { href } : {}) });
-  }
-  if (!sources.length) return null;
-
+  if (!o.sources.length) return null;
   const ours = o.origin === "database" && UUID.test(o.refId);
   const link = (kind: "tickets" | "directions" | "message_venue") => {
     const a = o.actions.find((x) => x.kind === kind);
@@ -66,31 +99,37 @@ export function toCard(o: AskOption, now: Date): CardView | null {
   };
   const wantsPlan = o.actions.some((a) => a.kind === "plan_this");
   const wantsSave = o.actions.some((a) => a.kind === "save");
-  const startsOk = o.startsAt && !Number.isNaN(Date.parse(o.startsAt));
-  const checkedAt = o.freshness?.checkedAt;
+  const startsOk = readable(o.startsAt);
+  const kind = o.subtitle ?? o.category;
+  const price = priceWords(o.priceFromKes, o.kind);
   return {
     id: o.refId,
     kind: o.kind,
     ours,
     title: o.title,
-    kindLine: `${o.kind === "event" ? "Event" : "Place"}${o.subtitle ? ` · ${o.subtitle}` : ""}`,
-    meta: joinMeta([o.kind === "event" ? o.venueName : null, o.area]),
-    when: o.kind === "event" && startsOk ? whenLabel(o.startsAt!, now) : null,
-    price: priceWords(o.priceFromKes, o.kind),
-    trust: o.trust,
-    why: o.why,
+    meta: joinMeta(o.kind === "event" ? [startsOk && whenLabel(o.startsAt!, now), o.venueName, o.area, price] : [kind && kindWords(kind), o.area, price]),
+    why: reason(o, startsOk),
+    unsure: o.trust === "unconfirmed" && !o.cautions.some((c) => /^unconfirmed\b/i.test(c)),
     cautions: o.cautions,
-    checked: o.freshness?.seenOnly ? o.freshness.label.charAt(0).toUpperCase() + o.freshness.label.slice(1)
-      : checkedAt && !Number.isNaN(Date.parse(checkedAt)) ? `Checked ${ago(checkedAt, now)}` : null,
-    sources: sources.slice(0, MAX_SOURCES),
+    proof: proofOf(o, now),
+    area: o.area ?? null,
     planHref: ours && wantsPlan ? `/plans/new?${o.kind === "event" ? "eventId" : "placeId"}=${encodeURIComponent(o.refId)}` : null,
     detailHref: ours ? (o.kind === "event" ? eventHref({ id: o.refId, title: o.title }) : placeHref({ id: o.refId, name: o.title })) : null,
-    detailLabel: o.kind === "event" ? "Event details" : "How to book",
     ticketsHref: link("tickets"),
-    directionsHref: link("directions"),
-    messageHref: link("message_venue"),
+    // The way there and a message are on our own page. A find from the web has none.
+    directionsHref: ours ? null : link("directions"),
+    messageHref: ours ? null : link("message_venue"),
     save: ours && wantsSave ? (o.kind === "event" ? { kind: "event", eventId: o.refId } : { kind: "place", placeId: o.refId }) : null,
   };
+}
+
+/** The cards in the area that was asked for, and those in another one (as the phone app splits them). `understood`: how the
+ * server read the question ("Near Westlands"). With no area asked for, or a card that names none, nothing is further away. */
+export function byArea(cards: CardView[], understood: readonly string[], areas: readonly string[]): { here: CardView[]; further: CardView[] } {
+  const said = understood.map((u) => u.replace(/^near /i, "").toLowerCase());
+  const asked = areas.map((a) => a.toLowerCase()).filter((a) => said.includes(a));
+  const far = (c: CardView) => asked.length > 0 && !!c.area && !asked.includes(c.area.toLowerCase());
+  return { here: cards.filter((c) => !far(c)), further: cards.filter(far) };
 }
 
 /** The cards of a list of options: those with a source, at most MAX_CARDS. */

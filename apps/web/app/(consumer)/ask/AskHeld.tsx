@@ -22,14 +22,15 @@ function AgainField({ text, keep }: { text?: string; keep: boolean }) {
   useLayoutEffect(() => {
     const before = typed.field;
     const field = document.getElementById("ask-again") as HTMLInputElement | null;
-    if (!before || before.isConnected || !field) return;
+    // The field of the bar at the top is still there, but not to be seen on this page (ask.css).
+    if (!before || !field || (before.isConnected && before.checkVisibility?.() !== false)) return;
     typed.field = null;
     if (!keep) return;
     field.value = before.value;
     typed.field = field;
-    if (document.activeElement === document.body) field.focus();
+    if (document.activeElement === document.body || document.activeElement === before) field.focus();
   }, [keep]);
-  return <AskForm id="ask-again" defaultValue={text} />;
+  return <AskForm id="ask-again" quiet defaultValue={text} />;
 }
 
 /** The words a link brought are out of the address; here they go from what the page keeps besides: the data it was built
@@ -45,8 +46,9 @@ export function forgetLinkWords() {
 
 type Found = { at: string | null; question: HeldQuestion | null; dropped?: boolean; deleted?: boolean; over?: boolean };
 
-/** `linked`: the words a link or an example brought. `empty`: the page with no question. `after`: what stands under the answer. */
-export function AskHeld({ linked, empty, after, avatar }: { linked: string; empty: ReactNode; after?: ReactNode; avatar?: ReactNode }) {
+/** `linked`: the words a link or an example brought. `empty`: the page with no question. `after`: what stands under the answer.
+ * `examples`: questions to start from. `areas`: the parts of town we know. */
+export function AskHeld({ linked, empty, after, avatar, examples, areas }: { linked: string; empty: ReactNode; after?: ReactNode; avatar?: ReactNode; examples?: ReactNode; areas?: readonly string[] }) {
   const address = useSearchParams();
   const at = address?.get("h") ?? null;
   // With Back the router may draw this page from its memory, with the words a link once brought. They count only while the
@@ -93,12 +95,12 @@ export function AskHeld({ linked, empty, after, avatar }: { linked: string; empt
   const hidden = !!question?.owner && (state.status === "signed-out" || !!now?.over);
   const text = now?.dropped || (question?.owner && (hidden || me !== question.owner)) ? undefined : question?.text;
   return (
-    <div className="c-wrap" style={{ paddingTop: "1.5rem" }}>
+    <div className="c-wrap c-ask" style={{ paddingTop: "1.5rem" }}>
       <h1 className="tn-sr">{text ? `Your question to Tilly: ${text}` : "Ask Tilly"}</h1>
       <div className="c-narrow">
         <AgainField key={hidden ? "hidden" : "open"} text={text} keep={!hidden} />
       </div>
-      {question ? <AskAnswer key={question.id} text={question.text} held={question} avatar={avatar} onOwner={onOwner} onOver={onOver} onDelete={onDelete} onDrop={drop} /> : null}
+      {question ? <AskAnswer key={question.id} text={question.text} held={question} avatar={avatar} examples={examples} areas={areas} onOwner={onOwner} onOver={onOver} onDelete={onDelete} onDrop={drop} /> : null}
       {after}
     </div>
   );

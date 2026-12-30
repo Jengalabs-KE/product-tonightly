@@ -22,6 +22,8 @@ export function SwipeView({ top, left, onVote, toCardRef }: { top: Pitch | undef
   // the new card when it was on the old one. React sends no blur for a card it takes away, so this stays true then.
   const onCard = useRef(false);
   useLayoutEffect(() => {
+    // No card left: a pitch that comes later must not take the keyboard from the page.
+    if (!top?.id) onCard.current = false;
     if (onCard.current && document.activeElement === document.body) box.current?.querySelector<HTMLElement>(".tn-swipe-top")?.focus({ preventScroll: true });
   }, [top?.id]);
   if (!top) return <Notice tone="success">You&apos;ve voted on every pitch. Switch to List to change a vote.</Notice>;

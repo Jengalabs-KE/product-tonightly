@@ -25,9 +25,11 @@ const start = {
 
 function Page() {
   const [data, setData] = useState(start);
+  addLater = () => setData((d) => ({ ...d, pitches: [...d.pitches, pitch("d", "Made-up Garden")] }) as PlanData);
   return <Pitches data={data} onChange={() => undefined} patch={(fn) => setData(fn)} />;
 }
 
+let addLater: () => void;
 let root: Root;
 let box: HTMLElement;
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); });
@@ -90,4 +92,25 @@ it("stays on a vote button under the card", async () => {
   await settle();
   expect(named()).toBe("Made-up Cafe");
   expect(document.activeElement).toBe(first);
+});
+
+it("an arrow key that is held down is one vote", async () => {
+  await arrow("ArrowRight");
+  await settle();
+  for (let i = 0; i < 3; i++) await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, repeat: true })));
+  await settle();
+  expect(named()).toBe("Made-up Cafe");
+  expect(api.call).toHaveBeenCalledTimes(1);
+});
+
+it("a pitch that comes after the last card does not take the keyboard", async () => {
+  for (let i = 0; i < 3; i++) {
+    await arrow("ArrowRight");
+    await settle();
+  }
+  expect(box.textContent).toContain("You've voted on every pitch");
+  await act(async () => addLater());
+  await settle();
+  expect(named()).toBe("Made-up Garden");
+  expect(document.activeElement).toBe(document.body);
 });

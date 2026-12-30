@@ -1,5 +1,13 @@
 # Status
 
+## 30 Dec 2026: the event collector may write places again (pxgrant1)
+
+Since the step of 24 December on places that are kept out, the collector's database role was refused every place it wrote. It gets four small rights, held by a rule and by new tests that ask for every job's role whether it may do what its code does. Nothing for public, anon or authenticated. ONE DATABASE STEP: `20261224090500_pxgrant1_01_role_rights.sql`; do not run it while the warehouse job writes its weekly tables. See `.handover/pxgrant1-fix1.md`.
+
+## 30 Dec 2026: the open rows of the cards and sheets (pxkit1)
+
+Twenty rows taken out of docs/OPEN-ITEMS.md. Nineteen were already fixed by earlier work on main; each has a test that fails without its fix. One change: the stepper in "How many of you?" has a ring that can be seen, on web and phone. The web stylesheet is not bigger. No app words changed, no database step. See `.handover/pxkit1.md`.
+
 ## 30 Dec 2026: the small rows of the two checks before it (pxrows6)
 
 Before WhatsApp is on (it stays off): a message picked up after the quiet hours began goes back and waits, and goes once. A search answer cut short by one person's own month or deep search limit is never kept for others. Tests that were red under a forced delay are mended. Three new rows from its check. No database step. See `.handover/pxrows6.md`.

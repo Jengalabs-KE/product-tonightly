@@ -594,7 +594,9 @@ export async function verifyClaim(tx: Tx, claimId: string, placeId: string, user
     update public.venue_claims set status = 'ended', ended_at = now(), updated_at = now()
      where place_id = ${placeId} and status = 'verified' and id <> ${claimId}
     returning user_id`;
-  if (ended.length) {
+  // An owner whose account is gone has no claim left to end, but the venue was theirs.
+  const [before] = await tx`select 1 from public.venue_claims where place_id = ${placeId} and id <> ${claimId} and verified_at is not null limit 1`;
+  if (ended.length || before) {
     // The venue changed hands: everyone else's staff rights there end, and booking requests (guest
     // names, party sizes) stop going to the number the former owner set up, until the new owner
     // switches them on on the venue page. Also when they were already off by a STOP: a START from

@@ -234,6 +234,8 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       const [row] = await tx<{ phoneHash: string | null; offAt: Date | null; offReason: string | null }[]>`
         select phone_hash, opted_out_at as off_at, off_reason from public.venue_messaging_optins where place_id = ${c.key} and channel = 'whatsapp' for update`;
       if (row?.phoneHash && row.phoneHash !== hash && row.phoneHash !== w.venueHashBefore(c.key)) return;
+      // The page said on again while its off was being saved: the row stays, and the job of that yes brings the gateway to it.
+      if (row && !row.offAt && !v.optedIn && v.revokedBy === "page") return;
       const how = HOW_TO_DB[String(v.method)] ?? "claim_flow";
       let optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
       let offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";

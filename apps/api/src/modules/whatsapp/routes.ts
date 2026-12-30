@@ -121,8 +121,9 @@ export const venueOwnHandlers: ExtraHandlers<OwnRoutes> = {
       return { whatsapp: await venueWhatsapp(tx, params.placeId) };
     }),
 
+  // Again when the database broke a deadlock: staff's step for another claim takes the row before the codes.
   deleteVenueWhatsapp: async ({ deps, user, params }) =>
-    deps.db.service(user.userId, async (tx) => {
+    retrying(() => deps.db.service(user.userId, async (tx) => {
       await requireVenueStaff(tx, params.placeId, user.userId);
       // The codes first (waits.ts, holdCodes): one that is being handled right now no longer says yes when it is saved.
       await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
@@ -133,7 +134,7 @@ export const venueOwnHandlers: ExtraHandlers<OwnRoutes> = {
       if (known.count) await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
       await audit(tx, "venue_whatsapp.off", "venue_messaging_optins", params.placeId, {});
       return { whatsapp: await venueWhatsapp(tx, params.placeId) };
-    }),
+    })),
 };
 
 export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {

@@ -131,7 +131,7 @@ function offSince(stopSentAt: Date | undefined, now: Date): Date {
  * requests and plan messages alike, and no consent is recorded. The venue is kept as one that said
  * STOP, so its START turns booking requests on.
  */
-export function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
+export async function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): Promise<VenueRecord> {
   const now = ctx.clock.now();
   const paused = ctx.venues.get(input.venueId)?.paused;
   const phoneHash = ctx.hasher.hash(input.phone);
@@ -149,6 +149,8 @@ export function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): 
     ...(paused ? { paused: true } : {}),
   };
   ctx.venues.upsert(rec);
+  // It is off from here on, so a request that is still open at the number it leaves ends, too.
+  await tellClosed(ctx, closeOpen(ctx, (b) => b.venueId === rec.venueId));
   return rec;
 }
 
@@ -642,6 +644,28 @@ function laterStop(venue: VenueRecord, at: Date): Date {
   return venue.revokedBy === 'stop' && venue.revokedAt && venue.revokedAt > at ? venue.revokedAt : at;
 }
 
+/** Ends the open requests a no is about: no reminder and no closing words go for them any more. */
+function closeOpen(ctx: FlowContext, about: (b: BookingRequest) => boolean): BookingRequest[] {
+  const closed = ctx.bookings.open().filter(about);
+  for (const b of closed) {
+    b.state = 'closed';
+    b.lastActivityAt = ctx.clock.now();
+  }
+  return closed;
+}
+
+/** Tilly hears of requests that ended although their venue was off, or has left the number. */
+async function tellClosed(ctx: FlowContext, closed: BookingRequest[]): Promise<void> {
+  for (const venueId of new Set(closed.map((b) => b.venueId))) {
+    await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId, at: ctx.clock.now(), closedBookings: closed.filter((b) => b.venueId === venueId).map((b) => b.bookingId) });
+  }
+}
+
+/** A STOP ends every request that is open at the number it came from, also one of a venue that has left the number. */
+export async function closeAtNumber(ctx: FlowContext, who: PhoneHash): Promise<void> {
+  await tellClosed(ctx, closeOpen(ctx, (b) => b.venueHash === who));
+}
+
 async function venueStop(ctx: FlowContext, venue: VenueRecord, sentAt: Date, reply: (body: string) => Promise<SendResult>): Promise<void> {
   const now = ctx.clock.now();
   venue.optedIn = false;
@@ -653,12 +677,8 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, sentAt: Date, rep
   ctx.venues.upsert(venue);
   ctx.optOut.add(venue.phoneHash, sentAt);
   ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.stop, at: now });
-  const closed: string[] = [];
-  for (const b of ctx.bookings.open().filter((x) => x.venueHash === venue.phoneHash)) {
-    b.state = 'closed';
-    b.lastActivityAt = now;
-    closed.push(b.bookingId);
-  }
+  // The venue's own requests as well as the number's: one may be open at a number the venue has left since.
+  const closed = closeOpen(ctx, (b) => b.venueId === venue.venueId || b.venueHash === venue.phoneHash).map((b) => b.bookingId);
   await stopOthers(ctx, venue, sentAt);
   await reply(copy.venueStopped);
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
@@ -684,10 +704,12 @@ export async function stopVenues(ctx: FlowContext, venue: VenueRecord, sentAt: D
 export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 'venue_page' | 'whatsapp_stop' = 'venue_page', sentAt?: Date): Promise<void> {
   const now = ctx.clock.now();
   const by = how === 'venue_page' ? 'page' : 'stop';
+  const closed = closeOpen(ctx, (b) => b.venueId === venue.venueId || (by === 'stop' && b.venueHash === venue.phoneHash));
   if (!venue.optedIn && venue.revokedAt) {
     // Already off: the page's word still replaces a STOP's, so the venue's START cannot undo it.
     if (by === 'page' && venue.revokedBy !== 'page') ctx.venues.upsert({ ...venue, revokedBy: 'page' });
     if (by === 'stop' && venue.revokedBy === 'stop') ctx.venues.upsert({ ...venue, revokedAt: laterStop(venue, offSince(sentAt, now)) });
+    await tellClosed(ctx, closed);
     return;
   }
   ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: offSince(sentAt, now), revokedBy: by });
@@ -696,13 +718,7 @@ export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 've
   if (!shared && (how === 'venue_page' || ctx.consent.has(venue.phoneHash, 'venue_booking_requests'))) {
     ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: how === 'venue_page' ? 'venue_claim_flow' : 'whatsapp_reply', noticeVersion: how === 'venue_page' ? NOTICE_VERSIONS.venueOptIn : NOTICE_VERSIONS.stop, at: now });
   }
-  const closed: string[] = [];
-  for (const b of ctx.bookings.open().filter((x) => (by === 'page' ? x.venueId === venue.venueId : x.venueHash === venue.phoneHash))) {
-    b.state = 'closed';
-    b.lastActivityAt = now;
-    closed.push(b.bookingId);
-  }
-  await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
+  await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed.map((b) => b.bookingId) });
 }
 
 export type CounterDecisionResult = 'accepted' | 'declined' | 'not_organiser' | 'gone' | 'stale';

@@ -231,7 +231,7 @@ async function followPage(db: Deps["db"], gw: Gateway, placeId: string): Promise
   if (gw.ctx.optOut.has(hash)) {
     // The venue moves to the number in the row, as stopped: nothing more goes to a number it has left, and its page
     // does not say "on" when a START to our people number lifts the STOP.
-    if (known?.phoneHash !== hash || known.optedIn || known.revokedBy !== "stop") gw.registerStoppedVenue(input);
+    if (known?.phoneHash !== hash || known.optedIn || known.revokedBy !== "stop") await gw.registerStoppedVenue(input);
     await gw.setVenueStatus({ venueId: placeId, paused: o.paused });
     return { refused: "the venue sent STOP" };
   }

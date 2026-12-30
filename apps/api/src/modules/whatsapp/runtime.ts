@@ -137,9 +137,12 @@ export class WhatsappRuntime {
     this.outbox.clear();
   }
 
-  /** The places the gateway sends booking requests for to this number. */
+  /** The places the gateway sends booking requests for to this number, and those that were asked there for a night still to come. */
   private venuesOn(hash: string): string[] {
-    return (this.gw?.ctx.venues.all() ?? []).filter((v) => v.phoneHash === hash && v.optedIn).map((v) => v.venueId);
+    if (!this.gw) return [];
+    const { venues, bookings, clock } = this.gw.ctx;
+    const asked = bookings.all().filter((b) => b.venueHash === hash && b.slot >= clock.now());
+    return [...new Set([...venues.all().filter((v) => v.phoneHash === hash && v.optedIn), ...asked].map((v) => v.venueId))];
   }
 
   private build(): PeopleGateway {

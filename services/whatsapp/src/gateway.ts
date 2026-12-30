@@ -7,7 +7,7 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, stopVenues, type VenueOptInInput, venueOptOut } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, closeAtNumber, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, stopVenues, type VenueOptInInput, venueOptOut } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
 import { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
@@ -241,6 +241,7 @@ export class Gateway {
     c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, c.clock.now());
     const venue = c.venues.byPhone(who);
     if (venue) await stopVenues(c, venue, sentAt);
+    await closeAtNumber(c, who);
   }
 
   /** Would this message lift a STOP? Only START does. */
@@ -275,15 +276,19 @@ export class Gateway {
     if (line === 'venue') {
       // The venue number takes booking talk only.
       if (venue) await handleVenueMessage(c, ev, venue);
-      else await this.venueLineOnly(ev, who);
+      else {
+        await this.venueLineOnly(ev, who);
+        if (intent.kind === 'stop') await closeAtNumber(c, who);
+      }
     } else if (venue && !twoNumbers) {
       await handleVenueMessage(c, ev, venue);
     } else {
       await handleUserMessage(c, ev, who);
       // A venue's number that sends STOP to the people number has said stop to us: its booking
       // requests stop too, its open requests close and Tilly is told.
-      if (venue && asksToStop(ev.content, ev.content.type === 'text')) {
-        await stopVenues(c, venue, ev.at);
+      if (asksToStop(ev.content, venue !== undefined && ev.content.type === 'text')) {
+        if (venue) await stopVenues(c, venue, ev.at);
+        await closeAtNumber(c, who);
       }
     }
     return true;
@@ -324,7 +329,7 @@ export class Gateway {
         // The venue wrote to us from its own number and agreed on the venue page: that is its own opt-in.
         // A code is not a START, though: a number that sent STOP gets nothing until it asks for it.
         const input: VenueOptInInput = { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` };
-        if (stopped) registerStoppedVenue(c, input);
+        if (stopped) await registerStoppedVenue(c, input);
         else registerVenueOptIn(c, input);
       }
       const optedIn = r.bookingOptIn && !stopped;

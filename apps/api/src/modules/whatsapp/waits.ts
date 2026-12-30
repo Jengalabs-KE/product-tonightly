@@ -58,7 +58,8 @@ export async function lastForgotten(tx: Tx, hash: string, digits: string): Promi
  * The no of a venue on this number, by its page or a change of owner. Every venue on it is off: since when. One is
  * off, its job still waits and another is on: `shared`. The gateway may still think that both are on, and a message
  * does not say whose it is, so the number is held until the job has run. Null: no such no, or it is no venue's.
- * `venues`: the places the gateway still has on this number. One may have moved to another number and switched off since.
+ * `venues`: the places the gateway still has on this number, or has asked there. One may have moved to another number and
+ * switched off since.
  */
 async function venueOff(tx: Tx, hash: string, venues: string[]): Promise<{ at: Date; shared: boolean } | null> {
   const [r] = await tx<{ off: boolean | null; at: Date | null; waitsAt: Date | null }[]>`
@@ -71,16 +72,27 @@ async function venueOff(tx: Tx, hash: string, venues: string[]): Promise<{ at: D
   return r?.waitsAt ? { at: new Date(r.waitsAt), shared: true } : null;
 }
 
+/** A STOP from the number that one of these venues has now, when that is another one than this. */
+async function stopWaitsElsewhere(tx: Tx, hash: string, venues: string[]): Promise<boolean> {
+  if (!venues.length) return false;
+  const rows = await tx<{ phoneHash: string }[]>`
+    select distinct phone_hash from public.venue_messaging_optins where channel = 'whatsapp' and phone_hash <> ${hash} and place_id::text = any(${venues}::text[])`;
+  for (const r of rows) if (await stopWaits(tx, r.phoneHash)) return true;
+  return false;
+}
+
 /**
  * The gateway's question before every message (Sender.noWaits). `said`: what they wrote that is being answered now.
  * What they wrote after their account went is a new start, and a venue that wrote after it switched off is answered.
- * Nobody is answered over a STOP that waits. 'later': only another venue's off is in the way, for as long as it waits.
+ * Nobody is answered over a STOP that waits. 'later': only another venue's off is in the way, or the STOP of a venue that
+ * was asked here and has another number now, for as long as it waits.
  */
 export function noWaits(db: Db, hash: string, digits: string | undefined, line: "people" | "venue", plain: boolean, said: Said | null, venues: string[] = []): Promise<boolean | "later"> {
   return db.service(null, async function noWaits(tx) {
     if (await stopWaits(tx, hash)) return true;
     const answered = said && said.hash === hash ? said.at : null;
     if (line === "venue") {
+      if (await stopWaitsElsewhere(tx, hash, venues)) return "later";
       const off = await venueOff(tx, hash, venues);
       if (!off || (plain && answered && answered > off.at)) return false;
       return off.shared ? "later" : true;

@@ -35,7 +35,7 @@ const answerOf = async (token: string | null, text: string) => {
 const cardsOf = (a: { options?: Card[]; closest?: Card[]; toCheck?: Card[] }): Card[] => [...(a.options ?? []), ...(a.closest ?? []), ...(a.toCheck ?? [])];
 const hit = (a: Parameters<typeof cardsOf>[0], ids: string[]) => cardsOf(a).filter((c) => ids.includes(c.refId)).length;
 
-async function saved(o: { dob?: string; allergies?: string[] }): Promise<string> {
+async function saved(o: { dob?: string; allergies?: string[] }): Promise<string | null> {
   const m = await member(env);
   await env.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${m.userId}, 'sensitive_profile', true, 'v1', 'test')`;
   await env.admin.sql`insert into public.user_sensitive (user_id, date_of_birth, allergies) values (${m.userId}, ${o.dob ?? null}, ${o.allergies ?? []})
@@ -43,7 +43,7 @@ async function saved(o: { dob?: string; allergies?: string[] }): Promise<string>
   return m.token;
 }
 
-const WHO = [["a guest", async () => null], ["a member with no saved answer", async () => (await member(env)).token]] as const;
+const WHO: [string, () => Promise<string | null>][] = [["a guest", async () => null], ["a member with no saved answer", async () => (await member(env)).token]];
 
 describe.each(WHO)("%s", (_who, token) => {
   it("the check itself: a grown-up gets the bars, and with no allergy the flagged menu", async () => {

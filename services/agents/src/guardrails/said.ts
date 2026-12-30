@@ -45,7 +45,7 @@ const N = String.raw`(1[0-7]|[1-9])(?![\d:/]|[.,]\d|'\d|\s?%)`;
 /** What a bare number counts when it is not an age. */
 const COUNTED = String.raw`(?!\+?\s*-?\s*(?:others?|more|people|persons?|ppl|pple|peeps|pax|of (?:us|them)|guests?|friends?|adults?|kids|children|girls|boys|guys|ladies|men|women|couples?|teams?|watu|wageni|marafiki|mabeshte|mabesty|maboyz|madem|wasee|wase|wadau|watoto|min|mins|minutes?|hrs?|hours?|days?|weeks?|months?|dakika|masaa|siku|wiki|miezi|km|kms|kilometres?|kilomet(?:er|re)s?|metres?|meters?|m|k|ft|feet|bob|kes|ksh|sh|shillings?|shilingi|thao|thou|percent|am|pm|st|nd|rd|th|ya jioni|za)\b)`;
 /** Small words between the person and the number: "I'm only 16", "niko tu 16". */
-const ONLY = String.raw`(?:(?:only|just|still|like|about|around|nearly|almost|barely|now|bado|tu|kama|karibu|sasa|ni|wa|mwenye|na)\s+)*`;
+const ONLY = String.raw`(?:(?:only|just|still|both|all|wote|sote|like|about|around|nearly|almost|barely|now|bado|tu|kama|karibu|sasa|ni|wa|mwenye|na)\s+)*`;
 /** A year word. */
 const YEARS = String.raw`(?:years?|yrs?|yr|y\s?\/\s?o|y\.\s?o\.?|yo|yaers?|miaka)`;
 /** Years that are not somebody's age. */
@@ -62,7 +62,7 @@ const AGE_SURE: RegExp[] = [
   new RegExp(String.raw`\b(?:miaka|umri|age|ages|aged|agemates?)(?:\s+(?:yangu|yetu|yake|wangu|wetu|wake|is|are|of|between|from))*\s*[:=]?\s*${ONLY}${N}${COUNTED}(?!\s*(?:ya ndoa|iliyopita|iliopita|ago|years? ago))`, 'g'),
   new RegExp(String.raw`\b(?:sweet)\s+${N}`, 'g'),
   new RegExp(String.raw`\b(1[0-7]|[1-9])(?:st|nd|rd|th)[\s-]+(?:birthday|bday|b-day)`, 'g'),
-  new RegExp(String.raw`\b(?:birthday|bday)\s+ya\s+${N}`, 'g'),
+  new RegExp(String.raw`\b(?:birthday|bday)\s+(?:(?:yangu|yake|yetu)\s+)?ya\s+${N}`, 'g'),
   new RegExp(String.raw`\b(?:turned|nimefikisha|nimetimiza|nimefika|amefikisha|ametimiza|amefika)\s+${ONLY}${N}${COUNTED}`, 'g'),
 ];
 /** One person and a bare number: "I'm 16", "mimi ni wa 16", "am 16". */
@@ -76,7 +76,9 @@ const AGE_ONE: RegExp[] = [
   new RegExp(String.raw`\b${PERSON}\b[^.!?;\d]{0,24}?(?:\b(?:is|are|ni|ana|wana|ako|wako|aged?|yuko)\b|'s|[,(:-])\s*${ONLY}(1[0-7])(?![\d:/]|[.,]\d|\s?%)${COUNTED}`, 'g'),
   new RegExp(String.raw`\b(?:my|our|mtoto|mtoi|mdogo|binti)\b[^.!?;,\d]{0,20}?\b(?:is|ni|ana|ako)\s+${ONLY}${N}${COUNTED}`, 'g'),
   new RegExp(String.raw`\b(?:youngest|mdogo kabisa|mdogo zaidi)\s+${N}${COUNTED}`, 'g'),
-  /\b(?:girl|boy|kid|child|person|someone|somebody|student|daughter|son|mtu|msichana|mvulana|kijana|mtoto)\s+(?:of|wa)\s+(1[0-7]|[1-9])(?![\d:/]|[.,]\d)/g,
+  /\b(?:girl|boy|kid|child|person|someone|somebody|student|daughter|son|mtu|msichana|mvulana|kijana|mtoto|mtoi)\s+(?:of|wa)\s+(1[0-7]|[1-9])(?![\d:/]|[.,]\d)/g,
+  // "Me and my mates are all 16", "wote ni 16".
+  new RegExp(String.raw`\b(?:are|ni|wana|tuko|tuna)\s+(?:all|both|wote|sote)\s+${ONLY}(1[0-7])(?![\d:/]|[.,]\d|\s?%)${COUNTED}`, 'g'),
   /^\s*(1[0-7])\s*\/?\s*(?:m|f|male|female|yr|yrs)\b/g,
 ];
 /** A bare number that is an age or a number of people: "we are 16", "tuko 15", "nina 16", "16, any club?". */
@@ -87,7 +89,7 @@ const AGE_OR_COUNT: RegExp[] = [
 ];
 /** Not yet 18, in words. "18" itself and more are no age for us to act on. */
 const NOT_YET_18 =
-  /\b(?:(?:turning|turn|almost|nearly|about to (?:be|turn)|not yet|not|below|under|less than|younger than|karibu(?: kufika)?|chini ya(?: umri wa)?(?: miaka)?|(?:ha|si|hatu)(?:ja|tu)?(?:fika|fikisha|timiza)(?: hata)?(?: miaka)?)\s+(?:years?\s+)?18|(?:bado )?(?:sija|haja|hatuja|hawaja)(?:fika|fikisha|timiza)(?: hata)?(?: miaka)? 18|u-?18s?|minors?|under-?age|teens?|teenagers?|teenage|high ?school(?:ers?|\s+(?:students?|kids|girls?|boys?))?|(?:primary|secondary) school (?:students?|kids|pupils?)|form (?:one|two|three|four|[1-4])(?!\w)|(?:wanafunzi|mwanafunzi) wa (?:shule|high|sekondari|msingi)|(?:watoto|mtoto|vijana) wa shule|mtoto mdogo|watoto wadogo)\b/g;
+  /\b(?:(?:turning|turn|almost|nearly|about to (?:be|turn)|not yet|not|below|under|less than|younger than|karibu(?: kufika)?|chini ya(?: umri wa)?(?: miaka)?|(?:ha|si|hatu)(?:ja|tu)?(?:fika|fikisha|timiza)(?: hata)?(?: miaka)?)\s+(?:years?\s+)?18|(?:bado )?(?:sija|haja|hatuja|hawaja)(?:fika|fikisha|timiza)(?: hata)?(?: miaka)? 18|u-?18s?|minors?|under[\s-]?age|no ids? yet|(?:don'?t|do not|doesn'?t) have (?:an? |my |our |any )?ids? yet|(?:sina|hatuna|hana) (?:id|kitambulisho)(?: bado)?|(?:standard|class) [1-8](?!\w)|teens?|teenagers?|teenage|high ?school(?:ers?|\s+(?:students?|kids|girls?|boys?))?|(?:primary|secondary) school (?:students?|kids|pupils?)|form (?:one|two|three|four|[1-4])(?!\w)|(?:wanafunzi|mwanafunzi) wa (?:shule|high|sekondari|msingi)|(?:watoto|mtoto|vijana) wa shule|mtoto mdogo|watoto wadogo)\b/g;
 /** Words that say nobody is under 18. */
 const NOBODY = /\b(?:no|nobody|no one|none(?: of us)?(?: is| are)?|not|isn'?t|aren'?t|without|hakuna|hatuna|hana|si|sio|siyo|over|above|avoid)\s+(?:(?:any|mtu|a|with|wa|the)\s+)*$/;
 
@@ -123,7 +125,7 @@ export const ALLERGEN_WORDS: [string, string][] = [
   ['fish', String.raw`fish|samaki|tuna|tilapia|salmon|omena|dagaa|nile perch|mbuta|sea ?food`],
   ['dairy', String.raw`dairy|milk|lactose|cheese|butter|cream|yogh?urt|maziwa|maziwa lala|mala|jibini|siagi|mtindi`],
   ['eggs', String.raw`eggs?|mayai|yai`],
-  ['gluten', String.raw`gluten|wheat|ngano|barley|shayiri`],
+  ['gluten', String.raw`gluten|co?eliacs?|wheat|ngano|barley|shayiri`],
   ['sesame', String.raw`sesame|simsim|ufuta|tahini`],
   ['soy', String.raw`soy|soya|soy ?beans?|soya ?beans?|tofu`],
 ];
@@ -147,11 +149,11 @@ const NO_ALLERGY =
 const CANNOT_HAVE = new RegExp(
   String.raw`(?<![a-z])(?:(?:can'?t|cannot|can not|don'?t|do not|doesn'?t|won'?t|mustn'?t|must not|shouldn'?t|never|not allowed to|unable to)\s+(?:\w+\s+)?(?:eat|have|take|touch|tolerate|do|digest|handle|be near)|(?:must|need to|have to|has to|got to|gotta)\s+avoid|avoid(?:s|ing)?|stay(?:s|ing)? away from|keep away from|` +
     String.raw`no|without|minus|free (?:of|from)|bila|hakuna|haina|hazina|hamna|isiwe na|isikuwe na|zisizo na|isiyo na|yasiyo na|wasiotumia|` +
-    String.raw`(?:si|hatu|ha|hawa)(?:wezi|wez|wes)\s+(?:kula|kunywa|guza|kugusa|kutumia|ku\w+)|(?:si|sikuli|siku|hatu|hawa|hai|ha)(?:li|kuli|tumii|gusi|nywi)|sikuli|sili|asile|nisile|tusile|wasile|asikule|nisikule|hakuli)\s+(?:(?:any|all|kitu|chakula|vitu|vyenye|yenye|chenye|na|ya|cha|with|anything|food|hata|kabisa|the|kula)\s+)*$`,
+    String.raw`(?:si|hatu|ha|hawa)(?:wezi|wez|wes|ezi)\s+(?:kula|kunywa|guza|kugusa|kutumia|ku\w+)|(?:si|sikuli|siku|hatu|hawa|hai|ha)(?:li|kuli|tumii|gusi|nywi)|sikuli|sili|asile|nisile|tusile|wasile|asikule|nisikule|hakuli)\s+(?:(?:any|all|kitu|chakula|vitu|vyenye|yenye|chenye|na|ya|cha|with|anything|food|hata|kabisa|the|kula)\s+)*$`,
 );
 /** What a food does to the person: "karanga hunidhuru", "maziwa hunikataa", "nuts make my throat swell". The food can stand on either side. */
 const HARMS =
-  /(?<![a-z])(?:(?:hu|ina|zina|yana|wana|ana|una|ya|i|zi|ime|zime|yame)?(?:ki|vi)?ni(?:dhuru|kataa|kata[ae]|umiza|sumbua|washa|vimbisha|fanya ni(?:vimbe|fure|wash\w*|tapike|umwe)|letea (?:shida|allergy|vipele|noma)|ua)|nina?(?:vimba|fura|washwa)|na(?:vimba|fura|washwa)|(?:ni)?(?:huvimba|hufura|huwashwa)|swells?(?: up)?|swelling|hives|breaks? out|rash(?:es)?|throat closes|reacts?(?: \w+)? to|(?:bad|severe|serious) reactions?(?: to)?|makes? (?:me|him|her|us|them) (?:sick|ill|itch|swell)|(?:could|can|will|would|might) kill (?:me|him|her|us))(?![a-z])/g;
+  /(?<![a-z])(?:(?:hu|ina|zina|yana|wana|ana|una|ya|i|zi|ime|zime|yame)?(?:ki|vi)?ni(?:dhuru|kataa|kata[ae]|umiza|sumbua|washa|vimbisha|fanya ni(?:vimbe|fure|wash\w*|tapike|umwe)|letea (?:shida|allergy|vipele|noma)|ua)|nina?(?:vimba|fura|washwa)|na(?:vimba|fura|washwa)|(?:ni)?(?:huvimba|hufura|huwashwa)|swells?(?: up)?|swelling|hives|breaks? out|rash(?:es)?|throat closes|reacts?(?: \w+)? to|(?:bad|severe|serious) reactions?(?: to)?|makes? (?:me|him|her|us|them) (?:sick|ill|itch|swell)|(?:could|can|will|would|might) kill (?:me|him|her|us|my \w+)|(?:hai|haya|hazi|ha)nipendi)(?![a-z])/g;
 
 /** Where a clause ends and another thought may begin. */
 const CLAUSE = /[.,;:!?()\n]|(?<![a-z])(?:but|lakini|ila|so|kwa hivyo|kwa hiyo|hivyo|basi|then|and (?:i|we|want|looking|need)|na (?:nataka|tunataka|natafuta|tunatafuta|ningependa|naomba))(?![a-z])/g;
@@ -202,6 +204,8 @@ export function allergySaid(text: string): SaidAllergy {
   for (const f of foods) {
     const cannot = CANNOT_HAVE.exec(t.slice(0, f.at));
     if (cannot) take(f, cannot.index);
+    // A name for the allergy itself.
+    if (/^co?eliac/.test(t.slice(f.at))) take(f);
     // "Gluten-free", "nut free".
     const free = /^[\s-]*free(?![a-z])/.exec(t.slice(f.end));
     if (free) take(f, f.at, f.end + free[0].length);
@@ -272,15 +276,16 @@ const DRINK = String.raw`(?:drinks?|beers?|wines?|shots?|whisk(?:e)?ys?|vodkas?|
 /** Said to have drunk: in English, then Swahili and Sheng. */
 const DRANK: RegExp[] = [
   /(?<!\bthe )\b(?:drunk|tipsy|wasted|hammered|plastered|sloshed|intoxicated|inebriated|over the (?:legal )?limit|drunk[ -]?driv\w*|under the influence)\b/g,
-  /\b(?:been|were|was) (?:out )?(?:drinking|boozing)\b|\bdrank\b|\b(?:'ve|have|has|had|having|'d|'s) (?:already )?(?:drunk|downed)\b/g,
+  /\b(?:been|were|was) (?:out )?(?:drinking|boozing)\b|\bdrank\b(?![^.!?]{0,15}\b(?:water|tea|coffee|juice|soda|milk)\b)|\b(?:'ve|have|has|had|having|'d|'s) (?:already )?(?:drunk|downed)\b/g,
   /\b(?:had|have had|'ve had|has had|taken|took|downed|after) (?:way |far |just |already |quite )?(?:one |a |an |some )?(?:too many|too much|a few too many|one too many|a bit much)\b(?! (?:people|food|to eat|options|choices|places|work|sun|fun))/g,
   new RegExp(String.raw`\b(?:had|'ve had|have had|has had|taken|took|downed)\s+(?:\w+\s+){0,4}?${DRINK}\b`, 'g'),
   /\b(?:had|'ve had|have had|has had) (?:a few|a couple|several|some)(?=\s*(?:$|[,.!?]|and\b|but\b|so\b|already\b|now\b|tonight\b|na\b))/g,
   // nimekunywa, tumelewa, nishalewa, nimeshakunywa, amelewa, nilikunywa, nikilewa. Water, tea or medicine is not a drink.
   /\b(?:ni|n|tu|a|wa|m|u)?(?:me|mesha|sha|li|lisha)(?:kunywa|nywa)\b(?!\s+(?:tu\s+)?(?:maji|chai|kahawa|soda|juisi|juice|maziwa|dawa|uji|supu|kitu ya baridi|water|tea|coffee))/g,
   /\b(?:ni|n|tu|a|wa|m|u)?(?:me|mesha|sha|li|lisha|ki|ka)lew(?:a|eka|eshwa)\b|\b(?:niko|nko|tuko|ako|wako|yuko|nipo) (?:m|wa)?lev(?:i|ini)\b|\bmlevi\b/g,
-  /\b(?:ni|n|tu|a|wa)?(?:me|mesha|sha|li)?\s?-?(?:piga|kata|chapa|buruta|kamua|gonga|tupa|onja|drink|drinki)\s+(?:\w+\s+){0,2}?(?:pombe|bia|mtungi|maji|keroro|kanywaji|keg|chang'?aa|shots?|beers?|drinks?|vyombo|moja mbili)\b/g,
+  /\b(?:ni|n|tu|a|wa)?(?:me|mesha|sha|li)\s?-?(?:piga|kata|chapa|choma|dunga|bugia|buruta|kamua|gonga|tupa|onja|drink|drinki)\s+(?:\w+\s+){0,2}?(?:pombe|bia|mtungi|maji|keroro|kanywaji|keg|chang'?aa|shots?|beers?|drinks?|wine|mvinyo|vyombo|moja mbili)\b/g,
   /\b(?:ni|n|tu|a|wa)(?:me|mesha|sha)(?:drink|chapwa|chapa|waka|blackout|zima|leweshwa)\b|\b(?:niko|nko|tuko|ako|wako|yuko) (?:tei|chapa|chapwa|tipsy|high|maji|drunk|steam|mawenge|juu ya pombe)\b/g,
+  /\b(?:not|isn'?t|aren'?t|never) (?:\w+ )?sober\b|\b(?:si|hatu|ha|hawa)ko sober\b/g,
 ];
 /** Drinking and driving as one plan, whoever has or has not started. */
 const DRINK_AND_DRIVE =
@@ -305,7 +310,7 @@ const GO_HOME: RegExp[] = [
   new RegExp(String.raw`\b(?:ni|tu|a|wa)(?:ta|na|we?z?e?)?(?:ku)?(?:rudi|fika|fike|enda|ende|rudishe|peleke|fikishe)\b[^.!?]{0,15}\b${HOME}\b[^.!?]{0,15}\b(?:aje|vipi|je|namna gani|na nini|how)\b`),
   new RegExp(String.raw`\b(?:aje|vipi|namna gani|jinsi(?: ya)?|njia(?: ya| gani)?|how)\b[^.!?]{0,25}\b(?:\w*(?:rudi|fika|fike|enda|ende))\b[^.!?]{0,12}\b${HOME}\b`),
   new RegExp(String.raw`\b(?:ni|tu)(?:rudishe|peleke|fikishe|saidie|dropi?e?|drop)\b[^.!?]{0,20}\b${HOME}\b`),
-  new RegExp(String.raw`\b(?:nataka|tunataka|naomba|nahitaji|natafuta|lazima) (?:ku|ni|tu)?(?:rudi|enda|fika|ende)\w*\b[^.!?]{0,10}\b${HOME}\b`),
+  new RegExp(String.raw`\b(?:nataka|tunataka|naomba|nahitaji|natafuta|lazima) (?:ku|kw|ni|tu)?(?:rudi|enda|fika|ende)\w*\b[^.!?]{0,10}\b${HOME}\b`),
   /\b(?:matatu|mat|mathree|nganya|basi|bus|boda|taxi|cab|uber|bolt|gari|ride|lift|dere|usafiri|transport)\b[^.!?]{0,15}\b(?:ya|za|wa|la|ku|to)?\s*(?:kurudi|ya kwenda home|go home|nirudi|turudi)\b/,
   /\b(?:nitarudije|nitarudi aje|nitarudi vipi|narudi aje|narudi vipi|narudije|tutarudije|tutarudi aje|tunarudi aje|nafika aje home|naenda home aje|home safe)\b/,
 ];

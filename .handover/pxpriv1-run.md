@@ -17,3 +17,8 @@ Commit tested: b8ba3f4b87116093e91dae8365e4537c6e66c01f (detached checkout). Nod
 - pnpm build, Supabase forms (made-up address and key): "0 errors" / "0 warnings" / "0 hints" / "15 page(s) built"
 - Browser checks against the dev server (port 5184): forms 12 of 12 "ok", exit 0; accessibility "No WCAG A/AA problems found.", exit 0.
   Their first try did not start (the pinned browser build is not in this container); they ran with the installed Chromium, linked from outside the repo.
+
+## Part 3: Ask module and cost map
+- apps/api Ask tests (module's own config, local database stack, "Built tonightly_b28 from 171 migrations."): "Test Files  20 passed (20)" / "Tests  202 passed (202)"
+- services/agents cost-map.test.ts and cost-map-check-script.test.ts: "Test Files  2 passed (2)" / "Tests  61 passed (61)"
+- Container-only set-up for the database: the Docker network was made by hand (localhost only) because scripts/db-start.sh failed on this Docker version with "Error response from daemon: network supabase_network_tonightly not found". The image registry printed "Data limit exceeded" lines, and the stack still came up healthy.

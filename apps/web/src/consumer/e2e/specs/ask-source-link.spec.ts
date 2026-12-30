@@ -2,11 +2,12 @@
 // line, never over it, and its tap area is 44 px high. The Ask call is answered here with a made-up answer.
 import { expect, test } from "@playwright/test";
 import { GRILL, answerOf, streamLines } from "../../../../test/ask-fixture";
-import { API } from "../support";
+import { API, saidYesToTilly } from "../support";
 
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
 
 test("the source link of an Ask card is not drawn over the source line", async ({ page }) => {
+  await saidYesToTilly(page);
   await page.route(`${API}/ask`, (route) =>
     route.request().method() === "OPTIONS"
       ? route.fulfill({ status: 204, headers: CORS })

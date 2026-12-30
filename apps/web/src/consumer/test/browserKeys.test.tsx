@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getToken, _resetApiForTests } from "../../../app/(guest)/_lib/api";
 import { readSession, saveSession, _resetStoreForTests } from "../../../app/(guest)/_lib/store";
+import "../me/tillyAnswer"; // read ahead: a sign-out loads it when a no waits, and a busy computer takes longer than the test waits
 import { SessionProvider, useSession } from "../session/SessionProvider";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,7 +16,7 @@ import { SessionProvider, useSession } from "../session/SessionProvider";
 const ME = "u-made-up";
 const OTHER = "u-someone-else";
 /** Every key this app keeps in a browser, and whether it stays when a sign-in ends. A new key? Add it here. */
-const KEYS: Record<string, "goes" | "stays"> = {
+const KEYS: Record<string, "goes" | "stays" | "signed out"> = {
   "tn.savelink": "goes",
   "tn.session.v1": "goes",
   "tn.night.v1": "goes",
@@ -28,6 +29,9 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tonightly.terms.${userId}": "goes",
   "plansy.browser.plans": "goes",
   "tonightly.browser.saves": "goes",
+  // A question to Tilly that waits, tied to its person: gone at a sign-out, kept when the sign-in ends by itself.
+  "tonightly.ask.held": "signed out",
+  "tonightly.ask.visitor": "goes",
   "plansy.browser.linkPlans": "goes",
   "plansy.explore.located": "goes",
   // The same account's: goes too, tested on its own below.
@@ -39,6 +43,13 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tn.theme": "stays",
   "tn.low-data": "stays",
   "plansy.reloaded": "stays",
+  // A no to Tilly that could not be saved: a code for the account that said it, so it still holds when they sign in again.
+  // The code does not say who that is (ask-consent.test.tsx).
+  "tn.tilly-off": "stays",
+  // The same for a yes with no reply yet: a no that is said later must hold on when it lands.
+  "tn.tilly-yes": "stays",
+  // Which answer about Tilly was the last one saved from here.
+  "tonightly.tilly-known": "goes",
   // Staging only: made-up demo people.
   "tn.viewas.v1": "stays",
   // The venue pages' own sign-in, with its own Sign out.
@@ -135,8 +146,10 @@ describe("what a person leaves in the browser", () => {
     localStorage.setItem("another-app", "x");
     await end();
     const left = new Set([...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
-    expect(Object.keys(KEYS).filter((k) => KEYS[k] === "goes" && left.has(real(k)))).toEqual([]);
-    for (const k of ["tn.theme", "tn.low-data", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
+    const goes = _name === "a sign-out" ? ["goes", "signed out"] : ["goes"];
+    expect(Object.keys(KEYS).filter((k) => goes.includes(KEYS[k]!) && left.has(real(k)))).toEqual([]);
+    expect(left.has("tonightly.ask.held")).toBe(_name !== "a sign-out");
+    for (const k of ["tn.theme", "tn.low-data", "tn.tilly-off", "tn.tilly-yes", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
   });
 });
 

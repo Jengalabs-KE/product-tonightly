@@ -139,6 +139,12 @@ export const RecordConsentBody = z.strictObject({
   granted: z.boolean(),
   wordingVersion: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
   surface: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
+  /**
+   * The `at` of the last answer for this consent that the client had got from the API when the person answered; null: it
+   * knew of none. With it, a yes is refused (409 answered_since) when a no was saved since, on another device or late.
+   * A no is never refused. Left out: saved as it comes.
+   */
+  lastKnownAt: IsoTime.nullable().optional(),
 });
 export const ConsentResponse = z.object({ consent: Consent });
 

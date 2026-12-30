@@ -6,10 +6,9 @@ import { TopBar } from "@/src/consumer/components/Nav";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: { status: "loading" } }) }));
 vi.mock("@/src/consumer/components/LowDataSwitch", () => ({ LowDataSwitch: () => null }));
-vi.mock("@/src/consumer/components/AskForm", () => ({ AskForm: () => null }));
 
 it("calls it About the app", () => {
-  const html = renderToStaticMarkup(<TopBar />);
+  const html = renderToStaticMarkup(<TopBar ask={null} />);
   const link = html.match(/<a[^>]*href="\/get-the-app"[^>]*>.*?<\/a>/)![0];
   expect(link.replace(/<[^>]+>/g, "")).toBe("About the app");
 });

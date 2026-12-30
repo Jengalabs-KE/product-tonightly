@@ -86,6 +86,10 @@ export const RATINGS: ReadonlyArray<{ min: number; label: string }> = [
 /** Right Now's travel cap in minutes (docs/product/05: "travel under 30 minutes"). */
 export const RIGHT_NOW_TRAVEL_MIN = 30;
 export const PAGE = 20;
+/** The furthest the search route skips; past it, it refuses. */
+export const MAX_OFFSET = 500;
+/** The website's words for a list that is cut there. */
+export const CUT_WORDS = "The list goes no further than this page. Narrow your search to see if there is more.";
 
 export type Where = { lat?: number; lng?: number; city?: string; pointFrom?: "device" | "area" };
 export type SearchQueryIn = NonNullable<RequestOf<"search">["query"]>;

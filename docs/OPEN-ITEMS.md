@@ -25,29 +25,9 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pex06 round 2, #4 | ops/messages/partner-feeds/01-ticketer.md:13 (line 13 of all seven; README.md:46) | The click-total promise has no owner and no built sum. | minor |
 | pex06 round 2, #5 | .handover/pex06-emails.md:2 | The copied builder hand-over gives the model's full ID, which contains the AI vendor's product name (repo rule 8, decision 146). | low |
 | pex06 round 2, #6 | ops/messages/partner-feeds/01-ticketer.md:3 | and :17-20 (same lines in all seven) Two small losses from the trim. | low |
-| pui03 round 1, #1 | packages/ui-web/src/v2/exploreCard.tsx:147 (ui-native :149) | The Undo timer calls whichever `onNotForMe` the card holds when the 5 seconds end, and the hidden state belongs to the mounted card, not to the item. | minor |
-| pui03 round 1, #2 | packages/ui-web/src/v2/exploreCard.tsx:169 (ui-native :171) | Undo at the edge of 5 seconds: `undo()` does not check that the timer has already fired. | minor |
-| pui03 round 1, #3 | packages/ui-web/src/v2/exploreCard.tsx:150 (ui-native :152) | `onNotForMe` is never called when the page or app goes away inside the 5 seconds without an unmount: a closed or reloaded tab, a full-page link-out, an app killed in the background. | minor |
-| pui03 round 1, #4 | packages/ui-web/src/v2/exploreCard.tsx:47 (ui-native :49) | A warning value the build has no words for draws no warning tag. | minor |
-| pui03 round 1, #5 | packages/ui-web/src/v2/exploreCard.tsx:58 (ui-native :60) | A reason counts as personal by three code families only (`taste.`, `friends.`, `distance.`). | minor |
-| pui03 round 1, #6 | packages/ui-web/src/v2/exploreCard.tsx:85 (ui-native :87) | The faces line trusts `personal: false`. | minor |
-| pui03 round 1, #7 | packages/ui-web/src/v2/exploreCard.tsx:87 (ui-native :89) | A rating of 0 with a count of 0 is drawn: an unrated place sent as `{ rating: 0, count: 0 }` shows "0.0 Plansy" and says "Rated 0.0 out of 5". | minor |
-| pui03 round 1, #8 | packages/ui-web/src/v2/exploreCard.tsx:293 | Web keyboard: after Not for me, focus is on Undo. | minor |
-| pui03 round 1, #9 | packages/ui-web/src/v2/exploreCard.tsx:343 | Web long press: the "fired" mark is cleared only by the click that follows, or by the next touch. | minor |
-| pui03 round 1, #10 | packages/ui-web/src/v2/exploreCard.tsx:393 (ui-native :367) | A card with a menu but no `onClick` / `onPress` does not open the menu on a long press, in either kit. | minor |
-| pui03 round 1, #11 | packages/ui-native/test/exploreCard.test.tsx:302 | The phone kit has no test for the long press: not that it opens the menu, and not that it does not also call `onPress`. | minor |
-| pui03 round 1, #12 | packages/ui-native/src/v2/exploreCard.tsx:261 | The phone kit finds a broken photo with `Image.prefetch`, a second fetch beside the one the photo itself makes. | minor |
-| pui03 round 1, #13 | packages/ui-web/src/v2/exploreCardStories.tsx:59 (same line in ui-native) | The event warning story is "Sold out" with a Get tickets button under it (see `.shots/pui03/web-event-light-1440.png`). | minor |
 | pui03 round 1, #14 | packages/ui-web/src/v2/exploreCard.tsx:388 | The card's main `button` holds block elements (`div.pho`, `div.np`, and the two `Text as="div"` lines at :365 and :366). | low |
 | pui03 round 1, #15 | packages/ui-web/src/v2/exploreCard.tsx:245 | The photo error listener is bound once per photo address. | low |
 | pui03 round 1, #16 | packages/ui-web/test/exploreCard.test.tsx:656 | The contrast test types the `--fill` (6%) and `--photo-glass` (45%) formulas by hand. | low |
-| pui04 round 1, #1 | packages/ui-web/src/v2/v2.css:417 | The brief asks for a 3:1 control edge on the stepper buttons. | minor |
-| pui04 round 1, #2 | packages/ui-web/src/v2/buzz.tsx:37 | The on-photo pill (`onPhoto`; packages/ui-native/src/v2/buzz.tsx:47) is white text on the kit's 45% glass tag. | minor |
-| pui04 round 1, #3 | packages/ui-web/src/v2/buzz.tsx:107 | The buzz sheet always opens at the medium height (55% of the screen; packages/ui-native/src/v2/buzz.tsx:122). | minor |
-| pui04 round 1, #4 | packages/ui-web/src/v2/goodFor.tsx:29 | A `groupSize` outside 2 to 20, or not a whole number, is clamped and rounded for display only (packages/ui-native/src/v2/goodFor.tsx:32). | minor |
-| pui04 round 1, #5 | packages/ui-web/src/v2/buzz.tsx:20 | The link check lets a control character from U+0080 to U+009F through (packages/ui-native/src/v2/buzz.tsx:26); the note above it says a control character inside is no link. | minor |
-| pui04 round 1, #6 | packages/ui-native/src/v2/goodFor.tsx:117 | On the phone the stepper buttons get their 44 by 44 from a negative margin, so 4 points of each button lie outside the 36-high pill that holds them. | minor |
-| pui04 round 1, #7 | packages/ui-web/test/goodFor.test.tsx:220 | No test for a `groupSize` that is not a whole number or not a number, or for `value` and `groupSize` changing while the sheet is open (I tried these by hand: Done then sends the newest list with `groups` added once, and the number the person chose). | minor |
 | pui04 round 1, #8 | packages/ui-web/src/v2/goodFor.tsx:65 | A tap on the Groups chip while the sheet is already open sets the count back to the start (same at packages/ui-native/src/v2/goodFor.tsx:65). | low |
 | pui04 round 1, #9 | packages/ui-web/src/v2/buzz.tsx:82 | Two links from the same source have the same spoken name ("Open source: City guide"; packages/ui-native/src/v2/buzz.tsx:93). | low |
 | pui04 round 1, #10 | .handover/pui04-build.md:1 | The merge commit db9943b on `oracle/pui04` names the build branch, and that branch name starts with the AI vendor's name (repo rule 8, decision 146). | low |

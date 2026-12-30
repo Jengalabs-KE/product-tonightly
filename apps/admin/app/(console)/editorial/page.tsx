@@ -49,6 +49,14 @@ export default async function EditorialPage({ searchParams }: { searchParams: Pr
   const byId = new Map(places.map((p) => [p.id, p]));
   const state = area ? monthState(picks.map((p) => ({ published: p.published, place: byId.get(p.place_id) ?? null })), area.id, month, now, tz) : null;
   const full = picks.length >= MAX_PICKS;
+  // A live month keeps showing a pick that has since closed or gone stale: said at the top, not only in its row.
+  const amiss = state?.published
+    ? picks.map((pick) => {
+        const place = byId.get(pick.place_id);
+        const problems = place ? placeProblems(place, area!.id, now) : ["it is no longer in the app"];
+        return problems.length ? `${place?.name ?? `pick ${pick.position}`}: ${problems.join("; ")}` : null;
+      }).filter((x) => x !== null)
+    : [];
   const candidates = area && !full ? await searchPlaces(staff, { areaId: area.id, q, exclude: picks.map((p) => p.place_id) }) : [];
 
   return (
@@ -105,6 +113,11 @@ export default async function EditorialPage({ searchParams }: { searchParams: Pr
             {state.published ? (
               <>
                 <strong>This month is live in the app.</strong>
+                {amiss.length > 0 ? (
+                  <div className="msg bad" role="alert" data-testid="picks-amiss">
+                    {amiss.length === 1 ? "One pick needs" : `${amiss.length} picks need`} a look: {amiss.join(". ")}.
+                  </div>
+                ) : null}
                 {state.warning ? (
                   <div className="msg bad" role="alert" data-testid="below-minimum">
                     {state.warning}

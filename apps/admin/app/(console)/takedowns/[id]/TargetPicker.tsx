@@ -16,19 +16,22 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
   const [chosen, setChosen] = useState<Pick[]>(props.current);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const has = (p: Pick) => chosen.some((c) => c.table === p.table && c.id === p.id);
   // Records merged into one are one listing: they go on and off together.
   const same = sameListing(props.merges ?? []);
   // Ticks do nothing until they are saved, and the decision beside them acts on what was saved. Listings
   // are compared, not records: one tick is saved as every record of its listing.
   const within = (a: Pick[], b: Pick[]) => a.every((x) => b.some((y) => y.table === x.table && same(x.id, y.id)));
   const unsaved = !within(chosen, props.current) || !within(props.current, chosen);
+  // A box is ticked when any record of its listing is: a saved listing is stored as each of its records.
+  const ticked = (p: Pick) => chosen.some((c) => c.table === p.table && same(c.id, p.id));
   const toggle = (p: Pick) => {
+    setMsg(null); // the last save's words are about ticks that are no longer these
     const together = props.current.filter((c) => c.table === p.table && c.id !== p.id && same(c.id, p.id));
     const group = [p, ...together];
+    const off = ticked(p);
     setChosen((x) => {
-      const rest = x.filter((c) => !group.some((g) => g.table === c.table && g.id === c.id));
-      return has(p) ? rest : [...rest, ...group];
+      const rest = x.filter((c) => !(c.table === p.table && same(c.id, p.id)));
+      return off ? rest : [...rest, ...group];
     });
   };
 
@@ -49,7 +52,7 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
       {all.length === 0 ? <p className="muted small">Search for the listing this request means, then tick it.</p> : null}
       {all.map((p) => (
         <label key={`${p.table}:${p.id}`} className="row" style={{ color: "inherit", fontSize: 14, flexWrap: "nowrap", alignItems: "flex-start" }}>
-          <input type="checkbox" checked={has(p)} onChange={() => toggle(p)} disabled={props.closed} aria-label={`Covers ${p.label}`} />
+          <input type="checkbox" checked={ticked(p)} onChange={() => toggle(p)} disabled={props.closed} aria-label={`Covers ${p.label}`} />
           <span>
             {p.label} <span className="badge">{p.table === "places" ? "place" : p.table === "events" ? "event" : p.table === "plan_album_photos" ? "album photo" : "thing to do"}</span>
           </span>

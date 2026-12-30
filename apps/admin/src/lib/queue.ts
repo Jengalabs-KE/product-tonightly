@@ -14,6 +14,7 @@
  */
 
 import { show } from "./format.ts";
+import { FIELD_NAME, inWords } from "./words.ts";
 
 export interface QueueRow {
   id: string;
@@ -210,20 +211,22 @@ export function editText(field: string, value: unknown): string {
 export function coerceEdit(field: string, raw: string): unknown {
   const v = raw.trim();
   if (v === "") return null;
+  const name = inWords(FIELD_NAME, field);
+  const label = name.charAt(0).toUpperCase() + name.slice(1);
   const price = PRICE_FIELDS.includes(field);
   if (price || ["age_limit", "price_band", "group_capacity"].includes(field)) {
     const n = Number(v.replace(/[, ]/g, ""));
-    if (!Number.isFinite(n)) throw new Error(`${field} must be a number`);
+    if (!Number.isFinite(n)) throw new Error(`${label}: give a number.`);
     return Math.round(price ? n * 100 : n);
   }
   if (TIME_FIELDS.includes(field)) {
     // 05/03/2027 is 5 March to the person typing and 3 May to the computer: ask, never guess.
-    if (!/^\d{4}-\d{2}-\d{2}(T|\s|$)/.test(v)) throw new Error(`${field}: write the year first, like 2027-03-05T19:00`);
+    if (!/^\d{4}-\d{2}-\d{2}(T|\s|$)/.test(v)) throw new Error(`${label}: write the year first, like 2027-03-05T19:00`);
     // A time with no zone is Nairobi time, however it is written. A day alone is refused: the computer would add 3 AM.
     const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:\d{2})?$/i.exec(v);
-    if (!m) throw new Error(`${field}: write the day and the time, like 2027-03-05T19:00`);
+    if (!m) throw new Error(`${label}: write the day and the time, like 2027-03-05T19:00`);
     const d = new Date(`${m[1]}T${m[2]}${m[3]?.toUpperCase() ?? NAIROBI}`);
-    if (Number.isNaN(d.getTime())) throw new Error(`${field} must be a date and time`);
+    if (Number.isNaN(d.getTime())) throw new Error(`${label}: give a date and a time.`);
     return d.toISOString();
   }
   return v;

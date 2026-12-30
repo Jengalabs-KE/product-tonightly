@@ -31,6 +31,11 @@ export function CollectionForm(props: {
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const missing = unticked(e.currentTarget);
+    if (missing) {
+      setMsg({ ok: false, text: missing });
+      return;
+    }
     if (props.confirm && !window.confirm(props.confirm)) return;
     const input: Record<string, unknown> = { ...(props.fixed ?? {}) };
     const confirmed: string[] = [];
@@ -71,4 +76,12 @@ export function CollectionForm(props: {
       ) : null}
     </form>
   );
+}
+
+/** Which by-hand rule still wants its tick, in the words beside the box; null when none does. */
+export function unticked(form: { elements: Iterable<unknown> | ArrayLike<unknown> }): string | null {
+  const left = Array.from(form.elements as ArrayLike<HTMLInputElement>)
+    .filter((f) => f.type === "checkbox" && f.name === "confirmed" && !f.checked)
+    .map((f) => f.closest("label")?.textContent?.trim() ?? "");
+  return left.length ? `Not added yet: confirm each rule you checked by hand. Still to tick: ${left.join("; ")}.` : null;
 }

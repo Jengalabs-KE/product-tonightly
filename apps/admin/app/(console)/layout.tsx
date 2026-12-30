@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { Loading } from "@/src/components/Loading.tsx";
 import { Nav } from "@/src/components/Nav.tsx";
 import { signOut } from "@/src/server/actions.ts";
 import { homeCounts } from "@/src/server/data.ts";
@@ -19,6 +21,10 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   };
   return (
     <div className="shell">
+      <a className="skip" href="#main">Skip to the page</a>
+      <Suspense>
+        <Loading />
+      </Suspense>
       <aside className="nav">
         <div className="brand">Plansy admin</div>
         <div className="who" data-testid="who">
@@ -29,7 +35,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           <button type="submit">Sign out</button>
         </form>
       </aside>
-      <main className="main">{children}</main>
+      <main className="main" id="main" tabIndex={-1}>{children}</main>
     </div>
   );
 }

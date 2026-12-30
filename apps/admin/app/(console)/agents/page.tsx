@@ -173,7 +173,7 @@ export default async function Agents({ searchParams }: { searchParams?: Promise<
             </div>
             <button type="submit">Find venue</button>
           </form>
-          {found.length === 50 ? <p className="small">These are the first 50; type more of the name if the venue is not among them.</p> : null}
+          {found.length >= 50 ? <p className="small">These are the first {found.length}; type more of the name if the venue is not among them.</p> : null}
           {venue && !found.length ? <p className="small">{venue.length < 2 ? "Type at least 2 letters." : `No venue found for “${venue}”.`}</p> : null}
           {found.length ? (
             <ActionForm action="pause.set" fixed={{ scope: "venue" }} submit="Pause this venue" variant="danger" testId="pause-venue">

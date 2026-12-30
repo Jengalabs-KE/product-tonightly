@@ -1,8 +1,10 @@
 // Plans kept in this browser by someone with no account (F4; plan/24 row PF27). The rules are in
-// @tonightly/contracts (kept-plans.ts); this is where the web keeps the list.
-import { ApiCallError, KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan } from "@tonightly/contracts";
+// @tonightly/contracts (kept-plans.ts), with light copies in lightKept.ts; this is where the web keeps the list.
+import { ApiCallError, type Client, type KeptPlan } from "@tonightly/contracts";
 import type { KeptStore } from "../session/browserKept";
 import { BROWSER_PLANS_KEY, tellKeptPlans } from "./keptList";
+import { KEPT_PLANS_MAX, parseKeptPlan } from "./lightKept";
+import { moverCode } from "./moverCode";
 
 export { BROWSER_PLANS_KEY, clearKeptPlans, subscribeKeptPlans } from "./keptList";
 
@@ -69,11 +71,24 @@ async function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
   return locks ? (locks.request("tn-kept-move", fn) as Promise<T>) : fn();
 }
 
+/** The code that moves plans, or an ApiCallError when it does not arrive in time. */
+async function mover() {
+  try {
+    return await inTime(moverCode());
+  } catch (e) {
+    // As the client itself does: a page left open while a new version went out is told apart.
+    if (!(e instanceof ApiCallError)) await (await import("../lib/stale-page").catch(() => null))?.downloadFailed(e);
+    throw new ApiCallError(0, "network", "");
+  }
+}
+
 /**
  * After sign-in: the kept plans (or just `only`) become plans in the account and leave this browser.
  * `again` is the person's yes to adding one the account seems to have already.
+ * Throws an ApiCallError when the code for it cannot be downloaded: then nothing was sent and nothing changed here.
  */
 export async function moveBrowserPlans(api: Pick<Client, "call">, s: KeptStore | null, only?: string, now = new Date(), again = false) {
+  const moveKeptPlans = await mover();
   return oneAtATime(() =>
     moveKeptPlans({
       plans: readKeptPlans(s).filter((p) => only === undefined || p.id === only),

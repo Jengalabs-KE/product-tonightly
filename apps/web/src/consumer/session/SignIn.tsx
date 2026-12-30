@@ -9,8 +9,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, PageSkeleton, Text, TextField, Wordmark } from "@tonightly/ui-web";
-import { ApiCallError, inviteCodeComplete, keptPlanPassed, keptPlanTitle, tidyInviteCode, type Client } from "@tonightly/contracts";
+import { ApiCallError, inviteCodeComplete, tidyInviteCode, type Client } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
+import { keptPlanPassed, keptPlanTitle } from "../kept/lightKept";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel } from "../plan/words";
 import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";

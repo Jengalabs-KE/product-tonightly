@@ -46,8 +46,8 @@ export default function CommunityRules() {
       <Section title="Respect other people's work">
         <List>
           <li>Post photos you took. Do not copy other people&apos;s photos, posters or reviews.</li>
-          <li><strong>People in your photos.</strong> If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised. When you add a photo, you tell us who is in it; a photo without that answer is shown only to you. <strong>(From P2 step 2.4; not live yet: today nobody is asked who is in a photo.)</strong></li>
-          <li>If you are in someone&apos;s photo and did not agree, use <strong>Report</strong>. We hide the photo at once and decide within 24 hours. <strong>(From P2 step 2.4; not live yet: today a report can only target a whole Take, and a personal_data report hides it only when its text holds a phone number.)</strong></li>
+          <li><strong>People in your photos.</strong> If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised.</li>
+          <li>If you are in someone&apos;s photo and did not agree, use <strong>Report</strong>. A person checks your report.</li>
           <li>Event posters may be shared by the promoter or venue, or forwarded to us so we can list the event; we store them only with the owner&apos;s agreement.</li>
         </List>
       </Section>

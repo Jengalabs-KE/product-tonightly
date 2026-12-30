@@ -31,7 +31,6 @@ Please include: the link or name of the listing; what is wrong or what you want 
 
 | Step | When |
 | --- | --- |
-| We confirm we got your notice | At once (automatic), with a reference number |
 | **We remove or correct the item**, or hide it while we check | **Within 24 hours** |
 | We tell you what we did, and offer a free claimed page if you run the venue or event | Within 24 hours |
 | If we need more from you, or think the item should stay (for example, a true review), we explain why | Within 3 working days |

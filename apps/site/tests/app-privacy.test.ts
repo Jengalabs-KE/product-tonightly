@@ -255,7 +255,7 @@ test('the words on AI providers hold with live answers on and off, and everyone 
 test('what a browser keeps, and that picks made for you need a yes, are said in full', () => {
   const app = text(read('privacy/app/index.html'));
   assert.match(app, /the plan's title, its day and when you opened it\./);
-  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, for a short time, what you typed before you sign in\./);
+  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, until you close the tab, what you typed before you sign in\./);
   assert.match(app, /Only with your yes\. We also use the tastes you pick and the places you have been\./);
 });
 
@@ -290,7 +290,52 @@ test('the times on the removal page are those of the website notice', () => {
   assert.match(page, /stop reading your page or account, we stop within 24 hours, and for good\./);
   assert.match(page, /Something else\? If it is about a listing, we act within 24 hours\./);
   // The page on deleting an account names 14 days for the app, and the same time as the notice for the forms.
-  assert.ok(text(read('delete-account/index.html')).includes(`We do it within 14 days. What you sent with a form on our website can take longer: a person deletes that by hand, ${when}.`));
+  assert.ok(text(read('delete-account/index.html')).includes(`We do it within 14 days. What you sent with a form on our website can take longer: a person deletes that by hand, ${when}. ${MAIL_BOX}`));
+});
+
+const MAIL_BOX = 'If a notice of your form went to our mail box, that copy can stay longer';
+// A notice of a form can be in our mail box, so the month is not the whole of it. Every place that names the month says so.
+const MONTH_PAGES: Array<[string, number]> = [['takedown/index.html', 3], ['delete-account/index.html', 1]];
+
+test('wherever the month is named for details from a form, the page also says that a mailed copy can stay longer', () => {
+  const pages = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.html'));
+  const naming = pages.filter((p) => /once a month/.test(text(read(p)))).map((p) => p.replace(/\\/g, '/')).sort();
+  assert.deepEqual(naming, [...MONTH_PAGES.map(([p]) => p), 'privacy/index.html'].sort());
+  for (const p of naming) assert.ok(text(read(p)).includes(MAIL_BOX), p);
+  // On the pages with a short text, each sentence with the month is followed by it.
+  for (const [p, n] of MONTH_PAGES) {
+    const t = text(read(p));
+    assert.equal(t.split('once a month').length - 1, n, `${p}: places that name the month`);
+    assert.equal(t.split(`${MAIL_BOX}.`).length - 1, n, `${p}: places that name the mail box`);
+  }
+});
+
+test('in the build with our own database, neither the month nor the mail box is named', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plansy-site-db-'));
+  try {
+    const build = spawnSync(process.execPath, [join(site, 'node_modules/astro/astro.js'), 'build', '--outDir', dir], {
+      cwd: site,
+      encoding: 'utf8',
+      env: { ...process.env, PUBLIC_CONTACT_EMAIL: '', PUBLIC_STORE: 'supabase', PUBLIC_SUPABASE_URL: 'https://db.example.test', PUBLIC_SUPABASE_ANON_KEY: 'made-up', PARTIES: '' },
+      timeout: 240_000,
+    });
+    assert.equal(build.status, 0, `astro build failed:\n${build.stdout}\n${build.stderr}`);
+    for (const p of readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.html'))) {
+      assert.doesNotMatch(text(readFileSync(join(dir, p), 'utf8')), /once a month|went to our mail box/, p);
+    }
+    const gone = text(readFileSync(join(dir, 'delete-account/index.html'), 'utf8')).replace(/ ([.,:])/g, '$1');
+    assert.match(gone, /What you sent with a form on our website can take longer\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no page says for a short time, or promises an automatic answer, and the community rules carry no note of ours', () => {
+  assert.doesNotMatch(text(read('privacy/app/index.html')), /for a short time/);
+  assert.doesNotMatch(text(read('takedown-policy/index.html')), /reference number|\(automatic\)/);
+  const rules = text(read('community-rules/index.html'));
+  assert.doesNotMatch(rules, /not live yet|you tell us who is in it|hide the photo at once/);
+  assert.match(rules, /use Report\s?\. A person checks your report\./);
 });
 
 test('the app notice names our email company, and rules only with live answers off', () => {

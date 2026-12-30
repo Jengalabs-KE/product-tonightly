@@ -37,10 +37,10 @@ const byHand = storeName({
         </ul>
       </div>
       <p class="promise-note">
-        <b>Leaving the waitlist?</b> Choose "Remove my waitlist details" and use the same phone number or email you signed up with.{byHand && ' A person deletes waitlist details by hand, once a month. So yours can stay for up to about a month after you ask.'}
+        <b>Leaving the waitlist?</b> Choose "Remove my waitlist details" and use the same phone number or email you signed up with.{byHand && ' A person deletes waitlist details by hand, once a month. So yours can stay for up to about a month after you ask. If a notice of your form went to our mail box, that copy can stay longer.'}
       </p>
       <p>
-        <b>Something else?</b> If it is about a listing, we act within 24 hours. If you want us to delete details you sent with another of our forms, {byHand ? 'a person does that by hand, once a month.' : 'tell us which form.'}
+        <b>Something else?</b> If it is about a listing, we act within 24 hours. If you want us to delete details you sent with another of our forms, {byHand ? 'a person does that by hand, once a month. If a notice of your form went to our mail box, that copy can stay longer.' : 'tell us which form.'}
       </p>
       <p>
         <b>Form not working?</b> Email <a href={`mailto:${CONTACT_EMAIL}?subject=Takedown`}>{CONTACT_EMAIL}</a> with "Takedown" in the subject.
@@ -58,7 +58,7 @@ const byHand = storeName({
       <Fragment slot="success">
         <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1">Got it.</h3>
-        <p>We act on a listing, event, photo or text, or a page we read, within 24 hours. {byHand ? 'We delete waitlist details, and other details you sent with our forms, by hand, once a month.' : 'If you asked us to delete details you sent with our forms, we delete them.'} We'll tell you what we did.</p>
+        <p>We act on a listing, event, photo or text, or a page we read, within 24 hours. {byHand ? 'We delete waitlist details, and other details you sent with our forms, by hand, once a month. If a notice of your form went to our mail box, that copy can stay longer.' : 'If you asked us to delete details you sent with our forms, we delete them.'} We'll tell you what we did.</p>
         <a class="btn btn-outline" href="/">Back to Plansy</a>
       </Fragment>
     </FormShell>

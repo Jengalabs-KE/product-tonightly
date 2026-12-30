@@ -18,6 +18,8 @@ function siteLines(slug: string): string[] {
   const partyWords = process.env.PARTIES === "on" ? (/const partyWords = [^?]*\? '([^']*)'/.exec(front)?.[1] ?? "missing") : "";
   const values: Record<string, string> = {
     partyWords,
+    // What the site page says of form details, in the build that is run by default.
+    formWords: /const formWords = byHand \? '([^']*)'/.exec(front)?.[1] ?? "missing",
     email: value("CONTACT_EMAIL"), "COMPANY.name": value("name"), "COMPANY.number": value("number"),
     "COMPANY.tradingAs": value("tradingAs"), DELETION_DAYS: value("DELETION_DAYS"), DELETION_GRACE_DAYS: value("DELETION_GRACE_DAYS"),
     updated: /const updated = '([^']*)'/.exec(front)?.[1] ?? "",

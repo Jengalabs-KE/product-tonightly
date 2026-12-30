@@ -4,6 +4,15 @@ import PageIntro from '../../components/PageIntro.astro';
 import Prose from '../../components/Prose.astro';
 import { CONTACT_EMAIL as email, COMPANY, DELETION_DAYS, DELETION_GRACE_DAYS } from '../../lib/company.ts';
 import { partiesOn } from '../../lib/parties.ts';
+import { storeName } from '../../lib/forms/store.ts';
+// As on /privacy: entries at the forms host are deleted by a person, once a month. The other build names no time.
+const byHand = storeName({
+  PUBLIC_STORE: import.meta.env.PUBLIC_STORE,
+  PUBLIC_SUPABASE_URL: import.meta.env.PUBLIC_SUPABASE_URL,
+  PUBLIC_SUPABASE_ANON_KEY: import.meta.env.PUBLIC_SUPABASE_ANON_KEY,
+  DEV: import.meta.env.DEV,
+}) !== 'supabase';
+const formWords = byHand ? ': a person deletes that by hand, once a month. If a notice of your form went to our mail box, that copy can stay longer.' : '.';
 const partyWords = partiesOn(process.env) ? ' A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.' : '';
 // Google Play's account deletion rule: this page must work without the app and name the app and the developer.
 // Facts: apps/api/src/modules/privacy (DELETION_GRACE_DAYS), private.delete_account, docs/legal/01 section 8.
@@ -78,7 +87,7 @@ const subject = encodeURIComponent('Delete my Plansy account');
       <li><b>A Take or its photos:</b> open the Take and choose Delete.</li>
       <li><b>Allergies, diet and faith:</b> Me, Settings, "Allergies, diet and faith". Clear them, or take back your consent; they are deleted at once.</li>
       <li><b>Permissions</b> (location, contacts, microphone, personalised picks): Me, Settings, "Permissions". Each switch turns one use off.</li>
-      <li><b>Anything else:</b> email <a href={`mailto:${email}`}>{email}</a> and tell us what to delete. We do it within {DELETION_DAYS} days. What you sent with a form on our website can take longer: a person deletes that by hand, once a month.</li>
+      <li><b>Anything else:</b> email <a href={`mailto:${email}`}>{email}</a> and tell us what to delete. We do it within {DELETION_DAYS} days. What you sent with a form on our website can take longer{formWords}</li>
     </ul>
 
     <h2 id="more">More</h2>

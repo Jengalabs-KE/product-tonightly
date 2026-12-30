@@ -125,7 +125,7 @@ No CI was run.
 - Seen on the way, not findings of this walk and not changed: a signed-in web guest on `/plus/not-open` is shown
   the button, though the server takes it from members only; a question back from Tilly still has the "nothing
   matches" text under it; the phone app has no line about Group.
-- The assigned branch name does not follow rule 8 of `CLAUDE.md`. Rename it when landing.
+- The assigned branch name does not follow rule 8 of the repository's rules. Rename it when landing.
 
 ## What is left
 

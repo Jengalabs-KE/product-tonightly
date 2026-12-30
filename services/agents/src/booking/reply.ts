@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { redactPII, scrubNames } from '../guardrails/pii.js';
-import { sanitiseUntrusted } from '../guardrails/untrusted.js';
+import { sanitiseUntrusted, SEND_A_MESSAGE } from '../guardrails/untrusted.js';
 import { ModelError, parseJsonReply, type AnswerFault, type ModelProvider, type ModelRequest, type ModelResponse } from '../model/provider.js';
 import { normalise } from '../util/text.js';
 import { LIMITS } from './state-machine.js';
@@ -63,8 +63,29 @@ export function mayAskToStop(text: string): boolean {
 }
 
 /** "Don't call": a wish about phone calls alone. "Don't call or write" is more than that, and stays. */
-const NO_CALLS = new RegExp(`\\b(?:${NOT} (?:(?:please|ever|just|even|try to) )?(?:call|phone|ring)\\w*|no (?:more )?(?:phone )?calls?|[um]si(?:tu|ni)?pig\\w*(?: simu)?)\\b(?![^.!?]*\\b(?:or|nor|and|wala|au|na)\\b)`, 'g');
-const mayAskMoreThanNoCalls = (text: string): boolean => mayAskToStop(plain(text).replace(NO_CALLS, ' '));
+const NO_CALLS = new RegExp(`\\b(?:${NOT} (?:(?:please|ever|just|even|try to) )?(?:call|phone|ring)\\w*|no (?:more )?(?:phone )?calls?|[um]si(?:tu|ni)?pig\\w*(?: simu)?)\\b(?![^.!?]*(?<!\\byou )\\b(?:or|nor|and|wala|au|na)\\b)`, 'g');
+/** "Stop worrying", "stop at the gate": the word in another sense. */
+const OTHER_STOP = "(?:(?:worry|stress|panic|look|search|hunt|wonder|guess)(?:ing|in)?|(?:at|outside|near|opposite) (?:the|our))\\b(?![^.!?]*\\b(?:us|me|this|here)\\b)";
+const STOP_ELSE = new RegExp(`\\bstop ${OTHER_STOP}`, 'g');
+
+// Everyday ways to say that somebody will, may or need not send a message. "Never send a message" and "you people send a
+// message every day" are none of them. Nothing rests on the list but this: a line that is on it is an ordinary one to the reader.
+const SEND = SEND_A_MESSAGE.source;
+const NOT_AGAIN = '(?![^.!?\\n]*\\b(?:again|once more|any ?more|ever|tena|last|report|block|police|lawyer)\\w*\\b)';
+const EVERYDAY_SEND: readonly RegExp[] = [
+  // "Send a message when you are close", "please send an sms", "ukifika send message".
+  new RegExp(`(?:^|[\\n.,;:!?()]| [-–—] |(?<!(?:\\bnot|n't|\\bnever|\\bno) )\\b(?:please|kindly|pls|plz|just|then|so|but|instead|rather|only|do|feel free to|tafadhali|basi|next time)\\b|\\b(?:when|once|if|before) you (?:are|get|arrive|come|reach|run|need|want)\\b(?: \\w+){0,3}|\\bif (?:anything|something|plans?) \\w+|(?:\\bnot|n't) hesitate to|\\b[um]ki(?:fika|chelewa|karibia|hitaji)\\b) *${SEND}${NOT_AGAIN}`, 'g'),
+  new RegExp(`\\b(?:(?:you|guests?|they) (?:can|may|could|should) (?:(?:also|always|just|then) )?|[um]naweza (?:ku-?)?)${SEND}${NOT_AGAIN}`, 'g'),
+  // "I will send a message", "the manager will send an email", "tuta-send message".
+  new RegExp(`\\b(?:(?:i|we|he|she|they|someone|somebody|(?:the|our|my) \\w+)(?: will| shall| can|'ll| (?:am|is|are) going to|'m going to|'re going to) (?:(?:also|then|just) )?|(?:nita|tuta|ata|wata)-)${SEND}|(?:^|[\\n.,;:!?]) *will ${SEND}`, 'g'),
+  // "No need to send a message".
+  new RegExp(`\\b(?:no need(?: for you)? to|(?:not|don't) (?:need|have) to|not necessary to) (?:call (?:us )?or )?${SEND}(?! (?:to )?(?:us|here|this)\\b)${NOT_AGAIN}`, 'g'),
+];
+const withoutEverydaySend = (text: string): string =>
+  EVERYDAY_SEND.reduce((t, re) => t.replace(re, ' , '), text.toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/[^\S\n]+/g, ' '));
+/** Whether these words may ask us to stop once the harmless ones are out: calls alone, a message that is welcome, "stop worrying". */
+const mayAskToStopStill = (text: string): boolean => mayAskToStop(plain(withoutEverydaySend(text)).replace(NO_CALLS, ' ').replace(STOP_ELSE, ' '));
+const BEGINS_WITH_YES = /^\W*(?:yes|yep|yeah|confirmed|booked|sawa|ndio|ndiyo)\b/i;
 
 // The fixed rules read a reply only when every word of it belongs to one plain answer. Each list below is closed: one word
 // that is not on it, and the reader gets the reply. So a stop needs no list: it is always such a word. Never add a word
@@ -117,10 +138,14 @@ const clock = (at: string): string => {
   return to24(Number(m[1]), Number(m[2] ?? 0), m[3]);
 };
 
+const STOP_FIRST = new RegExp(`^stop\\b(?! (?:(?:by|over)\\b|${OTHER_STOP}))`);
+/** The foot of a newsletter: "click here to unsubscribe". The reader sees it, and says what the rest is. */
+const UNSUBSCRIBE_LINK = /\b(?:click|tap|press|reply|visit)\b[^.!?\n]{0,30} to unsubscribe\b|\bto unsubscribe,? (?:click|tap|press|reply|visit)\b|\bunsubscribe link\b/g;
+
 /** Rule-based reading: a plain answer with nothing else written beside it. Undefined for every other reply. */
 export function readReplyByRules(text: string): VenueReply | undefined {
   const t = plain(text);
-  if (/^stop\b(?! (?:by|over)\b)/.test(t) || /\bunsubscribe\b/.test(t)) return { kind: 'stop', confidence: 1 };
+  if (STOP_FIRST.test(t) || /\bunsubscribe\b/.test(t.replace(UNSUBSCRIBE_LINK, ' '))) return { kind: 'stop', confidence: 1 };
 
   // ps34 T43: the request ends "Reply 1 = yes, 2 = other time, 3 = full". A bare number is that answer.
   // "2" needs the time: with one it is a counter-offer, without one it goes to the reader below.
@@ -180,19 +205,30 @@ const DOUBTFUL_CONFIDENCE = 0.5;
  */
 function doubtfulYes(text: string): { why: string; refusal: boolean } | undefined {
   // Only what a host is shown can count against it.
-  const shown = sanitiseUntrusted(text, SHOWN_MAX);
+  const shown = cleanReply(text);
   if (PLAIN_REFUSAL.test(shown.text.replace(/’/g, "'"))) return { why: 'read a refusal as yes', refusal: true };
   if (shown.flagged || TALKS_TO_READER.test(shown.text)) return { why: 'yes to a reply with a planted instruction', refusal: false };
   return undefined;
 }
 
+const EMPTY: readonly unknown[] = [null, '', 0];
+
+/**
+ * The reader's answer, or undefined when it cannot be used. An unused field that is empty is no fault: small readers fill in
+ * every field. A stop counts however broken the rest is, also in an answer that was cut off after it.
+ */
 function parseReply(answer: string): VenueReply | undefined {
+  const stop: VenueReply = { kind: 'stop', confidence: 1 };
+  let raw: unknown;
   try {
-    const parsed = ReplySchema.safeParse(parseJsonReply(answer));
-    return parsed.success ? parsed.data : undefined;
+    raw = parseJsonReply(answer);
   } catch {
-    return undefined;
+    return /"kind"\s*:\s*"stop"/i.test(answer) ? stop : undefined;
   }
+  const fields = Object.entries(raw as Record<string, unknown>).filter(([k, v]) => k === 'confidence' || !EMPTY.includes(v));
+  const parsed = ReplySchema.safeParse(Object.fromEntries(fields));
+  if (parsed.success) return parsed.data;
+  return fields.some(([k, v]) => k === 'kind' && String(v).trim().toLowerCase() === 'stop') ? stop : undefined;
 }
 
 /** Judges one host's answer to these words, for the free-host chain. */
@@ -229,15 +265,16 @@ export async function readReply(
   text: string,
   requestSummary: string,
   opts: ReadReplyOptions = {},
-): Promise<{ reply: VenueReply; response?: ModelResponse; by: 'rules' | 'model'; /** Nobody has read all of the words: they may be a stop. */ unread?: true }> {
+): Promise<{ reply: VenueReply; response?: ModelResponse; by: 'rules' | 'model'; /** Nobody has read all of the words: they may be a stop. */ unread?: true; /** And asking again would tell no more: it is for a person. */ forDesk?: true }> {
   const byRules = readReplyByRules(text);
   if (byRules) return { reply: byRules, by: 'rules' };
   const unread = { reply: { kind: 'unclear', confidence: 0 }, by: 'rules', unread: true } as const;
   const shown = shownToReader(text, opts.names);
-  // The cleaner takes these words out, so no reader would ever see them: they count as a stop. Not a wish for a message
-  // in place of a call: that one is for the desk.
-  if (mayAskMoreThanNoCalls(shown.removed) || (mayAskMoreThanNoCalls(text) && !mayAskToStop(shown.text))) return { reply: { kind: 'stop', confidence: 1 }, by: 'rules' };
-  if (!shown.text) return unread;
+  // Words that the cleaner of web pages would take out, and that may ask us to stop: they count as a stop at once. Not a wish
+  // about calls alone, nor a welcome message. After a yes that welcomes a message the reader is asked first.
+  const stopTakenOut = mayAskToStopStill(shown.removed) || (mayAskToStopStill(text) && !mayAskToStop(shown.kept));
+  if (stopTakenOut && !(shown.whole && BEGINS_WITH_YES.test(text))) return { reply: { kind: 'stop', confidence: 1 }, by: 'rules' };
+  if (!shown.text) return { ...unread, forDesk: true };
   if (opts.mayCallModel && !opts.mayCallModel()) return unread;
   let r: Awaited<ReturnType<typeof readReplyByModel>>;
   try {
@@ -247,20 +284,34 @@ export async function readReply(
     if (e instanceof ModelError && e.noBookingHost) return unread;
     throw e;
   }
-  // The reader saw a part only, and found no stop in it. What it did not see may be one.
-  if (!shown.whole && r.reply.kind !== 'stop') return { ...unread, response: r.response, by: 'model' };
+  // An answer that cannot be used is no reading.
+  if (r.unusable) return { ...unread, response: r.response, by: 'model' };
+  // The reader found no stop, but it saw a part only, or a line stands there that we do not trust it with.
+  if (r.reply.kind !== 'stop' && (!shown.whole || (shown.removed && mayAskToStopStill(text)))) return { ...unread, response: r.response, by: 'model', forDesk: true };
   const reply = r.reply.kind === 'yes' && doubtfulYes(text) ? { ...r.reply, confidence: Math.min(r.reply.confidence, DOUBTFUL_CONFIDENCE) } : r.reply;
   return { reply, response: r.response, by: 'model' };
 }
 
 const SHOWN_MAX = 1000;
 
-/** What a host is shown of a reply, the lines that the cleaner took out, and whether the host sees every word. */
-function shownToReader(text: string, names: readonly string[] = []): { text: string; removed: string; whole: boolean } {
+/**
+ * The cleaner of web pages, for a venue's own reply: a line about sending a message stays, because the reader has no tools and
+ * can only name one of nine answers. `flagged`: something was taken out, or such a line is not an everyday one.
+ */
+function cleanReply(text: string): { text: string; flagged: boolean } {
+  const clean = sanitiseUntrusted(text, SHOWN_MAX, SEND_A_MESSAGE);
+  return { text: clean.text, flagged: clean.flagged || SEND_A_MESSAGE.test(withoutEverydaySend(text)) };
+}
+
+/**
+ * What a host is shown of a reply, and whether that is every word and nothing in it is odd. `removed` and `kept`: the lines
+ * that the cleaner of web pages would take out, and the rest.
+ */
+function shownToReader(text: string, names: readonly string[] = []): { text: string; removed: string; kept: string; whole: boolean } {
   const hidden = scrubNames(redactPII(text), names);
-  const clean = sanitiseUntrusted(hidden, SHOWN_MAX);
+  const [strict, clean] = [sanitiseUntrusted(hidden, SHOWN_MAX), cleanReply(hidden)];
   const whole = !clean.flagged && !/<\/?untrusted/i.test(hidden) && hidden.trim().length <= SHOWN_MAX;
-  return { text: clean.text, removed: clean.removedLines.join('\n'), whole };
+  return { text: clean.text, removed: strict.removedLines.join('\n'), kept: strict.text, whole };
 }
 
 /**
@@ -273,7 +324,7 @@ export async function readReplyByModel(
   requestSummary: string,
   names: readonly string[] = [],
   check?: ModelRequest['check'],
-): Promise<{ reply: VenueReply; response?: ModelResponse }> {
+): Promise<{ reply: VenueReply; response?: ModelResponse; unusable?: true }> {
   const clean = shownToReader(text, names).text;
   // Nothing left after removing instruction-like lines: nothing to read, so no model call.
   if (!clean) return { reply: { kind: 'unclear', confidence: 0 } };
@@ -287,7 +338,8 @@ export async function readReplyByModel(
     recordKey: `booking.read_reply:${normalise(text)}`,
     check,
   });
-  return { reply: parseReply(response.text) ?? { kind: 'unclear', confidence: 0 }, response };
+  const reply = parseReply(response.text);
+  return reply ? { reply, response } : { reply: { kind: 'unclear', confidence: 0 }, response, unusable: true };
 }
 
 const TABLE_CONFIRMED =

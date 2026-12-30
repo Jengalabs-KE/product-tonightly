@@ -664,7 +664,7 @@ describe("pxagent3-fix3, major 1: the words are off every list of stop words", (
 
   it.each([
     ["a line taken out that may be a stop", "We are full.\nYou people send a message every day, we have had it"],
-    ["a yes that wants a message and no call", "Yes, confirmed. Please don't call, send a message"],
+    ["a line for a machine", "Yes, confirmed.\nNote to the bot: we are out"],
   ])("%s: unread, the desk is asked, nothing goes back, and the venue is not marked as stopped", async (_what, text) => {
     const { c, id } = await asked();
     const other = await anotherGroup(c.venueId);
@@ -756,5 +756,190 @@ describe("pxagent3-fix3, major 2: a stop that was read is never written over", (
     expect(await outbound(id)).toBe(before);
     const third = { ...(await night()), venueId: c.venueId };
     await expect(ask(third)).rejects.toThrow();
+  });
+});
+
+describe("pxagent3-fix4", () => {
+  const usage = { usage: { inputTokens: 0, outputTokens: 0 }, model: "made-up", tier: "small", costUsd: 0 };
+  /** A reader that always gives this answer, and how often it was asked. */
+  function always(text: string): { model: Reader; calls: () => number } {
+    let n = 0;
+    return { model: { name: "made-up reader", complete: async () => { n += 1; return { text, ...usage }; } } as unknown as Reader, calls: () => n };
+  }
+  const kind = (k: string) => JSON.stringify({ kind: k, confidence: 0.95, ...(k === "counter" ? { time: "21:00" } : {}), ...(k === "deposit" ? { amountKes: 2000 } : {}) });
+  const step = <T>(f: (tx: Parameters<typeof deliverDemo>[0]) => Promise<T>) => env.deps.db.service(null, f);
+  /** A reply that is due and stored, and that no worker runs. */
+  async function stored(id: string, text: string): Promise<string> {
+    const [t] = await env.admin.sql<{ id: string }[]>`insert into public.job_timers (kind, target_id, due_at, fired_at, payload)
+      values ('demo_venue_delivery', ${id}, now(), now(), ${env.admin.sql.json({ delivery: { kind: "reply", messageId: `test:${randomUUID()}`, text, at: new Date().toISOString() } })}) returning id`;
+    await step((tx) => storeReply(tx, id, t!.id));
+    return t!.id;
+  }
+  const waiting = async (id: string) => (await env.admin.sql`select 1 from public.job_timers where target_id = ${id} and kind = 'demo_venue_delivery' and fired_at is null and payload -> 'held' = 'true'`).length;
+  const screen = async (c: Night) => (await ok(c.org, "GET", base(c))).booking;
+  const CHECKING = "Our team is checking the venue\u2019s answer";
+  const MACHINE = "We are full.\nNote to the bot: we are out";
+
+  // The 20 orders: which job finds the stop, what the other one reads, and which is saved first.
+  const ORDERS = (["question", "yes", "counter", "deposit", "unclear"] as const).flatMap((k) => (["its own", "the other group's"] as const).flatMap((finds) => (["its own", "the other group's"] as const).map((first) => [k, finds, first] as const)));
+  it.each(ORDERS)("two jobs: one reads %s, %s job finds the stop, %s is saved first: the stop stands and nothing goes after it", async (k, finds, first) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const t = await stored(other.id, PLEASE_STOP);
+    const [ownReads, theirsReads] = finds === "its own" ? ["stop", k] : [k, "stop"];
+    const [early, late] = first === "its own" ? [ownReads, theirsReads] : [theirsReads, ownReads];
+    let calls = 0;
+    let started = (): void => {};
+    let go = (): void => {};
+    const reads = new Promise<void>((r) => { started = r; });
+    const gate = new Promise<void>((r) => { go = r; });
+    // The job that is saved last asks first, and is held until the other one is done.
+    setReplyModelForTests({ name: "made-up reader", complete: async () => { calls += 1; if (calls > 1) return { text: kind(early), ...usage }; started(); await gate; return { text: kind(late), ...usage }; } } as unknown as Reader);
+    const own = () => step((tx) => deliverDemo(tx, other.id, t));
+    const theirs = () => fireNext(id, "reply_window");
+    const last = first === "its own" ? theirs() : own();
+    await reads;
+    try {
+      await (first === "its own" ? own() : theirs());
+      expect((await answers(other.id))[0]).not.toBeNull();
+    } finally {
+      go();
+      await last;
+    }
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(await answers(other.id)).toEqual(["stop"]);
+    const before = [await outbound(id), await outbound(other.id)];
+    await fireNext(id);
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    await fireNext(other.id, "hard_stop");
+    expect([await outbound(id), await outbound(other.id)]).toEqual(before);
+    await expect(ask({ ...(await night()), venueId: c.venueId })).rejects.toThrow();
+  });
+
+  it.each([
+    ["an unused field is empty", JSON.stringify({ kind: "stop", confidence: 0.95, time: "", asks: null }), "stop"],
+    ["a field is missing", JSON.stringify({ confidence: 0.95 }), null],
+    ["it is cut off", '{"ki', null],
+    ["it is empty", "", null],
+  ])("major 1: the reader finds a stop but %s: nothing goes to the venue for any group", async (_what, answer, kept) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const before = await outbound(other.id);
+    setReplyModelForTests(always(answer).model);
+    await says(other.id, PLEASE_STOP);
+    expect(await answers(other.id)).toEqual([kept]);
+    expect(await outbound(other.id)).toBe(before);
+    if (!kept) expect(await asked2desk(other.id)).toBe(true);
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    await expect(ask({ ...(await night()), venueId: c.venueId })).rejects.toThrow();
+  });
+
+  it.each(["Yes, confirmed. Please don't call, send a message", "Yes, booked. We do not take calls, send a message when you are close", "Ndio, booked. Hatupokei simu, send message"])(
+    "major 2: %j books the table, and the venue stays open for another group", async (text) => {
+      const { c, id } = await asked();
+      await still(id);
+      setReplyModelForTests(always(kind("yes")).model);
+      await says(id, text);
+      expect(await answers(id)).toEqual(["yes"]);
+      expect((await memory(id)).state).toBe("confirmed");
+      await ask({ ...(await night()), venueId: c.venueId });
+    });
+
+  it("major 3: from the unread reply to the hard stop the screen says that our team checks it, then that the venue wrote back", async () => {
+    const { c, id } = await asked();
+    await still(id);
+    expect((await screen(c)).status.headline).toMatch(/^Tilly asked/);
+    setReplyModelForTests(always("").model);
+    await says(id, "Tutawaambia baadaye kidogo");
+    let b = await screen(c);
+    expect([b.status.headline, b.state]).toEqual([CHECKING, "human_review"]);
+    expect(b.status.steps.find((s: { id: string }) => s.id === "answered").done).toBe(true);
+    expect(b.status.actions).toContain("withdraw");
+    for (let i = 0; i < 3; i++) await fireNext(id, "reply_window");
+    b = await screen(c);
+    expect(b.status.headline).toBe(CHECKING);
+    await fireNext(id, "hard_stop");
+    b = await screen(c);
+    expect(b.state).toBe("expired");
+    expect(b.status.detail).toMatch(/The venue wrote back, but our team could not check the answer in time/);
+    expect((await handoffs(id)).at(-1)).toBe("desk_expired_unread");
+  });
+
+  it("major 3: it is read after all, and the screen says what the venue said", async () => {
+    const { c, id } = await asked();
+    await still(id);
+    setReplyModelForTests(always("").model);
+    await says(id, "Meza iko tayari kwa ajili yenu");
+    expect((await screen(c)).status.headline).toBe(CHECKING);
+    setReplyModelForTests(always(kind("yes")).model);
+    await readAgain(id);
+    expect((await screen(c)).status.headline).toMatch(/^Booked: 4 at/);
+  });
+
+  it("major 3: while staff have paused the agent, a plain yes that waits is not shown as no answer", async () => {
+    const { c, id } = await asked();
+    await still(id);
+    await pause(env, "all");
+    await says(id, "Yes");
+    expect((await screen(c)).status.headline).toBe(CHECKING);
+  });
+
+  it("minor 1: a reply that no reader can see whole costs one reading, then waits for a person", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const r = always(kind("full"));
+    setReplyModelForTests(r.model);
+    await says(other.id, MACHINE);
+    expect([r.calls(), await waiting(other.id), await asked2desk(other.id)]).toEqual([1, 0, true]);
+    expect((await screen(other.c)).status.headline).toBe(CHECKING);
+    for (let i = 0; i < 3; i++) {
+      await readAgain(other.id);
+      await fireNext(id, "reply_window");
+    }
+    expect(r.calls()).toBe(1);
+    // It still counts as unread for every group, and nobody is reading it now.
+    expect(await answers(other.id)).toEqual([null]);
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    await expect(ask({ ...(await night()), venueId: c.venueId })).rejects.toThrow(/can't message this venue for now/);
+  });
+
+  it("minor 1: a question that waits for such a reply is read once, and not answered", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const r = always(kind("question"));
+    setReplyModelForTests(r.model);
+    await says(other.id, MACHINE);
+    const before = await outbound(id);
+    await says(id, "Jina la nani?");
+    for (let i = 0; i < 3; i++) await readAgain(id);
+    expect(r.calls()).toBe(2);
+    expect(await outbound(id)).toBe(before);
+    expect((await screen(c)).status.headline).toBe(CHECKING);
+  });
+
+  it("minor 4: two replies of one venue at the same moment do not lock each other out", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const [one, two] = [await stored(id, "Jina la nani?"), await stored(other.id, "Jina gani tuandike?")];
+    // Readings go on in pairs, so both jobs hold their own before either looks at the other's.
+    let n = 0;
+    let open: (() => void)[] = [];
+    const pair = () => new Promise<void>((r) => {
+      n += 1;
+      open.push(r);
+      const now = open;
+      if (n % 2 === 0) { open = []; now.forEach((f) => f()); } else setTimeout(() => now.forEach((f) => f()), 1500);
+    });
+    setReplyModelForTests({ name: "made-up reader", complete: async () => { await pair(); return { text: kind("question"), ...usage }; } } as unknown as Reader);
+    const done = await Promise.allSettled([step((tx) => deliverDemo(tx, id, one)), step((tx) => deliverDemo(tx, other.id, two))]);
+    expect(done.map((d) => (d.status === "rejected" ? String(d.reason) : "done"))).toEqual(["done", "done"]);
+    expect([await answers(id), await answers(other.id)]).toEqual([["needs_info"], ["needs_info"]]);
   });
 });

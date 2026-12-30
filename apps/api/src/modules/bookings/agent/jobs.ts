@@ -31,8 +31,8 @@ import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
 import { askDeskFor, holdOf, tellOrganiser } from "../handoff";
 import { ownTableHere, planMoved, sameTable, yesKept } from "./plan-moved";
-import { keepReading, readKeptReplies, readWords } from "./venue-word";
-import { AGENT_ENDED_STATES, contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
+import { FOR_DESK, keepReading, leaveToDesk, readKeptReplies, readWords, wordsNow } from "./venue-word";
+import { AGENT_ENDED_STATES, contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, venueWrote, type AgentRow } from "./store";
 
 const str = (v: unknown): string => {
   if (typeof v !== "string") throw new Error("payload field missing");
@@ -159,8 +159,10 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   // The desk ran out of time: the organiser hears it, so they can call or walk in. A venue that replied
   // yes is never reported as not confirming. The same when a kept yes waited for the desk and the plan wants that
   // table again. If the plan went elsewhere, they were told of the yes when it came. Nor when they have their own table there.
-  if (state === "expired" && !ownTable && (withDesk || (keptYes && !why)))
-    await tellOrganiser(tx, row.planId, row, keptYes ? (noteWent ? "desk_expired_yes" : "desk_expired_yes_not_told") : "desk_expired");
+  // Nor one that wrote back in words nobody has read yet: they may be a yes.
+  const wrote = hardStop && !keptYes && (await venueWrote(tx, row.id));
+  if (state === "expired" && !ownTable && (withDesk || ((keptYes || wrote) && !why)))
+    await tellOrganiser(tx, row.planId, row, keptYes ? (noteWent ? "desk_expired_yes" : "desk_expired_yes_not_told") : wrote ? "desk_expired_unread" : "desk_expired");
   // The request never left: the pause was not lifted in time, or when it was the request could no longer go.
   else if (!row.agentMemory.requestKey && !why && (state === "expired" || (state === "send_failed" && payload.held === true))) await tellOrganiser(tx, row.planId, row, "not_sent");
   return { action, state };
@@ -190,16 +192,19 @@ async function repliedYes(tx: Tx, bookingId: string): Promise<boolean> {
   return last !== undefined && last.answer !== "no";
 }
 
-/** A reply nobody may act on now: the desk is asked, once, and it waits, also when the request is over (it may be a stop). */
+/**
+ * A reply nobody may act on now: the desk is asked, once, and it waits, also when the request is over (it may be a stop).
+ * `again: false`: no reader can ever see all of it, so it waits for a person and is not tried again.
+ */
 async function keepReply(tx: Tx, row: AgentRow, messageId: string, what: "venue_reply_paused" | "venue_reply_unread", timerRowId: string,
-  payload: Record<string, unknown>): Promise<void> {
+  payload: Record<string, unknown>, again = true): Promise<void> {
   if (payload.held !== true) {
     await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
              values (${row.id}, ${row.planId}, ${row.state}, ${row.state}, 'venue', jsonb_build_object('what', ${what}::text, 'messageId', ${messageId}::text))`;
     await tx`update public.bookings set state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
     await askDeskFor(tx, row.id);
   }
-  await waitForLift(tx, row.id, timerRowId, { ...payload, held: true });
+  if (again) await waitForLift(tx, row.id, timerRowId, { ...payload, held: true });
 }
 
 /**
@@ -221,11 +226,14 @@ async function keepWhilePaused(tx: Tx, row: AgentRow, d: Extract<TB.DemoDelivery
 async function readForVenue(tx: Tx, bookingId: string, timerRowId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
   const [row] = await tx<AgentRow[]>`select id, place_id from public.bookings where id = ${bookingId}`;
   if (!row) return { action: "gone" };
-  if (!(await agentPaused(tx, row)) && (await readKeptReplies(tx, replyModel(), row, new Date()))) return { action: "read" };
+  if (!(await agentPaused(tx, row))) await readKeptReplies(tx, replyModel(), row, new Date());
+  const now = await wordsNow(tx, str((payload.delivery as { messageId?: unknown } | undefined)?.messageId));
+  if (now !== "waits") return { action: now };
   await waitForLift(tx, bookingId, timerRowId, payload);
   return { action: "reply_unread" };
 }
 
+type Reading = Parameters<typeof keepReading>[2];
 /** Answers the agent may write back to at once. */
 const MAY_WRITE_BACK: readonly string[] = ["NEEDS_INFO", "YES_UNSURE", "UNCLEAR"];
 
@@ -273,12 +281,17 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
     const kept = await keepWhilePaused(tx, row, d, at, timerRowId, payload);
     if (kept) return kept;
   }
-  const read = await readWords(replyModel(), row.agentMemory, d.messageId, d.text, at);
-  if (!read) {
-    await keepReply(tx, row, d.messageId, "venue_reply_unread", timerRowId, payload);
-    return { action: "reply_unread" };
+  // A reading that waits for other words of the venue came with the timer: no reader is asked twice for it.
+  const read = payload.reading ? { event: payload.reading as Reading, by: "kept" }
+    : (await wordsNow(tx, d.messageId)) === FOR_DESK ? FOR_DESK : await readWords(replyModel(), row.agentMemory, d.messageId, d.text, at);
+  if (!read || read === FOR_DESK) {
+    if (read) await leaveToDesk(tx, d.messageId);
+    await keepReply(tx, row, d.messageId, "venue_reply_unread", timerRowId, payload, !read);
+    return { action: read ?? "reply_unread" };
   }
   const { by } = read;
+  // It asks for an answer, and the venue may have written more that nobody has read: that is read first. All is saved in one order.
+  const othersRead = withDesk || !MAY_WRITE_BACK.includes(read.event.answer) || (await readKeptReplies(tx, replyModel(), row, at, read.event));
   const event = await keepReading(tx, d.messageId, read.event);
   // The desk may have taken the booking while this waited: it has the words already.
   if (withDesk && payload.held === true && event.answer !== "STOP") return { action: "with_desk" };
@@ -291,9 +304,8 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
     await tx`update public.bookings set state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
     return { action: "with_desk" };
   }
-  // It asks for an answer, and the venue has written more that nobody could read: that is read first.
-  if (MAY_WRITE_BACK.includes(event.answer) && !(await readKeptReplies(tx, replyModel(), row, at))) {
-    await keepReply(tx, row, d.messageId, "venue_reply_unread", timerRowId, payload);
+  if (!othersRead && MAY_WRITE_BACK.includes(event.answer)) {
+    await keepReply(tx, row, d.messageId, "venue_reply_unread", timerRowId, { ...payload, reading: event });
     return { action: "reply_unread" };
   }
   const r = await runAgentEvent(tx, row, event, { cause: "venue", by: null, now: at });

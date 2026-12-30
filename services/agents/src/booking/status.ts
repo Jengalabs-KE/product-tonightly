@@ -58,7 +58,13 @@ export function noteLine(b: Booking): string | null {
   return notToldLine(b) ?? (venueWritten(b) && !venueTold(b) ? WROTE : null);
 }
 
-export function bookingStatus(b: Booking): BookingStatus {
+/** The venue has the request and we wait for its answer. */
+export const AWAITS_ANSWER: readonly BookingState[] = ['sending', 'sent', 'delivered', 'read', 'waiting', 'followed_up', 'clarifying', 'human_review', 'no_reply'];
+const ALSO_WROTE: readonly BookingState[] = ['needs_info', 'counter_offered', 'deposit_info', 'confirmed'];
+const CHECKING = { headline: 'Our team is checking the venue’s answer', detail: 'A person reads unclear answers. You hear from us soon.' };
+
+/** `wrote`: the venue wrote something that nobody has read yet, or that waits for a person. The machine does not know of it. */
+export function bookingStatus(b: Booking, opts: { wrote?: boolean } = {}): BookingStatus {
   const t = (iso: string) => venueTime(iso, b.utcOffsetMinutes);
   const n = b.details.partySize;
   const at = t(b.details.slot);
@@ -66,7 +72,7 @@ export function bookingStatus(b: Booking): BookingStatus {
   const final = TERMINAL_STATES.includes(b.state) || b.state === 'send_failed';
   const asked = b.messagesSent > 0 && ASKED.includes(b.state);
   const seen = SEEN.includes(b.state) || (b.state === 'followed_up' && b.delivered);
-  const answered = b.venueAnswered;
+  const answered = b.venueAnswered || (opts.wrote === true && (AWAITS_ANSWER.includes(b.state) || ALSO_WROTE.includes(b.state) || b.state === 'expired'));
   const booked = b.state === 'confirmed' || b.state === 'completed';
   const steps: StatusStep[] = [
     { id: 'asked', label: 'Tilly asked the venue', done: asked },
@@ -139,8 +145,7 @@ export function bookingStatus(b: Booking): BookingStatus {
       actions.push('call_yourself');
       break;
     case 'human_review':
-      headline = 'Our team is checking the venue’s answer';
-      detail = 'A person reads unclear answers. You hear from us soon.';
+      ({ headline, detail } = CHECKING);
       break;
     case 'confirmed': {
       tone = 'good';
@@ -209,6 +214,14 @@ export function bookingStatus(b: Booking): BookingStatus {
     default:
       tone = final ? 'ended' : 'waiting';
       headline = 'Booking';
+  }
+  if (opts.wrote) {
+    if (AWAITS_ANSWER.includes(b.state)) {
+      tone = 'waiting';
+      ({ headline, detail } = CHECKING);
+    } else if (b.state === 'expired') detail = 'The venue wrote back, but our team could not check the answer in time. Nothing is booked. Call them, or walk in.';
+    // The desk's own yes comes after it read the words.
+    else if (ALSO_WROTE.includes(b.state) && b.confirmed?.by !== 'human') detail = `${detail} The venue also wrote something that our team is still checking.`;
   }
   // Also where the headline is about something else: never silent about a venue that still expects the group.
   if (['declined', 'no_reply', 'expired'].includes(b.state) && notToldLine(b)) detail = `${detail} ${notToldLine(b)}`;

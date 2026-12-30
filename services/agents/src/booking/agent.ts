@@ -525,6 +525,8 @@ export class BookingAgent {
     if (read.unread && OPEN_REQUEST.includes(b.state) && !b.pendingChange) {
       b.unclearReplies++;
       await this.toHuman(b, 'a reply nobody could read');
+    } else if (read.unread && b.pendingChange) {
+      await this.tellOrganiser(b, `${b.venue.name} replied: "${quote(text)}". I can't tell what it means for the change. ${this.stillStands(b)}`, ['Call them yourself']);
     } else await this.applyReply(b, reply, text);
     return b;
   }

@@ -382,6 +382,18 @@ describe('booking agent: changes, cancels, waitlist and group news', () => {
     expect([b.state, b.request.partySize, b.pendingChange]).toEqual(['confirmed', 6, undefined]);
   });
 
+  it('a reply to an open change that nobody could read: nothing goes back to the venue, and the organiser hears it', async () => {
+    const b = await confirmed();
+    await changeTo(b.id, 9);
+    const text = 'Kindly end this chat for good';
+    model.complete = async () => ({ text: '', usage: { inputTokens: 0, outputTokens: 0 }, model: 'made-up', tier: 'small', costUsd: 0 });
+    const sent = tools.whatsapp.sent.length;
+    await reply(b.id, text);
+    expect(tools.whatsapp.sent.length).toBe(sent);
+    expect(lastTold()).toContain(text);
+    expect([b.state, b.request.partySize, b.pendingChange?.partySize]).toEqual(['confirming', 6, 9]);
+  });
+
   it('applies a yes that comes after 45 minutes of silence', async () => {
     const b = await confirmed();
     await changeTo(b.id, 9);

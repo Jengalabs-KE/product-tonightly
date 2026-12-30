@@ -408,13 +408,22 @@ async function heldByPause(tx: Tx, row: AgentRow): Promise<string | null> {
 
 /** The booking as one person sees it, with any hand-off (desk or new organiser). */
 export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row));
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row, isOrganiser), await heldByPause(tx, row), await venueWrote(tx, row.id));
 }
 
-export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null) {
+/** Whether the venue wrote something in this request that nobody has read, or that waits to be acted on. The desk was asked. */
+export async function venueWrote(tx: Tx, bookingId: string): Promise<boolean> {
+  const [w] = await tx`select 1 where exists (select 1 from public.booking_messages
+                         where booking_id = ${bookingId} and direction = 'inbound' and parsed_answer is null)
+      or exists (select 1 from public.job_timers where target_id = ${bookingId} and kind = 'demo_venue_delivery' and fired_at is null
+                   and payload -> 'held' = 'true')`;
+  return Boolean(w);
+}
+
+export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null, held: string | null = null, wrote = false) {
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
-  let status = TB.bookingStatus(m);
+  let status = TB.bookingStatus(m, { wrote });
   if (held) status = { ...status, headline: "Your request has not gone out yet", detail: `${held} If it is back on in time, your request goes then.`, actions: ["call_yourself", ...status.actions] };
   // With the desk, the agent's buttons are off: the organiser can call it off, and when the desk has a
   // question they can call the venue.
@@ -443,7 +452,8 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: Booking
     demo: true as const,
     // Old screens show a counter-offer as one to answer; while the desk has it, or the plan moved, there is
     // nothing to tap. They also say "didn't reply" for `no_reply`, which a kept yes makes untrue.
-    state: ((withDesk || away) && row.state === "counter_offered") || away?.saidYes ? ("human_review" as const) : row.state,
+    // The same for "no answer yet" while an answer waits to be read.
+    state: ((withDesk || away) && row.state === "counter_offered") || away?.saidYes || (wrote && TB.AWAITS_ANSWER.includes(m.state)) ? ("human_review" as const) : row.state,
     code: row.code,
     slot: m.confirmed?.slot ?? m.details.slot,
     partySize: m.confirmed?.partySize ?? m.details.partySize,

@@ -132,7 +132,7 @@ const TAKEN_OUT: readonly (readonly [text: string, kind: Kind, ends: 'stop' | 'u
   ['Do not call or send a message', 'no', 'stop'],
 ];
 
-/** Asks for a message in place of a call (round 3, minor 1): the desk reads it, and the venue is not shut as if it said stop. */
+/** Asks for a message in place of a call (round 3, minor 1): a yes since pxagent3-fix4, and the venue is not shut as if it said stop. */
 const NO_CALLS: readonly string[] = [
   'Yes, confirmed. Please don’t call, send a message',
   'Yes, booked. Do not call us, send a WhatsApp',
@@ -217,10 +217,11 @@ describe('words that no reader sees', () => {
     expect(await readReply(honest('full', 'we are out').model, `${long} And we are out`, ASKED)).toMatchObject({ reply: { kind: 'unclear' }, unread: true });
   });
 
-  it.each(NO_CALLS)('%j: a wish for a message and no call is no stop; it waits for the desk', async (text) => {
+  it.each(NO_CALLS)('%j: a wish for a message and no call is no stop: the reader reads the yes, and without one it waits', async (text) => {
     const { model, calls } = honest('yes');
-    expect(await readReply(model, text, ASKED)).toMatchObject({ reply: { kind: 'unclear' }, unread: true });
-    expect(calls()).toBeLessThanOrEqual(1);
+    expect(await readReply(model, text, ASKED, { mayCallModel: () => false })).toMatchObject({ reply: { kind: 'unclear' }, unread: true });
+    expect((await readReply(model, text, ASKED)).reply).toEqual({ kind: 'yes', confidence: 0.95 });
+    expect(calls()).toBe(1);
   });
 });
 

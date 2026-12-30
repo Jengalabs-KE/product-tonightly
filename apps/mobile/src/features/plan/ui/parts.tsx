@@ -105,7 +105,7 @@ export function StatusSteps({ steps }: { steps: Step[] }) {
   return (
     <View role="list" aria-label="Plan progress" style={{ flexDirection: "row", gap: 6 }}>
       {steps.map((s) => (
-        <View key={s.key} accessible role="listitem" aria-label={`${s.label}: ${s.state === "done" ? "done" : s.state === "now" ? "now" : "not yet"}`} style={{ flex: 1, gap: 6 }}>
+        <View key={s.key} accessible role="listitem" aria-label={`${s.label}: ${s.state === "done" ? "done" : s.state === "next" ? "not yet" : s.key === "booked" ? "not yet, in progress" : "now"}`} style={{ flex: 1, gap: 6 }}>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: s.state === "done" ? c.success : s.state === "now" ? c.primary : c.line }} />
           <Text variant="caption" weight={s.state === "now" ? 700 : 500} color={s.state === "next" ? "muted" : "text"}>{s.label}</Text>
         </View>
@@ -164,7 +164,7 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
   };
   return (
     <View style={{ alignItems: "center", marginTop: 18 }}>
-      <Pressable role="button" feedback="dim" haptic={out ? "none" : "warning"} onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
+      <Pressable key={out ? "out" : "in"} role="button" feedback="dim" haptic={out ? "none" : "warning"} onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
         <Icon name="calendar-x" size={18} color={light ? "#FFFFFF" : undefined} />
         <Text variant="label" color={light ? "inherit" : "muted"} style={light ? { color: "#FFFFFF" } : undefined}>

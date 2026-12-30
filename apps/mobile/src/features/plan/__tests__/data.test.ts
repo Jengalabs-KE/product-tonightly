@@ -260,11 +260,11 @@ describe("booking stand-in", () => {
     const b = localBookings({ seenAfterMs: 1 });
     await b.send(PLAN, "p", details);
     b.preview(PLAN, "counter");
-    const c = await b.acceptCounter(PLAN);
+    const c = await b.acceptCounter(PLAN, (await b.get(PLAN))!);
     expect(c.details.time).toBe(1245);
     expect(c.state).toBe("confirmed");
     const b2 = localBookings();
     await b2.send(PLAN, "p", details);
-    expect((await b2.cancel(PLAN)).state).toBe("withdrawn");
+    expect((await b2.cancel(PLAN, (await b2.get(PLAN))!)).state).toBe("withdrawn");
   });
 });

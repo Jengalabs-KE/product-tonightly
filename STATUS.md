@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the phone says about a booking only what is so (pxtrue1)
+
+A request, a wait for the organiser's yes, a booking of one's own and a cancelled one each have their own true words, for the organiser and for friends. An offer that changes under the finger is not taken. The booking switch is off and was not touched. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxtrue1-fix2.md`.
+
 ## 30 Dec 2026: the privacy pages say what is so (pxpriv1)
 
 The website, the app's notice and the web app name the same times and the same rules, and a test compares them. A person who said no to an outside service is told so by the server too. No database step. What is left has its rows in docs/OPEN-ITEMS.md; some points are for the advocate. See `.handover/pxpriv1-fix4.md`.

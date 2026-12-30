@@ -45,18 +45,18 @@ describe("the screen", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const { search, save } = show();
     await waitFor(() => expect(search).toHaveBeenCalledWith({ q: "Made Up Garden", limit: 10 }));
-    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" }));
     fireEvent.click(screen.getByRole("button", { name: "Save to Want to go" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save).toHaveBeenCalledWith({ placeId: PLACE.id, sourceLink: LINK });
-    expect(await screen.findByText("Saved to Want to go.")).toBeTruthy();
+    expect(await screen.findByText("Saved Made Up Garden to Want to go.")).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
   it("does not save until a place is picked", async () => {
     const { save } = show();
-    await screen.findByRole("radio", { name: "Made Up Garden" });
+    await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" });
     fireEvent.click(screen.getByRole("button", { name: "Save to Want to go" }));
     expect(save).not.toHaveBeenCalled();
   });
@@ -73,7 +73,7 @@ describe("the screen", () => {
     expect(await screen.findByText("The search didn't work.")).toBeTruthy();
     expect(screen.queryByText("No match. Try the name of the place.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("radio", { name: "Made Up Garden" })).toBeTruthy();
+    expect(await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" })).toBeTruthy();
     expect(screen.queryByText("The search didn't work.")).toBeNull();
     expect(search).toHaveBeenCalledTimes(2);
   });
@@ -84,6 +84,55 @@ describe("the screen", () => {
     expect(screen.queryByRole("button", { name: "Save to Want to go" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(onSignIn).toHaveBeenCalled();
+  });
+});
+
+describe("the small findings of the walk", () => {
+  const show = (over: Partial<Parameters<typeof SaveLinkView>[0]> = {}) => {
+    const search = vi.fn(async () => [PLACE]);
+    const onDone = vi.fn();
+    render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><KitV2ThemeProvider theme="light"><SaveLinkView initial={LINK} search={search} save={vi.fn(async () => undefined)} signedIn onSignIn={vi.fn()} onDone={onDone} {...over} /></KitV2ThemeProvider></SafeAreaProvider>);
+    return { search, onDone };
+  };
+
+  it.each(["https://instagram.com", "https://www.instagram.com/", "https://www.tiktok.com/?lang=en"])("a site's own address is not a post: %s (m8)", (bare) => {
+    expect(readPasted(bare)).toEqual({ kind: "error", message: "Paste the link of a post." });
+    const { search } = show({ initial: bare });
+    expect(screen.getByText("Paste the link of a post.")).toBeTruthy();
+    expect(screen.queryByTestId("save-link-search")).toBeNull();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("the saved line names the place (m9)", async () => {
+    show({ initial: `Made Up Garden ${LINK}` });
+    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to Want to go" }));
+    expect(await screen.findByText("Saved Made Up Garden to Want to go.")).toBeTruthy();
+  });
+
+  it("two places with one name are told apart by a plain kind and the area (m10)", async () => {
+    const place = (n: string, areaId: string | null) => ({ ...PLACE, id: n, name: "Twin Test Place", category: "drinks", subcategory: "wine-bar", areaId });
+    show({
+      initial: `Twin ${LINK}`,
+      search: async () => [place("a", "k"), place("b", "w"), place("c", null)] as unknown as FoundPlace[],
+      areaNames: { k: "Karen", w: "Westlands" },
+    });
+    expect(await screen.findByRole("radio", { name: "Twin Test Place, Wine bar, Karen" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Twin Test Place, Wine bar, Westlands" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Twin Test Place, Wine bar" })).toBeTruthy();
+    expect(screen.getByText("Wine bar · Karen")).toBeTruthy();
+    expect(screen.queryByText("wine-bar")).toBeNull();
+  });
+
+  it("has a Back button, before and after saving (m11)", async () => {
+    const { onDone } = show({ initial: `Made Up Garden ${LINK}` });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden, Restaurant" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to Want to go" }));
+    await screen.findByText("Saved Made Up Garden to Want to go.");
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(onDone).toHaveBeenCalledTimes(2);
   });
 });
 

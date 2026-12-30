@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the small findings of finding places on the phone (pxwalk9)
+
+The way back stands under the status bar on every page of a search and can be tapped. "Write a Take" opens from a place, for that place, and sends once. Words in another alphabet get a true answer. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk9-fix1.md`.
+
 ## 30 Dec 2026: an event says where it comes from (pxvia1)
 
 An event that came from a partner names that partner, and the name carries a link only when the link is that partner's own. No link leads into an inside network. No new package, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxvia1-fix2.md`.

@@ -178,10 +178,13 @@ function SaveButton({ saved, name, onPress, onPhoto }: { saved: boolean; name: s
   return <IconButton icon={"heart" as never} onPhoto={onPhoto} selected={saved} label={saved ? `Saved: ${name}. Tap to unsave` : `Save ${name}`} onPress={onPress} />;
 }
 
-/** The one tag a card carries on its photo: an event's date, else its first calm badge. */
+/**
+ * The one tag a card carries on its photo: its first calm badge. An event's date is not one: it can be long enough to
+ * run under the heart, so it is a line of its own above the name.
+ */
 function photoTag(item: HubItem): { tag: ReactNode; rest: BadgeSpec[] } {
   const { art, below } = splitBadges(item.badges);
-  if (item.kind === "event") return { tag: <Tag kind="glass">{item.when}</Tag>, rest: item.badges };
+  if (item.kind === "event") return { tag: undefined, rest: item.badges };
   const first = art[0];
   return { tag: first ? <Tag kind={first.tone === "new" ? "new" : "glass"}>{first.text}</Tag> : undefined, rest: below };
 }
@@ -245,7 +248,8 @@ function Tile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: Car
             {tag ? <View style={{ position: "absolute", top: space[3], left: space[3] }}>{tag}</View> : null}
           </Photo>
         </CardPhoto>
-        <Text variant="headline" lines={2} style={{ marginTop: space[2] }}>{name}</Text>
+        {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600} style={{ marginTop: space[2] }}>{item.when}</Text> : null}
+        <Text variant="headline" lines={2} style={{ marginTop: item.kind === "event" ? space[1] : space[2] }}>{name}</Text>
         <MadeUp name={name} />
         <Text variant="footnote" color="text-muted" lines={2} style={{ marginTop: 1 }}>{metaLine(item)}</Text>
       </Pressable>

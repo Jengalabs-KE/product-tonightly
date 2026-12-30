@@ -88,13 +88,16 @@ export const RIGHT_NOW_TRAVEL_MIN = 30;
 export const PAGE = 20;
 /** The furthest the search route skips; past it, it refuses. */
 export const MAX_OFFSET = 500;
-/** The website's words for a list that is cut there. */
-export const CUT_WORDS = "The list goes no further than this page. Narrow your search to see if there is more.";
+/** The website's words for a list that is cut there, without "page": the phone has one long list. */
+export const CUT_WORDS = "This list goes no further. Narrow your search to see if there is more.";
 
 export type Where = { lat?: number; lng?: number; city?: string; pointFrom?: "device" | "area" };
 export type SearchQueryIn = NonNullable<RequestOf<"search">["query"]>;
 
 const csv = (xs: readonly string[]) => (xs.length ? xs.join(",") : undefined);
+
+/** Things to do come one answer at most: the list route cannot skip rows. A full answer may be cut. */
+export const THINGS_LIMIT = 48;
 
 /** The query for `GET /search`. Every chip and filter that is on adds a condition; none removes one. */
 export function toQuery(s: SearchState, where: Where = {}, offset = 0, limit = PAGE): SearchQueryIn {
@@ -150,7 +153,7 @@ export function toThingsQuery(s: SearchState, where: Where = {}): ThingsQueryIn 
     minAge: s.age ?? undefined,
     setting: s.setting ?? undefined,
     bookable: s.bookable ? "true" : undefined,
-    limit: 48,
+    limit: THINGS_LIMIT,
   }) as ThingsQueryIn;
 }
 

@@ -259,3 +259,45 @@ describe("a delete that fails", () => {
     await waitFor(() => expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeNull());
   });
 });
+
+describe("your own older Takes, under Yours", () => {
+  const MARK = "2026-01-02T00:00:00.000Z";
+
+  /** Two pages of your own Takes, one card each, the second under the server's marker. */
+  async function yours() {
+    const h = await b17Harness();
+    const next = globalThis.fetch;
+    const asked: Array<string | null> = [];
+    vi.stubGlobal("fetch", (async (url: string, init?: RequestInit) => {
+      const u = new URL(url, "http://api.test");
+      if (!u.pathname.endsWith("/me/takes")) return next(url, init);
+      const before = u.searchParams.get("before");
+      asked.push(before);
+      const { takes } = (await (await next(url, init)).json()) as { takes: Array<{ id: string }> };
+      const body = before ? { takes: [{ ...takes[0]!, id: T(9) }], nextBefore: null } : { takes, nextBefore: MARK };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch);
+    render(h.wrap(<TakesFeed />));
+    wired();
+    fireEvent.click(await screen.findByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    await calm();
+    return { asked };
+  }
+
+  it("go on by the server's marker, and stay when the screen comes back", async () => {
+    const { asked } = await yours();
+    wired();
+    fireEvent.click(screen.getByText("More Takes"));
+    await screen.findByTestId(`takes-card-${T(9)}`);
+    expect(card(9)).toBeTruthy();
+    expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeTruthy();
+    expect(screen.queryByText("More Takes")).toBeNull();
+    expect(asked.filter((b) => b !== null)).toEqual([MARK]);
+    wired();
+    asked.length = 0;
+    await comeBack();
+    await waitFor(() => expect(asked).toEqual([null, MARK]));
+    expect(card(9)).toBeTruthy();
+  });
+});

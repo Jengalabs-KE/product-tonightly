@@ -318,24 +318,31 @@ function Results({ q, filters, view, entry, onClear }: { q: string; filters: Fil
   const skip = (1 + more0.pages) * PAGE;
   // The server still has rows, but it skips no further: this list is cut, not over.
   const cut = more0.hasMore && skip > MAX_OFFSET;
-  const loadingMore = useRef(false);
+  // By search: a slow page of an old one does not hold up the new list.
+  const loadingMore = useRef(new Set<string>());
+  const keyNow = useRef(key);
+  useEffect(() => {
+    keyNow.current = key;
+  }, [key]);
   const more = async () => {
-    if (data.status !== "ready" || !more0.hasMore || cut || loadingMore.current) return;
-    loadingMore.current = true;
+    if (data.status !== "ready" || !more0.hasMore || cut || loadingMore.current.has(key)) return;
+    loadingMore.current.add(key);
     let got = more0;
     try {
       // A page with every row left out adds nothing to scroll to, so the list would not ask again: read on.
       let added = 0;
       while (!added && got.hasMore && (1 + got.pages) * PAGE <= MAX_OFFSET) {
         const r = await search(src, q, filters, loc.where, (1 + got.pages) * PAGE);
+        // Another search by now: this one reads no further, and leaves the new list's pages alone.
+        if (keyNow.current !== key) return;
         added = r.items.length;
         got = { key, pages: got.pages + 1, items: [...got.items, ...r.items], hasMore: r.hasMore, error: null };
         setExtra(got);
       }
     } catch (e) {
-      setExtra({ ...got, error: e });
+      if (keyNow.current === key) setExtra({ ...got, error: e });
     } finally {
-      loadingMore.current = false;
+      loadingMore.current.delete(key);
     }
   };
   // While a new search loads, the old results are not shown as if they answered it.

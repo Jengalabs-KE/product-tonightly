@@ -29,7 +29,7 @@ const { ExploreScreen } = await import("../ExploreScreen");
 const rowId = (i: number) => `00000000-0000-4000-8000-3${String(i).padStart(11, "0")}`;
 
 /** `total` places; the page is cut first and the rows `out` names are then left out of it, as the server does. */
-async function setup(total: number, out: (i: number) => boolean) {
+async function setup(total: number, out: (i: number) => boolean, hold?: (url: URL) => Promise<void> | undefined) {
   const api = hubFake({});
   const offsets: number[] = [];
   const search = (url: URL) => {
@@ -44,7 +44,9 @@ async function setup(total: number, out: (i: number) => boolean) {
   };
   const fetcher = ((url: string, init?: RequestInit) => {
     const u = new URL(String(url).replace(/^\/api/, "http://api.test"), "http://api.test");
-    return u.pathname.endsWith("/search") ? Promise.resolve(search(u)) : api.fetch(u.toString(), init);
+    if (!u.pathname.endsWith("/search")) return api.fetch(u.toString(), init);
+    const answer = search(u);
+    return hold?.(u)?.then(() => answer) ?? Promise.resolve(answer);
   }) as typeof fetch;
   const kv = memoryKv();
   const cd = { deviceId: "device-abc-123", fetch: fetcher, baseUrl: "http://api.test", validate: true };
@@ -115,4 +117,51 @@ describe("Explore: a long list of search results", () => {
     expect(rows()).toHaveLength(MAX_OFFSET + PAGE);
     expect(screen.getByTestId("search-cut").textContent).toBe(CUT_WORDS);
   }, 60_000);
+});
+
+describe("Explore: a slow page of the old words", () => {
+  const end = () => {
+    for (let el = rows()[0]!.parentElement; el; el = el.parentElement) fireEvent.scroll(el);
+  };
+  const calm = () => new Promise((r) => setTimeout(r, 100));
+  const type = (value: string) => fireEvent.change(screen.getByTestId("explore-search"), { target: { value } });
+
+  /** The first later page asked for waits until let go. `asked` is every call, as words and offset. */
+  async function held(out: (i: number) => boolean) {
+    const asked: string[] = [];
+    let go: (() => void) | null = null;
+    let waits = true;
+    await setup(100, out, (u) => {
+      asked.push(`${u.searchParams.get("q")} ${u.searchParams.get("offset") ?? 0}`);
+      if (!waits || !Number(u.searchParams.get("offset") ?? 0)) return undefined;
+      waits = false;
+      return new Promise<void>((r) => (go = r));
+    });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    end();
+    await waitFor(() => expect(go).not.toBeNull());
+    type("other");
+    await waitFor(() => expect(asked).toContain("other 0"));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    await calm();
+    return { asked, letGo: async () => { go!(); await calm(); } };
+  }
+
+  it("does not hold up the new list", async () => {
+    const s = await held(() => false);
+    end();
+    await waitFor(() => expect(s.asked).toContain(`other ${PAGE}`));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(PAGE));
+    await calm();
+    // As above, a scroll may ask for more than one page: what matters is that the late answer takes none away.
+    const before = rows().length;
+    await s.letGo();
+    expect(rows()).toHaveLength(before);
+  });
+
+  it("reads no further past empty pages once the words have changed", async () => {
+    const s = await held((i) => i >= PAGE && i < 3 * PAGE);
+    await s.letGo();
+    expect(s.asked.filter((a) => a.startsWith("made"))).toEqual(["made 0", `made ${PAGE}`]);
+  });
 });

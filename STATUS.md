@@ -1,8 +1,12 @@
 # Status
 
-## 30 Dec 2026: Today, Explore, the map, Ask and My account after the design review (pxU4)
+## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
-Round 1 of the repairs. The first screen shows places sooner, dots on the map can be told apart, and a card says each fact once. Empty rows are gone, and an error says what happened and what is safe. The question field in Ask is always in view, and the permission shows its two main facts with the full text one tap away. My account on the web has one edge and one kind of switch. The phone app writes in two letter styles only. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU4.md`.
+The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.
+
+## 30 Dec 2026: room under the size limit on Activity and Plans (pxsize2)
+
+The pages Activity and Plans of the website load about 42 KB less at the start, and so do the pages that share their code. Rules that check a kept plan are light and held to the full ones by a test. No server code, no database step, no new package. Three small findings have their rows in docs/OPEN-ITEMS.md. See `.handover/pxsize2.md`.
 
 ## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
 
@@ -11,10 +15,6 @@ Every list with a filter goes to its true end, page by page, and the words say o
 ## 30 Dec 2026: room on the plan page of the website (pxsize)
 
 The plan page loads less before the first screen, so there is room under the size limit again. The question about the terms comes in time on a slow line, and a link opens at once. After a vote by key the keyboard goes on to the next card. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsize-fix2.md`.
-
-## 30 Dec 2026: the host's side of a party on the phone (pxparty1)
-
-The host sees who is coming and says yes or no to each guest. A party that is called off reaches everybody who was told yes, also when a no was still on its way. No notice holds an address. Parties stay switched off. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty1-fix2.md`.
 
 ## 30 Dec 2026: the phone says about a booking only what is so (pxtrue1)
 

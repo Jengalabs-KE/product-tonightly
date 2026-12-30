@@ -33,8 +33,7 @@ function facts(type: string, o: Partial<Facts> & { now?: Date } = {}): Facts {
     devices: 1,
     whatsapp: { linked: true, optedOut: false },
     plan: d.planBound
-      ? { status: d.liveStates?.[0] ?? "voting", start: at("20:00", "2027-02-06"), date: "2027-02-06", member: { state: "in", approved: true }, isOrganiser: false, startMoved: false,
-          ...(d.partyGuest ? { partyGuest: { standing: d.partyGuest === "refused" ? "refused" as const : "let_in" as const, coming: true } } : {}) }
+      ? { status: d.liveStates?.[0] ?? "voting", start: at("20:00", "2027-02-06"), date: "2027-02-06", member: { state: "in", approved: true }, isOrganiser: false, startMoved: false }
       : null,
     counts: { today: 0, todayCapped: 0, week: 0, sameType: 0 },
     ...o,

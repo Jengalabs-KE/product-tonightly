@@ -22,7 +22,9 @@ async function load(activityId: string) {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { activityId } = await params;
-  const a = await load(activityId).catch(() => null);
+  // Undefined: we could not ask. The tab must not say it is gone.
+  const a = await load(activityId).catch(() => undefined);
+  if (a === undefined) return { title: "Thing to do" };
   if (!a) return { title: "Not listed", robots: { index: false } };
   const description = joinMeta([a.kindName, a.placeName, a.areaName ?? "Nairobi", thingPrice(a)]);
   return {
@@ -64,7 +66,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
 
       <div className="c-two">
         <div className="c-stack-lg">
-          {listed ? <Text variant="caption" color="muted" as="p">{listed}</Text> : null}
+          <Text variant="caption" color="muted" as="p">{listed ?? "Not checked yet"}</Text>
           {isMadeUpVenueName(a.placeName) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
           {a.bookingNote ? <Notice tone="dusk">{a.bookingNote}</Notice> : null}
           <div className="c-mini-actions">

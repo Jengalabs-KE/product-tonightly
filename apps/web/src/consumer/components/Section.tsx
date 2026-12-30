@@ -7,7 +7,7 @@ import { LinkWait } from "../lib/LinkWait";
 export function Section({ title, icon, more, children, id }: { title: string; icon?: IconName; more?: { href: string; label: string }; children: ReactNode; id?: string }) {
   const hid = id ? `${id}-h` : undefined;
   return (
-    <section className="c-section" aria-labelledby={hid}>
+    <section id={id} className="c-section" aria-labelledby={hid}>
       <div className="c-row-between" style={{ marginBottom: "1rem" }}>
         <Text variant="title-2" as="h2" id={hid}>
           {icon ? <Icon name={icon} weight="fill" size={22} className="tn-c-accent" /> : null} {title}

@@ -61,7 +61,7 @@ function Emergency() {
 
 function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {
   const analytics = useAnalytics();
-  const { kv, session } = useShell();
+  const { kv } = useShell();
   const { device, now: nowFn } = useNightPorts();
   const goBack = useBack(`/plan/${card.planId}/directions`);
   const [now, setNow] = useState(nowFn);
@@ -89,7 +89,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const phase = phaseOf(card, now);
   // Its day has come and nobody wrote down an hour: the night may well be on.
   const unknownHour = phase === "today" && cardTimes(card) === null;
-  const marks = useNightMarks(card.planId, (isOn(phase) || phase === "morning" || unknownHour) && !n.fromCache);
+  const marks = useNightMarks(card.planId, (isOn(phase) || isOver(phase) || unknownHour) && !n.fromCache);
   const turnOn = async (offset: number) => {
     const at = checkTime(card, offset);
     if (at === null) return;

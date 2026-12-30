@@ -2167,8 +2167,8 @@ describe("the night is on until 6am", () => {
     expect(screen.queryByTestId("im-home")).toBeNull();
   });
 
-  it("said on the website: Home safe says so, and does not ask again", async () => {
-    await show((s) => s + H, "home", {}, (p) => p.night.as(ME).call("nightHomeSafe", { params: { planId: p.planId } }));
+  it.each([["on the night", 1], ["two days later", 48]])("said on the website, seen here %s: Home safe says so, and does not ask again", async (_n, hours) => {
+    await show((s) => s + hours * H, "home", {}, (p) => p.night.as(ME).call("nightHomeSafe", { params: { planId: p.planId } }));
     expect((await find("home-done-line")).textContent).toBe("Your crew can see it on the night card. Sleep well.");
     expect(screen.queryByTestId("im-home")).toBeNull();
   });

@@ -19,7 +19,7 @@ import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
 import { retryHomeSafe, stopHomeSafeRetries } from "../data/homeSafeTell";
 import { getNotTold, keepNotTold, loadNotTold, notToldText } from "../data/notTold";
-import { nightKeys, saveHomeSafe } from "../data/store";
+import { loadHomeSafe, nightKeys, saveHomeSafe } from "../data/store";
 import { memoryKv } from "@/src/shell/kv.web";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
@@ -731,6 +731,143 @@ describe("home safe", () => {
     render(withPorts(h, { device: fakeDevice(), now: () => start + 3.25 * H })(<HomeSafeScreen />));
     expect((await find("check-times")).textContent).toContain("The first check was at 10pm");
     expect(id("check-times").textContent).toContain("When it ends (10pm)");
+  });
+
+  // The night ends at 10pm (two hours after the start).
+  it.each([
+    [2.5, [["1 h later", "11pm", 3], ["2 h later", "12am", 4]]],
+    [3.5, [["2 h later", "12am", 4]]],
+  ] as const)("switched on %s hours after the start: each later choice names the time it sets, over midnight too (pxwalk11)", async (hours, choices) => {
+    for (const [label, clock, end] of choices) {
+      const { h, planId, start } = await decidedPlan();
+      const device = fakeDevice();
+      env.params = { planId };
+      render(withPorts(h, { device, now: () => start + hours * H })(<HomeSafeScreen />));
+      fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+      const chip = await screen.findByText(new RegExp(`^${label} \\(([A-Z][a-z]{2} )?${clock}\\)$`));
+      fireEvent.click(chip);
+      await waitFor(() => expect(device.alerts.get(planId)).toEqual([start + end * H, start + (end + 0.5) * H]));
+      expect(id("check-times").textContent).toMatch(new RegExp(`First check at ([A-Z][a-z]{2} )?${clock}\\.`));
+      cleanup();
+    }
+  });
+
+  it("a tap on the chosen time that has gone does nothing: the check is not started again (pxwalk11)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const device = fakeDevice();
+    env.params = { planId };
+    const saved = { on: true, at: start + 2 * H, homeAt: null, snoozedAt: null, told: false };
+    await saveHomeSafe(h.deps.kv, ME, planId, saved);
+    render(withPorts(h, { device, now: () => start + 3.25 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByText("When it ends (10pm)"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(await loadHomeSafe(h.deps.kv, ME, planId)).toEqual(saved);
+    expect(id("check-times").textContent).toContain("The first check was at 10pm");
+    expect(id("home-check").textContent).toContain("You didn't answer the check");
+    expect(device.alerts.has(planId)).toBe(false);
+  });
+
+  it.each([
+    [1, /^The first check is now\. We ask once more at 10:30pm\.$/],
+    [29, /^The first check was at 10pm\. We ask once more at 10:30pm\.$/],
+  ] as const)("%s minutes after the first check it is said rightly (pxwalk11)", async (minutes, words) => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    await saveHomeSafe(h.deps.kv, ME, planId, { on: true, at: start + 2 * H, homeAt: null, snoozedAt: null, told: false });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H + minutes * MIN })(<HomeSafeScreen />));
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
+  /** The check set for 10pm, and a friend asking "Home safe?" while the clock is `now.at`. */
+  async function askedWithCheckOn(now: { at: number }) {
+    const { h, planId, start, night } = await nightAt((s) => s + H);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    env.params = { planId };
+    await saveHomeSafe(h.deps.kv, ME, planId, { on: true, at: start + 2 * H, homeAt: null, snoozedAt: null, told: false });
+    const device = fakeDevice();
+    now.at = start + H;
+    const wrap = withPorts(h, { device, now: () => now.at });
+    render(wrap(<HomeSafeScreen />));
+    await find("not-yet");
+    return { h, planId, start, device, wrap };
+  }
+  const notYetAt = async (now: { at: number }, at: number) => {
+    now.at = at;
+    fireEvent.click(await find("not-yet"));
+    expect((await find("home-note")).textContent).toBe("We'll ask again in 30 minutes.");
+  };
+
+  it("'Not yet' before the first check keeps that check's alerts, twice over, until 'I'm home' clears them all (pxwalk11)", async () => {
+    const now = { at: 0 };
+    const { planId, start, device, wrap } = await askedWithCheckOn(now);
+    const first = start + 2 * H;
+    await notYetAt(now, start + H);
+    await waitFor(() => expect(device.alerts.get(planId)).toEqual([start + 1.5 * H, first, first + 30 * MIN]));
+    expect(id("check-times").textContent).toContain("First check at 10pm");
+    await notYetAt(now, start + 1.25 * H);
+    await waitFor(() => expect(device.alerts.get(planId)).toEqual([start + 1.75 * H, first, first + 30 * MIN]));
+    // Opened again between that ask and the first check: it asks, and still promises 10pm.
+    cleanup();
+    now.at = start + 1.9 * H;
+    render(wrap(<HomeSafeScreen />));
+    expect((await find("check-times")).textContent).toContain("First check at 10pm");
+    fireEvent.click(await find("im-home"));
+    await find("home-done");
+    await waitFor(() => expect(device.alerts.has(planId)).toBe(false));
+  });
+
+  it.each([
+    ["at the first check", 0],
+    ["after the first check", 10],
+  ] as const)("'Not yet' %s asks once, 30 minutes later, and 'I'm home' leaves no alert (pxwalk11)", async (_, minutes) => {
+    const now = { at: 0 };
+    const { planId, start, device } = await askedWithCheckOn(now);
+    const tapped = start + 2 * H + minutes * MIN;
+    await notYetAt(now, tapped);
+    await waitFor(() => expect(device.alerts.get(planId)).toEqual([tapped + 30 * MIN]));
+    fireEvent.click(id("im-home"));
+    await find("home-done");
+    await waitFor(() => expect(device.alerts.has(planId)).toBe(false));
+  });
+
+  it("the check switched off after 'Not yet' leaves no alert and takes the promise to ask again away (pxwalk11)", async () => {
+    const now = { at: 0 };
+    const { planId, start, device } = await askedWithCheckOn(now);
+    await notYetAt(now, start + H);
+    await waitFor(() => expect(device.alerts.get(planId)).toHaveLength(3));
+    fireEvent.click(screen.getByRole("switch", { name: "Ask if I got home" }));
+    await waitFor(() => expect(device.alerts.has(planId)).toBe(false));
+    expect(screen.queryByTestId("home-note")).toBeNull();
+    expect(screen.queryByTestId("check-times")).toBeNull();
+  });
+
+  it("another time chosen after 'Not yet' takes the promise to ask again away with its alert (pxwalk11)", async () => {
+    const now = { at: 0 };
+    const { planId, start, device } = await askedWithCheckOn(now);
+    await notYetAt(now, start + H);
+    fireEvent.click(screen.getByText("1 h later (11pm)"));
+    await waitFor(() => expect(device.alerts.get(planId)).toEqual([start + 3 * H, start + 3.5 * H]));
+    expect(screen.queryByTestId("home-note")).toBeNull();
+  });
+
+  it("alerts still being set when 'I'm home' is tapped don't come back after it (pxwalk11)", async () => {
+    const now = { at: 0 };
+    const { planId, start, device } = await askedWithCheckOn(now);
+    const set = device.scheduleAlerts.bind(device);
+    let release!: () => void;
+    const slow = new Promise<void>((r) => (release = r));
+    const held = vi.spyOn(device, "scheduleAlerts").mockImplementationOnce(async (...a) => {
+      await slow;
+      return set(...a);
+    });
+    await notYetAt(now, start + H).catch(() => undefined);
+    await waitFor(() => expect(held).toHaveBeenCalled());
+    fireEvent.click(id("im-home"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await act(async () => release());
+    await find("home-done");
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(device.alerts.has(planId)).toBe(false);
   });
 
   it("keeps a trusted contact on this phone only and checks the number", async () => {

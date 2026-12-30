@@ -28,7 +28,7 @@ export interface HomeSafeSettings {
   at: number | null;
   /** The person answered "I'm home" (ms). */
   homeAt: number | null;
-  /** They said "not yet" (ms): the next check is 30 minutes later. */
+  /** They said "not yet" (ms): we ask again 30 minutes later. */
   snoozedAt: number | null;
   /** "I'm home safe." reached the night route. False while it waits for a connection. */
   told: boolean;
@@ -58,18 +58,20 @@ export type CheckState = "off" | "waiting" | "due" | "second" | "done" | "missed
 
 /**
  * Where the check is now. Without an answer: `due` for 30 minutes from the first check, then
- * `second` for 30 minutes, then `missed`. "Not yet" waits 30 minutes, then `second`, then `missed`.
+ * `second` for 30 minutes, then `missed`. "Not yet" from the first check on waits 30 minutes, then
+ * `second`, then `missed`. "Not yet" before the first check asks again 30 minutes later (`second`) and
+ * leaves the first check and the one after it as they were.
  */
 export function checkState(s: HomeSafeSettings, now: number): CheckState {
   if (!s.on || s.at === null) return "off";
   if (s.homeAt !== null) return "done";
   const half = SECOND_CHECK_MIN * 60_000;
-  if (s.snoozedAt !== null) {
+  if (s.snoozedAt !== null && s.snoozedAt >= s.at) {
     const next = s.snoozedAt + half;
     if (now < next) return "waiting";
     return now < next + half ? "second" : "missed";
   }
-  if (now < s.at) return "waiting";
+  if (now < s.at) return s.snoozedAt !== null && now >= s.snoozedAt + half ? "second" : "waiting";
   if (now < s.at + half) return "due";
   return now < s.at + 2 * half ? "second" : "missed";
 }
@@ -77,8 +79,12 @@ export function checkState(s: HomeSafeSettings, now: number): CheckState {
 /** The times local alerts are set for. */
 export function alertTimes(s: HomeSafeSettings): number[] {
   if (!s.on || s.at === null || s.homeAt !== null) return [];
-  const base = s.snoozedAt !== null ? s.snoozedAt + SECOND_CHECK_MIN * 60_000 : s.at;
-  return s.snoozedAt !== null ? [base] : [base, base + SECOND_CHECK_MIN * 60_000];
+  const half = SECOND_CHECK_MIN * 60_000;
+  const checks = [s.at, s.at + half];
+  if (s.snoozedAt === null) return checks;
+  const again = s.snoozedAt + half;
+  // "Not yet" before the first check: the page still promises that check, so its alerts stay.
+  return s.snoozedAt < s.at ? [...new Set([again, ...checks])].sort((a, b) => a - b) : [again];
 }
 
 /** The text for a trusted contact: where and when, and when it should end. No live location. */

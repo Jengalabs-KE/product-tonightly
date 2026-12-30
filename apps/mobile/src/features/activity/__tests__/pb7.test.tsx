@@ -98,6 +98,16 @@ describe("the Activity screen", () => {
     await waitFor(() => expect(screen.queryByText(/We can't reach Plansy right now/)).toBeNull());
   });
 
+  it("only our notice failed to load: it has its own Try again, which brings it (pxwalk11)", async () => {
+    const h = await b17Harness();
+    const ours = h.hold("GET /me/moderation-notices");
+    render(h.wrap(<ActivityScreen />));
+    ours.lose();
+    fireEvent.click(await screen.findByTestId("notices-retry"));
+    expect(await screen.findByText("We hid something you posted")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("notices-retry")).toBeNull());
+  });
+
   it("with nothing at all, says nothing needs you", async () => {
     const h = await b17Harness();
     h.world.activity.length = 0;

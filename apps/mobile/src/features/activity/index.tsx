@@ -223,7 +223,13 @@ export function ActivityScreen() {
           ))}
         </View>
       ) : null}
-      {notices.error && !notices.data ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
+      {notices.error && !notices.data ? (
+        <View style={{ marginTop: space[3], gap: space[2] }}>
+          <Notice tone="error">{notices.error}</Notice>
+          {/* When the list failed too, its own "Try again" below reads both. */}
+          {feed.error && !feed.data ? null : <Button variant="secondary" size="sm" style={{ alignSelf: "flex-start" }} onPress={() => void notices.reload()} testID="notices-retry">Try again</Button>}
+        </View>
+      ) : null}
 
       <View style={{ marginTop: space[4] }}>
         {feed.error && feed.data ? <Notice tone="dusk">{STALE}</Notice> : null}

@@ -43,7 +43,8 @@ export function HomeSafeScreen() {
 function firstCheckLine(at: number, state: CheckState, now: number, card: NightCard): string {
   const time = (t: number) => whenText(t, card.planDate, card.tz);
   if (at > now) return `First check at ${time(at)}.`;
-  if (state === "due") return `The first check is now. We ask once more at ${time(at + SECOND_CHECK_MIN * 60_000)}.`;
+  // "Now" only for the first two minutes: after that the time is named.
+  if (state === "due") return `The first check ${now - at < 2 * 60_000 ? "is now" : `was at ${time(at)}`}. We ask once more at ${time(at + SECOND_CHECK_MIN * 60_000)}.`;
   return `The first check was at ${time(at)}.`;
 }
 
@@ -102,9 +103,9 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const marks = useNightMarks(card.planId, (phase === "on" || phase === "after" || phase === "morning") && !n.fromCache);
   const url = `tonightly://plan/${card.planId}/home-safe`;
 
-  const store = async (next: HomeSafeSettings) => {
-    setS(next);
-    await saveHomeSafe(kv, card.myId, card.planId, next).catch(() => undefined);
+  // One change to the phone's alerts at a time, in the order of the taps: a slow one must not set an alert after "I'm home".
+  const alerting = useRef<Promise<unknown>>(Promise.resolve());
+  const setAlerts = async (next: HomeSafeSettings) => {
     const times = alertTimes(next);
     // Asked of the account, which is gone as soon as a sign-out starts.
     const here = () => session.accountId() === card.myId;
@@ -116,10 +117,19 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
       if (!here()) await off();
     } else await off();
   };
+  const store = async (next: HomeSafeSettings) => {
+    setS(next);
+    const saved = saveHomeSafe(kv, card.myId, card.planId, next).catch(() => undefined);
+    const job = alerting.current.then(() => saved).then(() => setAlerts(next));
+    alerting.current = job.catch(() => undefined);
+    await job;
+  };
 
   const turnOn = async (offset: number) => {
     const chosen = checkTime(card, offset);
     if (chosen === null) return;
+    // What was said about asking again no longer holds.
+    setNote(null);
     // Switched on after that time: the first check is now, never at a time already gone (and never "you didn't answer").
     const t = nowFn();
     setNow(t);
@@ -208,9 +218,17 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     }
   };
 
+  const turnOff = () => {
+    setNote(null);
+    void store(HOME_SAFE_OFF);
+  };
+
   const notYet = async () => {
     const base = s ?? HOME_SAFE_OFF;
-    await store({ ...base, on: true, at: base.at ?? now, snoozedAt: now });
+    // The time of the tap, not of the last redraw: before or after the first check decides which alerts stay.
+    const t = nowFn();
+    setNow(t);
+    await store({ ...base, on: true, at: base.at ?? t, snoozedAt: t });
     setNote({ text: "We'll ask again in 30 minutes.", tone: "plain" });
   };
 
@@ -284,7 +302,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
           <>
             <SectionLabel>The check</SectionLabel>
             <Toggle label="Ask if I got home" description={checkTime(card, 0) === null ? "The plan has no time yet, so there's nothing to set the check by." : "We ask once, then once more 30 minutes later. Your crew sees only that you're home."}
-              disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
+              disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => (v ? void turnOn(0) : turnOff())} />
             {s?.on && s.at !== null ? (
               <View style={{ gap: 8, marginTop: 6 }} testID="check-times">
                 <Text variant="caption" color="muted">{firstCheckLine(s.at, state, now, card)}</Text>
@@ -293,7 +311,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
                     const at = checkTime(card, o);
                     // A time already gone is not offered (the one already chosen stays, so it can be seen).
                     return at === null || (at <= now && s.at !== at) ? null : (
-                      <Chip key={o} selected={s.at === at} onPress={() => void turnOn(o)}>{o === 0 ? `When it ends (${whenText(at, card.planDate, card.tz)})` : `${o / 60} h later`}</Chip>
+                      <Chip key={o} selected={s.at === at} onPress={() => { if (s.at !== at) void turnOn(o); }}>{`${o === 0 ? "When it ends" : `${o / 60} h later`} (${whenText(at, card.planDate, card.tz)})`}</Chip>
                     );
                   })}
                 </View>

@@ -43,7 +43,7 @@ export function ToHomeSafe({ planId, detail = "And your trusted contact" }: { pl
   const router = useRouter();
   const c = useTheme().colors;
   return (
-    <Pressable role="button" aria-label="Home safe, 999 and 112" onPress={() => router.push(`/plan/${planId}/home-safe` as never)} testID="go-home-safe"
+    <Pressable role="button" aria-label={`Home safe, 999 and 112. ${detail}`} onPress={() => router.push(`/plan/${planId}/home-safe` as never)} testID="go-home-safe"
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, backgroundColor: c["surface-2"] }}>
       <IconTile icon="moon-stars" />
       <View style={{ flex: 1 }}>

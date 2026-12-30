@@ -14,7 +14,7 @@ import { Platform, View, type LayoutChangeEvent } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
-import { Appear, radius, Settle, Skeleton, TELLS_MS, useHaptics } from "@/src/ui";
+import { Appear, Pressable, radius, Settle, Skeleton, TELLS_MS, useHaptics } from "@/src/ui";
 import { overlineDay } from "../logic/dayLine";
 import { dayText } from "../../plan/logic/time";
 import { nightWords, useBookingWords } from "../../plan/booking/words";
@@ -186,7 +186,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const homeLine = hs === "done" ? home.doneLine : "Your crew can see it on the night card. Sleep well.";
   useSpoken(home.busy || home.note ? `You're home. ${homeLine}` : null, home.busy || home.note !== null);
   /** What is so with the home safe check, for the way to it. */
-  const homeDetail = homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On";
+  const homeDetail = homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "The check is off. Turn it on and we ask if you got home." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `The check is on: ${whenText(homeSafe.at, card.planDate, card.tz)}` : "The check is on.";
   const play = useHaptics();
   const askCrew = async () => {
     setAskNote(null);
@@ -347,7 +347,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   return (
     <Screen testID="night">
       <PlanHeader title={card.title} sub={n.fromCache ? copyLine(card.savedAt, now) : card.planDate ? dayText(card.planDate) : null} onBack={goBack}
-        right={decided && !calledOff && !past && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
+        right={decided && !calledOff && !past && v ? <Pressable role="button" aria-label="Share my plan" onPress={() => setSheet("share")} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: c["surface-2"] }} testID="open-share"><Icon name="share-fat" size={20} color={c.text} /></Pressable> : undefined} />
       {/* While people may be out: the two buttons, then every way to help, then the rest. Nothing that comes late stands above them. */}
       {decided && on ? (
         <View onLayout={onAbove} style={{ marginBottom: 14 }} testID="night-help">
@@ -453,8 +453,10 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </View>
             </Card>
 
-            {on ? null : tiles}
-            {on ? null : calSaid}
+            {/* The same row as while it is on, under the tiles: from the day before to the morning after. */}
+            {on || calledOff ? null : <>{tiles}{calSaid}<View style={{ marginTop: 12 }}><ToHomeSafe planId={card.planId} detail={homeDetail} /></View></>}
+            </View>
+            {on ? null : crew}
 
             {v && !calledOff ? (
               <>
@@ -462,7 +464,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 <Row left={<IconTile icon="map-pin" />} title={v.address ?? "Address not listed yet"} detail={v.address ? null : "Use Directions: the map has the pin."} testID="address" />
                 <Row left={<IconTile icon="car-simple" tone="plain" />} title={v.parking ? `Parking: ${v.parking}` : "Parking: not known yet"}
                   detail={v.parking ? null : v.phone ? "Ask the venue when you call." : v.whatsapp ? "Ask the venue on WhatsApp." : "Ask the venue before you go."} testID="parking" />
-                {v.phone && v.whatsapp ? <Button size="sm" variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(v.whatsapp!, ""), "phone_call")} testID="act-whatsapp">Message them on WhatsApp</Button> : null}
+                {v.phone && v.whatsapp ? <Button size="sm" style={{ marginTop: 10, alignSelf: "flex-start" }} variant="secondary" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(v.whatsapp!, ""), "phone_call")} testID="act-whatsapp">Message them on WhatsApp</Button> : null}
                 {v.credits.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Place details: ${v.credits.join(", ")}`}</Text> : null}
               </>
             ) : null}
@@ -477,9 +479,6 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 </View>
               </View>
             ) : null}
-
-            </View>
-            {on ? null : crew}
 
             <SectionLabel>{`${past ? "Who was in" : "Who's coming"} · ${whoLine(card, past)}`}</SectionLabel>
             {card.people.filter((p) => p.state !== "invited").map((p) => (
@@ -498,16 +497,13 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </>
             ) : null}
 
-            {/* While people may be out, the way to Home safe is at the top. */}
-            {calledOff || on ? null : (
+            {over ? (
               <>
                 <SectionLabel>After</SectionLabel>
-                <Row left={<IconTile icon="moon-stars" />} title="Home safe check" detail={homeDetail}
-                  onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
-                {over ? <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
-                  onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} /> : null}
+                <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
+                  onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
               </>
-            )}
+            ) : null}
             {/* pt41: the shared album once the plan has happened (not from the saved copy). */}
             {card.status === "happened" && !n.fromCache ? <LiveNightAlbum planId={card.planId} /> : null}
 

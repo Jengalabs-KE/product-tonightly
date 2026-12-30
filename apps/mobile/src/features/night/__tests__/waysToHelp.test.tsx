@@ -176,6 +176,15 @@ describe("the night page while the night is on", () => {
     expect(Date.now() - t0).toBeGreaterThan(900);
   });
 
+  for (const role of ROLES) for (const [name, hour, status] of [["the day before", -24, "locked"], ["an hour to go", -1, "locked"], ["the morning after", 14, "happened"]] as const) it(`${name}, ${role}: the tiles, the way to Home safe, then the rest`, async () => {
+    const { show } = await night({ role, status });
+    show(hour, <PlanDirectionsScreen />);
+    await find("night-card");
+    inOrder(["night-card", "act-directions", "act-ride", "act-call", "go-home-safe", "address", `person-${ME}`]);
+    if (hour === -1) inOrder(["go-home-safe", "were-here", "address"]);
+    expect(id("go-home-safe").textContent).toContain("999 and 112");
+  });
+
   for (const role of ROLES) for (const hour of [-3, 1, 5]) it(`called off, ${role}, hour ${hour}: the way to Home safe is there and works`, async () => {
     const { show, planId } = await night({ role, status: "cancelled" });
     show(hour, <PlanDirectionsScreen />);

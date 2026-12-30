@@ -44,7 +44,7 @@ function Emergency() {
   const c = useTheme().colors;
   const { device } = useNightPorts();
   return (
-    <View style={{ marginBottom: 6, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+    <View style={{ marginBottom: 2, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
       <Text variant="label">In danger? Call for help.</Text>
       <View style={PAIR}>
         {EMERGENCY_NUMBERS.map((num) => (
@@ -152,9 +152,9 @@ function HomeSafe({ planId, card, n }: { planId: string; card: NightCard | null;
               </Button>
               <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, toContact))} testID="contact-sms">Text instead</Button>
             </View>
-            <Button size="sm" variant="ghost" onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
+            <Button size="sm" variant="ghost" style={{ marginTop: -3, marginBottom: -13 }} onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
           </View>
-        ) : contact === undefined ? <Skeleton height={88} radius={radius.md} /> : (
+        ) : contact === undefined ? <Skeleton height={106} radius={radius.md} /> : (
           <View style={{ gap: 10 }} testID="contact-form">
             <Text variant="caption" color="muted">Someone you'd want to know where you are. Kept on this phone only: Plansy never sees or messages them.</Text>
             {/* Side by side where they fit, so the rides under them stay near. */}

@@ -416,7 +416,9 @@ describe.each(PLACE_KINDS)("switch off: a decided place with $kind, from the res
       expect(shown()).not.toMatch(ADVICE);
       expect(shown()).not.toMatch(PROMISE);
       expect(shown()).not.toContain("Call them");
-      if (website) expect(screen.getByRole("button", { name: "Open their website" })).toBeTruthy();
+      // In the panel, and on the result behind it.
+      if (website) expect(within(screen.getByTestId("cant-book")).getByRole("button", { name: "Open their website" })).toBeTruthy();
+      expect(screen.queryAllByTestId("reach-site")).toHaveLength(website ? 1 : 0);
       vi.mocked(router.push).mockClear();
       fireEvent.click(within(screen.getByTestId("save-booked")).getByRole("button"));
       expect(router.push).toHaveBeenCalledWith(`/plan/${a.planId}/booking`);

@@ -1,7 +1,7 @@
 /** The plan, its result, its booking and the list while the night is on, and from 6am: the way to the night, and past words. */
 import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Dimensions } from "react-native";
+import { Dimensions, Linking } from "react-native";
 import { router } from "@/src/shell/__tests__/setup";
 import { localBookings } from "../data/booking";
 import { forgetPlanMemory } from "../data/usePlan";
@@ -41,9 +41,10 @@ afterEach(() => {
   delete (PLACES[0] as { contact?: unknown }).contact;
 });
 
-async function decided(o: { book?: boolean; status?: string } = {}) {
+async function decided(o: { book?: boolean; status?: string; /** The person asks the venue, not the app. */ own?: boolean } = {}) {
   clock(10);
-  const bookings = localBookings({ seenAfterMs: 10 });
+  const bookings = localBookings({ seenAfterMs: 10, ...(o.own ? { optedIn: () => false } : {}) });
+  if (o.own) Object.assign(bookings, { testMode: false });
   const h = await planHarness({ bookings });
   const { plan } = await h.client.call("createPlan", { body: { occasion: "dinner", title: "Friday dinner", planDate: DAY, proposedWindow: { start: isoAt(DAY, 19 * 60), end: isoAt(DAY, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } as never });
   h.api.as(WANJIRU).join(plan.id);
@@ -140,6 +141,64 @@ describe("the result and the booking", () => {
     show(40, <PlanResultScreen />);
     await waitFor(() => expect(screen.getByTestId("headline").textContent).toBe("That's a wrap."));
     expect(screen.queryByText(/^Book it/)).toBeNull();
+  });
+});
+
+describe("the ways to ask a place, on the result and the booking page", () => {
+  const contact = (x: object) => Object.assign(PLACES[0]!, { contact: x });
+  it("from the planned end on, no booking is offered for an hour that has passed", async () => {
+    const { show, h, planId } = await decided();
+    show(20, <PlanResultScreen />);
+    expect(await screen.findByTestId("book-self")).toBeTruthy();
+    for (const hour of [22.5, 25]) {
+      show(hour, <PlanResultScreen />);
+      await screen.findByTestId("see-place");
+      expect(screen.queryByTestId("book-self")).toBeNull();
+      expect(document.body.textContent).not.toMatch(/Book a table|Book it/);
+    }
+    h.api.asFriendOf(planId, WANJIRU);
+    show(25, <PlanResultScreen />);
+    await screen.findByTestId("see-place");
+    expect(screen.queryByTestId("member-booking")).toBeNull();
+  });
+  it("no number but a website: its button stands on both pages", async () => {
+    contact({ phone: null, whatsapp: null, website: "https://ndizi.example", instagram: "ndizi.example" });
+    const { show } = await decided({ own: true });
+    show(12, <PlanResultScreen />);
+    expect(await screen.findByTestId("reach-site")).toBeTruthy();
+    expect(screen.getByTestId("reach-instagram")).toBeTruthy();
+    show(12, <PlanBookingScreen />);
+    expect(await screen.findByTestId("reach-site")).toBeTruthy();
+  });
+  it("a phone and WhatsApp: both are offered, and the one that was used is kept with the answer", async () => {
+    vi.spyOn(Linking, "openURL").mockResolvedValue(true as never);
+    for (const [button, way] of [["call-venue", "call_self"], ["message-venue", "self_whatsapp"]] as const) {
+      const { show, bookings } = await decided({ own: true });
+      const kept = vi.spyOn(bookings, "recordOwn");
+      show(12, <PlanBookingScreen />);
+      await screen.findByTestId("message-venue");
+      expect(screen.getByTestId("call-venue")).toBeTruthy();
+      fireEvent.click(screen.getByTestId(button));
+      fireEvent.click(await screen.findByTestId("they-said-yes"));
+      await waitFor(() => expect(kept).toHaveBeenCalled());
+      expect(kept.mock.calls[0]![3]).toBe(way);
+    }
+    vi.mocked(Linking.openURL).mockRestore();
+  });
+  it("a tap that was on its way when the place's answer came falls on nothing", async () => {
+    const { show, h } = await decided();
+    let go!: () => void;
+    const gate = new Promise<void>((r) => (go = r));
+    const real = h.client.call.bind(h.client) as (...a: unknown[]) => Promise<unknown>;
+    h.client.call = (async (...a: unknown[]) => { if (a[0] === "getPlace") await gate; return real(...a); }) as typeof h.client.call;
+    show(20, <PlanResultScreen />);
+    await screen.findByTestId("open-night");
+    const held = () => getComputedStyle(screen.getByTestId("result-settle")).pointerEvents === "none";
+    expect(held()).toBe(false);
+    go();
+    await screen.findByTestId("see-place");
+    expect(held()).toBe(true);
+    await waitFor(() => expect(held()).toBe(false), { timeout: 3000 });
   });
 });
 

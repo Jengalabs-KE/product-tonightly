@@ -18,7 +18,7 @@ from discovery.budget import BudgetedFetcher, SourceBudget
 from discovery.config import SourceConfig, load_city
 from discovery.fetch import Blocked, FetchError, PoliteFetcher, ReadRecently, Response, gone_code
 from discovery.freshness import run_rechecks
-from discovery.models import EventStatus, SourceType
+from discovery.models import Event, EventStatus, SourceLink, SourceType
 from discovery.optout import OptOutList, host_of
 from discovery.page_reads import PageReads, page_key, pasted_address, path_key
 from discovery.pages import LINKS_PARSER, SITEMAP_TRUST, PageStates, read_time
@@ -159,7 +159,7 @@ def test_an_answer_kept_for_the_run_is_dated_when_the_site_gave_it(tmp_path):
 # ------------------------------------------------------------------ major 5: only "gone" is an answer
 
 
-@pytest.mark.parametrize("answer", [(500, ""), (502, ""), (503, ""), (400, ""), (408, ""), (418, ""), (451, ""), "down"])
+@pytest.mark.parametrize("answer", [(500, ""), (502, ""), (503, ""), (400, ""), (408, ""), (418, ""), (451, ""), "down", (200, ""), (200, " \n")])
 def test_an_error_leaves_status_and_date_alone(tmp_path, answer):
     w = World(tmp_path, {PAGE: answer})
     w.event("a", SOON)
@@ -569,3 +569,31 @@ def test_the_browser_is_given_the_answer_we_have_and_asks_nothing_twice(tmp_path
     first = f.get(PAGE)
     assert PlaywrightRenderer(f, sync_playwright=P).render(PAGE, fetcher=f, first=first) == HTML
     assert routes[0].got == HTML and routes[1].got == "1" and len(w.reads_of()) == 1
+
+
+def test_a_merged_event_is_as_old_as_the_facts_it_shows(tmp_path):
+    """The better source did not answer tonight: its price is still shown, so another source's read tonight is no check of it."""
+    from discovery.dedupe import merge_items
+
+    def one(id_, at, **facts):
+        return Event(id=id_, title="Rooftop night", start=NOW + timedelta(days=3), end=None, timezone="Africa/Nairobi",
+                     category="music", last_checked=at,
+                     sources=[SourceLink(source=id_, source_type=facts.pop("kind"), url=f"https://{id_}.example/e", licence="x", fetched_at=at)], **facts)
+
+    old, new = NOW - timedelta(days=5), NOW
+    partner = one("partner", old, kind=SourceType.PARTNER_FEED, price_min=1000, venue_name="Rooftop")
+    listing = one("listing", new, kind=SourceType.STRUCTURED_MARKUP, price_min=2500, venue_name="Rooftop", performers=["A band"])
+    shown = merge_items([listing, partner], "x", NOW, 1.0, []).item
+    assert (shown.price_min, shown.last_checked) == (1000, old)
+    # The older record gives nothing a person goes by: the fresh one says how old the facts are.
+    bare = replace(listing, id="bare", last_checked=old, start=None, venue_name=None, price_min=None)
+    assert merge_items([replace(partner, last_checked=new), bare], "x", NOW, 1.0, []).item.last_checked == new
+
+
+def test_a_place_page_with_nothing_on_it_is_no_check_either(tmp_path):
+    w = World(tmp_path, {PAGE: (200, " ")})
+    w.place()
+    before = w.seed.get("plc_a")["last_checked"]
+    store, f = w.process()
+    rep = run_top_recheck(store, f, PageStates(store), w.optout, w.at, [store.item("plc_a")])
+    assert [r.action.startswith("error") for r in rep.results] == [True] and store.get("plc_a")["last_checked"] == before

@@ -180,6 +180,8 @@ PLACE_FIELDS = [
     "instagram", "hours", "price_level", "google_place_id", "rating", "review_count",
     "rating_distribution", "review_excerpts", "change_type", "change_date",
 ]
+# What a person goes by. "Last checked" of a merged record is the oldest read among the records that gave these.
+CHECKED_FIELDS = ("start", "end", "venue_name", "price_min", "price_max", "ticket_url", "hours", "price_level", "phone")
 # Signals that must survive a merge whichever record wins.
 STICKY_FLAGS = {
     "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",
@@ -196,12 +198,15 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
     names = EVENT_FIELDS if isinstance(base, Event) else PLACE_FIELDS
     winners: dict[str, str] = {}
     values = {}
+    gave: list[Item] = []  # who gave the facts a person goes by
     for name in names:
         for m in ordered:
             v = getattr(m, name, None)
             if v not in (None, "", [], {}):
                 values[name] = v
                 winners[name] = m.sources[0].source if m.sources else m.id
+                if name in CHECKED_FIELDS:
+                    gave.append(m)
                 break
     seen: set[tuple[str, str]] = set()
     sources: list[SourceLink] = []
@@ -233,7 +238,8 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
         flags=flags,
         evidence=evidence,
         first_seen=min((m.first_seen for m in ordered if m.first_seen), default=None),
-        last_checked=max((m.last_checked for m in ordered if m.last_checked), default=None),
+        # A record of an earlier night keeps its own time: another source's read tonight says nothing about its price.
+        last_checked=min((m.last_checked for m in gave or ordered if m.last_checked), default=None),
         **values,
     )
     if isinstance(merged, Event):

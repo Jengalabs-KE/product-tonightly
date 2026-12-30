@@ -231,6 +231,8 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     continue
             try:
                 resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
+                if not (resp.text or "").strip():
+                    raise FetchError(f"{url}: a page with nothing on it", status=resp.status)  # no answer, whatever its code
                 status_code, html, seen_at = resp.status, resp.text, read_time(resp, now)
             except NotCleared as e:  # a redirect hop left the cleared pages
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before,

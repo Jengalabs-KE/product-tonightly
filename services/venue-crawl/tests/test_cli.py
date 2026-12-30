@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 from conftest import FIXTURES, SITES, FakeWeb, NoWeb
-
 from discovery.store import Store
 
 from venue_crawl import cli

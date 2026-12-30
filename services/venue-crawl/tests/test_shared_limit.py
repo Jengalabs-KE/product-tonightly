@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import FakeWeb
@@ -50,7 +50,7 @@ def test_a_second_run_within_the_hour_asks_no_page_again(tmp_path, monkeypatch, 
 
 
 def test_a_page_another_job_read_is_left_alone(tmp_path, monkeypatch, shared):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     shared.claim_page(page_key(PAGE), now, now + timedelta(hours=1), "page read")
     web = FakeWeb({PAGE: "<p>x</p>"}, strict=False)
     _live_run(tmp_path, monkeypatch, Conn(), web, shared=shared)
@@ -58,7 +58,7 @@ def test_a_page_another_job_read_is_left_alone(tmp_path, monkeypatch, shared):
 
 
 def test_a_host_that_refused_another_job_is_not_asked(tmp_path, monkeypatch, shared):
-    shared.block_host("rooftop.example", "HTTP 429", datetime.now(timezone.utc) + timedelta(hours=5))
+    shared.block_host("rooftop.example", "HTTP 429", datetime.now(UTC) + timedelta(hours=5))
     web = FakeWeb({PAGE: "<p>x</p>"}, strict=False)
     _live_run(tmp_path, monkeypatch, Conn(), web, shared=shared)
     assert not [u for u in web.asked if "rooftop.example" in u]
@@ -67,7 +67,7 @@ def test_a_host_that_refused_another_job_is_not_asked(tmp_path, monkeypatch, sha
 def test_a_refusal_here_rests_the_host_for_everyone(tmp_path, monkeypatch, shared):
     web = FakeWeb({PAGE: Response(url=PAGE, status=403, text="", final_url=PAGE)}, strict=False)
     _live_run(tmp_path, monkeypatch, Conn(), web, shared=shared)
-    assert shared.host_rest("rooftop.example") > datetime.now(timezone.utc) + timedelta(hours=20)
+    assert shared.host_rest("rooftop.example") > datetime.now(UTC) + timedelta(hours=20)
 
 
 def test_a_no_given_while_it_runs_counts_at_the_next_page(tmp_path, monkeypatch, shared):

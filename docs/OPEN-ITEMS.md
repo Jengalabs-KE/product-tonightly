@@ -11,12 +11,14 @@ Review findings left open when their work merged (decision 144: minors do not bl
 
 The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` at commit 170037e7.
 
-The major in pex06 check 2 was not caused by that work. Settle it before any partner email is sent. The pex06 round 2 minors have not been rechecked since the later fix.
+Before any partner email is sent, close the list "Before any letter is sent" in `ops/messages/partner-feeds/README.md`. The pex06 round 2 minors have not been rechecked since the later fix.
 
 | Source | File | Finding | Severity |
 | --- | --- | --- | --- |
 | pex06 check 2, #6 | ops/messages/partner-feeds/01-ticketer.md:11 (also 02, 03) | The feed ask lost "public" and "with ticket links". It says nothing untrue, so it is the founder's choice. Ready words, as in draft 4: "of your public Nairobi events with ticket links, and a referral code". The drafts stay under 150 words. | low |
 | pex06 round 2, #4 | ops/messages/partner-feeds/README.md ("Click totals") | The click-total promise has an owner now (the founder, then the curator). The sum per partner is still not built: clicks are counted per place or event. It must exist before 1 March. | minor |
+| pxread1 round 1, #4 | packages/contracts/src/places.ts (`Event`); the event screens on web and phone | The letters promise "via" the partner with a link on every event. No screen shows it. Settle it before a letter is sent (pxvia1). | major |
+| pxread1 hand-over | supabase/migrations (function `private.is_kept_out`) | The discovery role has no right to run it, so its database tests are red on main. Give the right before the discovery job runs (pxgrant1). | major |
 | pex06 round 2, #5 | .handover/pex06-emails.md:2 | The copied builder hand-over gives the model's full ID, which contains the AI vendor's product name (repo rule 8, decision 146). | low |
 | pex06 round 2, #6 | ops/messages/partner-feeds/01-ticketer.md:3 | and :17-20 (same lines in all seven) Two small losses from the trim. | low |
 | pui03 round 1, #1 | packages/ui-web/src/v2/exploreCard.tsx:147 (ui-native :149) | The Undo timer calls whichever `onNotForMe` the card holds when the 5 seconds end, and the hidden state belongs to the mounted card, not to the item. | minor |

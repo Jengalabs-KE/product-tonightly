@@ -665,9 +665,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(sp, fixtures=True):
         sp.add_argument("--city", default="nairobi")
-        sp.add_argument("--db", help=f"SQLite store (default {DEFAULT_DB})")
+        sp.add_argument("--db", help="a SQLite store of your own, on a machine without the shared database")
         sp.add_argument("--now", help="pretend it is this time (ISO 8601), for tests and replays")
-        sp.add_argument("--database-url", help="the real database (default: DISCOVERY_DATABASE_URL; unset: the SQLite file)")
+        sp.add_argument("--database-url", help="the real database (default: DISCOVERY_DATABASE_URL; a run that asks real pages needs it, or a file named with --db)")
         if fixtures:
             sp.add_argument("--fixtures", help="run offline against saved fixtures in this folder")
             sp.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")

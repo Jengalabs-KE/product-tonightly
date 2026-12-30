@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from .fetch import ReadRecently, Response
+from .fetch import FetchError, ReadRecently, Response
 from .models import ItemKind, RawItem, SourceType
 from urllib.parse import urlsplit, urlunsplit
 
@@ -335,6 +335,8 @@ class PageStates:
             self.count(source_id, "not_modified")
             self.save(st, now, changed=False)
             return "not_modified", None
+        if not (resp.text or "").strip():
+            raise FetchError(f"{url}: a page with nothing on it", status=resp.status)  # no answer: nothing was checked
         h = content_hash(resp)
         same = st is not None and st.content_hash == h
         self.count(source_id, "same_text" if same else "changed")
@@ -382,7 +384,7 @@ class PageStates:
 
         `keep=False`: remember nothing that was read, only that it was (its hash and dates)."""
         from .budget import BudgetSpent
-        from .fetch import Blocked, FetchError, HostResting, PageRefused, SourceBlocked
+        from .fetch import Blocked, HostResting, PageRefused, SourceBlocked
 
         if not keep and self.write:  # text kept by an earlier version goes first, even when tonight's read fails
             self.db.execute("""update discovery_page_state set body = null, items = '[]', etag = null, last_modified = null,

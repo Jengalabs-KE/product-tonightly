@@ -24,6 +24,27 @@ The founder sends. Nothing here is sent by a tool. No script, bot, bulk mailer o
 
 Send only from a mailbox that is read every day. A reply may ask us to hide something, and the 24-hour clock starts when the reply arrives.
 
+## Before any letter is sent
+
+Nothing goes out before each line here is closed. Each line is a promise in the letters, or in the rules below, that the code does not keep yet.
+
+| # | The promise | Letters | What is missing | Who closes it |
+| --- | --- | --- | --- | --- |
+| 1 | Every event shows "via [partner]" with a link. For a guide: every listing credits it with a link | all seven | No screen shows it. The event that the apps get has no field for the source's name and link | A piece of its own (pxvia1) |
+| 2 | "We share click totals once the beta opens" | all seven | Clicks are counted per place or event, not per partner. The sum per partner must exist before 1 March, or this sentence goes | Not built; row in `docs/OPEN-ITEMS.md` |
+| 3 | We read only the facts that the letter lists | all but 04 | The reader keeps more (the two lists under "Rules for every draft") | The founder: add them to the letters, or limit the reader |
+| 4 | A feed as JSON, CSV or iCal; a mall may also send a monthly email | all seven; the email 06 | JSON, CSV and iCal are read. Nothing reads an email: a person types those events in | The founder names who does it, or the words go |
+| 5 | The nightly read runs at all | all but 04 | The discovery role lacks one right in the database (`private.is_kept_out`), so its job fails there | A piece of its own (pxgrant1) |
+
+Also check on the day: `[PLANSY LINK]` opens, the mailbox is read every day, and the beta date and the 300 people are still true.
+
+Closed in the code, each held by a test (made-up pages only, no real site was read):
+
+- **At most once an hour, whoever asks.** The listing guide's reader and the venue crawl share the limit too. With no database to share, they do not start.
+- **No descriptions or posters.** The text of a feed (partner, iCal, RSS) is not stored, and what an earlier version stored goes at the next run.
+- **"Last checked" is true.** Kept facts carry their own time of reading, and a page that answers with an error does not count as checked.
+- **A no counts at once**, also during a run, and a site that refuses one of our readers rests for all of them.
+
 ## Placeholders
 
 Text in square brackets is a placeholder. Fill it in before sending.
@@ -45,8 +66,8 @@ Text in square brackets is a placeholder. Fill it in before sending.
 - No reply is not a yes. The founder decides whether a reader goes on without one (`plan/10`, section 6).
 - A reply that asks us to hide something or to stop is a takedown. Log it. Hide what they name within 24 hours of the reply arriving. Add the partner to the opt-out list. If it comes from a ticketing company, tell the founder at once (`ops/handbook/CURATOR-HANDBOOK.md`, section 5).
 - A yes to reading pages covers only what the draft says: public pages; the nightly read; reading a page again, never more than once an hour; the facts listed; and the event's status (sold out, cancelled, postponed or moved). Keep the reply.
-- **One limit for every read** (`services/discovery/src/discovery/page_reads.py`, `services/agents/src/live/page-reads.ts`): the same page is asked for at most once an hour, whoever asks: the nightly read, the re-check, a retry, a forward, two jobs at once, or Tilly when a person asks. Whoever comes sooner gets what we kept, with the time it was read, or is told that it was not looked up again. A page that lists several events is one page: one read counts for all of them. The page's `robots.txt` is the site's own rule book. It is not counted, and it is obeyed.
-- What the re-check does inside that yes (`services/discovery/src/discovery/freshness.py`): it re-checks an event's page weekly when the event is more than 7 days away, daily in the last 7 days, every 3 hours in the last 24 hours and on the day, and hourly in the 6 hours before the start and until the event leaves Plansy. Business events get one more re-check 14 days and one 3 days before. Weekend events get one more on Thursday afternoon and one on Friday afternoon. A page that is gone (404 or 410) marks the event as removed, and a person looks at it. If the reader is ever changed to read more often or to read other facts, ask the partner again first.
+- **One limit for every read** (`services/discovery/src/discovery/page_reads.py`, `services/agents/src/live/page-reads.ts`): the same page is asked for at most once an hour, whoever asks: the nightly read, the re-check, a retry, a forward, two jobs at once, the venue crawl, the listing guide's reader, or Tilly when a person asks. Whoever comes sooner gets what we kept, with the time those facts were read, or is told that it was not looked up again. A page that lists several events is one page: one read counts for all of them. The page's `robots.txt` is the site's own rule book. It is not counted, and it is obeyed.
+- What the re-check does inside that yes (`services/discovery/src/discovery/freshness.py`): it re-checks an event's page weekly when the event is more than 7 days away, daily in the last 7 days, every 3 hours in the last 24 hours and on the day, and hourly in the 6 hours before the start and until the event leaves Plansy. Business events get one more re-check 14 days and one 3 days before. Weekend events get one more on Thursday afternoon and one on Friday afternoon. A page that is gone (404 or 410) marks the event as removed, and a person looks at it. Any other error changes nothing. If the reader is ever changed to read more often or to read other facts, ask the partner again first.
 - When a person asks, Tilly may read a public page that a web search finds. She never reads the four ticketing platforms (drafts 1 to 4): they are on her never-read list. A page of a listing guide, a shopping centre or a culture centre (drafts 5 to 7) she may read, inside the hourly limit, the partner's no and the site's `robots.txt`.
 - The reader keeps more than the drafts list. Before any draft is sent, the founder either adds these to the draft's list or limits what the reader keeps. A test holds these two lists to what the reader really keeps (`services/discovery/tests/test_partner_facts.py`).
   - Event facts kept beyond the drafts: address, area, map point, organiser, performers, age limit, category, online or not. Draft 5 lists the address, but not the venue's name.

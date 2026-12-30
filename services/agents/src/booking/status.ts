@@ -7,7 +7,7 @@
  * message id elsewhere).
  */
 import { venueTime } from './demo-venues.js';
-import { WITHDRAWABLE, TERMINAL_STATES, type Booking, type BookingState } from './state-machine.js';
+import { noteWaiting, venueTold, WITHDRAWABLE, TERMINAL_STATES, type Booking, type BookingState } from './state-machine.js';
 
 export type StatusTone = 'ready' | 'waiting' | 'action' | 'good' | 'ended';
 export type StatusAction = 'send' | 'withdraw' | 'accept_counter' | 'decline_counter' | 'keep_waiting' | 'cancel' | 'replan' | 'call_yourself';
@@ -39,6 +39,16 @@ const SEEN: readonly BookingState[] = ['read', 'waiting', 'clarifying', 'needs_i
 function money(minor: number | null, currency: string): string {
   if (minor === null) return 'a deposit';
   return `${currency} ${Math.round(minor / 100).toLocaleString('en-US')}`;
+}
+
+/** The venue was told only when the note went out (`venueTold`). These say it did not. */
+const NOT_TOLD = 'The venue has not been told. Call them if they expect you.';
+const NOT_TOLD_YET = 'The venue has not been told yet. We tell them as soon as we can. Call them if they expect you.';
+
+/** The line for a venue that should have heard the table is not needed and has not, or null. */
+function notTold(b: Booking): string | null {
+  if (!b.closingNote || b.closingNote.state === 'sent') return null;
+  return noteWaiting(b) ? NOT_TOLD_YET : NOT_TOLD;
 }
 
 export function bookingStatus(b: Booking): BookingStatus {
@@ -155,15 +165,15 @@ export function bookingStatus(b: Booking): BookingStatus {
     case 'withdrawn':
       tone = 'ended';
       headline = 'Request withdrawn';
-      detail = b.closedToVenue
+      detail = venueTold(b)
         ? 'The venue was told you no longer need the table.'
-        : b.firstSentAt ? 'The venue has not been told. Call them if they expect you.' : 'The venue never got the request, so there is nothing to tell them.';
+        : b.firstSentAt ? notTold(b) ?? NOT_TOLD : 'The venue never got the request, so there is nothing to tell them.';
       actions.push('replan');
       break;
     case 'cancelled_by_user':
       tone = 'ended';
       headline = 'Booking cancelled';
-      detail = b.venueNotTold ? 'The venue has not been told yet. Call them.' : 'The venue was told.';
+      detail = !b.venueNotTold ? 'The venue was told.' : noteWaiting(b) ? NOT_TOLD_YET : 'The venue has not been told yet. Call them.';
       if (b.venueNotTold) actions.push('call_yourself');
       actions.push('replan');
       break;
@@ -187,6 +197,8 @@ export function bookingStatus(b: Booking): BookingStatus {
       tone = final ? 'ended' : 'waiting';
       headline = 'Booking';
   }
+  // Also where the headline is about something else: never silent about a venue that still expects the group.
+  if (['declined', 'no_reply', 'expired'].includes(b.state) && notTold(b)) detail = `${detail} ${notTold(b)}`;
   if (WITHDRAWABLE.includes(b.state) && !final && b.state !== 'draft' && !actions.includes('withdraw')) actions.push('withdraw');
 
   return {

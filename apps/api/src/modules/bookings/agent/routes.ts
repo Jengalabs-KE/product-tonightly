@@ -114,8 +114,9 @@ async function organiserEvent(
   if (r.first.outcome === "refused") return { refused: r.first.reason ?? "" };
   if (tap) {
     // Spent once, in this transaction, with exactly the details the machine checked. A step that
-    // logged a refusal for this tap (its message was blocked) leaves it unspent.
-    const blocked = r.steps.some((s) => s.result.actions.some((a) => a.type === "log_refusal" && a.approvalId === tap.id));
+    // logged a refusal for this tap (its message was blocked) leaves it unspent. A cancel that waits for a
+    // pause to be lifted is used: the note goes later under this tap.
+    const blocked = !TB.noteWaiting(r.row.agentMemory) && r.steps.some((s) => s.result.actions.some((a) => a.type === "log_refusal" && a.approvalId === tap.id));
     if (!blocked) {
       const gate = await spendApproval(tx, { approvalId: tap.id, userId, action: tap.action, targetTable: "bookings", targetId: row.id, details: tap.details });
       if (!gate.ok) throw new ApiError(409, "conflict", refusalMessage("details_mismatch"));

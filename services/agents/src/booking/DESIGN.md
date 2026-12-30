@@ -73,6 +73,18 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   desk. A hard stop with an open offer sends the venue the release note.
 - **A cancel outside the 24-hour window** goes as the approved `venue_booking_closed` template. When it cannot go at
   all (STOP), the organiser taps "I told them" (`organiser_told_venue`) to clear `venueNotTold`.
+- **The venue is told, or nobody says it was (pxagent3).** `closingNote` records the one note that says the table is not
+  needed: a closing note, a released or declined offer, a cancel, a released hold. The booking reads as told only while
+  that note is `sent` (`venueTold`). Any answer but "accepted", and a `failed` status, takes it back.
+  - A staff pause: the note is `waiting`. The `closing_note` timer sends it after the lift, under the same key, so it is
+    one message to the venue and one of the six. Lifted at night, it waits for the next opening if that comes before the
+    table. A cancel keeps to K6. At the table's time it is given up.
+  - It is dropped when it no longer matters: the plan has a table there again, the venue said STOP, or the organiser told
+    the venue.
+  - All messages used, or three failed retries: `not_sent`. A later end of the same booking tries once more, unless the
+    message had left and bounced.
+  - The words come from `status.ts`: "The venue has not been told yet. We tell them as soon as we can." while it waits,
+    "The venue has not been told. Call them if they expect you." when it will not go.
 - **Drafts do not block.** `checkOnePerPlan` skips a `draft` (nothing is at a venue).
 - **The venue's words never enter the machine.** A reply arrives already read into one of the eight answers. Notices to
   the organiser point at the inbound message ID, so the app can quote it (`plan/03` section 4, layer 4).
@@ -158,6 +170,7 @@ and changes nothing. The tests run each row from every state it lists.
 | T40 | `no_reply` | `keep_waiting` | `waiting` | once, and only if 30 more minutes still end 3 hours before the booking | 8.3 T2: "keep waiting once more for 30 minutes" |
 | T41 | `draft`, `handed_off`, `approved`, `sending`, `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `counter_offered`, `deposit_info`, `human_review`, `no_reply`, `send_failed` | `withdraw` | `withdrawn` | the user or the Plan moved on before an answer (GD-5: released automatically) | 8.2 withdrawn: "The user moved on before an answer." |
 | T83 | `no_reply` | `own_table_booked` | `no_reply` | the organiser booked another table: the venue gets the closing note now, once; nothing when a deposit is marked paid | 8.3 hard stop: "Send the venue one no longer needed, thank you message" |
+| T84 | `no_reply`, `declined`, `withdrawn`, `expired`, `cancelled_by_user`, `released` | `timer_fired` | (stays) | the note to the venue was stopped by a pause or failed for a moment: it goes again under the same key, once, if it still matters | 8.3 hard stop: "Send the venue one no longer needed, thank you message"; plan/03 G9 |
 | T42 | `sent`, `delivered`, `read`, `waiting`, `followed_up`, `clarifying`, `needs_info`, `deposit_info`, `human_review`, `no_reply` | `user_reported_confirmed` | `confirmed` | the organiser says the venue said yes: confirmed_by user_reported | 8.5: "stored as confirmed_by: user_reported" |
 | T43 | `human_review` | `desk_confirm` | `confirmed` | a person on the desk confirms | 8.5: "confirmed only by a venue's clear yes or a person on the desk" |
 | T44 | `human_review` | `desk_decline` | `declined` | the desk reads it as a no | 8.2 declined |
@@ -221,6 +234,7 @@ fire for a timer that is not live, or not yet due, is `ignored` (8.3: "If the st
 
 | `self_check` | `booking_selfcheck` | yes | 45 min after the tap; then 2 hours after the first, or 3 hours before the table if sooner | push "Did they say yes?" with Call them; the state stays handed_off | 8.3 self-route check (K12): 45 minutes after the tap; a second and last one later. None inside 2 hours of the table. No timer moves a handed_off booking back. |
 | `hold_confirm_by` | `hold_confirm_by` | yes | at K7, the confirm-by time on the hold sheet | no confirm sent: the release note, state released; deposit paid: the confirm at the sheet's count and the desk | 8.3 hold confirm-by (K7): confirm or release. With "Deposit paid" set, never release: confirm at the sheet's count, push the organiser, alarm the desk. |
+| `closing_note` | `booking_closing_note` | **no** (the API stores every timer as `booking_agent`) | 5 min after a pause stopped the note, and again until the lift | the same note under the same key; given up at the table's time | 8.3 hard stop: "Send the venue one no longer needed, thank you message"; plan/03 G9 |
 
 ### Numbers (8.4 to 8.6)
 

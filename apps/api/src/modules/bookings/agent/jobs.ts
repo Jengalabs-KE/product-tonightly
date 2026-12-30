@@ -17,6 +17,8 @@
  * While staff have paused the agent, the venue or the city (console, Agents): no message leaves (the send
  * guard), a request waiting for 9am and the follow-up wait, and a venue's reply is not read by a model or acted on. It is kept, the desk
  * is asked to look, and the agent reads it once the pause is lifted. A STOP and the hard stop still count.
+ * The note that tells a venue the table is not needed waits too: it goes once after the lift, while the table is still
+ * ahead and the plan has no table there again. Until it has gone, nothing says the venue was told.
  */
 import type { Deps } from "../../../deps";
 import { anyPause, pausesOn } from "../../../lib/agent-pause";
@@ -24,7 +26,7 @@ import type { Tx } from "../../../lib/db";
 import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
 import { askDeskFor, holdOf, tellOrganiser } from "../handoff";
-import { ownTableHere, planMoved, yesKept } from "./plan-moved";
+import { ownTableHere, planMoved, sameTable, yesKept } from "./plan-moved";
 import { AGENT_ENDED_STATES, contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
 
 const str = (v: unknown): string => {
@@ -75,6 +77,36 @@ async function replyWaits(tx: Tx, bookingId: string): Promise<boolean> {
   return Boolean(t);
 }
 
+/**
+ * Whether the plan has, or asks for, a table at this venue for that night again: the organiser's own, or a newer request.
+ * A late "no longer needed" would then be untrue.
+ */
+async function tableWantedAgain(tx: Tx, row: AgentRow): Promise<boolean> {
+  if (await ownTableHere(tx, row)) return true;
+  const over = ["draft", ...AGENT_ENDED_STATES.filter((s) => s !== "confirmed" && s !== "no_reply")];
+  const [asked] = await tx<{ slot: Date }[]>`select requested_slot as slot from public.bookings where id = ${row.id}`;
+  const others = await tx<{ placeId: string; slot: Date }[]>`
+    select place_id, coalesce(confirmed_slot, requested_slot) as slot from public.bookings
+     where plan_id = ${row.planId} and place_id = ${row.placeId} and id <> ${row.id} and agent_memory is not null
+       and state <> all(${over}::text[])`;
+  return others.some((o) => sameTable(o, { placeId: row.placeId, slot: asked!.slot }));
+}
+
+/**
+ * The note to a venue that has not gone yet. It is not the desk's: nobody but the agent knows it is still owed. While
+ * paused it waits, until the table's time: then the machine gives it up.
+ */
+async function fireNote(tx: Tx, row: AgentRow, timerRowId: string, payload: Record<string, unknown>, held: TB.TimerRow): Promise<Record<string, unknown>> {
+  const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
+  const ahead = now.getTime() < new Date(row.agentMemory.closingNote!.until).getTime();
+  if (held.kind === "closing_note" && ahead && (await agentPaused(tx, row))) {
+    await waitForLift(tx, row.id, timerRowId, payload);
+    return { action: "paused" };
+  }
+  const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId: held.id, tellVenue: !(await tableWantedAgain(tx, row)) }, { cause: "timer", by: null, now });
+  return { action: r.first.outcome, state: r.row.state };
+}
+
 export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: string): Promise<Record<string, unknown>> {
   const payload = await timerPayload(tx, timerRowId);
   const row = await lockById(tx, bookingId);
@@ -82,6 +114,7 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   const timerId = str(payload.timerId);
   const held = row.agentMemory.timers.find((t) => t.id === timerId);
   if (!held) return { action: "not_held" };
+  if (TB.isNoteTimer(row.agentMemory, held)) return fireNote(tx, row, timerRowId, payload, held);
   const { withDesk } = await holdOf(tx, row.id);
   if (withDesk && held.kind !== "hard_stop") return { action: "with_desk" };
   // These two are messages: while paused they wait instead. The organiser hears once that the request has not gone.
@@ -173,7 +206,8 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
   if (d.kind === "status") {
     await tx`update public.booking_messages set status = ${d.status}, updated_at = now()
               where booking_id = ${row.id} and dedupe_key = ${d.key} and status is distinct from 'read'`;
-    if (withDesk) return { action: "with_desk" };
+    // Whether the venue got the note that the table is not needed counts whoever has the booking.
+    if (withDesk && d.key !== row.agentMemory.closingNote?.action?.key) return { action: "with_desk" };
     const r = await runAgentEvent(tx, row, { type: "message_status", key: d.key, status: d.status }, { cause: "venue", by: null, now: at });
     return { action: r.first.outcome, state: r.row.state };
   }

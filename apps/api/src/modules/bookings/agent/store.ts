@@ -183,6 +183,8 @@ export interface RunResult {
  */
 async function holdBack(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult | null> {
   const m = row.agentMemory;
+  // The note that says the table is not needed asks for nothing: it goes because the plan moved.
+  if (event.type === "timer_fired" && TB.isNoteTimer(m, m.timers.find((t) => t.id === event.timerId))) return null;
   if (!asksForTable(m, event)) return null;
   const without = (outcome: "ignored" | "refused", reason: string, r = row): RunResult =>
     ({ row: r, first: { outcome, booking: r.agentMemory, actions: [], reason }, steps: [] });

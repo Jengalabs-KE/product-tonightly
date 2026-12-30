@@ -618,6 +618,14 @@ const CASES: Record<string, (from: BookingState) => Case> = {
   T40: () => ({ booking: bookingIn('no_reply'), event: { type: 'keep_waiting' }, now: at(sent(), 46) }),
   T41: (from) => ({ booking: bookingIn(from), event: { type: 'withdraw', reason: 'plan_moved_on' }, now: at(sent(), 20) }),
   T83: () => ({ booking: bookingIn('no_reply'), event: { type: 'own_table_booked' }, now: at(sent(), 50) }),
+  T84: (from) => {
+    // The note of the end, stopped by a pause: its timer is due 5 minutes later.
+    const action = { type: 'send' as const, step: 'closing' as const, key: 'bk-1:closing:2', sequence: 2, approvalId: 'ap-0', coveredBy: 'booking_send' as const, mode: 'template' as const, template: 'venue_booking_closed' as const };
+    const due = at(sent(), 25).toISOString();
+    const timer = { id: 'bk-1:closing_note:99', kind: 'closing_note' as const, dueAt: due, expectedVersion: 99, key: action.key };
+    const booking: Booking = { ...bookingIn(from), closedToVenue: true, timers: [timer], closingNote: { state: 'waiting', action, until: eat(SLOT).toISOString(), bounced: false } };
+    return { booking, event: { type: 'timer_fired', timerId: timer.id }, now: new Date(due) };
+  },
   T42: (from) => ({ booking: bookingIn(from), event: { type: 'user_reported_confirmed' }, now: at(sent(), 20) }),
   T43: () => ({ booking: bookingIn('human_review'), event: { type: 'desk_confirm' }, now: at(sent(), 20) }),
   T44: () => ({ booking: bookingIn('human_review'), event: { type: 'desk_decline' }, now: at(sent(), 20) }),

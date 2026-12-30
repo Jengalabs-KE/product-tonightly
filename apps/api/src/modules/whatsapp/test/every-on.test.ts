@@ -25,6 +25,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await e.admin.sql`delete from public.jobs where kind like 'whatsapp.%'`;
   await e.admin.sql`delete from public.rate_limits`;
+  e.clock.set(new Date(`${new Date().toISOString().slice(0, 10)}T09:00:00Z`)); // noon
 });
 
 type Owner = Awaited<ReturnType<typeof signIn>>;
@@ -48,7 +49,10 @@ const comesIn = async (digits: string, text: string, o: { people?: boolean; inMs
   e.inbound.useNumber(o.people ? e.wa.gateway.phoneNumberId : VENUE_NUMBER_ID);
   expect((await e.deliver(e.inbound.text(digits, text, new Date(Date.now() + (o.inMs ?? 0))))).status).toBe(200);
 };
+/** Some time goes by for the gateway: with a clock that stands still a second yes is the first one again, and hides a fault. */
+const later = () => e.clock.set(new Date(e.clock.now().getTime() + 20_000));
 const writes = async (digits: string, text: string, o: { people?: boolean; inMs?: number } = {}) => {
+  later();
   await comesIn(digits, text, o);
   await e.drain();
 };
@@ -56,6 +60,7 @@ const codeIs = (code: string) => `CLAIM ${code}`;
 /** The page's own job comes late. */
 const late = () => e.admin.sql`update public.jobs set run_at = now() + interval '1 hour' where payload ->> 'name' = 'venue_optin' and state = 'queued'`;
 const due = async () => {
+  later();
   await e.admin.sql`update public.jobs set run_at = now() where kind like 'whatsapp.%' and state = 'queued'`;
   await e.drain();
 };
@@ -106,6 +111,7 @@ async function midway(run: () => Promise<unknown>, meanwhile: () => Promise<unkn
 }
 /** The no at its moment, around the writer. */
 async function around(when: When, no: () => Promise<unknown>, writer: () => Promise<unknown>): Promise<void> {
+  later();
   if (when === "before") {
     await no();
     await late();
@@ -187,6 +193,32 @@ describe("1. a code from the venue's number", () => {
     await writes(digits, codeIs(confirm!.code));
     await isOn(v, digits);
   });
+  it("the page's off has begun and is not done when the code is saved: the save waits for it", async () => {
+    const v = await asked();
+    await e.deps.db.service(null, (tx) => verifyClaim(tx, v.claimId, v.placeId, v.owner.userId, "owner"));
+    const digits = waNumber();
+    const { confirm } = await put(v, digits); // no row yet: the off can only be seen by the code
+    let free = () => {};
+    let page: Promise<void> = Promise.resolve();
+    await comesIn(digits, codeIs(confirm!.code));
+    await midway(() => e.drain(), async () => {
+      // The page's off ends with a line in the audit trail. It has to wait for that, with all else done.
+      const waits = new Promise<void>((done) => (free = done));
+      let locked = () => {};
+      const has = new Promise<void>((done) => (locked = done));
+      void e.admin.sql.begin(async (tx) => {
+        await tx`lock table public.audit_log in share mode`;
+        locked();
+        await waits;
+      });
+      await has;
+      page = off(v).then(() => {});
+      await new Promise((r) => setTimeout(r, 300));
+      setTimeout(free, 500);
+    });
+    await page;
+    await stands(v, { digits });
+  });
   it("the page's off and the code at one moment, many times: the off is never lost", async () => {
     for (let i = 0; i < 12; i++) {
       const v = await asked();
@@ -206,7 +238,12 @@ describe("2. a used code that is handled again within the hour", () => {
   for (const when of WHENS)
     it(`${when}: it gives no second yes`, async () => {
       const v = await on();
-      await around(when, () => off(v), () => writes(v.digits, codeIs(v.code)));
+      await around(when, () => off(v), () => writes(v.digits, codeIs(v.code), { inMs: 2000 }));
+      if (when === "before") {
+        // Not for the gateway either, before the off's own job has run, and the answer promises nothing.
+        expect(holds(v)).toBe(false);
+        expect(e.lastTo(v.digits)?.text).not.toContain("will send booking requests");
+      }
       await stands(v);
     });
   it("a booking-number code, the same", async () => {
@@ -244,11 +281,14 @@ describe("2. a used code that is handled again within the hour", () => {
     await e.drain();
     const next = await signIn(e);
     const c = await api(next, "POST", "/venue-claims", { placeId: w.placeId, method: "code", role: "owner", termsVersion: VENUE_TERMS_VERSION, whatsappBookings: true });
-    await writes(w.digits, codeIs(c.json.whatsappCode.code));
+    await writes(w.digits, codeIs(c.json.whatsappCode.code), { inMs: 2000 }); // a message has whole seconds: not the second of the off
     expect(e.lastTo(w.digits)?.text).not.toContain("is confirmed");
     await e.deps.db.service(null, (tx) => verifyClaim(tx, c.json.claim.id, w.placeId, next.userId, "owner"));
     w.owner = next;
-    await writes(w.digits, codeIs(c.json.whatsappCode.code));
+    await writes(w.digits, codeIs(c.json.whatsappCode.code), { inMs: 4000 });
+    expect(holds(w)).toBe(false);
+    expect(e.lastTo(w.digits)?.text).toContain("is confirmed");
+    expect(e.lastTo(w.digits)?.text).not.toContain("will send booking requests");
     await stands(w, { why: "handover" });
   });
   it("nobody said off: the same answer again, and it stays on", async () => {

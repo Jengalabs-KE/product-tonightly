@@ -1,7 +1,9 @@
-import { EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { ApiCallError } from "@tonightly/contracts";
+import { Button, EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { usePathname, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
 import { useSession, useShell } from "@/src/shell/Shell";
@@ -31,6 +33,8 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
   const { kv } = useShell();
   const path = usePathname();
   const goBack = useBack(back);
+  // `usePlan` gives only the sentence: this is the one it keeps when Plansy couldn't be reached at all.
+  const unreached = n.q.error === messageFor(new ApiCallError(0, "network", ""));
   if (s.status === "signedOut") {
     return (
       <Screen testID={testID}>
@@ -61,6 +65,12 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
         {n.q.offline ? (
           <View style={{ gap: 12 }}>
             <Notice tone="warning" icon="wifi-slash">You're offline, and this plan wasn't saved on this phone yet. Open it once with a connection and it will open offline next time.</Notice>
+          </View>
+        ) : unreached ? (
+          // The phone says it has internet, but no answer came: that is not "our side" breaking.
+          <View style={{ gap: 12 }} testID="night-unreached">
+            <Notice tone="warning" icon="wifi-slash">{"We can't reach Plansy right now, and this plan wasn't saved on this phone yet. Check your connection and try again."}</Notice>
+            <Button size="sm" variant="secondary" onPress={() => void n.q.refresh()} testID="night-unreached-retry">Try again</Button>
           </View>
         ) : (
           <ErrorState kind="broke" onAction={() => void n.q.refresh()} />

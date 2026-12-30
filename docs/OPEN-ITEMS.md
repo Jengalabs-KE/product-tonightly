@@ -63,7 +63,8 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, phone sign-up | `.review/pwalk8-r1.md` | 10 minor findings. | minor |
 | walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
-| walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
+| walk, phone night, minor 1 | apps/mobile/src/features/night/screens/Night.tsx | The night card can still ask how a place was after the person has said they did not go. Left because a held piece of work changes this file. | minor |
+| walk, phone night, minor 2 | apps/mobile/src/features/night/screens/Night.tsx | A plan that was called off still asks for the trip time. Left because a held piece of work changes this file. | minor |
 | walk, staff console (N32) | `supabase/migrations` (source-quality checks) | The rule that only the founder answers the founder's rows is held by the console screen alone, and earlier answers still count. Holding it below the screen needs a database step. | minor |
 | walk, staff console (N36) | `apps/api/src/modules/places/routes.ts` (plain place search) | The plain list on Explore and its search by name still show a hidden area's places, with no message. The console now says so. Whether they should hide them is the owner's call, and the file is outside the console. | minor |
 | pxwalk15 round 1, #2 (part) | apps/api/src/modules/ask (writers of `agent_runs`) | A run that breaks part-way writes no row, so it is in no count on the console's Agents page. The page now says so in plain words. | minor |

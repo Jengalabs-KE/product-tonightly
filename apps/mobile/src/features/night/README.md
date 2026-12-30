@@ -62,7 +62,8 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   location, the screen points to WhatsApp's own.
 - **Home safe (E5).**
   - The check goes off when the night ends, or 1 or 2 hours later. If nobody answers, it asks once
-    more 30 minutes later.
+    more 30 minutes later. Switched on after that time, the first check is now, and times already gone
+    are not offered.
   - "I'm home" calls `nightHomeSafe`: words and a time, never a place. The first tap also puts one
     system line in the Plan chat and sends one notification to each other person still in the plan
     (the route does both; a repeat tap changes nothing). The crew sees it on the night card.

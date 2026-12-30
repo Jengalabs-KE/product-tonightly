@@ -83,6 +83,21 @@ describe("the Activity screen", () => {
     await waitFor(() => expect(h.world.calls.some((c) => c.method === "POST" && c.path.endsWith("/opened"))).toBe(true));
   });
 
+  it("opened with no connection: Try again brings back the list and our notice, and its error goes (pxwalk11)", async () => {
+    const h = await b17Harness();
+    const list = h.hold("GET /me/activity");
+    const ours = h.hold("GET /me/moderation-notices");
+    render(h.wrap(<ActivityScreen />));
+    list.lose();
+    ours.lose();
+    const retry = await screen.findByText("Try again");
+    await waitFor(() => expect(screen.getAllByText(/We can't reach Plansy right now/)).toHaveLength(2));
+    fireEvent.click(retry);
+    expect(await screen.findByText("We hid something you posted")).toBeTruthy();
+    expect(await screen.findByText("Wanjiru pitched Kiko's Kitchen.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/We can't reach Plansy right now/)).toBeNull());
+  });
+
   it("with nothing at all, says nothing needs you", async () => {
     const h = await b17Harness();
     h.world.activity.length = 0;

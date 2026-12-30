@@ -19,6 +19,7 @@ import { makePrefs } from "@/src/shell/prefs";
 import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
+import { watchReads } from "@/src/shell/__tests__/reads";
 import { router } from "@/src/shell/__tests__/setup";
 import { hubFake } from "@/src/features/explore/__tests__/hubFake";
 import { saveStore } from "@/src/features/explore/hub/saves";
@@ -57,12 +58,13 @@ const NOW = new Date("2026-12-04T15:00:00Z");
 
 type Theme = "light" | "dark";
 
-async function harness(theme: Theme, opts: { hub?: boolean; feeds?: boolean } = {}) {
+async function harness(theme: Theme, opts: { hub?: boolean; feeds?: boolean; never?: RegExp } = {}) {
   // Today (pb3) reads one GET /today call, which the hub fake serves only when its ranked feeds are mounted.
   const hub = opts.hub ? hubFake({ now: NOW, ...(opts.feeds ? { mount: { feeds: true } } : {}) }) : null;
   const api = hub ?? fakeApi();
   const kv = memoryKv();
-  const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
+  const reads = watchReads(api.fetch, opts.never);
+  const cd = { deviceId: "device-abc-123", fetch: reads.fetch, baseUrl: "http://api.test", validate: true };
   const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });
   await session.restore();
   await session.startPhone(api.phone);
@@ -70,7 +72,7 @@ async function harness(theme: Theme, opts: { hub?: boolean; feeds?: boolean } = 
   const analytics = createAnalytics({ platform: "ios", transport: memoryTransport(), strict: true });
   const deps: ShellDeps = { api: sessionClient(session, cd), session, analytics, prefs: makePrefs(kv), kv, deviceId: cd.deviceId };
   const realFetch = globalThis.fetch;
-  globalThis.fetch = ((url: string, init?: RequestInit) => api.fetch(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) => reads.fetch(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <AppTheme theme={theme} fonts="system">
@@ -78,7 +80,7 @@ async function harness(theme: Theme, opts: { hub?: boolean; feeds?: boolean } = 
       </AppTheme>
     </SafeAreaProvider>
   );
-  return { api, wrap, restore: () => void (globalThis.fetch = realFetch) };
+  return { api, wrap, answered: reads.answered, restore: () => void (globalThis.fetch = realFetch) };
 }
 
 /* ---------- reading the page the way a person (or a screen reader) meets it ---------- */
@@ -130,9 +132,10 @@ const THEMES: Theme[] = ["light", "dark"];
 /* ---------- 1. every screen, light and dark ---------- */
 
 describe("each screen renders in light and dark", () => {
-  const SCREENS: Array<{ name: string; ready: () => Promise<unknown>; element: () => ReactNode; params?: () => Record<string, string>; hub?: boolean; feeds?: boolean }> = [
+  const SCREENS: Array<{ name: string; ready: () => Promise<unknown>; element: () => ReactNode; params?: () => Record<string, string>; hub?: boolean; feeds?: boolean; never?: RegExp }> = [
     { name: "Tonight", hub: true, feeds: true, element: () => <TonightScreen />, ready: () => screen.findByText("Picks for you") },
-    { name: "Explore", hub: true, element: () => <ExploreScreen />, ready: () => screen.findByTestId("explore-search") },
+    // The picture of Explore is of its rows still loading, so their reads are never answered.
+    { name: "Explore", hub: true, never: /\/feeds\//, element: () => <ExploreScreen />, ready: () => screen.findByTestId("explore-search") },
     { name: "Explore feed (New this week)", hub: true, element: () => <ExploreScreen />, params: () => ({ feed: "new_this_week" }), ready: () => screen.findByRole("button", { name: "Back" }) },
     { name: "Place", hub: true, element: () => <PlaceScreen />, params: () => ({ placeId: "__first_place__" }), ready: () => screen.findByText("Checked 1 Dec 2026") },
     { name: "Event", hub: true, element: () => <EventScreen />, params: () => ({ eventId: "__first_event__" }), ready: () => screen.findByText("Get tickets") },
@@ -146,13 +149,14 @@ describe("each screen renders in light and dark", () => {
     it(`${s.name}: a snapshot in each theme, and the two differ`, async () => {
       const pages: Record<string, string> = {};
       for (const theme of THEMES) {
-        const h = await harness(theme, { hub: s.hub, feeds: s.feeds });
+        const h = await harness(theme, { hub: s.hub, feeds: s.feeds, never: s.never });
         restore = h.restore;
         const p = s.params?.() ?? {};
         const fake = h.api as ReturnType<typeof hubFake>;
         params.value = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v === "__first_place__" ? fake.places[0]!.id : v === "__first_event__" ? fake.events[0]!.id : v]));
         const { container } = render(h.wrap(s.element()));
         await s.ready();
+        await h.answered();
         // Wait for the slower calls (ratings, menu, friends) so both themes are read at the same point.
         await waitFor(() => expect(container.textContent).not.toMatch(/Loading|Searching/));
         pages[theme] = describePage(container);

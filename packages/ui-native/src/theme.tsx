@@ -87,17 +87,17 @@ const fallback = makeTheme("light");
 /** The current theme. Works outside a provider (light) so single components can be previewed. */
 export const useTheme = (): Theme => useContext(Ctx) ?? fallback;
 
-/** Text style for a type token, with the right per-weight font family. */
+/** Text style for a type token, with the right per-weight font family. No letter spacing and no all-capitals (F21). */
 export function typeStyle(theme: Theme, variant: TypeVariant, weightOverride?: Weight): TextStyle {
-  const t = tokens.typography[variant] as { fontFamily: readonly string[]; fontWeight: number; fontSize: number; lineHeight: number; letterSpacing: number; textTransform?: string };
+  const t = tokens.typography[variant] as { fontFamily: readonly string[]; fontWeight: number; fontSize: number; lineHeight: number; letterSpacing: number };
   const weight = (weightOverride ?? t.fontWeight) as Weight;
   const isDisplay = t.fontFamily[0] === tokens.font.family.display[0];
   return {
     ...fontFor(theme, isDisplay ? "display" : "body", weight),
-    fontSize: t.fontSize,
-    lineHeight: t.lineHeight,
-    letterSpacing: t.letterSpacing,
-    ...(t.textTransform ? { textTransform: t.textTransform as TextStyle["textTransform"] } : null),
+    // 12 is the smallest size (brand, rule 1).
+    fontSize: Math.max(12, t.fontSize),
+    lineHeight: Math.max(16, t.lineHeight),
+    letterSpacing: 0,
   };
 }
 

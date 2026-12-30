@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { EmptyState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { usePathname, useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -6,12 +6,12 @@ import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { Pressable } from "@/src/ui";
-import { PlanHeader, useBack } from "../../plan/ui/parts";
+import { PageError, PlanHeader, useBack } from "../../plan/ui/parts";
 import type { UseNight } from "../data/useNight";
 import type { NightCard } from "../logic/card";
 import { NightCardSkeleton } from "./skeletons";
 
-export { PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
+export { PageError, PlanHeader, SectionLabel, Row, IconTile, useBack } from "../../plan/ui/parts";
 
 /** "Saved 2 hours ago" for an offline copy. */
 export function savedAgo(savedAt: number, now: number): string {
@@ -63,7 +63,7 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
             <Notice tone="warning" icon="wifi-slash">You're offline, and this plan wasn't saved on this phone yet. Open it once with a connection and it will open offline next time.</Notice>
           </View>
         ) : (
-          <ErrorState kind="broke" onAction={() => void n.q.refresh()} />
+          <PageError onRetry={() => void n.q.refresh()} />
         )}
         {always}
       </Screen>

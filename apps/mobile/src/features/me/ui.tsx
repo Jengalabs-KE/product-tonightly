@@ -3,10 +3,12 @@
  * (`./kit`: kit v2 and tokens). Nothing here draws its own colour, type size or radius.
  */
 import { useRouter } from "expo-router";
+import { useSafeLine } from "@/src/shell/Shell";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { FormSkeleton, ListRowSkeleton, Pressable, Skeleton, type HapticKind } from "@/src/ui";
-import { Button, Card, Icon, IconButton, Notice, Text, radius, space, useTheme, TAP, type IconName } from "./kit";
+import { ErrorState as KitErrorState } from "@tonightly/ui-native/v2";
+import { Card, Icon, IconButton, Notice, Text, radius, space, useTheme, TAP, type IconName } from "./kit";
 
 export { ago, artFor, nameOf, variantFor } from "./format";
 
@@ -118,14 +120,15 @@ export function Loading({ label = "Loading", shape = "rows", rows, lead = space[
 }
 
 /**
- * A failed load: the API's own sentence (or the offline one), with Try again. Not the kit's network
- * ErrorState: its fixed words promise "your vote is saved", which is not true here.
+ * A failed load (F19): what did not load, the API's own sentence (or the offline one), and Try again. What is safe is
+ * said only to somebody signed in; `safe={false}` leaves it out, on a page about an account that goes.
  */
-export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function LoadError({ message, onRetry, safe = true }: { message: string; onRetry: () => void; safe?: boolean }) {
+  const line = useSafeLine();
+  // Some callers name the page themselves: "We couldn't load your privacy settings."
+  const loads = /^We couldn't (load|find) /.test(message);
   return (
-    <View style={{ gap: space[3], marginTop: space[2] }}>
-      <Notice tone="error">{message}</Notice>
-      <Button variant="secondary" size="sm" onPress={onRetry} style={{ alignSelf: "flex-start" }}>Try again</Button>
-    </View>
+    <KitErrorState title={loads ? message.replace(/\.$/, "") : "We couldn't load this"} body={loads || !message ? "Try again in a moment." : message}
+      safe={safe ? line : undefined} onAction={onRetry} />
   );
 }

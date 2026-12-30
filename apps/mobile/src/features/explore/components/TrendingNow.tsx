@@ -14,35 +14,44 @@ import { useLowData } from "../hub/lowData";
 import { openItem } from "../hub/nav";
 import { saveNameOf, useSaves } from "../hub/saves";
 import { loadTrending, type TrendingKind } from "../hub/trending";
+import { useOneError } from "../hub/oneError";
 import { useAsync } from "../hub/useHub";
 import { ItemRow } from "./ItemCard";
-import { Empty, LoadError, RowsLoading, SectionHead } from "./Parts";
+import { LoadError, ROW_FAILED, RowEmpty, RowsLoading, SectionHead } from "./Parts";
 
+/** Nothing trends: nothing is drawn (F9). One kind trends: the strip opens on it, and the switch says the other has none. */
 export function TrendingNow({ compact = false, testID = "trending-now" }: { compact?: boolean; testID?: string }) {
   const api = useApi();
   const router = useRouter();
   const analytics = useAnalytics();
   const saves = useSaves();
   const lowData = useLowData();
-  // What the person tapped; until they tap, Events (on Tonight: Places when only places trend).
+  // What the person tapped; until they tap, Events (Places when only places trend).
   const [picked, setPicked] = useState<TrendingKind | null>(null);
-  // Explore loads the kind on show. Tonight (compact) loads both, so it knows when both are empty.
-  const wants = (k: TrendingKind) => compact || (picked ?? "event") === k;
-  const events = useAsync(wants("event") ? "trending-now:event" : null, () => loadTrending(api, "event"));
-  const places = useAsync(wants("place") ? "trending-now:place" : null, () => loadTrending(api, "place"));
+  // Both kinds load, so it is known when both are empty.
+  const events = useAsync("trending-now:event", () => loadTrending(api, "event"));
+  const places = useAsync("trending-now:place", () => loadTrending(api, "place"));
   const none = (d: typeof events) => d.status === "ready" && d.data.rows.length === 0;
-  const kind: TrendingKind = picked ?? (compact && none(events) && places.status === "ready" && places.data.rows.length > 0 ? "place" : "event");
+  const kind: TrendingKind = picked ?? (none(events) && places.status === "ready" && places.data.rows.length > 0 ? "place" : "event");
   const data = kind === "event" ? events : places;
   const other = kind === "event" ? places : events;
+  const missing = data.status === "error" && !data.data && isMissingRoute(data.error);
+  const failure = useOneError("trending", missing ? null : data);
   // The route is not on this API yet: say nothing rather than show an error.
-  if (data.status === "error" && !data.data && isMissingRoute(data.error)) return null;
+  if (missing || failure?.show === "nothing") return null;
+  const again = () => {
+    failure?.retry();
+    if (other.status === "error") other.reload();
+  };
   const rows = (data.data?.rows ?? []).slice(0, compact ? 3 : 10);
   const head = trendingHead(data.data?.countedAt, new Date());
-  // Tonight hides the strip only when nothing trends at all: no events and no places. If one kind
-  // is empty and the other is not, the strip and its switch stay, so the person can always get back.
-  if (compact && none(events) && none(places)) return null;
-  // Tonight, before the first tap: wait for the other kind rather than flash an empty note.
-  const waiting = compact && picked === null && none(data) && other.status === "loading";
+  // Hidden only when nothing trends at all: no events and no places. If one kind is empty and the other is not,
+  // the strip and its switch stay, so the person can always get back.
+  if (none(events) && none(places)) return null;
+  // Before the first tap: wait for the other kind rather than flash an empty note.
+  const waiting = picked === null && none(data) && other.status === "loading";
+  if (data.status === "error" && failure?.page) return <View testID={testID}><LoadError what="Explore" error={data.error} onRetry={again} /></View>;
+  if (failure?.show === "line" && other.status !== "ready") return <View testID={testID}><SectionHead title={head.title} /><RowEmpty text={ROW_FAILED} /></View>;
   return (
     <View testID={testID}>
       <SectionHead title={head.title} sub={["From real saves, plans and buzz in Nairobi.", head.line].filter(Boolean).join(" ")} />
@@ -53,18 +62,15 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
       </View>
       <View style={{ marginTop: space[3] }}>
         {data.status === "error" && !data.data ? (
-          <LoadError error={data.error} onRetry={data.reload} />
+          <LoadError what="what is trending" error={data.error} onRetry={again} />
         ) : !data.data || waiting ? (
-          <RowsLoading label="Loading Trending now" rows={compact ? 3 : 5} picture={!lowData} />
-        ) : rows.length === 0 && compact ? (
+          <RowsLoading label="Loading Trending now" rows={3} picture={!lowData} />
+        ) : rows.length === 0 ? (
           <View testID={`${testID}-none`} style={{ paddingHorizontal: space.gutter }}>
             <Text variant="footnote" color="text-muted">
               {`${kind === "event" ? "No events are trending yet." : "No places are trending yet."}${(other.data?.rows.length ?? 0) > 0 ? (kind === "event" ? " Places are." : " Events are.") : ""}`}
             </Text>
           </View>
-        ) : rows.length === 0 ? (
-          <Empty kind="quiet-feed" title={kind === "event" ? "No events are trending yet." : "No places are trending yet."}
-            body="When people here start saving, planning and talking about somewhere, it shows up here. We never fill this with made-up picks." />
         ) : (
           <View style={{ gap: space[3] }} testID={`${testID}-${kind}`}>
             {rows.map((r, i) => {

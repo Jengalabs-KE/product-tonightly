@@ -187,7 +187,8 @@ function DeleteAccount({ userId, onLeaving }: { userId: string; onLeaving: () =>
       <PageHeader title="Delete my account" />
       {kept ? <View style={{ marginBottom: space[4] }}><Notice tone="success">Your account is kept. Nothing will be deleted.</Notice></View> : null}
       {/* The form shows at once; a pending deletion, once known, takes over the screen. */}
-      {status.error ? <LoadError message={status.error} onRetry={() => void status.reload()} /> : (
+      {/* Nothing is called safe here: votes and plans go with the account. */}
+      {status.error ? <LoadError safe={false} message={status.error} onRetry={() => void status.reload()} /> : (
         <View style={{ gap: space[4] }}>
           <Text variant="body" color="text-2">
             {`We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone else in it takes over now and everyone in it is told; you don't get it back if you keep your account. ${CALLED_OFF} Plans where everyone else only used the link are deleted.${partiesInApp() ? ` ${PARTY}` : ""} ${STAYS} Until then you can sign in again and keep your account.`}

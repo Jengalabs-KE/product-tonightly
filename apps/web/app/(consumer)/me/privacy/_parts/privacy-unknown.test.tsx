@@ -45,12 +45,16 @@ describe("Me > Privacy before the answers are known", () => {
     for (const w of ["Contacts", "Location", "Health facts", "Notifications", "WhatsApp reminders"]) expect(host.textContent).toContain(w);
   });
 
-  it("server down: no switch, words and Try again in every card; then the real answers", async () => {
+  it("server down: no switch, words in every card, each error once with its Try again; then the real answers", async () => {
     await mount();
     expect(switches()).toHaveLength(0);
-    for (const id of ["who", "consents", "allow"]) expect(card(id).textContent, id).toMatch(/couldn't load.*Try again/);
+    for (const id of ["who", "consents"]) expect(card(id).textContent, id).toMatch(/couldn't load.*Try again/);
+    // The same answers as above: a line, not the same error and button a second time (F19).
+    expect(card("allow").textContent).toBe("What else you allowThese didn't load either.");
+    expect(host.textContent!.match(/couldn't load your answers/g)).toHaveLength(1);
+    expect(card("allow").querySelector("button")).toBeNull();
     down = false;
-    await again("allow");
+    await again("consents");
     expect(sw("Notifications").getAttribute("aria-checked")).toBe("true");
     expect(sw("WhatsApp reminders").getAttribute("aria-checked")).toBe("true");
     expect(sw("News from Plansy").getAttribute("aria-checked")).toBe("false");
@@ -67,7 +71,34 @@ describe("Me > Privacy before the answers are known", () => {
     expect(host.textContent).toContain("That didn't work.");
     expect(sw("Notifications")).toBeUndefined();
     down = false;
-    await again("allow");
+    await again("consents");
     expect(sw("Notifications").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("the switch moves at the tap; its words say only what is on record", async () => {
+    down = false;
+    let answer!: (r: unknown) => void;
+    await mount();
+    const usual = api.call.getMockImplementation()!;
+    api.call.mockImplementation((name: string) => (name === "recordConsent" ? new Promise((r) => { answer = r; }) : usual(name)));
+    await act(async () => sw("Notifications").click());
+    expect(sw("Notifications").getAttribute("aria-checked")).toBe("false");
+    expect(sw("Notifications").textContent).toContain("On now.");
+    await act(async () => answer({}));
+    expect(sw("Notifications").textContent).toContain("Off now.");
+  });
+
+  it("has one kind of switch, and each says what is on now, off, or never answered (design review F18)", async () => {
+    down = false;
+    await mount();
+    expect(switches().length).toBeGreaterThanOrEqual(9);
+    for (const s of switches()) expect(s.className, s.getAttribute("aria-label")!).toBe("li3");
+    expect(sw("Notifications").textContent).toContain("On now. Votes closing");
+    // Not open yet, so not "on" (the yes is on record).
+    expect(sw("Contacts").textContent).toContain("You said yes. Finding friends from contacts opens soon.");
+    expect(sw("Contacts").textContent).not.toContain("On now.");
+    expect(sw("News from Plansy").textContent).toContain("Not answered yet.");
+    expect(sw("Hide me from search").textContent).toContain("Off now. People can still add you with your plan link or code.");
+    expect(sw("Tilly, the AI helper").textContent).toContain("You haven't answered yet, so Tilly still answers you on this website.");
   });
 });

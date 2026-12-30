@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSafeLine, useSession, useShell } from "@/src/shell/Shell";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
@@ -17,6 +17,12 @@ import { PlanSkeleton } from "./skeletons";
 export function useBack(fallback: string) {
   const router = useRouter();
   return () => (router.canGoBack() ? router.back() : router.replace(fallback as never));
+}
+
+/** A page that did not load, with what is safe for this person (F19). Offline it says only that. */
+export function PageError({ offline = false, onRetry }: { offline?: boolean; onRetry: () => void }) {
+  const safe = useSafeLine();
+  return <ErrorState kind={offline ? "network" : "broke"} safe={offline ? undefined : safe} onAction={onRetry} />;
 }
 
 /** Back, title with a small line under it, and one thing on the right (prototype `hdr`). */
@@ -229,7 +235,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
     return (
       <Screen testID={testID}>
         <PlanHeader title={title} onBack={goBack} />
-        <ErrorState kind={q.offline ? "network" : "broke"} onAction={() => void q.refresh()} />
+        <PageError offline={q.offline} onRetry={() => void q.refresh()} />
       </Screen>
     );
   }

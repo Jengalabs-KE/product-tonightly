@@ -1,15 +1,3 @@
-import {
-  BricolageGrotesque_600SemiBold,
-  BricolageGrotesque_700Bold,
-  BricolageGrotesque_800ExtraBold,
-} from "@expo-google-fonts/bricolage-grotesque";
-import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
-  PlusJakartaSans_800ExtraBold,
-} from "@expo-google-fonts/plus-jakarta-sans";
 import { HapticsProvider, ListRowSkeleton, MOTION, PhoneBottomProvider, useKeyboardRoom, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import * as Network from "expo-network";
@@ -21,7 +9,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLeaving } from "@/src/ui/motion";
 import { sharedPhotoOn } from "@/src/ui/sharedPhoto";
-import { AppTheme } from "./AppTheme";
+import Figtree800 from "../../assets/fonts/Figtree_800ExtraBold.ttf";
+import { AppTheme, BRAND_FONT } from "./AppTheme";
 import { screenFor } from "./analytics";
 import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
 
@@ -53,16 +42,8 @@ void loadAppearance();
 
 /** The app's root: touch handling, haptics, fonts, theme, services, error boundary, offline banner, notification taps. */
 export function RootLayout() {
-  const [loaded, error] = useFonts({
-    BricolageGrotesque_600SemiBold,
-    BricolageGrotesque_700Bold,
-    BricolageGrotesque_800ExtraBold,
-    PlusJakartaSans_400Regular,
-    PlusJakartaSans_500Medium,
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
-    PlusJakartaSans_800ExtraBold,
-  });
+  // The words use the phone's own letters; only the brand's big moments have a letter of their own (brand v2, F21).
+  const [loaded, error] = useFonts({ [BRAND_FONT]: Figtree800 });
   // The person's Appearance choice (System follows the phone) and the in-app Reduce motion switch (pb6).
   const themeChoice = useThemeChoice();
   const reduceMotion = useReduceMotionSwitch();

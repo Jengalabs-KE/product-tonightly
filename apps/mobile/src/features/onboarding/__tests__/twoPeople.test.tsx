@@ -12,6 +12,7 @@ import { NeedsScreen } from "../screens/Needs";
 import { PhoneScreen } from "../screens/Phone";
 import { TasteScreen } from "../screens/Taste";
 import { harness } from "./harness";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 type H = Awaited<ReturnType<typeof harness>>;
 const PLACES = ["0b8c6f6e-1111-4222-8333-444455556666", "0b8c6f6e-1111-4222-8333-777788889999"];
@@ -222,6 +223,7 @@ describe("one person who changes their answer", () => {
     open();
     await screen.findByText(/^Food needs not saved/);
     await quiet();
+    await hookedUp();
     fireEvent.click(screen.getByText("Halal"));
     fireEvent.click(await screen.findByTestId("consent-tick"));
     fireEvent.click(byTestId("consent-save"));

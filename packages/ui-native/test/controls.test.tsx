@@ -245,7 +245,7 @@ describe("notice, error state, offline bar", () => {
   });
   it("the error state defaults to the prototype's words and one Try again", () => {
     render(<ErrorState onAction={() => undefined} />);
-    expect(screen.getByRole("alert").textContent).toContain("Couldn't load this");
+    expect(screen.getByRole("alert").textContent).toContain("We couldn't load this");
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Try again"]);
   });
   it("the offline bar is a status with a 44-point Retry", () => {

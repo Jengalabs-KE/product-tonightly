@@ -4,7 +4,7 @@
  * The host also has the guest list, lets each guest in or not, and calls the party off (cancelParty).
  * The page reads itself again while it is open, so an address that is no longer the guest's goes.
  */
-import { Badge, Button, Card, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme } from "@tonightly/ui-native";
+import { Badge, Button, Card, Icon, IconButton, Notice, Sheet, Text, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, Linking, Share, View } from "react-native";
@@ -13,7 +13,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Appear, Pressable, Skeleton } from "@/src/ui";
 import { dayText, windowText } from "../../plan/logic/time";
-import { SectionLabel, useBack } from "../../plan/ui/parts";
+import { PageError, SectionLabel, useBack } from "../../plan/ui/parts";
 import { partyInvite, partyLink, partyTypeLabel, partyWhatsapp, statusLine, type PartyView } from "../logic/party";
 import { afterCallOff, beforeCallOff, countsOf } from "../logic/guests";
 import { useGuests } from "../logic/useGuests";
@@ -113,7 +113,7 @@ export function PartyScreen({ pollMs = POLL_MS }: { pollMs?: number }) {
   if (state.kind === "missing")
     return page("party-missing", "Party", null, <Notice tone="warning">We can't find this party. It may have been removed, or it isn't yours to see.</Notice>);
   if (state.kind === "error")
-    return page("party-error", row?.title ?? "Party", soFar, <ErrorState kind={state.offline ? "network" : "broke"} onAction={retry} />);
+    return page("party-error", row?.title ?? "Party", soFar, <PageError offline={state.offline} onRetry={retry} />);
 
   const { party: p, role, rsvp, address, host } = state.view;
   const isHost = role === "host";

@@ -244,7 +244,7 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
       {blank ? (
         <Empty kind="quiet-feed" title="What are you after?" body="Type a place, a dish or a vibe, or pick Right Now or a chip." />
       ) : first.status === "error" ? (
-        <LoadError error={first.error} onRetry={first.reload} />
+        <LoadError what="your search" error={first.error} onRetry={first.reload} />
       ) : first.status === "loading" && !stale ? (
         <View style={{ marginHorizontal: -16 }}><ListRowSkeleton label="Searching" rows={4} lead={76} /></View>
       ) : !showing ? (

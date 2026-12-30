@@ -154,10 +154,9 @@ export function checked(iso: string | null | undefined, kind: keyof typeof FRESH
   return { text: agoText(iso, now), stale: !(age <= FRESH_FOR_DAYS[kind] * 86_400_000) };
 }
 
-/** "Plansy checks", "Venue", "Open map data"... in words a person reads. */
+/** "Plansy checks", "Venue", "Open map data"... in words a person reads. Not known: nothing, so the line leaves it out. */
 export function sourceWords(label: string | null | undefined): string {
-  if (!label) return "Source not recorded";
-  return brandWords(label);
+  return label ? brandWords(label) : "";
 }
 
 /** "about 4 min walk", "about 12 min drive", "3.2 km": minutes are our estimate, measured from where (device, plan area, home, city centre). */

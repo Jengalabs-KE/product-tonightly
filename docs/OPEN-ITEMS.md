@@ -276,5 +276,5 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxU1-fix2, 30 Dec 2026, #3 | apps/web/src/consumer/lib/night.ts | A plan with no known end (an event that starts after the plan's own hours) keeps the tag "It's on" until 6am, also when it began in the morning: the page does not know its end, so it does not say that it is past. | minor |
 | pxU1-fix2, 30 Dec 2026, #4 | apps/mobile, night and plan pages (pxU2) | The phone app follows the same rule for a plan that ends in the day. The table is in `.handover/pxU1-fix2.md`. | follow-up |
 | pxU1-fix3, 30 Dec 2026, #1 | night page at 1440 | Safety. The owner has the detail. | minor |
-| pxU1-fix3, 30 Dec 2026, #2 | apps/web/app/(consumer)/night/_night/NightPage.tsx | A browser that has never opened this night keeps no copy of it. On a very slow line it then shows the page's shape, and after 10 seconds "Still opening your night" with "Try again". It opens by itself when the answer comes. To do: keep the copy already when the plan page is read. | minor |
+| pxU1-fix3, 30 Dec 2026, #2 (main too) | night page | Safety. The owner has the detail. | minor |
 | pxU1-fix3, 30 Dec 2026, #3 | apps/mobile, night page (pxU2) | What the phone app has to copy is listed in `.handover/pxU1-fix3.md`. | follow-up |

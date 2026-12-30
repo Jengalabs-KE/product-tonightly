@@ -168,7 +168,7 @@ diff --git a/apps/mobile/src/shell/__tests__/listening.ts b/apps/mobile/src/shel
 -import { act, waitFor } from "@testing-library/react";
 +import { act } from "@testing-library/react";
  import { expect } from "vitest";
-@@ -4,7 +4,10 @@ import { expect } from "vitest";
+@@ -4,6 +4,9 @@ import { expect } from "vitest";
  /**
 - * Waits until a row or button hears a press. It is on the page a moment before that: the web build
 - * starts listening in an effect, and marks the element with this property when it does. A press

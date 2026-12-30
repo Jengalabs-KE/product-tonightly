@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: an event says where it comes from (pxvia1)
+
+An event that came from a partner names that partner, and the name carries a link only when the link is that partner's own. No link leads into an inside network. No new package, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxvia1-fix2.md`.
+
 ## 30 Dec 2026: form entries are kept as long as the privacy page says, and no longer (pxpriv2)
 
 One database step: 20261224090600. Each night the entries of the website's own forms lose their words and their contact when their time is over; what is still open, or belongs to a listing that shows, stays. No screen changes. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxpriv2-fix1.md`.

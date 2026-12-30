@@ -60,10 +60,9 @@ describe("one filled button per view", () => {
     ["plans-empty", "Start a plan"],
     ["new-plan", "Start the plan"],
     ["plan-voting", "Lock it now"],
-    ["plan-voting-member", "Pitch a spot"],
     ["plan-no-pitches", "Pitch a spot"],
     ["plan-itson", "Book the table"],
-    ["plan-itson-member", "Square up"],
+    ["plan-itson-member", "Directions"],
     ["plan-itson-confirm", "Book the table"],
     ["booking-start", "Message them on your WhatsApp"],
     ["booking-opened", "I sent the message"],
@@ -71,13 +70,22 @@ describe("one filled button per view", () => {
     ["plan-no-winner", "Open voting again"],
     ["plan-cancelled", "Bring it back"],
     ["plan-alone-no-pitches", "Pitch a spot"],
-    ["plan-alone", "Lock it now"],
+    ["plan-alone", "Share on WhatsApp"],
+    ["plan-unanswered", "Lock it now"],
+    ["plan-time-up", "Lock it now"],
+    ["plan-itson-booked", "Directions"],
+    ["plan-missing", "Your plans"],
+    ["plan-error", "Try again"],
   ])("%s: the filled one is %s", (name, label) => {
     const { page } = parts(inner(draw(name)));
     const one = filled(page);
     expect(one).toHaveLength(1);
     const el = block(page, new RegExp(one[0]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     expect(text(el ?? "")).toContain(label);
+  });
+
+  it("a friend who can vote has none: the vote buttons are in view", () => {
+    for (const name of ["plan-voting-member", "plan-voting-unvoted"]) expect(filled(parts(inner(draw(name))).page), name).toHaveLength(0);
   });
 
   it.each([["plan-pitch-search", "Search"], ["plan-leave", "Leave"], ["plan-call-off", "Call it off"]])("%s: the sheet's filled one is %s", (name, label) => {
@@ -112,8 +120,12 @@ describe("each state says the right thing", () => {
   const words = (name: string) => text(inner(draw(name)));
   it("Plans list with plans", () => {
     const t = words("plans-list");
-    for (const w of ["Plans", "On now", "Saturday dinner", "Voting", "Sunday drinks", "It's on", "Past plans", "Otieno's birthday", "Done", "Called off", "Got a code?"]) expect(t).toContain(w);
-    expect(t).toContain("3 people · You're organising");
+    for (const w of ["Plans", "On now", "Saturday dinner", "Closes in", "Sunday drinks", "It's on", "Past plans", "Otieno's birthday", "Done", "Called off", "Got a code?"]) expect(t).toContain(w);
+    expect(t).toContain("3 people");
+    // Line 1 has the name, line 2 the day and how many; one tag each (F14).
+    expect(t).not.toContain("You're organising");
+    const rows = inner(draw("plans-list")).split('plw-rowlink"').slice(1);
+    for (const r of rows) expect(r.match(/class="tag/g)).toHaveLength(1);
   });
   it("Plans list, empty, loading, failed and asked to join", () => {
     expect(words("plans-empty")).toContain("Got a code?");
@@ -132,7 +144,7 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, voting", () => {
     const t = words("plan-voting");
-    for (const w of ["You're organising · Dinner", "Saturday dinner", "2 coming · 1 maybe · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
+    for (const w of ["You're organising · Dinner", "Saturday dinner", "2 coming · 1 maybe · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "You said it works", "Your private needs", "Only you see these", "Only you see this. The crew sees “fits everyone” or a shorter list, never your answer.", "Which works for you?", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
   });
   it("the plan page, deciding", () => {
     const html = draw("plan-deciding");

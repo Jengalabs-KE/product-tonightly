@@ -38,7 +38,7 @@ export function SwipeView({ top, left, onVote, toCardRef }: { top: Pitch | undef
         badge={top.byTilly ? <Tag kind="tilly" icon="sparkle">Tilly&apos;s pick</Tag> : undefined}
         reasons={[
           ...(top.reason ? [{ icon: "check-circle" as const, text: top.reason }] : []),
-          ...top.flags.map((f) => ({ icon: "warning" as const, text: f, tone: "warning" as const })),
+          ...top.flags.map((f) => ({ icon: "warning" as const, text: f.charAt(0).toUpperCase() + f.slice(1), tone: "warning" as const })),
           ...(top.tableStatus ? [{ icon: "clock" as const, text: TABLE_STATUS_TEXT[top.tableStatus] }] : []),
         ]}
         onVote={(v: Vote) => onVote(top.id, v)}

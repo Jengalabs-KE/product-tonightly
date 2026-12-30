@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The next card on the swipe view: the keyboard goes on to it when it was on the card before. All data is made up.
-import { act, useState } from "react";
+import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlanData } from "./usePlan";
@@ -25,7 +25,7 @@ const start = {
 
 function Page() {
   const [data, setData] = useState(start);
-  addLater = () => setData((d) => ({ ...d, pitches: [...d.pitches, pitch("d", "Made-up Garden")] }) as PlanData);
+  useEffect(() => { addLater = () => setData((d) => ({ ...d, pitches: [...d.pitches, pitch("d", "Made-up Garden")] }) as PlanData); }, []);
   return <Pitches data={data} onChange={() => undefined} patch={(fn) => setData(fn)} />;
 }
 

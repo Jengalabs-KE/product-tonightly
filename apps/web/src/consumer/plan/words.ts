@@ -73,6 +73,23 @@ export function onTheNight(p: { status: Plan["status"]; planDate: string | null 
   return p.planDate === cityDate(now) || (cityParts(now).hh < 6 && p.planDate === cityDate(now, -1));
 }
 
+/** The night has come and gone by the plan's own times, whatever its status says. */
+export function nightIsOver(p: Pick<Plan, "status" | "agreedWindow" | "proposedWindow">, now = Date.now()): boolean {
+  if (p.status === "happened") return true;
+  const end = Date.parse((p.agreedWindow ?? p.proposedWindow)?.end ?? "");
+  return isDecided(p.status) && end <= now;
+}
+
+/** "Closes tomorrow at 12pm"; in the last hour, how long is left. */
+export function closesText(deadline: string, now = Date.now()): string {
+  const at = Date.parse(deadline);
+  if (at <= now) return "Closed";
+  if (at - now < 3600_000) return `Closes in ${Math.max(1, Math.round((at - now) / 60_000))} min`;
+  const day = cityDate(new Date(at));
+  const when = day === cityDate(new Date(now)) ? "today" : day === cityDate(new Date(now), 1) ? "tomorrow" : dayLabel(at);
+  return `Closes ${when} at ${clock(at)}`;
+}
+
 /** Where a plan's card goes: the night screen on the night, the plan page otherwise. */
 export const planHref = (p: { id: string; status: Plan["status"]; planDate: string | null }) => (onTheNight(p) ? `/night/${p.id}` : `/plans/${p.id}`);
 

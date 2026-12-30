@@ -37,7 +37,7 @@ describe("kit-only imports", () => {
     const old = [...src.matchAll(/(?:import|export)\s*\{([^}]*)\}\s*from\s+"@tonightly\/ui-web";/g)].flatMap((m) => m[1]!.split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!));
     // "Icon" and "IconName": nav.test.ts bans the v2 kit's Icon in consumer files (the shell does not
     // ship that icon map), so the plan's Icon wraps the old kit's Icon and keeps the p2-icon class.
-    expect(old.sort()).toEqual(["Countdown", "EMPTY_COPY", "ERROR_COPY", "EmptyKind", "EmptyState", "ErrorKind", "HuddleVote", "Icon", "IconName", "PlanCard", "RoundVoteButtons", "SwipeCard", "Text", "TimeRangeSlider", "Vote"]);
+    expect(old.sort()).toEqual(["EMPTY_COPY", "ERROR_COPY", "EmptyKind", "EmptyState", "ErrorKind", "HuddleVote", "Icon", "IconName", "PlanCard", "RoundVoteButtons", "SwipeCard", "Text", "TimeRangeSlider", "Vote"]);
   });
 
   it("pages outside /plans that borrow from the plan folder get what they got before", () => {

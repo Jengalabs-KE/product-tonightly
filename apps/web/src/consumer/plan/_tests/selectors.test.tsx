@@ -91,10 +91,12 @@ describe("the Plans list", () => {
 
 describe("the plan page, a friend", () => {
   const html = view("plan-voting-member");
-  it("button Works for me, and the element that holds those words says it is pressed", () => {
-    const b = buttons(html, "Works for me");
+  it("an answered time is one line with Change; Works for me is a button until then", () => {
+    expect(text(html)).toContain("You said it works");
+    expect(buttons(html, "Change your answer about the time")).toHaveLength(1);
+    const b = buttons(view("plan-time-unanswered"), "Works for me");
     expect(b).toHaveLength(1);
-    expect(attr(b[0]!.open, "aria-pressed")).toBe("true");
+    expect(attr(b[0]!.open, "aria-pressed")).toBe("false");
     // The words sit straight in the button (getByText finds the button itself, not a span in it).
     expect(b[0]!.html).toMatch(/>Works for me<\/button>$/);
   });

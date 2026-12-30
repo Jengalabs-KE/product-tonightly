@@ -14,15 +14,17 @@ import { PageShape } from "./PageShape";
 import { forgetPlans } from "./lastAnswer";
 import { later } from "./later";
 import type { IDecideInitial } from "./IDecideHome";
+import { Fold } from "./Fold";
+import { mainButton } from "./mainButton";
 import { Pitches, preloadPitchParts, type PitchesInitial } from "./Pitches";
 import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
-import { canBringBack, isOpen, stillAhead } from "./words";
+import { canBringBack, isOpen, nightIsOver, organiserAlone, stillAhead } from "./words";
 
 // The header, the steps, your answer and the first card.
-const loading = <PageShape label="Loading the plan" blocks={[188, 56, 44, 320]} className="plw-page plw-wide" />;
+const loading = <PageShape label="Loading the plan" blocks={[212, 56, [96, 88, 124], 320]} className="plw-page plw-wide plw-shape-plan" />;
 const LeaveSheet = later(() => import("./LeaveSheet").then((m) => m.LeaveSheet));
 const IDecideHome = later(() => import("./IDecideHome").then((m) => m.IDecideHome), loading);
 // The result and the lock panel need the plan first, so their code is fetched beside it, not with the page.
@@ -100,7 +102,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
             <div><LinkButton href="/plans">Your plans</LinkButton></div>
           </div>
         ) : (
-          <ErrorState kind={error instanceof ApiCallError && error.code === "network" ? "network" : "broke"} onAction={() => void reload()} />
+          <ErrorState kind={error instanceof ApiCallError && error.code === "network" ? "network" : "broke"} what="this plan" onAction={() => void reload()} />
         )}
       </div>
     );
@@ -156,11 +158,22 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
     }
   };
   const cancelled = plan.status === "cancelled";
+  const main = mainButton(data);
+  const seatKept = main === "seat";
+  const alone = organiserAlone(plan);
+  // Over without a table: "Booked" is no longer a step to come.
+  const over = nightIsOver(plan) && plan.status !== "booked";
+  const settings = organiser && stillAhead(plan.status);
+  const note = plan.loop?.pinnedNote;
+  const noteCard = !settings && note ? <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} /> : null;
+  const invite = <Invite plan={plan} main={main === "share"} />;
+  const pitches = <Pitches data={data} main={main === "pitch"} onChange={() => void reload()} patch={patch} initial={initial?.pitches} />;
+  const seats = <Seats plan={plan} part="line" onChange={() => void reload()} initial={organiser ? undefined : initial?.seats} />;
   const comeBack = canBringBack(plan);
 
   return (
     <div className="plw-page plw-wide">
-      <PlanHeader plan={plan} pitchCount={data.pitches.length} offTag={eventOffHeadline(won?.eventStatus) ?? placeShutHeadline(won?.placeStatus)} onChange={() => void reload()} />
+      <PlanHeader plan={plan} pitchCount={data.pitches.length} bookable={!over && (!won || !!data.pitches.find((p) => p.id === data.result?.winningPitchId)?.placeId)} offTag={eventOffHeadline(won?.eventStatus) ?? placeShutHeadline(won?.placeStatus)} onChange={() => void reload()} />
       {cancelled && undo && comeBack ? (
         <div className="plw-row">
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>
@@ -189,23 +202,33 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
           ? <Notice tone="warning">It&apos;s back on, decided but not booked. The venue booking stays cancelled: book again if you still want the table.</Notice>
           : <Notice tone="success">It&apos;s back on. Everyone in the plan was told.</Notice>
       ) : null}
-      {plan.status === "expired" ? <Notice tone="plain">This plan ended without a decision.</Notice> : null}
+      {plan.status === "expired" ? <Notice tone="plain">This plan ran out of time, so it closed.</Notice> : null}
+      {plan.status === "expired" ? <div className="plw-pad"><LinkButton href="/plans/new" icon="plus">Start a plan</LinkButton></div> : null}
       {justMade && open && organiser ? <Notice tone="success">Your plan is ready. Share the link so the crew can {plan.loop?.mode === "simple" ? "pick a place" : "pitch and vote"}.</Notice> : null}
       {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from didn&apos;t go in as a pitch. Pitch it again, or another, below.</Notice> : null}
 
-      <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} />
-      {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} settle={sawOpen} /> : null}
-      {open && organiser ? <Invite plan={plan} /> : null}
+      {/* While people vote, the vote is first (F2). A seat kept for you runs out, so only that comes before it. */}
+      {seatKept ? seats : null}
+      {open ? pitches : noteCard}
+      {open ? noteCard : null}
+      {decided ? <Decided data={data} main={!seatKept} onChange={() => void reload()} initial={initial?.decided} settle={sawOpen} /> : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />
-      <Seats plan={plan} onChange={() => void reload()} initial={initial?.seats} />
+      {open && organiser && alone ? invite : null}
+      <LockPanel key={plan.status} data={data} main={main === "lock"} onChange={() => void reload()} initial={initial?.lock} />
+      {seatKept ? null : seats}
       {open ? <TimeAnswer plan={plan} meId={meId} tick={data.tick} onChange={() => void reload()} initial={initial?.time} /> : null}
       {open && plan.myState !== "out" ? <PrivateNeeds plan={plan} initial={initial?.needs} /> : null}
-      {plan.status !== "cancelled" ? <Pitches data={data} onChange={() => void reload()} patch={patch} initial={initial?.pitches} /> : null}
-      <LockPanel key={plan.status} data={data} onChange={() => void reload()} initial={initial?.lock} />
-      {open ? <DeadlineControl plan={plan} onChange={() => void reload()} initial={initial?.deadline} /> : null}
-      {open ? <HideVotes plan={plan} onChange={() => void reload()} /> : null}
-      {open && !organiser ? <Invite plan={plan} /> : null}
+      {open && !(organiser && alone) ? invite : null}
+      {!open && !cancelled && data.pitches.length ? <Fold id="all-pitches" title="All the places" note={`${data.pitches.length} ${data.pitches.length === 1 ? "was" : "were"} pitched`}>{pitches}</Fold> : null}
       <Chat plan={plan} meId={meId} tick={data.tick} initial={initial?.chat} />
+      {settings ? (
+        <Fold id="settings" title="Plan settings" note={open ? "Your note, most people, when voting closes, hidden votes" : "Your note, most people"} open={!!(initial?.note || initial?.seats || initial?.deadline)}>
+          <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} />
+          <Seats plan={plan} part="limit" onChange={() => void reload()} initial={initial?.seats} />
+          {open ? <DeadlineControl plan={plan} onChange={() => void reload()} initial={initial?.deadline} /> : null}
+          {open ? <HideVotes plan={plan} onChange={() => void reload()} /> : null}
+        </Fold>
+      ) : null}
 
       {stillAhead(plan.status) ? (
         <div className="plw-row plw-center plw-pad">

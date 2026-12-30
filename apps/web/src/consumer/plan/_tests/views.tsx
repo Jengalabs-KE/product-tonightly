@@ -96,6 +96,7 @@ export const VIEWS: Record<string, View> = {
   "plan-voting": { search: "invite=1", el: () => home({ data: makeData() }) },
   // A friend, voting open: her own budget is saved, the lock panel and deadline are not hers.
   "plan-voting-member": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), needs: { budget: "4321", tags: ["seafood"], saved: "saved" } }) },
+  "plan-time-unanswered": { as: NJERI, el: () => home({ data: makeData({ planOver: { members: [...makePlan().members.filter((m) => m.userId !== NJERI), member(NJERI, { answered: false, state: "in" })] }, as: NJERI }), time: { list: makeAvailability(), answer: undefined } }) },
   "plan-waiting": { el: () => home({ data: makeData({ planOver: { settings: { ...makePlan().settings, approvalNeeded: true }, members: [...makePlan().members, member(NJERI, { joinApproved: false, answered: false, state: "invited" })] } }) }) },
   "plan-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
   "plan-swipe": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map() }), pitches: { mode: "swipe" } }) },

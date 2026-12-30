@@ -28,6 +28,8 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tonightly.terms.${userId}": "goes",
   "plansy.browser.plans": "goes",
   "tonightly.browser.saves": "goes",
+  "tonightly.ask.held": "goes",
+  "tonightly.ask.visitor": "goes",
   "plansy.browser.linkPlans": "goes",
   "plansy.explore.located": "goes",
   // The same account's: goes too, tested on its own below.
@@ -39,6 +41,8 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tn.theme": "stays",
   "tn.low-data": "stays",
   "plansy.reloaded": "stays",
+  // A no to Tilly that could not be saved: ids of the accounts that said it, so it still holds when they sign in again.
+  "tn.tilly-off": "stays",
   // Staging only: made-up demo people.
   "tn.viewas.v1": "stays",
   // The venue pages' own sign-in, with its own Sign out.

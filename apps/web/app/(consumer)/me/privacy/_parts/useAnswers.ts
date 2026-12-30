@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestOf } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import type { ConsentRow } from "@/src/consumer/me/consentFlow";
+import { recordTilly } from "@/src/consumer/me/tillyAnswer";
 
 export type Answers = {
   status: "loading" | "failed" | "ready";
@@ -18,7 +19,7 @@ export type Answers = {
 };
 
 export function useAnswers(): Answers {
-  const { api } = useSession();
+  const { api, state } = useSession();
   const [status, setStatus] = useState<Answers["status"]>("loading");
   const [rows, setRows] = useState<ConsentRow[]>([]);
   // Only the newest load counts, and none that started before an answer was recorded.
@@ -48,7 +49,9 @@ export function useAnswers(): Answers {
     void reload();
   };
   const record: Answers["record"] = async (body) => {
-    await api.call("recordConsent", { body });
+    // Tilly's counts from the tap, in every open tab.
+    if (body.type === "ai_assistant" && state.me) await recordTilly(api, state.me.id, body);
+    else await api.call("recordConsent", { body });
     // A load still on its way started before this answer, so it must not win.
     turn.current++;
     setRows((old) => [...old.filter((r) => r.type !== body.type), { type: body.type, granted: body.granted, wordingVersion: body.wordingVersion, at: new Date().toISOString() }]);

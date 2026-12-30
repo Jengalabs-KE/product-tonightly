@@ -72,8 +72,8 @@ describe("consumer pages use real routes", () => {
     const explore = readFileSync(join(CONSUMER, "explore/page.tsx"), "utf8");
     expect(explore).toMatch(/if \(source === null\) return PlacesExplore\(/);
     // Ask has its own caller: the API's streaming POST /ask (src/consumer/lib/ask.ts), from the browser.
-    const ask = readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8");
-    expect(ask).toMatch(/<AskAnswer key=\{text\} text=\{text\} /);
+    expect(readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8")).toMatch(/<AskHeld\s+linked=\{linked\}/);
+    expect(readFileSync(join(CONSUMER, "ask/AskHeld.tsx"), "utf8")).toMatch(/<AskAnswer key=\{question\.id\} text=\{question\.text\} /);
     expect(readFileSync(join(CONSUMER, "ask/AskAnswer.tsx"), "utf8")).toMatch(/askTilly\(text, \{ baseUrl: API_URL,/);
     const place = readFileSync(join(CONSUMER, "places/[placeId]/[[...slug]]/page.tsx"), "utf8");
     expect(place).toMatch(/placeTakes\(place\.id, viewer\)/);

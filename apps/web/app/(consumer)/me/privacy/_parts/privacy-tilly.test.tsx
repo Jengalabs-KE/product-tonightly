@@ -53,10 +53,10 @@ it("a no from the phone: off; the words are shown, and the yes is recorded as th
   expect(host.textContent).toContain("Tilly is off.");
 });
 
-it("no answer yet: says that Tilly still answers here, and Not now is recorded", async () => {
+it("no answer yet: says that the first question is asked about, and Not now is recorded", async () => {
   await mount();
   expect(on()).toBe(false);
-  expect(host.textContent).toContain("You haven't answered yet, so Tilly still answers you on this website.");
+  expect(host.textContent).toContain("You haven't answered yet, so we ask you before your first question.");
   await act(async () => sw().click());
   await button("Not now");
   expect(recorded()).toEqual([body(false)]);

@@ -26,9 +26,6 @@ export function savedAgo(savedAt: number, now: number): string {
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
 
-/** What `usePlan` keeps when Plansy couldn't be reached at all: it gives the sentence only. */
-const UNREACHED = messageFor(new ApiCallError(0, "network", ""));
-
 /** Signed out, not found, error, loading; otherwise the card (live or the saved copy). */
 export function NightFrame({ n, back, title, testID, skeleton, always, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** Shown under every state that has no card: nothing here may wait for one. */ always?: ReactNode; children: (card: NightCard) => ReactNode }) {
   const router = useRouter();
@@ -36,6 +33,8 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
   const { kv } = useShell();
   const path = usePathname();
   const goBack = useBack(back);
+  // `usePlan` gives only the sentence: this is the one it keeps when Plansy couldn't be reached at all.
+  const unreached = n.q.error === messageFor(new ApiCallError(0, "network", ""));
   if (s.status === "signedOut") {
     return (
       <Screen testID={testID}>
@@ -67,7 +66,7 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
           <View style={{ gap: 12 }}>
             <Notice tone="warning" icon="wifi-slash">You're offline, and this plan wasn't saved on this phone yet. Open it once with a connection and it will open offline next time.</Notice>
           </View>
-        ) : n.q.error === UNREACHED ? (
+        ) : unreached ? (
           // The phone says it has internet, but no answer came: that is not "our side" breaking.
           <View style={{ gap: 12 }} testID="night-unreached">
             <Notice tone="warning" icon="wifi-slash">{"We can't reach Plansy right now, and this plan wasn't saved on this phone yet. Check your connection and try again."}</Notice>

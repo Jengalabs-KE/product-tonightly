@@ -477,6 +477,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 - Events: hourly in the 6 hours before start, every 3 hours on the day, daily in the next 7 days, weekly further out. Business events also 14 and 3 days before. Every weekend event once more on Thursday and Friday afternoon.
 - Places: weekly for busy venues, monthly for the rest. Dated claims ("opens 15 Dec") 48 hours before.
+- **The same page at most once an hour, whoever asks** (`src/discovery/page_reads.py`): the nightly run, the re-check, the most-viewed places, the link check, a retry, a forward, two workers at once, and Tilly's reader (`services/agents/src/live/page-reads.ts`). The marks are rows in `discovery_host_blocks` whose key starts with `page:`. A read counts when the page is asked for, so a page that fails waits an hour too. Who comes sooner gets the kept answer with the time it was read, or "not looked up again". A job without the database keeps the limit for its own run only: `services/venue-crawl`, `nairobi_listings`, `meetup`, and a seed probe by hand.
 - What it looks for: schema.org `eventStatus` and offer availability first, then "sold out", "cancelled", "postponed", "moved to", "new date", and a 404 or 410.
 - Cancelled: the event leaves the feeds and its page stays 7 days. Sold out: stays, labelled. Moved, postponed, removed, or a venue that says it closed: goes to a person. A venue is never marked closed automatically.
 - A cancelled or moved event whose page later looks normal again goes to a person before it returns to the feeds.

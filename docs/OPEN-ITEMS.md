@@ -15,14 +15,8 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 
 | Source | File | Finding | Severity |
 | --- | --- | --- | --- |
-| pex06 check 2, #1 | ops/messages/partner-feeds/01-ticketer.md:11 (same in 02, 03, 05, 06, 07; README.md:45; 04-ticketer.md:11) | The concierge's page reader reads partners' event pages whenever a user asks, outside "nightly, and each event up to hourly". | major |
-| pex06 check 2, #2 | services/discovery/src/discovery/freshness.py:193-197 (and :58-68, :161-164) | "Up to hourly" is not a ceiling on two edge paths. | minor |
-| pex06 check 2, #3 | services/discovery/src/discovery/adapters/jsonld.py:228 with freshness.py:148-149 and fetch.py:205-206, :220-221 | A page that lists several events is re-read once per event, so more than once an hour. | minor |
-| pex06 check 2, #4 | ops/messages/partner-feeds/01-ticketer.md:11 (fact lists in 01 to 03 and 05 to 07; README.md:45 "the facts listed") | The reader keeps more facts than the drafts list. | minor |
-| pex06 check 2, #5 | ops/messages/partner-feeds/README.md:46 | The schedule line leaves out two things the re-check does. | low |
-| pex06 check 2, #6 | ops/messages/partner-feeds/01-ticketer.md:11 (also 02, 03) | The feed ask lost "public" and "with ticket links". | low |
-| pex06 round 2, #3 | ops/messages/partner-feeds/README.md:43-45 | The README does not say what a "no" to reading, or no reply, means for the reader. | minor |
-| pex06 round 2, #4 | ops/messages/partner-feeds/01-ticketer.md:13 (line 13 of all seven; README.md:46) | The click-total promise has no owner and no built sum. | minor |
+| pex06 check 2, #6 | ops/messages/partner-feeds/01-ticketer.md:11 (also 02, 03) | The feed ask lost "public" and "with ticket links". It says nothing untrue, so it is the founder's choice. Ready words, as in draft 4: "of your public Nairobi events with ticket links, and a referral code". The drafts stay under 150 words. | low |
+| pex06 round 2, #4 | ops/messages/partner-feeds/README.md ("Click totals") | The click-total promise has an owner now (the founder, then the curator). The sum per partner is still not built: clicks are counted per place or event. It must exist before 1 March. | minor |
 | pex06 round 2, #5 | .handover/pex06-emails.md:2 | The copied builder hand-over gives the model's full ID, which contains the AI vendor's product name (repo rule 8, decision 146). | low |
 | pex06 round 2, #6 | ops/messages/partner-feeds/01-ticketer.md:3 | and :17-20 (same lines in all seven) Two small losses from the trim. | low |
 | pui03 round 1, #1 | packages/ui-web/src/v2/exploreCard.tsx:147 (ui-native :149) | The Undo timer calls whichever `onNotForMe` the card holds when the 5 seconds end, and the hidden state belongs to the mounted card, not to the item. | minor |

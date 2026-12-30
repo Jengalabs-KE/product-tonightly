@@ -14,7 +14,7 @@ Each was made to happen on purpose with a temporary delay (two throw-away files,
    Not a fault of the page: the gap is between drawing and React's next turn, under one frame with no delay, which a person cannot press inside.
 2. **The saved picture of the Event page** (`ui/__tests__/screens.test.tsx`). Delay: one reply 400 ms late, each in turn. Red on the venue's reply, as reported. Now the test waits until every read has been answered.
 
-No row for a fault of the page was needed: every lost press found was inside that same gap.
+Neither needed a row for a fault of the page, but the wait for every read does cover one: a person's profile, and the Followers list, offer "Follow back" for somebody you follow already while the list of who you follow loads or after it was refused (a row in `docs/OPEN-ITEMS.md`).
 
 ## The search for the same two shapes
 
@@ -41,12 +41,12 @@ Seven tests still go red with React made late. They are in one row in `docs/OPEN
 | | an occasion tile and the crew card answer | both answer, one tick | same |
 | | who's coming and call off answer | answers, warns | same |
 | | a person to add is a row that answers and ticks | press shows, ticks, row checked | same |
-| | shows the winner with no forced wait | exactly one success tap after 50 ms | same, after first waiting for that tap |
+| | shows the winner with no forced wait | exactly one success tap after 50 ms | same; the tap is asked for one turn after the winner |
 | `ui/screens` | 9 saved pictures (light and dark) | the saved pictures, light and dark differ only in colour | same pictures, taken once reads are in |
 | `me/reskin`, `plus/plus` | saved pictures | the same | same |
 | `onboarding/reskin` | Me without an account | the saved picture | same, taken once the saves are counted |
 | `night/album` | the consent tick answers a touch | dims | same |
-| | keeps the links already on screen | links kept after add and remove | same; Remove is pressed once it is on again |
+| | keeps the links already on screen | links kept after add and remove | same; one turn before Remove is pressed |
 | `explore/screens` | keeps the pitch warning private | warning only to the pitcher | same |
 | | shows the dishes ... and a tap reacts | dishes, counts, reaction on and off | same |
 | `me/goneFromScreen` | the old copy goes, and the error shows (5 cases) | old copy removed, error shown | same; the first visit's reads are all in first |

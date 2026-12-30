@@ -21,8 +21,9 @@ import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
-import { nightIsOn, nightStage } from "../lib/night";
-import { canBringBack, isOpen, organiserAlone, stillAhead } from "./words";
+import { readSavedCard } from "../../../app/(consumer)/night/_night/savedCard";
+import { nightStage, stillOut } from "../lib/night";
+import { canBringBack, isDecided, isOpen, onTheNight, organiserAlone, stillAhead } from "./words";
 
 // The header, the steps, your answer and the first card.
 const loading = <PageShape label="Loading the plan" blocks={[212, 56, [96, 88, 124], 320]} className="plw-page plw-wide plw-shape-plan" />;
@@ -103,7 +104,11 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
             <div><LinkButton href="/plans">Your plans</LinkButton></div>
           </div>
         ) : (
-          <ErrorState kind={error instanceof ApiCallError && error.code === "network" ? "network" : "broke"} what="this plan" onAction={() => void reload()} />
+          <>
+            <ErrorState kind={error instanceof ApiCallError && error.code === "network" ? "network" : "broke"} what="this plan" onAction={() => void reload()} />
+            {/* The night page opens from the copy this browser keeps. */}
+            {readSavedCard(meId, planId, Date.now()) ? <div className="plw-row plw-center"><LinkButton href={`/night/${planId}`} kind="tinted">Open the saved copy of the night</LinkButton></div> : null}
+          </>
         )}
       </div>
     );
@@ -161,11 +166,11 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const cancelled = plan.status === "cancelled";
   const stage = nightStage({ ...plan, startsAt: won?.startsAt });
   // Tonight the way into the night comes before a seat that is kept.
-  const main = nightIsOn(stage) ? null : mainButton(data);
+  const main = stillOut(stage) ? null : mainButton(data);
   const seatKept = main === "seat";
   const alone = organiserAlone(plan);
   // Its planned end has passed without a table: "Booked" is no longer a step to come.
-  const ended = (stage === "late" || stage === "over") && plan.status !== "booked";
+  const ended = (stage === "late" || stage === "ended" || stage === "over") && plan.status !== "booked";
   const settings = organiser && stillAhead(plan.status);
   const note = plan.loop?.pinnedNote;
   const noteCard = !settings && note ? <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} /> : null;
@@ -214,7 +219,14 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       {seatKept ? seats : null}
       {open ? pitches : noteCard}
       {open ? noteCard : null}
-      {decided ? <Decided data={data} main={!seatKept} onChange={() => void reload()} initial={initial?.decided} settle={sawOpen} /> : null}
+      {decided ? <Decided data={data} main={!seatKept} onChange={() => void reload()} initial={initial?.decided} settle={sawOpen} /> : isDecided(plan.status) ? (
+        // The answer about the place did not come. The way to the night does not wait for it.
+        <section className="plw-card plw-stack" aria-labelledby="noplace-h" data-testid="no-result">
+          <Heading id="noplace-h">We can&apos;t show the place right now</Heading>
+          <Text variant="body" color="2" as="p">This page keeps trying by itself.</Text>
+          {onTheNight(plan) ? <div className="plw-row"><LinkButton href={`/night/${plan.id}`} kind={stillOut(stage) ? "filled" : "tinted"}>Open the night</LinkButton></div> : null}
+        </section>
+      ) : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />
       {open && organiser && alone ? invite : null}
       <LockPanel key={plan.status} data={data} main={main === "lock"} onChange={() => void reload()} initial={initial?.lock} />

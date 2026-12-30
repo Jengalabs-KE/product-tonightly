@@ -1,5 +1,6 @@
 // One line saying where a plan opened from a link stands, for someone with no account.
 import { closesLine, guestStage } from "../../../app/(guest)/_lib/guest/cardLines";
+import { isPast } from "../lib/night";
 import { LINK_PLANS_MAX } from "../../../app/(guest)/_lib/linkPlans";
 import type { GuestCard } from "../../../app/(guest)/_lib/guest/contract";
 
@@ -19,9 +20,9 @@ export function cardLine(card: Pick<GuestCard, "status" | "cutoff" | "winner" | 
     case "booking":
     case "booked":
     case "happened": {
-      // On until 6am, as on every other page; with no day on the card a night that has been is done.
+      // On until 6am, or the planned end in the day, as on every other page; with no day on the card a night that has been is done.
       const stage = guestStage(card, now);
-      return [stage === "over" || stage === "started" ? "Done" : "It's on", card.winner?.name].filter(Boolean).join(" · ");
+      return [stage === "started" || isPast(stage) ? "Done" : "It's on", card.winner?.name].filter(Boolean).join(" · ");
     }
     case "cancelled":
       return "This plan was called off";

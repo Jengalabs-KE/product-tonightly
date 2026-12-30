@@ -49,6 +49,15 @@ async function open(at: number, o: { world?: Parameters<typeof makeWorld>[0]; he
   act(() => root.render(<NightPage planId={PLAN} />));
   await settle();
 }
+const down: Client = { call: () => Promise.reject(new ApiCallError(0, "network", "x")) } as unknown as Client;
+/** Opens the page anew with no connection. */
+async function offline(api: Client = down) {
+  act(() => root.unmount());
+  root = createRoot(host);
+  session.api = api;
+  act(() => root.render(<NightPage planId={PLAN} />));
+  await settle();
+}
 const label = (el: Element) => { const c = el.cloneNode(true) as Element; c.querySelectorAll(".tn-sr").forEach((x) => x.remove()); return c.textContent!.replace(/\s+/g, " ").trim(); };
 const shown = (el: Element) => !el.closest('[aria-hidden="true"]');
 const all = () => [...host.querySelectorAll("a, button")].filter(shown);
@@ -108,6 +117,26 @@ describe("until 6am, the venue and the way home come before \"Afterwards\"", () 
     expect(isBefore(heading("Going home"), heading("Afterwards"))).toBe(true);
     expect(find("Send on WhatsApp")).toBeDefined();
   });
+  it.each(NIGHT)("%s: the venue's numbers come right after \"I'm home safe\", each once, then the way home, then the card with the place", async (_n, at) => {
+    await open(at);
+    const names = buttons();
+    const home = names.indexOf("I'm home safe");
+    expect(names.slice(home + 1, home + 3)).toEqual(["Call the venue", "Message the venue"]);
+    expect(names.filter((n) => n === "Call the venue" || n === "Message the venue")).toHaveLength(2);
+    expect(isBefore(find("Message the venue"), heading("Going home"))).toBe(true);
+    expect(isBefore(find("Send on WhatsApp"), host.querySelector('[data-testid="night-card"]'))).toBe(true);
+  });
+  it("the same with no connection, from the saved copy", async () => {
+    await open(START + HOUR);
+    await offline();
+    expect(places().map(label).slice(0, 2)).toEqual(["Connect to tell your crew.", "Call the venueMessage the venue"]);
+    expect(isBefore(find("Message the venue"), heading("Going home"))).toBe(true);
+  });
+  it("one still on the way while a friend is there: the way there stands by the venue's numbers", async () => {
+    await open(START - HOUR / 2, { world: { status: "happened" } });
+    expect(places().map(label).slice(2, 4)).toEqual(["Call the venueMessage the venue", "Leave now: directions"]);
+    expect(all().filter((b) => /directions/i.test(label(b)))).toHaveLength(1);
+  });
   it("at 6am Square up is first", async () => {
     await open(MORNING);
     expect(buttons()[0]).toBe("Square up");
@@ -129,8 +158,9 @@ describe("the places are the same before and after the marks are read", () => {
     await open(at, { ...o, slow: true });
     const early = places().map((x) => x.className);
     expect(label(places()[1]!)).toBe("I'm home safe");
+    expect([...places()[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue"]);
     // The room for "Ask the crew" is kept: out of sight, not read out, and not to be tapped.
-    const room = places()[2]!;
+    const room = places()[3]!;
     expect(room.className).toBe("nt-room");
     const kept = [...room.querySelectorAll("button")];
     expect(kept.map((b) => b.disabled)).toEqual([true]);
@@ -141,8 +171,9 @@ describe("the places are the same before and after the marks are read", () => {
     await open(at, o);
     const late = places();
     expect(late).toHaveLength(early.length);
-    expect(late[2]!.className).toBe("nt-room");
-    expect(late[2]!.querySelectorAll("button")).toHaveLength(1); // seen or kept, the same room
+    expect([...late[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue"]);
+    expect(late[3]!.className).toBe("nt-room");
+    expect(late[3]!.querySelectorAll("button")).toHaveLength(1); // seen or kept, the same room
     // In the second place: "I'm home safe", or the line that says it went. Never another button.
     expect(label(late[1]!)).toBe(o?.home?.includes(ME) ? "You're home. Your crew can see it." : "I'm home safe");
   });
@@ -150,6 +181,105 @@ describe("the places are the same before and after the marks are read", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../_night/night.css"), "utf8");
     expect(css).toMatch(/\.nt-first \{[^}]*min-height: 3\.25rem/);
     expect(css).toMatch(/\.nt-room > \* \{ grid-area: 1 \/ 1; \}/);
+  });
+});
+
+describe("one look at who is there that failed", () => {
+  it.each(NIGHT)("%s: nothing that can be tapped comes before what is used to get home", async (_n, at) => {
+    let bad = false;
+    await open(at, { through: (name, send) => (name === "getNight" && bad ? Promise.reject(new ApiCallError(503, "unavailable", "x")) : send()) });
+    const [before, box] = [buttons(), places().length];
+    bad = true;
+    await act(async () => { vi.advanceTimersByTime(15_000); });
+    await settle();
+    // Only its own button is new, and it is the last on the page.
+    expect(buttons()).toEqual([...before, "Try again"]);
+    expect(places()).toHaveLength(box);
+    expect(label(host.querySelector('[data-testid="marks-old"]')!)).toBe("Not up to date: who is here.");
+    expect(host.querySelector('[data-testid="marks-error"]')!.textContent).toContain("Can't check who's here right now.");
+    bad = false;
+    await press("Try again");
+    expect(buttons()).toEqual(before);
+  });
+});
+
+describe("a tap that did not go", () => {
+  const no = (what: string) => ({ through: (name: string, send: () => Promise<unknown>) => (name === what ? Promise.reject(new ApiCallError(503, "unavailable", "x")) : send()) });
+  const said = (el: Element | undefined) => el?.textContent ?? "";
+  it("says so right under \"I'm home safe\"", async () => {
+    await open(START + HOUR, no("nightHomeSafe"));
+    await press("I'm home safe");
+    const at = places().findIndex((x) => label(x) === "I'm home safe");
+    expect(said(places()[at + 1])).toContain("That didn't work on our side.");
+  });
+  it("and for \"Ask the crew\" right under that button", async () => {
+    await open(END + HOUR, no("nightAskHomeSafe"));
+    await press("Ask the crew: home safe?");
+    const at = places().findIndex((x) => x.className === "nt-room");
+    expect(said(places()[at + 1])).toContain("That didn't work on our side.");
+    expect(places().filter((x) => said(x).includes("That didn't work"))).toHaveLength(1);
+  });
+});
+
+describe("opened with no connection", () => {
+  /** A client whose connection comes and goes. */
+  const line = () => {
+    const real = makeWorld({ now: () => Date.now(), status: "locked" }).api(ME);
+    const o = { up: false, error: new ApiCallError(0, "network", "x"), asked: 0, api: null as unknown as Client };
+    o.api = { call: (name: never, req: never) => { if (name === ("getPlan" as string)) o.asked++; return o.up ? real.call(name, req) : Promise.reject(o.error); } } as unknown as Client;
+    return o;
+  };
+  const later = async (what: () => void) => { await act(async () => what()); await settle(); };
+  const ways: Array<[string, () => void]> = [
+    ["the connection returns", () => window.dispatchEvent(new Event("online"))],
+    ["the page is looked at again", () => document.dispatchEvent(new Event("visibilitychange"))],
+    ["15 seconds have passed", () => vi.advanceTimersByTime(15_000)],
+  ];
+  it.each(ways)("\"I'm home safe\" is back when %s, from the saved copy", async (_n, what) => {
+    await open(END + HOUR);
+    const l = line();
+    await offline(l.api);
+    expect(find("I'm home safe")).toBeUndefined();
+    await later(what);
+    expect(find("I'm home safe")).toBeUndefined();
+    expect(host.textContent).toContain("This is the copy saved on this browser.");
+    l.up = true;
+    await later(what);
+    expect(filled()).toEqual(["I'm home safe"]);
+    expect(host.textContent).not.toContain("No connection");
+    // Live: the plan is not asked for again by this.
+    const asked = l.asked;
+    await later(what);
+    expect(l.asked).toBe(asked);
+  });
+  it("and with no saved copy", async () => {
+    vi.setSystemTime(END + HOUR);
+    const l = line();
+    await offline(l.api);
+    expect(host.textContent).not.toContain("On the night");
+    l.up = true;
+    await later(ways[2]![1]);
+    expect(filled()).toEqual(["I'm home safe"]);
+  });
+  it("a fault on the server's side does not take the saved copy away", async () => {
+    await open(END + HOUR);
+    const l = line();
+    await offline(l.api);
+    l.error = new ApiCallError(503, "unavailable", "x");
+    await later(ways[2]![1]);
+    expect(find("Call the venue")).toBeDefined();
+    expect(host.textContent).toContain("This is the copy saved on this browser.");
+  });
+  it.each(NIGHT)("%s: no button is filled, and \"Square up\" is there", async (_n, at) => {
+    await open(at);
+    await offline();
+    expect(filled()).toEqual([]);
+    expect(find("Square up")).toBeDefined();
+  });
+  it("from 6am \"Square up\" is filled, as with a connection", async () => {
+    await open(MORNING);
+    await offline();
+    expect(filled()).toEqual(["Square up"]);
   });
 });
 
@@ -181,6 +311,15 @@ describe("the keyboard, after a tap", () => {
 });
 
 describe("words", () => {
+  it("a table: \"is booked\" on the night, \"was booked\" the day after", async () => {
+    const booking = () => host.querySelector('[data-testid="booking-block"]')!.textContent;
+    await open(START + HOUR, { world: { status: "booked" } });
+    expect(booking()).toContain("The table is booked for 7pm.");
+    act(() => root.unmount());
+    root = createRoot(host);
+    await open(MORNING + 6 * HOUR, { world: { status: "booked" } });
+    expect(booking()).toContain("The table was booked for 7pm.");
+  });
   it("called off: says so where the place would stand, and never that there was none", async () => {
     await open(START - HOUR, { world: { status: "cancelled" } });
     expect(host.querySelector('[data-testid="night-card"] h2')!.textContent).toBe("Called off");
@@ -188,11 +327,7 @@ describe("words", () => {
   });
   it("no connection: the box says why it has no buttons", async () => {
     await open(START + HOUR);
-    act(() => root.unmount());
-    root = createRoot(host);
-    session.api = { call: () => Promise.reject(new ApiCallError(0, "network", "x")) };
-    act(() => root.render(<NightPage planId={PLAN} />));
-    await settle();
+    await offline();
     expect(label(places()[0]!)).toBe("Connect to tell your crew.");
     expect(places().flatMap((x) => [...x.querySelectorAll("button")]).filter(shown)).toEqual([]);
   });

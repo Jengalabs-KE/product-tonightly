@@ -6,16 +6,18 @@
 // - before the night: "Directions" (none when the event is off or the place is shut);
 // - from its start until 6am, at the top: "We're here" until you have said so, with "I'm home safe" right under it;
 //   from then on, or from the planned end, "I'm home safe". Then "Ask the crew" while somebody isn't home, else
-//   "Square up" once the planned end has passed;
+//   "Square up" once the planned end has passed. With no connection none is filled: "I'm home safe" can't go then;
 // - from the morning on: "Square up", with home safe right under it.
 // Each has its own place in "On the night", kept from the start: .nt-first and .nt-room in night.css.
+// Until 6am the venue's numbers are right under "I'm home safe", then "Going home", then the card with the place.
+// What can come and go by itself (a look at who is there that failed) stands last, so it moves none of them.
 import { eventStatusWord, placeShutNotice, type NightView as Marks } from "@tonightly/contracts";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button, Chip, ChipRow, Icon, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
-import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, hasEnded, isOff, isOver, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
+import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, hasEnded, isDayPlan, isOff, isOut, isOver, isPastPhase, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
 import { askOffer } from "./load";
 import { Section } from "./parts";
@@ -35,8 +37,9 @@ export interface NightViewProps {
   hereBusy: boolean;
   onHomeSafe: () => void;
   homeSafeBusy: boolean;
-  /** A failed tap, in words. */
+  /** A failed tap, in words. `tapErrorAt`: "ask" when it was "Ask the crew"; it stands by the button it is about. */
   tapError: string | null;
+  tapErrorAt?: "ask";
   /** "Home safe?" to the crew (T42). Not offered without it. */
   onAskCrew?: () => void;
   askBusy?: boolean;
@@ -55,12 +58,14 @@ const NOBODY_HOME: Marks = { planId: "", here: [], homeSafe: [], went: { yes: 0,
 export type SaidKey = "here" | "homeSafe" | "ask";
 
 /** What is true about the table. Nothing here says that Plansy booked it. Null: nothing to say. */
-function bookingWords(card: NightCard, over: boolean): string | null {
-  if (card.status === "booked") return card.timeFrom === "booking" && card.startMs !== null ? `The table is booked for ${clock(card.startMs, card.tz)}.` : "The table is booked.";
-  if (card.status === "booking") return "The venue has been asked. No table is confirmed yet.";
+function bookingWords(card: NightCard, over: boolean, past: boolean): string | null {
+  const is = past ? "was" : "is";
+  if (card.status === "booked") return card.timeFrom === "booking" && card.startMs !== null ? `The table ${is} booked for ${clock(card.startMs, card.tz)}.` : `The table ${is} booked.`;
+  if (card.status === "booking") return past ? "The venue was asked. No table was confirmed." : "The venue has been asked. No table is confirmed yet.";
   // The night is over: a table, if there was one, is on the plan. The link says so.
   if (card.status === "happened") return null;
   // The note says why this one can't be booked, so it stands in place of asking you to call.
+  if (past) return "No table was booked.";
   return over || card.venue?.bookingNote ? "No table is booked." : "No table is booked. To book one, message or call the venue yourself.";
 }
 
@@ -83,24 +88,25 @@ export function NightView(p: NightViewProps) {
   const decided = phase !== "not_decided";
   // From 6am the night is over; from the planned end it has only run its course.
   const afterNight = isOver(phase);
+  // In words it is past: from 6am, and for a plan that ends in the day from its planned end.
+  const over = isPastPhase(phase);
   const ended = hasEnded(phase);
   const organiser = card.people.find((x) => x.organiser);
   const closed = calledOff || ended || !v ? null : placeShutNotice(v.name, card.placeStatus, organiser?.me ? undefined : organiser?.name ?? "the organiser");
   const onTheNight = !calledOff && (phase === "soon" || phase === "on" || ended);
-  // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
-  const goingHome = !calledOff && (phase === "on" || phase === "after");
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((x) => x.id === id)?.name ?? "A friend");
   const me = card.people.find((x) => x.me);
-  const shareText = sharePlanMessage(card, me?.name ?? null, afterNight);
+  const shareText = sharePlanMessage(card, me?.name ?? null, over);
   const tripText = shareTripMessage(v?.name ?? null, me?.name ?? null);
   const cal = googleCalendarUrl(card);
   const live = p.savedNote === null;
   // "Home safe?" to the crew (T42): once the night has started, live, and only while someone is not home yet.
-  const askable = live && !!p.onAskCrew && !calledOff && (phase === "on" || phase === "after" || phase === "morning");
+  const askable = live && !!p.onAskCrew && (isOut(phase) || phase === "morning");
   const ask = askOffer(card.people, p.marks, p.now);
 
   // Until the morning people are still on their way home: this comes before everything else.
-  const safetyFirst = !calledOff && (phase === "on" || phase === "after");
+  // Ride apps open with no drop-off.
+  const safetyFirst = isOut(phase);
   const amHome = !!p.marks?.me.homeSafeAt;
   const amHere = !!p.marks?.me.hereAt;
   // The room for "Ask the crew" is there before it is known who is home. Nobody else in, or not in yourself: no room.
@@ -109,12 +115,12 @@ export function NightView(p: NightViewProps) {
   // Before the start for this person too, although somebody is there already.
   const onTheWay = phase === "on" && card.startMs !== null && p.now < card.startMs;
   // Over: nobody is still going.
-  const coming = afterNight ? whoLine(card).replace(" going", " in") : whoLine(card);
+  const coming = over ? whoLine(card).replace(" going", " in") : whoLine(card);
   const main: "directions" | "here" | "home" | "ask" | "square" | null = calledOff ? null
-    : safetyFirst ? (!amHome && live ? (phase === "on" && !amHere ? "here" : "home") : canAsk ? "ask" : phase === "after" ? "square" : null)
+    : safetyFirst ? (!amHome && live ? (phase === "on" && !amHere ? "here" : "home") : canAsk ? "ask" : ended && live ? "square" : null)
     : afterNight ? "square"
     : v && !isOff(card) ? "directions" : null;
-  const booking = bookingWords(card, ended);
+  const booking = bookingWords(card, ended, over);
 
   const words = <Text variant="caption" color="muted" as="p">Words only. Plansy never asks where you are.</Text>;
   const said = (key: SaidKey, children: ReactNode) => <div tabIndex={-1} data-said={key} className="nt-said">{children}</div>;
@@ -144,6 +150,20 @@ export function NightView(p: NightViewProps) {
       {p.askNote ? said("ask", <div data-testid="ask-note"><Notice tone={p.askNote.sent ? "success" : "plain"}>{p.askNote.text}</Notice></div>) : null}
     </div>
   );
+  const failed = (at: NightViewProps["tapErrorAt"]) => (p.tapError && p.tapErrorAt === at ? <Notice tone="error">{p.tapError}</Notice> : null);
+  // The venue's own numbers. Until 6am they are right under "I'm home safe", also with no connection.
+  const talk = over || isDayPlan(card)
+    ? `we ${over ? "had" : "have"} a plan with you${card.startMs !== null ? ` on ${dayLabel(card.startMs, card.tz)}` : ""}.${over ? "" : " Could you confirm?"}`
+    : "we have a plan with you tonight. Could you confirm?";
+  const venueNumbers = v && !calledOff && (v.phone || v.whatsapp) ? (
+    <>
+      {v.phone ? <ButtonLink href={telUrl(v.phone)} variant="secondary" size="sm" icon="device-mobile">Call the venue</ButtonLink> : null}
+      {v.whatsapp ? <ButtonLink href={whatsappToUrl(v.whatsapp, `Hi ${v.name}, ${talk}`)} external variant="secondary" size="sm" icon="whatsapp-logo">Message the venue</ButtonLink> : null}
+    </>
+  ) : null;
+  const lost = !!p.marksError && live;
+  // The way there: in the card with the place; for one still on the way while a friend is there, beside the venue's numbers.
+  const directions = v ? <ButtonLink href={directionsUrl(v)} external variant={main === "directions" ? "primary" : "secondary"} icon="navigation-arrow" full>{line?.leaveNow ? "Leave now: directions" : "Directions"}</ButtonLink> : null;
   const list = (id: string, what: string, marks: Marks["here"] | undefined, kept: boolean) => marks?.length ? (
     <div data-testid={id}><Text variant="caption" color="muted" as="p">{what}: {marks.map((x) => nameOf(x.userId)).join(", ")}</Text></div>
   ) : kept ? <div className="nt-line" aria-hidden /> : null;
@@ -152,7 +172,7 @@ export function NightView(p: NightViewProps) {
     <Section key="onthenight" id="onthenight" title="On the night">
       <div className="c-stack nt-tight" data-testid="on-the-night">
         {live ? null : <Text variant="body" as="p">Connect to tell your crew.</Text>}
-        {first ? <div className="nt-first">{first}</div> : phase === "after" && live ? <div className="nt-first">{words}</div> : null}
+        {first ? <div className="nt-first">{first}</div> : ended && !afterNight && live ? <div className="nt-first">{words}</div> : null}
         {ended || phase === "on" ? (
           amHome || live ? (
             <div className="nt-first">
@@ -161,21 +181,21 @@ export function NightView(p: NightViewProps) {
             </div>
           ) : null
         ) : null}
+        {failed(undefined)}
+        {safetyFirst && venueNumbers ? <div className="nt-actions" data-testid="venue-numbers">{venueNumbers}</div> : null}
+        {onTheWay && !isOff(card) ? directions : null}
         {mayAsk ? (
           <div className="nt-room">
             {canAsk && !p.askNote ? askBlock(false) : <>{askBlock(true)}{askSaid}</>}
           </div>
         ) : askSaid}
-        {p.tapError ? <Notice tone="error">{p.tapError}</Notice> : null}
+        {failed("ask")}
         {list("home-safe-list", "Home safe", p.marks?.homeSafe, safetyFirst && live)}
-        {list("here-list", afterNight ? "Was there" : "Here now", p.marks?.here, safetyFirst && live)}
-        {p.marksError && live ? (
-          <div className="c-stack nt-tight" data-testid="marks-error">
-            <Notice tone="warning" icon="wifi-slash">Can&apos;t check who&apos;s here right now.</Notice>
-            <div><Button size="sm" variant="secondary" onClick={p.onRetryMarks}>Try again</Button></div>
-          </div>
-        ) : null}
-        {phase === "after" && live ? null : words}
+        {lost && safetyFirst && !p.marks?.here.length
+          // In the room that is kept for the list. The whole of it, with "Try again", is by the names.
+          ? <div className="nt-line" data-testid="marks-old"><Text variant="caption" color="muted" as="p">Not up to date: who is here.</Text></div>
+          : list("here-list", over ? "Was there" : "Here now", p.marks?.here, safetyFirst && live)}
+        {ended && !afterNight && live ? null : words}
       </div>
     </Section>
   ) : null;
@@ -196,7 +216,7 @@ export function NightView(p: NightViewProps) {
           <Text variant="label" as="p">{line.text}</Text>
         </div>
       ) : null}
-      {(main === "directions" || (onTheWay && !isOff(card))) && v ? <ButtonLink href={directionsUrl(v)} external variant={main === "directions" ? "primary" : "secondary"} icon="navigation-arrow" full>{line?.leaveNow ? "Leave now: directions" : "Directions"}</ButtonLink> : null}
+      {main === "directions" ? directions : null}
       {calledOff ? null : (
         <div data-testid="booking-block">
           {booking ? <Text variant="caption" color="muted" as="p">{booking}</Text> : null}
@@ -230,8 +250,7 @@ export function NightView(p: NightViewProps) {
       <div className="nt-actions">
         {main === "directions" || (onTheWay && !isOff(card)) ? null : <ButtonLink href={directionsUrl(v)} external variant="secondary" size="sm" icon="navigation-arrow">Google Maps</ButtonLink>}
         <ButtonLink href={directionsUrl(v, "apple")} external variant="secondary" size="sm" icon="map-pin">Apple Maps</ButtonLink>
-        {v.phone ? <ButtonLink href={telUrl(v.phone)} variant="secondary" size="sm" icon="device-mobile">Call the venue</ButtonLink> : null}
-        {v.whatsapp ? <ButtonLink href={whatsappToUrl(v.whatsapp, `Hi ${v.name}, we have a plan with you tonight. Could you confirm?`)} external variant="secondary" size="sm" icon="whatsapp-logo">Message the venue</ButtonLink> : null}
+        {safetyFirst ? null : venueNumbers}
         {cal ? <ButtonLink href={cal} external variant="secondary" size="sm" icon="clock">Add to calendar</ButtonLink> : null}
       </div>
       {rides ? (ended ? rides : <Fold title="Get a ride">{rides}</Fold>) : null}
@@ -250,7 +269,7 @@ export function NightView(p: NightViewProps) {
     </Section>
   );
 
-  const home = goingHome ? (
+  const home = safetyFirst ? (
     <Section key="goinghome" id="goinghome" title="Going home" note="Pick a ride. Set where you're going in the app: Plansy never asks where you live.">
       <div className="nt-actions" data-testid="going-home">
         {rideLinks(v, { home: true }).map((r) => (
@@ -283,7 +302,7 @@ export function NightView(p: NightViewProps) {
   ) : null;
 
   // Over or called off: nobody is still coming.
-  const past = calledOff || afterNight;
+  const past = calledOff || over;
   const who = (
     <Section key="who" id="who" title={past ? "Who was in" : "Who's coming"} note={calledOff ? undefined : coming}>
       <ul className="nt-list">
@@ -296,6 +315,12 @@ export function NightView(p: NightViewProps) {
           </li>
         ))}
       </ul>
+      {lost ? (
+        <div className="c-stack nt-tight" data-testid="marks-error">
+          <Notice tone="warning" icon="wifi-slash">Can&apos;t check who&apos;s here right now.</Notice>
+          <div><Button size="sm" variant="secondary" onClick={p.onRetryMarks}>Try again</Button></div>
+        </div>
+      ) : null}
     </Section>
   );
 
@@ -313,14 +338,14 @@ export function NightView(p: NightViewProps) {
 
   // The first column is what a phone shows first.
   const [left, right] = calledOff ? [[nightCard], [who]]
-    // Until 6am: the venue's numbers are in "Getting there", open, and "Going home" comes before "Afterwards".
-    : safetyFirst ? [[onNight, nightCard, home], [getting, travel, who, after]]
+    // Until 6am: what brings people home first. "Who's coming" is last, as a failed look stands under it.
+    : safetyFirst ? [[onNight, home, nightCard], [getting, travel, after, who]]
     : afterNight ? [[after, onNight], [nightCard, who, getting]]
     : [[nightCard, onNight, getting], [travel, who, after]];
 
   return (
     <div className="c-wrap nt-page c-stack" data-phase={phase}>
-      <div className="nt-head">
+      <div className={card.title.length > 40 ? "nt-head nt-long" : "nt-head"}>
         <Link className="nt-back tn-focus" href={`/plans/${card.planId}`}><Icon name="caret-left" size={16} />The plan</Link>
         <Text variant="title-1" as="h1">{card.title}</Text>
         {card.startMs !== null ? <Text variant="body" color="text-2" as="p">{dayLabel(card.startMs, card.tz)}</Text> : null}

@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { markPromptSeen, promptSeen, browserStore } from "../../_lib/prompt";
+import { isPast } from "../../../../src/consumer/lib/night";
 import { closesLine, guestPlus, guestStage, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
 import { type GuestCard, type GuestOption, type VoteValue } from "../../_lib/guest/contract";
 import { CheckIcon, CloseIcon, PhoneIcon } from "./Icons";
@@ -198,7 +199,7 @@ export function WhoIn({ card }: { card: GuestCard }) {
           {card.names.slice(0, 5).map((n, i) => <Avatar key={`${n}-${i}`} name={n} size={32} />)}
         </span>
         <div className="pg-grow">
-          <p className="pg-label">{stage === "started" ? "Who's in" : stage !== "over" ? "Who's coming" : card.status === "happened" ? "Who came" : "Who was in"}</p>
+          <p className="pg-label">{stage === "started" ? "Who's in" : !isPast(stage) ? "Who's coming" : card.status === "happened" ? "Who came" : "Who was in"}</p>
           <p className="pg-sub">{line}{plus ? ` · ${plus}` : ""}</p>
         </div>
       </div>

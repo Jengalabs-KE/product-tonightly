@@ -2,6 +2,8 @@
 // the list of plans and the guest's page. A night is on until 6am, whatever its planned end: people are still out
 // and on their way home. The server calls a plan "happened" from the first "We're here", so that word alone never
 // means that the night is over.
+// A plan that ends in the day (from 6am, before 6pm) is over in words from its planned end: a lunch, or a night that
+// ran until 7am. The ways to call the venue, share the trip and say "I'm home safe" stay until 6am, as for every plan.
 import { CITY_TZ } from "./format";
 import { cityDate, wallToIso } from "./time";
 
@@ -23,10 +25,12 @@ export interface NightOf {
 
 /**
  * - `before`: not yet its day. `day`: its day has come and it has not started.
- * - `on`: it has started, or somebody has said "We're here". `late`: its planned end has passed.
+ * - `on`: it has started, or somebody has said "We're here".
+ * - `late`: its planned end has passed, in the evening or the night. It is on until 6am.
+ * - `ended`: its planned end has passed, in the day. Words speak of the past; the ways home stay until 6am.
  * - `over`: from 6am the next morning on.
  */
-export type NightStage = "before" | "day" | "on" | "late" | "over";
+export type NightStage = "before" | "day" | "on" | "late" | "ended" | "over";
 
 const DECIDED = ["locked", "booking", "booked", "happened"];
 
@@ -49,6 +53,14 @@ export function morningAfter(endMs: number, tz = CITY_TZ): { morning: number; mo
   return { morning: Date.parse(wallToIso(day, 6 * 60, tz)), morningEnd: Date.parse(wallToIso(day, 24 * 60, tz)) };
 }
 
+/** It ends from 6am on and before 6pm, in the city. An end that is only a guess never says so. */
+export function endsInTheDay(p: Pick<NightOf, "agreedWindow" | "proposedWindow" | "startsAt">): boolean {
+  const t = nightTimes(p);
+  if (!t?.endKnown) return false;
+  const day = cityDate(new Date(t.endMs));
+  return t.endMs >= Date.parse(wallToIso(day, 6 * 60)) && t.endMs < Date.parse(wallToIso(day, 18 * 60));
+}
+
 /** Null while nothing is decided, or when the plan is off. With only a date, its day is known and its hours are not. */
 export function nightStage(p: NightOf, now = Date.now()): NightStage | null {
   if (!DECIDED.includes(p.status)) return null;
@@ -61,11 +73,15 @@ export function nightStage(p: NightOf, now = Date.now()): NightStage | null {
     return there ? "on" : now >= Date.parse(wallToIso(p.planDate, 0)) ? "day" : "before";
   }
   if (now >= morningAfter(t.endMs).morning) return "over";
-  if (now >= t.endMs) return "late";
+  if (now >= t.endMs) return endsInTheDay(p) ? "ended" : "late";
   if (there || now >= t.startMs) return "on";
   const today = cityDate(new Date(now));
   return t.startMs - now <= SOON_MS || today === p.planDate || today === cityDate(new Date(t.startMs)) ? "day" : "before";
 }
 
-/** The night is on: from its start, or the first "We're here", until 6am. */
+/** In words it is on: from its start, or the first "We're here", until 6am; a plan that ends in the day, until its planned end. */
 export const nightIsOn = (s: NightStage | null): boolean => s === "on" || s === "late";
+/** People may still be out or on their way home: the way into the night, and all that is there to get home, for every plan until 6am. */
+export const stillOut = (s: NightStage | null): boolean => nightIsOn(s) || s === "ended";
+/** In words it is past. */
+export const isPast = (s: NightStage | null): boolean => s === "ended" || s === "over";

@@ -1,7 +1,7 @@
 // Plan words shared by the plan screens (brand/BRAND.md: Plan, Pitch, Huddle, It's on).
 import type { ResponseOf } from "@tonightly/contracts";
 import { clock, dayLabel } from "../lib/format";
-import { nightIsOn, nightStage, type NightOf, type NightStage } from "../lib/night";
+import { isPast, nightStage, stillOut, type NightOf, type NightStage } from "../lib/night";
 import { cityDate } from "../lib/time";
 
 export type Plan = ResponseOf<"getPlan">["plan"];
@@ -54,8 +54,8 @@ export const STATUS_TEXT: Record<Plan["status"], string> = {
   expired: "Expired",
 };
 
-/** Where the plan stands, in a word. "Done" only once the night is over: the server says "happened" from the first "We're here". */
-export const stageText = (status: Plan["status"], stage: NightStage | null) => (stage === "over" ? STATUS_TEXT.happened : status === "happened" ? STATUS_TEXT.locked : STATUS_TEXT[status]);
+/** Where the plan stands, in a word. "Done" only once it is past: the server says "happened" from the first "We're here". */
+export const stageText = (status: Plan["status"], stage: NightStage | null) => (isPast(stage) ? STATUS_TEXT.happened : status === "happened" ? STATUS_TEXT.locked : STATUS_TEXT[status]);
 
 /** plan/25: nobody votes on an "I decide" plan, so its open state is "Asking". */
 export const statusText = (p: { status: Plan["status"]; iDecide?: boolean; planDate?: string | null }, now?: number) =>
@@ -64,7 +64,7 @@ export const statusText = (p: { status: Plan["status"]; iDecide?: boolean; planD
 /** Among the live plans: still open, still to come, or on tonight. */
 export const isLive = (p: NightOf & { status: Plan["status"] }, now?: number) => {
   const stage = nightStage(p, now);
-  return stage ? stage !== "over" : isActive(p.status);
+  return stage ? !isPast(stage) : isActive(p.status);
 };
 
 export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
@@ -80,7 +80,7 @@ export const isDecided = (s: Plan["status"]) => s === "locked" || s === "booking
  */
 export function onTheNight(p: NightOf, now: Date | number = Date.now()): boolean {
   const stage = nightStage(p, Number(now));
-  return stage === "day" || nightIsOn(stage);
+  return stage === "day" || stillOut(stage);
 }
 
 /** "Closes tomorrow at 12pm"; in the last hour, how long is left. */

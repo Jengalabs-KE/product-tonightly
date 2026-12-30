@@ -65,6 +65,8 @@
 @media (max-width: 374px) { .nt-first { min-height: 3.75rem; } }
 .nt-room { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .nt-room > * { grid-area: 1 / 1; }
+/* a long name of a plan leaves "I'm home safe" its place in a phone's first view */
+@media (max-width: 430px) { .nt-page .nt-long h1 { font-size: 1.125rem; line-height: 1.375rem; } }
 .nt-line { min-height: 1.125rem; }
 .nt-said:focus { outline: none; }
 .nt-said:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-md); }

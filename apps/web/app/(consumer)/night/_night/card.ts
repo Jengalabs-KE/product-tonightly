@@ -7,7 +7,7 @@
 // private needs, no location.
 import { comingGuests, comingOf, placeShutWord, type ResponseOf } from "@tonightly/contracts";
 import { CITY_TZ, clock, dayLabel } from "@/src/consumer/lib/format";
-import { DEFAULT_LENGTH_MIN, morningAfter, nightStage, nightTimes, SOON_MS } from "@/src/consumer/lib/night";
+import { DEFAULT_LENGTH_MIN, endsInTheDay, morningAfter, nightStage, nightTimes, SOON_MS, type NightOf } from "@/src/consumer/lib/night";
 
 export type Plan = ResponseOf<"getPlan">["plan"];
 export type Pitch = ResponseOf<"listPitches">["pitches"][number];
@@ -144,21 +144,31 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
  * `not_decided` still voting; `called_off` cancelled or expired; `no_time` decided with no time yet;
  * `ahead` a day or more away; `today` later today; `soon` within 2 hours of the start; `on` from the
  * start, or the first "We're here", to the planned end; `after` from there until 6am: the night is still on;
+ * `ended` the same for a plan that ends in the day: words speak of the past, and the ways home stay;
  * `morning` the morning after (6am to midnight);
  * `past` later than that.
  */
-export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "morning" | "past";
+export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "ended" | "morning" | "past";
 
 export { morningAfter };
 
-export function phaseOf(card: Pick<NightCard, "status" | "startMs" | "endMs" | "tz">, now: number): NightPhase {
+type Times = Pick<NightCard, "startMs" | "endMs" | "endKnown">;
+/** The card's hours as the one rule reads them. An end that is a guess is left out, so the rule makes the same guess. */
+const windowOf = (c: Times): NightOf["agreedWindow"] =>
+  c.startMs === null || c.endMs === null ? null : { start: new Date(c.startMs).toISOString(), end: c.endKnown === false ? "" : new Date(c.endMs).toISOString() };
+
+/** A lunch, or a night that ran until the morning: never "tonight". */
+export const isDayPlan = (c: Times): boolean => endsInTheDay({ agreedWindow: windowOf(c) });
+
+export function phaseOf(card: Pick<NightCard, "status" | "tz"> & Times, now: number): NightPhase {
   if (card.status === "cancelled" || card.status === "expired") return "called_off";
   if (!isDecidedStatus(card.status)) return "not_decided";
   if (card.startMs === null || card.endMs === null) return "no_time";
   // The one rule for every page (lib/night.ts); this page only cuts it finer.
-  const stage = nightStage({ status: card.status, agreedWindow: { start: new Date(card.startMs).toISOString(), end: new Date(card.endMs).toISOString() } }, now);
+  const stage = nightStage({ status: card.status, agreedWindow: windowOf(card) }, now);
   if (stage === "on") return "on";
   if (stage === "late") return "after";
+  if (stage === "ended") return "ended";
   if (stage === "over") return now < morningAfter(card.endMs, card.tz).morningEnd ? "morning" : "past";
   if (stage === "before") return "ahead";
   return card.startMs - now <= SOON_MS ? "soon" : "today";
@@ -249,8 +259,12 @@ export function whenText(ms: number, tz = CITY_TZ): string {
 
 /** The night is over: from 6am the next morning. */
 export const isOver = (phase: NightPhase) => phase === "morning" || phase === "past";
+/** In words it is past. */
+export const isPastPhase = (phase: NightPhase) => phase === "ended" || isOver(phase);
 /** Its planned end has passed: whether the place is open now no longer matters. */
-export const hasEnded = (phase: NightPhase) => phase === "after" || isOver(phase);
+export const hasEnded = (phase: NightPhase) => phase === "after" || isPastPhase(phase);
+/** People may still be out or on their way home: from the start until 6am, for every plan. */
+export const isOut = (phase: NightPhase) => phase === "on" || phase === "after" || phase === "ended";
 
 /** An event that is off: telling someone to leave for it would send them out for nothing. */
 export const eventIsOff = (status: string | null | undefined) => status === "cancelled" || status === "postponed";
@@ -278,6 +292,8 @@ export function phaseLine(card: NightCard, phase: NightPhase, now: number, trave
       return (card.startMs !== null && now < card.startMs && phaseLine(card, "soon", now, travelMin)) || { text: "It's on now. Have a good one." };
     case "after":
       return { text: card.endKnown ? "The planned end has passed. Get home safe." : "It's on now. Have a good one." };
+    case "ended":
+      return { text: "The planned end has passed. Get home safe." };
     case "morning":
     case "past":
       return { text: "That's a wrap." };

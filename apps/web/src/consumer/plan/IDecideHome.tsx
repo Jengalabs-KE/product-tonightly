@@ -15,7 +15,7 @@ import { IDecideWordsCard, type WordsInitial } from "./IDecideWordsCard";
 import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet, TextField } from "./kit";
 import { SendToGroup, sendNow, type SendHow } from "./SendToGroup";
 import type { PlanData } from "./usePlan";
-import { nightIsOn, nightStage, type NightStage } from "../lib/night";
+import { isPast, nightIsOn, nightStage, stillOut, type NightStage } from "../lib/night";
 import { canBringBack, isDecided, type Plan } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
@@ -53,7 +53,8 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const canPlace = organiser && view.phase === "asking";
   const off = view.calledOff === true; // the event, not the plan
   const closed = going && !off ? iDecideClosedLine(view) : null;
-  // The server's phase is "over" from the first "We're here" or the planned end. The night is on until 6am.
+  // The server's phase is "over" from the first "We're here" or the planned end. The night is on until 6am; one that ends
+  // in the day is past in words from its planned end, and the way into the night stays (lib/night.ts).
   const stage = nightStage({ ...plan, agreedWindow: { start: view.start, end: view.end } });
   const tonight = nightIsOn(stage);
   const phase = tonight && view.phase === "over" ? "on" : view.phase;
@@ -153,7 +154,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
 
       {error ? <Notice tone="error">{error}</Notice> : null}
       {off ? <Notice tone="warning">This event was called off. {organiser ? (canPlace ? "Change the place, or call the plan off." : "Call the plan off and tell your group.") : "The organiser can tell you what happens next."}</Notice> : null}
-      {view.phase === "over" ? <Notice tone="plain">{tonight ? "It's on tonight." : "This one is over."} No more answers can come in.</Notice> : null}
+      {view.phase === "over" ? <Notice tone="plain">{stage === "on" ? "It's on now." : stage === "late" || stage === "ended" ? "The planned end has passed." : "This one is over."} No more answers can come in.</Notice> : null}
       {going && view.place.name === null ? <Notice tone="warning">This place isn&apos;t listed any more. {host ? (canPlace ? "Change the place, or call it off." : "The organiser can take a suggestion or change the place.") : "The organiser can pick another."}</Notice> : null}
       {closed && !host ? <Notice tone="warning">{closed} The organiser decides.</Notice> : null}
       {booking && view.phase === "on" ? <Notice tone="warning">The venue booking stays cancelled. Book again if you still want the table.</Notice> : null}
@@ -249,7 +250,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
         </section>
       ) : null}
 
-      {phase === "on" && !off ? <Night data={data} plan={plan} view={view} host={host} stage={stage} initial={initial?.place} /> : view.phase === "over" && isDecided(plan.status) ? (
+      {(phase === "on" || stillOut(stage)) && !off ? <Night data={data} plan={plan} view={view} host={host} stage={stage} initial={initial?.place} /> : view.phase === "over" && isDecided(plan.status) ? (
         <Card id="bill" title="The bill">
           <div className="plw-row plw-card-body"><LinkButton href={`/night/${plan.id}/square-up`} kind="tinted" size="sm">Square up</LinkButton></div>
         </Card>
@@ -313,21 +314,22 @@ function Night({ data, plan, view, host, stage, initial }: { data: PlanData; pla
   const when = `${dayIn(view.start, view.timeZone)} at ${clockIn(view.start, view.timeZone)}`;
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
-  const table = `Hi ${name}, could we book a table for ${Math.max(1, view.inCount)}, ${when}? Thank you.`;
+  const past = isPast(stage);
+  const table = past ? `Hi ${name}, we had a plan with you on ${when}.` : `Hi ${name}, could we book a table for ${Math.max(1, view.inCount)}, ${when}? Thank you.`;
   return (
     <Card id="night" title="On the day">
       <div className="plw-stack plw-card-body">
         {href ? <Link href={href} className="t-body-lg plw-asklink"><Icon name="map-pin" size={18} /> {name}{place?.address ? `, ${place.address}` : ""}</Link> : null}
         <div className="plw-row">
           {/* First, so that nothing that loads later moves it. */}
-          {stage === "day" || nightIsOn(stage) ? <LinkButton href={`/night/${plan.id}`} kind={nightIsOn(stage) ? "filled" : "tinted"} size="sm">Open the night</LinkButton> : null}
-          {host && wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(table)}`} kind="tinted" size="sm" icon="chat-circle-text" external>Ask for a table on WhatsApp</LinkButton> : null}
+          {stage === "day" || stillOut(stage) ? <LinkButton href={`/night/${plan.id}`} kind={stillOut(stage) ? "filled" : "tinted"} size="sm">Open the night</LinkButton> : null}
+          {host && wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(table)}`} kind="tinted" size="sm" icon="chat-circle-text" external>{past ? "Message the venue" : "Ask for a table on WhatsApp"}</LinkButton> : null}
           {host && tel ? <LinkButton href={tel} kind="tinted" size="sm">Call the venue</LinkButton> : null}
           <LinkButton href={`/night/${plan.id}/square-up`} kind="tinted" size="sm">Square up</LinkButton>
         </div>
         {isMadeUpVenueName(name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
         {host && place?.bookingNote ? <Notice tone="dusk">{place.bookingNote}</Notice> : null}
-        {host && (wa || tel) ? <Text variant="footnote" color="muted" as="p">No table is booked yet unless you booked one yourself.</Text> : null}
+        {host && !past && (wa || tel) ? <Text variant="footnote" color="muted" as="p">No table is booked yet unless you booked one yourself.</Text> : null}
       </div>
     </Card>
   );

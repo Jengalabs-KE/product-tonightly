@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { choiceKey, markedOptions, overtaken, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
+import { endsInTheDay } from "../../../../src/consumer/lib/night";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, guestStage, takesAnswers, TIME_UP_LINE } from "../../_lib/guest/present";
 import type { SelfChoice } from "../../_lib/guest/asSelf";
 import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
@@ -390,10 +391,14 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
   // The night is on until 6am. "Happened" says only that somebody was there.
   const stage = guestStage(card);
   const over = stage === "over";
+  // One that ends in the day is past in words from its planned end (lib/night.ts).
+  const ended = stage === "ended";
+  const planEnd = ended || (stage === "late" && !!card.window);
+  const byDay = endsInTheDay({ agreedWindow: card.window });
   const happened = card.status === "happened";
   const who = card.organiser ?? "The organiser";
   // Once its planned end has passed nobody is asked if they are coming.
-  const open = takesAnswers(card) && !over && stage !== "late";
+  const open = takesAnswers(card) && !over && !ended && stage !== "late";
   const changed = card.status === "happened" ? null : eventStatusWord(w?.eventStatus);
   // The place closed after the decision. A guest gets no message, so this page is where they learn it.
   const placeStatus = card.status === "happened" ? null : w?.placeStatus;
@@ -404,8 +409,8 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         {off ? null : <span className="pg-tick"><CheckIcon size={30} /></span>}
-        <h1 className="pg-display">{off ?? (over ? "That was the night." : stage === "started" ? "The night has started." : rsvp && stage !== "on" && stage !== "late" ? "You're invited." : "It's on.")}</h1>
-        <p className="pg-lead">{shut ? shut : off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : over ? (!happened ? `${who}'s plan is over.` : card.you ? "Add your photos to the album below." : `${who}'s plan has happened.`) : stage === "started" ? `${who}'s plan has started.` : stage === "on" || stage === "late" ? `${who}'s plan is on now.` : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
+        <h1 className="pg-display">{off ?? (ended || (over && byDay) ? "It was on." : over ? "That was the night." : stage === "started" ? "The night has started." : rsvp && stage !== "on" && stage !== "late" ? "You're invited." : "It's on.")}</h1>
+        <p className="pg-lead">{shut ? shut : off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : over ? (!happened ? `${who}'s plan is over.` : card.you ? "Add your photos to the album below." : `${who}'s plan has happened.`) : stage === "started" ? `${who}'s plan has started.` : planEnd ? "The planned end has passed." : stage === "on" || stage === "late" ? `${who}'s plan is on now.` : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
       </section>
       <div className="pg-section pg-pad">
         <NewOrganiser card={card} />
@@ -431,7 +436,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
           <div style={{ marginTop: 16 }}><ComingPanel card={card} saving={saving} onAnswer={onAnswer} /></div>
         ) : (
           <p className="pg-sub" style={{ marginTop: 16 }} data-testid="answers-closed">
-            Answers are closed. {card.you?.state === "out" || over || stage === "started" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}
+            Answers are closed. {card.you?.state === "out" || over || ended || stage === "started" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}
           </p>
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}

@@ -30,7 +30,7 @@ export function MyPlansStrip() {
   const router = useRouter();
   const meId = state.me?.id ?? "";
   const [all, setPlans] = useState<PlanSummary[] | null>(() => recall<PlanSummary[]>(meId, "plans"));
-  const plans = all?.filter((p) => isLive(p));
+  const plans = all?.filter((p) => isLive(p) || onTheNight(p));
   const [error, setError] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
 

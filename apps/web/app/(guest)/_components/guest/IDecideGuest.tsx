@@ -12,7 +12,7 @@ import { clockIn, dayIn, hourIn, iDecideClosedLine, iDecideHeadline, inWords, is
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
-import { nightIsOn, nightStage } from "../../../../src/consumer/lib/night";
+import { nightIsOn, nightStage, stillOut } from "../../../../src/consumer/lib/night";
 import type { SelfChoice } from "../../_lib/guest/asSelf";
 import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { Frame } from "./Frame";
@@ -69,7 +69,9 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
   const you = card.you?.state ?? "invited";
   const open = !d.calledOff && (d.phase === "asking" || d.phase === "on");
   // The server's phase is "over" from the planned end. The night is on until 6am, as on every other page.
-  const tonight = d.phase === "over" && nightIsOn(nightStage({ status: card.status, agreedWindow: { start: d.start, end: d.end } }));
+  // One that ends in the day is past in words from its planned end.
+  const stage = d.phase === "over" ? nightStage({ status: card.status, agreedWindow: { start: d.start, end: d.end } }) : null;
+  const tonight = nightIsOn(stage);
   // An answer to the old time is not an answer to this one.
   const said = d.askAgain ? "invited" : you;
   const who = card.organiser ?? "The organiser";
@@ -92,7 +94,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
         {d.phase === "off" ? (
           <p className="pg-note" role="status" data-testid="is-off">{card.organiser ? `${card.organiser} called it off.` : "The organiser called it off."} There&apos;s nothing left to answer.</p>
         ) : d.phase === "over" ? (
-          <p className="pg-note" role="status" data-testid="is-over">{tonight ? "The planned end has passed. Answers are closed." : children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
+          <p className="pg-note" role="status" data-testid="is-over">{stillOut(stage) ? "The planned end has passed. Answers are closed." : children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
         ) : d.calledOff ? (
           <p className="pg-note" role="status" data-testid="event-off">There&apos;s nothing to answer. {who} can tell you what happens next.</p>
         ) : (

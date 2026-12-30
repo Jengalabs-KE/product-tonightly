@@ -96,8 +96,8 @@ export function Heading({ id, level = 2, variant = "title-3", className, childre
 /* ---------------- buttons ---------------- */
 
 type ButtonLook = { kind?: "filled" | "tinted" | "plain"; size?: "md" | "sm"; icon?: IconName; full?: boolean };
-const buttonClass = ({ kind = "filled", size = "md", full }: ButtonLook, extra?: string | false) => cx("btn", kind !== "filled" && kind, size === "sm" && "sm", full && "full", extra);
-const buttonInner = (children: ReactNode, { size = "md", icon }: ButtonLook, loading?: boolean) => (
+export const buttonClass = ({ kind = "filled", size = "md", full }: ButtonLook, extra?: string | false) => cx("btn", kind !== "filled" && kind, size === "sm" && "sm", full && "full", extra);
+export const buttonInner = (children: ReactNode, { size = "md", icon }: ButtonLook, loading?: boolean) => (
   <>
     {loading ? <span className="spinner plw-btn-spin" aria-hidden /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} /> : null}
     <span className={size === "sm" ? "t-label" : "t-headline"}>{children}</span>

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { comingGuests, comingOf, comingText } from "./lightContract";
 import { AvatarStack, Tag, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
-import { nightStage, type NightStage } from "../lib/night";
+import { isPast, nightStage, type NightStage } from "../lib/night";
 import { Chip, Heading, Icon } from "./kit";
 import { closesText, isDecided, isOpen, occasionLabel, planTitle, stageText, stillAhead, windowText, type Plan } from "./words";
 
@@ -51,11 +51,11 @@ export function PlanHeader({ plan, pitchCount, offTag, bookable = true, stage = 
   const coming = comingOf(plan);
   const guests = comingGuests(coming);
   const invited = members.filter((m) => m.state !== "in" && m.state !== "maybe" && m.state !== "out").length;
-  // From 6am nobody is still coming.
-  const people = stage === "over" ? comingText(coming).replace(" coming", " in") : comingText(coming);
+  // Once it is past nobody is still coming.
+  const people = isPast(stage) ? comingText(coming).replace(" coming", " in") : comingText(coming);
   const counts = `${people}${invited ? ` · ${invited} invited` : ""}`;
   const answered = members.filter((m) => m.answered).length;
-  const steps = planSteps(plan, pitchCount, bookable, stage === "over");
+  const steps = planSteps(plan, pitchCount, bookable, isPast(stage));
   const open = isOpen(plan.status);
 
   const setState = async (state: "in" | "maybe" | "out") => {

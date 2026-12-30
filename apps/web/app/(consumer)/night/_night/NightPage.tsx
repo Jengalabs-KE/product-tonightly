@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NightView as Marks } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
-import { phaseOf, type NightCard } from "./card";
+import { hasEnded, phaseOf, type NightCard } from "./card";
 import { askCrewHomeSafe, loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type AskResult, type MarkResult, type NightLoad } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import { NightView, type SaidKey } from "./NightView";
@@ -41,22 +41,27 @@ export function NightPage({ planId }: { planId: string }) {
   const [tapError, setTapError] = useState<string | null>(null);
   const [askBusy, setAskBusy] = useState(false);
   const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
+  const [tapErrorAt, setTapErrorAt] = useState<"ask" | undefined>();
   const run = useRef(0);
+  /** When the load that is still out began; 0 when none is. */
+  const out = useRef(0);
   const guard = useRef(createTapGuard());
   /** The line that says a tap went, once it is drawn: the keyboard goes there, unless it has moved on. */
   const [went, setWent] = useState<{ key: SaidKey } | null>(null);
   useEffect(() => {
     if (!went) return;
     const at = document.activeElement;
-    if (at && at !== document.body && !at.closest('[data-testid="on-the-night"]')) return;
+    if (at && at !== document.body && (!at.closest('[data-testid="on-the-night"]') || at.closest('[data-testid="venue-numbers"]'))) return;
     document.querySelector<HTMLElement>(`[data-said="${went.key}"]`)?.focus({ preventScroll: true });
   }, [went]);
 
   const load = useCallback(async () => {
     if (!myId) return;
     const mine = ++run.current;
+    out.current = Date.now();
     const r: NightLoad = await loadNight(api, planId, myId);
     if (mine !== run.current) return;
+    out.current = 0;
     setTravel(loadTravel(myId, planId));
     if (r.kind === "ready") {
       saveCard(r.card, Date.now());
@@ -66,7 +71,8 @@ export function NightPage({ planId }: { planId: string }) {
     } else {
       // No connection: the saved copy, if this browser has one for this plan and this person.
       const saved = r.offline ? readSavedCard(myId, planId, Date.now()) : null;
-      setState(saved ? { status: "ready", card: saved.card, savedAt: saved.savedAt } : { status: "error", offline: r.offline, message: r.message });
+      // A copy that is on the page stays there, whatever the later look says.
+      setState((was) => saved ? { status: "ready", card: saved.card, savedAt: saved.savedAt } : was.status === "ready" ? was : { status: "error", offline: r.offline, message: r.message });
     }
   }, [api, planId, myId]);
 
@@ -76,11 +82,28 @@ export function NightPage({ planId }: { planId: string }) {
     void load();
   }, [load]);
 
+  // Not the live night: a saved copy, or none. It is asked for again by itself, so that "I'm home safe" comes back:
+  // when the connection returns, when the page is looked at again, and every 15 seconds.
+  const notLive = state.status === "error" || (state.status === "ready" && state.savedAt !== null);
+  useEffect(() => {
+    if (!notLive) return;
+    const again = () => { if (document.visibilityState === "visible") void load(); };
+    // One that is slow to answer is waited for, a while.
+    const t = setInterval(() => { if (!out.current || Date.now() - out.current > 45_000) again(); }, 15_000);
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("online", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [notLive, load]);
+
   const card = state.status === "ready" ? state.card : null;
   const live = state.status === "ready" && state.savedAt === null;
   // The night is on from the first "We're here", which the plan read earlier may not say yet.
   const phase = card ? phaseOf(marks?.here.length ? { ...card, status: card.status === "cancelled" || card.status === "expired" ? card.status : "happened" } : card, now) : null;
-  const wantMarks = live && (phase === "soon" || phase === "on" || phase === "after" || phase === "morning" || phase === "past");
+  const wantMarks = live && (phase === "soon" || phase === "on" || (phase !== null && hasEnded(phase)));
 
   const readMarks = useCallback(async () => {
     const r = await loadMarks(api, planId);
@@ -127,7 +150,10 @@ export function NightPage({ planId }: { planId: string }) {
     if (r.ok) {
       setMarks(r.view);
       setWent({ key: key as SaidKey });
-    } else setTapError(r.message);
+    } else {
+      setTapErrorAt(undefined);
+      setTapError(r.message);
+    }
   };
 
   // "Home safe?" to the crew: one call per tap, through the same guard. The server keeps the limit.
@@ -149,7 +175,10 @@ export function NightPage({ planId }: { planId: string }) {
       setMarks(r.view);
       setAskNote({ text: r.note, sent: r.sent });
       setWent({ key: "ask" });
-    } else setTapError(r.message);
+    } else {
+      setTapErrorAt("ask");
+      setTapError(r.message);
+    }
   };
 
   return (
@@ -170,6 +199,7 @@ export function NightPage({ planId }: { planId: string }) {
       onHomeSafe={() => void tap("homeSafe", sendHomeSafe, setSafeBusy)}
       homeSafeBusy={safeBusy}
       tapError={tapError}
+      tapErrorAt={tapErrorAt}
       onAskCrew={() => void askCrew()}
       askBusy={askBusy}
       askNote={askNote}

@@ -131,6 +131,95 @@ describe("an \"I decide\" plan: the server's own phase is \"over\" from the plan
   });
 });
 
+// Copied by the phone (.handover/pxU1-fix2.md). A plan that ends from 6am on and before 6pm is a daytime plan: on until its
+// planned end, then past in words, with every way home until 6am.
+const LUNCH = { start: "2026-12-05T12:30:00+03:00", end: "2026-12-05T14:00:00+03:00" };
+const ALL_NIGHT = { start: "2026-12-05T23:00:00+03:00", end: "2026-12-06T07:00:00+03:00" };
+const DAY_MOMENTS = [
+  ["lunch, its day", LUNCH, "2026-12-05T11:00:00+03:00", "locked", "day"],
+  ["lunch, started", LUNCH, "2026-12-05T13:00:00+03:00", "locked", "on"],
+  ["lunch, one person there", LUNCH, "2026-12-05T13:59:00+03:00", "happened", "on"],
+  ["lunch, planned end", LUNCH, "2026-12-05T14:00:00+03:00", "locked", "ended"],
+  ["lunch, 3pm, one person was there", LUNCH, "2026-12-05T15:00:00+03:00", "happened", "ended"],
+  ["lunch, 7pm, with a table", LUNCH, "2026-12-05T19:00:00+03:00", "booked", "ended"],
+  ["lunch, 1am", LUNCH, "2026-12-06T01:00:00+03:00", "locked", "ended"],
+  ["lunch, 5:59", LUNCH, "2026-12-06T05:59:00+03:00", "happened", "ended"],
+  ["lunch, 6:00", LUNCH, "2026-12-06T06:00:00+03:00", "locked", "over"],
+  ["until 7am, 6:30", ALL_NIGHT, "2026-12-06T06:30:00+03:00", "locked", "on"],
+  ["until 7am, planned end", ALL_NIGHT, "2026-12-06T07:00:00+03:00", "locked", "ended"],
+  ["until 7am, 8pm, one person was there", ALL_NIGHT, "2026-12-06T20:00:00+03:00", "happened", "ended"],
+  ["until 7am, 6:00 a day later", ALL_NIGHT, "2026-12-07T06:00:00+03:00", "happened", "over"],
+] as const;
+/** What no page may say once a daytime plan has reached its planned end. */
+const NOT_PAST = /tonight|\bon now\b|is on\b|It's on|Who's coming|\d coming|\d going/i;
+
+describe.each(DAY_MOMENTS)("a plan that ends in the day: %s", (_name, w, iso, status, stage) => {
+  const at = Date.parse(iso);
+  const over = { ...planOver(status), planDate: w.start.slice(0, 10), agreedWindow: w, proposedWindow: w };
+  const [on, ended, past] = [stage === "on", stage === "ended", stage === "ended" || stage === "over"];
+  const page = (html: string) => { if (past) { expect(text(html)).not.toMatch(NOT_PAST); expect(decodeURIComponent(html)).not.toMatch(/tonight/i); } return text(html); };
+
+  it("the rule", () => expect(nightStage(makePlan(over), at)).toBe(stage));
+
+  it.each([["the organiser", ME], ["a friend", WANJIRU]])("the plan page and the night page, %s", (_who, as) => {
+    vi.setSystemTime(at);
+    const html = planPage(as, over);
+    const t = page(html);
+    expect(t.includes("It was on")).toBe(past);
+    expect(/Done\s*$/.test(t.split("Saturday dinner")[0]!)).toBe(past);
+    if (on || ended) expect(filledPlan(html)).toEqual(["Open the night"]);
+    if (stage === "over") expect(filledPlan(html)).toEqual(["Square up"]);
+
+    const night = nightPage(as, over, at);
+    const n = page(night);
+    expect(n.includes("The planned end has passed. Get home safe.")).toBe(ended);
+    expect(n.includes("Who was in")).toBe(past);
+    // Until 6am the ways home are there, as for every plan.
+    if (on || ended) for (const way of ["I'm home safe", "Call the venue", "Share my trip"]) expect(n, way).toContain(way);
+    if (ended) expect([...night.matchAll(/<(?:a|button)\b[^>]*class="([^"]*)"[^>]*>(.*?)<\/(?:a|button)>/g)].filter((m) => /\btn-btn\b/.test(m[1]!) && !/tn-btn-secondary/.test(m[1]!)).map((m) => text(m[2]!).trim())).toEqual(["I'm home safe"]);
+  });
+
+  it("the guest's page, and its line in Activity", () => {
+    vi.setSystemTime(at);
+    const card = guestCard(status, { date: over.planDate, window: w });
+    const t = page(renderToStaticMarkup(<GuestApp code="ABC" initial={card} />));
+    expect(t.includes("It was on.")).toBe(past);
+    expect(t.includes("The planned end has passed.")).toBe(ended);
+    expect(t).not.toContain("That was the night");
+    if (past) expect(t).toContain("Answers are closed.");
+    expect(cardLine(card, at)).toBe(past ? "Done · Saffron Yard" : "It's on · Saffron Yard");
+  });
+
+  it("an \"I decide\" plan: the organiser, a friend and a guest", () => {
+    vi.setSystemTime(at);
+    const phase = past || status === "happened" ? "over" as const : "on" as const;
+    const facts = { ...askedData().plan.loop!.iDecide!, start: w.start, end: w.end, phase };
+    for (const as of [ME, WANJIRU]) {
+      world.me = as;
+      const data = askedData({ start: w.start, end: w.end, phase, ...(as === ME ? {} : { people: null, suggestions: null }) }, over, as);
+      const html = renderToStaticMarkup(<PlanHome planId={PLAN} initial={{ data, ask: { place: makePlace() } }} />);
+      const t = page(html);
+      expect(t.includes("The planned end has passed. No more answers can come in.")).toBe(ended);
+      expect(t.includes("It's on now. No more")).toBe(on && phase === "over");
+      if (on || ended) expect(filledPlan(html)).toContain("Open the night");
+      if (ended && as === ME) expect(t).toContain("Call the venue");
+    }
+    const guest = page(renderToStaticMarkup(<IDecideView code="ABC" card={{ ...guestCard(status, { window: w }), iDecide: { ...facts, askAgain: false, full: false, mySuggestion: null } as never }} busy={false} error={null} notice={null} name=""
+      form={{ open: "no", day: "", time: "", query: "", spots: null, text: "" }} onCard={() => undefined} onAnswer={() => undefined} onForm={() => undefined} onFind={() => undefined} onSuggest={() => undefined} onWords={() => undefined} onDeleteWords={() => undefined} onName={() => undefined} onSaveName={() => undefined} />));
+    if (ended) expect(guest).toContain("The planned end has passed. Answers are closed.");
+  });
+});
+
+describe("an evening plan whose planned end has passed is on, and nobody says \"now\"", () => {
+  it("the guest's page and an \"I decide\" plan", () => {
+    vi.setSystemTime(Date.parse("2026-12-05T23:00:00+03:00"));
+    const guest = text(renderToStaticMarkup(<GuestApp code="ABC" initial={guestCard("locked")} />));
+    expect(guest).toContain("It's on. The planned end has passed.");
+    const html = renderToStaticMarkup(<PlanHome planId={PLAN} initial={{ data: askedData({ phase: "over" }, planOver("locked"), ME) }} />);
+    expect(text(html)).toContain("The planned end has passed. No more answers can come in.");
+  });
+});
+
 describe("the rule at its edges", () => {
   const stageAt = (p: Parameters<typeof nightStage>[0], iso: string) => nightStage(p, Date.parse(iso));
   it("nothing decided, or off: no night", () => {
@@ -141,6 +230,16 @@ describe("the rule at its edges", () => {
     expect(stageAt(w("2026-12-06T02:00:00+03:00"), "2026-12-06T05:59:59+03:00")).toBe("late");
     expect(stageAt(w("2026-12-06T02:00:00+03:00"), "2026-12-06T06:00:00+03:00")).toBe("over");
     expect(stageAt(w("2026-12-06T07:00:00+03:00"), "2026-12-06T06:30:00+03:00")).toBe("on");
+  });
+  it("in the day is from 6am on and before 6pm, by the clock in the city", () => {
+    const at = (end: string) => stageAt({ status: "locked", agreedWindow: { start: "2026-12-05T01:00:00+03:00", end } }, end);
+    expect(["05:59", "06:00", "17:59", "18:00"].map((t) => at(`2026-12-05T${t}:00+03:00`))).toEqual(["late", "ended", "ended", "late"]);
+  });
+  it("an end that is only a guess never makes a plan past before 6am, and the night page reads it the same", () => {
+    const p = { status: "locked", startsAt: "2026-12-05T10:00:00+03:00" };
+    expect(["2026-12-05T13:00:00+03:00", "2026-12-06T05:59:00+03:00", "2026-12-06T06:00:00+03:00"].map((x) => stageAt(p, x))).toEqual(["late", "late", "over"]);
+    const start = Date.parse(p.startsAt);
+    expect(phaseOf({ status: "locked", tz: "Africa/Nairobi", startMs: start, endMs: start + 3 * 3600_000, endKnown: false }, start + 4 * 3600_000)).toBe("after");
   });
   it("an event starts when the event says", () => {
     const p = { status: "locked", planDate: "2026-12-05", agreedWindow: makePlan().proposedWindow, startsAt: "2026-12-05T21:00:00+03:00" };

@@ -10,7 +10,7 @@ import { tomorrowEvening } from "../../../../test/helpers";
 import { enqueueWhatsapp, whatsappNotifyOutbox } from "../jobs";
 import { encodePayload } from "../lib";
 import { DEFAULT_CONFIG, MockPush, Notifier } from "../notify-lib";
-import { signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
+import { cityAt, cityZone, signIn, tomorrowIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
 beforeAll(async () => {
@@ -20,50 +20,62 @@ afterAll(async () => {
   await e.close();
 });
 
-type Row = { state: string; channel: string | null; attempts: number; lastError: string | null; deliveries: { channel?: string; message_id?: string }[] };
+type Row = { state: string; channel: string | null; attempts: number; lastError: string | null; deliveries: { channel?: string; message_id?: string }[]; deliverAfter: Date | null };
+
+/** A Plan with two friends on WhatsApp, locked, and Amani's "It's on" still waiting to be sent. */
+async function lockedPlan(tz: string) {
+  // --- A Plan with two friends on WhatsApp, locked by B09's worker. ---------------------------
+  const saffron = await venueWithNumber(e);
+  const mercato = await venueWithNumber(e);
+  const org = await signIn(e);
+  await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
+  const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowIn(tz, "19:30", "22:00") } });
+  const x = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: saffron.placeId } });
+  const y = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: mercato.placeId } });
+  const amani = waNumber();
+  const brian = waNumber();
+  await e.say(amani, `JOIN ${plan.linkCode}`, { name: "Amani Demo" });
+  await e.say(brian, `JOIN ${plan.linkCode}`, { name: "Brian Demo" });
+  const vote = (pitchId: string, v: "in" | "maybe" | "pass") => encodePayload({ action: "vote", planId: plan.id, pitchId, vote: v });
+  await e.tap(amani, vote(x.pitch.id, "in"));
+  await e.tap(amani, vote(y.pitch.id, "pass"));
+  await e.tap(brian, vote(x.pitch.id, "in"));
+  await e.tap(brian, vote(y.pitch.id, "maybe"));
+  await org.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "love" } });
+  await org.client.call("castVote", { params: { planId: plan.id, pitchId: y.pitch.id }, body: { value: "pass" } });
+  await e.worker.tick();
+
+  // Amani (a web guest) agreed to Plan updates on WhatsApp with the account-wide wording.
+  const [a] = await e.admin.sql<{ userId: string }[]>`
+    select m.user_id from public.plan_members m join public.users u on u.id = m.user_id
+     where m.plan_id = ${plan.id} and u.first_name = 'Amani'`;
+  const amaniId = a!.userId;
+  await e.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface)
+                    values (${amaniId}, 'whatsapp_reminders', true, 'c-war-2', 'test')`;
+  const [n] = await e.admin.sql<{ id: string }[]>`
+    select id from public.notifications where user_id = ${amaniId} and type = 'plan_locked'`;
+  expect(n).toBeDefined();
+  const id = n!.id;
+
+  const notifierAt = (clock: () => Date) =>
+    new Notifier({ db: e.deps.db, push: new MockPush(), whatsappOutbox: whatsappNotifyOutbox, clock, config: DEFAULT_CONFIG });
+  const row = async () => (await e.admin.sql<Row[]>`
+    select state, channel, attempts, last_error, deliveries, deliver_after from public.notifications where id = ${id}`)[0]!;
+  const itsOnTo = (digits: string) => e.graph.to(digits).filter((m) => (m.body as { template?: { name: string } }).template?.name === "its_on");
+  const notifyJobs = async () => (await e.admin.sql<{ n: number }[]>`
+    select count(*)::int as n from public.jobs where kind = 'whatsapp.command' and state = 'queued' and payload ->> 'notificationId' = ${id}`)[0]!.n;
+  return { plan, amani, brian, amaniId, id, notifierAt, row, itsOnTo, notifyJobs };
+}
 
 describe("services/notify on WhatsApp", () => {
   it("sends It's on once: duplicate trigger, worker restart, gateway failure then retry", async () => {
-    // --- A Plan with two friends on WhatsApp, locked by B09's worker. ---------------------------
-    const saffron = await venueWithNumber(e);
-    const mercato = await venueWithNumber(e);
-    const org = await signIn(e);
-    await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
-    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
-    const x = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: saffron.placeId } });
-    const y = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: mercato.placeId } });
-    const amani = waNumber();
-    const brian = waNumber();
-    await e.say(amani, `JOIN ${plan.linkCode}`, { name: "Amani Demo" });
-    await e.say(brian, `JOIN ${plan.linkCode}`, { name: "Brian Demo" });
-    const vote = (pitchId: string, v: "in" | "maybe" | "pass") => encodePayload({ action: "vote", planId: plan.id, pitchId, vote: v });
-    await e.tap(amani, vote(x.pitch.id, "in"));
-    await e.tap(amani, vote(y.pitch.id, "pass"));
-    await e.tap(brian, vote(x.pitch.id, "in"));
-    await e.tap(brian, vote(y.pitch.id, "maybe"));
-    await org.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "love" } });
-    await org.client.call("castVote", { params: { planId: plan.id, pitchId: y.pitch.id }, body: { value: "pass" } });
-    await e.worker.tick();
-
-    // Amani (a web guest) agreed to Plan updates on WhatsApp with the account-wide wording.
-    const [a] = await e.admin.sql<{ userId: string }[]>`
-      select m.user_id from public.plan_members m join public.users u on u.id = m.user_id
-       where m.plan_id = ${plan.id} and u.first_name = 'Amani'`;
-    const amaniId = a!.userId;
-    await e.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface)
-                      values (${amaniId}, 'whatsapp_reminders', true, 'c-war-2', 'test')`;
-    const [n] = await e.admin.sql<{ id: string }[]>`
-      select id from public.notifications where user_id = ${amaniId} and type = 'plan_locked'`;
-    expect(n).toBeDefined();
-    const id = n!.id;
+    // A set hour: noon in the city, for the gateway and for services/notify.
+    const tz = await cityZone(e);
+    e.clock.set(cityAt(tz, "12:00"));
+    const { plan, amani, brian, amaniId, id, notifierAt, row, itsOnTo, notifyJobs } = await lockedPlan(tz);
 
     let now = e.clock.now();
-    const notifier = new Notifier({ db: e.deps.db, push: new MockPush(), whatsappOutbox: whatsappNotifyOutbox, clock: () => now, config: DEFAULT_CONFIG });
-    const row = async () => (await e.admin.sql<Row[]>`
-      select state, channel, attempts, last_error, deliveries from public.notifications where id = ${id}`)[0]!;
-    const itsOnTo = (digits: string) => e.graph.to(digits).filter((m) => (m.body as { template?: { name: string } }).template?.name === "its_on");
-    const notifyJobs = async () => (await e.admin.sql<{ n: number }[]>`
-      select count(*)::int as n from public.jobs where kind = 'whatsapp.command' and state = 'queued' and payload ->> 'notificationId' = ${id}`)[0]!.n;
+    const notifier = notifierAt(() => now);
 
     // --- B24 decides WhatsApp (no phone app): one durable job, nothing sent yet. ----------------
     await notifier.drain(100, { userId: amaniId });
@@ -110,6 +122,32 @@ describe("services/notify on WhatsApp", () => {
     expect(itsOnTo(amani)).toHaveLength(1);
     expect((await row()).state).toBe("sent");
   });
+
+  // The hours this file was red at: 12:00 in Nairobi read on a city clock that falls at night. Waiting is right then.
+  for (const [at, morning] of [["23:00", 1], ["01:00", 0]] as const) {
+    it(`in the city's quiet hours (${at}) It's on waits for 09:00, then goes once`, async () => {
+      const tz = await cityZone(e);
+      e.clock.set(cityAt(tz, "12:00"));
+      const { amani, amaniId, id, notifierAt, row, itsOnTo, notifyJobs } = await lockedPlan(tz);
+      e.clock.set(cityAt(tz, at));
+      // Queued at that hour, so it is still fresh when the morning comes.
+      await e.admin.sql`update public.notifications set created_at = ${e.clock.now()} where id = ${id}`;
+      const notifier = notifierAt(() => e.clock.now());
+
+      await notifier.drain(100, { userId: amaniId });
+      await e.drain();
+      const nine = cityAt(tz, "09:00", morning);
+      expect(await row()).toMatchObject({ state: "queued", lastError: "quiet hours", deliverAfter: nine });
+      expect(await notifyJobs()).toBe(0);
+      expect(itsOnTo(amani)).toHaveLength(0);
+
+      e.clock.set(nine);
+      await notifier.drain(100, { userId: amaniId });
+      await e.drain();
+      expect((await row()).state).toBe("sent");
+      expect(itsOnTo(amani)).toHaveLength(1);
+    });
+  }
 
   it("a row the WhatsApp worker never answers for fails after the hand-over time, and is not sent later", async () => {
     const org = await signIn(e);

@@ -28,20 +28,33 @@ const NOTE_WORDS: Record<string, RegExp> = {
   // The food is not known, so any allergen on the menu can be the one.
   [OTHER_ALLERGY]: /\S/,
 };
-/** A kind of place that says itself what it serves. */
-const SERVES: Record<string, RegExp> = { fish: /\b(?:sea ?food|fish|samaki|sushi)\b/i, shellfish: /\b(?:sea ?food|shellfish|oyster|prawns?)\b/i };
+/** A kind of place that says itself what it serves. Sushi is fish, whether or not the place is marked as seafood. */
+const SERVES: Record<string, RegExp> = {
+  fish: /\b(?:sea ?food|fish(?:es|ery)?|samaki|sushi|sashimi|omakase|maki|nigiri|poke|ceviche|japanese|tilapia|salmon|tuna|omena|oysters?|prawns?|lobsters?|crabs?)\b/i,
+  shellfish: /\b(?:sea ?food|shellfish|oysters?|prawns?|shrimps?|lobsters?|crabs?|calamari|sushi|sashimi|omakase|maki|nigiri|japanese)\b/i,
+};
+
+/** Do these words (a name, a kind, tags) say that the allergen is what they serve? */
+export function servesAllergen(words: readonly string[], allergen: string): boolean {
+  return SERVES[allergen.toLowerCase()]?.test(words.join(' ').replace(/[_-]+/g, ' ')) ?? false;
+}
 
 /** Is this place known to hold the allergen: by its menu notes, or because its kind is named for it? */
 function holds(p: Place, allergen: string): boolean {
   const code = allergen.toLowerCase();
   const notes = (p.allergenNotes ?? []).join(' ').toLowerCase();
   if (notes && (notes.includes(code.replace(/s$/, '')) || NOTE_WORDS[code === 'eggs' ? 'egg' : code]?.test(notes))) return true;
-  return SERVES[code]?.test([p.name, p.subcategory ?? '', ...p.tags].join(' ').replace(/_/g, ' ')) ?? false;
+  return servesAllergen([p.name, p.subcategory ?? '', ...p.tags], code);
 }
 
 /** The caution every card carries for an allergy: we never say a place is safe. */
 export function allergyCaution(allergen: string): string {
   return `Allergen info for ${foodName(allergen)} not confirmed. Tell the venue before you order.`;
+}
+
+/** A tag about alcohol: nothing somebody under 18 is offered, at a bar or anywhere else. */
+export function isAlcoholTag(tag: string): boolean {
+  return /(?:^|[ _-])(?:cocktails?|happy[ _-]?hour|wine|wines|beers?|craft[ _-]?beer|whisk(?:e)?y|gin|rum|vodka|tequila|spirits|shots|brewery|taproom|sundowners?|bottomless|alcohol)(?:$|[ _-])/i.test(tag);
 }
 
 /** A bar or a club, also one filed under another category ("wine bar" under stays). */
@@ -95,7 +108,7 @@ export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): Limit
   if (l.ageYears !== undefined && e.ageMin !== undefined && l.ageYears < e.ageMin) reasons.push(`${e.ageMin}+ only`);
   // With no age of its own, an event takes the venue's; a club night or an event in a bar is not a yes for someone under 18.
   else if (l.ageYears !== undefined && e.ageMin === undefined && venue?.ageMin !== undefined && l.ageYears < venue.ageMin) reasons.push(`${venue.ageMin}+ only`);
-  else if (l.ageYears !== undefined && l.ageYears < 18 && e.ageMin === undefined && (e.category === 'nightlife' || e.category === 'drinks' || (venue && isBar(venue)))) reasons.push('18+ likely');
+  else if (l.ageYears !== undefined && l.ageYears < 18 && e.ageMin === undefined && (e.category === 'nightlife' || e.category === 'drinks' || (venue && isBar(venue)) || [...e.tags, e.title].some(isAlcoholTag))) reasons.push('18+ likely');
   for (const a of l.allergies) cautions.push(allergyCaution(a));
   if (l.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > l.budgetMaxKes) reasons.push('over budget');
   if (l.budgetMaxKes !== undefined && e.priceMinKes === undefined) cautions.push('Price not listed.');

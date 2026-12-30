@@ -14,6 +14,7 @@ import { ruleTopic } from "../../../../../services/agents/src/finder/level1";
 import { searchable } from "../../../../../services/agents/src/finder/rules";
 import type { Deps } from "../../deps";
 import {
+  COPY,
   DEFAULT_TAGS,
   Finder,
   AuditLog,
@@ -133,9 +134,11 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     ),
   );
 
+  // The way home is said also when it was asked for together with a place.
+  const ride = "notes" in answer && answer.notes.includes(COPY.goingHome) ? ` ${COPY.goingHome}` : "";
   if (answer.kind === "options") {
     const picks = hubOnly(answer.options);
-    if (picks.length > 0) return { kind: "picks", message: answer.intro, picks };
+    if (picks.length > 0) return { kind: "picks", message: `${answer.intro}${ride}`, picks };
   }
   if (answer.kind === "options" || answer.kind === "no_results") {
     const where = area ? ` around ${area}` : "";
@@ -143,7 +146,7 @@ export async function askForPlan(deps: Deps, setting: PlanSetting, question: str
     const from = setting.start ?? (setting.date ? new Date(`${setting.date}T18:00:00+03:00`) : now);
     const hidden = area ? await rt.catalog.hiddenArea([area], { from, to: setting.end ?? from }) : undefined;
     const none = guestNothing(answer, where);
-    return { kind: "nothing", message: hidden ? hidden.sentence : none.message, picks: none.picks };
+    return { kind: "nothing", message: `${hidden ? hidden.sentence : none.message}${ride}`, picks: none.picks };
   }
   if (answer.kind === "off_topic" || answer.kind === "refused") return { kind: "refused", message: answer.message, picks: [] };
   return { kind: "unsure", message: UNSURE, picks: [] };

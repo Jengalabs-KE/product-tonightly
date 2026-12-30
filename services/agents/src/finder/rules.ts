@@ -161,7 +161,8 @@ export function noAlcoholFromText(text: string): boolean {
  * confident-read check must not count "bila nyama" or "no pork" as understood when no limit came of it.
  */
 function withoutLimitPhrases(text: string, onlyApplied = false): string {
-  return withoutAllergyWords(text)
+  const all = withoutAllergyWords(text);
+  return (kidsStayHome(all) ? all.replace(KIDS_AT_HOME, ' ') : all)
     .replace(NO_ALCOHOL, ' ')
     .replace(/\b(sili|sikuli|hatuli|no|without|bila)\s+(nyama|meat|samaki|fish|pork|beef)\b/gi, (whole) =>
       !onlyApplied || dietsFromText(whole).length > 0 || allergiesFromText(whole).length > 0 ? ' ' : whole,
@@ -271,7 +272,7 @@ const NUMBER_WORDS: Record<string, number> = {
 const NUMBER_WORD = Object.keys(NUMBER_WORDS).join('|');
 
 export function partySizeFromText(text: string): number | undefined {
-  const m = /\b(?:for|group of|table for|party of|we are|we're|tuko|watu|tukiwa)\s+(\d{1,3})\b/i.exec(text.replace(/[‘’]/g, "'")) ?? /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i.exec(text);
+  const m = /\b(?:for|group of|table for|party of|we are|we're|tuko|watu|tukiwa)\s+(\d{1,3})\b(?!\s*-?\s*(?:years?|yrs?|miaka|minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b)/i.exec(text.replace(/[‘’]/g, "'")) ?? /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i.exec(text);
   const n = m ? Number(m[1]) : NaN;
   // "We are 16" can be an age: then it is held as one, and is not a number of people as well.
   const age = ageSaid(text);
@@ -288,6 +289,15 @@ export function partySizeFromText(text: string): number | undefined {
 
 const KIDS = /\b(kids?|children|child|toddlers?|little ones|watoto|mtoto|watoi|mtoi|kid[ -]friendly|child[ -]friendly|family[ -]friendly)\b/i;
 const NOT_KIDS = /\b(?:no|without|bila|hakuna|sitaki)\s+(?:kids?|children|watoto|watoi)\b|\badults?[ -]only\b|\b(?:kid|child)[ -]free\b/i;
+
+/** "My kids are at home", "watoto wako nyumbani": they do not come along. */
+const KIDS_AT_HOME = /\b(?:(?:the |my |our |his |her )?(?:kids?|children|child|toddlers?|little ones|son|daughter|baby|watoto|mtoto|watoi|mtoi)(?: (?:wangu|wetu|yangu))?\s+(?:(?:is|are|will be|stay(?:s|ing)?|staying|wako|yuko|ako|wamebaki|amebaki|wanabaki|remain|sleep\w*|asleep|wamelala|amelala)\s*)+(?:at |back |back at |with |na |kwa )*(?:home|nyumbani|asleep|in bed|the nanny|(?:the |my |their |a )*(?:nanny|babysitter|sitter|grandma|grandparents|gran|mum|mom|dad|aunt\w*|sister|shosho|nyanya|yaya|cucu)|school)?|(?:left|leaving|leave|got|have|with) (?:the |my |our )?(?:kids|children|baby|little ones) (?:at |with |back )+\w+(?: \w+)?|(?:away|break|night off|escape|free|rest) from (?:the |my |our )?(?:kids|children|little ones)|(?:have|got|with) (?:a |the )?(?:babysitter|sitter|nanny)|nime(?:acha|wacha) watoto(?: nyumbani| na \w+)?)/gi;
+
+/** Do the words say the children stay behind, and name no others who come along? */
+export function kidsStayHome(text: string): boolean {
+  const rest = text.replace(KIDS_AT_HOME, ' ');
+  return rest !== text && !(KIDS.test(rest) && !NOT_KIDS.test(rest));
+}
 
 const OUTDOOR = /\b(outdoors?|outside|open[ -]air|al ?fresco|fresh air|nje|hewa safi)\b/i;
 /** "Out of town" and "nje ya mji" are a trip away, not outdoors. */
@@ -357,7 +367,7 @@ export const THING_WORDS: ThingWord[] = [
 ];
 
 export function kidsFromText(text: string): boolean {
-  return KIDS.test(text) && !NOT_KIDS.test(text);
+  return KIDS.test(text) && !NOT_KIDS.test(text) && !kidsStayHome(text);
 }
 
 export function settingFromText(text: string): 'indoor' | 'outdoor' | undefined {

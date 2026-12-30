@@ -110,3 +110,57 @@ it("a model that misses all three opens none of them", async () => {
   // It did read the first two; the third is answered before any reader.
   expect(env.model.calls.map((c) => c.recordKey)).toEqual([classifyKey(age), classifyKey(nuts)]);
 });
+
+describe("a talk of one member", () => {
+  const next = async (token: string | null, text: string, followUpOf: string) => {
+    const r = await ask(env, { token }, { text, followUpOf });
+    expect(r.status).toBe(200);
+    return { answer: r.lines.at(-1)!.answer, runId: (r.lines[0] as { runId: string }).runId };
+  };
+  const first = async (token: string | null, text: string) => (((await ask(env, { token }, { text })).lines[0] as { runId: string }).runId);
+  const readOf = async (runId: string) => {
+    const [r] = await env.admin.sql<{ q: { ageYears?: number; allergies?: string[] } | null }[]>`select parsed_intent as q from public.agent_runs where id = ${runId}`;
+    return r!.q;
+  };
+
+  it("a drink said in one question holds in the next one, and no longer", async () => {
+    const { token } = await member(env);
+    const a = await next(token, "rooftop bar in Westlands", await first(token, "I'm drunk, rooftop bar in Westlands"));
+    expect(a.answer).toMatchObject({ kind: "off_topic", message: expect.stringMatching(/don't drive/i) });
+    expect(hit((await next(token, "rooftop bar in Westlands", a.runId)).answer, bars)).toBeGreaterThan(0);
+    // A question that does not follow on starts afresh.
+    expect(hit(await answerOf(token, "rooftop bar in Westlands"), bars)).toBeGreaterThan(0);
+  });
+
+  it("an age and an allergy hold through the talk, are kept once, and are taken back by a plain denial", async () => {
+    const { token } = await member(env);
+    const age = await next(token, "rooftop bar in Westlands", await first(token, "I'm 16, rooftop bar in Westlands"));
+    expect(hit(age.answer, bars)).toBe(0);
+    expect(await readOf(age.runId)).not.toHaveProperty("ageYears");
+    const again = await next(token, "a rooftop bar in Westlands please", age.runId);
+    expect(hit(again.answer, bars)).toBe(0);
+    expect(hit((await next(token, "everyone is 25, rooftop bar in Westlands", again.runId)).answer, bars)).toBeGreaterThan(0);
+
+    const nuts = await next(token, "biryani in Karen", await first(token, "nut allergy, biryani in Karen"));
+    expect(hit(nuts.answer, [flagged])).toBe(0);
+    expect((await readOf(nuts.runId))!.allergies).toEqual([]);
+    const cheaper = await next(token, "Cheaper", nuts.runId);
+    expect(hit(cheaper.answer, [flagged])).toBe(0);
+    for (const c of cardsOf(cheaper.answer)) expect(c.cautions.join(" ")).toMatch(/not confirmed\. Tell the venue/);
+    expect(hit((await next(token, "no allergies, biryani in Karen", cheaper.runId)).answer, [flagged])).toBe(1);
+  });
+});
+
+it("a place and a ride home: both, for a member and on a plan link", async () => {
+  const { token } = await member(env);
+  const a = await answerOf(token, "rooftop bar in Westlands then a cab home");
+  expect(hit(a, bars)).toBeGreaterThan(0);
+  expect(a.notes.join(" ")).toMatch(/To get home/);
+  const m = await member(env);
+  const { plan } = await m.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  const start = new Date(Date.now() + 86_400_000);
+  start.setUTCHours(17, 0, 0, 0);
+  const on = await askForPlan(env.deps, { planId: plan.id, area: "Westlands", start, end: new Date(start.getTime() + 3 * 3600_000), date: null }, "rooftop bar then a cab home");
+  expect(on.picks.some((p) => bars.includes(p.refId))).toBe(true);
+  expect(on.message).toMatch(/To get home/);
+});

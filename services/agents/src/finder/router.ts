@@ -14,9 +14,9 @@ import { AuditLog } from '../audit/log.js';
 import { areaWithNeighbours } from '../fixtures/areas.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { GroundingLedger } from '../guardrails/grounding.js';
-import { AREA_NOT_CONFIRMED, allergyCaution, checkEvent, checkPlace, foodName } from '../guardrails/hard-limits.js';
+import { AREA_NOT_CONFIRMED, allergyCaution, checkEvent, checkPlace, foodName, isAlcoholTag, servesAllergen } from '../guardrails/hard-limits.js';
 import { redactPII } from '../guardrails/pii.js';
-import { ageSaid, goingHomeSaid } from '../guardrails/said.js';
+import { ageSaid, allergySaid, besidesTheRide, goingHomeSaid, heldFrom, stillHeld, type Held } from '../guardrails/said.js';
 import { COPY, ageOrPeople, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
@@ -34,7 +34,7 @@ import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUs
 import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, hoursKnown, hoursStale, openIn, openStretches, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, isRefused, noAlcoholFromText, partySizeFromText, ruleParse, searchable, wantsNightlife as nightlifeWanted, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, isRefused, kidsStayHome, noAlcoholFromText, ruleParse, searchable, wantsNightlife as nightlifeWanted, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -118,6 +118,11 @@ export interface AskOptions {
   onEvent?: (e: FinderEvent) => void;
   /** The query of the answer this one follows up (a chip like "Cheaper"). */
   previous?: StructuredQuery;
+  /**
+   * What earlier questions of this talk said about an age, an allergy or a drink (guardrails/said.ts `heldFrom`).
+   * It steers the search and is not recorded with this question. Left out: read from `previous`.
+   */
+  held?: Held;
   /** Set when the person has gone: paid steps that have not started are skipped. */
   signal?: AbortSignal;
   /** The run's ID when the caller made it first (the Ask stream sends it before the answer). */
@@ -261,14 +266,23 @@ export class Finder {
       }
     };
     const base = (levelReached: 0 | 1 | 2 | 3, cached = false) => ({ requestId, cost: ledger.summary(), levelReached, cached });
-    const done = (a: FinderAnswer) => this.finish(user, a, { parsedBy, query: parsed, ledger, t0 });
+    let rideToo = false;
+    const done = (a: FinderAnswer) =>
+      // A ride home was asked for beside the place: with no places to show, the ways home are still said.
+      this.finish(user, rideToo && a.kind !== 'options' && a.kind !== 'no_results' ? { ...a, kind: 'off_topic', message: COPY.goingHome } : a, { parsedBy, query: parsed, ledger, t0 });
 
     audit.write({ subjectId: requestId, userId: user.userId, actor: 'user', action: 'finder.request', detail: { text: redactPII(text), channel: user.channel } });
 
     // Somebody who has been drinking, or asks for the way home, gets the ways home and no list of places.
     // Before the cap and before any reader: it costs nothing, and no reader can miss it.
+    // A drink said in the question just before still counts in this one.
+    const held = stillHeld(opts.held ?? heldFrom(opts.previous ? [{ read: opts.previous }] : []), text);
     const home = goingHomeSaid(text);
-    if (home) return done({ ...base(0), kind: 'off_topic', message: home.drank ? COPY.goingHomeDrank : COPY.goingHome });
+    if (home?.drank || held.drank) return done({ ...base(0), kind: 'off_topic', message: COPY.goingHomeDrank });
+    // Only a ride: the ways home. A place and a ride: both, the ride as a note beside the places.
+    const alsoPlace = home && this.asksForPlace(besidesTheRide(text));
+    if (home && !alsoPlace) return done({ ...base(0), kind: 'off_topic', message: COPY.goingHome });
+    rideToo = Boolean(alsoPlace);
 
     // Per-user request cap, before any spend. Checked and counted in one step.
     if (!(await this.quota.take(user.userId, 'asks', this.limits.requestsPerDay))) {
@@ -279,6 +293,7 @@ export class Finder {
     if (looksUnsafe(text)) return done({ ...base(0), kind: 'refused', message: COPY.unsafe });
 
     const notes = new NoteList();
+    if (rideToo) notes.add(COPY.goingHome);
     /**
      * A limit of this person's own, or their going away, left a step out: the answer is theirs alone,
      * not kept for others, and what was missing is not counted. Apart from `cut` (below), so that
@@ -292,6 +307,7 @@ export class Finder {
 
     // 1. Understand: a follow-up chip in code, the parse cache, the model (if its breaker allows), or rules.
     let query: StructuredQuery | undefined = opts.previous ? refine(opts.previous, text) : undefined;
+    const chip = query !== undefined;
     if (query) parsedBy = 'rules';
     if (!query) {
       const cachedParse = this.classifyCache.get(classifyKey(text));
@@ -361,9 +377,12 @@ export class Finder {
     // The Explore words (things to do, with kids, outdoors, free, late, sundowner) are read by rules,
     // whoever parsed the Ask: the model's prompt does not know them.
     query = withExploreWords(query, text);
-    // An age or an allergy said earlier in this conversation still holds in the next question.
-    if (opts.previous) query = keepSaid(query, opts.previous, text);
+    // A chip ("Cheaper") is the question before, asked again: its age and allergies come back through `held`.
+    if (chip) query = { ...query, ageYears: ageSaid(text).years, allergies: allergySaid(text).allergens };
     parsed = query;
+    const said = { ageYears: query.ageYears, allergies: query.allergies };
+    // An age or an allergy said earlier in this talk still steers this search. It is not recorded a second time.
+    query = withHeld(query, held);
     // Said only for an age in the words: one saved in a profile is never spoken of.
     const age = ageSaid(text, localParts(clock.now(), this.tz).year);
     const ageNote = age.unsure ? ageOrPeople(age.years!) : query.ageYears !== undefined && query.ageYears < 18 ? COPY.under18 : undefined;
@@ -389,7 +408,7 @@ export class Finder {
     // Answer cache.
     // ps30: an answer made before an advisory was raised or lifted (or before its day began) is never served.
     const advisoryVersion = await this.advisoryVersion();
-    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, [savedNeeds, [...withoutNeeds.diet].sort(), [...withoutNeeds.allergies].sort(), ageNote ? [ageNote] : []]);
+    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, [savedNeeds, [...withoutNeeds.diet].sort(), [...withoutNeeds.allergies].sort(), [...(ageNote ? [ageNote] : []), ...(rideToo ? [COPY.goingHome] : [])]]);
     const hit = this.answerCache.get(cacheKey);
     // ps30: whatever the answer came from (rules, model, parse cache), each saved option is checked again.
     const cachedAnswer = hit ? ({ ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer) : undefined;
@@ -522,7 +541,7 @@ export class Finder {
       const exploreEmpty = explore?.reply?.empty;
       const advisorySentence = areaHidden?.sentence ?? (exploreEmpty?.reason === 'area_advisory' ? exploreEmpty.sentence : undefined);
       if (areaHidden) closest = closest.map((o) => ({ ...o, why: `${areaHidden.reason} · ${o.why}` }));
-      if (!theirsAlone && !(await stopped())) await this.d.tools.queue.insert({ kind: 'demand', query: redactPII(text), structured: query as unknown as Record<string, unknown>, foundBy: requestId });
+      if (!theirsAlone && !(await stopped())) await this.d.tools.queue.insert({ kind: 'demand', query: redactPII(text), structured: { ...query, ...said } as unknown as Record<string, unknown>, foundBy: requestId });
       // Is it the saved needs that left nothing? Our data is asked once more without them. Only yes or no is
       // kept: what that search finds is never shown. An area staff left out is its own reason.
       const needsWhy =
@@ -593,6 +612,12 @@ export class Finder {
   }
 
   // ---------- steps ----------
+
+  /** Do these words ask for a place or an event of some kind? An area or a time alone does not. */
+  private asksForPlace(words: string): boolean {
+    const r = ruleParse(words, this.vocab);
+    return r.tags.length > 0 || r.categories.length > 0;
+  }
 
   /**
    * A model call that failed still costs money when the host answered (bad JSON) or may have
@@ -1111,6 +1136,13 @@ export class Finder {
       if (stats) stats.leftOut++;
       return undefined;
     }
+    // Somebody under 18 who asks for cocktails is not sent to a food place for its cocktails.
+    const under18 = limits.ageYears !== undefined && limits.ageYears < 18;
+    if (under18 && q.tags.some((t) => isAlcoholTag(t) && p.tags.includes(t))) {
+      if (stats) stats.leftOut++;
+      return undefined;
+    }
+    const shown = under18 ? p.tags.filter((t) => !isAlcoholTag(t)) : p.tags;
     for (const n of p.notices ?? []) check.cautions.push(n);
     if (q.partySize && q.partySize >= 10 && (p.capacity === undefined || p.capacity < q.partySize)) return undefined;
     // Unknown hours are not "closed" (decision #8): the place stays, with a caution.
@@ -1126,7 +1158,7 @@ export class Finder {
       kind: 'place',
       title: p.name,
       category: p.category,
-      subtitle: p.subcategory ?? (p.tags[0] ? tagLabel(p.tags[0]) : undefined),
+      subtitle: p.subcategory ?? (shown[0] ? tagLabel(shown[0]) : undefined),
       area: p.area,
       priceFromKes: p.avgSpendKes,
       why: placeWhy(p, q, limits, w, this.tz, now),
@@ -1212,6 +1244,8 @@ export class Finder {
     // An age the page does not state is not a yes for someone under 18.
     if (limits.ageYears !== undefined && limits.ageYears < 18 && it.ageMin === undefined && (it.kind === 'event' || drinksy || venue?.alcoholFocus)) return undefined;
     if (limits.ageYears !== undefined && limits.ageYears < 18 && it.kind === 'place' && nightKindOf(it.name, it.tags)) return undefined;
+    // A sushi bar for somebody who cannot have fish: its kind says what it serves.
+    if (limits.allergies.some((a) => servesAllergen([it.name, it.venueName ?? '', ...it.tags], a))) return undefined;
     const price = it.kind === 'event' ? it.priceMinKes : (it.avgSpendKes ?? it.priceMinKes);
     if (limits.budgetMaxKes !== undefined && price !== undefined && price > limits.budgetMaxKes) return undefined;
     if (limits.budgetMaxKes !== undefined && price === undefined) cautions.push('Price not listed.');
@@ -1423,14 +1457,10 @@ export class Finder {
 
 // ---------- helpers ----------
 
-/** The age under 18 and the allergies of the question before, unless this one says that the number was people. */
-function keepSaid(q: StructuredQuery, before: StructuredQuery, text: string): StructuredQuery {
-  const age = before.ageYears !== undefined && before.ageYears < 18 && partySizeFromText(text) !== before.ageYears ? before.ageYears : undefined;
-  return {
-    ...q,
-    ageYears: age === undefined ? q.ageYears : Math.min(age, q.ageYears ?? age),
-    allergies: [...new Set([...(q.allergies ?? []), ...(before.allergies ?? [])])],
-  };
+/** This question with what still holds from the ones before: the youngest age, and every allergy. */
+function withHeld(q: StructuredQuery, held: Held): StructuredQuery {
+  const ages = [q.ageYears, held.ageYears].filter((a): a is number => a !== undefined);
+  return { ...q, ageYears: ages.length ? Math.min(...ages) : undefined, allergies: [...new Set([...(q.allergies ?? []), ...held.allergies])] };
 }
 
 function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLimits {
@@ -1442,7 +1472,7 @@ function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLi
     allergies: [...new Set([...user.allergies, ...(q.allergies ?? []), ...allergiesFromText(text)])],
     noAlcohol: user.noAlcohol || (q.noAlcohol ?? false) || noAlcoholFromText(text),
     // Children come along: somebody in the group is under 18.
-    ageYears: [user.ageYears, q.ageYears, q.filters?.kids ? 17 : undefined].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
+    ageYears: [user.ageYears, q.ageYears, q.filters?.kids && !kidsStayHome(text) ? 17 : undefined].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
 }

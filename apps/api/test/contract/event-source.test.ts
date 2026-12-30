@@ -10,7 +10,12 @@ let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
 });
-afterAll(async () => env.close());
+afterAll(async () => {
+  // These finds hold a link and nothing else: the real reader (event-source-orders.test.ts) must not meet them.
+  if (finds.length) await env.admin.sql`delete from public.discovery_items where id = any(${finds})`;
+  await env.close();
+});
+const finds: string[] = [];
 
 async function source(type: "partner" | "feed", name: string, reliability = 0.9) {
   const key = `via-${randomUUID().slice(0, 8)}`;
@@ -23,6 +28,7 @@ async function source(type: "partner" | "feed", name: string, reliability = 0.9)
 async function find(s: { id: string; key: string; host: string }, eventId: string, link: string) {
   const { sql } = env.admin;
   const item = `evt_${randomUUID()}`;
+  finds.push(item);
   await sql`insert into public.discovery_sources (id, adapter, source_type, licence, source_ref) values (${s.key}, 'partner', 'partner_feed', 'partner-agreement', ${s.id}) on conflict (id) do nothing`;
   await sql`insert into public.discovery_items (id, kind, title, category, status, confidence, decision, visibility, payload, first_seen, last_checked, listing_table, listing_id)
             values (${item}, 'event', 'Made-up Night', 'events', 'scheduled', 0.9, 'publish', 'live', '{}', now(), now(), 'events', ${eventId})`;

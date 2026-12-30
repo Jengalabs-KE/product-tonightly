@@ -127,7 +127,7 @@ await step('takedown: stored, and a 6th send in 10 minutes is rate limited', asy
     await page.click('button[type=submit]');
     if (i < 5) await page.waitForSelector('[data-success]:not([hidden])');
     else {
-      await page.waitForSelector('.form-status:not([hidden])');
+      await page.waitForSelector('.form-status.live:not(:empty)'); // the status line is always there: wait for its words
       assert.match(await page.textContent('.form-status'), /Too many tries/);
     }
   }
@@ -151,6 +151,64 @@ await step('no JavaScript: pages read fine, and the dev form still posts', async
   await p.waitForURL(/\/thanks\//);
   assert.ok(!p.url().includes('not-sent'));
   await ctx.close();
+});
+
+await step('no JavaScript: a contact we could not use is not sent', async () => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(8000);
+  let posts = 0;
+  await p.route('**/api/dev/forms/**', (route) => { posts += 1; return route.fulfill({ status: 200, body: 'sent' }); });
+  await p.goto(base + '/takedown/');
+  await p.selectOption('#td-request_type', 'correct');
+  await p.fill('#td-subject', 'A listing');
+  await p.selectOption('#td-relation', 'venue');
+  await p.fill('#td-contact', 'not a phone');
+  await p.check('#td-consent');
+  await p.click('button[type=submit]');
+  await wait(800);
+  assert.equal(posts, 0, 'the browser sent a contact nobody can answer');
+  await p.fill('#td-contact', '0712 345 678');
+  await p.click('button[type=submit]');
+  await wait(800);
+  assert.equal(posts, 1, 'a good number is sent');
+  await ctx.close();
+});
+
+await step('takedown: leaving the waitlist asks for no listing', async () => {
+  await page.goto(base + '/takedown/');
+  let sent;
+  // Answered here, so it does not count against the dev server's rate limit.
+  await page.route('**/api/dev/forms/takedown/', (route) => { sent = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
+  await page.selectOption('#td-request_type', 'remove_my_data');
+  for (const f of ['subject', 'link', 'relation']) assert.ok(await page.isHidden(`[data-field="${f}"]`), `${f} is put away`);
+  await page.selectOption('#td-request_type', 'correct');
+  assert.ok(await page.isVisible('#td-subject'), 'back for any other request');
+  await page.selectOption('#td-request_type', 'remove_my_data');
+  await page.fill('#td-contact', '0712 345 678');
+  await page.check('#td-consent');
+  await page.click('button[type=submit]');
+  await page.waitForSelector('[data-success]:not([hidden])');
+  assert.equal(sent.request_type, 'remove_my_data');
+  assert.ok(!('subject' in sent) && !('relation' in sent));
+  await page.unroute('**/api/dev/forms/takedown/');
+});
+
+await step('phone header: the four links show, and nothing is wider than the screen', async () => {
+  const p = await (await browser.newContext({ viewport: { width: 320, height: 700 } })).newPage();
+  p.setDefaultTimeout(8000);
+  for (const path of ['/', '/venues/']) {
+    await p.goto(base + path);
+    for (const text of ['How it works', 'Venues', 'Organisers', 'FAQ']) {
+      assert.ok(await p.isVisible(`header a:visible:has-text("${text}")`), `${path}: ${text}`);
+    }
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 320, path);
+    // The heading starts below the header.
+    const under = await p.evaluate(() => document.querySelector('main h1, main .overline').getBoundingClientRect().top
+      - document.querySelector('header').getBoundingClientRect().bottom);
+    assert.ok(under > 0, `${path}: the header covers the page by ${-under}px`);
+  }
+  await p.context().close();
 });
 
 await step('no errors in the browser console', async () => {

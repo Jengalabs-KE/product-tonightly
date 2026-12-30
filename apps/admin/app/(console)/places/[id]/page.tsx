@@ -5,10 +5,11 @@ import { placeDetail, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
+import { BOOKING_METHOD, LISTING_STATUS, PLACE_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Place" };
 
-const EDIT_FIELDS: { key: string; label: string; type?: string }[] = [
+const EDIT_FIELDS: { key: string; label: string; type?: string; words?: Readonly<Record<string, string>> }[] = [
   { key: "name", label: "Name" },
   { key: "category", label: "Category" },
   { key: "subcategory", label: "Subcategory" },
@@ -17,11 +18,11 @@ const EDIT_FIELDS: { key: string; label: string; type?: string }[] = [
   { key: "whatsapp", label: "WhatsApp (business)" },
   { key: "website", label: "Website" },
   { key: "instagram", label: "Instagram" },
-  { key: "status", label: "Status (open, closed_temporarily, closed_permanently, opening_soon, unverified)" },
+  { key: "status", label: "Status", words: PLACE_STATUS },
   { key: "opens_on", label: "Opens on (YYYY-MM-DD)" },
   { key: "price_band", label: "Price band (1–4)", type: "number" },
   { key: "price_per_head_minor", label: "Price per head (KSh)", type: "minor" },
-  { key: "booking_method", label: "Booking (whatsapp, call, walk_in, partner, tickets)" },
+  { key: "booking_method", label: "How to book", words: BOOKING_METHOD },
   { key: "group_capacity", label: "Group capacity", type: "number" },
   { key: "age_limit", label: "Age limit", type: "number" },
   { key: "hours", label: "Hours (JSON)", type: "json" },
@@ -70,8 +71,8 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
       <div className="spread">
         <h1>{String(p.name)}</h1>
         <div className="row">
-          <span className={`badge ${p.listing_status === "live" ? "ok" : "warn"}`}>{String(p.listing_status)}</span>
-          <span className="badge">{String(p.status)}</span>
+          <span className={`badge ${p.listing_status === "live" ? "ok" : "warn"}`}>{inWords(LISTING_STATUS, p.listing_status)}</span>
+          <span className="badge">{inWords(PLACE_STATUS, p.status)}</span>
           {p.is_claimed ? <span className="badge ok">claimed by the venue</span> : null}
         </div>
       </div>
@@ -153,7 +154,18 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
               {EDIT_FIELDS.map((f) => (
                 <div className="field" key={f.key}>
                   <label htmlFor={`f-${f.key}`}>{f.label}</label>
-                  <input id={`f-${f.key}`} name={`changes.${f.key}`} data-type={f.type} placeholder={f.key === "price_per_head_minor" ? money(p[f.key] as number) : show(p[f.key])} />
+                  {f.words ? (
+                    <select id={`f-${f.key}`} name={`changes.${f.key}`} defaultValue="">
+                      <option value="">No change (now: {inWords(f.words, p[f.key])})</option>
+                      {Object.entries(f.words).map(([code, words]) => (
+                        <option key={code} value={code}>
+                          {words}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input id={`f-${f.key}`} name={`changes.${f.key}`} data-type={f.type} placeholder={f.key === "price_per_head_minor" ? money(p[f.key] as number) : show(p[f.key])} />
+                  )}
                 </div>
               ))}
               <div className="field">

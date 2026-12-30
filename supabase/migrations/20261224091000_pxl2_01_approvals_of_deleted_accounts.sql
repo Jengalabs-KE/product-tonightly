@@ -104,7 +104,6 @@ comment on column public.bookings.name_taken_over is
   'pxL2: the organiser deleted their account, and that changed the name or the note of this request. The new one is told before sending.';
 create index if not exists bookings_name_by_idx on public.bookings (name_by) where name_by is not null;
 create index if not exists bookings_requested_by_idx on public.bookings (requested_by) where requested_by is not null;
-create index if not exists bookings_older_name_idx on public.bookings (btrim(table_name)) where name_by is null and table_name is not null;
 create index if not exists booking_desk_requests_asked_by_idx on public.booking_desk_requests (asked_by) where asked_by is not null;
 create index if not exists booking_desk_requests_handled_by_idx on public.booking_desk_requests (handled_by) where handled_by is not null;
 
@@ -129,11 +128,13 @@ create trigger bookings_name_by before insert or update of table_name on public.
 -- The note goes by who asked, the name by whose it is. A row from before name_by does not say whose it is, so it is
 -- worked out from who had to do with the booking.
 create index if not exists user_approvals_booking_idx on public.user_approvals (target_id) where target_table = 'bookings';
+create index if not exists booking_events_by_idx on public.booking_events ((detail ->> 'by')) where detail ->> 'by' is not null;
+create index if not exists plan_changes_by_user_idx on public.plan_changes (by_user) where by_user is not null;
 
 -- Everyone who could have put their name on a booking: who asked, who organises now, who did something on it
 -- themselves ("I told the venue"), who approved something for it, and for whom the agent wrote to the venue.
 create or replace function private.booking_people(p_booking uuid) returns setof uuid
-language sql stable security definer set search_path = '' as $$
+language sql stable rows 5 security definer set search_path = '' as $$
   select b.requested_by from public.bookings b where b.id = p_booking and b.requested_by is not null
   union
   select p.organiser_id from public.bookings b join public.plans p on p.id = b.plan_id where b.id = p_booking and p.organiser_id is not null
@@ -151,14 +152,26 @@ comment on function private.booking_people(uuid) is 'pxL2: the accounts that cou
 -- The older rows whose name can be this person's: they asked, or it is their first name and they were in the plan,
 -- changed it, or had to do with the booking.
 create or replace function private.older_names_of(p_user uuid) returns setof uuid
-language sql stable security definer set search_path = '' as $$
+language sql stable rows 5 security definer set search_path = '' as $$
+  -- From the person to their few bookings, each by an index: a first name can be on very many.
+  with theirs as materialized (
+    select b.id from public.plan_members m join public.bookings b on b.plan_id = m.plan_id where m.user_id = p_user
+    union
+    select b.id from public.plans p join public.bookings b on b.plan_id = p.id where p.organiser_id = p_user
+    union
+    select b.id from public.plan_changes c join public.bookings b on b.plan_id = c.plan_id where c.by_user = p_user
+    union
+    select e.booking_id from public.booking_events e where e.detail ->> 'by' = p_user::text
+    union
+    select a.target_id from public.user_approvals a where a.user_id = p_user and a.target_table = 'bookings'
+    union
+    select g.target_id from public.agent_actions g where g.on_behalf_of = p_user and g.target_table = 'bookings'
+  )
   select b.id from public.bookings b where b.requested_by = p_user and b.name_by is null and b.table_name is not null
   union
-  select b.id from public.users u join public.bookings b on btrim(b.table_name) = btrim(u.first_name)
-   where u.id = p_user and b.name_by is null and b.table_name is not null
-     and (exists (select 1 from public.plan_members m where m.plan_id = b.plan_id and m.user_id = p_user)
-          or exists (select 1 from public.plan_changes c where c.plan_id = b.plan_id and c.by_user = p_user)
-          or p_user in (select private.booking_people(b.id)))
+  -- "offset 0" keeps it one look-up for each of their bookings, whatever the statistics say.
+  select b.id from theirs t cross join lateral (select k.id, k.name_by, k.table_name from public.bookings k where k.id = t.id offset 0) b
+   where b.name_by is null and btrim(b.table_name) = (select btrim(u.first_name) from public.users u where u.id = p_user)
 $$;
 comment on function private.older_names_of(uuid) is 'pxL2: bookings from before name_by whose name can be this person''s.';
 

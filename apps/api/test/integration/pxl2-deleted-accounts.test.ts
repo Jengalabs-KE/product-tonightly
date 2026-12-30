@@ -579,7 +579,8 @@ describe("many accounts, in every order", () => {
       // A name that was somebody's who is gone stays only for a person of that name who is there and had to do with it.
       for (const [id, b] of after.bookings) {
         const really = whose.get(id);
-        if (b.name === null || (really && there.has(really.userId))) continue;
+        // Bookings of the single cases above are of people who are not in this run.
+        if (b.name === null || !owners(b.name).length || (really && there.has(really.userId))) continue;
         if (!owners(b.name).some((x) => there.has(x.userId) && tied.get(id)?.has(x))) left.push([b.name, "a booking, and nobody else's"]);
         whose.set(id, null);
       }

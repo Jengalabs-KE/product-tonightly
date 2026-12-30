@@ -74,13 +74,18 @@ The marks are the report's. A new mark is for the next check to give, not for th
 
 ## Tests
 
-Full runs at the end, one after the other, nothing beside them:
+Full runs at the end, one after the other, nothing beside them. The kit ran first; nothing in it changed after. The 2 skipped tests were skipped before this piece too.
 
 ```
-COUNTS
+apps/mobile
+ Test Files  208 passed (208)
+      Tests  3523 passed | 2 skipped (3525)
+packages/ui-native
+ Test Files  34 passed (34)
+      Tests  1436 passed (1436)
 ```
 
-Types: `tsc --noEmit` clean in `apps/mobile` and `packages/ui-native`. Lint: `eslint .` clean in `apps/mobile`, and on `packages/ui-native/src`.
+Types: `tsc --noEmit` clean in `apps/mobile` and `packages/ui-native`. Lint: `eslint .` clean in `apps/mobile` and in `packages/ui-native`.
 
 An earlier full app run had 5 failures. Three asked for the old look (listed below). Two were a known race in older tests: a tap before the button listens, on a busy machine. Each passed alone, on the old code too. Both now call the repository's own `wired()` first.
 

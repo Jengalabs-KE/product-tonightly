@@ -10,7 +10,7 @@ import { AREAS, BUDGET_BANDS, MAX_AREAS, TASTES, toggle, type BudgetKey } from "
 import { useOnboarding } from "../Onboarding";
 import { answerConsent, saveTaste } from "../save";
 import { AuthPage, Label, TasteTile, TextLink } from "../v3";
-import { perPerson, useSignedInGuard } from "./useStep";
+import { perPerson, useSignedInGuard, useStepNote } from "./useStep";
 
 /**
  * Prototype v3 `taste` (T7): what you like, a usual budget, your areas. Short and skippable; change it
@@ -27,6 +27,7 @@ export const TasteScreen = perPerson(function TasteScreen() {
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   useSignedInGuard();
+  useStepNote("taste");
 
   const answer = async (yes: boolean) => {
     if (!saveDeps || perBusy) return;
@@ -66,7 +67,7 @@ export const TasteScreen = perPerson(function TasteScreen() {
     <AuthPage
       testID="taste"
       title="What's your kind of night?"
-      lead="Pick a few. Change it any time in Me."
+      lead="Pick a few. Change it any time in Me, Interests."
       onBack={router.canGoBack() ? () => router.back() : undefined}
       right={<TextLink testID="taste-skip" onPress={() => router.push("/moved?skipped=2")}>Skip</TextLink>}
       bottom={<Button full loading={busy} disabled={busy} onPress={() => void next()} testID="next">Next</Button>}

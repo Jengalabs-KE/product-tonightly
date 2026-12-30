@@ -15,7 +15,7 @@ import type { SaveDeps } from "./save";
  * Food needs and the C-SEN answer live in memory only, so a restart never brings back a ticked
  * box (docs/legal/07: no pre-ticked boxes) and nothing sensitive waits in storage.
  */
-const KEPT: Array<keyof Draft> = ["budget", "spendCap", "avoid", "areas", "tastes"];
+const KEPT: Array<keyof Draft> = ["budget", "spendCap", "avoid", "areas", "tastes", "step"];
 
 /** Which door the person came in by: Create account or Sign in (v3 keeps them apart). */
 export type Flow = "signup" | "signin";

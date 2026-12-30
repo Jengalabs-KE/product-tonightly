@@ -1,17 +1,23 @@
 import { Redirect, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
+import { saveStore } from "@/src/features/explore/hub/saves";
+import { movePhoneSaves } from "@/src/features/onboarding/phoneKept";
+import { readStep, type SignUpStep } from "@/src/features/onboarding/step";
 import { checkTerms, mustAskTerms, onTermsAsking, sendTerms, termsAsking } from "@/src/features/onboarding/terms";
+import type { Client } from "@tonightly/contracts";
 import { accountClient } from "./api";
+import type { Kv } from "./kv";
 import { useSession, useShell } from "./Shell";
 
-export type GateTarget = "/first-open" | "/name" | "/agree" | "/taste" | "/tonight" | "/settings?page=delete";
+export type GateTarget = "/first-open" | "/name" | "/agree" | "/taste" | "/needs" | "/moved" | "/tonight" | "/settings?page=delete";
 
 /**
  * Where the app opens: "Keep my account" for an account waiting to be deleted (nothing else works
  * for it), the first-open moment once, the rest of sign-up for an account that left half-way, else Tonight.
  * No name means the name step, whatever the mark on this phone says (signing out removes it); with a name, the mark
- * means the taste pick. An account that the API had no answer to the terms from is asked before that.
+ * means the taste pick, or the later step the sign-up was closed at. An account that the API had no answer to the terms
+ * from is asked before that.
  */
 export async function decideStart(opts: {
   firstOpenSeen: boolean;
@@ -20,13 +26,23 @@ export async function decideStart(opts: {
   hasName?: boolean;
   askTerms?: boolean;
   deletionPending?: boolean;
+  step?: SignUpStep;
 }): Promise<GateTarget> {
   if (opts.signedInUserId && opts.deletionPending) return "/settings?page=delete";
   if (opts.signedInUserId && !opts.hasName) return "/name";
   if (opts.signedInUserId && opts.askTerms) return "/agree";
-  if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return "/taste";
+  if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return `/${opts.step ?? "taste"}`;
   if (!opts.firstOpenSeen && !opts.signedInUserId) return "/first-open";
   return "/tonight";
+}
+
+/** The hearts follow once something moved. What fails again stays on the phone for the next opening. */
+async function retrySaves(api: Client, kv: Kv, userId: string, still: () => boolean): Promise<void> {
+  try {
+    if ((await movePhoneSaves(api, kv, still)).moved.length > 0) await saveStore.reload(api, userId);
+  } catch {
+    // Tried again at the next opening.
+  }
 }
 
 export function Gate() {
@@ -47,7 +63,11 @@ export function Gate() {
       if (userId && !deletionPending) await checkTerms(accountClient(store, api, userId), kv, userId);
       if (!live) return;
       const [seen, pending, who] = await Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor(), whoIs(session, prefs, kv)]);
-      let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, askTerms: who === "terms", deletionPending });
+      const step = userId && pending === userId ? await readStep(kv, userId) : undefined;
+      let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, askTerms: who === "terms", deletionPending, step });
+      // A save that did not move at sign-up or sign-in is tried again. Only for an account with its name and its answer
+      // to the terms: nothing moves into any other.
+      if (userId && !deletionPending && (who === "ready" || who === "taste")) void retrySaves(accountClient(store, api, userId), kv, userId, () => store.accountId() === userId);
       // Waiting to be deleted: "Keep my account" first, whatever was asked for.
       const kept = !deletionPending && !link && who === "ready" && userId ? await readReturn(kv) : null;
       if (!deletionPending && link) {

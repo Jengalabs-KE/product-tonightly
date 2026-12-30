@@ -1,4 +1,4 @@
-import { keptPlanPassed } from "@tonightly/contracts";
+import { ApiCallError, keptPlanPassed } from "@tonightly/contracts";
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +30,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
   const privacyUrl = PRIVACY_URL;
   const termsUrl = TERMS_URL;
   const { session, analytics, kv } = useShell();
-  const { setPhone, setTermsTickedAt, setResendAt, setCodeSeconds, setInvite, setFlow } = useOnboarding();
+  const { phone: codeFor, resendAt, setPhone, setTermsTickedAt, setResendAt, setCodeSeconds, setInvite, setFlow } = useOnboarding();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -75,7 +75,13 @@ function PhoneForm({ flow }: { flow: Flow }) {
       setInvite(r.codeKind === "invite");
       router.push("/code");
     } catch (e) {
-      setError(messageFor(e));
+      // Refused because a code for this number has only just been sent: on to the page that takes it.
+      if (e instanceof ApiCallError && e.code === "rate_limited" && phone === codeFor && Date.now() < resendAt) {
+        setFlow(flow);
+        sentTo.current = phone;
+        setTermsTickedAt(signup ? agreedAt : null);
+        router.push("/code");
+      } else setError(messageFor(e));
     } finally {
       setBusy(false);
     }

@@ -4,7 +4,8 @@ import type { Client } from "@tonightly/contracts";
 
 export async function sendUnsavedNo(api: Client, userId: string, still: () => boolean): Promise<void> {
   try {
-    if (localStorage.getItem("tn.tilly-off")) await (await import("../me/tillyAnswer")).saveNoAgain(api, userId, still);
+    // The second: noted in this tab only, as the browser's storage was full.
+    if (localStorage.getItem("tn.tilly-off") || sessionStorage.getItem("tn.tilly-off")) await (await import("../me/tillyAnswer")).saveNoAgain(api, userId, still);
   } catch {
     // Storage off, so nothing waits here; or the code did not load: the no goes on waiting.
   }

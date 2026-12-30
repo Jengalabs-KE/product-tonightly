@@ -8,7 +8,7 @@ import { Button, Chip, Notice, Text } from "@tonightly/ui-web";
 import { IconTile, ListGroup, ListRow } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { C_SEN, foodChanges, foodFacts, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
-import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, TILLY_UNANSWERED, TILLY_UNSAVED, latestConsents, onAnswer, tapConsent, withdrawalBody, type AskKind, type ConsentKind } from "@/src/consumer/me/consentFlow";
+import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, TILLY_SINCE, TILLY_UNANSWERED, TILLY_UNSAVED, latestConsents, onAnswer, tapConsent, withdrawalBody, type AskKind, type ConsentKind } from "@/src/consumer/me/consentFlow";
 import { notSaved, type GaveUp } from "@/src/consumer/me/tillyAnswer";
 import type { Answers } from "./useAnswers";
 
@@ -62,7 +62,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
   const unsaved = no === "unsaved";
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ tone: "success" | "error" | "dusk"; text: string } | null>(null);
+  const [note, setNote] = useState<{ tone: "success" | "error" | "dusk"; text: string; /** What was answered about Tilly, and nobody knew if it was saved. */ tilly?: boolean } | null>(null);
   const [food, setFood] = useState<Food>({ status: "loading" });
   const [needs, setNeeds] = useState<string[]>([]);
   // Only the newest opening of the food form may fill it.
@@ -74,8 +74,13 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
   const lineOf = (r: (typeof CONSENT_ROWS)[number]) => {
     if (OPENS_SOON[r.type]) return OPENS_SOON[r.type]!;
     if (r.type !== "ai_assistant" || status !== "ready") return r.line;
-    return unsaved ? `${r.line} ${TILLY_UNSAVED}` : latest.has(r.type) || unsure ? r.line : `${r.line} ${TILLY_UNANSWERED}`;
+    return no === "since" ? `${r.line} ${TILLY_SINCE}` : unsaved ? `${r.line} ${TILLY_UNSAVED}` : latest.has(r.type) || unsure ? r.line : `${r.line} ${TILLY_UNANSWERED}`;
   };
+
+  // The answer is in the account after all, and the page found out by itself: the line that nobody knew goes.
+  const said = note?.tilly;
+  const there = said !== undefined && said === isOn("ai_assistant") && !unsaved;
+  useEffect(() => { if (there) setNote(null); }, [there]);
 
   const tap = (t: ConsentKind) => {
     setNote(null);
@@ -86,7 +91,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
   };
 
   /** Runs one change; whatever happens, reloads the real state so a retry never records twice. */
-  const run = async (t: ConsentKind, fn: () => Promise<string | null>) => {
+  const run = async (t: ConsentKind, fn: () => Promise<string | null>, granted = false) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -95,7 +100,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       if (done) setNote({ tone: "success", text: done });
     } catch (e) {
       setPanel(null);
-      const said = { tone: "error" as const, text: t === "ai_assistant" ? notSaved(e, errorText) : errorText(e) };
+      const said = { tone: "error" as const, ...(t === "ai_assistant" ? { text: notSaved(e, errorText), tilly: granted } : { text: errorText(e) }) };
       setNote(said);
       // The reply comes after all: the switch shows the answer by then, and the line is not so any more.
       const end = (next: typeof said | null) => setNote((n) => n === said ? next : n);
@@ -120,7 +125,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
     void run(t, async () => {
       await record(body);
       return yes ? null : ASK[t].ifNo;
-    });
+    }, yes);
   };
   /**
    * Health facts on, or food needs edited: the yes is recorded first (only if not already on), then the needs.

@@ -41,6 +41,9 @@ export const NOT_SAVED = "We couldn't confirm that your answer was saved.";
 /** A no from this browser that the API does not have yet (tillyAnswer.ts). */
 export const TILLY_UNSAVED = "Off, not saved yet. No AI service gets your questions from this browser. Your other devices may not know yet.";
 
+/** The same, and the account has a yes that was given on another device after it: nothing is left to save. */
+export const TILLY_SINCE = "You answered on another device after this. Answer here if you want to change it.";
+
 export const OFF: Record<ConsentKind, { title: string; body: string; button: string; done: string }> = {
   contacts: {
     title: "Turn off contacts?",

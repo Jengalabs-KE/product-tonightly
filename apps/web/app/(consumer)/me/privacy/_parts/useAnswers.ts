@@ -5,13 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestOf } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import { latestConsents, type ConsentRow } from "@/src/consumer/me/consentFlow";
-import { noUnsaved, noWaits, recordTilly, saveNoAgain, watchNo, yesUnsure, type GaveUp } from "@/src/consumer/me/tillyAnswer";
+import { noUnsaved, noWaits, readAnswers, recordTilly, saveNoAgain, watchNo, yesSince, yesUnsure, type GaveUp } from "@/src/consumer/me/tillyAnswer";
 
 export type Answers = {
   status: "loading" | "failed" | "ready";
   rows: ConsentRow[];
-  /** The no to Tilly that holds in this browser, whatever the rows say. `unsaved`: the account does not have it yet. */
-  no: "unsaved" | "saved" | null;
+  /** The no to Tilly that holds in this browser, whatever the rows say. `unsaved`: the account does not have it yet.
+   * `since`: nor will it, as a yes was given on another device after it. */
+  no: "unsaved" | "since" | "saved" | null;
   /** A yes to Tilly went out from here, and nobody knows yet whether it was saved. */
   unsure: boolean;
   /** Asks the server again. The switches stay as they are meanwhile; if it fails, they go. */
@@ -43,17 +44,18 @@ export function useAnswers(): Answers {
     const waited = !!me && noWaits(me);
     // Saved while this was read: the rows may be older than that, so they are read once more.
     const read = async () => {
-      const first = await api.call("listConsents");
-      return waited && !noWaits(me) && mine === turn.current ? api.call("listConsents") : first;
+      const ask = async () => me ? readAnswers(api, me) : (await api.call("listConsents")).consents;
+      const first = await ask();
+      return waited && !noWaits(me) && mine === turn.current ? ask() : first;
     };
     return read().then(
       (r) => {
         if (mine !== turn.current) return;
         look();
-        setRows(r.consents);
+        setRows(r);
         setStatus("ready");
         // The account has the no after all, and only the reply was lost: its note is settled too.
-        if (me && noUnsaved(me) && latestConsents(r.consents).get("ai_assistant")?.granted === false) void saveNoAgain(api, me, () => accountId() === me);
+        if (me && noUnsaved(me) && latestConsents(r).get("ai_assistant")?.granted === false) void saveNoAgain(api, me, () => accountId() === me);
       },
       () => {
         if (mine !== turn.current) return;
@@ -104,5 +106,5 @@ export function useAnswers(): Answers {
     setRows((old) => [...old.filter((r) => r.type !== body.type), { type: body.type, granted: body.granted, wordingVersion: body.wordingVersion, at: new Date().toISOString() }]);
     if (status !== "ready") void reload();
   };
-  return { status, rows, no, unsure, reload, retry, record };
+  return { status, rows, no: me && no === "unsaved" && yesSince(me, latestConsents(rows).get("ai_assistant")) ? "since" : no, unsure, reload, retry, record };
 }

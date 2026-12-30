@@ -51,7 +51,8 @@ it("a no from the phone: off; the words are shown, and the yes is recorded as th
   await act(async () => sw().click());
   expect(host.querySelector('[data-testid="ask-ai_assistant"]')!.textContent).toContain("Groq, Cerebras or Google Gemini");
   await button("Allow and ask");
-  expect(recorded()).toEqual([body(true)]);
+  // It says which answer it rests on, so the API can refuse it if a no was saved since.
+  expect(recorded()).toEqual([{ ...body(true), lastKnownAt: "2026-12-01T10:00:00.000Z" }]);
   expect(on()).toBe(true);
   await act(async () => sw().click());
   await button("Turn off");

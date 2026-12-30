@@ -222,7 +222,7 @@ describe.each([["signed in", true], ["a visitor", false]])("%s, no answer yet", 
     expect(asks().map((c) => [c.body!.text, c.auth])).toEqual([[Q, member ? `Bearer access-${ME}` : null]]);
     expect(card()).toBeNull();
     // Recorded where the phone records it, with the version; a visitor's stays in this browser.
-    expect(saved()).toEqual(member ? [{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask" }] : []);
+    expect(saved()).toEqual(member ? [{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask", lastKnownAt: null }] : []);
     // The next one is not asked about.
     await type("ask-again", "brunch");
     await until(() => asks().length === 2);
@@ -457,7 +457,8 @@ describe("when the answer cannot be saved or read", () => {
   /** A no said at the card that the API did not take. */
   async function lostNo() {
     rows = [row(true)];
-    reply["GET /me/consents"] = () => json(200, { consents: [] });
+    // The yes was to older words as it was read, so the card came.
+    reply["GET /me/consents"] = () => json(200, { consents: [row(true, "c-ai-0")] });
     reply["POST /me/consents"] = down;
     await go(`/ask?q=${Q}`);
     await until(card);

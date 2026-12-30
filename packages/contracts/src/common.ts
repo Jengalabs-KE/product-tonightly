@@ -51,6 +51,8 @@ export const ErrorCode = z.enum([
   "guest_not_allowed",
   // consent
   "consent_needed",
+  /** A yes that rests on an older answer than the no the account has by now (`lastKnownAt`). */
+  "answered_since",
   // plans
   "plan_closed",
   "plan_full",

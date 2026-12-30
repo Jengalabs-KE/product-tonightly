@@ -7,6 +7,11 @@
 //   Saving it is tried again when a page opens, after a while in a page that stays open, when the connection is back, at
 //   the next question and at a sign-out (`saveNoAgain`); until then no question goes to a model from this browser, and the Privacy page says that it is not
 //   saved yet. The note names nobody: a short code stands for the account.
+// - Two devices at one moment: only the API can put them in order. A yes says which answer it rests on (`lastKnownAt`), and
+//   the API refuses it when a no was saved since. The card then asks once more.
+// - The browser's clock and the API's are never compared: either may be wrong. The API's times go with the API's times, and
+//   this browser's own only say how long ago something was tapped here.
+// - A browser that cannot keep a note (storage full or off) tells the other tabs itself, and sends a no at once.
 // - Answers are saved one at a time. Each takes its place in the line at the tap: one line for every tab where the
 //   browser has locks, and one for each tab where it has none.
 // - A yes that got no reply may still land, also after its page has gone and after a later no was saved. So each yes is
@@ -14,14 +19,16 @@
 //   if the old yes has landed there, the no is saved once more, for the person's other devices too.
 // - A yes in the account that may be older than a no is not used here (`doubted`): the card asks once more.
 import type { Client, RequestOf } from "@tonightly/contracts";
-import { C_AI, NOT_SAVED, SURFACE, latestConsents } from "./consentFlow";
+import { C_AI, NOT_SAVED, SURFACE, latestConsents, type ConsentRow } from "./consentFlow";
 
 export type TillyAnswer = "yes" | "no" | null;
 
 const VISITOR = "tonightly.ask.visitor";
-const OFF = "tn.tilly-off"; // "salt.code@when it was said", by this browser's clock (`noteFor`), and "@when it was saved", by the API's
+const OFF = "tn.tilly-off"; // by the API's clock: "salt.code@the last answer known when it was said" (`noteFor`), and "@when it was saved"
 const YES = "tn.tilly-yes"; // each yes with no reply yet: "salt.code@when it was said", and "@when it landed" once that is known
-const KNOWN = "tonightly.tilly-known"; // by the API's clock: "salt.code@when@+" for the yes that is sure, "@-" for the last no or late yes
+const KNOWN = "tonightly.tilly-known"; // by the API's clock: "salt.code@when@+" for the yes that is sure, "@-" for the last no or late yes, "@=" for the last answer heard of
+/** Nobody knows what the account held (it could not be read): any answer there counts as older than the no. */
+const UNREAD = 9_999_999_999_999;
 /** A read or a save that takes longer than this counts as failed (the phone's CHOICE_TIMEOUT_MS). */
 const LIMIT_MS = 15_000;
 /** A yes that has not landed by then never will. */
@@ -30,24 +37,66 @@ const LANDED_MS = 10 * 60_000;
 const LOOK_MS = 30_000;
 
 const here = new Map<string, string>(); // for a browser that cannot keep them
+/** The same for a no only, so that a reload of this tab does not forget it: this storage may have room when the other has none. */
+function tabNote(value?: string): string | null {
+  try {
+    if (value) sessionStorage.setItem(OFF, value);
+    else if (value === "") sessionStorage.removeItem(OFF);
+    return sessionStorage.getItem(OFF);
+  } catch {
+    return null;
+  }
+}
+const unkept = (key: string) => here.get(key) ?? (key === OFF ? tabNote() : null);
 function get(key: string): string {
   try {
-    return here.get(key) ?? localStorage.getItem(key) ?? "";
+    return unkept(key) ?? localStorage.getItem(key) ?? "";
   } catch {
     return here.get(key) ?? "";
   }
 }
+/** `value`: kept in this page (and its tab) only. `null`: the browser's storage has it. */
+function keepHere(key: string, value: string | null) {
+  if (value === null) here.delete(key);
+  else here.set(key, value);
+  if (key === OFF) tabNote(value ?? "");
+}
 function put(key: string, value: string) {
-  here.delete(key);
+  const was = unkept(key) !== null;
+  let kept = true;
   try {
     if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
   } catch {
-    here.set(key, value);
+    kept = false;
+    // A visitor's older yes must not be found there after a reload.
+    try { if (key === VISITOR) localStorage.removeItem(key); } catch { /* It is off altogether. */ }
   }
+  keepHere(key, kept ? null : value);
+  // The browser tells the other tabs of what it keeps, and of nothing else.
+  if (!kept || was) tabs?.postMessage([key, kept ? null : value]);
   if (key === OFF) watching.forEach((look) => look());
 }
 const watching = new Set<() => void>();
+
+/** What another tab noted: from the browser's storage, or told by that tab when the browser could not keep it. */
+export type Noted = Pick<StorageEvent, "key" | "newValue" | "oldValue">;
+const hearing = new Set<(e: Noted) => void>();
+/** Gives the way to stop. */
+export function onNoted(f: (e: Noted) => void): () => void {
+  hearing.add(f);
+  window.addEventListener("storage", f);
+  return () => {
+    hearing.delete(f);
+    window.removeEventListener("storage", f);
+  };
+}
+const tabs = typeof window === "undefined" || typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("tilly");
+if (tabs) tabs.onmessage = ({ data: [key, value] }: MessageEvent<[string, string | null]>) => {
+  const oldValue = get(key);
+  keepHere(key, value);
+  hearing.forEach((f) => f({ key, oldValue, newValue: get(key) }));
+};
 
 /** A yes counts for the present words only (docs/legal/07 rule 9). */
 export function visitorAnswer(): TillyAnswer {
@@ -73,8 +122,8 @@ function codeFor(userId: string, salt: string): string {
   }
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
-/** The note of a no. */
-export function noteFor(userId: string, at = Date.now()): string {
+/** The note of a no. `at`: the last answer known, by the API's clock. */
+export function noteFor(userId: string, at = UNREAD): string {
   const salt = Math.random().toString(36).slice(2, 10);
   return `${salt}.${codeFor(userId, salt)}@${at}`;
 }
@@ -86,6 +135,7 @@ const isOf = (n: string, userId: string) => {
 const noteOf = (userId: string, v: string | null = get(OFF)) => notes(v).find((n) => isOf(n, userId));
 /** Which no it is, saved or not. */
 const idOf = (n: string | undefined) => n?.split("@")[0];
+/** A yes: when it was said, by this browser's clock. A no: the last answer known then, by the API's. */
 const saidAt = (n: string) => Number(n.split("@")[1]);
 /** When it was saved (a no) or landed (a yes), by the API's clock. */
 const savedAt = (n: string) => Number(n.split("@")[2] ?? NaN);
@@ -102,19 +152,37 @@ const isOut = (n: string) => Number.isNaN(savedAt(n));
 const mayLand = (n: string) => isOut(n) && Math.abs(Date.now() - saidAt(n)) < LANDED_MS;
 /** Did a yes from here get no reply, so that nobody knows whether it was saved? */
 export const yesUnsure = (userId: string) => yeses(userId).some(mayLand);
-const knownAt = (userId: string, sign: "+" | "-") => saidAt(notes(get(KNOWN)).find((n) => isOf(n, userId) && n.endsWith(sign)) ?? "");
-/** The replies may come in another order than the answers were saved in: the newest of each kind counts. */
+const knownAt = (userId: string, sign: "+" | "-" | "=") => saidAt(notes(get(KNOWN)).find((n) => isOf(n, userId) && n.endsWith(sign)) ?? "");
+/** The last answer of the account that the API told this browser of: 0 when there was none, NaN when it was never read. */
+const heardAt = (userId: string) => knownAt(userId, "=");
+function heard(userId: string, at: number) {
+  if (heardAt(userId) !== at) replace(KNOWN, userId, ...notes(get(KNOWN)).filter((n) => isOf(n, userId) && !n.endsWith("=")), `${noteFor(userId, at)}@=`);
+}
+/** Replies may come in another order than they were asked for: one that was asked for earlier says nothing new. */
+let asked = 0, told = 0;
+/** All answers of the account, read now. */
+export async function readAnswers(api: Pick<Client, "call">, userId: string) {
+  const mine = ++asked;
+  const { consents } = await api.call("listConsents");
+  if (mine > told) {
+    told = mine;
+    heard(userId, Date.parse(latestConsents(consents).get(C_AI.type)?.at ?? "") || 0);
+  }
+  return consents;
+}
+/** An answer from here was saved. The replies may come in another order than the answers were saved in: the newest of each kind counts. */
 function known(userId: string, sign: "+" | "-", at: number) {
+  if (!at) return;
   const had = { "+": knownAt(userId, "+"), "-": knownAt(userId, "-") };
   if (!(had[sign] >= at)) had[sign] = at;
   // What is older than this one says nothing any more.
   const other = sign === "+" ? "-" : "+";
   if (had[other] <= at) had[other] = NaN;
-  replace(KNOWN, userId, ...(["+", "-"] as const).filter((k) => had[k]).map((k) => `${noteFor(userId, had[k])}@${k}`));
+  replace(KNOWN, userId, ...(["+", "-"] as const).filter((k) => had[k]).map((k) => `${noteFor(userId, had[k])}@${k}`), ...notes(get(KNOWN)).filter((n) => isOf(n, userId) && n.endsWith("=")));
 }
 
 /** Another tab was just told no, by this person (or, signed out, in this browser). */
-export function saidNoElsewhere(e: StorageEvent, userId: string | null): boolean {
+export function saidNoElsewhere(e: Noted, userId: string | null): boolean {
   if (!userId) return e.key === VISITOR && e.newValue === "no";
   const now = e.key === OFF && noteOf(userId, e.newValue);
   return !!now && idOf(now) !== idOf(noteOf(userId, e.oldValue ?? ""));
@@ -129,12 +197,11 @@ export function watchNo(userId: string, changed: () => void): () => void {
     had = now;
     changed();
   };
-  const onStorage = (e: StorageEvent) => { if (e.key === OFF || e.key === null) look(); };
+  const stop = onNoted((e) => { if (e.key === OFF || e.key === null) look(); });
   watching.add(look);
-  window.addEventListener("storage", onStorage);
   return () => {
     watching.delete(look);
-    window.removeEventListener("storage", onStorage);
+    stop();
   };
 }
 
@@ -144,14 +211,13 @@ function inTime<T>(work: Promise<T>, gaveUp?: () => Error): Promise<T> {
   const late = new Promise<never>((_, no) => { t = setTimeout(() => no(gaveUp?.() ?? new Error("No answer in time.")), LIMIT_MS); });
   return Promise.race([work, late]).finally(() => clearTimeout(t));
 }
-const lastSaved = async (api: Pick<Client, "call">) => latestConsents((await inTime(api.call("listConsents"))).consents).get(C_AI.type);
+const lastSaved = async (api: Pick<Client, "call">, userId: string) => latestConsents(await inTime(readAnswers(api, userId))).get(C_AI.type);
 
 /** May this yes of the account be older than a no, so that it is not used here? Its time alone cannot say. */
 function doubted(userId: string, at: number): boolean {
   if (knownAt(userId, "+") === at) return false;
   // One that was out has landed, and nobody here knows what was said on another device meanwhile. Noted, as that is so for good.
-  const out = yeses(userId).filter(isOut);
-  if (out.some((n) => at - saidAt(n) < LANDED_MS)) return known(userId, "-", at), true;
+  if (yeses(userId).some(isOut)) return known(userId, "-", at), true;
   // Read before a no was saved, or landed soon after it, or known to have come late.
   return at - knownAt(userId, "-") < LANDED_MS;
 }
@@ -161,7 +227,7 @@ export async function accountAnswer(api: Pick<Client, "call">, userId: string): 
   // A no counts from the tap. One that waited as the read began may be saved, and its note gone, before a reply that
   // was written earlier comes in; one may also be said while the read is on its way. So both ends are looked at.
   const waited = noWaits(userId);
-  const last = await lastSaved(api);
+  const last = await lastSaved(api, userId);
   if (waited || noWaits(userId) || last?.granted === false) return "no";
   const doubt = last && doubted(userId, Date.parse(last.at));
   // What was out for too long is settled by this read.
@@ -172,8 +238,11 @@ export async function accountAnswer(api: Pick<Client, "call">, userId: string): 
 /** A save that got no reply in time. `later`: how it ends after all, when it had started. */
 export type GaveUp = Error & { later?: Promise<void> };
 
+/** The API's code for a yes that did not know of the account's no. */
+const isSince = (e: unknown) => (e as { code?: string }).code === "answered_since";
+
 /** What a page says after a save that failed. `why`: the API's reason. With no reply in time nobody knows that it failed. */
-export const notSaved = (e: unknown, why: (e: unknown) => string) => `${NOT_SAVED} ${e instanceof Error && "later" in e ? "Try again in a moment." : why(e)}`;
+export const notSaved = (e: unknown, why: (e: unknown) => string) => isSince(e) ? why(e) : `${NOT_SAVED} ${e instanceof Error && "later" in e ? "Try again in a moment." : why(e)}`;
 
 let line: Promise<unknown> = Promise.resolve();
 /** One save at a time, in this tab and (where the browser has locks) in all of them, in the order of the taps. After the
@@ -193,6 +262,15 @@ function inTurn(work: (over: () => boolean) => Promise<void>): Promise<void> {
     return Object.assign(new Error("No answer in time."), { later });
   });
 }
+/** The same for a no that this browser cannot keep: it goes at once, as the next page load may forget it. A yes that is still
+ * out and lands later is refused by the API. */
+function atOnce(work: () => Promise<void>): Promise<void> {
+  const later = work();
+  return inTime(later, () => {
+    later.catch(() => undefined);
+    return Object.assign(new Error("No answer in time."), { later });
+  });
+}
 /** A yes whose reply never came may still be saved later, so a no from this tab does not go past it. */
 let yesOut: Promise<unknown> = Promise.resolve();
 
@@ -203,8 +281,9 @@ const when = (r: unknown) => Date.parse((r as { consent?: { at?: string } } | nu
 
 /** The no is in the account. Its note goes, unless a yes landed on top of it since, or one that is out still may. */
 function noSaved(api: Pick<Client, "call">, userId: string, no: string, saved: number, still: () => boolean) {
-  const at = saved || Date.now();
+  const at = saved || 0;
   known(userId, "-", at);
+  if (at) told = asked, heard(userId, at);
   if (idOf(noteOf(userId)) !== idOf(no)) return;
   const after = yeses(userId).filter((n) => mayLand(n) || savedAt(n) > at);
   replace(YES, userId, ...after);
@@ -228,13 +307,16 @@ export function recordTilly(api: Pick<Client, "call">, userId: string, body: Req
 }
 
 function recordNo(api: Pick<Client, "call">, userId: string, body: RequestOf<"recordConsent">["body"], still: () => boolean): Promise<void> {
-  const mine = noteFor(userId);
+  // The newest of what this browser knows: an answer that is newer than this was given after it, elsewhere.
+  const knew = Math.max(...(["=", "+", "-"] as const).map((k) => knownAt(userId, k)).filter((at) => at >= 0));
+  const mine = noteFor(userId, knew < 0 ? UNREAD : knew);
   note(userId, mine);
-  return inTurn(async (over) => {
-    await yesOut;
+  const unnoted = unkept(OFF) !== null;
+  return (unnoted ? atOnce : inTurn)(async (over?: () => boolean) => {
+    if (!unnoted) await yesOut;
     if (!still()) throw new Error("Somebody else is signed in.");
     // Its turn is over: when the yes it waited for is settled, `recordYes` has it saved in a turn of its own.
-    if (over()) return;
+    if (over?.()) return;
     noSaved(api, userId, mine, when(await api.call("recordConsent", { body })), still);
   }).catch((e: unknown) => {
     lookLater(api, userId, still);
@@ -244,7 +326,9 @@ function recordNo(api: Pick<Client, "call">, userId: string, body: RequestOf<"re
 
 async function recordYes(api: Pick<Client, "call">, userId: string, body: RequestOf<"recordConsent">["body"], still: () => boolean): Promise<void> {
   const older = idOf(noteOf(userId));
-  const mine = noteFor(userId);
+  const mine = noteFor(userId, Date.now());
+  // As it is at the tap: what this browser hears of after it, the person did not know. Never read counts as none.
+  const lastKnownAt = heardAt(userId) ? new Date(heardAt(userId)).toISOString() : null;
   replace(YES, userId, ...yeses(userId), mine);
   /** Its reply is there: it is not out any more. `landed`: kept with its time, for a no that was said since. */
   const settle = (landed?: number) => replace(YES, userId, ...yeses(userId).filter((n) => n !== mine), ...(landed ? [`${mine}@${landed}`] : []));
@@ -253,18 +337,21 @@ async function recordYes(api: Pick<Client, "call">, userId: string, body: Reques
     await inTurn(async (over) => {
       if (!still()) throw new Error("Somebody else is signed in.");
       started = true;
-      const sent = api.call("recordConsent", { body });
+      const sent = api.call("recordConsent", { body: { ...body, lastKnownAt } });
       yesOut = sent.catch(() => undefined);
       try {
         const at = when(await sent);
+        if (at) told = asked, heard(userId, at);
         const no = noteOf(userId);
         // A no was said since. With no time in the reply it counts as still out.
         if (no && idOf(no) !== older) return at ? settle(at) : undefined;
         note(userId);
         settle();
-        known(userId, over() ? "-" : "+", at || Date.now());
+        known(userId, over() ? "-" : "+", at);
       } catch (e) {
         if (refused(e)) settle();
+        // The next yes rests on the no that stands there now.
+        if (isSince(e)) await lastSaved(api, userId).catch(() => undefined);
         throw e;
       } finally {
         // It may have landed on top of that no, or that no waited for it.
@@ -275,6 +362,19 @@ async function recordYes(api: Pick<Client, "call">, userId: string, body: Reques
   } finally {
     if (!started) settle();
   }
+}
+
+/**
+ * Was this yes of the account given after the no that waits here, on another device? By the API's clock: is it newer than
+ * the no, or, as long as that is not saved, than what was known when it was said? A yes from here that was out may have
+ * landed later than the no was said; that one is not newer.
+ */
+export function yesSince(userId: string, last: ConsentRow | undefined): boolean {
+  const no = noteOf(userId);
+  if (!no || !last?.granted) return false;
+  const at = Date.parse(last.at);
+  const ours = !/^(ios|android)\./.test(last.surface ?? "") && yeses(userId).some((n) => isOut(n) || savedAt(n) === at);
+  return at > (noUnsaved(userId) ? saidAt(no) : savedAt(no)) && !ours;
 }
 
 const saving = new Map<string, { no?: string; run: Promise<void> }>();
@@ -293,24 +393,21 @@ export function saveNoAgain(api: Pick<Client, "call">, userId: string, still: ()
   if (!mine) return Promise.resolve();
   const run = inTurn(async () => {
     await yesOut;
-    const last = await lastSaved(api);
+    const last = await lastSaved(api, userId);
     const no = noteOf(userId);
     // Answered meanwhile, or somebody else is here: their account must not get this no.
     if (!no || idOf(no) !== idOf(mine) || !still()) return;
     // Already saved: at most the reply was lost, and there is nothing to send.
     if (last?.granted === false) return noSaved(api, userId, no, Date.parse(last.at), still);
-    if (last) {
-      const at = Date.parse(last.at);
-      const after = at - (noUnsaved(userId) ? saidAt(no) : savedAt(no));
-      // Newer than the no. From here, if one of ours was out and it may be that one; else from another device.
-      const ours = after < LANDED_MS && !/^(ios|android)\./.test(last.surface ?? "") && yeses(userId).some((n) => isOut(n) || savedAt(n) === at);
-      if (after > 0 && !ours) {
-        if (!noUnsaved(userId)) note(userId);
-        return;
-      }
+    if (yesSince(userId, last)) {
+      if (!noUnsaved(userId)) note(userId);
+      return;
     }
     // Against the words that were agreed to, as any withdrawal (docs/legal/07 rule 7).
     const sent = await api.call("recordConsent", { body: { type: C_AI.type, granted: false, wordingVersion: last?.wordingVersion ?? C_AI.version, surface: SURFACE } });
+    // A yes that was out had landed on top of it: that is settled now, and is not looked for again. (Otherwise a yes from
+    // another device could be written over more than once.)
+    if (last?.granted && Date.parse(last.at) > savedAt(no)) replace(YES, userId);
     noSaved(api, userId, no, when(sent), still);
   }).catch(() => {
     if (noWaits(userId)) lookLater(api, userId, still);

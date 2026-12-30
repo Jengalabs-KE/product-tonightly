@@ -18,7 +18,7 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
 import { dropQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
 import { onAnswer } from "@/src/consumer/me/consentFlow";
-import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noWaits, notSaved, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
+import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noUnsaved, noWaits, notSaved, onNoted, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, watchNo, type GaveUp, type Noted, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
 import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
 import { deviceId as browserId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { AskCard } from "./AskCard";
@@ -215,15 +215,14 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
       if (at === "signed-out" && owner.current) onOver?.();
     };
     // Tilly was turned off in another tab: it holds from the tap, also for a question on its way.
-    const onStorage = (e: StorageEvent) => {
+    const unheard = onNoted((e: Noted) => {
       if (!saidNoElsewhere(e, userId)) return;
       noes.current++;
       allowed.current = null;
       if (settled || stop.signal.aborted) return;
       stop.abort();
       waitAt("ask");
-    };
-    window.addEventListener("storage", onStorage);
+    });
 
     /** May the question go out? When not, it waits, and the page says why. */
     const mayGo = async (): Promise<boolean> => {
@@ -306,7 +305,7 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
     });
     return () => {
       stop.abort();
-      window.removeEventListener("storage", onStorage);
+      unheard();
     };
   }, [status, over, key, text, userId, id, turn, api, getToken, accountId, onOwner, onOver]);
 
@@ -315,6 +314,11 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
     tapped.current = false;
     if (mayFocus(typing)) place.current?.focus();
   }, [sending, key, typing]);
+
+  // A "Not now" that could not be saved is saved after all, by this page or another: the line about it goes.
+  useEffect(() => userId ? watchNo(userId, () => {
+    if (!noUnsaved(userId)) setWait((w) => (w?.at === "dropped" && w.problem ? { ...w, problem: undefined } : w));
+  }) : undefined, [userId]);
 
   // Back online: read again, and the question goes on by itself after a yes.
   const offline = wait?.key === key && wait.at === "offline";
@@ -340,6 +344,8 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
       else keepVisitorAnswer(yes);
     } catch (e) {
       const problem = notSaved(e, errorText);
+      // The reply comes after all: the line is not so any more.
+      void (e as GaveUp).later?.then(() => setWait((w) => (w?.problem === problem ? { ...w, problem: undefined } : w)), () => undefined);
       return setWait((w) => (w?.key === key ? { key, at: w.at, problem } : w));
     }
     // Somebody else is here by now, or it was said in another tab since the tap: that stands.

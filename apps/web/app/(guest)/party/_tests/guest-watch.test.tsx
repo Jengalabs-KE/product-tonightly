@@ -10,8 +10,9 @@ import { ApiCallError } from "@tonightly/contracts";
 import { _resetApiForTests } from "../../_lib/api";
 import { _resetStoreForTests, clearSession, readSession, saveSession } from "../../_lib/store";
 import { GuestParty } from "../_components/GuestParty";
+import { PartyGone } from "../_components/PartyGone";
 import { WrongPartyError, type PartyView } from "../_lib/guest";
-import { ANSWER_MS, meaningOf, POLL_MS, TRUSTED_MS, withoutAddress } from "../_lib/party-watch";
+import { ANSWER_MS, meaningOf, POLL_MS, REST_MS, restOf, TRUSTED_MS, withoutAddress } from "../_lib/party-watch";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,7 +45,8 @@ let root: Root;
 let box: HTMLElement;
 let answer: () => Response | Promise<Response>;
 let onRsvp: () => Response | Promise<Response>;
-let reads: { auth: string | null; query: string }[];
+let reads: { auth: string | null; query: string; cache?: RequestCache }[];
+let onSignOut: () => Response | Promise<Response>;
 let sentRsvps: unknown[];
 let visible: boolean;
 
@@ -57,8 +59,15 @@ const click = async (name: string) => { await act(async () => button(name).click
 const fire = async (on: EventTarget, e: Event) => { await act(async () => void on.dispatchEvent(e)); await settle(); };
 const page = (type: "pageshow" | "pagehide", persisted = true) => Object.assign(new Event(type), { persisted });
 const look = async (v: boolean) => { visible = v; await fire(document, new Event("visibilitychange")); };
-/** Until the page is so: for what waits on a file. */
-const until = async (is: () => boolean) => { for (let i = 0; i < 50 && !is(); i++) await settle(); };
+/** Until the page is so: for what waits on a file. In real time, because a busy computer takes longer for one. */
+async function until(is: () => boolean) {
+  const end = performance.now() + 15_000;
+  while (!is()) {
+    if (performance.now() > end) throw new Error(`Still not so: ${is}`);
+    await settle();
+  }
+}
+vi.setConfig({ testTimeout: 20_000 });
 /** An answer that comes when the test says so. */
 function later() {
   let give!: (r: () => Response) => void;
@@ -101,10 +110,11 @@ beforeEach(() => {
   reads = [];
   sentRsvps = [];
   onRsvp = no(503, "unavailable");
+  onSignOut = () => Response.json({});
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const u = new URL(url, "http://web.test");
     if (u.pathname === `/parties/${PLAN}`) {
-      reads.push({ auth: new Headers(init?.headers).get("authorization"), query: u.search });
+      reads.push({ auth: new Headers(init?.headers).get("authorization"), query: u.search, ...(init?.cache ? { cache: init.cache } : {}) });
       return answer();
     }
     if (u.pathname === `/parties/${PLAN}/rsvp`) {
@@ -117,7 +127,8 @@ beforeEach(() => {
     }
     if (u.pathname === "/auth/otp/start") return Response.json({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 30 });
     if (u.pathname === "/auth/otp/verify") return Response.json({ ...(session() as object), isNewAccount: false });
-    if (u.pathname === "/auth/sign-out") return Response.json({});
+    if (u.pathname === "/auth/sign-out") return onSignOut();
+    if (u.pathname === "/parties") return Response.json({ parties: [] });
     return no(503, "unavailable")();
   }));
   saveSession(session());
@@ -364,6 +375,165 @@ describe("signed out, or somebody else signed in, in another tab", () => {
   });
 });
 
+describe("only what is asked for the person who is here counts", () => {
+  it("somebody else signs in, on a slow line: the address of the first goes at once, before the new answer", async () => {
+    await open(ok(isIn()));
+    otherTab();
+    const slow = later();
+    answer = slow.wait;
+    await fire(window, new Event("storage"));
+    expect(text()).not.toContain(HOME);
+    expect(text()).not.toContain("has you on the list");
+    await slow.give(ok(waiting()));
+    expect(text()).toContain("Signed in as Zawadi");
+  });
+
+  it("a reading answered while a slow sign-out is on its way", async () => {
+    await open(ok(isIn()));
+    const old = later();
+    answer = old.wait;
+    await pass(POLL_MS);
+    const out = later();
+    onSignOut = out.wait;
+    await click("Sign out");
+    expect(readSession()).not.toBeNull(); // still on its way
+    await old.give(ok(isIn()));
+    expect(text()).not.toContain(HOME);
+    await out.give(() => Response.json({}));
+    expect(text()).not.toContain(HOME);
+    expect(text()).toContain("RSVP with your number");
+  });
+
+  it("somebody else is signed in by the time the answer comes, and no tab said so", async () => {
+    await open(ok(waiting()));
+    const old = later();
+    answer = old.wait;
+    await pass(POLL_MS);
+    otherTab();
+    answer = ok(waiting());
+    let shown = false;
+    const watch = new MutationObserver(() => { shown ||= text().includes(HOME); });
+    watch.observe(box, { childList: true, subtree: true, characterData: true });
+    await old.give(ok(isIn()));
+    watch.disconnect();
+    expect(shown).toBe(false);
+    expect(reads.at(-1)!.auth).toBe("Bearer access-u-two");
+    expect(text()).toContain("Signed in as Zawadi");
+  });
+
+  it("a late failure takes nothing away from a newer answer", async () => {
+    await open(ok(isIn()));
+    const old = later();
+    answer = old.wait;
+    await pass(POLL_MS);
+    await look(false);
+    answer = ok(isIn(NEW_HOME));
+    await look(true);
+    await old.give(GONE);
+    expect(text()).toContain(NEW_HOME);
+    expect(text()).not.toContain("expired");
+  });
+});
+
+describe("a slow or cut line", () => {
+  it("a reading does not wait in the browser for the one before it", async () => {
+    await open(ok(isIn()));
+    await pass(POLL_MS);
+    expect(reads).toHaveLength(2);
+    expect(reads.map((r) => r.cache)).toEqual(["no-store", "no-store"]);
+  });
+
+  it("refused, then Try again with no line: it says at once that it failed, and shows no address", async () => {
+    await open(ok(isIn()));
+    answer = no(403, "forbidden", "Not for you.");
+    await pass(POLL_MS);
+    answer = offline;
+    await click("Try again");
+    expect(text()).toContain("We can't reach the internet.");
+    expect(text()).not.toContain("Opening the invite");
+    expect(text()).not.toContain(HOME);
+  });
+
+  it("somebody else signs in with no line: it says at once that it failed, and shows no address", async () => {
+    await open(ok(isIn()));
+    otherTab();
+    answer = offline;
+    await fire(window, new Event("storage"));
+    expect(text()).toContain("We couldn't open the invite");
+    expect(text()).not.toContain(HOME);
+  });
+});
+
+describe("a party that does not come back is read less often", () => {
+  const over = { status: "over", joinable: false, rsvpOpen: false } as const;
+  const inAnHour = async () => { reads.length = 0; for (let i = 0; i < 60; i++) await pass(60_000); return reads.length; };
+
+  it("called off: about once a minute", async () => {
+    await open(ok(view({ rsvp: rsvp() }, { ...over, status: "cancelled" })));
+    expect(await inAnHour()).toBeLessThanOrEqual(60);
+    expect(reads.length).toBeGreaterThan(45);
+  });
+
+  it("over, with no address on the page: seldom, and always in time to be trusted", async () => {
+    await open(ok(waiting(over)));
+    let unsure = false;
+    const watch = new MutationObserver(() => { unsure ||= text().includes("We can't check this"); });
+    watch.observe(box, { childList: true, subtree: true, characterData: true });
+    expect(await inAnHour()).toBeLessThanOrEqual(90);
+    watch.disconnect();
+    expect(unsure).toBe(false);
+  });
+
+  it("over, with the address on the page: as often as before, so it goes as soon as before", async () => {
+    await open(ok(isIn(HOME, over)));
+    expect(await inAnHour()).toBe(360);
+    answer = ok(view({ rsvp: rsvp({ accepted: false, declined: true }) }, over));
+    await pass(POLL_MS);
+    expect(text()).not.toContain(HOME);
+  });
+
+  it("read at once all the same when the person comes back", async () => {
+    await open(ok(view({ rsvp: rsvp() }, { ...over, status: "cancelled" })));
+    await look(false);
+    await look(true);
+    expect(reads).toHaveLength(2);
+  });
+
+  it("only then: a listed place and the names count as the address does", () => {
+    expect(restOf(isIn())).toBe(0);
+    expect(restOf(view({ venue: { placeId: PLAN, name: "Sample Rooms", areaName: null } }, over))).toBe(0);
+    expect(restOf(view({ whoIsGoing: ["Zawadi"] }, over))).toBe(0);
+    expect(restOf(asHost(over))).toBe(REST_MS.over); // the host's page shows no address
+    expect(Math.max(...Object.values(REST_MS))).toBeLessThan(TRUSTED_MS);
+  });
+});
+
+it("a number with no party: one sentence that is true for every reason", async () => {
+  await act(async () => root.render(<PartyGone />));
+  await until(() => text().includes("Your parties"));
+  expect(text()).toContain("We have no party to show for this number. Ask the host.");
+});
+
+describe("signed out with the link off", () => {
+  const off = ok(isIn(HOME, { joinable: false }));
+  const ways: [string, () => Promise<void>][] = [
+    ["here", () => click("Sign out")],
+    ["in another tab", async () => { localStorage.clear(); await fire(window, new Event("storage")); }],
+  ];
+  it.each(ways)("%s: the party is not called full, and nobody is asked to RSVP", async (_where, signOut) => {
+    await open(ok(isIn()));
+    answer = off;
+    await pass(POLL_MS);
+    await signOut();
+    expect(text()).toContain("Already answered?");
+    expect(text()).not.toMatch(/full|still room|RSVP by|Plus-one/);
+    expect(text()).not.toContain(HOME);
+    await click("I already RSVP'd");
+    expect(text()).toContain("Sign in with the number you RSVP'd with to see your RSVP.");
+    expect(text()).not.toMatch(/RSVP with your number|who's coming/);
+  });
+});
+
 describe("what the guest is typing", () => {
   it("stays through readings, with the same field in use, and is sent", async () => {
     await open(ok(view()));
@@ -467,10 +637,63 @@ describe("the host", () => {
     expect(text()).toContain("This party is called off");
   });
 
+  const hostOf = (linkOn: boolean, p: Partial<Party> = {}) => { const v = asHost(p); return { ...v, host: { ...v.host!, linkOn } }; };
+  const SHARE = "from the link you share";
+  it.each([
+    ["the link works", hostOf(true), ["Guests answer on this page, from the link you share."], ["Your link is off", "RSVPs are closed"]],
+    ["the link is off", hostOf(false, { joinable: false }), ["Your link is off. New guests can't open it."], [SHARE, "full", "closed"]],
+    ["RSVPs are closed", hostOf(true, { joinable: false, rsvpOpen: false }), ["RSVPs are closed."], [SHARE, "Your link is off", "full"]],
+    ["both", hostOf(false, { joinable: false, rsvpOpen: false }), ["Your link is off. New guests can't open it. RSVPs are closed."], [SHARE, "full"]],
+    ["the party is full", hostOf(true, { joinable: false }), ["This party is full. New guests can't answer on this page."], [SHARE, "Your link is off", "closed"]],
+  ] as [string, PartyView, string[], string[]][])("reads what their link does: %s", async (_what, v, says, never) => {
+    await open(ok(v));
+    for (const s of says) expect(text()).toContain(s);
+    for (const s of never) expect(text()).not.toContain(s);
+  });
+
+  it("no answer for a minute: no words that are for a guest", async () => {
+    await open(ok(asHost()));
+    answer = offline;
+    await pass(TRUSTED_MS);
+    expect(text()).toContain("This page fills in again as soon as we can. The day and time above may have changed too.");
+    expect(text()).not.toContain("on the list");
+  });
+
+  it("a guest with the main sign-in keeps the form, and what is typed in it, while the server is asked", async () => {
+    mainSignIn();
+    const slow = later();
+    await open(slow.wait);
+    await until(() => reads.length > 0);
+    const field = await type("First name", "Imani");
+    expect(text()).toContain("RSVP with your number");
+    await slow.give(GONE);
+    expect(field.isConnected && field.value).toBe("Imani");
+  });
+
+  it("a late answer about the host changes nothing for a guest who has signed in on the link meanwhile", async () => {
+    mainSignIn();
+    const slow = later();
+    await open(slow.wait);
+    await until(() => reads.length > 0);
+    answer = ok(waiting());
+    await type("First name", "Imani");
+    await type("Phone", "0700000000");
+    await act(async () => box.querySelector("form")!.requestSubmit());
+    await until(() => text().includes("Enter your code"));
+    await type("6-digit code", "123456");
+    await until(() => text().includes("Amani hasn't let you in yet."));
+    await slow.give(ok(asHost()));
+    expect(text()).toContain("Amani hasn't let you in yet.");
+    expect(text()).not.toContain("You're the host");
+    await pass(POLL_MS);
+    expect(reads.at(-1)!.auth).toBe("Bearer access-u-guest");
+  });
+
   it.each([["somebody else", ok(isIn())], ["somebody who has not answered", GONE], ["no connection", offline]])("%s with the main sign-in: the sign-in of the link, and no address", async (_who, r) => {
     mainSignIn();
     await open(r);
-    await until(() => text().includes("RSVP with your number"));
+    await until(() => reads.length > 0);
+    await settle();
     expect(reads).toHaveLength(1);
     expect(text()).toContain("RSVP with your number");
     expect(text()).not.toContain(HOME);
@@ -499,7 +722,11 @@ describe("every state says only what is true", () => {
     ["link off, had answered", ok(isIn(HOME, { joinable: false })), ["Amani has you on the list.", HOME], ["full", "expired"]],
     ["link off, had not answered", GONE, ["This link has expired."], ["Are you coming?", "full"]],
     ["RSVPs closed, had not answered", ok(view({}, { joinable: false, rsvpOpen: false, rsvpDeadline: "2029-12-29T09:00:00Z" })), ["RSVPs are closed"], ["RSVP by", "full"]],
-    ["no approval asked, not answered", ok(view({}, { approvalNeeded: false })), ["The address is only for guests who say they're coming."], ["lets in"]],
+    ["no approval asked, not answered", ok(view({}, { approvalNeeded: false })), ["The address is only for guests who answer Going or Maybe."], ["lets in"]],
+    ["no approval asked any more, but still waiting for room", ok(waiting({ approvalNeeded: false, joinable: false })), ["Amani hasn't let you in yet.", ONLY], ["who answer"]],
+    ["over, was let in, no address", ok(isIn(null, over)), ["This party is over", "Amani had you on the list."], ["hasn't added", "It shows here", "people going"]],
+    ["called off: nobody is counted as going", ok(view({ rsvp: rsvp() }, { ...over, status: "cancelled" })), ["Amani called this party off"], ["people going", "Plus-one"]],
+    ["told no: nothing asks for an answer", ok(view({ rsvp: rsvp({ accepted: false, declined: true }) }, { rsvpDeadline: "2030-01-04T09:00:00Z" })), ["Not this time"], ["RSVP by", "Plus-one"]],
   ];
   it.each(STATES)("%s", async (_state, r, says, never) => {
     await open(r);

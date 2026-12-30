@@ -3,6 +3,7 @@
  * the server said a moment ago.
  *
  * - Read again every 10 s while the page is seen, and at once when the person comes back to it.
+ * - Called off, or over with nothing of the address on the page: about once a minute is enough.
  * - What the server no longer gives goes with that answer: called off, taken off the list, blocked.
  * - No answer for a minute (no connection, our side down): the address goes until the server gives it again.
  * - Left for another page: the address goes first, so the browser's back view holds none.
@@ -17,6 +18,8 @@ import { partyCalls, type GuestCall, type PartyView, type RsvpInput } from "./gu
 export const POLL_MS = 10_000;
 /** How long an answer of the server may stand without a newer one. */
 export const TRUSTED_MS = 60_000;
+/** After an answer that will hardly change (`restOf`): how long the ticks of POLL_MS pass by. */
+export const REST_MS = { cancelled: 55_000, over: 35_000 };
 /** A reading or an RSVP with no answer by then is taken as not answered. */
 export const ANSWER_MS = 15_000;
 
@@ -47,6 +50,16 @@ export function inTime<T>(work: Promise<T>): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(t));
 }
 
+/**
+ * A party that is called off or over does not come back, so it needs few readings. Never less often while a guest is
+ * given the address. Over: soon enough for a second try before the minute of TRUSTED_MS is out.
+ */
+export function restOf(v: PartyView): number {
+  if (v.party.status === "cancelled") return REST_MS.cancelled;
+  const given = v.role !== "host" && (v.address || v.venue || v.whoIsGoing);
+  return v.party.status === "over" && !given ? REST_MS.over : 0;
+}
+
 const seen = () => document.visibilityState === "visible";
 const isFresh = (at: number) => { const age = Date.now() - at; return age >= 0 && age < TRUSTED_MS; };
 
@@ -64,6 +77,8 @@ export function usePartyWatch(planId: string, code: string) {
   const readAfter = useRef(false);
   /** When the last answer shown was asked for. */
   const askedAt = useRef(0);
+  /** How long after `askedAt` nothing is read on a tick. */
+  const rest = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const whoNow = () => (main.current ? main.current.id() : (readSession()?.userId ?? null));
@@ -76,6 +91,7 @@ export function usePartyWatch(planId: string, code: string) {
 
   const show = useCallback((view: PartyView, id: string, asked: number) => {
     askedAt.current = asked;
+    rest.current = restOf(view);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => hide(seen() ? "no" : "checking"), asked + TRUSTED_MS - Date.now());
     setAt({ phase: { kind: "ready", view, who: id }, sure: "yes", party: view.party });
@@ -109,6 +125,7 @@ export function usePartyWatch(planId: string, code: string) {
     // Somebody else signed in, in another tab: this page is theirs now.
     if (other) {
       clearTimeout(timer.current);
+      askedAt.current = 0; // the last answer was not about them
       setAt((s) => ({ ...s, phase: { kind: "loading" }, sure: "yes" }));
     }
     try {
@@ -131,6 +148,7 @@ export function usePartyWatch(planId: string, code: string) {
       }
       if (m !== "no-answer") {
         clearTimeout(timer.current);
+        askedAt.current = 0; // nothing of the last answer stands any more
         setAt((s) => ({ ...s, sure: "yes", phase: m === "gone" ? { kind: "gone" } : { kind: "error", text: errorText(e) } }));
       } else if (!isFresh(askedAt.current)) {
         hide("no");
@@ -202,7 +220,8 @@ export function usePartyWatch(planId: string, code: string) {
     };
     const shown = (e: PageTransitionEvent) => { if (e.persisted) back(); };
     const stored = () => { if (open.current && whoNow() !== who.current) void read(true); };
-    const t = setInterval(() => { if (seen()) void read(); }, POLL_MS);
+    const resting = () => { const age = Date.now() - askedAt.current; return age >= 0 && age < rest.current; };
+    const t = setInterval(() => { if (seen() && !resting()) void read(); }, POLL_MS);
     document.addEventListener("visibilitychange", back);
     window.addEventListener("online", back);
     window.addEventListener("pageshow", shown);

@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { Badge, Button, Chip, ChipRow, Icon, Text, TextField } from "@tonightly/ui-web";
 import { clearSession, readSession } from "../../_lib/store";
 import { errorText } from "../../_lib/errors";
@@ -52,6 +52,8 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
   const [draft, setDraft] = useState<(Draft & { who: string }) | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [look, setLook] = useState<"no" | "asking" | "host">("no");
+  /** The host check is under way, and nobody has signed in here since it began. */
+  const looking = useRef(false);
   const terms = useLinkTerms(<RsvpCardSkeleton label="Opening the invite…" />);
   const party = latest ?? preview;
   const host = party.hostFirstName ?? "The host";
@@ -59,11 +61,16 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
   useEffect(() => {
     if (!terms.ready) return;
     if (readSession()) void start();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React
-    else if (hasMainSignIn()) setLook("asking");
+    else if (hasMainSignIn()) {
+      looking.current = true;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React
+      setLook("asking");
+    }
   }, [terms.ready, start]);
 
   const onLook = useCallback((as: MainSignIn | null) => {
+    if (!looking.current) return;
+    looking.current = false;
     setLook(as ? "host" : "no");
     if (as) void start(as);
   }, [start]);
@@ -82,6 +89,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
     const { call } = await import("../../_lib/api");
     const answer = reminderAnswer(r);
     if (answer !== null) void call("recordConsent", { body: remindersConsent(answer) }).catch(() => undefined);
+    looking.current = false;
     setLook("no");
     await start();
   }
@@ -98,7 +106,14 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
   const calledOff = party.status === "cancelled";
   const over = party.status === "over";
   const form = stage === "answer" || (!!view?.rsvp && !view.rsvp.declined && (editing || !!mine) && party.rsvpOpen);
-  const showArea = !calledOff && !whereOf(view) && stage !== "cant" && stage !== "declined";
+  /** Somebody new can answer here. Without a link, or with one that is off, closed or full, nobody can. */
+  const canJoin = party.joinable && !!code;
+  const canAnswer = party.rsvpOpen && (view ? isHost || stage === "answer" || (!!view.rsvp && !view.rsvp.declined) : canJoin);
+  /** Only the first look at the link says that the party is full: later, "not joinable" may also be a link that is off. */
+  const fullOrClosed = !party.rsvpOpen || !latest;
+  /** Waiting for the host, also when the host no longer asks for approval: that lets nobody in while there is no room. */
+  const letsIn = party.approvalNeeded || stage === "waiting" || !!view?.host?.counts.waiting;
+  const showArea = !calledOff && !over && !whereOf(view) && stage !== "cant" && stage !== "declined";
   const lookup = look === "no" ? null : <Suspense fallback={null}><HostLook planId={planId} onAnswer={onLook} /></Suspense>;
 
   // The server has no party here for this person. The same page as any ended link, so it gives no hint why.
@@ -113,13 +128,13 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
         organiser={host}
         title={party.title}
         when={formatWhen(party.planDate, party.window)}
-        count={party.goingCount ? `${people(party.goingCount)} going` : undefined}
-        closes={party.rsvpDeadline && party.rsvpOpen ? `RSVP by ${formatDeadline(party.rsvpDeadline)}` : null}
+        count={party.goingCount && !calledOff && !over ? `${people(party.goingCount)} going` : undefined}
+        closes={party.rsvpDeadline && canAnswer ? `RSVP by ${formatDeadline(party.rsvpDeadline)}` : null}
       >
         <div className="g-row g-hero-badges">
           <Badge tone="glass" icon="sparkle" iconWeight="fill">{partyTypeLabel(party.type)}</Badge>
           {party.adultsOnly ? <Badge tone="glow">18+, bring ID</Badge> : null}
-          {party.plusOnesAllowed ? <Badge tone="glass">{party.plusOnesAllowed === 1 ? "Plus-one welcome" : `Bring up to ${party.plusOnesAllowed}`}</Badge> : null}
+          {party.plusOnesAllowed && canAnswer ? <Badge tone="glass">{party.plusOnesAllowed === 1 ? "Plus-one welcome" : `Bring up to ${party.plusOnesAllowed}`}</Badge> : null}
         </div>
       </Hero>
 
@@ -129,7 +144,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
           <div>
             <Text variant="label" as="p">{party.areaName ?? "Location"}</Text>
             <Text variant="caption" color="muted" as="p">
-              {stage === "in" && sure === "yes" ? `${host} hasn't added the address yet. It shows here when they do.` : onlyFor(party, isHost ? null : host)}
+              {stage === "in" && sure === "yes" ? `${host} hasn't added the address yet. It shows here when they do.` : onlyFor(letsIn, isHost ? null : host)}
             </Text>
           </div>
         </section>
@@ -140,15 +155,15 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
           <Text variant="title-3" as="h2">{isHost ? "This party is called off" : `${host} called this party off`}</Text>
           <Text as="p" color="text-2" className="g-gap-xs">{isHost ? "New guests can't open it any more." : `It isn't happening, so please don't travel. Questions? Ask ${host}.`}</Text>
         </section>
-      ) : phase.kind === "signin" && look !== "asking" && !signingOut ? (
-        (!party.joinable || !code) && !member ? (
-          <section className="g-card"><Text variant="title-3" as="h2">{over ? "This party is over" : !party.rsvpOpen ? "RSVPs are closed" : code ? "This party is full" : "Already answered?"}</Text>
-            <Text as="p" color="text-2" className="g-gap-xs">{over || !code ? "" : `Ask ${host} if there's still room. Already answered? `}Sign in to see your RSVP, and the address if you&apos;re on the list.</Text>
+      ) : phase.kind === "signin" && !signingOut ? (
+        !canJoin && !member ? (
+          <section className="g-card"><Text variant="title-3" as="h2">{over ? "This party is over" : !party.rsvpOpen ? "RSVPs are closed" : code && fullOrClosed ? "This party is full" : "Already answered?"}</Text>
+            <Text as="p" color="text-2" className="g-gap-xs">{over || !code || !fullOrClosed ? "" : `Ask ${host} if there's still room. Already answered? `}Sign in to see your RSVP, and the address if you&apos;re on the list and there is one.</Text>
             <div className="g-gap-md"><Button variant="secondary" onClick={() => setMember(true)}>I already RSVP&apos;d</Button></div></section>
         ) : (
           <SignIn
-            title="RSVP with your number"
-            intro={`So ${host} knows who's coming. ${onlyFor(party, host)}`}
+            title={canJoin ? "RSVP with your number" : "Already answered?"}
+            intro={canJoin ? `So ${host} knows who's coming. ${onlyFor(letsIn, host)}` : "Sign in with the number you RSVP'd with to see your RSVP."}
             submitLabel="Send code"
             onSignedIn={onSignedIn}
             onWarm={() => void import("../../_lib/api").catch(() => undefined)}
@@ -171,14 +186,14 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
       ) : sure !== "yes" ? (
         <section className="g-card" role="status" data-testid="party-unsure">
           <Text variant="title-3" as="h2">We can&apos;t check this right now</Text>
-          <Text as="p" color="text-2" className="g-gap-xs">This page fills in again as soon as we can, with the address if you&apos;re on the list. The day and time above may have changed too.</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">This page fills in again as soon as we can{isHost ? "" : ", with the address if you're on the list and there is one"}.{over ? "" : " The day and time above may have changed too."}</Text>
           <div className="g-gap-md"><Button variant="secondary" loading={sure === "retrying"} onClick={tryAgain}>Try again</Button></div>
         </section>
       ) : isHost ? (
         <section className="g-card" role="status">
           <Text variant="overline" color="primary" as="p">You&apos;re the host</Text>
           <Text variant="title-3" as="h2">{over ? "This party is over" : `${view!.host ? view!.host.counts.going + view!.host.counts.plusOnes : party.goingCount} going${view!.host?.counts.waiting ? `, ${view!.host.counts.waiting} waiting for you` : ""}`}</Text>
-          <Text as="p" color="text-2" className="g-gap-xs">{over ? "Guests can't answer any more." : "Guests answer on this page, from the link you share."}</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">{hostNote(view!)}</Text>
         </section>
       ) : stage === "closed-no-answer" ? (
         <section className="g-card" role="status">
@@ -210,8 +225,17 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
 }
 
 /** Who gets the address. True whether or not there is one yet. `host` null: said to the host. */
-function onlyFor(p: PartyPreview, host: string | null): string {
-  return `The address is only for guests ${p.approvalNeeded ? `${host ?? "you"} let${host ? "s" : ""} in` : "who say they're coming"}.`;
+function onlyFor(letsIn: boolean, host: string | null): string {
+  return `The address is only for guests ${letsIn ? `${host ?? "you"} let${host ? "s" : ""} in` : "who answer Going or Maybe"}.`;
+}
+
+/** What the host's own link does now. */
+function hostNote({ party, host }: PartyView): string {
+  if (party.status === "over") return "Guests can't answer any more.";
+  const off = host?.linkOn === false;
+  const says = [off && "Your link is off. New guests can't open it.", !party.rsvpOpen && "RSVPs are closed."].filter(Boolean);
+  if (says.length) return says.join(" ");
+  return party.joinable ? "Guests answer on this page, from the link you share." : "This party is full. New guests can't answer on this page.";
 }
 
 /** The address, or the listed place, while the server gives it. */
@@ -339,8 +363,8 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
         </section>
       ) : null}
       {view.whoIsGoing?.length ? (
-        <section className="g-card" aria-label="Who's going">
-          <Text variant="label" as="h2">Who&apos;s going</Text>
+        <section className="g-card" aria-label={over ? "Who was going" : "Who's going"}>
+          <Text variant="label" as="h2">{over ? "Who was going" : "Who's going"}</Text>
           <Text as="p" color="text-2" className="g-gap-xs">{view.whoIsGoing.join(", ")}</Text>
         </section>
       ) : null}

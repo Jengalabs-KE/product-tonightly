@@ -76,7 +76,8 @@ our data; web search and the page reader stay off. Settings (`services/agents/sr
 
 After a recorded no to Tilly (`ai_assistant`) a question and a Take draft are refused as at a pause, before the words
 are read or a voice note is listened to, and the waiting note is deleted (`said-no.ts`). Only a recorded no refuses: no
-answer goes through. The error line then carries `code: "consent_needed"`, so a newer app asks again; older ones show
+answer goes through, but by rules only. Words reach the model, the web search or speech to text only after a saved yes;
+with no answer, and signed out, nothing goes to an outside provider and a voice note is refused. The error line then carries `code: "consent_needed"`, so a newer app asks again; older ones show
 the message. If the record cannot be read, a signed-in person's words wait too.
 
 ## Pause switches

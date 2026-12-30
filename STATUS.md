@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the privacy pages say what is so (pxpriv1)
+
+The website, the app's notice and the web app name the same times and the same rules, and a test compares them. A person who said no to an outside service is told so by the server too. No database step. What is left has its rows in docs/OPEN-ITEMS.md; some points are for the advocate. See `.handover/pxpriv1-fix4.md`.
+
 ## 30 Dec 2026: the small findings of finding places on the phone (pxwalk9)
 
 The way back stands under the status bar on every page of a search and can be tapped. "Write a Take" opens from a place, for that place, and sends once. Words in another alphabet get a true answer. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk9-fix1.md`.

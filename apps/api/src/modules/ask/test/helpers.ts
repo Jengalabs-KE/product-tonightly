@@ -104,6 +104,14 @@ export async function member(env: TestEnv) {
   return signIn(env);
 }
 
+/** A member with a saved yes to Tilly: without it nothing goes to the model, the web or speech to text (said-no.test.ts). */
+export async function yesMember(env: TestEnv) {
+  const m = await member(env);
+  const r = await call(env, { token: m.token }, "POST", "/me/consents", { type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "test" });
+  if (r.status !== 201) throw new Error(`the yes was not saved: ${r.status}`);
+  return m;
+}
+
 const OPEN_LATE = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), ["10:00-02:00"]]));
 
 /** Made-up live places in an area with a tag, checked today (no real venue). */

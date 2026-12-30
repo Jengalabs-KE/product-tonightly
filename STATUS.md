@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
+
+Every list with a filter goes to its true end, page by page, and the words say only what is known. Pictures and areas read right. No server code, no database step. The search function itself still looks only at the nearest places before it filters; that is mended in its own piece before the test site is filled. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk1-fix2.md`.
+
 ## 30 Dec 2026: room on the plan page of the website (pxsize)
 
 The plan page loads less before the first screen, so there is room under the size limit again. The question about the terms comes in time on a slow line, and a link opens at once. After a vote by key the keyboard goes on to the next card. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsize-fix2.md`.

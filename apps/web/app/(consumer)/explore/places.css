@@ -1,0 +1,2 @@
+/* Explore's place cards: the line ends with the distance, so it wraps and is not cut. Loaded by Explore only. */
+.c-places .tn-card-body > p.tn-ell { white-space: normal; }

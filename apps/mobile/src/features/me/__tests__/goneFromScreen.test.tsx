@@ -101,6 +101,8 @@ describe("a 403 or a 404 takes away what is on screen", () => {
     const h = await b17Harness();
     open(h, page());
     await screen.findAllByText(old);
+    // The first visit reads more than what shows first: none of it may still be on its way when the next read is held.
+    await h.answered();
     cleanup();
     const gone = h.hold(call);
     open(h, page());

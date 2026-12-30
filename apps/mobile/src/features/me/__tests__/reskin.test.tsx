@@ -80,6 +80,7 @@ describe("each screen renders in light and dark", () => {
         const h = await b17Harness({ signedIn: s.signedIn, theme });
         const { container } = render(h.wrap(s.element()));
         await s.ready();
+        await h.answered();
         // Let the slower calls land, so both themes are read at the same point.
         await waitFor(() => expect(container.querySelector('[role="progressbar"]')).toBeNull());
         pages[theme] = describePage(container);

@@ -12,6 +12,7 @@ import { NameScreen } from "../screens/Name";
 import { PhoneScreen } from "../screens/Phone";
 import { recordTerms } from "../terms";
 import { harness } from "./harness";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 type H = Awaited<ReturnType<typeof harness>>;
 const TICKED = "2026-12-22T09:00:00.000Z";
@@ -63,6 +64,7 @@ describe("sign-up on the phone asks no age", () => {
     fireEvent.change(screen.getByTestId("name-input"), { target: { value: "Amani" } });
     await waitFor(() => expect(disabled("next")).toBe(false));
     expect(screen.queryByTestId("terms-agree")).toBeNull();
+    await hookedUp();
     fireEvent.click(screen.getByTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
     expect(patches(h)).toEqual([{ firstName: "Amani" }]);

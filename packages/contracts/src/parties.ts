@@ -205,7 +205,18 @@ export const PartyGuest = z.object({
 });
 export const PartyGuestList = z.object({ guests: z.array(PartyGuest), counts: PartyCounts });
 
-export const DecideGuestBody = z.strictObject({ accept: z.boolean() });
+/** Where a guest stands with the host: not decided yet, let in, or told "not this time". */
+export const GuestStanding = z.enum(["waiting", "let_in", "refused"]);
+export type GuestStanding = z.infer<typeof GuestStanding>;
+
+export const DecideGuestBody = z.strictObject({
+  accept: z.boolean(),
+  /**
+   * How the guest stood on the page that was tapped. When the answer has been given from another phone
+   * meanwhile, the tap is refused (409) instead of turning that answer round. Not given: not checked.
+   */
+  was: GuestStanding.optional(),
+});
 
 export const PartyMessage = z.object({ id: Uuid, body: z.string(), createdAt: IsoTime });
 export const PartyMessageList = z.object({ messages: z.array(PartyMessage) });
@@ -248,7 +259,7 @@ export const partyRoutes = {
     body: UpdatePartyBody, response: PartyView, status: 200,
     summary: "Change the party (host). Guests who are coming hear about a new time or place." }),
   cancelParty: r({ method: "POST", path: "/parties/:planId/cancel", access: "user", limit: "write", params: PartyParams,
-    response: PartyView, status: 200, summary: "Call the party off (host). Everyone who answered going or maybe is told." }),
+    response: PartyView, status: 200, summary: "Call the party off (host). Those who answered going or maybe get a notice, if they have the app and notices on." }),
   rsvpParty: r({ method: "PUT", path: "/parties/:planId/rsvp", access: "user", limit: "write", params: PartyParams,
     body: RsvpBody, response: PartyView, status: 200,
     summary: "Going, maybe or can't go, with plus-ones and answers. The first answer needs the link code." }),

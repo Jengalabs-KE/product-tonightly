@@ -17,6 +17,7 @@
 import { Hono, type Context } from "hono";
 import type { Deps } from "../../deps";
 import { safeEqual } from "../../lib/crypto";
+import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { callerIp } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
@@ -35,6 +36,7 @@ import {
 } from "./contract";
 import { consoleActions, trendingRunAction } from "./console";
 import { cancelTesterCode, createTesterCode, listTesterCodes } from "../auth/testers";
+import { sendHeldPartyNews } from "../parties/jobs";
 import { runTrendingNow } from "../places/trending";
 import { weekOf, weeklyReport } from "../weekly";
 
@@ -143,6 +145,15 @@ async function readWeekly(deps: Deps, c: Context, auth: AdminAuth | null, fetchF
   return weeklyReport(deps, who.userId, week);
 }
 
+/** An account that this action gave back hears what the hosts of its parties did while it was paused. In the action's own transaction. */
+async function afterGivenBack(tx: Tx, name: string, input: Record<string, unknown>): Promise<void> {
+  if (!(name === "report.decide" && input.action === "restore") && !(name === "report.appeal" && input.outcome === "overturned")) return;
+  const [u] = await tx<{ id: string }[]>`
+    select u.id from public.reports r join public.users u on r.target_table = 'users' and u.id = r.target_id
+     where r.id = ${String(input.reportId)} and u.status = 'active'`;
+  if (u) await sendHeldPartyNews(tx, u.id);
+}
+
 async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn: typeof fetch | undefined): Promise<unknown> {
   const who = await staffCaller(deps, c, auth, fetchFn);
   const name = c.req.param("name") ?? "";
@@ -165,7 +176,11 @@ async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn
   if (tester) return runTesterAction(deps, name as TesterActionName, who.userId, parsed.data);
   if (trendingRun) return runTrendingNow(deps);
   const call = buildAdminCall(name as SqlActionName, who.userId, parsed.data as Record<string, unknown>);
-  const [row] = await deps.db.service(who.userId, (tx) => tx.unsafe(call.text, call.values));
+  const [row] = await deps.db.service(who.userId, async (tx) => {
+    const rows = await tx.unsafe(call.text, call.values);
+    await afterGivenBack(tx, name, parsed.data as Record<string, unknown>);
+    return rows;
+  });
   return (row as { result?: unknown } | undefined)?.result ?? null;
 }
 

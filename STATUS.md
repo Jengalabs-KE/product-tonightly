@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the host's side of a party, and never more people than places (pxparty1, pxparty3)
+
+Parties stay switched off. The host sees who is coming and says yes or no to each guest. Nobody is let in past the places a party has, also when several answer at one moment. A no, a call-off, a new time or fewer plus-ones reaches each guest it is for, once, also after an account was away; after the party nobody is told to come. One privacy point about the host's guest list is closed. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty1-fix2.md` and `.handover/pxparty3-fix2.md`.
+
 ## 30 Dec 2026: the staff console finds a listing by its whole name (pxwalk14)
 
 The small findings of the staff pages are mended. The searches of Places, Events, Agents, duplicates and takedowns find a listing by its whole name, and a list that is cut says so. The pickers of Editorial and Collections still have their own search and its old fault; that is a row, first of the staff pieces later. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk14-fix2.md`.

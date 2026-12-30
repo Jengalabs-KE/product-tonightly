@@ -10,7 +10,7 @@ const { DeleteScope } = await import("./DataRights");
 
 const flat = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const words = flat(renderToStaticMarkup(<DeleteScope />));
-const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.";
+const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told. Your answer to a party, with your first name, stays on its guest list until your account is deleted.";
 
 describe("what deleting an account does, in words", () => {
   it("names what goes", () => {

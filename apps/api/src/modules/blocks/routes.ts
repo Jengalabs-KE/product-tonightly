@@ -18,6 +18,7 @@
  */
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, notFound } from "../../lib/errors";
+import { stillHere } from "../parties/read";
 import { FINAL_STATES } from "../bookings/self/routes";
 import { enqueue } from "../../worker/queue";
 import { retrying } from "../consents/retry";
@@ -30,12 +31,13 @@ const OVER = ["happened", "cancelled", "expired"];
 
 /**
  * Any account that exists, whether or not its profile is visible to the caller: a person you met in a Plan may
- * keep their profile private and you can still block them. Your own ID in capitals is still you.
+ * keep their profile private and you can still block them. `stillHere`: which accounts exist, by the one rule the
+ * parties use too. Your own ID in capitals is still you.
  */
 async function requireOther(tx: Tx, me: string, asked: string): Promise<string> {
   const id = asked.toLowerCase();
   if (id === me.toLowerCase()) throw bad("You can't block yourself.");
-  const [u] = await tx`select 1 from public.users where id = ${id} and deleted_at is null`;
+  const [u] = await tx`select 1 from public.users u where u.id = ${id} and ${stillHere(tx)}`;
   if (!u) throw notFound("No such person.");
   return id;
 }
@@ -53,6 +55,18 @@ const waitingIn = (tx: Tx, organiser: string, person: string) => tx`
 export const SETTLE_BLOCK_JOB = "blocks.settle";
 /** Seconds after a block. The second is well past the longest a request can run. */
 const SETTLE_AGAIN = [10, 120];
+
+/**
+ * The answers of these two at each other's parties go. The parties are locked first: an answer on its way holds that
+ * lock, so it is either there by now or reads the block when its turn comes.
+ */
+async function dropPartyAnswers(tx: Tx, me: string, them: string): Promise<void> {
+  await tx`select p.id from public.plans p
+            where p.kind = 'party' and p.organiser_id in (${me}, ${them}) and p.status <> all(${OVER}::text[]) order by p.id for update`;
+  await tx`delete from public.party_rsvps r using public.plans p
+            where p.id = r.plan_id and p.kind = 'party' and p.status <> all(${OVER}::text[])
+              and ((p.organiser_id = ${me} and r.user_id = ${them}) or (p.organiser_id = ${them} and r.user_id = ${me}))`;
+}
 
 /** Everything a block ends, for a block that is there. Safe to run again: it only takes away. */
 async function settleBlock(tx: Tx, me: string, them: string): Promise<void> {
@@ -78,9 +92,7 @@ async function settleBlock(tx: Tx, me: string, them: string): Promise<void> {
     }
 
     // Parties: neither sees the other's any more, so the answers go too, and an unblock does not bring them back.
-    await tx`delete from public.party_rsvps r using public.plans p
-              where p.id = r.plan_id and p.kind = 'party' and p.status <> all(${OVER}::text[])
-                and ((p.organiser_id = ${me} and r.user_id = ${them}) or (p.organiser_id = ${them} and r.user_id = ${me}))`;
+    await dropPartyAnswers(tx, me, them);
 
     // Nor do they stay on as a co-host of a party the blocker hosts.
     await tx`delete from public.plan_members m using public.plans p
@@ -115,7 +127,7 @@ export const blockHandlers: TakeHandlers = {
     const rows = await deps.db.service(user.userId, (tx) => tx<{ id: string; handle: string | null; firstName: string | null; photoPath: string | null; blockedAt: Date }[]>`
       select u.id, u.handle, u.first_name, u.photo_path, b.created_at as blocked_at
         from public.blocks b join public.users u on u.id = b.blocked_id
-       where b.blocker_id = ${user.userId} and u.deleted_at is null
+       where b.blocker_id = ${user.userId} and ${stillHere(tx)}
        order by b.created_at desc, u.id`);
     return { blocked: rows.map((r) => ({ id: r.id, handle: r.handle, firstName: r.firstName, photoPath: r.photoPath, blockedAt: isoReq(r.blockedAt) })) };
   }),
@@ -157,8 +169,14 @@ export const blockHandlers: TakeHandlers = {
 
   unblockUser: takeHandler("unblockUser", async ({ deps, user, params }) => {
     // Only the caller's own row. A block the other person made is never touched, and nothing here says there is one.
-    await deps.db.service(user.userId, (tx) => tx`
-      delete from public.blocks where blocker_id = ${user.userId} and blocked_id = ${params.userId}`);
+    await retrying(() => deps.db.service(user.userId, async (tx) => {
+      const [mine] = await tx<{ them: string }[]>`
+        select blocked_id as them from public.blocks where blocker_id = ${user.userId} and blocked_id = ${params.userId} for update`;
+      if (!mine) return;
+      // An answer that slipped in beside the block took no place at the party. It must not take one now.
+      await dropPartyAnswers(tx, user.userId, mine.them);
+      await tx`delete from public.blocks where blocker_id = ${user.userId} and blocked_id = ${mine.them}`;
+    }));
     return { blocked: false };
   }),
 };

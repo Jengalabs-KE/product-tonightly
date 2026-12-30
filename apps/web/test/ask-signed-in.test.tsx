@@ -177,8 +177,12 @@ describe("signed in", () => {
     localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
     await open();
-    expect(asks.map((a) => a.headers.get("authorization"))).toEqual(["Bearer made-up-new"]);
-    expect(box.textContent).toContain("Test Grill");
+    // The call is loaded on first use, which takes no fixed number of steps: wait for the Ask and its answer.
+    await vi.waitFor(async () => {
+      await settle();
+      expect(box.textContent).toContain("Test Grill");
+    }, { timeout: 4000 });
+    expect(sent()).toEqual(["Bearer made-up-new"]);
   });
 });
 

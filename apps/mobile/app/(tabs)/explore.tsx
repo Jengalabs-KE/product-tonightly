@@ -6,8 +6,7 @@ import { SearchEntry } from "@/src/features/search";
 export default function ExploreTab() {
   return (
     <>
-      <ExploreScreen />
-      <SearchEntry />
+      <ExploreScreen entry={<SearchEntry />} />
       <LostOnTab />
     </>
   );

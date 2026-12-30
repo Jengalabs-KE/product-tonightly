@@ -35,8 +35,8 @@ Plansy works because people share honest views about real nights out. These rule
 ### Respect other people's work
 
 - Post photos you took. Do not copy other people's photos, posters or reviews.
-- **People in your photos.** If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised. When you add a photo, you tell us who is in it; a photo without that answer is shown only to you. **(From P2 step 2.4; not live yet: today nobody is asked who is in a photo.)**
-- If you are in someone's photo and did not agree, use **Report**. We hide the photo at once and decide within 24 hours. **(From P2 step 2.4; not live yet: today a report can only target a whole Take, and a `personal_data` report hides it only when its text holds a phone number.)**
+- **People in your photos.** If someone can be recognised in your photo (their face, a name tag, or your caption names them), post it only if they agreed. This includes friends, venue staff and people in a crowd. Never post a photo where a child can be recognised.
+- If you are in someone's photo and did not agree, use **Report**. A person checks your report.
 - Event posters may be shared by the promoter or venue, or forwarded to us so we can list the event; we store them only with the owner's agreement.
 
 ### Parties and plans

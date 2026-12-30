@@ -6,8 +6,13 @@
 // An API from before says nothing, and nothing is kept.
 import { read, termsKey } from "./terms";
 
-/** How long a page or a link waits for the API's answer about the terms (termsCheck.ts). */
+/** How long a plan or party link waits for the API's answer about the terms (useLinkTerms.tsx). */
 export const TERMS_CHECK_MS = 3000;
+// The pages of a signed-in person wait longer (termsCheck.ts). On a slow line all of this must arrive in that time, one
+// after the other: the API client with its schemas (about 32 KB, fetched with the first call), then the question and its
+// answer. They do not have the line to themselves: a font, the page's later files and the menu's page previews share it.
+// Do not shorten it without measuring that on a slow line.
+export const TERMS_PAGE_CHECK_MS = 4500;
 
 /** Accounts whose "no record" came after the page had gone on: nobody is taken away from it, the next opening asks. */
 export const late = new Set<string>();

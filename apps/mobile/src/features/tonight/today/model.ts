@@ -1,7 +1,6 @@
 /** Today rows on the phone: loading the one `GET /today` call and turning a card into words. No second ranking. */
 import type { ResponseOf } from "@tonightly/contracts";
-import { formatClock } from "@tonightly/ui-native";
-import { cityParts } from "../../explore/hub/time";
+import { cityParts, clock, plainTimes } from "../../explore/hub/time";
 import { checked, flagBadges } from "../../explore/hub/words";
 import { DEFAULT_TZ, dayOf, dayText, minutesOf } from "../../plan/logic/time";
 import type { HubSource, Where } from "../../explore/hub/feeds";
@@ -27,7 +26,7 @@ export function expectedRows(chip: TodayChipKey | undefined, at: Date): number {
 
 /** The engine's reason, only when it ranked the card. No percentage (U33): a 0 to 1 score read "0% match". */
 export function matchLine(c: Pick<TodayCard, "match">): string | null {
-  return c.match?.reason || null;
+  return c.match?.reason ? plainTimes(c.match.reason) : null;
 }
 
 /** "Sold out · Checked 3 hours ago": the card's warnings and its last check. Always said, never dropped. */
@@ -44,5 +43,5 @@ export function metaOf(c: TodayCard): string {
 /** "Fri 4 Dec, 8pm", in the city's time. */
 function startText(iso: string): string {
   const day = dayOf(new Date(iso), DEFAULT_TZ);
-  return `${dayText(day)}, ${formatClock(minutesOf(iso, day, DEFAULT_TZ))}`;
+  return `${dayText(day)}, ${clock(minutesOf(iso, day, DEFAULT_TZ))}`;
 }

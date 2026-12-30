@@ -7,7 +7,7 @@ import { classifyKey } from "../../../../../../services/agents/src/finder/classi
 import { fakeIp } from "../../../../test/helpers";
 import { FixtureProvider } from "../agents";
 import { setAskRuntime } from "../runtime";
-import { ask, askEnv, call, member, parse, seedTagged, type AskEnv } from "./helpers";
+import { ask, askEnv, call, yesMember as member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 // "cosy" is a word the rules do not understand, so with a model on the model reads this Ask (a plain

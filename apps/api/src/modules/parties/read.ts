@@ -66,6 +66,7 @@ export async function loadParty(tx: Tx, planId: string, opts: { forUpdate?: bool
            d.adults_only, d.show_guest_list, d.place_id, pl.name as place_name, pa.name as place_area_name,
            (select coalesce(sum(1 + r.plus_ones), 0)::int from public.party_rsvps r
              where r.plan_id = p.id and r.answer = 'going' and r.accepted and not r.declined
+               and exists (select 1 from public.users g where g.id = r.user_id and g.deleted_at is null)
                and not private.is_blocked_between(p.organiser_id, r.user_id)) as going_count,
            now() as now
       from public.plans p
@@ -152,15 +153,17 @@ export function preview(p: PartyRow): PartyPreview {
   };
 }
 
-export async function counts(tx: Tx, planId: string) {
+/** The host's numbers, for the people `guestRows` lists: nobody across a block with the host or with `viewerId`, no deleted account. */
+export async function counts(tx: Tx, planId: string, viewerId: string) {
   const [c] = await tx<{ going: number; maybe: number; cant: number; waiting: number; plusOnes: number }[]>`
     select count(*) filter (where r.answer = 'going' and r.accepted)::int as going,
            count(*) filter (where r.answer = 'maybe' and r.accepted)::int as maybe,
            count(*) filter (where r.answer = 'cant')::int as cant,
            count(*) filter (where r.answer <> 'cant' and not r.accepted)::int as waiting,
            coalesce(sum(r.plus_ones) filter (where r.answer = 'going' and r.accepted), 0)::int as plus_ones
-      from public.party_rsvps r join public.plans p on p.id = r.plan_id
-     where r.plan_id = ${planId} and not r.declined and not private.is_blocked_between(p.organiser_id, r.user_id)`;
+      from public.party_rsvps r join public.plans p on p.id = r.plan_id join public.users u on u.id = r.user_id
+     where r.plan_id = ${planId} and not r.declined and u.deleted_at is null
+       and not private.is_blocked_between(p.organiser_id, r.user_id) and not private.is_blocked_between(${viewerId}::uuid, r.user_id)`;
   return c!;
 }
 
@@ -198,7 +201,7 @@ export async function partyView(tx: Tx, planId: string, userId: string, opts: { 
     venue: details && p.placeId && p.placeName ? { placeId: p.placeId, name: p.placeName, areaName: p.placeAreaName } : null,
     whoIsGoing,
     host: host
-      ? { linkCode: p.linkCode, linkOn: linkOn(p), maxGuests: p.maxGuests, showGuestList: p.showGuestList, counts: await counts(tx, planId) }
+      ? { linkCode: p.linkCode, linkOn: linkOn(p), maxGuests: p.maxGuests, showGuestList: p.showGuestList, counts: await counts(tx, planId, userId) }
       : null,
   };
 }

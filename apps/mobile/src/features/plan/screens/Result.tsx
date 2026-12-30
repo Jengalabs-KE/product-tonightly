@@ -22,7 +22,7 @@ import { dayText, deadlineText, windowText } from "../logic/time";
 import type { Pitch, Place, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking } from "../data/bookingPort";
-import { currentBooking } from "../data/booking";
+import { currentBooking, planMovedOn } from "../data/booking";
 import { everyoneWhoVoted } from "../ui/deck";
 import { CantMakeIt, NoteLine, PlanFrame, nameOf, useBack } from "../ui/parts";
 
@@ -72,7 +72,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const insets = useSafeAreaInsets();
   const back = useBack(`/plan/${d.plan.id}`);
   const plan = d.plan;
-  const [changed, setResult] = useState<Result | null>(null);
+  // The answer to a tap here, until the plan was read after it (`from`: the first read did not bring a result, a later one may).
+  const [tapped, setTapped] = useState<{ result: Result | null; from: number | null } | null>(null);
+  const changed = tapped && !(tapped.from !== null && d.result && d.at > tapped.from) ? tapped.result : null;
   // Open again (a quick re-vote after the venue said no): the old result no longer stands. Just
   // after a lock the copy on screen can still say "voting" until the first refresh lands.
   const [mountedAt] = useState(() => Date.now());
@@ -146,15 +148,19 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     setBusy(what);
     setErr(null);
     try {
-      if (what === "confirm") setResult((await api.call("confirmResult", { params: { planId: plan.id } })).result);
-      else if (what === "other") setResult((await api.call("pickOtherWinner", { params: { planId: plan.id } })).result);
+      let answer: Result | null = null;
+      if (what === "confirm") answer = (await api.call("confirmResult", { params: { planId: plan.id } })).result;
+      else if (what === "other") answer = (await api.call("pickOtherWinner", { params: { planId: plan.id } })).result;
       else {
         await api.call("reopenPlan", { params: { planId: plan.id }, body: {} });
         await q.refresh();
         router.replace(`/plan/${plan.id}` as never);
         return;
       }
-      await q.refresh();
+      // The plan's own copy has it now, and any later change too: this answer must not stay over that.
+      setTapped({ result: answer, from: null });
+      const read = await q.refresh();
+      setTapped(read?.result ? null : { result: answer, from: Date.now() });
     } catch (e) {
       setErr(messageFor(e));
     } finally {
@@ -163,7 +169,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   };
 
   const bookingLine = booking
-    ? booking.state === "confirmed" ? "You're booked." : ["declined", "no_reply"].includes(booking.state) ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
+    ? planMovedOn(booking) && booking.state !== "confirmed" ? "Nothing is booked. An earlier request is still open." : booking.state === "confirmed" ? "You're booked." : booking.on === "no_show" ? null : booking.state === "no_reply" || (booking.on === "send_failed" && !booking.handoff?.withDesk) || booking.on === "released" ? "There's no table yet. Let's re-plan." : booking.state === "declined" ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
   const people = tableSizeOf(plan);
   const timeText = day && window ? windowText(window, day) : "";
@@ -325,9 +331,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   )}
                 </>
               ) : booking || plan.status === "booking" || plan.status === "booked" ? (
-                <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
+                <Button key="booking" variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
               ) : winner.eventId ? (
-                <Button variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
+                <Button key="event" variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
                 <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>The organiser books it. You'll see it here.</Text>
               ) : null}

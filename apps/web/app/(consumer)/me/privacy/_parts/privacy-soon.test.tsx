@@ -60,6 +60,24 @@ describe("Me > Privacy: contacts", () => {
   });
 });
 
+describe("Me > Privacy: a yes for contacts given before", () => {
+  it("stays as it is until it is taken back, and is then not asked for again", async () => {
+    contacts = true;
+    await mount();
+    expect(sw("Contacts")!.getAttribute("aria-checked")).toBe("true");
+    expect(card("consents").textContent).toContain("Finding friends from contacts opens soon.");
+    expect(written()).toEqual([]);
+    await tap(sw("Contacts")!);
+    contacts = false;
+    await tap([...host.querySelectorAll("button")].find((b) => b.textContent === "Turn off and delete")!);
+    expect(written()).toMatchObject([{ body: { type: "contacts", granted: false } }]);
+    expect(sw("Contacts")!.getAttribute("aria-checked")).toBe("false");
+    await tap(sw("Contacts")!);
+    expect(host.querySelector('[data-testid="ask-contacts"]')).toBeNull();
+    expect(written()).toHaveLength(1);
+  });
+});
+
 describe("Me > Privacy: notes stay by the switch", () => {
   it("a failed save says so inside its card", async () => {
     failWrites = true;

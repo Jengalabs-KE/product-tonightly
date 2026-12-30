@@ -227,7 +227,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                   onVote={(v) => void cast(queue[0]!, v, "swipe")}
                 />
               </View>
-              <RoundVoteButtons placeName={queue[0].target?.name ?? "this place"} onVote={(v) => void cast(queue[0]!, v, "swipe")} />
+              <RoundVoteButtons key={queue[0].id} placeName={queue[0].target?.name ?? "this place"} onVote={(v) => void cast(queue[0]!, v, "swipe")} />
             </>
           ) : (
             <View style={{ gap: 12, alignSelf: "stretch" }}>

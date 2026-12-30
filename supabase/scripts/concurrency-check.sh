@@ -6,6 +6,7 @@
 #   3. refunds: 20 requests at once, each for the full amount -> exactly 1 refund stored.
 #   4. audit chain: 20 sessions x 25 rows at once -> 500 rows, no gap, chain verifies.
 #   5. purge against a load that is still running -> nothing from the source is left.
+#   6. two nightly clean-ups at once -> each form entry that is over is counted once, and no step fails.
 # Uses made-up rows and removes what it can afterwards. Audit rows and approvals stay (they are
 # append-only), and the pgTAP tests expect an empty database: run `pnpm db:reset` after this.
 # Run after `pnpm db:start`:  bash supabase/scripts/concurrency-check.sh
@@ -100,6 +101,24 @@ check "purge vs running load: no live place left" "$(q -c "select count(*) from 
 check "purge vs running load: no value left" "$(q -c "select (select count(*) from public.place_field_values where source_id = '$S') + (select count(*) from public.place_sources where source = 'cc_vendor')")" 0
 late=$(q -c "select set_config('tonightly.source', 'cc_vendor', true); update public.places set phone = '+000' where id = '$P'" 2>&1 || true)
 case "$late" in *"is paused"*) echo "ok   purge: a later write from the source is refused" ;; *) echo "FAIL purge: later write was not refused: $late"; fail=1 ;; esac
+
+# 6. Two nightly clean-ups at once: 20 refused event entries whose 12 months, and those of their contact, are over
+q >/dev/null <<SQL
+insert into public.event_submissions (channel, status, event_name, organiser, starts_on, venue_name, area, category, contact, contact_type, has_rights, consent_version, created_at, updated_at)
+select 'site', 'rejected', 'Concurrency night', 'Made-up organiser', current_date, 'Made-up venue', 'Westlands', 'events', 'cc' || g || '@example.test', 'email', true, 'v1',
+       now() - interval '13 months', now() - interval '13 months' from generate_series(1, $N) g;
+SQL
+sweep() { q -c "begin; select 'gone:' || (r ->> 'event_submissions') || ' failed:' || (select count(*) from jsonb_each_text(r) where value like 'failed%') from (select private.retention_sweep() as r) x; select pg_sleep(2); commit;"; }
+sweep > "$TMP/night1" & sweep > "$TMP/night2" &
+waited=0
+for _ in $(seq 1 15); do
+  sleep 0.2
+  [ "$(q -c "select count(*) from pg_locks where locktype = 'advisory' and not granted")" = 1 ] && { waited=1; break; }
+done
+wait
+check "two clean-ups at once: the second waits for the first" "$waited" 1
+check "two clean-ups at once: each entry counted once, no step fails" "$(cat "$TMP/night1" "$TMP/night2" | grep gone: | sort | tr '\n' ' ')" "gone:0 failed:0 gone:$N failed:0 "
+check "two clean-ups at once: no entry left" "$(q -c "select count(*) from public.event_submissions where event_name = 'Concurrency night'")" 0
 
 echo "Note: 20 approvals and 500 audit rows are left behind. Run pnpm db:reset before the pgTAP tests."
 if [ "$fail" = 0 ]; then echo "All concurrency checks passed."; else echo "Some concurrency checks FAILED."; exit 1; fi

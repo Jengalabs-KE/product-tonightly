@@ -119,8 +119,8 @@ export const CONTACT_KEYS: ReadonlySet<string> = new Set([
 ]);
 /** Lists of links to a venue's posts and ticket pages: a real venue's are dropped whole. */
 export const LINK_LISTS: ReadonlySet<string> = new Set(["links"]);
-/** Lists of where a fact came from. The label stays; a link out of Plansy goes. */
-export const SOURCE_LISTS: ReadonlySet<string> = new Set(["sources"]);
+/** Where a fact came from, as a list or as one source. The label or name stays; a link out of Plansy goes. */
+export const SOURCE_LISTS: ReadonlySet<string> = new Set(["sources", "source"]);
 /** Words written for the person to send to the venue. */
 export const MESSAGE_KEYS: ReadonlySet<string> = new Set(["messageToSend"]);
 /** Tilly's buttons that contact or book a venue. */
@@ -216,6 +216,9 @@ export function withoutRealVenues(value: unknown, v: Verdicts, held = false): un
         if ("label" in x && listed) return [];
         return [{ ...x, url: "label" in x ? page : null }];
       });
+    } else if (SOURCE_LISTS.has(k) && isObject(val)) {
+      const safe = typeof val.url !== "string" || val.url.startsWith("/") || (ok && isMadeUpContact(val.url));
+      out[key] = withoutRealVenues(safe ? val : { ...val, url: null }, v, ok);
     } else if (k === "actions" && Array.isArray(val)) {
       out[key] = val.filter((x) => {
         if (!isObject(x) || !CONTACT_ACTIONS.has(String(x.kind))) return true;

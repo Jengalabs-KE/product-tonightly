@@ -91,7 +91,7 @@ describe("a 403 or a 404 takes away what is on screen", () => {
   });
 
   const others: Array<[string, () => ReactNode, string, RegExp]> = [
-    ["a Take", () => <TakeView takeId={TAKE} />, `GET /takes/${TAKE}`, /vegan menu is short/],
+    ["a Take", () => <TakeView takeId={TAKE} />, `GET /takes/${TAKE}$`, /vegan menu is short/],
     ["Following", () => <PeopleList list="following" />, "GET /me/following", /Wanjiru/],
     ["Crews", () => <CrewsList />, "GET /crews", /Friday crew/],
     ["Seen", () => <SeenFeedScreen />, "GET /me/seen", /vegan menu is short/],

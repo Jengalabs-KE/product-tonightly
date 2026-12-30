@@ -77,6 +77,42 @@ describe("Tilly's live booking port (pb5)", () => {
     expect(f.approvals).toEqual([]);
   });
 
+  it("the words told to the venue are the ones that were read", async () => {
+    let name = "Amani";
+    const f = fakeApi({
+      getTillyBooking: () => ({ booking: booking({ state: "sent", handoff: { withDesk: false, line: "You run this plan now.", nameChange: { name, messageToSend: `It is ${name} now.` } } }) }),
+      tellNameChange: () => ({}),
+    });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
+    const read = (await port.get(PLAN))!;
+    name = "Baraka";
+    await expect(port.tellNameChange!(PLAN, read)).rejects.toThrow(/Nothing was sent/);
+    expect(f.calls.map((c) => c.name)).not.toContain("tellNameChange");
+  });
+
+  it("refuses when two places Tilly may ask share the name", async () => {
+    const f = fakeApi({ tillyBookablePlaces: () => ({ places: [{ placeId: PLACE, name: details.venue }, { placeId: BOOKING, name: details.venue }] }) });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
+    await expect(port.send(PLAN, "pitch-1", details)).rejects.toThrow(/Book this one yourself/);
+    expect(f.calls.map((c) => c.name)).toEqual(["tillyBookablePlaces"]);
+  });
+
+  it("the time it went is when it went, not the tap the night before, and stays out when nobody saw it go", async () => {
+    let now = booking({ state: "approved", updatedAt: "2026-12-14T20:00:00.000Z", status: { ...booking({ state: "sent" }).status, steps: [] } });
+    const f = fakeApi({
+      tillyBookablePlaces: () => ({ places: [{ placeId: PLACE, name: details.venue }] }),
+      draftTillyBooking: () => ({ booking: booking({ state: "draft" }) }), sendTillyBooking: () => ({ booking: now }), getTillyBooking: () => ({ booking: now }),
+    });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings(), now: () => Date.parse("2026-12-14T20:00:00.000Z") });
+    expect((await port.send(PLAN, "pitch-1", details)).sentAt).toBeNull();
+    now = booking({ state: "read", updatedAt: "2026-12-15T06:20:00.000Z" });
+    expect((await port.get(PLAN))!.sentAt).toBeNull();
+    now = booking({ state: "sent", updatedAt: "2026-12-15T06:00:00.000Z" });
+    expect((await port.get(PLAN))!.sentAt).toBe(Date.parse("2026-12-15T06:00:00.000Z"));
+    now = booking({ state: "waiting", updatedAt: "2026-12-15T06:30:00.000Z" });
+    expect((await port.get(PLAN))!.sentAt).toBe(Date.parse("2026-12-15T06:00:00.000Z"));
+  });
+
   it("takes the other time with its own tap, and shows the venue's time", async () => {
     const counter = booking({ state: "counter_offered", status: { ...booking({ state: "sent" }).status, counter: { slot: "2026-12-17T21:30:00+03:00", partySize: 6, expiresAt: "2026-12-14T10:00:00.000Z" } } });
     const f = fakeApi({
@@ -85,7 +121,7 @@ describe("Tilly's live booking port (pb5)", () => {
     });
     const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
     expect((await port.get(PLAN))!.counterTime).toBe(21 * 60 + 30);
-    const b = await port.acceptCounter(PLAN);
+    const b = await port.acceptCounter(PLAN, (await port.get(PLAN))!);
     expect(f.approvals).toEqual([{ action: "counter_accept", targetTable: "bookings", targetId: BOOKING, details: { slot: "x" } }]);
     expect((f.calls.at(-1)!.req as { body: unknown }).body).toEqual({ accept: true, approvalId: APPROVAL });
     expect(b).toMatchObject({ state: "confirmed", code: "TNL-ABC123" });
@@ -100,10 +136,10 @@ describe("Tilly's live booking port (pb5)", () => {
       cancelTillyBooking: () => ({ booking: booking({ state: "cancelled_by_user" }) }),
     });
     const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
-    expect((await port.cancel(PLAN)).state).toBe("withdrawn");
+    expect((await port.cancel(PLAN, (await port.get(PLAN))!)).state).toBe("withdrawn");
     expect(f.approvals).toEqual([]);
     state = "confirmed";
-    expect((await port.cancel(PLAN)).state).toBe("cancelled_by_user");
+    expect((await port.cancel(PLAN, (await port.get(PLAN))!)).state).toBe("cancelled_by_user");
     expect(f.approvals).toEqual([{ action: "booking_cancel", targetTable: "bookings", targetId: BOOKING, details: { code: "TNL-ABC123" } }]);
   });
 
@@ -207,7 +243,7 @@ describe("booking hand-offs on the phone (pf25)", () => {
     });
     const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
     expect((await port.get(PLAN))!.handoff).toEqual(rename);
-    expect((await port.tellNameChange!(PLAN)).handoff).toBeNull();
+    expect((await port.tellNameChange!(PLAN, (await port.get(PLAN))!)).handoff).toBeNull();
     expect(f.calls.find((c) => c.name === "tellNameChange")!.req).toEqual({ params: { planId: PLAN, bookingId: BOOKING } });
     expect(f.approvals).toEqual([]);
   });
@@ -220,7 +256,7 @@ describe("booking hand-offs on the phone (pf25)", () => {
       },
     });
     const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
-    await expect(port.tellNameChange!(PLAN)).rejects.toThrow(/right name/);
+    await expect(port.tellNameChange!(PLAN, (await port.get(PLAN))!)).rejects.toThrow(/right name/);
   });
 
   it("calls the shared name-change route with the app's token", async () => {

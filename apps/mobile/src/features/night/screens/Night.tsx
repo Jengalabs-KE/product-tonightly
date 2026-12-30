@@ -15,7 +15,7 @@ import { formatPhone } from "@/src/shell/phone";
 import { Appear, useHaptics } from "@/src/ui";
 import { overlineDay } from "../logic/dayLine";
 import { dayText } from "../../plan/logic/time";
-import { useBookingWords } from "../../plan/booking/words";
+import { nightWords, useBookingWords } from "../../plan/booking/words";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
 import { cardTimes, isOff, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
@@ -283,7 +283,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   </View>
                 ) : (
                   <View style={{ gap: 8 }} testID="not-booked">
-                    <Text variant="label">{b ? (b.by === "tilly" ? "Booking request sent. Waiting for the venue." : words.ownWaiting(b.state)) : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
+                    <Text variant="label">{b ? (b.by === "tilly" ? nightWords(b, !!me?.organiser) : words.ownWaiting(b.state)) : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
                     {phase !== "called_off" && !afterNight && (b || !closed) && (b || (card.status !== "booked" && card.status !== "booking")) ? (
                       <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
                     ) : null}

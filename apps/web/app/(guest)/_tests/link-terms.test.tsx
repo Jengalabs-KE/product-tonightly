@@ -400,3 +400,65 @@ it("a poor connection: one limit for the code of the step and the question toget
   expect(asked).toBe(2);
   expect(sent).toEqual([]);
 }, 20_000);
+
+/* ---- Each link waits its own 3 seconds, and no longer. ---- */
+
+const waiting = () => box.querySelector('[data-testid="card-loading"]');
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** The link is opened with the clock held, and the step's code is there already. */
+const openHeld = async (page: React.ReactElement) => {
+  await import("../_components/TermsStep");
+  vi.useFakeTimers();
+  await act(async () => root.render(page));
+};
+
+it.each(PAGES)("%s waits 3 seconds for an answer that does not come", async (_what, page) => {
+  here(null);
+  record = () => new Promise<Response>(() => undefined);
+  // The step's code takes 2 of the 3 seconds, so the question's own limit ends later than the link's.
+  slow.code = 2000;
+  try {
+    await openHeld(page());
+    await pass(2999);
+    expect(asked).toBe(1);
+    expect(waiting()).toBeTruthy();
+    expect(calls).toEqual([]);
+    await pass(1);
+  } finally {
+    // A longer wait was set on the held clock, so it never ends from here on.
+    vi.useRealTimers();
+    slow.code = 0;
+  }
+  await until(() => expect(waiting()).toBeNull());
+  expect(tick()).toBeNull();
+});
+
+it.each([["never comes", null], ["comes after 3.5 seconds", 3500]])("a party opened from an ended link opens at once when the answer %s", async (_what, after) => {
+  here(null);
+  let answer = () => undefined as void;
+  record = () => new Promise<Response>((done) => (answer = () => done(says(false)())));
+  const plain = globalThis.fetch;
+  let opened = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const path = new URL(url, "http://web.test").pathname;
+    if (path.endsWith("/parties") || path === "/me/parties")
+      return Response.json({ parties: [{ planId: "p-1", title: "House party", planDate: "2030-01-05", window: null, status: "open", role: "guest" }] });
+    if (path.includes("p-1") && ++opened === 1) return Response.json({ party: PARTY });
+    return plain(url, init);
+  }));
+  try {
+    await openHeld(<PartyGone />);
+    await pass(3000);
+    await pass(after ? after - 3000 : 0);
+    await act(async () => answer());
+    await pass(10);
+    expect(button("Open")).toBeTruthy();
+    await act(async () => button("Open").click());
+    await pass(10);
+    // The party itself asks for its details only once it has stopped waiting for the terms.
+    expect(opened).toBeGreaterThan(1);
+    expect(tick()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

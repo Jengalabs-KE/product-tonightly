@@ -108,8 +108,12 @@ export interface Step {
   state: StepState;
 }
 
-/** Status steps on Plan home (screen 23): Time, Pitch, Vote, Decided, Booked. */
-export function planSteps(plan: Pick<Plan, "status" | "agreedWindow">, pitchCount: number): Step[] {
+/**
+ * Status steps on Plan home (screen 23): Time, Pitch, Vote, Decided, Booked. The plan's status says if it has a
+ * table until the night is over; after that only the booking does (`hadTable`). With no table known, the
+ * step is left out: a night without one is over all the same, and nothing was booked.
+ */
+export function planSteps(plan: Pick<Plan, "status" | "agreedWindow">, pitchCount: number, hadTable = false): Step[] {
   const s = plan.status;
   const decided = isDecided(s);
   const timeDone = !!plan.agreedWindow || decided;
@@ -120,7 +124,7 @@ export function planSteps(plan: Pick<Plan, "status" | "agreedWindow">, pitchCoun
     { key: "pitch", label: "Pitch", state: decided || pitchCount > 0 ? "done" : "now" },
     { key: "vote", label: "Vote", state: decided ? "done" : pitchCount > 0 ? "now" : "next" },
     { key: "decided", label: "Decided", state: decided ? "done" : "next" },
-    { key: "booked", label: "Booked", state: s === "booked" || s === "happened" ? "done" : s === "booking" ? "now" : "next" },
+    ...(s === "happened" && !hadTable ? [] : [{ key: "booked" as const, label: "Booked", state: s === "booked" || s === "happened" ? "done" as const : s === "booking" ? "now" as const : "next" as const }]),
   ];
 }
 

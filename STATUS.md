@@ -1,5 +1,33 @@
 # Status
 
+## 30 Dec 2026: room on the plan page of the website (pxsize)
+
+The plan page loads less before the first screen, so there is room under the size limit again. The question about the terms comes in time on a slow line, and a link opens at once. After a vote by key the keyboard goes on to the next card. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsize-fix2.md`.
+
+## 30 Dec 2026: the host's side of a party on the phone (pxparty1)
+
+The host sees who is coming and says yes or no to each guest. A party that is called off reaches everybody who was told yes, also when a no was still on its way. No notice holds an address. Parties stay switched off. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty1-fix2.md`.
+
+## 30 Dec 2026: the phone says about a booking only what is so (pxtrue1)
+
+A request, a wait for the organiser's yes, a booking of one's own and a cancelled one each have their own true words, for the organiser and for friends. An offer that changes under the finger is not taken. The booking switch is off and was not touched. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxtrue1-fix2.md`.
+
+## 30 Dec 2026: the privacy pages say what is so (pxpriv1)
+
+The website, the app's notice and the web app name the same times and the same rules, and a test compares them. A person who said no to an outside service is told so by the server too. No database step. What is left has its rows in docs/OPEN-ITEMS.md; some points are for the advocate. See `.handover/pxpriv1-fix4.md`.
+
+## 30 Dec 2026: the small findings of finding places on the phone (pxwalk9)
+
+The way back stands under the status bar on every page of a search and can be tapped. "Write a Take" opens from a place, for that place, and sends once. Words in another alphabet get a true answer. No server code, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk9-fix1.md`.
+
+## 30 Dec 2026: an event says where it comes from (pxvia1)
+
+An event that came from a partner names that partner, and the name carries a link only when the link is that partner's own. No link leads into an inside network. No new package, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxvia1-fix2.md`.
+
+## 30 Dec 2026: form entries are kept as long as the privacy page says, and no longer (pxpriv2)
+
+One database step: 20261224090600. Each night the entries of the website's own forms lose their words and their contact when their time is over; what is still open, or belongs to a listing that shows, stays. No screen changes. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxpriv2-fix1.md`.
+
 ## 30 Dec 2026: the open web page of a party guest (pxparty2)
 
 Parties stay switched off. The page of a guest and of a host says what is so in every state that the server can give, held by a table of 9,872 states, and the address shows only to those who may see it. Web app only: no server code, no database step. Before parties are switched on, the rows marked so in docs/OPEN-ITEMS.md must be done. See `.handover/pxparty2-fix2.md`.

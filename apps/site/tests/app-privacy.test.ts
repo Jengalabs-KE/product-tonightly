@@ -310,7 +310,25 @@ test('wherever the month is named for details from a form, the page also says th
   }
 });
 
-test('in the build with our own database, neither the month nor the mail box is named', () => {
+const REQUEST_KEPT = 'We keep a removal request itself, and what we did, for 7 years.';
+/** Both pages say how long a removal request is kept, once each, with the time that the website notice gives. */
+function requestKept(page: (p: string) => string) {
+  const notice = text(page('privacy/index.html'));
+  const years = notice.match(/We keep the request and what we did for (\d+ years), to show we acted\./)?.[1];
+  assert.ok(years && REQUEST_KEPT.endsWith(`for ${years}.`), 'the website notice gives another time');
+  const sent = text(page('takedown/index.html').match(/<div class="success"[\s\S]*$/)![0]);
+  return { sent: sent.split(REQUEST_KEPT).length - 1, deleteAccount: text(page('delete-account/index.html')).split(REQUEST_KEPT).length - 1 };
+}
+
+test('after sending a removal request, the page says how long the request is kept', () => {
+  assert.equal(requestKept(read).sent, 1);
+});
+
+test('delete-account says how long a removal request is kept', () => {
+  assert.equal(requestKept(read).deleteAccount, 1);
+});
+
+test('in the build with our own database, neither the month nor the mail box is named, and a removal request is kept as long', () => {
   const dir = mkdtempSync(join(tmpdir(), 'plansy-site-db-'));
   try {
     const build = spawnSync(process.execPath, [join(site, 'node_modules/astro/astro.js'), 'build', '--outDir', dir], {
@@ -325,6 +343,7 @@ test('in the build with our own database, neither the month nor the mail box is 
     }
     const gone = text(readFileSync(join(dir, 'delete-account/index.html'), 'utf8')).replace(/ ([.,:])/g, '$1');
     assert.match(gone, /What you sent with a form on our website can take longer\./);
+    assert.deepEqual(requestKept((p) => readFileSync(join(dir, p), 'utf8')), { sent: 1, deleteAccount: 1 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

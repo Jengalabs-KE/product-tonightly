@@ -70,6 +70,9 @@ describe("/delete-account, what goes and what stays", () => {
     expect(w).not.toMatch(/We keep only these|We never restore them into use/);
     expect(w).not.toMatch(/\bpart(y|ies)\b/i);
   });
+  it("says how long a removal request is kept", () => {
+    expect(words().split("We keep a removal request itself, and what we did, for 7 years.")).toHaveLength(2);
+  });
   it("with parties on, says the party you host stays, called off", () => {
     vi.stubEnv("PARTIES", "on");
     expect(words()).toContain("A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.");

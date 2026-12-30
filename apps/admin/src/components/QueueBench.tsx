@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, PRICE_FIELDS, TIME_FIELDS, changedEdits, editText, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
 import { formatTime, money, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
+import { PLACE_STATUS, QUEUE_DECISION, inWords } from "@/src/lib/words.ts";
 
 export interface BenchItem {
   id: string;
@@ -319,7 +320,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
           </table>
           {item.kind === "venue_change" && item.match ? (
             <p className="small" style={{ marginTop: 8 }}>
-              The place: <Link href={`/places/${String(item.match.id)}`}>{show(item.match.name)}</Link> (now {show(item.match.status)})
+              The place: <Link href={`/places/${String(item.match.id)}`}>{show(item.match.name)}</Link> (now {inWords(PLACE_STATUS, item.match.status)})
             </p>
           ) : null}
           {item.match && item.match_id ? (
@@ -347,7 +348,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
 
       {decided ? (
         <div className="actions">
-          <span className="badge accent">Decided: {item.decision}</span>
+          <span className="badge accent">Decided: {inWords(QUEUE_DECISION, item.decision)}</span>
           <span className="muted small">{formatTime(item.decided_at)}</span>
           <Link href={props.nextId ? `/queue/${props.nextId}` : "/queue"}>Next open item →</Link>
         </div>

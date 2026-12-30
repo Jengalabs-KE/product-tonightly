@@ -22,7 +22,7 @@ export const COLUMNS = {
     "id, place_id, user_id, channel, method, status, verified_at, ended_at, terms_version, venue_name, area, claimant_name, role, contact_type, venue_link, whatsapp_bookings, created_at",
   takedown_requests:
     "id, channel, requester_verified, scope, targets, legal_notice, received_at, due_at, hidden_at, state, decided_by, decision_reason, reply_sent, subject, link, request_type, relation, details, contact_type, created_at",
-  reports: "id, reporter_id, target_table, target_id, target_field, reason, note, status, decided_by, decision, appeal_state, created_at, updated_at, category, due_by, first_look_by",
+  reports: "id, reporter_id, target_table, target_id, target_field, reason, note, status, decided_by, decision, appeal_state, created_at, updated_at, category, due_by, first_look_by, moderation_action_id, source",
   /** What a guest typed on an "I decide" plan, once reported: the desk's copy. The live words are never read here. */
   plan_guest_word_reports: "report_id, text, written_at, text_removed_at",
   bookings:

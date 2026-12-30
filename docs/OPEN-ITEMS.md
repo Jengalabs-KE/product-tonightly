@@ -64,7 +64,19 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
-| walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |
+| walk, staff console (N32) | `supabase/migrations` (source-quality checks) | The rule that only the founder answers the founder's rows is held by the console screen alone, and earlier answers still count. Holding it below the screen needs a database step. | minor |
+| walk, staff console (N36) | `apps/api/src/modules/places/routes.ts` (plain place search) | The plain list on Explore and its search by name still show a hidden area's places, with no message. The console now says so. Whether they should hide them is the owner's call, and the file is outside the console. | minor |
+| pxwalk15 round 1, #2 (part) | apps/api/src/modules/ask (writers of `agent_runs`) | A run that breaks part-way writes no row, so it is in no count on the console's Agents page. The page now says so in plain words. | minor |
+| pxwalk15-fix1 | apps/admin/app/(console)/activity/page.tsx and agents/page.tsx | The action name of a log row or agent step (such as admin.queue.take) is still shown as stored, because the log is filtered by it. The pause form's list still holds the agents' stored names, with words beside them, because the name is what the form sends. | minor |
+| pxwalk15-fix1 | apps/admin/src/server/data.ts (`listingSearch`) | The search on a takedown stops at 15 of each kind and does not say so. | minor |
+| pxwalk15-fix1 | apps/admin/e2e/specs/1-f11-admin-verification.spec.ts | The four "sees only their screens" browser tests fail: their list lacks three screens the console has. Older than this work. | minor |
+| pxwalk15 round 2, #1 | apps/admin/src/server/data.ts:113 | A search misses a name whose apostrophe or quote mark is curly on one side and straight on the other, or that was typed with two spaces, and says "Nothing found". Fix: let those signs stand for any one sign and make many spaces one (tried). Mend this one first. | minor |
+| pxwalk15 round 2, #2 | apps/admin/src/server/data.ts:113 | A search of only brackets and a space matches almost every listing. Fix: count a space as such a sign (tried). | minor |
+| pxwalk15 round 2, #3 | apps/admin/app/(console)/takedowns/[id]/TargetPicker.tsx:26 | The message of the last save stays after the next tick, beside "Not saved yet". Fix: clear it on a tick (tried). | minor |
+| pxwalk15 round 2, #4 (main too) | apps/admin/app/(console)/takedowns/[id]/TargetPicker.tsx:19 | After a save, the merged record of a ticked listing shows an empty box until a reload, though it is covered. Fix: use `same()` for the box (tried). | minor |
+| pxwalk15 round 2, #5 | apps/admin/src/lib/words.ts:214 | A Take that staff hid reads "hidden while checked", also when nobody is checking it any more. Fix: "hidden". | minor |
+| pxwalk15 round 2, #6 (main too) | apps/admin/app/(console)/events/[id]/page.tsx:81; src/components/QueueBench.tsx:344; app/(console)/sources/page.tsx | Code words left: the names of an event's facts, the score parts of a queue item, the sources' own names. | minor |
+| pxwalk15 round 2, #7 (main too) | apps/admin/app/(console)/error.tsx:7 | When the answer to a save is lost, the page says nothing was changed, which may not be so. | minor |
 | walk, website (pwalk16), minor 4 | packages/contracts/src/u1-fixture.ts | Example data only: three of the five trending places have no place page and show a load error. | minor |
 | walk, website (pwalk16), minor 5 | packages/contracts/src/u1-fixture.ts; apps/web/next.config.ts | Example data only: the example photos show as broken pictures. | minor |
 | walk, website (pwalk16), minor 6 | packages/contracts/src/u1-fixture.ts; apps/web/app/(consumer)/u1 | Example data only: a "today 6am" time can be later than the clock, and the back link on the place pages touches the "Example data" line. | minor |

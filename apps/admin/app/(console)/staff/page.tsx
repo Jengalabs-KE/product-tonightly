@@ -48,7 +48,8 @@ export default async function Staff() {
           They can then sign in here with this email and the code we send to it. Check the address: whoever reads that inbox gets in. No email is sent now, so tell
           them yourself. To give someone here another role, use the same email; their name stays as it is.
         </p>
-        <ActionForm action="staff.add" submit="Add to staff" confirm="Is the address right? This person will be able to use the console.">
+        <ActionForm action="staff.add" submit="Add to staff" confirm="Is the address right? This person will be able to use the console."
+          confirmWhen={{ field: "role", is: "founder", ask: "Give the founder role? A founder can add and remove staff, move spending caps and delete a source's data." }}>
           <div className="field">
             <label htmlFor="s-email">Work email</label>
             <input id="s-email" name="email" type="email" required maxLength={200} autoComplete="off" />

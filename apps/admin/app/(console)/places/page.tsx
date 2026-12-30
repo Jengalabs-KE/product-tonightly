@@ -2,6 +2,7 @@ import Link from "next/link";
 import { placeSearch } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay } from "@/src/lib/format.ts";
+import { LISTING_STATUS, PLACE_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Places" };
 
@@ -49,8 +50,8 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
                 </td>
                 <td>{String(p.category)}</td>
                 <td className="small">{String(p.address ?? "—")}</td>
-                <td>{String(p.status)}</td>
-                <td>{String(p.listing_status)}</td>
+                <td>{inWords(PLACE_STATUS, p.status)}</td>
+                <td>{inWords(LISTING_STATUS, p.listing_status)}</td>
                 <td className="small">{formatDay(p.last_verified as string | null)}</td>
               </tr>
             ))}

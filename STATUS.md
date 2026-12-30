@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the small findings of the staff console walk (pxwalk15)
+
+The console says things in words, not in codes, and a test holds it. A listing is found by its whole name, also with brackets or a comma. An appeal shows the reason of its own decision. Pausing everything and giving the founder role ask first; correcting a fact needs a reason. No role changed, no database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk15-fix1.md`.
+
 ## 30 Dec 2026: the small findings of the website walk (pxwalk16)
 
 The four links show in the header on a phone. The removal page gives an email address too, and leaving the waitlist asks for no listing. The thank-you page claims nothing that was not sent. With JavaScript off a contact nobody can answer is refused. What is left has its rows in docs/OPEN-ITEMS.md. No database step, no app code. See `.handover/pxwalk16.md`.

@@ -22,8 +22,8 @@ pnpm preview    # serve dist/ on http://localhost:5184
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm test` | Form rules, contact clean-up, referral codes, spam guard, the Netlify, Supabase and dev stores (15 tests) |
-| `npm run e2e` | Every form end to end in a browser against `pnpm dev`, plus reading with JavaScript off (9 checks). Restart the dev server first: its rate limit remembers earlier runs. |
+| `pnpm test` | Form rules, contact clean-up, referral codes, spam guard, the Netlify, Supabase and dev stores, and the built pages (49 tests) |
+| `npm run e2e` | Every form end to end in a browser against `pnpm dev`, plus the header on a phone and reading with JavaScript off (12 checks). Restart the dev server first: its rate limit remembers earlier runs. |
 | `npm run a11y` | axe-core WCAG 2.1 A and AA on every page, phone and desktop, light and dark. Needs `pnpm preview` running. |
 | `pnpm shots` | Screenshots into `shots/`, phone (390 px) and desktop (1440 px), light and dark. Needs a server running. |
 
@@ -63,7 +63,7 @@ The forms: waitlist (`waitlist`), venue claims (`venue_claims`), event submissio
 Each form is in the built HTML with a unique `name` (`waitlist`, `venue-claim`, `event-submission`, `takedown`), `data-netlify="true"`, `netlify-honeypot="leave_blank"`, a hidden `form-name`, `method="POST"` and `action="/thanks/"`. Netlify finds them when it deploys; nothing to set up first.
 
 - **JavaScript on:** the page checks the fields, then posts them URL-encoded to `/` and shows the success panel.
-- **JavaScript off:** the plain form posts and Netlify sends the person to `/thanks/`. The browser checks (`required`) still apply; the extra rules in `schema.ts` do not.
+- **JavaScript off:** the plain form posts and Netlify sends the person to `/thanks/`. The browser checks still apply (`required`, and the contact rule as an HTML pattern); the other rules in `schema.ts` do not. A waitlist sign-up gets no referral code, and the form says so.
 - **What is kept:** every field in the form, plus `consent_version` and, for the waitlist, a 6-character `referral_code` made in the browser. Phone numbers are sent in +254 form.
 - **Referrals on Netlify:** the code is shown and shared as before, and each entry records `referred_by`. Nobody's place in line is worked out or shown (that needs the Supabase view); count referrals from the Netlify export.
 - **Duplicates:** Netlify keeps every entry, so a second sign-up with the same contact is a second row.
@@ -75,7 +75,7 @@ Each form is in the built HTML with a unique `name` (`waitlist`, `venue-claim`, 
 
 **Spam guard, no third-party CAPTCHA:** a hidden honeypot field, a minimum fill time of 2.5 seconds, and a rate limit (5 entries per connection per form per hour, 60 per form per minute overall) in a database trigger. The trigger keeps only a hash of the connection with a salt that changes daily, and an hourly pg_cron job deletes counters older than a day. Known limit: a refused insert (for example a duplicate) rolls its counter back, so failed tries are not counted; moving the insert into a database function that catches errors would close that.
 
-**Without JavaScript:** every page reads fine. On the live site the send button stays off and a note says the form needs JavaScript (a static host has no server to post to). The dev server also takes plain form posts and answers with `/thanks/` or `/thanks/not-sent/`.
+**Without JavaScript:** every page reads fine. A Netlify build sends the forms as plain posts (see above). A Supabase build leaves the send button off and a note says the form needs JavaScript. The dev server also takes plain form posts and answers with `/thanks/` or `/thanks/not-sent/`.
 
 Screenshots in `shots/` predate the Plansy v2 rebrand and the Netlify forms; rerun `pnpm shots` to refresh them.
 

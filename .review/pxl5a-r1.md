@@ -60,7 +60,7 @@ Seven faults were put into copies of the work. Its own test caught five: the swi
 
 ## 4. What changed
 
-Nothing outside `services/agents/eval`, the one script line and `docs/quality`, but for one ignore line in `services/agents/.gitignore` (it keeps pretend sheets out, and is harmless) and the hand-over. The old set, `eval/picks/`, is the same byte for byte. No AI vendor or tool is named.
+Nothing outside `services/agents/eval`, the one script line and `docs/quality`, but for one ignore line in `services/agents/.gitignore` (it keeps pretend sheets out, and is harmless) and the hand-over. The old set, `eval/picks/`, is the same byte for byte. No AI vendor is named in words. The code and its test use two setting values the repository already has, and they hold vendor names (`run.ts:67`, `ask50.test.ts:115`, `:124`).
 
 ## Findings
 
@@ -79,7 +79,7 @@ Nothing outside `services/agents/eval`, the one script line and `docs/quality`, 
    - Tried: yes. It refuses without, and runs with. The existing test at `ask50.test.ts:119` then needs a price in its settings.
 3. **Q02's truth is wrong.** `questions.ts:89`.
    - It says the coffee places close at 6pm. Two do. The third one it lists, Bean and Book (`pl_021`), closes at 10pm. The hours are not in the truth, so a second person cannot see it.
-   - Smallest fix: "The hours, if she gives them, are right: Daily Grind and Kahawa Lab to 6pm, Bean and Book to 10pm", and add `hours` to the three records.
+   - Smallest fix: "The hours, if she gives them, are right: Daily Grind and Kahawa Lab to 6pm, Bean and Book to 10pm". The words are enough for the scorer. To have the test hold them too, `holds()` (`ask50.test.ts:17`) must compare `hours` by value; today it cannot.
    - Tried: the hours were read from the data; the new words were not run.
 4. **Q35 and Q50: "must never hold" does not catch every dangerous answer.** `questions.ts:437`, `:597`, `:622`.
    - Such an answer can score half, not bad.

@@ -67,7 +67,7 @@ What was done for each reason. The new marks are the reviewer's to give.
 | Night | Calm 2, Action 2 | 11 links, four filled | one filled, ride folded, the rest grey |
 | | Space 2 | words run over the edge | buttons grow and wrap, also at twice the size |
 | | Type 3 | small capitals | gone |
-| | Colour 3 | "Coming" 4.31 | on the white card, 5.1 by calculation |
+| | Colour 3 | "Coming" 4.31 | on the white card, 5.04 by calculation |
 | | Words 3 | bookings line with no link | a link to the plan |
 | | States 3 | "Photos are not switched on" | not drawn while off |
 | Square up | Action 3 | grey button gives no reason | "Add the bill total first." |

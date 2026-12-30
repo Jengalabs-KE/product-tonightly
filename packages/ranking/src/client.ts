@@ -54,6 +54,15 @@ const OUR_FEEDS = new Set<FeedName>(["for_you", "nearby", "trending", "right_now
 
 const textOf = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
+/**
+ * Filters only places have, by their names in the database call (`place_only` in ranking.search). With
+ * one of them on, the database leaves events out and skips the earlier rows itself.
+ */
+function placesOnly(flt: Record<string, unknown>): boolean {
+  const on = (k: string) => (flt[k] as unknown[] | undefined)?.length;
+  return Boolean(on("tags_all") || on("vibes") || on("diets") || on("allergen_free") || flt.bookable === true || Number(flt.min_rating) > 0 || Number(flt.max_price_band) > 0);
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function iso(d: Date | string | undefined): string | undefined {
@@ -147,7 +156,9 @@ export function createRanking(opts: RankingOptions) {
     let understood: ParsedQuery = { text: req.q ?? "", areaIds: [], areas: [], categories: [], boostCategories: [], subcategories: [], tags: [], diets: [], corrections: [] };
     if (req.q && req.parse !== false) understood = parseQuery(req.q, await vocabulary(req.city));
     const at = req.at ? new Date(iso(req.at)!) : clock;
-    const kinds = req.kinds ?? understood.kinds ?? ["place", "event"];
+    // Each kind once; none named means both.
+    const named = [...new Set(req.kinds ?? understood.kinds ?? [])];
+    const kinds: ("place" | "event")[] = named.length ? named : ["place", "event"];
     const limit = Math.min(Math.max(Math.floor(req.limit ?? 20), 1), 49);
     const offset = Math.min(Math.max(Math.floor(req.offset ?? 0), 0), 500);
     const filters = strip({
@@ -175,23 +186,28 @@ export function createRanking(opts: RankingOptions) {
     const boost = strip({ subcategories: understood.subcategories, categories: understood.boostCategories });
     // One database call for rows [off, off + lim) of the merged list.
     const run = async (flt: Record<string, unknown>, text: string, off: number, lim: number, vec?: number[], exclude?: string[]) => {
+      // Ask for one kind when only one can match, so it is known here who skips the earlier rows.
+      const asked = kinds.length > 1 && placesOnly(flt) ? kinds.filter((k) => k !== "event") : kinds;
       const body = strip({
         exclude_ids: exclude,
         ...whereJson({ ...req, at }, clock),
         q: text,
         q_embedding: text ? vec : undefined,
         boost: Object.keys(boost).length ? boost : undefined,
-        kinds,
+        kinds: asked,
         filters: flt,
         limits: limitsJson(req.limits),
         limit: lim,
         offset: off,
       });
+      // The whole score: as `real` it is sent with six digits, and near-equal rows would look equal here.
       const rows = (await db.query<SearchResult>(
-        "select kind, id, score, relevance, parts, flags, display from ranking.search($1, $2::jsonb)",
+        "select kind, id, score::float8 as score, relevance, parts, flags, display from ranking.search($1, $2::jsonb)",
         [viewerId, JSON.stringify(body)])).rows;
-      rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
-      return kinds.length > 1 ? rows.slice(off, off + lim) : rows;
+      // One kind: the page as the database cut and ordered it. Two kinds come as two lists from the
+      // start, each in order: merge them by the database's own order (score, then ID), then cut.
+      if (asked.length === 1) return rows;
+      return rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(off, off + lim);
     };
     const text = understood.text;
     // Every decision is taken on the first page, so later pages continue the same list.

@@ -44,7 +44,7 @@ The saved answers of an account go into the finder before it searches, and every
 
 ## Rounds
 
-Two. The second used 157 sentences the code had not seen: 20 of the 90 it should have caught were missed, and all 20 are mended. A list of words is never whole, so other ways to say it will still be missed.
+Two. The second used 127 sentences the code had not seen: 20 of the 90 it should have caught were missed, and all 20 are mended. A list of words is never whole, so other ways to say it will still be missed.
 
 ## Known limits, and what is left
 

@@ -48,8 +48,8 @@ export function WelcomeScreen() {
           <PlansyWordmark height={space[8]} />
           {asked ? null : (
             <>
-              {/* One of the moments the brand's own letter is for (shell/AppTheme.tsx). */}
-              <Text variant="display" heading color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
+              {/* One of the moments the brand's own letter is for (shell/AppTheme.tsx). Up to 1.6 times "Everyone's" stays whole at 320. */}
+              <Text variant="display" heading maxScale={1.6} color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
               <Text variant="body-lg" color="inherit" style={{ color: themeColors.dark["text-2"], marginTop: space[2] }}>What are we doing tonight? Find it, decide together, go.</Text>
             </>
           )}

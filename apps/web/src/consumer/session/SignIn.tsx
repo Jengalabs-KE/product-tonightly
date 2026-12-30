@@ -20,6 +20,7 @@ import { deviceId, errorText, useSession } from "./SessionProvider";
 import { agreeToTerms, termsWait } from "./terms";
 import { checkTerms } from "./termsCheck";
 import { hasTerms, mustAskTerms, noteSignIn } from "./termsNote";
+import "./sign-in.css";
 
 /**
  * Only same-site paths: never send someone to another site after sign-in. Browsers drop tabs and
@@ -368,7 +369,7 @@ function SignInForm() {
   );
   if (checking) return <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}><PageSkeleton /></div>;
   return (
-    <div ref={page} className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}>
+    <div ref={page} className="c-wrap c-narrow c-signin" style={{ maxWidth: 440, paddingTop: "2rem" }}>
       {step === "phone" ? (
         <form className="c-form" data-step="phone" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
           <div>

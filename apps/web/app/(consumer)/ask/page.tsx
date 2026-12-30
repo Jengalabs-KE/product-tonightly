@@ -33,7 +33,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   const empty = (
     <div className="c-wrap c-narrow c-ask" style={{ paddingTop: "1.5rem" }}>
       <Text variant="title-1" as="h1">Ask Tilly</Text>
-      <div style={{ marginTop: "1rem" }}><AskForm large id="ask-page" placeholder="Rooftop for 6 tonight" /></div>
+      <div style={{ marginTop: "1rem" }}><AskForm large id="ask-page" placeholder="Brunch for 6" /></div>
       <Text variant="body" color="text-2" as="p" style={{ marginTop: "0.75rem" }}>Food, events, days out. I say how sure I am.</Text>
       {examples}
     </div>

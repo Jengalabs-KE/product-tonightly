@@ -195,7 +195,7 @@ describe("the empty page", () => {
     const html = await ask(undefined);
     expect(html).toContain("Food, events, days out. I say how sure I am.");
     expect(html.match(/href="\/ask\?eg=\d"/g)).toHaveLength(4);
-    expect(html).toContain('placeholder="Rooftop for 6 tonight"');
+    expect(html).toContain('placeholder="Brunch for 6"');
   });
 
   it("hides the Ask field of the bar at the top: the page's own is the one", async () => {

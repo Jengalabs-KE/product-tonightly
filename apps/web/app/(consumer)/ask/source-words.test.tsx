@@ -10,7 +10,7 @@ const { AskCard } = await import("./AskCard");
 const card = { id: "c1", ours: true, title: "Made Up Garden", meta: "", why: "", unsure: false, cautions: [], proof: { text: "Checked 2 days ago · their website", href: "https://example.org/a" } } as unknown as Parameters<typeof AskCard>[0]["card"];
 
 it("gives the source link its 44 px tap height", () => {
-  expect(readFileSync(resolve(__dirname, "ask.css"), "utf8")).toMatch(/\.c-ask-source a\s*\{[^}]*min-height:\s*44px/);
+  expect(readFileSync(resolve(__dirname, "ask.css"), "utf8")).toMatch(/\.c-ask-source > \*\s*\{[^}]*min-height:\s*44px/);
   expect(readFileSync(resolve(__dirname, "AskCard.tsx"), "utf8")).toContain('import "./ask.css";');
 });
 

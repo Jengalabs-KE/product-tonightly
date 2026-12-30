@@ -6,7 +6,9 @@ Start: `a7d190229` (the end of pxtrue1-fix1). Repair of `.review/pxtrue1-r2.md`.
 
 ## Start point, for whoever lands this
 
-The assigned branch already stood at `31dbdfcc9` (`main`), four commits past where fix1 began. Moving it back would have needed a force push. So `31dbdfcc9` is merged on top of `a7d190229` (`f4fec3573`). One conflict, in `docs/OPEN-ITEMS.md`: both sides' rows were kept. The counts below are on the merged code.
+The assigned branch stood at `31dbdfcc9` (`main`) in this session's copy, four commits past where fix1 began. So `31dbdfcc9` is merged on top of `a7d190229` (`f4fec3573`). One conflict, in `docs/OPEN-ITEMS.md`: both sides' rows were kept. The counts below are on the merged code. The first push reported the branch as new on the remote, so a plain start from `a7d190229` may also have been possible.
+
+The first step was missed: the "started" hand-over is in `f4fec3573`, but its push did not run. Nothing reached the remote before the final work.
 
 The assigned branch's name does not follow the repository's own naming rule. It was given to the session, so it was used as it is.
 

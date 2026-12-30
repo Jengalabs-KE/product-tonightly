@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 vi.mock("expo-router", async () => {
   const { router: r } = await import("@/src/shell/__tests__/setup");
@@ -64,9 +65,11 @@ describe("Search screen on GET /search", () => {
 
     fireEvent.click(chip("Rooftop"));
     fireEvent.click(chip("Right Now"));
-    // One row is on screen already: wait for this search to be asked, then answered.
-    await waitFor(() => expect(load.calls.at(-1)).toMatchObject({ openNow: "true" }));
-    await waitFor(() => expect(screen.getByTestId("search-count").textContent).not.toBe("Searching…"));
+    // One row is on screen already: one turn for this search to be asked, one for its answer to be drawn.
+    await hookedUp();
+    expect(load.calls.at(-1)).toMatchObject({ openNow: "true" });
+    await hookedUp();
+    expect(screen.getByTestId("search-count").textContent).not.toBe("Searching…");
     expect(resultIds()).toHaveLength(1);
     expect(load.calls.at(-1)).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: 30, categories: "food" });
     expect(screen.getByTestId("right-now-note").textContent).toContain("of the city centre");

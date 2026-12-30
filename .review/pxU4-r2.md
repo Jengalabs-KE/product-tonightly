@@ -1,6 +1,6 @@
 # pxU4, check, round 2 of 2
 
-Reviewed commit: 21a370d2c (`claude/pxu4-fix-xu3s2e`), against 6acc68816 (where the repair began) and `origin/main` f6747b16b. The branch parts from main at c4c1100f9. Read with `.handover/pxU4-fix1.md` and `.review/pxU4-r1.md`. Report only: nothing was repaired.
+Reviewed commit: 21a370d2c (the pxU4 repair branch), against 6acc68816 (where the repair began) and `origin/main` f6747b16b. The branch parts from main at c4c1100f9. Read with `.handover/pxU4-fix1.md` and `.review/pxU4-r1.md`. Report only: nothing was repaired.
 
 How it was looked at: both trees built and run side by side with made-up data (the phone app's web build, and the web app's privacy page). Ask at 393 light, 393 dark with letters twice the size, 320 dark and 320 with letters twice the size, signed in and signed out. The two buttons also at 320, 360, 393 and 430 with letters 1.2 to 2 times. The error pages: 43 addresses, each signed in, signed out and waiting to be deleted.
 

@@ -126,6 +126,8 @@ All counts are the same as in the hand-over. Two runs were red first because of 
 - The screens themselves, and Postgres 17.
 - Everything in the piece that this change does not touch.
 
+Main moved to 62f5eddc1 during this check. It is web app work and shares only `docs/OPEN-ITEMS.md` with this branch. The two merge with no conflict. I did not run the tests again on that.
+
 ## Verdict
 
 May it land: **yes**. It closes what round 2 found, but for one narrow gap. It breaks nothing, and in every order I tried it is as good as the code before it or better. Holding it back would leave the wider faults on main.

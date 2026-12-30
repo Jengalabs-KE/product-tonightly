@@ -67,7 +67,7 @@ html[data-theme="dark"] .p2.plw-root {
   --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px var(--color-neutral-grey-950);
   --sheet-row: var(--color-neutral-grey-800);
   /* a chosen Maybe: soft purple */
-  --plw-maybe-soft: color-mix(in srgb, var(--color-brand-jacaranda-300) 24%, transparent);
+  --plw-maybe-soft: color-mix(in srgb, var(--color-brand-jacaranda-300) 12%, transparent);
   --plw-maybe-text: var(--color-brand-jacaranda-300);
   color-scheme: dark;
 }
@@ -147,7 +147,7 @@ html[data-theme="light"] .p2.plw-root {
 }
 @media (prefers-color-scheme: dark) {
   .p2.plw-root {
-    --plw-maybe-soft: color-mix(in srgb, var(--color-brand-jacaranda-300) 24%, transparent);
+    --plw-maybe-soft: color-mix(in srgb, var(--color-brand-jacaranda-300) 12%, transparent);
     --plw-maybe-text: var(--color-brand-jacaranda-300);
   }
 }

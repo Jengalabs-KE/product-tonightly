@@ -21,7 +21,8 @@ import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
-import { canBringBack, isOpen, nightIsOver, organiserAlone, stillAhead } from "./words";
+import { nightIsOn, nightStage } from "../lib/night";
+import { canBringBack, isOpen, organiserAlone, stillAhead } from "./words";
 
 // The header, the steps, your answer and the first card.
 const loading = <PageShape label="Loading the plan" blocks={[212, 56, [96, 88, 124], 320]} className="plw-page plw-wide plw-shape-plan" />;
@@ -158,22 +159,24 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
     }
   };
   const cancelled = plan.status === "cancelled";
-  const main = mainButton(data);
+  const stage = nightStage({ ...plan, startsAt: won?.startsAt });
+  // Tonight the way into the night comes before a seat that is kept.
+  const main = nightIsOn(stage) ? null : mainButton(data);
   const seatKept = main === "seat";
   const alone = organiserAlone(plan);
-  // Over without a table: "Booked" is no longer a step to come.
-  const over = nightIsOver(plan) && plan.status !== "booked";
+  // Its planned end has passed without a table: "Booked" is no longer a step to come.
+  const ended = (stage === "late" || stage === "over") && plan.status !== "booked";
   const settings = organiser && stillAhead(plan.status);
   const note = plan.loop?.pinnedNote;
   const noteCard = !settings && note ? <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} /> : null;
   const invite = <Invite plan={plan} main={main === "share"} />;
   const pitches = <Pitches data={data} main={main === "pitch"} onChange={() => void reload()} patch={patch} initial={initial?.pitches} />;
-  const seats = <Seats plan={plan} part="line" onChange={() => void reload()} initial={organiser ? undefined : initial?.seats} />;
+  const seats = <Seats plan={plan} part="line" main={seatKept} onChange={() => void reload()} initial={organiser ? undefined : initial?.seats} />;
   const comeBack = canBringBack(plan);
 
   return (
     <div className="plw-page plw-wide">
-      <PlanHeader plan={plan} pitchCount={data.pitches.length} bookable={!over && (!won || !!data.pitches.find((p) => p.id === data.result?.winningPitchId)?.placeId)} offTag={eventOffHeadline(won?.eventStatus) ?? placeShutHeadline(won?.placeStatus)} onChange={() => void reload()} />
+      <PlanHeader plan={plan} pitchCount={data.pitches.length} bookable={!ended && (!won || !!data.pitches.find((p) => p.id === data.result?.winningPitchId)?.placeId)} offTag={eventOffHeadline(won?.eventStatus) ?? placeShutHeadline(won?.placeStatus)} stage={stage} onChange={() => void reload()} />
       {cancelled && undo && comeBack ? (
         <div className="plw-row">
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>

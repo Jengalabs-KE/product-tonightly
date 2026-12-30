@@ -13,7 +13,7 @@ import { joinPlan, type Joined } from "./joinPlan";
 import { forgetPlans, recall, remember } from "./lastAnswer";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, Notice, TextField } from "./kit";
 import { PageShape } from "./PageShape";
-import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
+import { isLive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */
 export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; failed?: boolean; asked?: boolean } }) {
@@ -58,8 +58,8 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
     }
   };
 
-  const live = plans?.filter((p) => isActive(p.status)) ?? [];
-  const past = plans?.filter((p) => !isActive(p.status)) ?? [];
+  const live = plans?.filter((p) => isLive(p)) ?? [];
+  const past = plans?.filter((p) => !isLive(p)) ?? [];
   // One filled button on the page: "Start a plan" up top, or the empty state's or the error's own.
   const emptyLive = !!plans && !live.length;
   const broken = !plans && !!failed;
@@ -67,7 +67,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const row = (p: PlanSummary) => {
     const closes = p.deadline && (p.status === "voting" || p.status === "gathering") ? shortDeadline(p.deadline) : null;
     // One tag (F14): while people vote, how long is left; else where the plan stands, in its colour.
-    const kind = p.status === "locked" || p.status === "booked" ? "on" : p.status === "happened" || p.status === "cancelled" || p.status === "expired" ? "past" : "live";
+    const kind = !isLive(p) ? "past" : p.status === "locked" || p.status === "booked" || p.status === "happened" ? "on" : "live";
     return (
       <Link key={p.id} href={planHref(p)} className="li plw-rowlink">
         <span className="grow">

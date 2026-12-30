@@ -62,7 +62,7 @@ test.describe("F-4 Group plan", () => {
     await expect(friend.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
     await friend.getByRole("button", { name: "Works for me" }).click();
     // Once answered it is one line, with "Change".
-    await expect(friend.getByText("You said it works")).toBeVisible();
+    await expect(friend.getByText("You said the time works")).toBeVisible();
     await expect(friend.getByRole("button", { name: /^Change your answer/ })).toBeVisible();
 
     await friend.getByRole("heading", { name: "Your private needs" }).click();

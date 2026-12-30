@@ -92,7 +92,7 @@ describe("the Plans list", () => {
 describe("the plan page, a friend", () => {
   const html = view("plan-voting-member");
   it("an answered time is one line with Change; Works for me is a button until then", () => {
-    expect(text(html)).toContain("You said it works");
+    expect(text(html)).toContain("You said the time works");
     expect(buttons(html, "Change your answer about the time")).toHaveLength(1);
     const b = buttons(view("plan-time-unanswered"), "Works for me");
     expect(b).toHaveLength(1);

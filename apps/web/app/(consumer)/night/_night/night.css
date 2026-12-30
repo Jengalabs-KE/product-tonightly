@@ -55,4 +55,16 @@
 .nt-page .tn-toggle::before { content: ""; position: absolute; inset: -7px 0; }
 .nt-page .tn-chip[aria-pressed="true"] { background: var(--text); color: var(--surface); }
 .nt-page .tn-seg-opt { min-height: 2.75rem; }
+/* large letters: the choices take a second row, and none goes past the edge */
+.nt-page .tn-seg { flex-wrap: wrap; border-radius: 1.625rem; }
 .nt-page .tn-text { overflow-wrap: anywhere; }
+
+/* "On the night": every place is as high before the line is read as after, so no button moves under a finger. */
+.nt-first { display: flex; flex-direction: column; justify-content: center; min-height: 3.25rem; }
+/* the lines that say a tap went need two rows here */
+@media (max-width: 374px) { .nt-first { min-height: 3.75rem; } }
+.nt-room { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.nt-room > * { grid-area: 1 / 1; }
+.nt-line { min-height: 1.125rem; }
+.nt-said:focus { outline: none; }
+.nt-said:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-md); }

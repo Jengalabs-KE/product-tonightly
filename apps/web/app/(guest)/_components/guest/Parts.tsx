@@ -3,7 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { markPromptSeen, promptSeen, browserStore } from "../../_lib/prompt";
-import { closesLine, guestPlus, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
+import { closesLine, guestPlus, guestStage, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
 import { type GuestCard, type GuestOption, type VoteValue } from "../../_lib/guest/contract";
 import { CheckIcon, CloseIcon, PhoneIcon } from "./Icons";
 import { Logo } from "./Logo";
@@ -190,6 +190,7 @@ export function WhoIn({ card }: { card: GuestCard }) {
   if (!card.names || card.names.length === 0) return null;
   const plus = guestPlus(card.plusGuests);
   const line = namesLine(card.names);
+  const stage = guestStage(card);
   return (
     <div className="pg-panel" data-testid="who-in">
       <div className="pg-who">
@@ -197,7 +198,7 @@ export function WhoIn({ card }: { card: GuestCard }) {
           {card.names.slice(0, 5).map((n, i) => <Avatar key={`${n}-${i}`} name={n} size={32} />)}
         </span>
         <div className="pg-grow">
-          <p className="pg-label">{card.status === "happened" ? "Who came" : "Who's coming"}</p>
+          <p className="pg-label">{stage === "started" ? "Who's in" : stage !== "over" ? "Who's coming" : card.status === "happened" ? "Who came" : "Who was in"}</p>
           <p className="pg-sub">{line}{plus ? ` · ${plus}` : ""}</p>
         </div>
       </div>

@@ -5,17 +5,19 @@ import { useEffect, useState } from "react";
 import { comingGuests, comingOf, comingText } from "./lightContract";
 import { AvatarStack, Tag, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
+import { nightStage, type NightStage } from "../lib/night";
 import { Chip, Heading, Icon } from "./kit";
-import { closesText, isDecided, isOpen, occasionLabel, planTitle, STATUS_TEXT, stillAhead, windowText, type Plan } from "./words";
+import { closesText, isDecided, isOpen, occasionLabel, planTitle, stageText, stillAhead, windowText, type Plan } from "./words";
 
 type Step = { label: string; state: "done" | "now" | "next" };
 
 /**
  * The steps, each ticked only when it is so: Time once a time is agreed, or the plan is decided. One step is the
- * current one. "Booked" is left out when there is no place to book, and once the night is over: the plan does not
- * say then if there was a table. A plan that is off has no steps left.
+ * current one while people vote; once it is decided none is, unless a table is being asked for. "Booked" is left out
+ * when there is no place to book, and once the planned end has passed or somebody is there: the plan does not say
+ * then if there was a table. A plan that is off has no steps left.
  */
-export function planSteps(p: Pick<Plan, "status" | "agreedWindow">, pitches: number, bookable: boolean): Step[] {
+export function planSteps(p: Pick<Plan, "status" | "agreedWindow">, pitches: number, bookable: boolean, over = false): Step[] {
   if (p.status === "cancelled" || p.status === "expired") return [];
   const decided = isDecided(p.status);
   const done: Array<[string, boolean]> = [
@@ -24,9 +26,9 @@ export function planSteps(p: Pick<Plan, "status" | "agreedWindow">, pitches: num
     ["Vote", decided],
     ["Decided", decided],
   ];
-  if (p.status !== "happened" && (bookable || !decided || p.status === "booking" || p.status === "booked")) done.push(["Booked", p.status === "booked"]);
+  if (p.status !== "happened" && (bookable || !decided || (p.status === "booking" && !over) || p.status === "booked")) done.push(["Booked", p.status === "booked"]);
   // Voting runs beside the time question: with places in, the vote is what is going on.
-  const now = decided || pitches === 0 ? done.findIndex(([, d]) => !d) : 2;
+  const now = decided ? (p.status === "booking" ? 4 : -1) : pitches === 0 ? done.findIndex(([, d]) => !d) : 2;
   return done.map(([label, d], i) => ({ label, state: d ? "done" : i === now ? "now" : "next" }));
 }
 
@@ -40,7 +42,7 @@ function Closes({ at }: { at: string }) {
   return <span className="plw-closes"><Icon name="timer" size={14} />{closesText(at, now)}</span>;
 }
 
-export function PlanHeader({ plan, pitchCount, offTag, bookable = true, onChange }: { plan: Plan; pitchCount: number; offTag?: string | null; bookable?: boolean; onChange: () => void }) {
+export function PlanHeader({ plan, pitchCount, offTag, bookable = true, stage = nightStage(plan), onChange }: { plan: Plan; pitchCount: number; offTag?: string | null; bookable?: boolean; stage?: NightStage | null; onChange: () => void }) {
   const { api } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export function PlanHeader({ plan, pitchCount, offTag, bookable = true, onChange
   const invited = members.filter((m) => m.state !== "in" && m.state !== "maybe" && m.state !== "out").length;
   const counts = `${comingText(coming)}${invited ? ` · ${invited} invited` : ""}`;
   const answered = members.filter((m) => m.answered).length;
-  const steps = planSteps(plan, pitchCount, bookable);
+  const steps = planSteps(plan, pitchCount, bookable, stage === "over");
   const open = isOpen(plan.status);
 
   const setState = async (state: "in" | "maybe" | "out") => {
@@ -74,7 +76,7 @@ export function PlanHeader({ plan, pitchCount, offTag, bookable = true, onChange
           <Text variant="footnote" color="on-photo-2" as="p">
             {[plan.myRole === "organiser" ? "You're organising" : organiser?.firstName ? `${organiser.firstName} is organising` : null, occasionLabel(plan.occasion)].filter(Boolean).join(" · ")}
           </Text>
-          {open && plan.deadline ? <Closes at={plan.deadline} /> : <Tag kind="glass">{(plan.status === "locked" || plan.status === "booking" || plan.status === "booked") && offTag ? offTag : STATUS_TEXT[plan.status]}</Tag>}
+          {open && plan.deadline ? <Closes at={plan.deadline} /> : <Tag kind="glass">{(plan.status === "locked" || plan.status === "booking" || plan.status === "booked") && offTag ? offTag : stageText(plan.status, stage)}</Tag>}
         </div>
         <Heading level={1} variant="title-1">{planTitle(plan)}</Heading>
         <Text variant="body" color="on-photo-2" as="p">{windowText(plan)}</Text>

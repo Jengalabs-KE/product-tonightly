@@ -8,7 +8,7 @@ import { formatDeadline } from "./deadline";
 // Home is not on the v2 kit yet, so this strip draws with the old kit's parts, through kit.tsx.
 import { HomeEmptyState as EmptyState, HomePlanCard as PlanCard } from "./kit";
 import { recall, remember } from "./lastAnswer";
-import { isActive, onTheNight, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
+import { isLive, onTheNight, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
 // M9-11: the strip's room is held for someone signed in, at the height it had last time, so Today is
 // not pushed down when the plans land. The server cannot know who is reading, so this runs as the page is
@@ -30,7 +30,7 @@ export function MyPlansStrip() {
   const router = useRouter();
   const meId = state.me?.id ?? "";
   const [all, setPlans] = useState<PlanSummary[] | null>(() => recall<PlanSummary[]>(meId, "plans"));
-  const plans = all?.filter((p) => isActive(p.status));
+  const plans = all?.filter((p) => isLive(p));
   const [error, setError] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
 

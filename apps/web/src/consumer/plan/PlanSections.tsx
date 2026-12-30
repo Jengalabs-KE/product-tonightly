@@ -168,7 +168,7 @@ export function TimeAnswer({ plan, meId, tick, onChange, initial }: { plan: Plan
   // Answered before, and what was said is still on its way: the line has its place already.
   const known = answer ?? (!list && plan.members.some((m) => m.userId === meId && m.answered) ? "read" : null);
   if (known && !editing) {
-    const said = { works: "You said it works", other_time: `You said ${clock(wallToIso(date, range[0]))} – ${clock(wallToIso(date, range[1]))} works`, cant: "You said you can't do that day", read: "You answered the time" }[known];
+    const said = { works: "You said the time works", other_time: `You said ${clock(wallToIso(date, range[0]))} – ${clock(wallToIso(date, range[1]))} works`, cant: "You said you can't do that day", read: "You answered the time" }[known];
     return (
       <section className="plw-card plw-stack" aria-labelledby="time-h" ref={box}>
         <h2 id="time-h" className="plw-sr">Does the time work?</h2>
@@ -282,7 +282,7 @@ export function PrivateNeeds({ plan, initial }: { plan: Plan; initial?: PrivateN
   };
 
   return (
-    <Fold id="needs" title="Your private needs" note="Only you see these" open={!!initial?.tags || !!initial?.budget}>
+    <Fold id="needs" title="Your private needs" note={saved === "saved" ? "Saved. Only you see these" : "Only you see these"} open={!!initial?.tags || !!initial?.budget}>
       <Text variant="footnote" color="muted" as="p" className="plw-gap-below">Your budget and no-gos. Only you see this. The crew sees “fits everyone” or a shorter list, never your answer.</Text>
       <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <TextField label="Most I want to spend a head (KSh)" inputMode="numeric" placeholder="e.g. 2,500" value={budget} onChange={(e) => setBudget(e.target.value.replace(/[^0-9, ]/g, ""))} maxLength={9} error={bad ? "Enter an amount in shillings." : undefined} />
@@ -427,7 +427,8 @@ export type SeatsInitial = { msg?: DeadlineMsg; draft?: string };
  * The organiser sets "Most people" (part "limit", in Plan settings) and sees the line; anyone waiting sees their
  * place, and takes a seat offered to them or leaves the line. Others see the counts only.
  */
-export function Seats({ plan, part, onChange, initial }: { plan: Plan; part: "line" | "limit"; onChange: () => void; initial?: SeatsInitial }) {
+/** `main`: a seat that is kept is the one filled button of the page. */
+export function Seats({ plan, part, main = true, onChange, initial }: { plan: Plan; part: "line" | "limit"; main?: boolean; onChange: () => void; initial?: SeatsInitial }) {
   const { api } = useSession();
   const [draft, setDraft] = useState(initial?.draft ?? "");
   const [busy, setBusy] = useState<string | null>(null);
@@ -464,7 +465,7 @@ export function Seats({ plan, part, onChange, initial }: { plan: Plan; part: "li
           <div className="plw-gap-top">
             <Notice tone="success">A seat came free. It&apos;s yours until {clock(you.offerUntil)}.</Notice>
             <div className="plw-row plw-gap-top">
-              <ActionButton onClick={() => void run("take", () => api.call("takePlanSeat", { params: { planId: plan.id } }), "You're going.")} loading={busy === "take"}>Take the seat</ActionButton>
+              <ActionButton kind={main ? "filled" : "tinted"} onClick={() => void run("take", () => api.call("takePlanSeat", { params: { planId: plan.id } }), "You're going.")} loading={busy === "take"}>Take the seat</ActionButton>
               <Button kind="plain" onClick={() => void run("leave", () => api.call("leavePlanLine", { params: { planId: plan.id } }))} disabled={!!busy}>Not this time</Button>
             </div>
           </div>

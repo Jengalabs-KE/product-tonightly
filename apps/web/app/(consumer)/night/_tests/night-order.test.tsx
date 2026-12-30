@@ -13,10 +13,11 @@ import { END, ME, OTIENO, PLAN, START, WANJIRU, makeWorld } from "./world";
 const HOUR = 3600_000;
 const words = (s: string) => s.replace(/<span class="tn-sr">[^<]*<\/span>/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
-async function page(at: number, o: { world?: Parameters<typeof makeWorld>[0]; home?: string[]; marks?: null; over?: Partial<NightViewProps> } = {}) {
+async function page(at: number, o: { world?: Parameters<typeof makeWorld>[0]; home?: string[]; here?: string[]; marks?: null; over?: Partial<NightViewProps> } = {}) {
   const world = makeWorld({ now: () => at, ...o.world });
   const r = await loadNight(world.api(ME), PLAN, ME);
   if (r.kind !== "ready") throw new Error(r.kind);
+  for (const id of o.here ?? []) await world.api(id).call("nightHere", { params: { planId: PLAN } });
   for (const id of o.home ?? []) await world.api(id).call("nightHomeSafe", { params: { planId: PLAN } });
   const m = await loadMarks(world.api(ME), PLAN);
   return renderToStaticMarkup(<NightView card={r.card} now={at} phase={phaseOf(r.card, at)} travelMin={null} onTravel={() => undefined}
@@ -36,13 +37,16 @@ describe("the night has started: home safe is first", () => {
     expect(safe).toBeGreaterThan(0);
     expect(ask).toBeGreaterThan(safe!);
     for (const later of [card, square, ride]) expect(later).toBeGreaterThan(ask!);
-    expect(filled(out)).toEqual(["I'm home safe"]);
+    // Until this person has said "We're here", that one is filled.
+    expect(filled(out)).toEqual([at < END ? "We're here" : "I'm home safe"]);
   });
 
-  it("does not wait for who is home: on a slow line the button is there, first and filled", async () => {
-    const out = await page(START + HOUR, { marks: null });
-    expect(out.indexOf("I&#x27;m home safe")).toBeLessThan(out.indexOf('data-testid="night-card"'));
-    expect(filled(out)).toEqual(["I'm home safe"]);
+  it("does not wait for who is home: on a slow line the button is there, before the card, and filled from the planned end", async () => {
+    for (const at of [START + HOUR, END + HOUR]) {
+      const out = await page(at, { marks: null });
+      expect(out.indexOf("I&#x27;m home safe")).toBeLessThan(out.indexOf('data-testid="night-card"'));
+      expect(filled(out)).toEqual([at < END ? "We're here" : "I'm home safe"]);
+    }
   });
 
   it("once you are home, asking the crew is the one button, until everybody is", async () => {

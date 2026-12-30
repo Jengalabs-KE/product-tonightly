@@ -3,23 +3,23 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { mainButton } from "../mainButton";
+import { countWaits, mainButton } from "../mainButton";
 import { planSteps } from "../PlanHeader";
 import { shortDeadline } from "../deadline";
-import { closesText, nightIsOver, type Plan } from "../words";
-import { draw, inner, text } from "./views";
-import { makeData, makePlan, ME, member, NOW, OTIENO, WANJIRU } from "./world";
+import { closesText, type Plan } from "../words";
+import { draw, inner, noted, text } from "./views";
+import { makeData, makePlan, makeTotals, ME, member, NJERI, NOW, OTIENO, PLAN, WANJIRU } from "./world";
 
 const at = (html: string, words: string) => { const i = text(html).indexOf(words); expect(i, words).toBeGreaterThan(-1); return i; };
 const inOrder = (html: string, words: string[]) => { const i = words.map((w) => at(html, w)); expect(i).toEqual([...i].sort((a, b) => a - b)); };
 
 describe("while people vote, the vote is first", () => {
   it("the organiser: vote, decide, time, private needs, invite, chat, settings", () => {
-    inOrder(inner(draw("plan-voting")), ["Which works for you?", "Ready to decide?", "You said it works", "Your private needs", "Invite your crew", "Plan chat", "Plan settings", "Call the plan off"]);
+    inOrder(inner(draw("plan-voting")), ["Which works for you?", "Ready to decide?", "You said the time works", "Your private needs", "Invite your crew", "Plan chat", "Plan settings", "Call the plan off"]);
   });
   it("a friend: the same, without what is the organiser's", () => {
     const html = inner(draw("plan-voting-member"));
-    inOrder(html, ["Which works for you?", "You said it works", "Your private needs", "Invite your crew", "Plan chat"]);
+    inOrder(html, ["Which works for you?", "You said the time works", "Your private needs", "Invite your crew", "Plan chat"]);
     for (const w of ["Ready to decide?", "Plan settings"]) expect(text(html)).not.toContain(w);
   });
   it("alone: inviting comes straight after the places, and there is nobody to remind", () => {
@@ -41,6 +41,11 @@ describe("the one filled button while people vote", () => {
   it.each([
     ["organiser, votes in", makeData(), "lock"],
     ["organiser, no votes yet", makeData({ votes: new Map(), totals: null }), "share"],
+    ["organiser, only their own vote so far", makeData({ totals: { ...makeTotals(), voters: 1 } }), "share"],
+    ["organiser has not voted, so is told no count", makeData({ votes: new Map(), totals: { ...makeTotals(), voters: 0, pitches: [] } }), "share"],
+    ["a friend's vote is in and the organiser's is not (a server that says so)", makeData({ votes: new Map(), totals: { ...makeTotals(), voters: 1 }, planOver: noted(null) }), "lock"],
+    ["votes in, but fewer than half: the server would refuse", makeData({ planOver: { members: [ME, WANJIRU, OTIENO, NJERI, PLAN].map((id) => member(id)) } }), "share"],
+    ["the same in the group loop, which has no such rule", makeData({ planOver: { ...noted(null), members: [ME, WANJIRU, OTIENO, NJERI, PLAN].map((id) => member(id)) } }), "lock"],
     ["organiser alone", makeData({ planOver: { members: [member(ME)] } }), "share"],
     ["organiser alone, the time is up", makeData({ planOver: { members: [member(ME)], extended: true, deadline: "2026-01-01T00:00:00.000Z" } }), "lock"],
     ["organiser, no votes, the link is off", makeData({ votes: new Map(), totals: null, planOver: { linkCode: null } }), "lock"],
@@ -55,6 +60,15 @@ describe("the one filled button while people vote", () => {
   ] as const)("%s", (_, data, want) => expect(mainButton(data)).toBe(want));
 });
 
+describe("the page says why it can't tell if anybody has voted", () => {
+  const why = "You see if anyone else has voted once you've voted yourself.";
+  it("to an organiser who has not voted, and to nobody else", () => {
+    expect(text(inner(draw("plan-organiser-unvoted")))).toContain(why);
+    for (const name of ["plan-voting", "plan-alone", "plan-voting-member", "plan-time-up"]) expect(text(inner(draw(name))), name).not.toContain(why);
+    expect(countWaits(makeData({ votes: new Map(), totals: null }))).toBe(why);
+  });
+});
+
 describe("a step is ticked only when it is so", () => {
   const show = (over: Partial<Plan>, pitches = 2, bookable = true) => planSteps(makePlan({ agreedWindow: null, ...over }), pitches, bookable).map((s) => `${s.label}:${s.state}`).join(" ");
   it("Time waits for an agreed time; one step is the current one", () => {
@@ -63,7 +77,9 @@ describe("a step is ticked only when it is so", () => {
     expect(show({ status: "gathering" }, 0)).toBe("Time:now Suggest:next Vote:next Decided:next Booked:next");
   });
   it("Booked is ticked when booked, left out when it cannot be known, and nothing is left of a plan that is off", () => {
-    expect(show({ status: "locked" })).toMatch(/Decided:done Booked:now$/);
+    // Nothing is booked, so "Booked" is not where the plan stands. Only while a table is asked for is it the current step.
+    expect(show({ status: "locked" })).toBe("Time:done Suggest:done Vote:done Decided:done Booked:next");
+    expect(show({ status: "booking" })).toBe("Time:done Suggest:done Vote:done Decided:done Booked:now");
     expect(show({ status: "booked" })).toMatch(/Decided:done Booked:done$/);
     expect(show({ status: "booked" }, 2, false)).toMatch(/Booked:done$/);
     expect(show({ status: "locked" }, 2, false)).toMatch(/Decided:done$/);
@@ -86,12 +102,6 @@ describe("small words", () => {
     expect(shortDeadline("2026-12-04T18:20:00+03:00", now)).toBe("Closes in 3h");
     expect(shortDeadline("2026-12-04T15:20:00+03:00", now)).toBe("Closes in 20m");
     expect(shortDeadline("2026-12-04T14:20:00+03:00", now)).toBeNull();
-  });
-  it("a night is over by its own times, or when the server says it happened", () => {
-    const w = { start: "2026-12-04T10:00:00.000Z", end: "2026-12-04T11:00:00.000Z" };
-    expect(nightIsOver(makePlan({ status: "locked", agreedWindow: w }), now)).toBe(true);
-    expect(nightIsOver(makePlan({ status: "voting", agreedWindow: w }), now)).toBe(false);
-    expect(nightIsOver(makePlan({ status: "happened" }), now)).toBe(true);
   });
   it("an error says what could not be loaded and what is safe", () => {
     vi.setSystemTime(new Date(NOW));

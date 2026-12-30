@@ -101,6 +101,7 @@ export const VIEWS: Record<string, View> = {
   "plan-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
   "plan-swipe": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map() }), pitches: { mode: "swipe" } }) },
   "plan-swipe-done": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map([[PITCH_A, "in"], [PITCH_B, "maybe"], [PITCH_C, "pass"]]) }), pitches: { mode: "swipe" } }) },
+  "plan-organiser-unvoted": { el: () => home({ data: makeData({ votes: new Map(), totals: { ...makeData().totals!, voters: 0, pitches: [] } }), needs: { saved: "saved" } }) },
   "plan-deadline-changed": { el: () => home({ data: makeData(), deadline: { msg: { tone: "success", text: "Voting deadline changed. The crew sees the new time." } } }) },
   "plan-pitch-search": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), pitches: { searchOpen: true, hits: makeHits(), msg: { tone: "success", text: "Pitched Mango Tree Kitchen. 1 left." } } }) },
   "plan-deciding": { el: () => home({ data: makeData(), lock: { deciding: true } }) },

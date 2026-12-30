@@ -2,6 +2,11 @@
 import { deadlineAt, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
 import { isDecidedStatus, isOpenStatus, type GuestCard, type GuestOption } from "./contract";
 import { ALL_GONE_LINE } from "@tonightly/contracts";
+import { nightStage } from "../../../../src/consumer/lib/night";
+
+/** Where the night is, from what the card has. "started": somebody was there, and with no day on the card nothing says if it is over. */
+export const guestStage = (c: Pick<GuestCard, "status" | "date" | "window">, now?: number) =>
+  c.status === "happened" && !c.date && !c.window ? "started" : nightStage({ status: c.status, planDate: c.date, agreedWindow: c.window }, now);
 
 /**
  * May the page offer "I'm coming", "I can't make it", a first tap that joins, or the name field?

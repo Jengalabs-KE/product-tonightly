@@ -26,7 +26,7 @@ describe("the time, once answered, is one line", () => {
 
   it("Change opens the question, an answer closes it, and the keyboard goes along", async () => {
     await mount({}, { list: makeAvailability(), answer: "works" });
-    expect(box.textContent).toContain("You said it works");
+    expect(box.textContent).toContain("You said the time works");
     expect(find("Can't do that day")).toBeUndefined();
     find("Change")!.focus();
     await act(async () => find("Change")!.click());

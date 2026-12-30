@@ -382,7 +382,10 @@ describe("phases and leave now, at a set time", () => {
     const { card: c } = await card();
     expect(phaseLine(c, "ahead", START - 2 * 86400_000, null)?.text).toBe("Starts in 2 days");
     expect(phaseLine(c, "on", START, null)?.text).toBe("It's on now. Have a good one.");
-    expect(phaseLine(c, "after", END + 1, null)?.text).toBe("That's a wrap.");
+    // The night is on until 6am: only then is it a wrap. A guessed end is never said.
+    expect(phaseLine(c, "after", END + 1, null)?.text).toBe("The planned end has passed. Get home safe.");
+    expect(phaseLine({ ...c, endKnown: false }, "after", END + 1, null)?.text).toBe("It's on now. Have a good one.");
+    expect(phaseLine(c, "morning", END + 10 * 3600_000, null)?.text).toBe("That's a wrap.");
     expect(phaseLine(c, "called_off", START, null)?.text).toBe("This plan was called off.");
   });
 });

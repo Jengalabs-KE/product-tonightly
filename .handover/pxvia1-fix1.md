@@ -1,7 +1,7 @@
 # pxvia1-fix1: repair of pxvia1 round 1
 
 Status: finished
-Model and effort: sonnet, medium. Branch: `claude/product-tonightly-fix-z8a703` (the one this session was given), from `claude/product-tonightly-build-wbcr8c` (ac3ea67fe) with origin/main 467162255 merged in. The round 1 check is in `.review/pxvia1-r1.md`. No database step. `services/discovery` was not changed.
+Model and effort: sonnet, medium. Branch: the one this session was given, from the build branch of pxvia1 (ac3ea67fe) with origin/main 467162255 merged in. The round 1 check is in `.review/pxvia1-r1.md`. No database step. `services/discovery` was not changed.
 
 ## What changed
 
@@ -45,7 +45,7 @@ New tests against the old source: API `Tests 13 failed | 14 passed (27)` (the 13
 - More partner events now show a name and no link (the row for finding 6).
 - The "joins" tests add the partner's sighting as the reader does; the reader itself was not run.
 - No real phone, no screen reader, no browser look: no screen changed.
-- The branch name breaks repository rule 8; it was given to this session.
+- The branch name this session was given breaks repository rule 8, and the merge commit 407fb3454 carries that name in its default message. It was already pushed, so it is not rewritten. Reword it at landing if the history must not hold it.
 
 ## Left
 

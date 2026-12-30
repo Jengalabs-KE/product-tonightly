@@ -9,4 +9,7 @@ const SPENDS_ONCE = /\/auth\/(refresh|otp\/verify|google|apple)$/;
 const outlivesPage = (f?: typeof fetch): typeof fetch => (url, init) =>
   (f ?? fetch)(url, init?.method === "GET" || SPENDS_ONCE.test(String(url)) || String(init?.body ?? "").length > 8_000 ? init : { ...init, keepalive: true });
 
+/** Adding kept plans to an account (../kept/browserPlans.ts). It works on the same schemas, so it comes with them. */
+export { moveKeptPlans } from "@tonightly/contracts";
+
 export const realClient = (opts: ClientOptions): Client => createClient({ ...opts, fetch: outlivesPage(opts.fetch) });

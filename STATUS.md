@@ -1,5 +1,21 @@
 # Status
 
+## 30 Dec 2026: the staff console finds a listing by its whole name (pxwalk14)
+
+The small findings of the staff pages are mended. The searches of Places, Events, Agents, duplicates and takedowns find a listing by its whole name, and a list that is cut says so. The pickers of Editorial and Collections still have their own search and its old fault; that is a row, first of the staff pieces later. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk14-fix2.md`.
+
+## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1)
+
+Search applies every filter first and cuts the list only after that. In made-up cities of 6,000 and 20,000 places every list shows all matches, or says that there are more. One database step: `20261224090700`. On the phone a long list without words can still get stuck; that was so before, and it is mended in its own small piece (pxsearch2), which must be in before any site is filled with real places and before the next phone build. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1-fix1.md`.
+
+## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
+
+The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.
+
+## 30 Dec 2026: room under the size limit on Activity and Plans (pxsize2)
+
+The pages Activity and Plans of the website load about 42 KB less at the start, and so do the pages that share their code. Rules that check a kept plan are light and held to the full ones by a test. No server code, no database step, no new package. Three small findings have their rows in docs/OPEN-ITEMS.md. See `.handover/pxsize2.md`.
+
 ## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
 
 Every list with a filter goes to its true end, page by page, and the words say only what is known. Pictures and areas read right. No server code, no database step. The search function itself still looks only at the nearest places before it filters; that is mended in its own piece before the test site is filled. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk1-fix2.md`.

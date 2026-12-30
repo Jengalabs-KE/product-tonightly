@@ -203,6 +203,80 @@ export const EVENT_STATUS: Words = {
 
 export const BOOKING_METHOD: Words = { whatsapp: "WhatsApp", call: "by phone", walk_in: "walk in", partner: "through a partner", tickets: "tickets" };
 
+/** The names of a listing's facts, on the event, place and queue pages. */
+export const FIELD_NAME: Words = {
+  title: "title", name: "name", category: "category", subcategory: "kind of place", starts_at: "starts", ends_at: "ends", venue_text: "venue",
+  place_id: "venue's place ID", organiser_name: "organiser", price_from_minor: "price from", currency: "currency", ticket_url: "ticket link",
+  age_limit: "age limit", dress_code: "dress code", performers: "performers", description: "description", status: "status",
+  series_id: "series", last_checked: "last checked", address: "address", lat: "latitude", lng: "longitude", location: "point on the map",
+  phone: "phone", whatsapp: "WhatsApp", website: "website", instagram: "Instagram", hours: "opening hours", special_days: "special days", opens_on: "opens on",
+  price_band: "price band", price_per_head_minor: "price per person", booking_method: "how to book", type: "kind of change",
+  effective_date: "takes effect", terms: "terms", days: "days", valid_from: "from", valid_to: "until", email: "email",
+  price_tiers: "ticket prices", listing_status: "listing", label: "label", price_currency: "currency",
+};
+
+/** The eleven categories a place may have. */
+export const CATEGORY: Words = {
+  food: "Food", drinks: "Drinks", nightlife: "Nightlife", events: "Events", hospitality: "Stays", business: "Business", family: "Family",
+  culture: "Culture", wellness: "Wellness", getaways: "Getaways", other: "Everyday",
+};
+
+/** What a venue change says happened. */
+export const VENUE_CHANGE: Words = {
+  closure_permanent: "Closed for good", closure_temporary: "Closed for now", opening_soon: "Opening soon", opening: "Opened",
+  moved: "Moved", pop_up: "Pop-up", new_menu: "New menu", chef_move: "Chef moved", renovation: "Renovation",
+};
+
+/** The parts a queue item's confidence score is made of. */
+export const SCORE_PART: Words = {
+  source_reliability: "the source's reliability",
+  field_completeness: "facts filled in",
+  cross_source_agreement: "agreement between sources",
+  link_check: "link check",
+  venue_known: "venue known",
+  name: "name match",
+  near: "nearness",
+  category: "category match",
+  phone: "phone match",
+  website: "website match",
+  distance_m: "metres apart",
+};
+
+// Sources ------------------------------------------------------------------------------------------
+
+export const SOURCE_TYPE: Words = {
+  dataset: "dataset",
+  site: "website",
+  social_account: "social account",
+  feed: "feed",
+  vendor: "bought data",
+  form: "form",
+  partner: "partner",
+  venue: "venues",
+  user: "users",
+  staff: "staff",
+  own: "founder's own data",
+};
+
+export const LICENCE_CLASS: Words = {
+  open: "open licence",
+  ours: "our own",
+  venue: "given by the venue",
+  vendor: "bought from a supplier",
+  partner: "from a partner",
+  public_page: "public page",
+  own_collected: "collected by the founder",
+};
+
+export const PLATFORM: Words = { google_maps: "Google Maps", instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook", web: "the web", other: "other" };
+
+export const OWN_KIND: Words = { places: "places", reviews: "reviews", events: "events", trends: "trends" };
+
+/** How much a block on the founder's own data covers. */
+export const BLOCK_SCOPE: Words = { item: "one item", platform: "a whole platform" };
+
+export const OPTOUT_SCOPE: Words = { domain: "domain", handle: "handle", venue: "venue", url: "one link" };
+
 // Claims, moderation and the queue ----------------------------------------------------------------
 
 /** The claim's status words are the codes themselves. */
@@ -211,7 +285,7 @@ export const CLAIM_STATUS: Words = { pending: "pending", verified: "verified", r
 export const CLAIM_DECISION: Words = { "claim.verify": "approved", "claim.reject": "rejected" };
 
 /** A Take or comment. */
-export const POST_STATUS: Words = { live: "live", hidden_pending: "hidden while checked", removed: "removed", deleted: "deleted" };
+export const POST_STATUS: Words = { live: "live", hidden_pending: "hidden", removed: "removed", deleted: "deleted" };
 
 export const ACCOUNT_STATUS: Words = { active: "active", suspended: "suspended", deletion_pending: "being deleted" };
 

@@ -444,7 +444,8 @@ describe("the audit trail on the detail", () => {
     state.data.venue_claims = [row({ id: ID_A, status: "rejected", ended_at: "2026-12-02T09:00:00Z" })];
     state.data.audit_log = [audit({ reason: "Documents do not match", staff_role: "curator" })];
     const html = renderToStaticMarkup(await ClaimPage({ params: Promise.resolve({ id: ID_A }) }));
-    expect(html).toContain("admin.claim.reject");
+    expect(html).toContain("<td>rejected</td>");
+    expect(html).not.toContain("admin.claim");
     expect(html).toContain("<td>curator</td>");
     expect(html).toContain("Documents do not match");
     expect(html).not.toContain("service_role");

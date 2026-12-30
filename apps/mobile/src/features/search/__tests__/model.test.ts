@@ -23,6 +23,20 @@ describe("search model: state to the real GET /search query", () => {
     expect(q).toMatchObject({ categories: "food,drinks", tags: "rooftop", kinds: "place", openNow: "true", maxPriceBand: 2, minRating: 4, bookable: "true" });
   });
 
+  it("with Everything on it names no kind, whatever filter is on, and skips the rows it holds", () => {
+    // The search must give the whole list for this question (packages/ranking/test/db/whole-pages.test.ts).
+    const filters: [Partial<SearchState>, object][] = [
+      [{ bookable: true }, { bookable: "true" }],
+      [{ minRating: 4 }, { minRating: 4 }],
+      [{ maxPriceBand: 2 }, { maxPriceBand: 2 }],
+      [{ tags: ["live-music"] }, { tags: "live-music" }],
+    ];
+    for (const [patch, sent] of filters) {
+      expect(toQuery(s(patch))).toEqual({ ...sent, limit: 20 });
+      expect(toQuery(s({ ...patch, q: "lantern" }), {}, 40)).toEqual({ q: "lantern", ...sent, limit: 20, offset: 40 });
+    }
+  });
+
   it("Right Now asks for places open now within 30 minutes", () => {
     const q = toQuery(s({ rightNow: true, kinds: ["event"] }));
     expect(q).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: RIGHT_NOW_TRAVEL_MIN });

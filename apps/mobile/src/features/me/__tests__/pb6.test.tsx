@@ -78,6 +78,15 @@ describe("Me (v3)", () => {
     expect(router.push).toHaveBeenCalledWith(nav.settings("limits"));
   });
 
+  it("Interests has its own row, and the food row says what it opens", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<MeProfile />));
+    expect((await screen.findByTestId("me-interests")).getAttribute("aria-label")).toBe("Interests");
+    expect(tid("me-food").getAttribute("aria-label")).toBe("Food needs");
+    press(tid("me-interests"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings("interests"));
+  });
+
   it("the Low data switch on Me is the one switch every screen reads", async () => {
     const h = await b17Harness();
     let seen = false;

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { QueueBench } from "@/src/components/QueueBench.tsx";
-import { queueItem } from "@/src/server/data.ts";
+import { queueItem, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { parseEvidence } from "@/src/lib/queue.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
@@ -14,6 +14,8 @@ export default async function QueueItemPage({ params }: { params: Promise<{ id: 
   const data = await queueItem(staff, id);
   if (!data) notFound();
   const { item } = data;
+  // Only ops and founder may read other people's names; a curator is told it is someone else's.
+  const taker = item.assigned_to && item.assigned_to !== staff.userId ? ((await staffNames(staff))[item.assigned_to] ?? "someone else") : null;
   return (
     <QueueBench
       key={item.id}
@@ -40,6 +42,8 @@ export default async function QueueItemPage({ params }: { params: Promise<{ id: 
         match_score: item.match_score,
         match: data.match,
         assigned_to: item.assigned_to,
+        taker,
+        taken_at: item.taken_at,
         fetched_at: item.fetched_at,
         source: {
           name: item.source_name && brandWords(item.source_name),

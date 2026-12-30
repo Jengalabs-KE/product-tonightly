@@ -147,4 +147,14 @@ describe("the pages use the words", () => {
     for (const said of ["closed for good", "not published yet", "sold out"]) expect(text).toContain(said);
     expect(text).not.toMatch(/closed_permanently|sold_out/);
   });
+
+  /** pxwalk14 round 2, major 1: a list that is cut says so. */
+  it("the Events list says when it is cut", async () => {
+    const Events = (await import("../../app/(console)/events/page.tsx")).default;
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `e${i}`, title: "Made-up Night", status: "scheduled", listing_status: "live", starts_at: "2027-01-02T18:00:00Z" }));
+    h.data.events = many(200);
+    expect(seen(await Events({ searchParams: Promise.resolve({ q: "night" }) }))).toContain("These are the first 200.");
+    h.data.events = many(199);
+    expect(seen(await Events({ searchParams: Promise.resolve({ q: "night" }) }))).not.toContain("These are the first");
+  });
 });

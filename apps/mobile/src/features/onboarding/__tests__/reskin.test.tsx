@@ -56,7 +56,7 @@ const SCREENS: Array<{ name: string; signedIn?: boolean; newAccount?: boolean; e
   { name: "Taste pick", element: () => <TasteScreen />, ready: () => screen.findByTestId("taste-rooftops") },
   { name: "Three quick taps", element: () => <NeedsScreen />, ready: () => screen.findByText("Halal") },
   { name: "Health facts consent", element: () => <FoodConsentScreen />, ready: () => screen.findByTestId("consent-tick") },
-  { name: "Moved", element: () => <MovedScreen />, ready: () => screen.findByTestId("go-today") },
+  { name: "Moved", element: () => <MovedScreen />, ready: () => screen.findByText(/Saves and plans now go with you/) },
   { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />,
     // The row is there before the phone has counted its saves.
     ready: async () => {

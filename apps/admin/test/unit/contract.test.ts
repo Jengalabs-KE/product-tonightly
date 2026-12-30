@@ -33,7 +33,7 @@ describe("the admin contract", () => {
     const detail = data.slice(data.indexOf("export async function takedownDetail"), data.indexOf("// X7 Agents"));
     expect(detail).toContain('from("activities").select(COLUMNS.activities_brief)');
     expect(detail).toMatch(/return \{ t, targets, places, events, activities,/);
-    expect(detail).toMatch(/return \{ places, events, activities \}/);
+    expect(detail).toMatch(/return \{ places: places\.list, events: events\.list, activities: activities\.list, cut \}/);
     expect(COLUMNS.activities_brief).not.toContain("*");
     const picker = readFileSync(join(root, "app/(console)/takedowns/[id]/TargetPicker.tsx"), "utf8");
     expect(picker).toContain('"places" | "events" | "activities"');

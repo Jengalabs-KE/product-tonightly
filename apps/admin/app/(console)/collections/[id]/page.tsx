@@ -7,6 +7,7 @@ import { canUseCollections } from "@/src/collections/contract.ts";
 import { collectionById, loadedDefs, memberIds, searchVenues, venuesByIds } from "@/src/collections/data.ts";
 import { EventsCollection } from "@/src/collections/EventsCollection.tsx";
 import { manualRules, readiness, venueProblems, type VenueFacts } from "@/src/collections/rules.ts";
+import { plainRule } from "@/src/collections/plain.ts";
 
 export const metadata = { title: "Collection" };
 
@@ -125,7 +126,7 @@ export default async function CollectionPage({
         {missing > 0 ? <div className="msg bad">{missing} venue(s) in the list could not be read; they may have been removed from the hub.</div> : null}
         {row.published && r.failing.length > 0 ? (
           <div className="msg bad" role="alert" data-testid="failing">
-            Take these out today: {r.failing.map((f) => `${f.name} (${f.problems.join(", ")})`).join("; ")}
+            Take these out today: {r.failing.map((f) => `${f.name} (${f.problems.map(plainRule).join(", ")})`).join("; ")}
           </div>
         ) : null}
         {r.dueSoon.length > 0 ? (
@@ -142,7 +143,7 @@ export default async function CollectionPage({
         </p>
         <ul className="small">
           {def.must.map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{plainRule(m)}</li>
           ))}
         </ul>
         <p className="small">
@@ -151,13 +152,13 @@ export default async function CollectionPage({
         <ul className="small">
           {def.never.map((n) => (
             <li key={n.text}>
-              {n.text} {n.check ? <span className="badge ok">the console checks it</span> : <span className="badge">you confirm it</span>}
+              {plainRule(n.text)} {n.check ? <span className="badge ok">the console checks it</span> : <span className="badge">you confirm it</span>}
             </li>
           ))}
         </ul>
         {def.prefer.length > 0 ? (
           <p className="small">
-            <strong>Prefer, in this order:</strong> {def.prefer.join("; ")}
+            <strong>Prefer, in this order:</strong> {def.prefer.map(plainRule).join("; ")}
           </p>
         ) : null}
         {def.spread ? (
@@ -201,7 +202,7 @@ export default async function CollectionPage({
                     <Link href={`/places/${m.id}`}>{m.name}</Link> <span className="muted small">{m.locality ?? ""}</span>
                   </td>
                   <td>{checkedLabel(m, now)}</td>
-                  <td>{problems.length === 0 ? <span className="badge ok">ok</span> : <span className="badge bad" title={problems.join("; ")}>{problems[0]}</span>}</td>
+                  <td>{problems.length === 0 ? <span className="badge ok">ok</span> : <span className="badge bad" title={problems.map(plainRule).join("; ")}>{plainRule(problems[0]!)}</span>}</td>
                   <td>
                     <CollectionForm
                       action="collection.remove"
@@ -263,7 +264,7 @@ export default async function CollectionPage({
                       <td>
                         {problems.length > 0 ? (
                           <span className="small" data-testid="refusal">
-                            Not yet: {problems.join("; ")}.
+                            Not yet: {problems.map(plainRule).join("; ")}.
                           </span>
                         ) : (
                           <details>
@@ -273,7 +274,7 @@ export default async function CollectionPage({
                               {manual.map((m) => (
                                 <label key={m.key} className="small" style={{ display: "block", margin: "4px 0" }}>
                                   <input type="checkbox" name="confirmed" value={m.key} /> {m.kind === "must" ? "Must: " : "Never: "}
-                                  {m.text}
+                                  {plainRule(m.text)}
                                 </label>
                               ))}
                             </CollectionForm>
@@ -294,11 +295,10 @@ export default async function CollectionPage({
       )}
 
       <h2>Preview</h2>
-      <p className="muted small">How the collection reads in the app, in this order. Venue ratings never decide membership.</p>
+      <p className="muted small">What the app and the website show: the title and these venues, in this order. The line under the title above and the check dates are for the team; they are not shown there. Venue ratings never decide membership.</p>
       <div className="panel" data-testid="preview" aria-label="Preview">
         <div className="small muted">{row.published ? "Live" : "Draft: not shown to anyone yet"}</div>
         <h3 style={{ margin: "4px 0" }}>{def.title}</h3>
-        <p className="muted">{def.promise}</p>
         {members.length === 0 ? (
           <p className="muted">No venues yet.</p>
         ) : (
@@ -307,7 +307,6 @@ export default async function CollectionPage({
               <li key={m.id}>
                 {m.name}
                 {m.locality ? <span className="muted"> · {m.locality}</span> : null}
-                <span className="muted small"> · checked {m.last_verified ? formatDay(m.last_verified) : "never"}</span>
               </li>
             ))}
           </ol>

@@ -2,7 +2,7 @@
 
 Status: finished
 Run as: model opus, effort high by the brief (the session's own effort setting was low for the last part).
-Branch: `claude/pxu1-chk2-review-pnbqpn`. Report only: no code changed. Nothing on main, no pull request, no workflow started.
+Branch: the one this session was assigned. Report only: no code changed. Nothing on main, no pull request, no workflow started.
 
 ## What changed
 

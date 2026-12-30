@@ -39,7 +39,7 @@ export function placeJsonLd(p: Place, area: string | null, url: string, now: Dat
     address: { "@type": "PostalAddress", streetAddress: p.address ?? undefined, addressLocality: area ?? "Nairobi", addressRegion: "Nairobi", addressCountry: "KE" },
   };
   if (p.description) data.description = p.description;
-  if (p.phone) data.telephone = p.phone;
+  if (p.phone && p.status !== "closed_permanently") data.telephone = p.phone;
   if (p.priceBand) data.priceRange = "$".repeat(p.priceBand);
   const site = safeHttpUrl(p.website);
   if (site) data.sameAs = [site];

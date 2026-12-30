@@ -1,5 +1,5 @@
 // One line saying where a plan opened from a link stands, for someone with no account.
-import { closesLine } from "../../../app/(guest)/_lib/guest/present";
+import { closesLine } from "../../../app/(guest)/_lib/guest/cardLines";
 import { LINK_PLANS_MAX } from "../../../app/(guest)/_lib/linkPlans";
 import type { GuestCard } from "../../../app/(guest)/_lib/guest/contract";
 

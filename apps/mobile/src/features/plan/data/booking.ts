@@ -10,6 +10,7 @@
  * `createApproval` (exact details); only then may the agent send. Venues that have not opted in get
  * the "message them yourself" link or the call script instead.
  */
+import type { Booking as ServerBooking } from "@tonightly/contracts";
 import type { BookingDetails } from "../logic/invite";
 
 export type BookingRoute = "whatsapp" | "self_whatsapp" | "call_self" | "walk_in";
@@ -55,7 +56,50 @@ export interface Booking {
   handoff?: { withDesk: boolean; line: string; nameChange: { name: string; messageToSend: string } | null } | null;
   /** After a cancel: what the organiser sends the venue themselves. */
   venueWords?: string | null;
+  /** The exact state on the server, so a line never says more than is so. Absent for the stand-in. */
+  on?: ServerBooking["state"];
+  /** False: no tap on this phone can take it back, so no button offers it. */
+  canCancel?: boolean;
+  /** The organiser took the venue's other time, and the venue has yet to get it. */
+  tookCounter?: boolean;
+  /** The head count of the venue's other time. */
+  counterSize?: number | null;
+  /** What the venue asked for up front, when the server says so. */
+  deposit?: { amountMinor: number | null; currency: string } | null;
+  /** After a cancel of Tilly's: the server's words on whether the venue knows. */
+  toldVenue?: string | null;
+  /** There was a table before it ended, when the server says so. */
+  hadTable?: boolean;
 }
+
+/** The booking is not the one the person read when they tapped, so the tap did nothing. The words say why. */
+export class BookingMoved extends Error {}
+const MOVED = {
+  newer: "There's a newer booking on this plan now. Nothing was sent. Read it, then tap again.",
+  table: "This table is booked now. Nothing was cancelled. Read it, then tap again.",
+  offer: "Their offer isn't the one you tapped any more. Nothing was sent. Read what they say now, then tap again.",
+  details: "This booking changed while you were reading. Nothing was sent. Read it, then tap again.",
+};
+
+const sameDetails = (a: BookingDetails, b: BookingDetails): boolean => a.planDate === b.planDate && a.time === b.time && a.partySize === b.partySize;
+const sameOffer = (a: Booking, b: Booking): boolean => a.counterTime === b.counterTime && (a.counterSize ?? null) === (b.counterSize ?? null);
+
+/** Every tap on a booking passes here first: it stands only for what was on the page (`read`), not for what came since (`now`). */
+export function mustBeRead(read: Booking, now: Booking, what: "counter" | "cancel" | "own" | "name" | "revote"): void {
+  if (read.id !== now.id) throw new BookingMoved(MOVED.newer);
+  const offered = read.state === "counter_offered" && read.counterTime !== null;
+  if (what === "counter" && (now.state !== "counter_offered" || now.counterTime === null || !sameOffer(read, now) || read.details.planDate !== now.details.planDate)) throw new BookingMoved(MOVED.offer);
+  if (what === "cancel" && now.state === "confirmed" && read.state !== "confirmed") throw new BookingMoved(MOVED.table);
+  // "No" to one other time is not a no to the next one.
+  if (what === "cancel" && offered && now.counterTime !== null && !sameOffer(read, now)) throw new BookingMoved(MOVED.offer);
+  if (what === "own" && (!sameDetails(read.details, now.details) || read.state !== now.state)) throw new BookingMoved(MOVED.details);
+  if (what === "name" && read.handoff?.nameChange?.messageToSend !== now.handoff?.nameChange?.messageToSend) throw new BookingMoved(MOVED.details);
+  // Opening the vote again can end a table: only for a booking that is over, as the page said.
+  if (what === "revote" && !REPLAN.includes(now.state)) throw new BookingMoved(MOVED.details);
+}
+
+/** The plan moved on from this request (the server's note says why), so it is no table for the plan as it is now. */
+export const planMovedOn = (b: Pick<Booking, "handoff">): boolean => !!b.handoff && !b.handoff.withDesk && !b.handoff.nameChange;
 
 /** The exact details shown on the sheet; the approval stores these and the sender must match them. */
 export function approvalDetails(d: BookingDetails, route: BookingRoute): Record<string, string | number> {
@@ -76,14 +120,18 @@ export interface BookingPort {
   send(planId: string, pitchId: string, details: BookingDetails, decision?: string | null): Promise<Booking>;
   /** The person booked it themselves (own WhatsApp or a call) and tells us how it went. */
   recordOwn(planId: string, pitchId: string, details: BookingDetails, route: "self_whatsapp" | "call_self", outcome: "yes" | "no", decision?: string | null): Promise<Booking>;
+  // Each tap below hands over the booking the person read. If it is another one now, nothing is sent (`BookingMoved`).
   /** "Did they say yes?" for a table asked for on the web or another phone. */
-  answer?(planId: string, said: "yes" | "no"): Promise<Booking>;
+  answer?(planId: string, said: "yes" | "no", read: Booking): Promise<Booking>;
   /** The organiser's OK for a table outside their limits. */
-  approve?(planId: string): Promise<Booking>;
-  acceptCounter(planId: string): Promise<Booking>;
-  cancel(planId: string): Promise<Booking>;
+  approve?(planId: string, read: Booking): Promise<Booking>;
+  /** `read` holds the time and seats that were on the button. */
+  acceptCounter(planId: string, read: Booking): Promise<Booking>;
+  cancel(planId: string, read: Booking): Promise<Booking>;
+  /** Before a re-vote: if the booking is another one than was read, draws it and throws `BookingMoved`. */
+  stillAsRead?(planId: string, read: Booking): Promise<void>;
   /** A new organiser says the venue has their name now. Only bookings the server holds have this. */
-  tellNameChange?(planId: string): Promise<Booking>;
+  tellNameChange?(planId: string, read: Booking): Promise<Booking>;
   subscribe(planId: string, cb: (b: Booking | null) => void): () => void;
 }
 
@@ -168,13 +216,15 @@ export function localBookings(opts: { now?: () => number; seenAfterMs?: number; 
       const b = fresh(planId, pitchId, details, route, outcome === "yes" ? "confirmed" : "declined", decision);
       return set(outcome === "yes" ? { ...b, code: null } : b);
     },
-    async acceptCounter(planId) {
+    async acceptCounter(planId, read) {
       const b = must(planId);
+      mustBeRead(read, b, "counter");
       if (b.state !== "counter_offered" || b.counterTime === null) throw new Error("There's no other time to accept.");
       return set({ ...b, state: "confirmed", details: { ...b.details, time: b.counterTime }, code: code() });
     },
-    async cancel(planId) {
+    async cancel(planId, read) {
       const b = must(planId);
+      mustBeRead(read, b, "cancel");
       return set({ ...b, state: b.state === "confirmed" ? "cancelled_by_user" : "withdrawn" });
     },
     subscribe(planId, cb) {

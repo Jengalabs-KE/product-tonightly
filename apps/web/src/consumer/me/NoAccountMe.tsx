@@ -2,9 +2,10 @@
 // Me without an account (prototype v3 "no-account-me"): what is kept in this browser only, and the
 // way to keep it everywhere. Saves and plans made here move to the account at sign-in.
 import { useEffect } from "react";
-import { keptPlanTitle, type KeptPlan } from "@tonightly/contracts";
+import type { KeptPlan } from "@tonightly/contracts";
 import { Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
+import { keptPlanTitle } from "../kept/lightKept";
 import { PruneKeptPlans } from "../kept/pruneKept";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel, windowText } from "../plan/words";

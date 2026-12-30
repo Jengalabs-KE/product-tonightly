@@ -6,7 +6,7 @@
 import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jobHandlers } from "../../../worker/handlers";
-import { ask, askEnv, call, m4a, member, type AskEnv } from "./helpers";
+import { ask, askEnv, call, m4a, yesMember as member, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 beforeAll(async () => {

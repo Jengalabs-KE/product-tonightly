@@ -74,7 +74,11 @@ export function useBookingForm(i: FormInput) {
   useEffect(() => {
     if (!place || !askOptIn) return;
     const id = place.id;
-    port.venueOptedIn(id).then((yes) => setOptIn({ id, yes, failed: false })).catch(() => setOptIn({ id, yes: false, failed: true }));
+    let live = true;
+    port.venueOptedIn(id).then((yes) => live && setOptIn({ id, yes, failed: false })).catch(() => live && setOptIn({ id, yes: false, failed: true }));
+    return () => {
+      live = false;
+    };
   }, [port, place, askOptIn]);
   const optedIn = !!place && optIn?.id === place.id && optIn.yes;
   const optInFailed = !!place && optIn?.id === place.id && optIn.failed;

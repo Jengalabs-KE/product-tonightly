@@ -15,7 +15,7 @@ import type { SaveDeps } from "./save";
  * Food needs and the C-SEN answer live in memory only, so a restart never brings back a ticked
  * box (docs/legal/07: no pre-ticked boxes) and nothing sensitive waits in storage.
  */
-const KEPT: Array<keyof Draft> = ["budget", "spendCap", "avoid", "areas", "tastes"];
+const KEPT: Array<keyof Draft> = ["budget", "spendCap", "avoid", "areas", "tastes", "step"];
 
 /** Which door the person came in by: Create account or Sign in (v3 keeps them apart). */
 export type Flow = "signup" | "signin";
@@ -36,6 +36,12 @@ interface OnboardingCtx {
   /** When the next code may be sent (ms epoch). */
   resendAt: number;
   setResendAt(t: number): void;
+  /**
+   * Until when the code last sent counts as only just sent (ms epoch); 0 once it is used up. Apart from `resendAt`,
+   * which a refused check moves too.
+   */
+  justSentUntil: number;
+  setJustSentUntil(t: number): void;
   /** How long a code lasts, from the API's answer (seconds). */
   codeSeconds: number;
   /** The test group (pt1): nothing was texted; the person types their own invite code. */
@@ -85,6 +91,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [phone, setPhone] = useState<string | null>(null);
   const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
+  const [justSentUntil, setJustSentUntil] = useState(0);
   const [flow, setFlow] = useState<Flow>("signup");
   const [codeSeconds, setCodeSeconds] = useState(300);
   const [invite, setInvite] = useState(false);
@@ -208,6 +215,8 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       setTermsTickedAt,
       resendAt,
       setResendAt,
+      justSentUntil,
+      setJustSentUntil,
       saveDeps,
       inOrder,
       permissions,
@@ -215,7 +224,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, latest, flow, codeSeconds, invite, moved, movedPlans, notMoved, phone, termsTickedAt, resendAt, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, latest, flow, codeSeconds, invite, moved, movedPlans, notMoved, phone, termsTickedAt, resendAt, justSentUntil, saveDeps, inOrder, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

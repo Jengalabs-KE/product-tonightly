@@ -41,7 +41,6 @@ export default function TakedownPolicy() {
         <table className="tn-t-body" style={{ borderCollapse: "collapse", width: "100%" }}>
           <thead><tr><th scope="col" style={CELL}>Step</th><th scope="col" style={CELL}>When</th></tr></thead>
           <tbody>
-            <tr><td style={CELL}>We confirm we got your notice</td><td style={CELL}>At once (automatic), with a reference number</td></tr>
             <tr><td style={CELL}><strong>We remove or correct the item</strong>, or hide it while we check</td><td style={CELL}><strong>Within 24 hours</strong></td></tr>
             <tr><td style={CELL}>We tell you what we did, and offer a free claimed page if you run the venue or event</td><td style={CELL}>Within 24 hours</td></tr>
             <tr><td style={CELL}>If we need more from you, or think the item should stay (for example, a true review), we explain why</td><td style={CELL}>Within 3 working days</td></tr>

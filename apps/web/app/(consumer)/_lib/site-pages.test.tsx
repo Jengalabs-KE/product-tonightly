@@ -18,6 +18,8 @@ function siteLines(slug: string): string[] {
   const partyWords = process.env.PARTIES === "on" ? (/const partyWords = [^?]*\? '([^']*)'/.exec(front)?.[1] ?? "missing") : "";
   const values: Record<string, string> = {
     partyWords,
+    // What the site page says of form details, in the build that is run by default.
+    formWords: /const formWords = byHand \? '([^']*)'/.exec(front)?.[1] ?? "missing",
     email: value("CONTACT_EMAIL"), "COMPANY.name": value("name"), "COMPANY.number": value("number"),
     "COMPANY.tradingAs": value("tradingAs"), DELETION_DAYS: value("DELETION_DAYS"), DELETION_GRACE_DAYS: value("DELETION_GRACE_DAYS"),
     updated: /const updated = '([^']*)'/.exec(front)?.[1] ?? "",
@@ -67,6 +69,9 @@ describe("/delete-account, what goes and what stays", () => {
     ]) expect(w).toContain(s);
     expect(w).not.toMatch(/We keep only these|We never restore them into use/);
     expect(w).not.toMatch(/\bpart(y|ies)\b/i);
+  });
+  it("says how long a removal request is kept", () => {
+    expect(words().split("We keep a removal request itself, and what we did, for 7 years.")).toHaveLength(2);
   });
   it("with parties on, says the party you host stays, called off", () => {
     vi.stubEnv("PARTIES", "on");

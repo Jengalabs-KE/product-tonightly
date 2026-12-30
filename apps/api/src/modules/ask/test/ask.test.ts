@@ -4,7 +4,7 @@ import { tomorrowEvening } from "../../../../test/helpers";
 import { fakeIp } from "../../../../test/helpers";
 import type { RecordingSet } from "../agents";
 import { waNumber } from "../catalog";
-import { ask, askEnv, call, m4a, member, parse, seedTagged, type AskEnv } from "./helpers";
+import { ask, askEnv, call, m4a, yesMember as member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 // "cosy" is a word the rules do not understand, so with a model on the model reads these Asks (a plain

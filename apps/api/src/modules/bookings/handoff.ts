@@ -97,7 +97,7 @@ export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: 
     return { withDesk: true, line, nameChange };
   }
   // A plan that moved comes first: the venue is not asked to rename a table the group may not want.
-  const moved = r.agent ? await movedLine(tx, { id: booking.id, state: r.state, placeName: r.placeName }) : null;
+  const moved = r.agent ? await movedLine(tx, { id: booking.id, state: r.state, placeName: r.placeName }, isOrganiser) : null;
   // A plan that is called off or over has nothing to hand on; the booking's own status says it.
   if (moved) return moved.why === "over" ? null : { withDesk: false, line: moved.line, nameChange: null };
   return nameChange ? { withDesk: false, line: NAME_CHANGE_LINE, nameChange } : null;

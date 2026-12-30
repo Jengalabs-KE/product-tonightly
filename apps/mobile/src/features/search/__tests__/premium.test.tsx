@@ -31,16 +31,22 @@ const wrap = (ui: ReactNode) => (
 /** A loader whose answers wait until the test lets them go, once `hold` is on. */
 function gated() {
   const inner = fakeLoader();
-  const gate = { hold: false, fail: false, release: () => {} };
+  const gate = { hold: false, fail: false, asked: false, release: () => {} };
   const load = ((q) => {
     if (!gate.hold) return inner(q);
     return new Promise((res, rej) => {
+      gate.asked = true;
       gate.release = () => (gate.fail ? rej(Object.assign(new Error("Search is down for a moment."), { status: 503, code: "unavailable" })) : res(inner(q)));
     });
   }) as SearchLoader;
   return { load, gate };
 }
 
+/** Lets the held answer go, once the page has asked for it: "Searching…" can show a moment before it does. */
+const letGo = async (gate: ReturnType<typeof gated>["gate"]) => {
+  await waitFor(() => expect(gate.asked).toBe(true), { timeout: 3000 });
+  await act(async () => gate.release());
+};
 const type = (words: string) => fireEvent.change(screen.getByTestId("search-input"), { target: { value: words } });
 const count = () => screen.queryByTestId("search-count")?.textContent;
 const row = (i: number) => screen.queryByTestId(`result-${ROWS[i]!.id}`);
@@ -82,7 +88,7 @@ describe("M9-03: the next search does not clear the results", () => {
     gate.hold = true;
     render(wrap(<SearchView load={load} initial={{ rightNow: true }} onOpen={() => {}} />));
     expect(screen.getByRole("progressbar", { name: "Searching" })).toBeTruthy();
-    await act(async () => gate.release());
+    await letGo(gate);
     await waitFor(() => expect(screen.queryByRole("progressbar", { name: "Searching" })).toBeNull());
   });
 
@@ -96,7 +102,7 @@ describe("M9-03: the next search does not clear the results", () => {
     expect(row(0)).not.toBeNull();
     expect(screen.queryByRole("progressbar", { name: "Searching" })).toBeNull();
     await waitFor(() => expect(boxOpacity(0)).toBeCloseTo(0.5, 2));
-    await act(async () => gate.release());
+    await letGo(gate);
     await waitFor(() => expect(row(3)).not.toBeNull());
     expect(row(0)).toBeNull();
     await waitFor(() => expect(boxOpacity(3)).toBeCloseTo(1, 2));
@@ -111,7 +117,7 @@ describe("M9-03: the next search does not clear the results", () => {
     gate.fail = true;
     type("garden");
     await waitFor(() => expect(count()).toBe("Searching…"), { timeout: 3000 });
-    await act(async () => gate.release());
+    await letGo(gate);
     await waitFor(() => expect(screen.getAllByRole("button", { name: /Try again/ }).length).toBeGreaterThan(0));
     expect(row(0)).toBeNull();
   });

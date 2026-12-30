@@ -160,6 +160,11 @@ export const EventCard = z.object({
   advisory: AdvisoryNote.optional(),
 });
 export const Event = EventCard.extend({
+  /**
+   * Where we found it, shown as "via NAME": only a source whose credit we hold, one per event. `url` opens the event
+   * there (https), or is null when we hold no such link. Missing when there is no credit, and from an older server.
+   */
+  source: z.object({ name: z.string(), url: z.string().nullable() }).optional(),
   description: z.string().nullable(),
   ticketUrl: z.string().nullable(),
   organiserName: z.string().nullable(),

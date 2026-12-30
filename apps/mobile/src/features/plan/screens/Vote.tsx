@@ -17,7 +17,7 @@ import { agreedPitch } from "../logic/agreed";
 import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, votablePitches, type AppVote } from "../logic/huddle";
 import { flowHasMain, inJoinAndPitch } from "../logic/flow";
 import { isDecided, isOpen } from "../logic/rules";
-import { deadlineIn } from "../logic/time";
+import { closesLine } from "../logic/time";
 import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { EveryoneIn, NextCard, PEEK } from "../ui/deck";
@@ -182,7 +182,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
           {!d.totals ? <Text variant="label" testID="voters">{"Couldn't load the votes"}</Text> : countsKnown ? <Text variant="label" testID="voters">{plan.loop ? `${voters} voted` : `${voters} of ${inMembers} voted`}</Text> : <View />}
-          {open && plan.deadline ? <Text variant="caption" color="warning">{Date.parse(plan.deadline) > Date.now() ? `Closes ${deadlineIn(plan.deadline, new Date())}` : "The time to vote is up"}</Text> : null}
+          {open && plan.deadline ? <Text variant="caption" color="warning">{closesLine(plan.deadline)}</Text> : null}
         </View>
         {plan.loop || !d.totals || !countsKnown ? null : (
           <View style={{ marginTop: 10, height: 6, borderRadius: 3, backgroundColor: c.line, overflow: "hidden" }} aria-hidden>

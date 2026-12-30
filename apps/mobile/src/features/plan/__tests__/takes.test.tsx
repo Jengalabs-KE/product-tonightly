@@ -131,7 +131,6 @@ describe("in a plan, for each way of booking", () => {
     open(<BookingSheetHost />);
     act(() => openBookingSheet({ from: "ask", venue: FIRST.name, placeId: FIRST.id, category: "food", reasons: [] } as never));
     if (form) {
-      await screen.findByText("Plan this with friends").catch(() => undefined);
       await waitFor(() => expect(screen.queryByRole("button", { name: "Tonight" }) ?? screen.queryByRole("button", { name: "Tomorrow" })).toBeTruthy());
       expect(has("no-form")).toBe(false);
     } else {

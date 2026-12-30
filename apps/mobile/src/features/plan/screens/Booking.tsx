@@ -466,7 +466,6 @@ function RunnerUp({ pitch, onBook }: { pitch: Pitch; onBook: () => void }) {
   useEffect(() => {
     if (!id) return;
     let live = true;
-    setRead(null);
     api.call("getPlace", { params: { placeId: id } }).then((r) => live && setRead({ place: r.place })).catch(() => live && setRead({ place: null }));
     return () => {
       live = false;
@@ -485,7 +484,10 @@ function RunnerUp({ pitch, onBook }: { pitch: Pitch; onBook: () => void }) {
           {read && !place ? <Text variant="caption" color="text-2">We couldn't check how they take bookings.</Text> : null}
           {line ? <View testID="runner-up-way"><Text variant="caption" color="text-2">{line}</Text></View> : null}
         </View>
-        {read && !place ? <Button size="sm" variant="secondary" label={`Try again to read ${name}`} onPress={() => setGo((n) => n + 1)} testID="read-runner-up">Try again</Button> : null}
+        {read && !place ? <Button size="sm" variant="secondary" label={`Try again to read ${name}`} onPress={() => {
+          setRead(null);
+          setGo((n) => n + 1);
+        }} testID="read-runner-up">Try again</Button> : null}
         {read && book ? <Button size="sm" onPress={onBook} testID="book-runner-up">Book</Button> : null}
       </View>
       {place && !book && !place.bookingNote ? <Button size="sm" variant="ghost" style={{ marginTop: 8 }} onPress={onBook} testID="save-runner-up">Booked it? Save it here</Button> : null}

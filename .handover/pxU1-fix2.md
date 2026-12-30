@@ -136,7 +136,7 @@ The one red: at 1440 wide the plan page had not drawn "Square up" within 6 secon
   44 passed (34.4s)
 ```
 
-New cases that are green there too guard what was right already or a fault this repair could have brought in: a fault on the server's side does not take the saved copy away; "Ask the crew" says under its own button that it failed; from 6am "Square up" is filled; an end that is a guess; a daytime plan before its planned end; the long name at 393 and 1440, and the failed tap at the same two. Tests of what is new could be run on the old code only with a stand-in for one new file.
+New cases that are green there too guard what was right already or a fault this repair could have brought in: a fault on the server's side does not take the saved copy away; "Ask the crew" says under its own button that it failed; from 6am "Square up" is filled; an end that is a guess; a daytime plan before its planned end; the long name at 360, 393 and 1440, and the failed tap at 393 and 1440. Tests of what is new could be run on the old code only with a stand-in for one new file.
 
 **Older tests that changed,** none weaker: `night-buttons` (the venue's buttons now stand between "I'm home safe" and "Ask the crew", and that is asked for too), `guest-card-lines` (one home for the lines, so it asks that they are the same function; "Picks close at 6pm"), and six pictures of the snapshot in `views` (the two buttons of the plan's card stand before its facts).
 

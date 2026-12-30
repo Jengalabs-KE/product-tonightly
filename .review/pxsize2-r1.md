@@ -53,10 +53,10 @@ KB as sent, by the size check's own count:
 
 ## 2. The checks of the server's answers
 
-114 cases in the browser, on both builds: good answers, a field missing (each of 17 on the plan link's card, 9 on a plan, 7 on an activity row), wrong kind, too long, cut off, not JSON, an error, an older server, a broken line, and damaged plans in the browser.
+114 cases in the browser, on both builds: good answers, a field missing (each of 16 on the plan link's card, 9 on a plan, 7 on an activity row), wrong kind, too long, cut off, not JSON, an error, an older server, a broken line, and damaged plans in the browser.
 
 - 110 gave the same words, the same calls and the same kept plans in both builds. Three differ: they are finding 2. The last was a mistake in the checker's script; made again the right way, it is the same in both.
-- The plan link's card: 41 broken answers, all refused before and after. The page says "Couldn't check just now", or that the link has stopped, or to open it. A title of 5,000 letters is cut to 80, as before.
+- The plan link's card: 44 broken answers, all refused before and after. The page says "Couldn't check just now", or that the link has stopped, or to open it. A title of 5,000 letters is cut to 80, as before.
 - Plans kept in the browser: 150,000 plans damaged by chance went through the schema and the light copy: 66,114 taken and 83,886 refused by both, no difference. The one gap found needs a list with a hole in it, which saved data cannot hold.
 
 ## 3. Slow line, broken line, offline

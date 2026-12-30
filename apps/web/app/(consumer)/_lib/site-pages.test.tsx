@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { htmlLines, readRepo, tidy } from "@/test/legal-doc";
 import ChildSafety from "../child-safety/page";
 import DeleteAccount from "../delete-account/page";
+import Privacy from "../privacy/page";
 
 const company = readRepo("apps/site/src/lib/company.ts");
 const value = (name: string) => new RegExp(`\\b${name}\\b\\s*[:=]\\s*(?:configured \\|\\| )?'?([^',;]+)'?`).exec(company)![1]!;
@@ -58,7 +59,7 @@ describe("/delete-account, what goes and what stays", () => {
     const w = words();
     for (const s of [
       "If nobody else in it can run it, it is called off when your account is deleted.",
-      "Records of what you approved, as we showed it to you, with your account's random ID: 7 years. For a table booking that can include the name and notes you gave, even after the booking itself no longer has them.",
+      "Records of what you approved, with your account's random ID: 7 years. After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.",
       "Records of what Plansy did for you, with your account's random ID: 7 years.",
       "A claim you made on a venue in your account, with your role, any link you gave and your account's random ID: 7 years after it ends. If it is still open, it ends when your account is deleted.",
       "A claim sent with the form on our website is not tied to your account, so it stays. To have it deleted, email support@nucleus.business.",
@@ -77,5 +78,30 @@ describe("/delete-account, what goes and what stays", () => {
     vi.stubEnv("PARTIES", "on");
     expect(words()).toContain("A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.");
     vi.unstubAllEnvs();
+  });
+});
+
+// pxL2: one sentence on what is left of an approval, in every place that tells it.
+describe("what a deleted account approved", () => {
+  const SENTENCE = "After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.";
+  it.each([
+    ["apps/web/app/(consumer)/delete-account/page.tsx", 1],
+    ["apps/web/app/(consumer)/privacy/page.tsx", 1],
+    ["apps/site/src/pages/delete-account/index.astro", 1],
+    ["apps/site/src/pages/privacy/app.astro", 2], // the table of keep times, and what deletion does
+    ["docs/legal/01-privacy-notice.md", 2],
+    ["docs/legal/08-record-of-processing.md", 1],
+    ["docs/legal/19-tester-privacy-check.md", 1],
+    ["apps/api/src/modules/privacy/routes.ts", 1], // the note in the copy of a person's own data
+  ])("%s says it in the same words", (file, times) => {
+    expect(readRepo(file).split(SENTENCE)).toHaveLength(times + 1);
+    expect(readRepo(file)).not.toMatch(/even after the booking itself no longer has them/);
+  });
+  it("shows on both pages of the web app", () => {
+    for (const page of [<DeleteAccount key="d" />, <Privacy key="p" />]) expect(htmlLines(renderToStaticMarkup(page)).join(" ")).toContain(SENTENCE);
+  });
+  it("leaves the keeping period to the advocate", () => {
+    expect(readRepo("docs/legal/19-tester-privacy-check.md")).toMatch(/^\| 34 \|.*`user_approvals`.*For the advocate to confirm: may each one be kept this long\? \|$/m);
+    expect(readRepo("docs/legal/README.md")).toMatch(/^9\. \*\*Retention marked \[A\]:\*\* especially 7 years for consents, approvals,/m);
   });
 });

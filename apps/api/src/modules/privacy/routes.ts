@@ -126,6 +126,22 @@ async function otherPeople(tx: Tx, userId: string, doc: unknown): Promise<Set<st
   return new Set(rows.map((r) => r.id));
 }
 
+/**
+ * What stays of an approval after its account is deleted. The same sentence, word for word, on the privacy and
+ * delete-account pages and in docs/legal (apps/web/app/(consumer)/_lib/site-pages.test.tsx holds them together).
+ */
+export const APPROVALS_AFTER_DELETION =
+  "After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.";
+
+/** Breaks a sentence into lines of at most 100 characters, as the rest of the README. */
+const wrap = (text: string): string[] =>
+  text.split(" ").reduce<string[]>((lines, w) => {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + w.length < 100) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
+    return lines;
+  }, []);
+
 function readme(exportedAt: string, sections: string[]): string {
   return [
     "Your Plansy data",
@@ -146,6 +162,9 @@ function readme(exportedAt: string, sections: string[]): string {
     "Takes or places) are not included; \"staff_decisions\" in data.json only counts how many we left out.",
     "Where you only acted on someone else's record (such as checking in to their booking), it shows",
     "what you did and nothing more.",
+    "",
+    "What you approved, such as a table booking, is in user_approvals as we showed it to you.",
+    ...wrap(APPROVALS_AFTER_DELETION),
     "",
     "Sections in data.json (table.column that links the row to you):",
     ...sections.map((s) => `  - ${s}`),

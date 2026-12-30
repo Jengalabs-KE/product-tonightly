@@ -57,7 +57,7 @@
 | 22 | Table bookings: name on the table, notes, time | `bookings`, `booking_messages`, `booking_events` | Members; staff booking desk | 24 months; message words 90 days | Account deletion clears the name and notes, in the booking and in the booking helper's memory. **The rest of that memory (`agent_memory`) stays [tested]**, and message words wait for the 90 days |
 | 35 | Crews: the group's name, who is in it, who was removed, its invite link | `crews`, `crew_members`, `crew_removals`, `crew_invite_links` | People in the crew | **No end date**, unless the crew is deleted; then 14 days | The person's membership goes. The crew goes only if nobody else is in it. **Otherwise the name stays** |
 | 36 | First names of friends the person typed into a plan | `plan_guests` | People in the plan. A name marked "they know" shows to anyone with the link until that friend claims it | With the plan | **They stay after that person's account goes**, without a link to them. The organiser can remove a name, but a bill split keeps it (row 20) |
-| 37 | Approval taps: what the person said yes to for a booking, as shown to them | `user_approvals` | The person; staff roles ops and founder | 7 years | **Kept after account deletion**, with an account ID. See row 34 |
+| 37 | Approval taps: what the person said yes to for a booking, as shown to them | `user_approvals` | The person; staff roles ops and founder | 7 years | **Kept after account deletion**, with an account ID. After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out. **[tested]** See row 34 |
 
 ### Takes, photos and reports
 

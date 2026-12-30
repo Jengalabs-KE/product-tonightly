@@ -132,7 +132,10 @@ and test people live only inside the tests.
   oldest kept copy are otherwise not protected from the owner. Until that job exists, the chain is
   tamper-evident against everyone except the owner.
 - `consents`, `venue_changes` and `user_approvals` are append-only too (an approval may only be marked
-  used, once, before it expires).
+  used, once, before it expires, or stopped once). One more change, by the nightly sweep alone: once the
+  account is deleted and the approval is used or has run out, its details keep only the place, the times
+  and the number of people (`private.approval_kept`), and the hash is made again from those. A new key in
+  the details of an approval goes too, unless `approval_kept` names it.
 - A writer holds its chain's head lock until its transaction ends. Keep transactions that write audit
   rows short, never wait on a provider inside one, and when one transaction writes to two chains use
   the same order everywhere (`booking_events`, then `payment_events`, then `agent_actions`, then

@@ -7,6 +7,7 @@
 #   4. audit chain: 20 sessions x 25 rows at once -> 500 rows, no gap, chain verifies.
 #   5. purge against a load that is still running -> nothing from the source is left.
 #   6. two nightly clean-ups at once -> each form entry that is over is counted once, and no step fails.
+#   7. a nightly clean-up cut off in the middle -> no approval changed; the next one clears them all, once.
 # Uses made-up rows and removes what it can afterwards. Audit rows and approvals stay (they are
 # append-only), and the pgTAP tests expect an empty database: run `pnpm db:reset` after this.
 # Run after `pnpm db:start`:  bash supabase/scripts/concurrency-check.sh
@@ -120,5 +121,29 @@ check "two clean-ups at once: the second waits for the first" "$waited" 1
 check "two clean-ups at once: each entry counted once, no step fails" "$(cat "$TMP/night1" "$TMP/night2" | grep gone: | sort | tr '\n' ' ')" "gone:0 failed:0 gone:$N failed:0 "
 check "two clean-ups at once: no entry left" "$(q -c "select count(*) from public.event_submissions where event_name = 'Concurrency night'")" 0
 
-echo "Note: 20 approvals and 500 audit rows are left behind. Run pnpm db:reset before the pgTAP tests."
+# 7. A clean-up whose connection is cut after it cleared the approvals of a deleted account, before it is saved
+D=$(q -c "select gen_random_uuid()")
+q >/dev/null <<SQL
+begin;
+alter table public.user_approvals disable trigger user_approvals_insert;
+insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at, created_at)
+select '$D', 'booking_send', 'bookings', gen_random_uuid(), '{"partySize": 2, "tableName": "Made-up name", "notes": "Made-up note"}', 'h', now() - interval '1 hour', now() - interval '2 hours'
+  from generate_series(1, $N);
+alter table public.user_approvals enable trigger user_approvals_insert;
+commit;
+SQL
+whole="select count(*) from public.user_approvals where user_id = '$D' and details ->> 'tableName' = 'Made-up name' and details ->> 'notes' = 'Made-up note' and details_hash = 'h'"
+q -c "set application_name = 'cc-cut'" -c "begin" -c "select 'cleared:' || (private.retention_sweep() ->> 'user_approvals.details')" -c "select pg_sleep(30)" -c "commit" > "$TMP/cut" 2>/dev/null &
+cut=0
+for _ in $(seq 1 50); do
+  sleep 0.2
+  [ "$(q -c "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name = 'cc-cut' and query like 'select pg_sleep%' and state = 'active'")" = 1 ] && { cut=1; break; }
+done
+wait || true
+check "a clean-up cut off: it had cleared them, then the connection went" "$cut $(grep cleared: "$TMP/cut")" "1 cleared:$N"
+check "a clean-up cut off: every approval is as it was" "$(q -c "$whole")" "$N"
+check "the next clean-up makes it good" "$(q -c "select private.retention_sweep() ->> 'user_approvals.details'")" "$N"
+check "the next clean-up: no name or note left, no approval lost" "$(q -c "select count(*) || ' ' || count(*) filter (where details = '{\"partySize\": 2}') from public.user_approvals where user_id = '$D'")" "$N $N"
+
+echo "Note: 40 approvals and 500 audit rows are left behind. Run pnpm db:reset before the pgTAP tests."
 if [ "$fail" = 0 ]; then echo "All concurrency checks passed."; else echo "Some concurrency checks FAILED."; exit 1; fi

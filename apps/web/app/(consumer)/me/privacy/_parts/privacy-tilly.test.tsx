@@ -5,9 +5,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
+// The same one at every drawing, as the real provider gives it: a new one would load the answers again each time.
+const accountId = vi.hoisted(() => () => "u1");
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({
-  useSession: () => ({ state: { status: "signed-in", me: { id: "u1", kind: "member", deleteAt: null } }, api, accountId: () => "u1", signOut: async () => undefined }),
+  useSession: () => ({ state: { status: "signed-in", me: { id: "u1", kind: "member", deleteAt: null } }, api, accountId, signOut: async () => undefined }),
   errorText: () => "error",
   deviceId: () => "device-1",
 }));
@@ -201,5 +203,25 @@ describe("a no that could not be saved", () => {
     await settle();
     expect(rows[0]!.granted).toBe(false);
     expect(on()).toBe(false);
+  });
+
+  it("is saved in another tab while the answers are read, and this tab is told only later: the late yes is not believed", async () => {
+    yes();
+    localStorage.setItem("tn.tilly-off", noteFor("u1"));
+    const real = api.call.getMockImplementation()!;
+    const late: Array<() => void> = [];
+    api.call.mockImplementation(async (name: string, o?: never) => {
+      const r = await real(name, o);
+      if (name === "listConsents" && late.length < 2) await new Promise<void>((go) => { late.push(go); });
+      return r;
+    });
+    await mount();
+    await settle();
+    rows = [{ ...body(false), at: "2026-12-02T10:00:00Z" }];
+    localStorage.removeItem("tn.tilly-off");
+    await act(async () => late.forEach((go) => go()));
+    await settle();
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(LINE);
   });
 });

@@ -85,7 +85,9 @@ function Site() {
   const [page, setPage] = useState<ReactNode>(null);
   useEffect(() => {
     const load = async () => {
-      const sp = Object.fromEntries(new URL(window.location.href).searchParams);
+      // A name that stands twice comes as a list, as Next gives it.
+      const all = new URL(window.location.href).searchParams;
+      const sp = Object.fromEntries([...new Set(all.keys())].map((k) => [k, all.getAll(k).length > 1 ? all.getAll(k) : all.get(k)!]));
       setPage(window.location.pathname === "/ask" ? await AskPage({ searchParams: Promise.resolve(sp) }) : <p>{window.location.pathname}</p>);
     };
     nav.go = (to) => {
@@ -551,7 +553,8 @@ describe("when the answer cannot be saved or read", () => {
     return late;
   }
 
-  it.each([["at the next question", false], ["as the page opens with the question", true]])("a no that is saved while the answer is read, %s: a late reply that still says yes sends nothing", async (_when, load) => {
+  // `saver`: which of the two reads is the one that saves the no.
+  it.each([["at the next question", false, 1], ["as the page opens with the question", true, 0]])("a no that is saved while the answer is read, %s: a late reply that still says yes sends nothing", async (_when, load, saver) => {
     await lostNo();
     if (load) await go("/ask");
     const late = lateReads();
@@ -561,14 +564,11 @@ describe("when the answer cannot be saved or read", () => {
     } else await type("ask-again", "brunch");
     // Two reads of the same yes: one to save the no, one for the question. The first comes in, and the no is saved.
     await until(() => late.length === 2);
-    await act(async () => late[0]!());
-    if (noWaits(ME)) await act(async () => new Promise((r) => setTimeout(r, 5)));
-    const saver = noWaits(ME) ? 1 : 0;
-    if (saver) await act(async () => late[1]!());
+    await act(async () => late[saver]!());
     await until(() => !noWaits(ME));
     expect(rows.at(-1)!.granted).toBe(false);
-    await act(async () => late[0]!());
-    await act(async () => late[1]!());
+    expect(card()).toBeNull(); // the other is still on its way
+    await act(async () => late[1 - saver]!());
     await until(card);
     expect(asks()).toEqual([]);
   });
@@ -624,6 +624,7 @@ describe("when the answer cannot be saved or read", () => {
     const real = globalThis.setTimeout;
     // Fifteen seconds pass in a moment.
     vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 15_000 ? 40 : ms, ...a)) as never);
+    button("Allow and ask").focus();
     await press("Allow and ask");
     await until(() => box.querySelector('[role="alert"]'));
     expect(card()!.textContent).toContain("We couldn't confirm that your answer was saved.");
@@ -1030,6 +1031,8 @@ describe("what is typed while the page is still coming", () => {
     const arrive = slowly();
     await type(from, Q);
     await write(from, "and a bar aft");
+    // React empties a form it has sent, once the page is there. In the test the page is not part of that wait, so it is done here.
+    await act(async () => field(from).form!.reset());
     await arrive();
     await until(card);
     expect(field(to).value).toBe("and a bar aft");

@@ -9,7 +9,7 @@ import { ChipLink } from "@/src/consumer/components/links";
 import { launchAreas } from "@/src/consumer/lib/areas";
 import { money } from "@/src/consumer/lib/format";
 import {
-  CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, LIMIT, MAX_PAGE, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
+  CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, MAX_PAGE, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
   type Card, type SearchState,
 } from "./model";
 

@@ -2,7 +2,7 @@
 
 ## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1), ready to land
 
-Search now applies every filter first and cuts the list only after that. In a made-up city of thousands of places a list shows every match, or says that there is more. One database step: `20261224090700`. It must be in before any site is filled with real places. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1.md`.
+Search now applies every filter first and cuts the list only after that. In a made-up city of thousands of places a list shows every match, or says that there is more. One database step: `20261224090700`. It must be in before any site is filled with real places. The check of round 1 found two faults in how pages are put together; both are mended, with its two small ones in the same database step (pxsearch1-fix1). Next: check round 2. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1.md` and `.handover/pxsearch1-fix1.md`.
 
 ## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
 

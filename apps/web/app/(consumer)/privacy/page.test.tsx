@@ -34,15 +34,28 @@ describe("/privacy", () => {
       [/a cookie knows you there for up to 30 days/, /a cookie for up to 30 days/],
       [/OpenFreeMap, which sees your connection address and the part of the map/, /OpenFreeMap\. When a map loads, it gets your internet address and the part of the map/],
       [/On the web, Tilly answers before you have said yes or no/, /ask Tilly a question there before you have said yes or no/],
+      [/by the fixed rules only/, /Until you say yes, Tilly answers there by fixed rules only/],
+      [/After a no, Tilly does not answer you/, /After a no, Tilly does not answer you/],
+      [/your question can go to an AI provider in the USA \(Groq, Cerebras or Google\), and search words to Brave Search, but only if you are signed in and only after you say yes to Tilly/, /your question can go to an outside AI model, but only after you say yes to Tilly\. You must be signed in/],
+      [/Your first name if you add it, your answer, your votes, and what you add to the plan/, /the first name you type and what you then do on that plan: whether you are in, your votes/],
+      [/the plan links you opened and when, and small settings and marks that make the site work/, /the plan links you opened, and small settings and marks that make the site work/],
     ];
     for (const [mine, full] of both) {
       expect(t).toMatch(mine);
       expect(notice).toMatch(full);
     }
-    for (const same of ["Today no AI provider receives any of your data.", "If you're under 18, use it with a parent's or guardian's permission."]) {
+    for (const same of ["Tilly works by fixed rules on our own servers", "If you're under 18, use it with a parent's or guardian's permission."]) {
       expect(t).toContain(same);
       expect(notice).toContain(same);
     }
+  });
+
+  it("rests on no setting about AI providers, and does not say that the web never asks for a location", () => {
+    const t = words(page());
+    // Live answers are a setting; and the settings page has a location question.
+    for (const text of [t, notice]) expect(text).not.toMatch(/Today no AI provider/);
+    expect(t).toContain("On the web we never take your location");
+    expect(t).not.toContain("never ask for your location");
   });
 
   it("names the company and a contact, the same as the website's", () => {

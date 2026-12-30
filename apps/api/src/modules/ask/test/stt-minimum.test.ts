@@ -6,7 +6,7 @@ import { CompatSpeechToText } from "../../../../../../services/agents/src/live/s
 import { setAskRuntime, type AskRuntime } from "../runtime";
 import { transcribe } from "../stream";
 import { MemoryVoiceStore } from "../voice";
-import { askEnv, m4a, member, type AskEnv } from "./helpers";
+import { askEnv, m4a, yesMember as member, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 

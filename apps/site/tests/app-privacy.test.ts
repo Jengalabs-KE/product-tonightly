@@ -148,9 +148,9 @@ test('the founder\'s company details are filled in; what is still open is marked
   assert.match(t, /Registered office: \[to be confirmed: address\]/);
   // PUBLIC_CONTACT_EMAIL is empty in this build, so the company inbox is used.
   assert.match(html, /<a href="mailto:support@nucleus\.business"[^>]*>support@nucleus\.business<\/a>/);
-  // AI providers are named (Apple 5.1.2(i)), none receives data yet, and the page does not promise "no training".
+  // AI providers are named (Apple 5.1.2(i)), a question goes to one only after a yes, and the page does not promise "no training".
   assert.match(t, /Groq, Inc\., Cerebras Systems Inc\. and Google LLC \(the Gemini API\)/);
-  assert.match(t, /Today no AI provider receives any of your data/);
+  assert.match(t, /your question can go to an outside AI model, but only after you say yes to Tilly\./);
   assert.match(t, /never get your phone number, your contacts or your precise location/);
   assert.ok(!/forbid training/.test(t), 'the page promises the AI providers will not train on the data');
   // No phone numbers.
@@ -211,7 +211,7 @@ test('the notices say what is so today about contacts, voice, Tilly, votes and w
   assert.ok(!/The app reads the numbers on your phone/.test(app), 'the page says contacts are read');
   assert.match(app, /Voice notes, for Tilly and for reviews, are not switched on yet/);
   assert.ok(!/answers we prepared in advance/.test(app), 'the page says the answers are prepared');
-  assert.match(app, /Tilly works on our own servers with fixed rules/);
+  assert.match(app, /Tilly works by fixed rules on our own servers/);
   assert.match(app, /Of the votes, only the totals\./);
   assert.match(app, /Today our servers do not take them in or keep them\./);
   assert.match(app, /App use events Not kept today\. Once our servers take them in: 30 days/);
@@ -237,6 +237,36 @@ test('the keep times the nightly clean-up holds are all in the table', () => {
     /Testers' feedback 3 years/, /Testers' invite codes 30 days/, /Sign-in codes 1 day/, /Sign-ins that have ended 30 days/,
     /to limit too many tries 2 days/, /to spot fake reviews 90 days/,
   ]) assert.match(app, row);
+});
+
+test('the words on AI providers hold with live answers on and off, and everyone who has not said yes is left out', () => {
+  const app = text(read('privacy/app/index.html'));
+  // Whether live answers are on is a setting, so the page may not say that they are off.
+  assert.ok(!/Today no AI provider|None of them receives anything|When we switch live answers on/.test(app), 'the page rests on a setting');
+  assert.match(app, /If you said no, have not answered or are signed out, your question does not go to one\./);
+  assert.match(app, /help with writing a review: the words you give for it can go to the same providers, only after you say yes to Tilly\./);
+  assert.match(app, /a venue's answer to your table request, the same providers can get that answer and the date, the time and how many people\./);
+  assert.match(app, /Until you say yes, Tilly answers there by fixed rules only, and no AI provider gets your question\./);
+  assert.match(app, /only if we switch on live search, and only after you say yes to Tilly\./);
+  assert.match(app, /Only if we switch on live answers, and only after you say yes to Tilly\./);
+  assert.match(app, /if we switch on live web search, and only after you say yes to Tilly/);
+});
+
+test('what a browser keeps, and that picks made for you need a yes, are said in full', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /the plan's title, its day and when you opened it\./);
+  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work\./);
+  assert.match(app, /Only with your yes\. We also use the tastes you pick and the places you have been\./);
+});
+
+test('the website notice says that our email company may get a form, and that a person deletes entries once a month', () => {
+  const page = text(read('privacy/index.html'));
+  assert.match(page, /A notice of each form may also go to our own mail box, with what you sent in it\. So the company that carries our email may receive it too\./);
+  assert.match(page, /It may also get what you send by a form, because a notice of each form may go to our own mail box\./);
+  assert.ok(!/the company that runs our email if you write to us/.test(page), 'the page says our email company gets emails only');
+  assert.match(page, /we'll delete your details\. A person does that by hand, once a month\./);
+  assert.match(page, /No entry goes by itself\. A person deletes the entries at Netlify by hand, once a month\./);
+  assert.match(page, /that copy can stay longer, until a person deletes it\./);
 });
 
 test('the website notice says what comes with a form, and that booking requests have not started', () => {

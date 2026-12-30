@@ -23,12 +23,12 @@ import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { guardAnswer } from "../../lib/venue-guard";
 import { latestConsent, readConsent } from "../consents/switch";
-import { MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { COPY, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
 import { paidStep } from "./paid";
-import { latestTilly, NOT_NOW, SAID_NO, tillyMay } from "./said-no";
+import { latestTilly, NO_YES, NOT_NOW, SAID_NO, saidYes, tillyMay } from "./said-no";
 import { askRuntime, isOptedOut, limitsOf, type AskRuntime } from "./runtime";
 import { VOICE_MAX_BYTES } from "./voice";
 
@@ -203,12 +203,16 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     const rt = await askRuntime(deps);
     // Staff paused Tilly (console, Agents): nothing is read, searched, counted or recorded.
     const off = await agentOff(deps, "finder", ASK_CITY);
+    /** Only a saved yes lets the words go to an outside provider. */
+    const mayLeave = () => saidYes(deps, asker.user.signedIn ? asker.user.userId : null);
     /** The line that ends this Ask, or null: staff paused Tilly, the person said no, or their answer cannot be read. */
     const refusal = async (): Promise<AskStreamEvent | null> => {
       if (off) return { type: "error", message: OFF.ask };
       const may = await tillyMay(deps, asker.user.signedIn ? asker.user.userId : null);
       if (may === "no") return { type: "error", message: SAID_NO[body.channel === "web" ? "web" : "app"], code: "consent_needed" };
-      return may === "unknown" ? { type: "error", message: NOT_NOW } : null;
+      if (may === "unknown") return { type: "error", message: NOT_NOW };
+      // A voice note goes to a speech provider, so it needs a yes.
+      return body.mode === "voice" && !(await mayLeave()) ? { type: "error", message: NO_YES.voice } : null;
     };
     const refused = await refusal();
     if (refused && body.voicePath) await rt.voice?.remove(body.voicePath).catch(() => undefined);
@@ -254,7 +258,10 @@ export function mountAskStream(app: Hono, deps: Deps): void {
         }
         // One after another, so a checked event keeps its place. A check that fails sends nothing.
         let events = Promise.resolve();
-        const { answer } = await askLevel1(rt, asker.user, text, {
+        const yes = await mayLeave();
+        // No yes: rules only. `liveWebAllowed` keeps that answer apart from the ones saved for people who said yes.
+        let { answer } = await askLevel1(rt, yes ? asker.user : { ...asker.user, liveWebAllowed: false }, text, {
+          rulesOnly: !yes,
           requestId: runId,
           previous,
           signal,
@@ -269,6 +276,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           },
         });
         await events;
+        // A visitor is told what signing in adds, not that Tilly is short of something.
+        if (!asker.user.signedIn && rt.setup.liveWeb && "notes" in answer) answer = { ...answer, notes: answer.notes.map((n) => (n === COPY.rulesOnly ? COPY.signInForLive : n)) };
         await recordRun(deps, asker, answer, text, body.mode === "voice" ? "ask_voice" : body.followUpOf ? "ask_follow_up" : "ask_text", sttCost).catch((e: Error) =>
           deps.log.error("ask run not recorded", { error: e.message.slice(0, 200) }),
         );

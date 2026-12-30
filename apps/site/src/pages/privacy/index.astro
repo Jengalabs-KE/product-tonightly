@@ -58,13 +58,14 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         <p>
           Netlify, the company that hosts this website, receives and keeps each form you send, with the time you opened the form. We use that time to spot entries sent too fast to be a person. Netlify may also record your
           internet address and browser type with it, and in its server logs. It checks entries for spam with Akismet, a
-          service run by another company.
+          service run by another company. A notice of each form may also go to our own mail box, with what you sent
+          in it. So the company that carries our email may receive it too.
         </p>
       )}
       <p>If you email us, we keep your address and what you wrote, to answer you.</p>
 
       <h2>Our reason for using it</h2>
-      <p>Your consent: the box you tick on each form. You can take it back at any time, and we'll delete your details.</p>
+      <p>Your consent: the box you tick on each form. You can take it back at any time, and we'll delete your details.{!supabase && ' A person does that by hand, once a month.'}</p>
 
       <h2>Who else sees it</h2>
       {supabase ? (
@@ -75,7 +76,8 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
       ) : (
         <p>
           Netlify, which hosts this website and stores what you send through its forms; Akismet, which checks it for spam;
-          and the company that runs our email if you write to us.
+          and the company that carries our email. It gets what you write if you email us. It may also get what you send
+          by a form, because a notice of each form may go to our own mail box.
         </p>
       )}
       <p>
@@ -90,6 +92,13 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         <li><b>Events:</b> while the listing is on Plansy. Your contact details go 12 months after we last spoke.</li>
         <li><b>Removal requests:</b> your contact details go 12 months after we close them. We keep the request and what we did for 7 years, to show we acted.</li>
       </ul>
+      {!supabase && (
+        <p>
+          No entry goes by itself. A person deletes the entries at Netlify by hand, once a month. So yours can stay there
+          for up to about a month after the times above, or after you ask. If a notice of your form went to our mail box,
+          that copy can stay longer, until a person deletes it.
+        </p>
+      )}
 
       <h2>Your rights</h2>
       <p>Kenya's Data Protection Act 2019 gives you the right to:</p>

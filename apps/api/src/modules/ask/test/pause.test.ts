@@ -7,7 +7,7 @@ import { classifyKey } from "../../../../../../services/agents/src/finder/classi
 import { signIn, tomorrowEvening, nairobi } from "../../../../test/helpers";
 import { lift, pause } from "../../../../test/pause";
 import { TillySubmissionReader } from "../reader";
-import { ask, askEnv, call, m4a, member, parse, seedTagged, type AskEnv } from "./helpers";
+import { ask, askEnv, call, m4a, yesMember as member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 const SUSHI = "a cosy sushi place in Westlands";

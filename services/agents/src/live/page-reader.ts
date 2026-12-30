@@ -8,6 +8,8 @@
  * - a 401, 403, 407 or 429, a challenge or captcha page, or a redirect to a login page stops that
  *   host for the rest of the run: we never retry another way;
  * - a site that discovery refuses or holds (never-read-sites.ts) is asked nothing, robots.txt included;
+ * - the same page is asked for at most once an hour, whoever asks (page-reads.ts); no copy of a page is kept,
+ *   so a second reader is told when it was read (the finder keeps the facts it took, with that time);
  * - opted-out domains (takedowns, `sources.opted_out`) are never fetched;
  * - only http and https on public addresses: nothing on our own network (loopback, private ranges);
  * - at most 1.5 MB per page; only HTML and plain text.
@@ -24,6 +26,7 @@ import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { Costed, ExtractedPage, PageExtract } from '../tools/interfaces.js';
 import { NEVER_READ_SITES } from './never-read-sites.js';
+import { MemoryPageReads, PageReads, pageKey, type PageReadRows } from './page-reads.js';
 import { LiveToolError } from './web-search.js';
 
 export const READER_AGENT = 'PlansyReader';
@@ -36,6 +39,8 @@ export interface PageReaderOptions {
   isOptedOut?: (host: string, url: string) => boolean | Promise<boolean>;
   /** Minimum gap between two requests to the same host. Default 5 s (the discovery fetcher's). */
   minIntervalMs?: number;
+  /** Where page reads are counted. Default: in this reader only; the API gives the rows it shares with discovery. */
+  reads?: PageReadRows;
   maxBytes?: number;
   maxChars?: number;
   /** Domain lists that set `sourceType`. */
@@ -350,6 +355,7 @@ export class PoliteReader implements PageExtract {
   /** Hosts that pushed back, with when: left alone for a day (the reader lives as long as the API). */
   private readonly blocked = new Map<string, number>();
   private readonly lastHit = new Map<string, number>();
+  private readonly reads: PageReads;
   private readonly ua: string;
   private readonly domains: Record<ExtractedPage['sourceType'], string[]>;
   private readonly now: () => number;
@@ -361,6 +367,7 @@ export class PoliteReader implements PageExtract {
     this.ua = o.userAgent ?? `${READER_AGENT}/0.1 (public pages only; honours robots.txt and opt-outs)`;
     this.domains = { ...DEFAULT_DOMAINS, ...o.domains } as Record<ExtractedPage['sourceType'], string[]>;
     this.now = o.now ?? Date.now;
+    this.reads = new PageReads(o.reads ?? new MemoryPageReads(), this.now);
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.resolve = o.resolve ?? (async (h) => (await lookup(h, { all: true })).map((a) => a.address));
   }
@@ -376,9 +383,10 @@ export class PoliteReader implements PageExtract {
   async fetch(url: string, opts: { timeoutMs: number }): Promise<Costed<ExtractedPage>> {
     const deadline = this.now() + Math.max(500, opts.timeoutMs);
     let current = cleanUrl(new URL(url));
+    const asked: URL[] = []; // every address of this one read
     for (let hop = 0; hop <= 3; hop++) {
       const rules = await this.checkAllowed(current, deadline);
-      const res = await this.get(current, deadline, rules.delayMs);
+      const res = await this.get(current, deadline, rules.delayMs, asked);
       if ([301, 302, 303, 307, 308].includes(res.status)) {
         const loc = res.headers.get('location');
         await res.body?.cancel().catch(() => undefined);
@@ -388,7 +396,10 @@ export class PoliteReader implements PageExtract {
         current = cleanUrl(next);
         continue;
       }
-      return { data: await this.readPage(current, res), costUsd: 0 };
+      const page = await this.readPage(current, res);
+      // Only a note for discovery: the page is read and counted, whether or not the note is kept.
+      await Promise.all([...new Map(asked.map((u) => [pageKey(u.href), u.href])).values()].map((u) => this.reads.answered(u))).catch(() => undefined);
+      return { data: page, costUsd: 0 };
     }
     throw new LiveToolError(`${new URL(url).host}: too many redirects`, false, 'http');
   }
@@ -443,7 +454,7 @@ export class PoliteReader implements PageExtract {
     let res: Response;
     try {
       // robots.txt itself is read straight before the first page and does not start the gap.
-      res = await this.get(robotsUrl, deadline, undefined, false);
+      res = await this.get(robotsUrl, deadline);
     } catch {
       return BLOCK_ALL; // cannot read robots.txt: fetch nothing from this host
     }
@@ -467,17 +478,32 @@ export class PoliteReader implements PageExtract {
     return (rules.delayMs ?? 0) > 60_000 ? BLOCK_ALL : rules;
   }
 
-  /** One GET, never following redirects (each hop is checked again), at a polite pace per host. */
-  private async get(u: URL, deadline: number, crawlDelayMs?: number, paced = true): Promise<Response> {
+  /**
+   * One GET, never following redirects (each hop is checked again). A page (`asked` given) goes at a polite
+   * pace per host and at most once an hour; robots.txt does neither.
+   */
+  private async get(u: URL, deadline: number, crawlDelayMs?: number, asked?: URL[]): Promise<Response> {
     const host = u.hostname.toLowerCase();
-    if (paced) {
+    if (asked) {
       const delay = Math.max(this.o.minIntervalMs ?? 5_000, Math.min(crawlDelayMs ?? 0, 60_000));
       // Take the next free slot for this host at once, so two Asks waiting on one host go one after the other.
       const slot = Math.max(this.now(), (this.lastHit.get(host) ?? -Infinity) + delay);
       if (slot >= deadline) throw new LiveToolError(`${host} was read moments ago; skipped to keep our pace polite`, true, 'timeout');
       if (this.lastHit.size > 5_000) this.lastHit.clear();
+      const before = this.lastHit.get(host);
       this.lastHit.set(host, slot);
       if (slot > this.now()) await this.sleep(slot - this.now());
+      if (deadline <= this.now()) throw new LiveToolError(`${host} timed out`, true, 'timeout');
+      try {
+        await this.count(u, asked);
+      } catch (e) {
+        // Nothing was asked of the host, so its next page need not wait for this one.
+        if (this.lastHit.get(host) === slot) {
+          if (before === undefined) this.lastHit.delete(host);
+          else this.lastHit.set(host, before);
+        }
+        throw e;
+      }
     }
     const left = deadline - this.now();
     if (left <= 0) throw new LiveToolError(`${host} timed out`, true, 'timeout');
@@ -491,6 +517,22 @@ export class PoliteReader implements PageExtract {
       const timeout = (e as Error).name === 'TimeoutError' || (e as Error).name === 'AbortError';
       throw new LiveToolError(timeout ? `${host} timed out` : `${host} could not be reached`, true, timeout ? 'timeout' : 'network');
     }
+  }
+
+  /** The hourly limit, right before the request. A forward to another spelling of a page (http to https) is the same read. */
+  private async count(u: URL, asked: URL[]): Promise<void> {
+    if (asked.some((a) => a.href === u.href)) throw new LiveToolError(`${u.host}: redirects to itself`, false, 'http');
+    if (!asked.some((a) => pageKey(a.href) === pageKey(u.href))) {
+      let last;
+      try {
+        last = await this.reads.claim(u.href);
+      } catch {
+        // Nobody can say when it was last read, so it is not read.
+        throw new LiveToolError(`${u.host}: could not tell when this page was last read; not looked up`, true, 'network');
+      }
+      if (last) throw new LiveToolError(`${u.host}${u.pathname}: read ${last.minutesAgo} min ago; not looked up again before ${last.againAt.toISOString().slice(11, 16)} UTC`, true, 'read_recently');
+    }
+    asked.push(u);
   }
 
   private stop(host: string, reason: string): never {

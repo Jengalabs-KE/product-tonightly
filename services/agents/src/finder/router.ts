@@ -18,6 +18,7 @@ import { AREA_NOT_CONFIRMED, checkEvent, checkPlace, foodName } from '../guardra
 import { redactPII } from '../guardrails/pii.js';
 import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
+import { LiveToolError } from '../live/web-search.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
 import { NO_LIMITS, isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
 import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR, WEEKDAYS } from '../util/clock.js';
@@ -440,13 +441,14 @@ export class Finder {
           if (!(await this.quota.take(user.userId, 'live_asks', this.limits.liveWebPerDay))) return 'no_quota' as const;
           levelReached = 2;
           emit({ type: 'searching', step: 'web' });
-          return (await this.level2(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats)) ? ('slow' as const) : ('done' as const);
+          return await this.level2(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats);
         });
         if (!step.ok && step.why === 'month') ownLimit(COPY.monthlyLimitReached);
         else if (!step.ok) notes.add(COPY.budgetBreaker);
         else if (step.value === 'no_quota') ownLimit(COPY.liveLimitReached);
         else {
-          if (step.value === 'slow') notes.add(COPY.sourcesSlow);
+          if (step.value.slow) notes.add(COPY.sourcesSlow);
+          if (step.value.readRecently) notes.add(COPY.readRecently);
           audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
           emit({ type: 'options', level: 2, options: preview() });
         }
@@ -901,7 +903,7 @@ export class Finder {
     grounding: GroundingLedger,
     ledger: CostLedger,
     stats: ReqStats,
-  ): Promise<boolean> {
+  ): Promise<{ slow: boolean; readRecently: boolean }> {
     const { tools } = this.d;
     const query = webQuery(q, user.city);
     let results = this.searchCache.get(query);
@@ -913,7 +915,7 @@ export class Finder {
         // Search is down or rate limited: answer from what we have. The call may still be billed,
         // so the search line's worst case is booked.
         for (const l of this.est.level2.filter((x) => x.service === 'search')) ledger.add('tool:web.search(failed)', l.usd, 2, 'search');
-        return true;
+        return { slow: true, readRecently: false };
       }
       ledger.add('tool:web.search', r.costUsd, 2, 'search');
       results = r.data.map((x) => ({ title: x.title, url: x.url }));
@@ -922,6 +924,7 @@ export class Finder {
     const urls = results.slice(0, this.limits.pagesPerRequest).map((r) => r.url);
     const perPageTimeout = Math.floor(this.limits.wallClockMs.level2 / Math.max(1, urls.length));
     let slow = false;
+    let readRecently = false;
     const finds = new Map<string, LiveFind>();
 
     for (const url of urls) {
@@ -935,8 +938,10 @@ export class Finder {
           ledger.add('tool:pages.fetch', r.costUsd, 2, 'pages');
           page = r.data;
           stats.pagesRead++;
-        } catch {
-          slow = true;
+        } catch (e) {
+          // Read less than an hour ago by another of our jobs, so not asked for: not the site's slowness.
+          if (e instanceof LiveToolError && e.code === 'read_recently') readRecently = true;
+          else slow = true;
           continue;
         }
         try {
@@ -956,7 +961,7 @@ export class Finder {
       for (const item of cached.result.items) addFind(finds, item, { url, sourceType: cached.page.sourceType, seenAt: cached.readAt }, 2);
     }
     await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding, stats);
-    return slow;
+    return { slow, readRecently };
   }
 
   private async level3(

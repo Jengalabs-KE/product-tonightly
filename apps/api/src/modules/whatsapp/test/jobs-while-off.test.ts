@@ -125,9 +125,9 @@ const checked = async () => {
   return { ready: Number(r![0]), lag: Number(r![1]), stuck: Number(r![2]), failing: Number(r![3]) };
 };
 const GREEN = { ready: 0, lag: 0, stuck: 0, failing: 0 };
-/** As a database where WhatsApp never was. */
+/** As a database where WhatsApp never was. The venues go first: a venue that is on keeps its number. */
 const nobody = async () => {
-  for (const t of ["whatsapp_contacts", "whatsapp_consent_log", "whatsapp_member_links", "whatsapp_inbound", "whatsapp_optouts", "venue_messaging_optins"]) await e.admin.sql.unsafe(`delete from public.${t}`);
+  for (const t of ["venue_messaging_optins", "whatsapp_contacts", "whatsapp_consent_log", "whatsapp_member_links", "whatsapp_inbound", "whatsapp_optouts"]) await e.admin.sql.unsafe(`delete from public.${t}`);
   await e.admin.sql`delete from public.jobs`;
 };
 

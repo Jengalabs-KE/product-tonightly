@@ -319,7 +319,7 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   role=link id=taste-skip
     ink=rgb(147,178,255) "Skip"
   role=heading ink=rgb(243,244,246) "What's your kind of night?"
-  ink=rgb(211,214,220) "Pick a few. Change it any time in Me."
+  ink=rgb(211,214,220) "Pick a few. Change it any time in Me, Interests."
   role=group name="What you like"
     role=checkbox id=taste-nyama-choma name="Choma" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
@@ -406,7 +406,7 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   role=link id=taste-skip
     ink=rgb(27,70,209) "Skip"
   role=heading ink=rgb(23,24,28) "What's your kind of night?"
-  ink=rgb(71,74,81) "Pick a few. Change it any time in Me."
+  ink=rgb(71,74,81) "Pick a few. Change it any time in Me, Interests."
   role=group name="What you like"
     role=checkbox id=taste-nyama-choma name="Choma" checked=false bg=rgb(255,255,255)
       bg=rgb(223,232,255)

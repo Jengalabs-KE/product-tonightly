@@ -1,3 +1,4 @@
+import type { SignUpStep } from "./step";
 import type { IconName } from "../me/kit";
 
 /**
@@ -194,6 +195,8 @@ export interface Draft {
   avoid: string[];
   areas: string[];
   tastes: string[];
+  /** The sign-up page last on screen, so a sign-up closed half-way opens there again. */
+  step: SignUpStep | null;
 }
 
 export const EMPTY_DRAFT: Draft = {
@@ -211,6 +214,7 @@ export const EMPTY_DRAFT: Draft = {
   avoid: [],
   areas: [],
   tastes: [],
+  step: null,
 };
 
 /** Whether two lists hold the same keys, in any order. */

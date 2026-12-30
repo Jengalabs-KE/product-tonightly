@@ -1,15 +1,16 @@
 import { Button, Icon, Notice, radius, space, Text, useTheme } from "../../me/kit";
 import { phoneKindName } from "../phoneKept";
 import { useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
-import { useSession } from "@/src/shell/Shell";
+import { useSession, useShell } from "@/src/shell/Shell";
 import { keptTitle, keptWhen } from "../../plan/ui/kept";
 import { useFinish } from "../finish";
-import { anyNotMoved, type NotMoved } from "../moveIn";
+import { leftOnPhone } from "../leftOnPhone";
+import { ALL_MOVED, anyNotMoved, type NotMoved } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
-import { useSignedInGuard } from "./useStep";
+import { useSignedInGuard, useStepNote } from "./useStep";
 
 /**
  * Prototype v3 `move-done`: what was kept on this phone is now in the account, listed plainly. The end
@@ -30,17 +31,33 @@ export function MovedScreen() {
   ].filter(Boolean).join(", ");
   const params = useLocalSearchParams<{ back?: string; skipped?: string }>();
   const back = params.back === "1";
+  // "Welcome back" is a sign-in, not a step of sign-up.
+  useStepNote(back ? null : "moved");
   const finish = useFinish();
   const [busy, setBusy] = useState(false);
   const once = useRef(false);
   useSignedInGuard();
   const name = s.status === "signedIn" ? s.user.firstName : null;
   const title = back ? `Welcome back${name ? `, ${name}` : ""}.` : `You're set${name ? `, ${name}` : ""}.`;
-  const lead = anyNotMoved(notMoved)
-    ? rows.length > 0 ? "We moved some of what you had on this phone into your account." : "Your account is ready."
-    : rows.length > 0
-      ? "We moved what you had on this phone into your account."
-      : "Your account is ready. Saves and plans now go with you to any phone.";
+  // Nothing in memory, as when the page is opened again after closing: what is still on the phone says what did not move.
+  const { kv } = useShell();
+  const nothing = rows.length === 0 && !anyNotMoved(notMoved);
+  const [onPhone, setOnPhone] = useState<NotMoved | null>(null);
+  useEffect(() => {
+    if (!nothing) return;
+    let live = true;
+    // A look that fails leaves the page saying only that the account is ready.
+    void leftOnPhone(kv).then((n) => live && setOnPhone(n), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [kv, nothing]);
+  const left = nothing ? onPhone ?? ALL_MOVED : notMoved;
+  const lead = rows.length > 0
+    ? anyNotMoved(left) ? "We moved some of what you had on this phone into your account." : "We moved what you had on this phone into your account."
+    : nothing && onPhone && !anyNotMoved(onPhone)
+      ? "Your account is ready. Saves and plans now go with you to any phone."
+      : "Your account is ready.";
 
   return (
     <Screen testID="moved" bottom={
@@ -55,13 +72,13 @@ export function MovedScreen() {
         <View style={{ width: space[12] + space[2], height: space[12] + space[2], borderRadius: radius.pill, backgroundColor: c.success, alignItems: "center", justifyContent: "center" }}>
           <Icon name="check" size={28} weight="bold" color={c["on-primary"]} />
         </View>
-        {/* A long first name breaks over lines rather than running off both edges. */}
-        <Text variant="display" heading style={{ marginTop: space[4], textAlign: "center", alignSelf: "stretch", ...({ wordBreak: "break-word" } as object) }}>{title}</Text>
+        {/* A long first name breaks over lines rather than running off both edges. Not the display style: its face is not in the app. */}
+        <Text variant="large-title" heading style={{ marginTop: space[4], textAlign: "center", alignSelf: "stretch", ...({ wordBreak: "break-word" } as object) }}>{title}</Text>
         <Text variant="body" color="text-2" style={{ marginTop: space[2], textAlign: "center" }}>{lead}</Text>
       </View>
-      {anyNotMoved(notMoved) ? (
+      {anyNotMoved(left) ? (
         <View style={{ marginTop: space[4], gap: space[2] }} testID="not-moved">
-          {notMovedLines(notMoved).map((line, i) => <Notice key={i} tone="warning">{line}</Notice>)}
+          {notMovedLines(left).map((line, i) => <Notice key={i} tone="warning">{line}</Notice>)}
         </View>
       ) : null}
       {rows.length > 0 ? (

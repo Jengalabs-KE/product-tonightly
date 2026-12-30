@@ -61,7 +61,7 @@ The API mounts these only with `WA_WITH_API=1` (`apps/api/src/server-main.ts`). 
 `plan_reminder`, `notify` (services/notify's hand-over: queue it only through `whatsappNotifyOutbox`; one person, the
 gateway's send key, outcome written to the `notifications` row; picked up in the city's or the person's quiet hours it goes back to services/notify, which decides again, unless it may go at any hour or already went out), `booking_request` (with the approval ID: the worker spends it with exactly
 `{ placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes }` from the bookings
-row, so the app must show and approve exactly those), `counter_decision`, `forget` (account deletion), `people_command` (the organiser of a 1:1 plan acts from the app: `lock`, `cancel`, `walk_in`, `book`).
+row, so the app must show and approve exactly those), `counter_decision`, `forget`, `forget_hash`, `forget_number` (account deletion), `people_command` (the organiser of a 1:1 plan acts from the app: `lock`, `cancel`, `walk_in`, `book`).
 
 ## Run and test
 
@@ -91,6 +91,8 @@ database: two runs at once fail each other's tests.
 | `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried or delivered later does not lift it, one sent later does; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a stalled worker never closes a job it no longer holds; a number changed on the page is not written back, also when the new number sent STOP; a venue claim never lifts a STOP. |
 
 | `test/off-holds.test.ts` | "WhatsApp off" holds: a job that can not be carried out is tried until it works, with longer waits and one alarm, also after a stop or a hand-over; nothing is sent meanwhile, also on a second try, after the quiet hours or by a second worker; it reaches people who came in only by a 1:1 plan; on again brings back what was there; a START older than the no does not lift it. |
+| `test/no-table.test.ts` | Every way to say no, by how the person came in, by what fails, by what happens next: 410 lines, none wrong. `NO_TABLE_OUT=<file>` writes the table. |
+| `test/no-by-other-ways.test.ts` | A no given by STOP or by deleting the account: never dropped, one alarm that names nobody, kept when the deletion is taken back, and what the app says. |
 
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
@@ -189,3 +191,15 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
     per person while it lasts (audit log `whatsapp_off_failing`, and the server's health check counts it as failed).
 30. **A yes or a no in a chat shows in the account whose number it is**, linked or not. A yes the person sent before their no
     in the app is not copied: the no stands, and the gateway's yes is taken back.
+31. **A no holds however it is given** (`waits.ts`, `test/no-table.test.ts`). Before every message the sender also asks
+    for a no that is not carried out yet: a STOP that came in, an account that is gone, a venue off on its page. The
+    webhook marks the job of a message that asks to stop (`stop`: the sender's hash, `stopAt`: when it was sent), so
+    the STOP still holds when its words are cleared after 2 days.
+32. **None of these jobs is dropped:** a STOP, `contact_off`, `marketing_off`, `venue_optin`, `forget`, `forget_hash`,
+    `forget_number`. One alarm for each person or venue, and one for all gone accounts together. No number is in it.
+33. **Asking to delete the account is a no to WhatsApp** (`consents/deletion.ts`). It is saved as one, so WhatsApp stays
+    off if the person keeps the account, until they say yes again in the app or send START. Before an account goes, the
+    nightly sweep queues `forget_number` with the account's own hash of the number; this worker finds the number by it.
+    A new start on that number begins with no yes. A venue's booking number is kept for the venue.
+34. **The list of consents and `GET /me/whatsapp` say the same** (`held.ts`): a stored no is off; a STOP is off until
+    START, whatever the app said since; with no stored answer, a yes from a chat is on while messages go by it.

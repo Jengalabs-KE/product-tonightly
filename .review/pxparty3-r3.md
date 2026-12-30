@@ -14,7 +14,7 @@ The reviewer did not write this change. Report only: no code was changed. Made-u
 
 ### Minor
 
-1. [minor, not on main, from this repair] `apps/api/src/modules/parties/jobs.ts:125` (`fewerNotTold`), used at `apps/api/src/modules/parties/routes.ts:405`. **A guest can hear "How many you can bring changed" when nothing changed for them.**
+1. [minor, not on main, from this repair] `apps/api/src/modules/parties/jobs.ts:124` (`fewerNotTold`), used at `apps/api/src/modules/parties/routes.ts:405`. **A guest can hear "How many you can bring changed" when nothing changed for them.**
    - Trigger: a guest is in with 2 plus-ones. The host allows only 1. Before that notice goes out, the guest says they can't come, so it is dropped. The host allows 3 again. The guest answers "going" with 3 and is in. Then the host says no, and then yes. The guest hears "You're in" and also "How many you can bring changed". They still have all 3.
    - The same after a block that has ended, when the guest answers anew.
    - Why minor and not major: the sentence gives no number and says to open the page. The page is right. Nobody loses a place, and nobody is let in too many.
@@ -45,7 +45,7 @@ With the server files of 513256350, 9 of these 14 near-form tests are red. On ma
 - What took part: every answer; a yes and a no by the host and a second host; limits, plus-ones, approval; a new time; messages; blocks by the host, the guest and the second host, and their end; reports by hosts and guests; accounts that wait, are kept, are gone, are paused by staff and given back; quiet hours; notices going out; a call-off.
 - **More let in than places: 0**, looked at after every one of the 4,410 steps.
 - **What a guest last heard is what is so: 1,377 times compared, 0 wrong.** 378 notices were held on the way.
-- **Nobody heard more:** no notice reached a guest who was away or across a block with the host, and none that did not fit the guest (1,381 notices).
+- **Nobody heard more:** no notice reached a guest who was away or across a block with the host, and none that did not fit the guest. This was asked after each step that ran alone and at the end of each order, when it is clear what was so. After steps at one moment it was not asked. 1,381 notices were heard in all.
 - **Nobody saw more:** 9,800 looks by hosts and 19,582 by guests at the list, the numbers, the address, the names and the messages. All right.
 - The host's pages were the same before and after a guest's account began to wait or was kept: 256 times out of 256.
 - Server errors: 0. Blocks or reports refused for a guest who is there: 0.

@@ -16,7 +16,8 @@ import type { Pitch, Place } from "../logic/types";
 import { type UsePlan, type PlanBundle } from "../data/usePlan";
 import { CantMakeIt, PlanHeader, Row, SectionLabel, Stepper, nameOf, useBack } from "../ui/parts";
 import { otherSite } from "./logic";
-import { bookingWay, noFormLine } from "./takes";
+import { bookingWay, friendLines, noFormLine } from "./takes";
+import { Reach } from "./Reach";
 import { useBookingForm } from "./useBookingForm";
 import { useBookingWords } from "./words";
 import { BookingSkeleton } from "../ui/skeletons";
@@ -80,7 +81,8 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         {warning}
-        <Notice tone="plain">{words.organiserBooks}</Notice>
+        {/* The place's own sentence first: nobody calls a place that takes no bookings. */}
+        <View style={{ gap: 12 }} testID="friend-booking">{(closed ? [words.organiserBooks] : friendLines(place, venue, words.organiserBooks)).map((l) => <Notice key={l} tone="plain">{l}</Notice>)}</View>
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       </Screen>
     );
@@ -95,6 +97,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
           <Notice tone="plain">{noForm}</Notice>
           {site ? <Button full onPress={() => void Linking.openURL(site).catch(() => setSiteFailed(true))} testID="own-site">Open their website</Button> : null}
           {siteFailed ? <Notice tone="error">That link didn't open on this phone.</Notice> : null}
+          {place ? <Reach place={place} without={site ? "site" : undefined} /> : null}
           <Button variant="secondary" full onPress={() => setSaving(true)} testID="have-table">Booked it? Save it here</Button>
         </View>
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />

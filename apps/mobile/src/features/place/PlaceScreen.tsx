@@ -40,11 +40,12 @@ import { useTabFade } from "./tabFade";
 import { PlaceVibes } from "./Vibes";
 import { HALF } from "../plan/ui/Button";
 import { BookingSheetHost, bookingWay, offersBook, openBookingSheet, wayLine } from "../plan/booking";
+import { Reach } from "../plan/booking/Reach";
 import { LoadFailed } from "../plan/ui/LoadFailed";
 import { GonePage } from "./GonePage";
 import { placeReasons } from "../plan/booking/logic";
 import { ClaimSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
-import { Appear, List, ListRowSkeleton, Photo, Pressable, SharedPhoto, Skeleton } from "@/src/ui";
+import { Appear, List, Settle, ListRowSkeleton, Photo, Pressable, SharedPhoto, Skeleton } from "@/src/ui";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Tab = "overview" | "menu" | "reviews" | "events";
@@ -55,6 +56,8 @@ const HERO_HEIGHT = space[16] * 4;
 const NO_PHOTO_HEIGHT = space[16] * 2 + space[8];
 /** The ratings are read beside the place. The page waits this long for them, so they do not push it down (F20). */
 const RATINGS_WAIT_MS = 800;
+/** The room of the ratings while a page that did not wait for them still reads them (a tile is this high). */
+const RATINGS_ROOM = 112;
 /** The still map under Overview. */
 const MAP_HEIGHT = space[16] * 3;
 
@@ -107,6 +110,10 @@ export function PlaceScreen() {
   useEffect(() => {
     if (placeId) analytics.track("place_viewed", { from });
   }, [analytics, from, placeId]);
+  // The page was drawn before the ratings had answered: their room is held from then on, whatever the answer is.
+  const pending = ratings.status === "loading";
+  const [late, setLate] = useState(false);
+  if (data.data && waited && pending && !late) setLate(true);
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const router = useRouter();
@@ -131,7 +138,7 @@ export function PlaceScreen() {
     : null;
   // Pitch sources the contract knows: right_now, feed, search (a pasted link counts as link_paste).
   const pitchSource = p.feed === "right_now" ? "right_now" : from === "search" ? "search" : from === "link" ? "link_paste" : "feed";
-  return <PlaceBody place={data.data.place} ratings={ratings.data ?? null} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
+  return <PlaceBody place={data.data.place} ratings={ratings.data ?? null} asked={{ state: pending ? "reading" : ratings.status === "error" ? "failed" : "known", late, again: () => { setWaited(true); ratings.reload(); } }} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
 }
 
 /** The place page's shape while it loads: the photo box is there at once, so a card's photo has something to grow into. */
@@ -198,7 +205,10 @@ function OfferCard({ offer }: { offer: Offer }) {
   );
 }
 
-function PlaceBody({ place, ratings, initialTab, offer, pitchSource }: { place: Place; ratings: PlaceRatings | null; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
+/** How the read of the ratings went. `late`: the page was drawn without them, so their room is held. */
+type Asked = { state: "reading" | "failed" | "known"; late: boolean; again: () => void };
+
+function PlaceBody({ place, ratings, asked, initialTab, offer, pitchSource }: { place: Place; ratings: PlaceRatings | null; asked: Asked; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // On a narrow phone the two buttons keep their words on one line, without the pictures.
@@ -311,10 +321,13 @@ function PlaceBody({ place, ratings, initialTab, offer, pitchSource }: { place: 
           {isMadeUpVenueName(place.name) ? <Text variant="footnote" color="text-2">{MADE_UP_VENUE}</Text> : null}
           <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, ageLabel(place.ageLimit)].filter(Boolean).join(" · ")}</Text>
           {way && !notTrading && !place.bookingNote ? <View testID="booking-way"><Text variant="body" color="text-2">{way}</Text></View> : null}
+          {/* No "Book" here, so the ways to ask them stand beside the sentence. */}
+          {way ? <Reach place={place} /> : null}
           {place.status === "open" && !offline && hours ? <Text variant="headline" color={hours.open && !hoursStale ? "success" : "text-2"}>{hours.text}</Text> : null}
 
-          <Ratings ratings={ratings} onOpen={() => setTab("reviews")} />
+          <Ratings ratings={ratings} asked={asked} onOpen={() => setTab("reviews")} />
 
+          <Settle first={false} what={asked.state} style={{ gap: space[3] }}>
           <PlaceVibes vibes={place.vibes} />
 
           {/* pt4: a real place in the friends' test. The server has already taken its number and links out. */}
@@ -355,6 +368,7 @@ function PlaceBody({ place, ratings, initialTab, offer, pitchSource }: { place: 
             {tab === "reviews" ? takes.head : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} placeName={place.name} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </Animated.View>
+          </Settle>
         </Appear>
       </View>
   );
@@ -413,8 +427,19 @@ function PlaceBody({ place, ratings, initialTab, offer, pitchSource }: { place: 
 }
 
 /** Ratings by source, never blended (DESIGN-NOTES "Show the proof"). A rating nobody gave is not drawn (F8). */
-function Ratings({ ratings, onOpen }: { ratings: PlaceRatings | null; onOpen: () => void }) {
+function Ratings({ ratings, asked, onOpen }: { ratings: PlaceRatings | null; asked: Asked; onOpen: () => void }) {
   const c = useTheme().colors;
+  const { fontScale } = useWindowDimensions();
+  const room = asked.late ? { minHeight: RATINGS_ROOM * Math.max(1, fontScale), marginTop: space[1] } : null;
+  if (asked.state === "reading") return <View style={room} testID="ratings-reading"><Skeleton height={RATINGS_ROOM} radius={radius.lg} /></View>;
+  if (asked.state === "failed") {
+    return (
+      <View style={[{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[3] }, room]} testID="ratings-failed">
+        <Text variant="body" color="text-2">We couldn't load the ratings.</Text>
+        <Button kind="plain" size="sm" onPress={asked.again} testID="ratings-again">Try again</Button>
+      </View>
+    );
+  }
   const tiles: Array<{ source: string; value: string | null; sub: string }> = [];
   if (ratings?.friends) tiles.push({ source: "Friends", value: ratingText(ratings.friends.rating), sub: `${ratings.friends.count} friend${ratings.friends.count === 1 ? "" : "s"}` });
   const t = ratings?.tonightly;
@@ -425,9 +450,10 @@ function Ratings({ ratings, onOpen }: { ratings: PlaceRatings | null; onOpen: ()
   if (o) tiles.push({ source: o.source, value: o.value, sub: [o.sub, o.detail].filter(Boolean).join(" · ") });
   const link = ratingsLinkOf(ratings);
   const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
-  if (!tiles.length && !link) return null;
+  // Said only where the room was held: closing it now would pull the page up under a finger.
+  if (!tiles.length && !link) return room ? <View style={room} testID="ratings-none"><Text variant="body" color="text-muted">No ratings yet.</Text></View> : null;
   return (
-    <View style={{ gap: space[2], marginTop: space[1] }}>
+    <View style={[{ gap: space[2], marginTop: space[1] }, room]}>
       {tiles.length ? <Pressable role="button" feedback="dim" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
         {tiles.map((t) => (
           <View key={t.source} testID={`rating-tile-${t.source}`} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>

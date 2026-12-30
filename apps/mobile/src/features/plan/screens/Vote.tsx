@@ -25,12 +25,13 @@ import { FlowPanel } from "../ui/Flow";
 import { CantMakeIt, NoteLine, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { Swap } from "../ui/swap";
 import { planTitle } from "./Plans";
+import { VoteSkeleton } from "../ui/skeletons";
 
 export function PlanVoteScreen() {
   const { planId, mode } = useLocalSearchParams<{ planId: string; mode?: string }>();
   const q = usePlan(planId);
   return (
-    <PlanFrame q={q} back={`/plan/${planId}`} title="Huddle" testID="plan-vote">
+    <PlanFrame q={q} back={`/plan/${planId}`} title="Huddle" testID="plan-vote" skeleton={<VoteSkeleton />}>
       {(d) => <Huddle q={q} d={d} startSwipe={mode === "swipe"} />}
     </PlanFrame>
   );
@@ -176,7 +177,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const above = (
     <>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
-        right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
+        right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} size={44} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
       <NoteLine q={q} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

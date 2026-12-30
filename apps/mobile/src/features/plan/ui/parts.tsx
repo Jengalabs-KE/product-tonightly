@@ -4,7 +4,7 @@ import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
 import { EmptyState as KitEmpty, Pressable } from "@tonightly/ui-native/v2";
 import { usePathname, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { keepReturn } from "@/src/shell/arrival";
 import { Screen } from "@/src/shell/Screen";
@@ -22,17 +22,21 @@ export function useBack(fallback: string) {
 }
 
 /** Back, title with a small line under it, and one thing on the right (prototype `hdr`). */
-export function PlanHeader({ title, sub, onBack, right, close, shared }: { title: string; sub?: string | null; onBack?: () => void; right?: ReactNode; close?: boolean; /** The plan's id, on the plan's own page: its title moves there from the row. */ shared?: string }) {
-  const words = <Text variant="title-3" heading truncate>{title}</Text>;
+export function PlanHeader({ title, sub, onBack, right, close, shared, tag }: { title: string; sub?: string | null; onBack?: () => void; right?: ReactNode; close?: boolean; /** What stands on the right is a tag: on a narrow phone, or with large letters, it goes under the name so nothing is cut. */ tag?: boolean; /** The plan's id, on the plan's own page: its title moves there from the row. */ shared?: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  const under = !!tag && !!right && (width < 360 || fontScale > 1.3);
+  // The plan's own page gives its name two lines; elsewhere the name is only a sign of where you are.
+  const words = <Text variant="title-3" heading {...(shared ? { lines: 2 } : { truncate: true })}>{title}</Text>;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, minHeight: 48, marginBottom: 8 }}>
       {onBack ? <IconButton icon={close ? "x" : "caret-left"} label={close ? "Close" : "Back"} onPress={onBack} size={44} /> : null}
       {/* The name keeps room for its words: with large letters what stands on the right goes under it. */}
       <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 110 }}>
         {shared ? <SharedTitle planId={shared}>{words}</SharedTitle> : words}
-        {sub ? <Text variant="caption" color="muted" truncate>{sub}</Text> : null}
+        {sub ? <Text variant="caption" color="muted" {...(tag ? { lines: 2 } : { truncate: true })}>{sub}</Text> : null}
+        {under ? <View style={{ alignItems: "flex-start", marginTop: 4 }} testID="tag-under">{right}</View> : null}
       </View>
-      {right}
+      {under ? null : right}
     </View>
   );
 }
@@ -203,9 +207,9 @@ const TILLY_ROW = 48;
  * be (with what the tapped row already knew) and the page's shape. `tillyRow` keeps the room of the page's Tilly
  * button, so nothing drops. The button itself comes with the plan: a sheet opened here would vanish as the plan lands.
  */
-export function PlanFrame({ q, back, children, title, testID, skeleton, known, shared, tillyRow }: {
+export function PlanFrame({ q, back, children, title, testID, skeleton, page, known, shared, tillyRow }: {
   q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string;
-  skeleton?: ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tillyRow?: boolean;
+  skeleton?: ReactNode; /** The whole page while it loads, for one that is not drawn on the light page. */ page?: (back: () => void) => ReactNode; known?: { title: string; sub: string | null } | null; shared?: string; tillyRow?: boolean;
 }) {
   const router = useRouter();
   const s = useSession();
@@ -241,6 +245,7 @@ export function PlanFrame({ q, back, children, title, testID, skeleton, known, s
       </Screen>
     );
   }
+  if (page) return <>{page(goBack)}</>;
   return (
     <Screen testID={testID}>
       {tillyRow ? <View style={{ height: TILLY_ROW }} testID="tilly-room" /> : null}

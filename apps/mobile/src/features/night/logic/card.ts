@@ -7,15 +7,15 @@
  * of members, no location history.
  */
 import { comingGuests, comingOf, placeShutWord } from "@tonightly/contracts";
-import { addDays, dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
+import { dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
 import { isDecided, occasionLabel } from "../../plan/logic/rules";
 import { planMovedOn, type Booking } from "../../plan/data/booking";
 import type { Pitch, Plan, PlanStatus, Result } from "../../plan/logic/types";
+import { DEFAULT_LENGTH_MIN, morningAfter, SOON_MS, stageOf } from "./stage";
 
 export const CARD_VERSION = 3;
 
-/** How long the night lasts when nothing says otherwise (window end or booking + this). */
-export const DEFAULT_LENGTH_MIN = 180;
+export { DEFAULT_LENGTH_MIN, morningAfter, SOON_MS };
 
 export type PersonState = "in" | "maybe" | "out" | "invited";
 
@@ -81,6 +81,8 @@ export interface NightCard {
   planDate: string | null;
   /** Minutes after midnight of the plan date (can pass 1440). Null until there is a time. */
   startMin: number | null;
+  /** The plan's own start, when a table is booked for later than that: the night is on from then, as on the website and the plan page. */
+  openMin?: number | null;
   endMin: number | null;
   /** True when the event or the plan's window says when it ends. Otherwise `endMin` is a stand-in, never printed. */
   endKnown?: boolean;
@@ -249,6 +251,8 @@ export function buildCard(input: {
     const wEnd = minutesOf(window.end, day, tz);
     endMin = wEnd > startMin ? wEnd : null;
   }
+  const planStart = day && window && timeFrom === "booking" ? minutesOf((input.event ? { start: input.event.startsAt } : window).start, day, tz) : null;
+  const openMin = planStart !== null && startMin !== null && planStart < startMin ? planStart : null;
   const endKnown = startMin !== null && endMin !== null && endMin > startMin;
   if (startMin !== null && !endKnown) endMin = startMin + DEFAULT_LENGTH_MIN;
 
@@ -290,6 +294,7 @@ export function buildCard(input: {
     tz,
     planDate: day,
     startMin,
+    ...(openMin === null ? {} : { openMin }),
     endMin,
     endKnown,
     timeFrom,
@@ -320,43 +325,39 @@ export function cardTimes(card: Pick<NightCard, "planDate" | "startMin" | "endMi
 }
 
 /**
- * Where the night is, seen from `now`:
- * - `not_decided`: still voting; `called_off`: cancelled or expired.
+ * Where the night is, seen from `now` (the rule is `stage.ts`):
+ * - `not_decided`: still voting; `called_off`: cancelled or expired. `no_time`: no day is known.
  * - `ahead`: a day or more away; `today`: later today; `soon`: within 2 hours of the start.
- * - `on`: between the start and the end; `after`: from the end until 6am the next morning.
+ * - `on`: from the start, or the first "We're here", to the planned end; `after`: from the planned end until 6am.
+ *   The night is on in both.
  * - `morning`: the morning after (6am to midnight), when the Take prompt and Square up lead.
  * - `past`: later than that.
  */
 export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "morning" | "past";
 
-export const SOON_MS = 2 * 3600_000;
-
 export function phaseOf(card: NightCard, now: number): NightPhase {
   if (card.status === "cancelled" || card.status === "expired") return "called_off";
   if (!isDecided(card.status)) return "not_decided";
   const t = cardTimes(card);
-  if (!t || !card.planDate) return "no_time";
-  const { morning, morningEnd } = morningAfter(t.end, card.tz);
-  if (now >= t.start && now < t.end) return "on";
-  if (now >= t.end) {
-    if (now < morning) return "after";
-    if (now < morningEnd) return "morning";
-    return "past";
+  const there = card.status === "happened";
+  if (!card.planDate && !there) return "no_time";
+  const from = t && card.planDate && card.openMin != null ? { ...t, start: Math.min(t.start, Date.parse(isoAt(card.planDate, card.openMin, card.tz))) } : t;
+  switch (stageOf({ there, planDate: card.planDate, times: from, tz: card.tz }, now)) {
+    case "before": return "ahead";
+    case "day": return from && from.start - now <= SOON_MS ? "soon" : "today";
+    case "on": return "on";
+    case "late": return "after";
+    case "over": {
+      const end = t ? morningAfter(t.end, card.tz).morningEnd : card.planDate ? Date.parse(isoAt(card.planDate, 2 * 1440, card.tz)) : 0;
+      return now < end ? "morning" : "past";
+    }
   }
-  if (t.start - now <= SOON_MS) return "soon";
-  if (dayOf(new Date(now), card.tz) === dayOf(new Date(t.start), card.tz)) return "today";
-  return "ahead";
 }
 
-/**
- * 6am after the night ends, and midnight after that. A night that ends at 11pm Friday has its
- * morning after on Saturday; one that ends at 2am Saturday also has it on Saturday.
- */
-export function morningAfter(end: number, tz: string): { morning: number; morningEnd: number } {
-  const endDay = dayOf(new Date(end), tz);
-  const day = minutesOf(new Date(end).toISOString(), endDay, tz) < 6 * 60 ? endDay : addDays(endDay, 1);
-  return { morning: Date.parse(isoAt(day, 6 * 60, tz)), morningEnd: Date.parse(isoAt(addDays(day, 1), 0, tz)) };
-}
+/** The night is on: it has started, or somebody is there, and it is not 6am yet. */
+export const isOn = (p: NightPhase): boolean => p === "on" || p === "after";
+/** From 6am on. */
+export const isOver = (p: NightPhase): boolean => p === "morning" || p === "past";
 
 export function peopleCount(card: Pick<NightCard, "people">): { in: number; maybe: number; out: number; invited: number } {
   const n = { in: 0, maybe: 0, out: 0, invited: 0 };

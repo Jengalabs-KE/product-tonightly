@@ -33,6 +33,17 @@ export function offersBook(place: Facts): boolean {
   return (place.status === "open" || place.status === "unverified") && !place.bookingNote && (way === "direct" || way === "own_site");
 }
 
+/** What a friend reads where only the organiser can act. */
+export const ORGANISER_BOOKS = "The organiser books it. You'll see it here.";
+
+/** What a friend reads in place of the form: the place's own sentence first, then who books when somebody can. */
+export function friendLines(place: Pick<Place, "bookingMethod"> | null | undefined, venue: string, organiserBooks: string): string[] {
+  const own = noFormLine(place, venue);
+  if (!own) return [organiserBooks];
+  const way = bookingWay(place?.bookingMethod);
+  return way === "own_site" || way === "unknown" ? [own, ORGANISER_BOOKS] : [own];
+}
+
 export const WALK_IN_LINE = "Walk-ins only: just turn up.";
 
 /** The one line that says how this place takes bookings. */

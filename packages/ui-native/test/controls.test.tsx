@@ -2,7 +2,7 @@
 // so the tests read the styles each element was given (jsdom does no layout).
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Dimensions } from "react-native";
 import { useState } from "react";
 import * as v2 from "../src/v2";
 import {
@@ -436,5 +436,23 @@ describe("44-point taps", () => {
       }
       unmount();
     }
+  });
+});
+
+describe("Segmented with large letters", () => {
+  const draw = (fontScale: number, labels: string[]) => {
+    const spy = vi.spyOn(Dimensions, "get").mockReturnValue({ width: 393, height: 800, scale: 2, fontScale });
+    render(<ThemeProvider theme="light"><Segmented label="Parts" value={labels[0]!} onChange={() => undefined} options={labels.map((l) => ({ value: l, label: l }))} /></ThemeProvider>);
+    spy.mockRestore();
+    return { list: screen.getByRole("tablist"), tab: screen.getAllByRole("tab")[0]! };
+  };
+  it("four stand two by two, so their words never touch; at normal size, and for two, one row stays", () => {
+    const big = draw(2, ["Overview", "Menu", "Takes", "Events"]);
+    expect(big.list.style.flexWrap).toBe("wrap");
+    expect(big.tab.style.minWidth).toBe("45%");
+    document.body.innerHTML = "";
+    expect(draw(1, ["Overview", "Menu", "Takes", "Events"]).list.style.flexWrap).toBe("");
+    document.body.innerHTML = "";
+    expect(draw(2, ["Plans", "Crews"]).list.style.flexWrap).toBe("");
   });
 });

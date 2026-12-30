@@ -233,7 +233,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
             <Text variant="body" color="text-2">{[where || "Venue to be confirmed", when].join(" · ")}</Text>
           )}
           <Surface flat style={{ padding: space[4], gap: space[1] }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space[3] }} testID="ticket-row">
               <Text variant="headline">Tickets</Text>
               <Text variant="headline">{eventPrice(event.priceFromMinor, event.currency)}</Text>
             </View>

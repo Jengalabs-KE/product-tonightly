@@ -2,6 +2,7 @@
  * Group-decision rules the phone needs to draw the Plan (docs/product/04). The API is the judge of
  * every rule; these only decide what to show, and they match the API's numbers.
  */
+import { nightIsOn, nightStage } from "../../night/logic/stage";
 import type { IconName } from "@tonightly/ui-native";
 import type { Plan, PlanStatus } from "./types";
 
@@ -166,7 +167,9 @@ export function statusBadge(s: PlanStatus): { text: string; tone: "good" | "done
 }
 
 /** The one tag of a plan in the list (F14): while people vote, how long is left; else the state. */
-export function planTag(p: { status: PlanStatus; deadline: string | null }, now: number = Date.now()): { text: string; tone: "good" | "done" | "now" } {
+export function planTag(p: { status: PlanStatus; deadline: string | null; planDate?: string | null }, now: number = Date.now()): { text: string; tone: "good" | "done" | "now" } {
+  // Somebody is there, and it is not 6am yet.
+  if (p.status === "happened" && nightIsOn(nightStage(p, now))) return { text: "On now", tone: "good" };
   const left = p.deadline ? Date.parse(p.deadline) - now : 0;
   if (p.status !== "voting" || !(left > 0)) return statusBadge(p.status);
   const min = Math.floor(left / 60_000);

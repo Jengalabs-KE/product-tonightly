@@ -27,8 +27,9 @@ import { addDays, dayChoices, dayOf, dayText, minutesOf } from "../logic/time";
 import type { Place } from "../logic/types";
 import { closeBookingSheet, registerBookingHost, useBookingSnap, visibleReasons, type BookingItem } from "./item";
 import { BOOKING_RULES, QUEUED_TEXT, hasAnyChannel, type BookingRules } from "./logic";
+import { reachWays } from "./Reach";
 import { useBookingForm, type BookingForm } from "./useBookingForm";
-import { bookingWay, noFormLine } from "./takes";
+import { bookingWay, friendLines, noFormLine } from "./takes";
 import { useBookingWords } from "./words";
 import { Swap } from "../ui/swap";
 import { FieldsSkeleton } from "../ui/skeletons";
@@ -74,7 +75,7 @@ export function BookingSheet({ item, onClose, rules = BOOKING_RULES }: { item: B
           <View style={{ padding: 16 }}><FieldsSkeleton label={`Checking how ${item.venue} takes bookings`} testID="booking-checking" /></View>
         ) : item.plan && !item.plan.organiser ? (
           <View style={{ padding: 16, gap: 12 }}>
-            <Notice tone="plain">{words.organiserBooks}</Notice>
+            {(place?.bookingNote ? [place.bookingNote] : friendLines(place, item.venue, words.organiserBooks)).map((l) => <Notice key={l} tone="plain">{l}</Notice>)}
           </View>
         ) : (
           <Body item={item} place={place} rules={rules} onClose={onClose} />
@@ -330,8 +331,9 @@ function NoForm({ item, place, line, onClose }: { item: BookingItem; place: Plac
   const [failed, setFailed] = useState(false);
   const plan = item.plan ?? null;
   const way = bookingWay(place.bookingMethod);
-  const phone = way === "unknown" ? place.phone : null;
-  const links = way === "own_site" || way === "unknown" ? otherWays(place) : [];
+  // Every way we have, whatever way it books: a walk-in place can be asked how full it is (`Reach.tsx` has the rule).
+  const ways = reachWays(place);
+  const links = ways.filter((w) => w.key === "site" || w.key === "instagram");
   const track = (kind: "venue_site" | "phone_call") => analytics.track("outbound_link_tapped", { kind, affiliate: false }, { placeId: place.id });
   const go = (url: string, kind: "venue_site" | "phone_call") => void openOut(url, kind, () => track(kind)).then((ok) => setFailed(!ok));
   return (
@@ -339,7 +341,7 @@ function NoForm({ item, place, line, onClose }: { item: BookingItem; place: Plac
       <VenueCardInline item={item} />
       <Notice tone="plain" icon="info">{line}</Notice>
       {way === "own_site" && !place.website ? <Text variant="footnote" color="text-2">We don't have the link to it yet.</Text> : null}
-      {phone ? <Button kind="tinted" full onPress={() => go(`tel:${phone.replace(/[^+0-9]/g, "")}`, "phone_call")}>Call and ask</Button> : null}
+      {ways.filter((w) => w.key === "call" || w.key === "whatsapp").map((w) => <Button key={w.key} kind="tinted" full onPress={() => go(w.url, "phone_call")}>{w.label}</Button>)}
       {links.map((w, i) => (
         <Button key={w.label} kind={way === "own_site" && i === 0 && place.website ? undefined : "tinted"} full onPress={() => go(w.url, "venue_site")}>{w.label}</Button>
       ))}

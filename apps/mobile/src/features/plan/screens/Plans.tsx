@@ -18,6 +18,7 @@ import { LoadFailed, SAFE } from "../ui/LoadFailed";
 import { IconTile, PlanEmpty, PlanTag, Row, SectionLabel } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
 import { rememberPlanRow, SharedTitle } from "../ui/sharedTitle";
+import { nightIsOn, nightStage } from "../../night/logic/stage";
 import { PlanCardsSkeleton, RowsSkeleton } from "../ui/skeletons";
 import { Swap } from "../ui/swap";
 
@@ -164,8 +165,10 @@ export function PlansScreen() {
     if (left.length) setError("That plan couldn't be added. It's still on this phone. Try again in a moment.");
   };
 
-  const happening = (plans ?? []).filter((p) => !ENDED.includes(p.status));
-  const past = (plans ?? []).filter((p) => ENDED.includes(p.status));
+  // "Happened" starts with the first "We're here": until 6am that night is on, and its row stays on top.
+  const ended = (p: PlanSummary) => ENDED.includes(p.status) && !nightIsOn(nightStage(p));
+  const happening = (plans ?? []).filter((p) => !ended(p));
+  const past = (plans ?? []).filter(ended);
 
   const nonePlanned = tab === "plans" && plans !== null && !plansFailed && happening.length === 0;
   // Nothing to show for this tab, because its read failed.

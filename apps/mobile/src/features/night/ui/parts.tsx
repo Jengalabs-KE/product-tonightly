@@ -25,8 +25,11 @@ export function savedAgo(savedAt: number, now: number): string {
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
 
+/** The room of the line under a page's name, before the line is known. */
+const NO_SUB = "\u00a0";
+
 /** Signed out, not found, error, loading; otherwise the card (live or the saved copy). */
-export function NightFrame({ n, back, title, testID, skeleton, always, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** Shown under every state that has no card: nothing here may wait for one. */ always?: ReactNode; children: (card: NightCard) => ReactNode }) {
+export function NightFrame({ n, back, title, testID, skeleton, always, children }: { n: UseNight; back: string; title: string; testID: string; /** The shape of this screen while the plan is read. Default: the plan card. */ skeleton?: ReactNode; /** Right under the header in every state that has no card: nothing here may wait for one, or move when it comes. */ always?: ReactNode; children: (card: NightCard) => ReactNode }) {
   const router = useRouter();
   const s = useSession();
   const { kv } = useShell();
@@ -35,13 +38,13 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
   if (s.status === "signedOut") {
     return (
       <Screen testID={testID}>
-        <PlanHeader title={title} onBack={goBack} />
+        <PlanHeader title={title} sub={always ? NO_SUB : null} onBack={goBack} />
+        {always}
         <PlanEmpty title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to see yours." action="Sign in" onAction={() => {
           // Signing in comes back here.
           void keepReturn(kv, path);
           router.push("/welcome");
         }} />
-        {always}
       </Screen>
     );
   }
@@ -49,16 +52,17 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
   if (n.q.notFound) {
     return (
       <Screen testID={testID}>
-        <PlanHeader title={title} onBack={goBack} />
-        <PlanEmpty title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
+        <PlanHeader title={title} sub={always ? NO_SUB : null} onBack={goBack} />
         {always}
+        <PlanEmpty title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
       </Screen>
     );
   }
   if (!n.loading && n.q.error) {
     return (
       <Screen testID={testID}>
-        <PlanHeader title={title} onBack={goBack} />
+        <PlanHeader title={title} sub={always ? NO_SUB : null} onBack={goBack} />
+        {always}
         {n.q.offline ? (
           <View style={{ gap: 12 }}>
             <Notice tone="warning" icon="wifi-slash">You're offline, and this plan wasn't saved on this phone yet. Open it once with a connection and it will open offline next time.</Notice>
@@ -66,15 +70,14 @@ export function NightFrame({ n, back, title, testID, skeleton, always, children 
         ) : (
           <LoadFailed title="We couldn't load this plan" offline={false} onRetry={() => void n.q.refresh()} />
         )}
-        {always}
       </Screen>
     );
   }
   return (
     <Screen testID={testID}>
-      <PlanHeader title={title} onBack={goBack} />
-      {skeleton ?? <NightCardSkeleton />}
+      <PlanHeader title={title} sub={always ? NO_SUB : null} onBack={goBack} />
       {always}
+      {skeleton ?? <NightCardSkeleton />}
     </Screen>
   );
 }

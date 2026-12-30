@@ -19,7 +19,10 @@ import { inJoinAndPitch } from "../logic/flow";
 import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
+import { currentBooking, REPLAN } from "../data/booking";
 import { useBooking } from "../data/bookingPort";
+import { useNightStage } from "../data/useNightStage";
+import { nightIsOn } from "../../night/logic/stage";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
@@ -58,8 +61,11 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const open = isOpen(plan.status);
   const decided = isDecided(plan.status);
   const pitchCount = d.pitches.filter((p) => p.status === "active").length;
-  // Once the night is over the plan no longer says if there was a table: the booking does.
-  const table = useBooking(plan.status === "happened" ? plan.id : null);
+  // Once people are there the plan no longer says if there was a table: the booking does. It also says when an ask is open.
+  const table = useBooking(decided ? plan.id : null);
+  const stage = useNightStage(d);
+  const ask = decided && plan.status !== "booked" ? currentBooking(table, d.result?.lockedAt) : null;
+  const askOpen = !!ask && ask.state !== "confirmed" && !REPLAN.includes(ask.state);
   const steps = planSteps(plan, pitchCount, table?.state === "confirmed" || table?.on === "no_show");
   const allGone = allGoneText(plan, d.pitches);
   const iOrganise = plan.myRole === "organiser";
@@ -121,6 +127,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const alone = iOrganise && open && pitchCount === 0 && organiserAlone(plan);
   const unheard = iOrganise && open && pitchCount === 0 && !alone && nobodyAnswered(plan);
 
+  const night = (variant: "primary" | "secondary") => <Button key="night" variant={variant} style={HALF} onPress={() => router.push(`/plan/${plan.id}/directions` as never)} testID="open-night">Open the night</Button>;
   const canVote = pitchCount > 0 && !inJoinAndPitch(plan);
   const bottom = open ? (
     <View style={PAIR}>
@@ -131,7 +138,14 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       </Button>
     </View>
   ) : decided ? (
-    <Button full onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
+    <View style={PAIR}>
+      {/* While the night is on the filled button opens it: who is here, "I'm home safe", the way home. */}
+      {nightIsOn(stage) ? night("primary") : null}
+      {askOpen
+        ? <Button variant={nightIsOn(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="go-booking">See the booking</Button>
+        : <Button variant={nightIsOn(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>}
+      {stage === "day" || stage === "over" ? night("secondary") : null}
+    </View>
   ) : undefined;
   // What went wrong has one place, above the buttons, so nothing on the page is pushed about (M9-04).
   const said = !!err || q.queued > 0;
@@ -145,7 +159,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
 
   return (
     <Screen testID="plan-home" bottom={bar} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
-      <PlanHeader title={planTitle(plan)} sub={sub} shared={plan.id} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+      <PlanHeader title={planTitle(plan)} sub={sub} shared={plan.id} tag onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       <NoteLine q={q} />
       <StatusSteps steps={steps} />
       {/* What the plan's state says sits together and fades in when that state changes (M6-06). */}

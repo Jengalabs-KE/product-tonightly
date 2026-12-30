@@ -109,3 +109,37 @@ export function ChatSkeleton() {
     </Busy>
   );
 }
+
+/** The vote (F20): one card for each place, with its picture, its lines and the three answers. */
+export function VoteSkeleton() {
+  return (
+    <Busy label="Loading the vote" testID="vote-skeleton" gap={12}>
+      <LineSkeleton width="55%" height={12} box={18} />
+      {each(3).map((i) => (
+        <View key={i} style={{ padding: 12, gap: 12 }}>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <Skeleton width={64} height={64} radius={14} />
+            <View style={{ flex: 1 }}><LineSkeleton width="70%" /><LineSkeleton width="50%" height={12} box={18} /><LineSkeleton width="60%" height={12} box={18} /></View>
+          </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>{each(3).map((k) => <View key={k} style={{ flex: 1 }}><Skeleton height={44} radius={22} /></View>)}</View>
+        </View>
+      ))}
+    </Busy>
+  );
+}
+
+/** The result under its Close button (F20), on the night's own dark: the mark, the two lines, the card. Boxes of see-through white: the grey ones are for the page's colour. */
+export function ResultSkeleton() {
+  const box = (width: number | `${number}%`, height: number, radius: number) => <View style={{ width, height, borderRadius: radius, backgroundColor: "#FFFFFF1F" }} />;
+  return (
+    <Busy label="Loading the result" testID="result-skeleton">
+      <View style={{ alignItems: "center", gap: 10, marginTop: 4 }}>
+        {box(150, 150, 75)}
+        {box(140, 14, LINE)}
+        {box(200, 44, 10)}
+      </View>
+      <View style={{ marginTop: 20 }}>{box("100%", 300, tokens.radius.lg)}</View>
+      <View style={{ marginTop: 16 }}>{box("100%", 52, 26)}</View>
+    </Busy>
+  );
+}

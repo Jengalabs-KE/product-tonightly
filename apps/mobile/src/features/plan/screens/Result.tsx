@@ -15,7 +15,8 @@ import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Appear } from "@/src/ui/motion";
 import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
-import { bookingWay, noFormLine } from "../booking/takes";
+import { Reach } from "../booking/Reach";
+import { bookingWay, noFormLine, ORGANISER_BOOKS } from "../booking/takes";
 import { useBookingWords, useTillyAsks } from "../booking/words";
 import { artFor, pitchMeta } from "../logic/huddle";
 import { loopResultOf } from "../logic/flow";
@@ -25,6 +26,9 @@ import type { Pitch, Place, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking } from "../data/bookingPort";
 import { currentBooking, planMovedOn } from "../data/booking";
+import { useNightStage } from "../data/useNightStage";
+import { nightIsOn } from "../../night/logic/stage";
+import { ResultSkeleton } from "../ui/skeletons";
 import { everyoneWhoVoted } from "../ui/deck";
 import { CantMakeIt, NoteLine, PlanFrame, SECTION, nameOf, useBack } from "../ui/parts";
 
@@ -32,9 +36,23 @@ export function PlanResultScreen() {
   const { planId, deciding } = useLocalSearchParams<{ planId: string; deciding?: string }>();
   const q = usePlan(planId);
   return (
-    <PlanFrame q={q} back={`/plan/${planId}`} title="It's on" testID="plan-result">
+    <PlanFrame q={q} back={`/plan/${planId}`} title="It's on" testID="plan-result" page={(close) => <ResultLoading onClose={close} />}>
       {(d) => <ItsOn q={q} d={d} deciding={deciding === "1"} />}
     </PlanFrame>
+  );
+}
+
+/** The page while the plan is read: dark from the first drawing, with the way out where it stays (F20). */
+function ResultLoading({ onClose }: { onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ flex: 1 }} testID="plan-result">
+      <GradientFill name="night" />
+      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 24 }}>
+        <View style={{ flexDirection: "row" }}><IconButton icon="x" label="Close" variant="glass" size={44} onPress={onClose} /></View>
+        <ResultSkeleton />
+      </View>
+    </View>
   );
 }
 
@@ -45,7 +63,7 @@ function Deciding({ onClose, offline }: { onClose: () => void; offline: boolean 
   return (
     <View style={{ flex: 1, paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24 }}>
       <View style={{ flexDirection: "row" }}>
-        <IconButton icon="x" label="Close" variant="glass" onPress={onClose} />
+        <IconButton icon="x" label="Close" variant="glass" size={44} onPress={onClose} />
       </View>
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }}>
         <View style={{ alignItems: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
@@ -74,6 +92,10 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const insets = useSafeAreaInsets();
   const back = useBack(`/plan/${d.plan.id}`);
   const plan = d.plan;
+  // From 6am the next morning the page speaks of a night that was.
+  const stage = useNightStage(d);
+  const on = nightIsOn(stage);
+  const over = stage === "over";
   // The answer to a tap here, until the plan was read after it (`from`: the first read did not bring a result, a later one may).
   const [tapped, setTapped] = useState<{ result: Result | null; from: number | null } | null>(null);
   const changed = tapped && !(tapped.from !== null && d.result && d.at > tapped.from) ? tapped.result : null;
@@ -175,7 +197,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     }
   };
 
-  const bookingLine = booking
+  const bookingLine = over ? (booking?.state === "confirmed" || (!booking && plan.status === "booked") ? "You had a table." : null) : booking
     ? planMovedOn(booking) && booking.state !== "confirmed" ? "Nothing is booked. An earlier request is still open." : booking.state === "confirmed" ? "You're booked." : booking.on === "no_show" ? null : booking.state === "no_reply" || (booking.on === "send_failed" && !booking.handoff?.withDesk) || booking.on === "released" ? "There's no table yet. Let's re-plan." : booking.state === "declined" ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
   const people = tableSizeOf(plan);
@@ -216,7 +238,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
         <GradientFill name="night" />
         <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
           <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
-            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
+            <IconButton icon="x" label="Close" variant="glass" size={44} onPress={back} />
           </View>
           <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 8 }]} testID="headline">Called off</Text>
@@ -232,7 +254,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     <>
           <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
           <Text variant="caption" weight={600} color="inherit" style={{ ...SECTION, color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
-          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? h.title}</Text>
+          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? (over && h.title === "It's on." ? "That's a wrap." : h.title)}</Text>
           {everyonePicked && !offTitle ? <Text variant="body" color="inherit" style={[white, { marginTop: 4 }]} testID="all-picked">{everyoneWhoVoted(winner?.target?.name ?? "one place")}</Text> : null}
 
           {eventNews ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="event-changed"><Notice tone="warning">{`${eventNews}. The event page says so now. Check before you go.`}</Notice></View> : null}
@@ -315,10 +337,12 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
 
           {winner && result?.status === "decided" ? (
             <View style={{ alignSelf: "stretch", marginTop: 16, gap: 8 }}>
+              {/* While the night is on, the way to it comes first. */}
+              {on ? <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/directions` as never)} testID="open-night">Open the night</Button> : null}
               {bookingLine ? (
-                <Notice tone={bookingLine.startsWith("You're") ? "success" : "dusk"}>{bookingLine}</Notice>
+                <Notice tone={bookingLine.startsWith("You") ? "success" : "dusk"}>{bookingLine}</Notice>
               ) : null}
-              {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" && plan.status !== "booking" ? (
+              {iOrganise && winner.placeId && !over && plan.status !== "happened" && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" && plan.status !== "booking" ? (
                 <>
                   {closed ? (
                     // One booked by hand can still be saved, as on the web.
@@ -330,6 +354,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   ) : noForm ? (
                     <>
                       <View testID="how-they-book"><Notice tone="dusk" icon="info">{noForm}</Notice></View>
+                      {place && !ownSite ? <Reach place={place} /> : null}
                       {place?.bookingNote ? null : ownSite ? (
                         <Button variant="white" full onPress={() => openBooking(true)} testID="book-self">Book it myself</Button>
                       ) : (
@@ -353,15 +378,16 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   )}
                 </>
               ) : booking || plan.status === "booking" || plan.status === "booked" ? (
-                <Button key="booking" variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
+                <Button key="booking" variant={on ? "secondary" : "white"} full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
               ) : winner.eventId ? (
-                <Button key="event" variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
+                <Button key="event" variant={on ? "secondary" : "white"} full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
-                !closed && placeRead ? <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]} testID="member-booking">{noForm ?? "The organiser books it. You'll see it here."}</Text> : null
+                !closed && placeRead && !over && plan.status !== "happened" ? <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]} testID="member-booking">{noForm ?? ORGANISER_BOOKS}</Text> : null
               ) : null}
             </View>
           ) : null}
-          <CantMakeIt plan={plan} light onChanged={() => void q.refresh()} />
+          {stage === "day" || over ? <View style={{ alignSelf: "stretch", marginTop: 8 }}><Button variant="secondary" full onPress={() => router.push(`/plan/${plan.id}/directions` as never)} testID="open-night">Open the night</Button></View> : null}
+          {over ? null : <CantMakeIt plan={plan} light onChanged={() => void q.refresh()} />}
     </>
   );
   return (
@@ -370,7 +396,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
       {waiting ? <Deciding onClose={back} offline={q.offline} /> : (
         <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
           <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
-            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
+            <IconButton icon="x" label="Close" variant="glass" size={44} onPress={back} />
           </View>
           {deciding ? <Appear rise={24} style={column} testID="reveal">{page}</Appear> : <View style={column}>{page}</View>}
         </ScrollView>

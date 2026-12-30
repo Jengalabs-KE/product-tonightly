@@ -29,6 +29,8 @@ import { REPLAN, WAITING, currentBooking, mustBeRead, planMovedOn, type Booking,
 import { bookingError } from "../data/bookingError";
 import { clearJustBooked, isJustBooked } from "../data/justBooked";
 import { useBooking, useBookings } from "../data/bookingPort";
+import { useNightStage } from "../data/useNightStage";
+import { nightIsOn } from "../../night/logic/stage";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
 import { bookingWay, noFormLine } from "../booking/takes";
@@ -81,7 +83,9 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const [fresh, setFresh] = useState(false);
   const [selfMode, setSelfMode] = useState(self);
   const plan = d.plan;
-  const over = OVER.includes(plan.status);
+  const stage = useNightStage(d);
+  const gone = stage === "over";
+  const over = gone || OVER.includes(plan.status);
   // A form for another try is for a booking that ended. Once one is open or booked, the page is about that one.
   const running = !!booking && !REPLAN.includes(booking.state);
   if (running && (fresh || target)) {
@@ -132,7 +136,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
     return (
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
-        <View testID="booking-over"><Notice tone="plain">This plan is called off or over, so there's no table to ask for.</Notice></View>
+        <View testID="booking-over"><Notice tone="plain">{nightIsOn(stage) ? "The night is on, so there's no table to ask for here." : "This plan is called off or over, so there's no table to ask for."}</Notice></View>
       </Screen>
     );
   }
@@ -185,7 +189,9 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   const venue = det.venue;
   const tilly = contextFor("tracker", { name: venue, id: plan.id });
   const iOrganise = plan.myRole === "organiser";
-  const over = OVER.includes(plan.status);
+  // From 6am the next morning the page speaks of a night that was.
+  const gone = useNightStage(d) === "over";
+  const over = gone || OVER.includes(plan.status);
   const canCancel = iOrganise && booking.canCancel !== false;
   // No button here can take Tilly's request back: say who can.
   const cantCancel = iOrganise && !canCancel
@@ -197,7 +203,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   const art = artFor(pitch.target?.category, pitch.id);
   // Someone joined or dropped out since the table was asked for.
   const people = tableSizeOf(plan);
-  const resize = iOrganise && booking.on !== "completed" && people !== det.partySize
+  const resize = iOrganise && booking.on !== "completed" && people !== det.partySize && !gone
     ? <View style={{ marginTop: 12 }} testID="resize"><Notice tone="warning">{`${people} ${people === 1 ? "person is" : "people are"} coming now, and the table is for ${det.partySize}. Tell them.`}</Notice></View>
     : null;
   const at = (ms: number | null) => (ms ? formatClock(minutesOf(new Date(ms).toISOString(), dayOf(new Date(ms)))) : "");
@@ -258,7 +264,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         <PlanHeader title="Booking" sub={sub} onBack={back} close />
         <Swap k={booking.state} entering={moved || arrived} rise={arrived ? 24 : undefined}>
         <View style={{ alignItems: "center", marginTop: 6 }}><Mark size={96} label={null} /></View>
-        <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">{BOOKED}</Text>
+        <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">{gone ? "You had a table." : BOOKED}</Text>
         <Card style={{ padding: 18, marginTop: 18 }}>
           <Text variant="title-3">{venue}</Text>
           <Text variant="body" color="text-2">{`${dayText(det.planDate)}, ${formatClock(det.time)} · Table for ${det.partySize}`}</Text>
@@ -274,13 +280,13 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
           </View>
         </Card>
         </Swap>
-        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{iOrganise ? "Done. Your crew sees it in the plan." : "The table is booked. See you there."}</TillyBubble></View>
+        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{iOrganise ? "Done. Your crew sees it in the plan." : gone ? "The table was booked." : "The table is booked. See you there."}</TillyBubble></View>
         <HandOff booking={booking} />
         {resize}
         {/* A table that was used can't be cancelled. */}
-        {iOrganise && booking.on !== "completed" ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => { setErr(null); setCancelOpen(true); }} testID="cancel-booking">Cancel booking</Button> : null}
+        {iOrganise && booking.on !== "completed" && !gone ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => { setErr(null); setCancelOpen(true); }} testID="cancel-booking">Cancel booking</Button> : null}
         {err && !cancelOpen ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
-        <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+        {gone ? null : <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />}
         <Sheet open={cancelOpen} title="Cancel the booking?" onClose={() => setCancelOpen(false)}>
           <View style={{ gap: 12 }}>
             <Text variant="body" color="text-2">{booking.route === "whatsapp"

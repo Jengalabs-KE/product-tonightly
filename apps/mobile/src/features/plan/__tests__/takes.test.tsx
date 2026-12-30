@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShellProvider } from "@/src/shell/Shell";
 import { BookingSheetHost, closeBookingSheet, offersBook, openBookingSheet } from "../booking";
+import { reachWays } from "../booking/Reach";
 import { bookingWay, noFormLine, wayLine } from "../booking/takes";
 import { localBookings } from "../data/booking";
 import { LiveBookingPort } from "../data/bookingPort";
@@ -154,5 +155,51 @@ describe("the runner-up after a no", () => {
       expect(has("book-runner-up")).toBe(false);
       expect(has("save-runner-up")).toBe(true);
     }
+  });
+});
+
+const BOOKS = "The organiser books it. You'll see it here.";
+describe("a friend reads the place's own sentence first, and is never offered a booking", () => {
+  it.each(WAYS)("$method: the booking page and the sheet", async ({ method, form, line }) => {
+    const { h, planId, open } = await decided(method);
+    h.api.asFriendOf(planId, WANJIRU);
+    open(<PlanBookingScreen />);
+    const box = await screen.findByTestId("friend-booking");
+    const walk = method === "walk_in" || method === "tickets";
+    if (form) expect(box.textContent).toContain("The organiser");
+    else expect(box.textContent).toBe(walk ? line : `${line}${BOOKS}`);
+    expect(screen.queryByRole("button", { name: /^Book/ })).toBeNull();
+    open(<BookingSheetHost />);
+    act(() => openBookingSheet({ from: "ask", venue: FIRST.name, placeId: FIRST.id, category: "food", reasons: [], plan: { id: planId, organiser: false } } as never));
+    await waitFor(() => expect(screen.getByTestId("plan-booking").textContent).toContain(line ?? "The organiser"));
+    if (walk) expect(screen.getByTestId("plan-booking").textContent).not.toContain("organiser");
+  });
+});
+
+describe("the ways to ask a place, in a plan", () => {
+  const HAS = { phone: "+254000000111", whatsapp: "+254000000112", website: "https://venue.example", instagram: "madeup" };
+  const NAMES = ["Call", "Message them on WhatsApp", "Open their website", "Message them on Instagram"];
+  it("none when it is shut or held back; only links a phone may open", () => {
+    const of = (over: object) => reachWays({ status: "open", bookingNote: null, ...HAS, ...over } as never).map((w) => w.label);
+    expect(of({})).toEqual(NAMES);
+    expect(of({ status: "closed_permanently" })).toEqual([]);
+    expect(of({ bookingNote: "No bookings in the test." })).toEqual([]);
+    expect(of({ phone: null, website: "javascript:alert(1)", instagram: "" })).toEqual(["Message them on WhatsApp"]);
+  });
+  it.each(["walk_in", "tickets", null, "partner"])("%s: result, booking page and sheet", async (method) => {
+    const { open } = await decided(method);
+    Object.assign(FIRST, { contact: { bookingMethod: method, ...HAS } });
+    if (method !== "partner") {
+      open(<PlanResultScreen />);
+      await screen.findByTestId("how-they-book");
+      for (const n of NAMES) expect(screen.getByRole("button", { name: n })).toBeTruthy();
+    }
+    open(<PlanBookingScreen />);
+    await screen.findByTestId("no-form");
+    for (const n of NAMES) expect(screen.getAllByRole("button", { name: n })).toHaveLength(1);
+    open(<BookingSheetHost />);
+    act(() => openBookingSheet({ from: "ask", venue: FIRST.name, placeId: FIRST.id, category: "food", reasons: [] } as never));
+    await screen.findByTestId("no-form");
+    for (const n of NAMES) expect(screen.getAllByRole("button", { name: n })).toHaveLength(1);
   });
 });

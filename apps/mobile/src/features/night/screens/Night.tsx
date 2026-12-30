@@ -6,7 +6,7 @@
  */
 import { eventStatusWord, placeShutNotice } from "@tonightly/contracts";
 import { Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
-import { WALK_IN_LINE } from "../../plan/booking/takes";
+import { ORGANISER_BOOKS, WALK_IN_LINE } from "../../plan/booking/takes";
 import { Button } from "../../plan/ui/Button";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,23 +14,24 @@ import { Platform, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone } from "@/src/shell/phone";
-import { Appear, useHaptics } from "@/src/ui";
+import { Appear, radius, Settle, Skeleton, useHaptics } from "@/src/ui";
 import { overlineDay } from "../logic/dayLine";
 import { dayText } from "../../plan/logic/time";
 import { nightWords, useBookingWords } from "../../plan/booking/words";
 import { CantMakeIt } from "../../plan/ui/parts";
 import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
-import { cardTimes, isOff, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
-import { askNoteText, askOffer, checkState, sharePlanMessage, shareTripMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { cardTimes, isOff, isOn, isOver, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
+import { askNoteText, askOffer, checkState, sharePlanMessage, shareTripMessage, type TrustedContact } from "../logic/homeSafe";
 import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, leaveState } from "../logic/leave";
 import { remindersFor, whenText } from "../logic/reminders";
 import { whatsappToUrl, whatsappShareUrl } from "../../plan/logic/invite";
 import { useNightPorts } from "../data/ports";
-import { homeSafeRefusal, onHomeSafeTold } from "../data/homeSafeTell";
-import { loadContact, loadHomeSafe, loadTravel, saveTravel } from "../data/store";
+import { homeSafeRefusal } from "../data/homeSafeTell";
+import { loadContact, loadTravel, saveTravel } from "../data/store";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
+import { useHomeSafe } from "../data/useHomeSafe";
 import { LiveNightAlbum } from "../ui/Album";
 import { liveOnWeb, useSpoken } from "../ui/spoken";
 import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
@@ -72,9 +73,10 @@ function minutesText(ms: number): string {
  * The one line that changes with the clock. From two hours before the start it says when to leave,
  * worked out from the trip time the person gave (45 minutes until they do).
  */
-function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: number | null): { text: string; icon: "clock" | "car-simple" | "moon-stars" | "warning" | "check-circle"; leaveNow?: boolean } | null {
+function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: number | null, early: boolean): { text: string; icon: "clock" | "car-simple" | "moon-stars" | "warning" | "check-circle"; leaveNow?: boolean } | null {
   const t = cardTimes(card);
-  switch (phase) {
+  // The night is on, and the time on the card is still to come: this person may still have to leave.
+  switch (early ? "soon" : phase) {
     case "called_off":
       return { text: "This plan was called off.", icon: "warning" };
     case "ahead":
@@ -89,6 +91,7 @@ function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: numb
     case "on":
       return { text: "It's on now. Have a good one.", icon: "moon-stars" };
     case "after":
+      return { text: card.endKnown ? "The planned end has passed. Get home safe." : "It's on now. Have a good one.", icon: "moon-stars" };
     case "morning":
     case "past":
       return { text: "That's a wrap.", icon: "check-circle" };
@@ -115,19 +118,18 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const { kv } = useShell();
   const [sheet, setSheet] = useState<null | "directions" | "ride" | "share" | "calendar">(null);
   const [contact, setContact] = useState<TrustedContact | null>(null);
-  const [homeSafe, setHomeSafe] = useState<HomeSafeSettings | null>(null);
   const [calNote, setCalNote] = useState<string | null>(null);
   const [travel, setTravel] = useState<number | null>(null);
   const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
 
-  // A waiting "I'm home" got through: show it.
-  useEffect(() => onHomeSafeTold(() => void loadHomeSafe(kv, card.myId, card.planId).then(setHomeSafe)), [kv, card.myId, card.planId]);
+  const home = useHomeSafe(card, now);
+  const { s: homeSafe, reload: readHome } = home;
+  useFocusEffect(readHome);
   // Read again each time this screen comes back into view (after Home safe, for example).
   useFocusEffect(
     useCallback(() => {
       let live = true;
       void loadContact(kv, card.myId).then((x) => live && setContact(x));
-      void loadHomeSafe(kv, card.myId, card.planId).then((x) => live && setHomeSafe(x));
       void loadTravel(kv, card.myId, card.planId).then((x) => live && setTravel(x));
       return () => {
         live = false;
@@ -137,19 +139,27 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
   const phase = phaseOf(card, now);
   const changed = eventStatusWord(card.eventStatus);
-  const afterNight = phase === "after" || phase === "morning" || phase === "past";
+  // The night is on until 6am; only then is it over. `late`: from its planned end on.
+  const on = isOn(phase);
+  const over = isOver(phase);
+  const late = phase === "after" || over;
+  const start = cardTimes(card)?.start ?? null;
+  /** The night is on and this table, or this start, is still to come: somebody is there already. */
+  const early = phase === "on" && start !== null && now < start;
   const host = card.people.find((p) => p.organiser);
   // Once the night has been, whether the place is open no longer matters.
-  const closed = phase === "called_off" || phase === "not_decided" || afterNight || !card.venue ? null : placeShutNotice(card.venue.name, card.placeStatus, host?.me ? undefined : host?.name ?? "the organiser");
+  const closed = phase === "called_off" || phase === "not_decided" || late || !card.venue ? null : placeShutNotice(card.venue.name, card.placeStatus, host?.me ? undefined : host?.name ?? "the organiser");
   // "Leave now" for an event that is off, or a place that is shut, would send someone out for nothing.
-  const off = isOff(afterNight ? { eventStatus: card.eventStatus } : card);
-  const line = off ? null : phaseLine(card, phase, now, travel);
+  const off = isOff(late ? { eventStatus: card.eventStatus } : card);
+  const line = off ? null : phaseLine(card, phase, now, travel, early);
   const pickTravel = (min: number) => {
     setTravel(min);
     void saveTravel(kv, card.myId, card.planId, min).catch(() => undefined);
   };
+  // Its day has come and nobody wrote down an hour: people may be there already.
+  const unknownHour = phase === "today" && start === null;
   // Who is here and who is home safe: only once the plan is decided, and not from the saved copy.
-  const marks = useNightMarks(card.planId, ["soon", "on", "after", "morning", "past"].includes(phase) && !n.fromCache);
+  const marks = useNightMarks(card.planId, (phase === "soon" || on || over || unknownHour) && !n.fromCache);
   const v = card.venue;
   const b = card.booking;
   const me = card.people.find((p) => p.me);
@@ -158,13 +168,17 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const decided = phase !== "not_decided";
   const hasTime = cardTimes(card) !== null;
   const hs = homeSafe ? checkState(homeSafe, now) : "off";
-  const onTheNight = decided && !calledOff && (phase === "soon" || phase === "on" || afterNight);
+  const onTheNight = decided && !calledOff && (phase === "soon" || on || over || unknownHour);
   // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
-  const goingHome = decided && !calledOff && (phase === "on" || phase === "after");
+  const goingHome = decided && !calledOff && on;
   // "Home safe?" to the crew (T42): once the night has started, not from the saved copy, and only while
   // someone else still in hasn't said they're home.
-  const askable = decided && !calledOff && !n.fromCache && (phase === "on" || phase === "after" || phase === "morning");
+  const askable = decided && !calledOff && !n.fromCache && !early && (on || phase === "morning");
   const ask = askOffer(card.people, marks.view, now);
+  // "I'm home" from this phone, or from another one or the website.
+  const homeSaid = hs === "done" || !!marks.view?.me.homeSafeAt;
+  const homeLine = hs === "done" ? home.doneLine : "Your crew can see it on the night card. Sleep well.";
+  useSpoken(home.busy || home.note ? `You're home. ${homeLine}` : null, home.busy || home.note !== null);
   const play = useHaptics();
   const askCrew = async () => {
     setAskNote(null);
@@ -173,6 +187,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
     if (r.outcome === "sent") play("success");
     setAskNote({ text: askNoteText(r, card), sent: r.outcome === "sent" });
   };
+  const canBook = !calledOff && !late && !closed && !!v?.takesBookings && card.status !== "booked" && card.status !== "booking";
   const nameOf = (id: string) => (id === card.myId ? "You" : card.people.find((p) => p.id === id)?.name ?? "A friend");
   // "We're here" ticks at once and is taken back if the server says no (M8-05). The crew is only said
   // to see it once the server has it.
@@ -192,6 +207,46 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   useSpoken(marks.askBusy ? "Sending to your crew…" : marks.askError ?? askNote?.text ?? null, true);
   const hereNow = marks.view?.here.map((x) => x.userId) ?? [];
   if (marks.view && marks.hereBusy && !hereNow.includes(card.myId)) hereNow.push(card.myId);
+
+  const here = hereSaved || marks.hereBusy;
+  /** How the send went. While the night is on it stands under both buttons, so "I'm home safe" stays where it is. */
+  const hereTail = here && !hereSaved
+    ? <View aria-live={liveOnWeb()}><Text variant="caption" color="muted" testID="here-sending">Sending to your crew…</Text></View>
+    : marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null;
+  /** "We're here", or that it is said. Both 52 high, so what stands under them stays where it is. `main`: first on the page while the night is on. */
+  const hereBlock = (as: "main" | "quiet") => (
+    <>
+      {here ? (
+        <View style={{ gap: 6 }} aria-live={liveOnWeb()}>
+          <View style={as === "main" ? { minHeight: 52, justifyContent: "center" } : null}><Notice tone="success" icon="check-circle">{hereSaved ? "You're here. Your crew can see it." : "You're here."}</Notice></View>
+          {as === "quiet" ? hereTail : null}
+        </View>
+      ) : (as === "main" && !homeSaid) || phase === "soon" || unknownHour ? (
+        <Button full variant={as === "main" && phase !== "after" ? "primary" : "secondary"} haptic="none" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
+      ) : null}
+      {as === "quiet" && !here ? hereTail : null}
+    </>
+  );
+  /** "Home safe?" to the crew. It leads once this person is home and somebody else is not. */
+  const askBlock = (variant: "primary" | "secondary") => (
+    <>
+      {askable && ask.kind === "ready" ? (
+        <View style={{ gap: 6 }} testID="ask-crew">
+          <Button full variant={variant} loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
+          {marks.askBusy ? <Text variant="caption" color="muted" testID="ask-sending" aria-live={liveOnWeb()}>Sending to your crew…</Text> : null}
+          <Text variant="caption" color="muted">{`A Plansy notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven't said they're home. It reaches them only if their notifications are on.${ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn't check on anyone by itself.`}</Text>
+        </View>
+      ) : null}
+      {askable && ask.kind === "guests" ? (
+        <Text variant="caption" color="muted" testID="ask-guests">Guests without the app {"aren't"} asked: message them yourself.</Text>
+      ) : null}
+      {askable && ask.kind === "wait" && !askNote ? (
+        <Text variant="caption" color="muted" testID="ask-wait">{`Your crew was asked at ${whenText(ask.lastAt, card.planDate, card.tz)}. You can ask again at ${whenText(ask.nextAt, card.planDate, card.tz)}.`}</Text>
+      ) : null}
+      {askNote ? <View testID="ask-note"><Notice tone={askNote.sent ? "success" : "plain"}>{askNote.text}</Notice></View> : null}
+      {marks.askError ? <View testID="ask-error"><Notice tone="error">{marks.askError}</Notice></View> : null}
+    </>
+  );
 
   /** Opens another app. Tracks the kind only (never the address or a number). */
   const open = async (url: string, what: "directions" | "ride" | "phone_call" | "share") => {
@@ -224,8 +279,22 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   return (
     <Screen testID="night">
       <PlanHeader title={card.title} sub={card.planDate ? dayText(card.planDate) : null} onBack={goBack}
-        right={decided && !calledOff && !afterNight && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
-      <SavedCopyNotice n={n} now={now} />
+        right={decided && !calledOff && !over && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
+      {decided && on ? (
+        <Settle testID="night-now" what={`${phase}|${here}|${homeSaid}|${homeSafe === null}|${home.again}|${askable}|${ask.kind}`} style={{ gap: 8, marginBottom: 14 }}>
+          {hereBlock("main")}
+          {homeSaid ? (
+            <View style={{ gap: 8 }} testID="night-home-done">
+              <Notice tone={homeSafe?.told || hs !== "done" ? "success" : "plain"} icon="check-circle">{`You're home. ${homeLine}`}</Notice>
+              {hs === "done" && home.again ? <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
+            </View>
+          ) : homeSafe === null ? <Skeleton height={52} radius={radius.pill} />
+            : <Button full variant={here || phase === "after" ? "primary" : "secondary"} loading={home.busy} onPress={() => void home.imHome()} testID="night-im-home">I'm home safe</Button>}
+          {hereTail}
+          {homeSaid && home.note?.tone === "error" ? <View testID="night-home-note"><Notice tone="error">{home.note.text}</Notice></View> : null}
+          {homeSaid ? askBlock("primary") : null}
+        </Settle>
+      ) : null}
 
       <Appear>
         {!decided ? (
@@ -235,7 +304,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
           </View>
         ) : (
           <>
-            {(phase === "morning" || phase === "past") && v && me?.state === "in" ? (
+            {over && v && me?.state === "in" ? (
               <Card style={{ padding: 16, marginBottom: 14 }}>
                 <View testID="take-prompt" style={{ gap: 10, alignItems: "center" }}>
                   <Text variant="title-3" heading>{`How was ${v.name}?`}</Text>
@@ -265,7 +334,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                       <Icon name={line.icon} size={20} color={c["primary-text"]} />
                       <Text variant="label" style={{ flex: 1 }}>{line.text}</Text>
                     </View>
-                    {line.leaveNow && v ? <Button full icon="navigation-arrow" onPress={() => setSheet("directions")} testID="leave-now-go">Leave now: directions</Button> : null}
+                    {line.leaveNow && v ? <Button full variant={early ? "secondary" : "primary"} icon="navigation-arrow" onPress={() => setSheet("directions")} testID="leave-now-go">Leave now: directions</Button> : null}
                   </View>
                 ) : null}
                 <View style={{ height: 1, backgroundColor: c.line, marginVertical: 10 }} />
@@ -286,7 +355,9 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 ) : (
                   <View style={{ gap: 8 }} testID="not-booked">
                     <Text variant="label">{b ? (b.by === "tilly" ? nightWords(b, !!me?.organiser) : words.ownWaiting(b.state)) : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : v?.walkIn ? WALK_IN_LINE : "No booking saved on this phone."}</Text>
-                    {phase !== "called_off" && !afterNight && (b || (!closed && v?.takesBookings)) && (b || (card.status !== "booked" && card.status !== "booking")) ? (
+                    {/* Only the organiser can book. */}
+                    {!b && canBook && !me?.organiser ? <Text variant="caption" color="muted" testID="organiser-books">{ORGANISER_BOOKS}</Text> : null}
+                    {!calledOff && !late && (b || (canBook && me?.organiser)) ? (
                       <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
                     ) : null}
                   </View>
@@ -298,23 +369,25 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                 <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
                 {closed ? null : <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />}
-                <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />
+                {!v.phone && v.whatsapp
+                  ? <ActionTile icon="whatsapp-logo" label="WhatsApp" onPress={() => void open(whatsappToUrl(v.whatsapp!, ""), "phone_call")} testID="act-whatsapp" />
+                  : <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />}
                 <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
               </View>
             ) : null}
             {calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null}
 
-            {v ? (
+            {v && !calledOff ? (
               <>
                 <SectionLabel>Getting there</SectionLabel>
                 <Row left={<IconTile icon="map-pin" />} title={v.address ?? "Address not listed yet"} detail={v.address ? null : "Use Directions: the map has the pin."} testID="address" />
                 <Row left={<IconTile icon="car-simple" tone="plain" />} title={v.parking ? `Parking: ${v.parking}` : "Parking: not known yet"}
-                  detail={v.parking ? null : v.phone ? "Ask the venue when you call." : "Ask the venue before you go."} testID="parking" />
+                  detail={v.parking ? null : v.phone ? "Ask the venue when you call." : v.whatsapp ? "Ask the venue on WhatsApp." : "Ask the venue before you go."} testID="parking" />
                 {v.credits.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Place details: ${v.credits.join(", ")}`}</Text> : null}
               </>
             ) : null}
 
-            {hasTime && !afterNight && phase !== "on" && !closed ? (
+            {hasTime && !calledOff && !late && (phase !== "on" || early) && !closed ? (
               <View testID="travel" style={{ gap: 8, marginTop: 10 }}>
                 <Text variant="caption" color="muted">{`How long does it take you to get there? We use it for "leave now".${travel === null ? ` Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.` : ""}`}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -329,32 +402,10 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               <>
                 <SectionLabel>On the night</SectionLabel>
                 <View style={{ gap: 8 }} testID="on-the-night">
-                  {hereSaved || marks.hereBusy ? (
-                    <View style={{ gap: 6 }} aria-live={liveOnWeb()}>
-                      <Notice tone="success" icon="check-circle">{hereSaved ? "You're here. Your crew can see it." : "You're here."}</Notice>
-                      {!hereSaved ? <Text variant="caption" color="muted" testID="here-sending">Sending to your crew…</Text> : null}
-                    </View>
-                  ) : phase === "soon" || phase === "on" ? (
-                    <Button full variant="secondary" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
-                  ) : null}
-                  {marks.hereError ? <View testID="here-error"><Notice tone="error">{marks.hereError}</Notice></View> : null}
+                  {on ? null : hereBlock("quiet")}
                   {hereNow.length ? <Text variant="caption" color="muted" testID="here-list">{`Here now: ${hereNow.map(nameOf).join(", ")}`}</Text> : null}
                   {marks.view && marks.view.homeSafe.length ? <Text variant="caption" color="muted" testID="home-safe-list">{`Home safe: ${marks.view.homeSafe.map((x) => nameOf(x.userId)).join(", ")}`}</Text> : null}
-                  {askable && ask.kind === "ready" ? (
-                    <View style={{ gap: 6 }} testID="ask-crew">
-                      <Button full variant="secondary" loading={marks.askBusy} onPress={() => void askCrew()} testID="ask-crew-go">Ask the crew: home safe?</Button>
-                      {marks.askBusy ? <Text variant="caption" color="muted" testID="ask-sending" aria-live={liveOnWeb()}>Sending to your crew…</Text> : null}
-                      <Text variant="caption" color="muted">{`A Plansy notification to the ${ask.notHome === 1 ? "friend" : `${ask.notHome} friends`} with the app still in who haven't said they're home. It reaches them only if their notifications are on.${ask.guests ? " Guests without the app aren't asked: message them yourself." : ""} Plansy doesn't check on anyone by itself.`}</Text>
-                    </View>
-                  ) : null}
-                  {askable && ask.kind === "guests" ? (
-                    <Text variant="caption" color="muted" testID="ask-guests">Guests without the app {"aren't"} asked: message them yourself.</Text>
-                  ) : null}
-                  {askable && ask.kind === "wait" && !askNote ? (
-                    <Text variant="caption" color="muted" testID="ask-wait">{`Your crew was asked at ${whenText(ask.lastAt, card.planDate, card.tz)}. You can ask again at ${whenText(ask.nextAt, card.planDate, card.tz)}.`}</Text>
-                  ) : null}
-                  {askNote ? <View testID="ask-note"><Notice tone={askNote.sent ? "success" : "plain"}>{askNote.text}</Notice></View> : null}
-                  {marks.askError ? <View testID="ask-error"><Notice tone="error">{marks.askError}</Notice></View> : null}
+                  {on && homeSaid ? null : askBlock("secondary")}
                   {marks.error && !marks.view ? (
                     <View style={{ gap: 6 }} testID="marks-error">
                       <Notice tone="warning" icon="wifi-slash">{"Can't check who's here right now."}</Notice>
@@ -402,7 +453,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                 detailTone={p.state === "in" ? "success" : p.state === "out" ? "warning" : "muted"} testID={`person-${p.id}`} />
             ))}
 
-            {reminders.length && !afterNight ? (
+            {reminders.length && !late ? (
               <>
                 <SectionLabel>Reminders</SectionLabel>
                 <View testID="reminders">
@@ -412,16 +463,21 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </>
             ) : null}
 
-            <SectionLabel>After</SectionLabel>
-            <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
-              detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
-              onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
-            <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
-              onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+            {calledOff ? null : (
+              <>
+                <SectionLabel>After</SectionLabel>
+                <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
+                  detail={homeSaid && hs !== "done" ? "You're home. Your crew knows." : over && !homeSaid ? "Not said yet that you're home? You can still tell your crew." : hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : homeSafeRefusal(card.myId, card.planId) ? "You're home. Your crew wasn't told." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
+                  onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+                {over ? <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
+                  onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} /> : null}
+              </>
+            )}
             {/* pt41: the shared album once the plan has happened (not from the saved copy). */}
             {card.status === "happened" && !n.fromCache ? <LiveNightAlbum planId={card.planId} /> : null}
 
-            {!afterNight && !n.fromCache ? <CantMakeIt plan={{ id: card.planId, myState: card.myState, status: card.status }} onChanged={() => void n.q.refresh()} /> : null}
+            {!late && !n.fromCache ? <CantMakeIt plan={{ id: card.planId, myState: card.myState, status: card.status }} onChanged={() => void n.q.refresh()} /> : null}
+            <View style={{ marginTop: 18 }}><SavedCopyNotice n={n} now={now} /></View>
           </>
         )}
       </Appear>

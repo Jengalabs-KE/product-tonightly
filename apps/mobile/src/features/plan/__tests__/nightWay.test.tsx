@@ -1,0 +1,186 @@
+/** The plan, its result, its booking and the list while the night is on, and from 6am: the way to the night, and past words. */
+import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Dimensions } from "react-native";
+import { router } from "@/src/shell/__tests__/setup";
+import { localBookings } from "../data/booking";
+import { forgetPlanMemory } from "../data/usePlan";
+import { isoAt } from "../logic/time";
+import { PlanBookingScreen } from "../screens/Booking";
+import { PlanScreen } from "../screens/PlanHome";
+import { PlansScreen } from "../screens/Plans";
+import { PlanResultScreen } from "../screens/Result";
+import { PlanVoteScreen } from "../screens/Vote";
+import { OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
+import { planHarness } from "./harness";
+
+const env = vi.hoisted(() => ({ params: {} as Record<string, string> }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return { router: r, useRouter: () => r, useLocalSearchParams: () => env.params, usePathname: () => "/", useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]), Stack: Object.assign(() => null, { Screen: () => null }) };
+});
+vi.mock("expo-network", () => ({ useNetworkState: () => ({ isConnected: true, isInternetReachable: true }) }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
+vi.mock("expo-notifications", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }) }));
+vi.setConfig({ testTimeout: 20_000 });
+
+const COBALT = "rgb(36, 87, 245)";
+const filled = () => screen.getAllByRole("button").filter((b) => [b, b.firstElementChild].some((e) => e && getComputedStyle(e).backgroundColor === COBALT)).map((b) => b.getAttribute("data-testid"));
+const DAY = "2026-12-05";
+/** 7pm to 10pm on the day; the clock stands at an hour counted from its midnight. */
+const clock = (hour: number) => vi.setSystemTime(new Date(isoAt(DAY, hour * 60)));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  delete (PLACES[0] as { contact?: unknown }).contact;
+});
+
+async function decided(o: { book?: boolean; status?: string } = {}) {
+  clock(10);
+  const bookings = localBookings({ seenAfterMs: 10 });
+  const h = await planHarness({ bookings });
+  const { plan } = await h.client.call("createPlan", { body: { occasion: "dinner", title: "Friday dinner", planDate: DAY, proposedWindow: { start: isoAt(DAY, 19 * 60), end: isoAt(DAY, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } as never });
+  h.api.as(WANJIRU).join(plan.id);
+  h.api.as(OTIENO).join(plan.id);
+  const pitch = h.api.as(WANJIRU).pitch(plan.id, PLACES[0]!.id);
+  h.api.lock(plan.id);
+  const row = h.api.plans.get(plan.id)!;
+  if (o.book) {
+    await bookings.send(plan.id, pitch, { venue: PLACES[0]!.name, planDate: DAY, time: 19 * 60, window: null, partySize: 3, name: "Amani", notes: "" }, row.result!.lockedAt as string);
+    bookings.preview(plan.id, "confirmed");
+    row.status = "booked";
+  }
+  if (o.status) row.status = o.status as never;
+  env.params = { planId: plan.id };
+  const show = (hour: number, ui: React.ReactNode) => {
+    cleanup();
+    forgetPlanMemory();
+    clock(hour);
+    render(h.wrap(ui));
+  };
+  return { h, planId: plan.id, row, show, bookings, pitch };
+}
+
+describe("the plan page's way to the night", () => {
+  it.each([
+    ["the day before", -10, "locked", ["go-result"], false],
+    ["its day", 15, "booked", ["go-result"], true],
+    ["on", 20, "booked", ["open-night"], true],
+    ["on, people there", 20, "happened", ["open-night"], true],
+    ["there before the start", 18.5, "happened", ["open-night"], true],
+    ["past the planned end", 25, "locked", ["open-night"], true],
+    ["a quarter to 6", 29.75, "happened", ["open-night"], true],
+    ["6am", 30, "happened", ["go-result"], true],
+  ] as const)("%s", async (_n, hour, status, main, way) => {
+    const { show, planId } = await decided({ status });
+    show(hour, <PlanScreen />);
+    await screen.findByTestId("go-result");
+    expect(filled()).toEqual(main);
+    expect(screen.queryByTestId("open-night") !== null).toBe(way);
+    if (way) {
+      fireEvent.click(screen.getByTestId("open-night"));
+      expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/directions`);
+    }
+  });
+
+  it("an ask that waits for the venue: the filled button is See the booking, and opens it", async () => {
+    const { show, planId, bookings, pitch, row } = await decided();
+    await bookings.send(planId, pitch, { venue: PLACES[0]!.name, planDate: DAY, time: 19 * 60, window: null, partySize: 3, name: "Amani", notes: "" }, row.result!.lockedAt as string);
+    show(12, <PlanScreen />);
+    const b = await screen.findByTestId("go-booking");
+    expect(b.textContent).toBe("See the booking");
+    expect(filled()).toEqual(["go-booking"]);
+    fireEvent.click(b);
+    expect(router.push).toHaveBeenCalledWith(`/plan/${planId}/booking`);
+  });
+
+  it("the tag of a plan that is on, and its row, stay out of the past until 6am", async () => {
+    const { show, planId } = await decided({ status: "happened" });
+    show(25, <PlansScreen />);
+    const row = await screen.findByTestId(`plan-row-${planId}`);
+    expect(row.textContent).toContain("On now");
+    expect(screen.queryByText("Past")).toBeNull();
+    show(30, <PlansScreen />);
+    expect((await screen.findByTestId(`plan-row-${planId}`)).textContent).toContain("Done");
+    expect(screen.getByText("Past")).toBeTruthy();
+  });
+});
+
+describe("the result and the booking", () => {
+  it("on: the result leads to the night", async () => {
+    const { show } = await decided({ book: true });
+    show(20, <PlanResultScreen />);
+    expect(await screen.findByTestId("open-night")).toBeTruthy();
+    expect(screen.getByTestId("headline").textContent).toBe("It's on.");
+  });
+  it("from 6am: past words, and nothing to book", async () => {
+    const { show, h, planId } = await decided({ book: true });
+    show(30, <PlanResultScreen />);
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toBe("That's a wrap."));
+    expect(await screen.findByText("You had a table.")).toBeTruthy();
+    expect(screen.queryByTestId("cant-make-it")).toBeNull();
+    h.api.asFriendOf(planId, WANJIRU);
+    show(30, <PlanBookingScreen />);
+    expect((await screen.findByTestId("booked")).textContent).toBe("You had a table.");
+    expect(document.body.textContent).toContain("The table was booked.");
+    expect(document.body.textContent).not.toContain("See you there");
+    // While it is on the words are as before.
+    show(25, <PlanBookingScreen />);
+    expect((await screen.findByTestId("booked")).textContent).toBe("You're booked.");
+  });
+  it("a day later, with no table: no Book", async () => {
+    Object.assign(PLACES[0]!, { contact: { bookingMethod: "whatsapp" } });
+    const { show } = await decided();
+    show(40, <PlanResultScreen />);
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toBe("That's a wrap."));
+    expect(screen.queryByText(/^Book it/)).toBeNull();
+  });
+});
+
+describe("loading and size", () => {
+  it("the vote and the result load in their own shape, and Close is there at once", async () => {
+    const { show } = await decided();
+    show(12, <PlanResultScreen />);
+    expect(screen.getByTestId("result-skeleton")).toBeTruthy();
+    expect(screen.queryByTestId("plan-skeleton")).toBeNull();
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(parseFloat(getComputedStyle(close).height)).toBe(44);
+    await screen.findByTestId("winner");
+    expect(parseFloat(getComputedStyle(screen.getByRole("button", { name: "Close" })).height)).toBe(44);
+    show(12, <PlanVoteScreen />);
+    expect(screen.getByTestId("vote-skeleton")).toBeTruthy();
+    expect(screen.queryByTestId("plan-skeleton")).toBeNull();
+  });
+  it("Swipe through is 44 high", async () => {
+    clock(10);
+    const h = await planHarness();
+    const { plan } = await h.client.call("createPlan", { body: { mode: "open", occasion: "dinner", planDate: DAY, proposedWindow: { start: isoAt(DAY, 19 * 60), end: isoAt(DAY, 22 * 60) }, memberIds: [WANJIRU] } });
+    h.api.as(WANJIRU).join(plan.id);
+    h.api.as(WANJIRU).pitch(plan.id, PLACES[0]!.id);
+    env.params = { planId: plan.id };
+    render(h.wrap(<PlanVoteScreen />));
+    expect(parseFloat(getComputedStyle(await screen.findByRole("button", { name: "Swipe through" })).height)).toBe(44);
+  });
+});
+
+describe("a narrow phone, or large letters", () => {
+  const size = (width: number, fontScale: number) => vi.spyOn(Dimensions, "get").mockReturnValue({ width, height: 700, scale: 2, fontScale });
+  afterEach(() => vi.restoreAllMocks());
+  it.each([[320, 1, true], [393, 1, false], [393, 2, true]])("%i wide, letters %i: the tag under the name is %s", async (width, letters, under) => {
+    size(width, letters);
+    clock(10);
+    const h = await planHarness();
+    const { plan } = await h.client.call("createPlan", { body: { mode: "open", occasion: "dinner", planDate: DAY, proposedWindow: { start: isoAt(DAY, 19 * 60), end: isoAt(DAY, 22 * 60) }, memberIds: [WANJIRU] } });
+    h.api.plans.get(plan.id)!.deadline = isoAt(DAY, 17 * 60) as never;
+    env.params = { planId: plan.id };
+    render(h.wrap(<PlanScreen />));
+    await screen.findByTestId("go-pitch");
+    expect(screen.queryByTestId("tag-under") !== null).toBe(under);
+  });
+});

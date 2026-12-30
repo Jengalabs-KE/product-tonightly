@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { isNetworkError } from "@/src/shell/api";
 import { useOffline } from "@/src/shell/OfflineBanner";
+import { useSession } from "@/src/shell/Shell";
 import { Button, ErrorState, Icon, Text, space, useTheme } from "@/src/ui";
 
 export const SAFE = "Your votes and plans are safe.";
@@ -16,13 +17,15 @@ export function LoadFailed({ title, onRetry, error, offline, testID = "load-fail
 }) {
   const c = useTheme().colors;
   const noNet = useOffline();
+  // A visitor has no votes or plans to be safe.
+  const mine = useSession().status === "signedIn";
   if (offline ?? (noNet && isNetworkError(error))) return <View testID={testID}><ErrorState kind="network" onAction={onRetry} /></View>;
   return (
     <View testID={testID} style={{ alignItems: "center", gap: space[2], paddingVertical: space[6], paddingHorizontal: space[5] }}>
       <Icon name="warning-circle" size={36} fill color={c.error} />
       <View accessible role="alert" style={{ alignItems: "center", gap: space[2] }}>
         <Text variant="title-3" style={{ textAlign: "center" }}>{title}</Text>
-        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{SAFE}</Text>
+        {mine ? <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{SAFE}</Text> : null}
       </View>
       <View style={{ marginTop: space[2] }}><Button size="sm" kind={filled ? "filled" : "tinted"} onPress={onRetry} testID="try-load-again">Try again</Button></View>
       {children}

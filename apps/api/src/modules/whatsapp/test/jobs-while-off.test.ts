@@ -11,7 +11,7 @@ import { buildApp } from "../../../app";
 import { jobHandlers } from "../../../worker/handlers";
 import { enqueue } from "../../../worker/queue";
 import { Worker } from "../../../worker/worker";
-import { consentCleanup } from "../../consents/cleanup";
+import { clearAfterNo } from "../../consents/clear";
 import { mountWhatsappFor } from "../index";
 import { queueTimers, whatsappNotifyOutbox } from "../jobs";
 import { restWhatsappJobs, restWhileOff, wakeWhatsappJobs } from "../rest";
@@ -74,8 +74,8 @@ const CASES: Case[] = [
     run: async ({ hash }) => (await e.admin.sql`update public.whatsapp_contacts set last_inbound_at = now() - interval '13 months', last_seen_at = now() - interval '13 months', created_at = now() - interval '13 months' where phone_hash = ${hash}`, void (await sweep())),
   },
   {
-    what: "the clean-up of older withdrawals", then: "no",
-    run: async ({ m }) => (await e.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${m.userId}, 'whatsapp_reminders', false, 'v1', 'test')`, void (await consentCleanup(e.deps.db, { delete: true }))),
+    what: "the clean-up of older withdrawals", then: "no", // what it does for each person; it is started by hand only
+    run: async ({ m }) => (await e.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${m.userId}, 'whatsapp_reminders', false, 'v1', 'test')`, void (await e.deps.db.service(null, (tx) => clearAfterNo(tx, m.userId, "whatsapp_reminders", "v1")))),
   },
   { what: "a venue's off on its page", then: "venue no", run: async (_p, v) => expect(await off(v.owner, "DELETE", `/venues/${v.placeId}/whatsapp`)).toBe(200) },
   {

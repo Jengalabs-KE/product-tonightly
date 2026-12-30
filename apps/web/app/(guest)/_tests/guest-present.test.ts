@@ -13,7 +13,8 @@ describe("words on the page", () => {
     expect(heroMeta({ area: null, inCount: 0 })).toBe("Be the first in");
   });
   it("closing time and option letters", () => {
-    expect(closesLine({ cutoff: "2026-12-04T15:00:00Z" }, Date.parse("2026-12-04T08:00:00Z"))).toBe("Picks close 6pm");
+    expect(closesLine({ cutoff: "2026-12-04T15:00:00Z" }, Date.parse("2026-12-04T08:00:00Z"))).toBe("Picks close at 6pm");
+    expect(closesLine({ cutoff: "2026-12-05T09:00:00Z" }, Date.parse("2026-12-04T08:00:00Z"))).toBe("Picks close tomorrow at 12pm");
     expect(closesLine({ cutoff: null })).toBeNull();
     expect([0, 1, 2].map(optionLetter)).toEqual(["A", "B", "C"]);
   });

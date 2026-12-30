@@ -69,6 +69,7 @@ afterEach(async () => {
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 describe("voting time is up (Nb)", () => {
@@ -88,6 +89,7 @@ describe("voting time is up (Nb)", () => {
 
 describe("after the night (p5m9)", () => {
   it("says who came, and nothing about plans changing", async () => {
+    vi.setSystemTime(new Date("2030-12-26T12:00:00Z"));
     await mount(<GuestApp code={CODE} initial={happened} />);
     expect(text()).toContain("Who came");
     expect(text()).not.toContain("Who's coming");

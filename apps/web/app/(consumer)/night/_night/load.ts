@@ -4,6 +4,7 @@
 import { ApiCallError, type Client, type NightAskResult, type NightView, type SeenShare, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
 import { clock } from "@/src/consumer/lib/format";
 import { buildCard, isDecidedStatus, winningPitch, type NightCard, type Place } from "./card";
+import { safeStore, type Store } from "./savedCard";
 import type { SquareUpInput } from "./split";
 
 /** Plain-English words for an API error. Safe to show. */
@@ -133,55 +134,9 @@ export function askNote(r: NightAskResult, tz: string): string {
     : "Your crew was asked a moment ago. Nothing more was sent.";
 }
 
-// Saved copy, for when there is no connection -------------------------------------------------------
+// Saved copy, for when there is no connection: savedCard.ts -----------------------------------------
 
-const COPY_KEY = "tn.night.v1";
-const KEEP_MS = 7 * 24 * 3600_000;
-
-export interface SavedCard {
-  card: NightCard;
-  savedAt: number;
-}
-
-type Store = Pick<Storage, "getItem" | "setItem">;
-
-/** Keeps the card on this browser so the plan opens with no connection. Only what the person already sees. */
-export function saveCard(card: NightCard, now: number, store: Store | null = safeStore()): void {
-  if (!store) return;
-  try {
-    const all = readAll(store);
-    all[`${card.myId}:${card.planId}`] = { card, savedAt: now } satisfies SavedCard;
-    for (const [k, v] of Object.entries(all)) if (now - v.savedAt > KEEP_MS) delete all[k];
-    store.setItem(COPY_KEY, JSON.stringify(all));
-  } catch {
-    // Storage full or off: the page still works online.
-  }
-}
-
-export function readSavedCard(myId: string, planId: string, now: number, store: Store | null = safeStore()): SavedCard | null {
-  if (!store) return null;
-  const s = readAll(store)[`${myId}:${planId}`];
-  if (!s || !s.card || s.card.planId !== planId || s.card.myId !== myId || typeof s.savedAt !== "number" || now - s.savedAt > KEEP_MS) return null;
-  return s;
-}
-
-function readAll(store: Store): Record<string, SavedCard> {
-  try {
-    const raw = store.getItem(COPY_KEY);
-    const v = raw ? (JSON.parse(raw) as unknown) : null;
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, SavedCard>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function safeStore(): Store | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
+export { readSavedCard, saveCard, type SavedCard } from "./savedCard";
 
 /** "Saved 2 h ago". */
 export function savedAgo(savedAt: number, now: number): string {

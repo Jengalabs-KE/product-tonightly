@@ -6,22 +6,67 @@
 .nt-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .nt-phase { display: flex; gap: 0.625rem; align-items: center; padding: 0.75rem 0.875rem; border-radius: var(--radius-md); background: var(--surface-2); }
 .nt-venue { margin: 0; overflow-wrap: anywhere; }
-.nt-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.5rem; }
-.nt-actions > * { width: 100%; justify-content: center; }
-.nt-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.nt-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: 0.625rem 0.75rem; background: var(--surface-2); border-radius: var(--radius-md); }
+/* A button is as wide as its words, and shares the row when there is room. One that does not fit takes the row. */
+.nt-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.nt-actions > * { flex: 1 1 auto; min-width: min(9rem, 100%); max-width: 100%; justify-content: center; text-align: center; }
+.nt-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.nt-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); flex-wrap: wrap; padding: 0.625rem 0; }
+.nt-row + .nt-row { border-top: 1px solid var(--line); }
 .nt-row > * { min-width: 0; }
 .nt-num { font-variant-numeric: tabular-nums; }
-.nt-code { font-family: ui-monospace, Menlo, monospace; letter-spacing: 0.08em; }
+.nt-code { font-family: ui-monospace, Menlo, monospace; }
 .nt-split { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 900px) { .nt-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); } .nt-sticky { position: sticky; top: 1rem; } }
 .nt-item { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 5rem; align-items: end; }
 @media (max-width: 520px) { .nt-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .nt-item > :first-child { grid-column: 1 / -1; } }
 .nt-state { padding-top: 2.5rem; max-width: 30rem; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: var(--space-3); align-items: center; }
-.nt-wide { grid-column: 1 / -1; }
+.nt-actions > .nt-wide { flex-basis: 100%; }
 
 /* M4-08: the album's tick answers a finger. Under Reduce Motion only the dim is left. */
 .nt-tick { transition: opacity var(--motion-duration-state) var(--motion-easing-standard); }
 .nt-tick:active:not(:has(:disabled)) { opacity: 0.85; transition-duration: var(--motion-duration-press); }
 .nt-tick:active input:not(:disabled) { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) { .nt-tick:active input { transform: none !important; } }
+
+/* Letters: the system's own, with no spacing between them. The kit's buttons and words take it from here. */
+.nt-page, .nt-page.nt-page *:not(.nt-code), .nt-state.nt-state * { font-family: -apple-system, "SF Pro Text", BlinkMacSystemFont, Inter, "Roboto Flex", Roboto, "Segoe UI", system-ui, sans-serif; letter-spacing: 0; }
+.nt-page .nt-kicker { font-size: 0.8125rem; font-weight: 600; }
+.nt-page .tn-t-caption { font-size: 0.8125rem; line-height: 1.125rem; }
+
+/* The way back, a link and a row that opens: plain words, 44 high to tap. */
+.nt-back, .nt-link { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.75rem; color: var(--primary-text); font-size: 0.9375rem; font-weight: 600; text-decoration: none; }
+.nt-back { align-self: flex-start; margin-left: -0.25rem; padding-right: 0.5rem; }
+.nt-link { text-decoration: underline; text-underline-offset: 3px; }
+.nt-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 2.75rem; cursor: pointer; list-style: none; font-size: 1rem; font-weight: 600; border-radius: var(--radius-sm); }
+.nt-fold > summary::-webkit-details-marker { display: none; }
+.nt-fold > summary svg { transform: rotate(90deg); color: var(--text-muted); flex: none; }
+.nt-fold[open] > summary svg { transform: rotate(-90deg); }
+.nt-fold-in { display: flex; flex-direction: column; padding-top: 0.5rem; }
+.nt-tight { gap: 0.625rem; }
+
+/* One filled button a page: the rest is grey. What is picked is dark, not blue. Everything is 44 high to tap. */
+.nt-page .tn-btn, .nt-state .tn-btn { height: auto; min-height: 2.75rem; padding-block: 0.5rem; white-space: normal; }
+.nt-page .tn-btn:not(.tn-btn-sm, .tn-btn-xs) { min-height: 3.25rem; }
+.nt-page .tn-btn-secondary { background: var(--surface-2); color: var(--text); }
+.nt-page .tn-btn[disabled]:not(.tn-btn-busy) { color: var(--text-2); }
+.nt-page .tn-chip { height: auto; min-height: 2.75rem; white-space: normal; }
+/* the shared switch is 31 high: the finger gets 44 */
+.nt-page .tn-toggle { position: relative; }
+.nt-page .tn-toggle::before { content: ""; position: absolute; inset: -7px 0; }
+.nt-page .tn-chip[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.nt-page .tn-seg-opt { min-height: 2.75rem; }
+/* large letters: the choices take a second row, and none goes past the edge */
+.nt-page .tn-seg { flex-wrap: wrap; border-radius: 1.625rem; }
+.nt-page .tn-text { overflow-wrap: anywhere; }
+
+/* "On the night": each place is as high before the marks are read as after. */
+.nt-first { display: flex; flex-direction: column; justify-content: center; min-height: 3.25rem; }
+/* the lines that say a tap went need two rows here */
+@media (max-width: 374px) { .nt-first { min-height: 3.75rem; } }
+.nt-room { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.nt-room > * { grid-area: 1 / 1; }
+/* a long name of a plan leaves "I'm home safe" its place in a phone's first view */
+@media (max-width: 430px) { .nt-page .nt-long h1 { font-size: 1.125rem; line-height: 1.375rem; } }
+.nt-line { min-height: 1.125rem; }
+.nt-said:focus { outline: none; }
+.nt-said:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-md); }

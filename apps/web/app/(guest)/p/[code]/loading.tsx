@@ -26,7 +26,6 @@ export default function GuestPlanLoading() {
         <div className="pg-stack" aria-hidden>
           {[0, 1].map((i) => (
             <div key={i} className="pg-opt">
-              <span className="pg-thumb" />
               <div className="pg-opt-body">
                 {bar("75%", 16)}
                 {bar("50%", 12, 8)}

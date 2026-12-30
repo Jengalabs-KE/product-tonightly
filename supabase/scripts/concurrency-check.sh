@@ -108,8 +108,15 @@ insert into public.event_submissions (channel, status, event_name, organiser, st
 select 'site', 'rejected', 'Concurrency night', 'Made-up organiser', current_date, 'Made-up venue', 'Westlands', 'events', 'cc' || g || '@example.test', 'email', true, 'v1',
        now() - interval '13 months' from generate_series(1, $N) g;
 SQL
-sweep() { q -c "begin; select 'gone:' || (r ->> 'event_submissions') || ' failed:' || (select count(*) from jsonb_each_text(r) where value like 'failed%') from (select private.retention_sweep() as r) x; select pg_sleep(1); commit;"; }
-sweep > "$TMP/night1" & sweep > "$TMP/night2" & wait
+sweep() { q -c "begin; select 'gone:' || (r ->> 'event_submissions') || ' failed:' || (select count(*) from jsonb_each_text(r) where value like 'failed%') from (select private.retention_sweep() as r) x; select pg_sleep(2); commit;"; }
+sweep > "$TMP/night1" & sweep > "$TMP/night2" &
+waited=0
+for _ in $(seq 1 15); do
+  sleep 0.2
+  [ "$(q -c "select count(*) from pg_locks where locktype = 'advisory' and not granted")" = 1 ] && { waited=1; break; }
+done
+wait
+check "two clean-ups at once: the second waits for the first" "$waited" 1
 check "two clean-ups at once: each entry counted once, no step fails" "$(cat "$TMP/night1" "$TMP/night2" | grep gone: | sort | tr '\n' ' ')" "gone:0 failed:0 gone:$N failed:0 "
 check "two clean-ups at once: no entry left" "$(q -c "select count(*) from public.event_submissions where event_name = 'Concurrency night'")" 0
 

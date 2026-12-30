@@ -67,7 +67,7 @@ row, so the app must show and approve exactly those), `counter_decision`, `forge
 
 ```bash
 cd apps/api
-pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 66 tests
+pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), about 8 minutes
 TEST_DB_REUSE=1 pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # reuse it
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b22   # pgTAP incl. b22_whatsapp_test.sql
 pnpm exec tsx src/modules/whatsapp/server-main.ts      # API + these routes on API_PORT (5180-5189 locally)
@@ -91,8 +91,12 @@ database: two runs at once fail each other's tests.
 | `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried or delivered later does not lift it, one sent later does; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a stalled worker never closes a job it no longer holds; a number changed on the page is not written back, also when the new number sent STOP; a venue claim never lifts a STOP. |
 
 | `test/off-holds.test.ts` | "WhatsApp off" holds: a job that can not be carried out is tried until it works, with longer waits and one alarm, also after a stop or a hand-over; nothing is sent meanwhile, also on a second try, after the quiet hours or by a second worker; it reaches people who came in only by a 1:1 plan; on again brings back what was there; a START older than the no does not lift it. |
-| `test/no-table.test.ts` | Every way to say no, by how the person came in, by what fails, by what happens next: 410 lines, none wrong. `NO_TABLE_OUT=<file>` writes the table. |
+| `test/no-table.test.ts` | Every way to say no, by how the person came in, by what fails (also WhatsApp itself, and a save), by what happens next (also START, two noes at one moment, on again for a venue), and two venues on one number: 673 lines, none wrong. `NO_TABLE_OUT=<file>` writes the table. |
 | `test/no-by-other-ways.test.ts` | A no given by STOP or by deleting the account: never dropped, one alarm that names nobody, kept when the deletion is taken back, and what the app says. |
+| `test/two-venues.test.ts` | Two venues on one number: nothing goes while one's off still waits, the other's request goes after it, once, also after a restart; its open booking goes on; a venue that moved to another number. |
+| `test/forgotten.test.ts` | A number is forgotten: whose yes ends and what the proof says (account gone, 12 silent months, an account that stays); a START sent before it is not acted on, a STOP is; a deletion asked for twice. |
+| `test/jobs-while-off.test.ts` | Every job that can be left for this worker, with WhatsApp never on and switched off after it was on: 27 lines. None is counted by the server's health check (its own SQL is read from the script), none is lost, every no holds on the day WhatsApp comes on. `JOBS_TABLE_OUT=<file>` writes the table. |
+| `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. `RANDOM_SEED=<n>` tries another order. |
 
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
@@ -203,3 +207,15 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
     A new start on that number begins with no yes. A venue's booking number is kept for the venue.
 34. **The list of consents and `GET /me/whatsapp` say the same** (`held.ts`): a stored no is off; a STOP is off until
     START, whatever the app said since; with no stored answer, a yes from a chat is on while messages go by it.
+35. **With WhatsApp off, nothing waits where the health check looks** (`enqueue.ts`, `rest.ts`). Where nobody was ever on
+    WhatsApp, a no in the app leaves no job: the saved answer is what counts. Where somebody was, the job stays, and the
+    API puts it to rest (due in the year 2100, tries given back), at its start and once a minute while `WA_ENABLED` is not 1.
+    This worker wakes them, oldest first. A job at rest is still a no that waits, so it holds.
+36. **Two venues can share a number.** A page's off is that venue's alone; a STOP is the number's. While the off of one
+    still waits, the sender answers `later` for the number: a request goes back in the queue, other words wait with the
+    booking, and both go after it. When all venues on the number are off, nothing goes.
+37. **A yes ends with the number only if no account that stays has it.** 12 silent months are no answer: the account keeps its
+    yes and its link. The proof says why a yes ended: `account-deleted-v1`, `silent-12-months-v1` or `number-removed-v1`.
+38. **What was sent before a number was forgotten is not acted on,** but for a STOP, which counts and gets no answer. Each
+    account that goes has its own forgetting, also when two in a row had the same number.
+39. **Each request to delete the account is a new no.** A START is weighed by the last one.

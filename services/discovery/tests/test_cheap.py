@@ -15,6 +15,7 @@ from discovery.config import load_city
 from discovery.extract import Extractor, StubProvider, text_key, validate
 from discovery.fetch import Blocked, PoliteFetcher, Response, fixture_transport, is_private_host
 from discovery.optout import OptOutList
+from discovery.page_reads import PageReads
 from discovery.pages import PageStates, main_text
 from discovery.pipeline import run
 from discovery.prefilter import looks_like_event
@@ -261,7 +262,8 @@ def test_model_reads_only_what_rules_cannot_in_one_batch_and_the_reading_is_used
     store = Store()
     provider = StubProvider(rec)
     ex = Extractor(store, provider, CompanyBudget(date(2026, 12, 3), 5_000_000))
-    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    at = [NOW]  # the fetcher's clock: the page may be read again an hour later
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False, reads=PageReads(clock=lambda: at[0]))
     first = run(city, "jsonld:seeds", store=store, fetcher=f, optout=OptOutList(), now=NOW, data_dir=TICKETING,
                 dry_run=False, extractor=ex)
     assert first.rows == []  # nothing yet: the page waits for the batch
@@ -271,7 +273,8 @@ def test_model_reads_only_what_rules_cannot_in_one_batch_and_the_reading_is_used
     assert ex.cost_by_source["jsonld:seeds"] > 0
     assert store.db.execute("select input from discovery_extractions").fetchone()[0] is None  # text gone once read
     ex2 = Extractor(store, provider)
-    second = run(city, "jsonld:seeds", store=store, fetcher=f, optout=OptOutList(), now=NOW + timedelta(minutes=30),
+    at[0] = NOW + timedelta(minutes=61)
+    second = run(city, "jsonld:seeds", store=store, fetcher=f, optout=OptOutList(), now=at[0],
                  data_dir=TICKETING, dry_run=False, extractor=ex2)
     salsa = [r for r in second.rows if r.title == "Salsa Night"]
     assert salsa and len(provider.seen) == 1  # read once, used from then on

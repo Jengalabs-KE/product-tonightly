@@ -19,7 +19,7 @@ from typing import Iterable
 
 from .budget import BudgetSpent
 from .clearance import NotCleared
-from .fetch import FetchError, SourceBlocked
+from .fetch import FetchError, ReadRecently, SourceBlocked
 from .freshness import RecheckResult, detect_place_status, next_check_at, recheck_url
 from .models import Decision, Place
 from .optout import OptOutList
@@ -114,6 +114,11 @@ def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: 
         except NotCleared as e:  # a redirect hop left the cleared pages
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"skipped: not cleared ({e.why})"))
             store.update_item(item, now, next_check_at=now + timedelta(days=7))
+            continue
+        except ReadRecently as e:
+            rep.add(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                  f"not looked up again: read {e.last.minutes} min ago"))
+            store.update_item(item, now, next_check_at=e.last.again_at)
             continue
         except (SourceBlocked, FetchError) as e:
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))

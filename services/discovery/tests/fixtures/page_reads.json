@@ -1,0 +1,61 @@
+{
+ "_": "The hourly page limit, shared by services/discovery (page_reads.py) and Tilly's page reader (services/agents/src/live/page-reads.ts). Made-up addresses only.",
+ "gap_minutes": 60,
+ "prefix": "page:",
+ "asked": "page read",
+ "answered": "page read, answered",
+ "keys": [
+  [
+   "https://partner.example/events/night",
+   "page:da9d3312fd526b75ac7140587f5b4f4dbd1656206f1d3e234afbe8c579c52b12"
+  ],
+  [
+   "http://www.partner.example/events/night/",
+   "page:da9d3312fd526b75ac7140587f5b4f4dbd1656206f1d3e234afbe8c579c52b12"
+  ],
+  [
+   "HTTPS://Partner.Example:443/events/night#tickets",
+   "page:da9d3312fd526b75ac7140587f5b4f4dbd1656206f1d3e234afbe8c579c52b12"
+  ],
+  [
+   "https://partner.example/events/night?utm_source=x&fbclid=y",
+   "page:da9d3312fd526b75ac7140587f5b4f4dbd1656206f1d3e234afbe8c579c52b12"
+  ],
+  [
+   "https://partner.example/events/night?lang=sw",
+   "page:da9d3312fd526b75ac7140587f5b4f4dbd1656206f1d3e234afbe8c579c52b12"
+  ],
+  [
+   "https://m.partner.example/events/./night",
+   "page:da9d3312fd526b75ac7140587f5b4f4dbd1656206f1d3e234afbe8c579c52b12"
+  ],
+  [
+   "https://partner.example/events/night?page=2&city=nairobi",
+   "page:fc208e9d35386ed4de8f5e4c88bb106b89418f3bd4bc64157c511d015fb61199"
+  ],
+  [
+   "https://partner.example/events/night?city=nairobi&page=2",
+   "page:fc208e9d35386ed4de8f5e4c88bb106b89418f3bd4bc64157c511d015fb61199"
+  ],
+  [
+   "https://partner.example/events/night?page=3",
+   "page:a4fffa5e929eb96253306a18aa49aaf0106d02314f30ba8416439bcaa29f2166"
+  ],
+  [
+   "https://partner.example/",
+   "page:8ebb9bb72a23946271ef7949831ce0f25e94b5eb1e96647c8e5772e125bb4d32"
+  ],
+  [
+   "https://partner.example",
+   "page:8ebb9bb72a23946271ef7949831ce0f25e94b5eb1e96647c8e5772e125bb4d32"
+  ],
+  [
+   "https://partner.example/ev%C3%A9nements/caf%C3%A9",
+   "page:d32dd5e4e2c7910de8b61573ae4fcd684cf9b77f8885c1a1dfaafe892b71c280"
+  ],
+  [
+   "https://xn--caf-dma.example/a",
+   "page:713c9a5cebc2f6ba9da3582325a9f558d2c2898560df9fee88016e4edb38b636"
+  ]
+ ]
+}

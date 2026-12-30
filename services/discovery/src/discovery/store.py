@@ -164,7 +164,7 @@ class Store:
     def host_blocks(self, now: datetime) -> dict[str, datetime]:
         """Hosts still resting after a pushback (fetch.py): never asked again before `until`."""
         return {r[0]: _dt(r[1]) for r in self.db.execute(
-            "select host, until from discovery_host_blocks where until > ?", (_iso(now),)).fetchall()}
+            "select host, until from discovery_host_blocks where until > ? and host not like 'page:%'", (_iso(now),)).fetchall()}
 
     def block_host(self, host: str, reason: str, until: datetime) -> None:
         self.db.execute(
@@ -172,6 +172,46 @@ class Store:
                on conflict (host) do update set until = excluded.until, reason = excluded.reason,
                  updated_at = excluded.updated_at""",
             (host, _iso(until), reason[:200], _iso(datetime.now(timezone.utc)), _iso(datetime.now(timezone.utc))))
+        self._commit()
+
+    def kept_link_check(self, item_id: str, url: str) -> bool | None:
+        """What the link check last said about this item's link (its score part is 1, 0 or, not looked, 0.5)."""
+        row = self.get(item_id)
+        if row is None:
+            return None
+        payload, parts = (json.loads(row[k]) if isinstance(row[k], str) else (row[k] or {}) for k in ("payload", "score_parts"))
+        if url not in (payload.get("ticket_url"), payload.get("website")):
+            return None
+        return {1.0: True, 0.0: False}.get(parts.get("link_check"))
+
+    # ------------------------------------------------------------ the hourly page limit (page_reads.py)
+
+    def page_reads(self, clock=None):
+        """The one limit on page reads, shared by every process on this database. Marks that ran out go first."""
+        from .page_reads import PageReads
+
+        reads = PageReads(self, clock)
+        self.db.execute("delete from discovery_host_blocks where host like 'page:%' and until <= ?", (_iso(reads.clock()),))
+        self._commit()
+        return reads
+
+    def claim_page(self, key: str, now: datetime, until: datetime, reason: str) -> tuple[datetime, str] | None:
+        """Take the page for one read, in one statement: of two workers that ask at once, one gets it. None: it is
+        ours. Otherwise (until when it is taken, why). Saved at once, so the next worker sees it."""
+        got = self.db.execute(
+            """insert into discovery_host_blocks (host, until, reason, created_at, updated_at) values (?, ?, ?, ?, ?)
+               on conflict (host) do update set until = excluded.until, reason = excluded.reason,
+                 updated_at = excluded.updated_at where discovery_host_blocks.until <= ?
+               returning host""", (key, _iso(until), reason, _iso(now), _iso(now), _iso(now))).fetchall()
+        held = None if got else self.db.execute(
+            "select until, reason from discovery_host_blocks where host = ?", (key,)).fetchone()
+        self._commit()
+        if got:
+            return None
+        return (_dt(held[0]), held[1]) if held else (until, reason)
+
+    def note_page(self, key: str, reason: str) -> None:
+        self.db.execute("update discovery_host_blocks set reason = ? where host = ?", (reason, key))
         self._commit()
 
     def _commit(self) -> None:

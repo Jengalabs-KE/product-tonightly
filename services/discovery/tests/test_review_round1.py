@@ -17,6 +17,7 @@ from discovery.extract import Extractor, StubProvider, validate
 from discovery.fetch import Blocked, PoliteFetcher, Response, SourceBlocked, fixture_transport, is_private_host
 from discovery.models import EventStatus
 from discovery.optout import OptOutList
+from discovery.page_reads import PageReads
 from discovery.pages import PageStates, url_key
 from discovery.prefilter import looks_like_event
 from discovery.robots import Robots, wildcard_match
@@ -38,6 +39,7 @@ def test_F_B1_S1_conditional_requests_work_through_the_budgeted_fetcher():
     fetcher = PoliteFetcher(transport=fixture_transport(TICKETING), min_interval=0, sleep=lambda s: None, cache=False)
     url = "https://tsasa.example/events/fx-sunset-sessions"
     for night in range(2):
+        fetcher.reads = PageReads()  # another night: the hour is long over
         pages = PageStates(store)
         got = pages.read(BudgetedFetcher(fetcher, SourceBudget()), "s", url, lambda r: [], NOW)
         assert got == []
@@ -122,9 +124,11 @@ def test_a_page_never_remembers_what_is_taken_down(city):
     store, url = Store(), "https://x.example/feed.ics"
     src = city.source("ticketing:mookh")
     adapter = FeedAdapter(src, AdapterContext(city, None, OptOutList(), NOW, TICKETING))
-    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    at = [NOW]  # each read is an hour after the one before
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False, reads=PageReads(clock=lambda: at[0]))
 
     def read():
+        at[0] += timedelta(hours=1)
         return PageStates(store).read(f, src.id, url, lambda r: adapter.parse_feed(url, r.text), NOW, city=city)
 
     def kept() -> str:

@@ -5,7 +5,8 @@ Rules this enforces (repo rules file, hard rule 1, and briefs/B02 rules):
 - one request per host at a time, at least `min_interval` seconds apart;
 - no cookies, no login, no proxies, no retries around a block: a 401, 403,
   429, a captcha page or a redirect to a login page stops that source;
-- opted-out domains and URLs are never fetched.
+- opted-out domains and URLs are never fetched;
+- the same page is asked for at most once an hour, whichever job asks (page_reads.py).
 
 The network call itself is a `transport` function, so tests and the offline
 CLI run the same rules against saved fixtures.
@@ -24,11 +25,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
 from .sites import is_luma_url, no_parser_site
 
 from .optout import OptOutList, host_of
+from .page_reads import LastRead, PageReads, page_key
 
 
 def _bare(host: str) -> str:
@@ -65,6 +67,13 @@ TOKEN_URLS = ("https://www.reddit.com/api/v1/access_token",)
 SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
 
 
+def _address(url: str) -> str:
+    """The exact address, for the answers kept within a run: only what cannot name another page is evened out
+    (the host's letters, no path or "/", the part after #)."""
+    p = urlsplit(url)
+    return urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path or "/", p.query, ""))
+
+
 def is_social_host(host: str) -> bool:
     h = (host or "").strip("[]").lower().rstrip(".")
     return any(h == s or h.endswith("." + s) for s in SOCIAL_HOSTS)
@@ -89,6 +98,15 @@ class Blocked(FetchError):
 
 class RobotsUnread(Blocked):
     """robots.txt could not be read (a timeout, a server error): nothing is fetched now, but nobody said no."""
+
+
+class ReadRecently(Blocked):
+    """Not asked: this page was read less than an hour ago (page_reads.py). `last` says when, and when it may be
+    read again. Nothing is known about the page as it is now."""
+
+    def __init__(self, url: str, last: LastRead):
+        super().__init__(f"{url}: read {last.minutes} min ago; not looked up again before {last.again_at:%H:%M} UTC")
+        self.last = last
 
 
 class SourceBlocked(FetchError):
@@ -259,6 +277,10 @@ class PoliteFetcher:
     #: (sites.Site.job) opens; a discovery source's id alone never does.
     job: str | None = None
 
+    #: the hourly limit per page. On its own it holds for this fetcher; a job with a database gives it
+    #: `store.page_reads()`, and then it holds for every job and for Tilly's page reader too
+    reads: PageReads = field(default_factory=PageReads)
+
     #: while set (`only_host`), no redirect hop, robots.txt redirect or cached page may leave this host
     _only: str = ""
 
@@ -316,19 +338,23 @@ class PoliteFetcher:
         start = url
         if self._off_host(url):
             raise Blocked(f"{url}: not on {self._only}, the only host this request may use")
-        if self.cache and url in self._pages:
-            cached = self._pages[url]
-            if self._off_host(cached.final_url or url):
-                raise Blocked(f"{url}: redirects to another host ({_bare(urlsplit(cached.final_url).hostname or '')}); not followed")
-            if hop_check is None or (hop_check(url) is None and hop_check(cached.final_url or url) is None):
-                return cached
+        asked: list[str] = []  # every address of this one read
         for _ in range(self.max_redirects + 1):
+            cached = self._pages.get(_address(url)) if self.cache else None
+            if cached is not None:  # read earlier in this run, here or at the end of a forward: the kept answer
+                if self._off_host(cached.final_url or url):
+                    raise Blocked(f"{url}: redirects to another host ({_bare(urlsplit(cached.final_url).hostname or '')}); not followed")
+                if hop_check is None or (hop_check(url) is None and hop_check(cached.final_url or url) is None):
+                    self._answered(asked)
+                    self._pages[_address(start)] = cached
+                    return cached
             if hop_check is not None:
                 why = hop_check(url)
                 if why:
                     raise Blocked(f"{url}: {why}; never fetched")
-            resp = self._get_one(url, headers)
+            resp = self._get_one(url, headers, asked)
             if resp.status == 304 and headers:
+                self._answered(asked)
                 return resp
             if resp.status in (301, 302, 303, 307, 308) and resp.location:
                 url = urljoin(url, resp.location)  # the next hop gets every check again
@@ -341,8 +367,9 @@ class PoliteFetcher:
             if 300 <= resp.status < 400:
                 raise FetchError(f"{url}: HTTP {resp.status} without a usable redirect")
             resp.final_url = resp.final_url or url
+            self._answered(asked)
             if self.cache:
-                self._pages[start] = resp
+                self._pages[_address(start)] = self._pages[_address(url)] = resp
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
@@ -462,8 +489,22 @@ class PoliteFetcher:
             raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
         return parts, host, robots
 
-    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
+    def _answered(self, asked: list[str]) -> None:
+        for u in {page_key(u): u for u in asked}.values():
+            self.reads.answered(u)
+
+    def _get_one(self, url: str, extra: dict[str, str] | None, asked: list[str]) -> Response:
+        """One request for a page: every check first, then the hourly limit. `asked` holds the addresses this read
+        has asked for already: a forward to another spelling of the same page (http to https, a closing slash)
+        is part of the same read, a forward to the very same address is a loop."""
         parts, host, robots = self._precheck(url)
+        if _address(url) in [_address(u) for u in asked]:
+            raise FetchError(f"{url}: redirects to itself")
+        if page_key(url) not in [page_key(u) for u in asked]:
+            last = self.reads.claim(url)
+            if last is not None:
+                raise ReadRecently(url, last)
+        asked.append(url)
         resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
         self._note_server_error(host, resp)

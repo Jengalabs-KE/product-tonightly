@@ -6,6 +6,7 @@ Schedule (docs/product/16, "Cancelled, moved and sold out"):
   before; every weekend event once more on Thursday and Friday afternoon;
 - places: weekly for busy venues, monthly for the rest (docs/product/08);
   dated claims ("opens 5 Dec") 48 hours before the date.
+None of these reads a page twice within an hour: the fetcher holds that for every job (page_reads.py).
 Stale rule: an event in the next 3 days not re-checked for 48 hours shows
 "Not re-checked yet".
 """
@@ -20,7 +21,9 @@ from datetime import datetime, time, timedelta
 from .adapters.eventbrite import RecheckRun, is_eventbrite_source, other_source_url, recheck_event
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .clearance import NotCleared
-from .fetch import Fetcher, FetchError, SourceBlocked
+from .budget import BudgetSpent
+from .fetch import Blocked, Fetcher, FetchError, ReadRecently, SourceBlocked
+from .page_reads import READ_GAP
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
 from .scoring import Verdict
@@ -233,6 +236,12 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                 if not dry_run:
                     store.update_item(item, now, next_check_at=now + timedelta(days=1))
                 continue
+            except ReadRecently as e:  # another job, or another event on the same page, read it within the hour
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                             f"not looked up again: read {e.last.minutes} min ago"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=e.last.again_at)
+                continue
             except SourceBlocked as e:
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
                 continue
@@ -240,6 +249,9 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                 m = re.search(r"HTTP (\d{3})", str(e))
                 if not m:
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                    if not dry_run and not isinstance(e, (Blocked, BudgetSpent)):
+                        # It was asked and did not answer: not again on the next tick, a struggling site least of all.
+                        store.update_item(item, now, next_check_at=now + READ_GAP)
                     continue
                 status_code, html = int(m.group(1)), ""
             detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)

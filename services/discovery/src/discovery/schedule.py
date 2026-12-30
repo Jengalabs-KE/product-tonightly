@@ -255,6 +255,7 @@ class Scheduler:
         self.writer.load_optouts(self.optout)
         # Hosts that pushed back on an earlier tick rest; a new pushback is remembered for the next ones.
         self.fetcher.cooldowns.update(self.store.host_blocks(now))
+        self.fetcher.reads = self.store.page_reads(self.clock)  # the same page at most once an hour, whoever asks
         self.fetcher.on_block = lambda host, reason, until: self.store.block_host(host, reason, until)
         self._notice_breaker_resets(now)
         src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now, self._breaker_since())

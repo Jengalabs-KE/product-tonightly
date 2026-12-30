@@ -32,7 +32,7 @@ import json
 import os
 import sys
 import textwrap
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .config import CONFIG_DIR, PACKAGE_ROOT, load_city
@@ -89,6 +89,11 @@ def _setup(args):
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
                             sleep=(lambda s: None) if fixtures else __import__("time").sleep,
                             held_hosts=city.held_hosts(data_dir))
+    if not fixtures:  # a run by hand keeps the same limit, rests and opt-outs as the schedule
+        fetcher.reads = store.page_reads()
+        fetcher.cooldowns = store.host_blocks(datetime.now(timezone.utc))
+        if not getattr(args, "dry_run", False):
+            fetcher.on_block = store.block_host
     return city, store, fetcher, optout, now, data_dir, venues
 
 
@@ -178,6 +183,8 @@ def render(report: RunReport, verbose: bool = False) -> str:
 
 def cmd_recheck(args) -> int:
     city, store, fetcher, optout, now, data_dir, _ = _setup(args)
+    loader = _writer(store, city)
+    loader.load_optouts(optout) if loader is not None else store.load_optouts_into(optout)
     results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run, gate=venue_gate(city, data_dir))
     writer = _writer(store, city)
     if writer is not None and not args.dry_run:
@@ -517,6 +524,8 @@ def cmd_seed_probe(args) -> int:
     else:
         fetcher = PoliteFetcher(transport=urllib_transport, optout=OptOutList.load(args.optout or DEFAULT_OPTOUT),
                                 min_interval=max(args.min_interval, 5.0))
+        if url := database_url(None):  # it needs no database, but where there is one it keeps the shared limit
+            fetcher.reads = Store(conn=connect_postgres(url)).page_reads()
     now = datetime.fromisoformat(args.now) if args.now else datetime.now().astimezone()
     report = probe_sites(seeds, fetcher, now)
     out = write_proposal(report, Path(args.out))

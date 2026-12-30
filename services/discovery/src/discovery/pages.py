@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from .fetch import Response
+from .fetch import ReadRecently, Response
 from .models import ItemKind, RawItem, SourceType
 from urllib.parse import urlsplit, urlunsplit
 
@@ -225,7 +225,7 @@ class PageState:
 class PageStates:
     """The remembered pages, in the store's database (SQLite or Postgres)."""
 
-    COUNTERS = ("fetched", "not_modified", "same_text", "lastmod_skip", "changed")
+    COUNTERS = ("fetched", "not_modified", "same_text", "lastmod_skip", "changed", "read_recently")
 
     def __init__(self, store, write: bool = True, extractor=None):
         self.db = store.db
@@ -359,10 +359,13 @@ class PageStates:
         st = self.get(url)
         usable = keep and st is not None and st.content_hash and st.parser_version == parser_version
 
-        def from_memory() -> list[RawItem]:
+        def from_memory(read_at: datetime = now) -> list[RawItem]:
             if st.body:  # a feed: read it again, today
-                return parse(Response(url=url, status=200, text=st.body, final_url=url))
-            return st.replay(now)
+                items = parse(Response(url=url, status=200, text=st.body, final_url=url))
+                for i in items:
+                    i.fetched_at = read_at
+                return items
+            return st.replay(read_at)
 
         if usable and lastmod and st.sitemap_lastmod == lastmod:
             self.count(source_id, "lastmod_skip")
@@ -376,7 +379,17 @@ class PageStates:
                 headers["If-None-Match"] = st.etag
             if st.last_modified:
                 headers["If-Modified-Since"] = st.last_modified
-        resp = fetcher.get(url, headers=headers) if headers else fetcher.get(url)
+        try:
+            resp = fetcher.get(url, headers=headers) if headers else fetcher.get(url)
+        except ReadRecently as e:
+            if not (usable and e.last.answered):
+                raise  # nothing kept to answer with, or the last read failed
+            self.count(source_id, "read_recently")
+            read_at = (now - e.last.age).astimezone(now.tzinfo)
+            items = from_memory(read_at)  # the kept answer, dated when it was really read
+            if self.leave_out(st, city, now):
+                self.save(st, read_at, changed=False)
+            return items
         self.count(source_id, "fetched")
         if usable and resp.not_modified:
             self.count(source_id, "not_modified")

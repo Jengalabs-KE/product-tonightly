@@ -16,7 +16,7 @@ from typing import Any, Callable
 from .adapters import REGISTRY, AdapterContext
 from .config import CityConfig, SourceConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
-from .fetch import Blocked, Fetcher, FetchError, PoliteFetcher
+from .fetch import Blocked, Fetcher, FetchError, PoliteFetcher, ReadRecently
 from .freshness import next_check_at
 from .models import Decision, Event, EventStatus, Item, stable_id, to_jsonable
 from .normalise import normalise
@@ -91,8 +91,10 @@ class RunReport:
 class PageLinkChecker:
     """Ticket or venue link check: the page loads and mentions the item. Uses the polite fetcher."""
 
-    def __init__(self, fetcher: Fetcher, clearances: dict[str, Any] | None = None):
+    def __init__(self, fetcher: Fetcher, clearances: dict[str, Any] | None = None,
+                 kept: Callable[[str, str], bool | None] | None = None):
         self.fetcher = fetcher
+        self.kept = kept  # (item id, link) -> what this check said last time, for a page read within the hour
         self.cache: dict[str, bool | None] = {}
         # venue-page sources and their clearance lists: a link on such an item is checked only when cleared
         self.clearances = clearances or {}
@@ -107,6 +109,11 @@ class PageLinkChecker:
             return None  # Luma pages are never read; we only link out
         try:
             resp = self.fetcher.get(url)
+        except ReadRecently as e:
+            # Not looked up again this hour: what we said about this link stands. Only a good word from before
+            # a read that got no answer does not.
+            said = self.kept(item.id, url) if self.kept is not None else None
+            return said if e.last.answered or said is False else None
         except Blocked:
             result: bool | None = None  # we may not look; that is not proof it is broken
         except FetchError as e:
@@ -279,7 +286,7 @@ def run(
         now=now,
         venues=registry,
         history=history,
-        link_checker=PageLinkChecker(fetcher, clearances) if link_check else None,
+        link_checker=PageLinkChecker(fetcher, clearances, store.kept_link_check) if link_check else None,
         human_only=set(human_only or ()),
     )
     for cl in result.clusters:

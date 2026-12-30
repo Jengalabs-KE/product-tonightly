@@ -32,7 +32,7 @@ from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from .. import privacy, taxonomy
-from ..fetch import Blocked, FetchError, SourceBlocked, _login_path, is_social_host
+from ..fetch import Blocked, FetchError, ReadRecently, SourceBlocked, _login_path, is_social_host
 from ..models import ItemKind, RawItem
 from .base import BaseAdapter
 from .feeds import FeedAdapter
@@ -349,14 +349,23 @@ class VenueEventsAdapter(BaseAdapter):
                 return  # the host pushed back earlier in this run: nothing more is asked of it
             try:
                 if depth == 0:
-                    with only_host(self.ctx.fetcher, seed.host):  # no redirect hop off the venue's host
-                        resp = self.ctx.fetcher.get(url)  # the seed: always read, its links are needed
-                    page = resp.final_url or url
-                    if _bare_host(page) != seed.host:
-                        self.skipped.append((url, f"redirected to another host ({_bare_host(page)}) that was not cleared"))
-                        return
-                    items.extend(self._parse(page, resp.text, resp.content_type, seed))
-                    links = same_host_event_links(page, resp.text, seed, seed.link_pattern, per_venue - 1)
+                    pages = self.ctx.pages
+                    try:
+                        with only_host(self.ctx.fetcher, seed.host):  # no redirect hop off the venue's host
+                            resp = self.ctx.fetcher.get(url)  # the seed: always asked for, its links are needed
+                    except ReadRecently as e:  # a retry within the hour: the event pages it named then
+                        links = pages.links(url) if pages is not None and e.last.answered else []
+                        if not links:
+                            raise
+                    else:
+                        page = resp.final_url or url
+                        if _bare_host(page) != seed.host:
+                            self.skipped.append((url, f"redirected to another host ({_bare_host(page)}) that was not cleared"))
+                            return
+                        items.extend(self._parse(page, resp.text, resp.content_type, seed))
+                        links = same_host_event_links(page, resp.text, seed, seed.link_pattern, per_venue - 1)
+                        if pages is not None:
+                            pages.remember_links(self.source.id, url, links, self.ctx.now)
                     new = [u for u in links if u not in meta]
                     for u in new:
                         meta[u] = (seed, 1)

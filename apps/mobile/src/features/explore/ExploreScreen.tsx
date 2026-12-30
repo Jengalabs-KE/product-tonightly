@@ -3,7 +3,7 @@
  * results as a list or on the map with a card carousel. `?feed=` opens one feed (FeedScreen).
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
@@ -34,47 +34,57 @@ import { TrendingNow } from "./components/TrendingNow";
 
 const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon-stars", nightlife: "music-notes", events: "ticket", hospitality: "sun-horizon", business: "buildings", family: "users-three", culture: "star" };
 
-export function ExploreScreen() {
+/** `entry`: the way in to the full search. It is the first row of Explore's lists, and a row under every other view. */
+export function ExploreScreen({ entry }: { entry?: ReactNode } = {}) {
   // `EXPO_PUBLIC_EXPLORE_V3=1`: the v3 screens (made-up data, never in the store build). Off, everything below is as before.
   if (isExploreV3()) {
     return (
       <View style={{ flex: 1 }}>
         <ExampleData />
         <View style={{ flex: 1 }}><ExploreV3 /></View>
+        {entry}
       </View>
     );
   }
   return (
     <HubLocationProvider>
       <RefreshProvider>
-        <ExploreRouter />
+        <ExploreRouter entry={entry} />
       </RefreshProvider>
     </HubLocationProvider>
   );
 }
 
-function ExploreRouter() {
+function ExploreRouter({ entry }: { entry?: ReactNode }) {
   const p = useLocalSearchParams<{ feed?: string; occasion?: string; collectionId?: string; title?: string; when?: string }>();
   const router = useRouter();
   const who = useWho();
   const feed = typeof p.feed === "string" && (FEED_NAMES as readonly string[]).includes(p.feed) ? (p.feed as FeedName) : null;
   if (feed) {
     return (
-      <FeedScreen
-        key={`${feed}:${p.occasion ?? ""}:${p.collectionId ?? ""}`}
-        feed={feed}
-        occasion={typeof p.occasion === "string" ? p.occasion : undefined}
-        collectionId={typeof p.collectionId === "string" ? p.collectionId : undefined}
-        title={typeof p.title === "string" ? p.title : undefined}
-        onBack={() => (router.canGoBack() ? router.back() : router.setParams({ feed: undefined, occasion: undefined, collectionId: undefined, title: undefined }))}
-      />
+      <>
+        <FeedScreen
+          key={`${feed}:${p.occasion ?? ""}:${p.collectionId ?? ""}`}
+          feed={feed}
+          occasion={typeof p.occasion === "string" ? p.occasion : undefined}
+          collectionId={typeof p.collectionId === "string" ? p.collectionId : undefined}
+          title={typeof p.title === "string" ? p.title : undefined}
+          onBack={() => (router.canGoBack() ? router.back() : router.setParams({ feed: undefined, occasion: undefined, collectionId: undefined, title: undefined }))}
+        />
+        {entry}
+      </>
     );
   }
   if (p.when === "tomorrow") {
-    return <TomorrowScreen onBack={() => (router.canGoBack() ? router.back() : router.setParams({ when: undefined }))} />;
+    return (
+      <>
+        <TomorrowScreen onBack={() => (router.canGoBack() ? router.back() : router.setParams({ when: undefined }))} />
+        {entry}
+      </>
+    );
   }
   // A new person on this phone starts from an empty search: no words, filters or results of the last one.
-  return <ExploreHome key={who} />;
+  return <ExploreHome key={who} entry={entry} />;
 }
 
 /** The rows on Explore's home, in order. */
@@ -88,7 +98,7 @@ const ROWS: Array<FeedLink & { width?: number }> = [
   { feed: "deals" },
 ];
 
-function ExploreHome() {
+function ExploreHome({ entry }: { entry?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const analytics = useAnalytics();
@@ -153,12 +163,14 @@ function ExploreHome() {
         </View>
       </View>
       {searching ? (
-        <Results q={q} filters={filters} view={view} onClear={() => { setFilters({}); setTyped(""); setQ(""); }} />
+        <Results q={q} filters={filters} view={view} entry={entry} onClear={() => { setFilters({}); setTyped(""); setQ(""); }} />
       ) : view === "map" ? (
         <BrowseMap />
       ) : (
-        <Browse />
+        <Browse entry={entry} />
       )}
+      {/* A map has no list to scroll with, so the way in keeps its row under it. */}
+      {view === "map" ? entry : null}
       <FiltersSheet open={sheet} value={filters} onClose={() => setSheet(false)} onApply={(f) => {
         setSheet(false);
         setFilters(f);
@@ -172,22 +184,24 @@ function ExploreHome() {
 /** The sections of Explore's home, top to bottom. */
 type Section = { key: string; row?: (typeof ROWS)[number] };
 const SECTIONS: Section[] = [{ key: "right-now" }, { key: "trending" }, { key: "things" }, ...ROWS.map((row) => ({ key: row.feed, row }))];
+const WITH_ENTRY: Section[] = [{ key: "entry" }, ...SECTIONS];
 const sectionKey = (s: Section) => s.key;
 
 /** The feeds list: one carousel per feed, each with See all. A list (M5-04), so a section loads when it nears the screen. */
-function Browse() {
+function Browse({ entry }: { entry?: ReactNode }) {
   const router = useRouter();
   const pull = usePullRefresh(space[2]);
   const section = useCallback((s: Section) => {
+    if (s.key === "entry") return <>{entry}</>;
     if (s.row) return <FeedRow link={s.row} />;
     if (s.key === "trending") return <TrendingNow />;
     if (s.key === "things") return <ThingsToDo />;
     return <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />;
-  }, [router]);
+  }, [entry, router]);
   return (
     <View style={{ flex: 1 }}>
       {pull.ring}
-      <List data={SECTIONS} keyOf={sectionKey} renderItem={section}
+      <List data={entry ? WITH_ENTRY : SECTIONS} extraData={entry} keyOf={sectionKey} renderItem={section}
         // One kind per section: a section keeps its own data and place, and is never reused for another.
         getItemType={sectionKey}
         maintainVisibleContentPosition={{ disabled: true }}
@@ -285,7 +299,7 @@ function BrowseMap() {
 }
 
 /** Search results: list or map (screen 11). */
-function Results({ q, filters, view, onClear }: { q: string; filters: Filters; view: "list" | "map"; onClear: () => void }) {
+function Results({ q, filters, view, entry, onClear }: { q: string; filters: Filters; view: "list" | "map"; entry?: ReactNode; onClear: () => void }) {
   const src = useHubSource();
   const loc = useHubLocation();
   const router = useRouter();
@@ -331,11 +345,13 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [analytics, lowData, router, saves.version, saves.canSave]);
 
-  if (!data.data && data.status === "error") return <View style={{ padding: space.gutter }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (data.status !== "ready") return <RowsLoading label="Searching" picture={!lowData} />;
+  const above = view === "map" ? null : entry;
+  if (!data.data && data.status === "error") return <>{above}<View style={{ padding: space.gutter }}><LoadError error={data.error} onRetry={data.reload} /></View></>;
+  if (data.status !== "ready") return <>{above}<RowsLoading label="Searching" picture={!lowData} /></>;
   if (data.data.filtersNotApplied) {
     return (
       <View>
+        {above}
         <Empty title="These filters need our new search." body="It's switching on soon. Until then we only search by name and one kind of place, and we won't show places that might not fit what you picked." action="Clear filters" onAction={onClear} />
       </View>
     );
@@ -355,11 +371,14 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       scrollEventThrottle={16}
       contentContainerStyle={{ paddingBottom: space[8] }}
       ListHeaderComponent={
-        <View style={{ gap: space[1], marginBottom: space[3], paddingHorizontal: space.gutter }} accessible role="status">
-          <Text variant="headline" heading>{items.length ? `${items.length}${more0.hasMore ? "+" : ""} results` : ""}</Text>
-          {understood.length ? <Text variant="footnote" color="text-muted">{`Looking for: ${understood.join(", ")}`}</Text> : null}
-          {u?.corrections.length ? <Text variant="footnote" color="text-muted">{`Also tried: ${u.corrections.map((c) => c.to).join(", ")}`}</Text> : null}
-        </View>
+        <>
+          {entry}
+          <View style={{ gap: space[1], marginBottom: space[3], paddingHorizontal: space.gutter }} accessible role="status">
+            <Text variant="headline" heading>{items.length ? `${items.length}${more0.hasMore ? "+" : ""} results` : ""}</Text>
+            {understood.length ? <Text variant="footnote" color="text-muted">{`Looking for: ${understood.join(", ")}`}</Text> : null}
+            {u?.corrections.length ? <Text variant="footnote" color="text-muted">{`Also tried: ${u.corrections.map((c) => c.to).join(", ")}`}</Text> : null}
+          </View>
+        </>
       }
       ListEmptyComponent={<Empty title="Nothing matches all of that." body="Try dropping one filter, or another area." action="Clear search and filters" onAction={onClear} />}
       ListFooterComponent={items.length ? (more0.error ? <LoadError error={more0.error} onRetry={() => void more()} /> : <ModeNote mode={data.data.mode} />) : undefined}

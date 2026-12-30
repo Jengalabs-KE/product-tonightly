@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useSaidUnder18 } from "@/src/shell/Shell";
 import { IconButton, List, ListRowSkeleton, MOTION, Pressable, Surface, space } from "@/src/ui";
 import { fadeTo } from "@/src/ui/motion";
@@ -41,8 +42,11 @@ const rowKey = (i: HubItem) => i.key;
 /** A result row brings its own side gap; the page already has one, so it is taken back and every edge lines up. */
 const EDGE = { marginHorizontal: -space.gutter };
 const hasResults = (p: Page | undefined) => !!p && (p.items.length > 0 || !!p.things?.length);
-/** Words with no letter or number in them (an emoji, "!!!") cannot match a name or a description. */
-const wordless = (q: string) => !!q && !/[\p{L}\p{N}]/u.test(q);
+/**
+ * Words with nothing the search reads in them (an emoji, "!!!", letters of another alphabet) cannot be matched. The
+ * route keeps only a to z and 0 to 9 once accents are off, and drops the rest without saying so.
+ */
+const wordless = (q: string) => !!q && !/[a-z0-9]/.test(q.normalize("NFKD").toLowerCase());
 
 /** The real route through the shell's contracts client. */
 function useSearchLoader(): SearchLoader {
@@ -153,6 +157,7 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   };
 
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/explore" as never));
   const analytics = useOptionalAnalytics();
   const open = (item: HubItem, i: number) => {
@@ -276,7 +281,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
         gap={8}
         ListHeaderComponent={header}
         ListFooterComponent={footer}
-        contentContainerStyle={{ padding: 16 }}
+        // Under the status bar, so the Back button can be tapped on a phone with a notch.
+        contentContainerStyle={{ padding: 16, paddingTop: insets.top + space[2] }}
         keyboardShouldPersistTaps="handled"
         maintainVisibleContentPosition={{ disabled: true }}
       />

@@ -1000,6 +1000,9 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       role=button name="Save" bg=rgb(42,44,50)
         id=phosphor-react-native-heart-regular
         ink=rgb(243,244,246) "Save"
+      role=button name="Write a Take" bg=rgb(42,44,50)
+        id=phosphor-react-native-pencil-simple-line-regular
+        ink=rgb(243,244,246) "Write a Take"
     role=tablist name="Place sections" bg=rgba(243,244,246,0.09)
       bg=rgb(32,34,39)
       role=tab name="Overview"
@@ -1091,6 +1094,9 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       role=button name="Save" bg=rgb(236,237,241)
         id=phosphor-react-native-heart-regular
         ink=rgb(23,24,28) "Save"
+      role=button name="Write a Take" bg=rgb(236,237,241)
+        id=phosphor-react-native-pencil-simple-line-regular
+        ink=rgb(23,24,28) "Write a Take"
     role=tablist name="Place sections" bg=rgba(23,24,28,0.07)
       bg=rgb(255,255,255)
       role=tab name="Overview"

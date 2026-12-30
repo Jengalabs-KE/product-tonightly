@@ -1,6 +1,7 @@
 // pwalk9 M6 and M7 on the place page: a venue's own Events tab names the venue and the organiser,
 // and a closed place promises no alert that nothing sends. Then the walk's small ones (m22 to m24, m26): a closed
-// place offers no way to go, a dead address is a way on, and no button that does nothing. Made-up places and events.
+// place offers no way to go, a dead address is a way on, and "Write a Take" opens
+// the composer. Made-up places and events.
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -145,6 +146,8 @@ describe("a place page that leads nowhere (m23, m24)", () => {
     expect(await screen.findByText(/This place isn't listed any more/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Search Plansy" }));
     expect(router.push).toHaveBeenCalledWith("/search");
+    // No Take can be written about a place that is gone or was never found.
+    expect(screen.queryByRole("button", { name: "Write a Take" })).toBeNull();
   });
 
   it("a broken address: plain words, not the server's", async () => {
@@ -153,16 +156,20 @@ describe("a place page that leads nowhere (m23, m24)", () => {
     expect(screen.queryByText(/params/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Search Plansy" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Write a Take" })).toBeNull();
   });
 });
 
 describe("writing a Take from a place (m26)", () => {
-  it("has no button while there is nothing to open", async () => {
+  it.each(["open", "closed_permanently", "opening_soon"] as const)("a listed place (%s) has the button, and it opens the composer for it", async (status) => {
     const s = await setup();
-    params.value = { placeId: s.api.places[1]!.id };
+    const p = s.api.places[1]!;
+    Object.assign(p, { status, opens_on: null });
+    params.value = { placeId: p.id };
     render(s.wrap(<PlaceScreen />));
     await screen.findByTestId("place");
-    expect(screen.getByRole("button", { name: "Directions" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Write a Take" })).toBeNull();
+    router.push.mockClear();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Write a Take" })));
+    expect(router.push).toHaveBeenCalledWith(`/seen?view=write&kind=place&id=${p.id}&name=${encodeURIComponent(p.name)}`);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * The place page (screen 16, flow F-3): photo, name, badges, category, area, price, open now;
- * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save,
+ * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save, Write a Take,
  * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" and "Claim this page" at the bottom.
  */
 import type { ResponseOf } from "@tonightly/contracts";
@@ -27,6 +27,7 @@ import type { MenuResponse, PlaceRatings, Take } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { agoText, shortDate } from "../explore/hub/time";
+import { nav } from "../me/nav";
 import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
@@ -315,6 +316,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
             <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
             <Button size="sm" kind="tinted" icon="heart" selected={saved} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
+            <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => router.push(nav.write({ kind: "place", id: place.id, name: place.name }) as never)}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
           {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}

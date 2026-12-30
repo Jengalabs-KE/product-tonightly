@@ -50,7 +50,7 @@ This table was written and pushed before any change (commit "the table of the wa
 | m23 | A page not listed any more offers only Back | Still open | Mended for the place page. Event and thing pages left |
 | m24 | A broken address shows the server's words | Still open | Mended for the place page. Event and thing pages left |
 | m25 | Booking offers times outside the opening hours | Still open | Left: bookings were not to be changed |
-| m26 | "Write a Take" only says it comes soon | Still open: there is no screen it could open from a place | Mended: the button is gone |
+| m26 | "Write a Take" only says it comes soon | Still open: the button only showed a line | Mended in the repair: the button opens the composer for the place (`.handover/pxwalk9-fix1.md`). The first round removed it on a wrong reading that no screen could open from a place |
 | m27 | A postponed event shows the old date, tickets on | Still open | Left: event pages were not to be changed |
 | m28 | A moved event does not say which date is shown | Still open | Left: event pages were not to be changed |
 | m29 | A thing never checked says nothing | Still open | Left: the thing page is not my folder |
@@ -69,7 +69,7 @@ This table was written and pushed before any change (commit "the table of the wa
 | Save from a link | no Back button | "Back" |
 | Today and cards, the reason line | "starts 18:30", "open at 20:00", "open from 10:00" | "starts 6:30pm", "open at 8pm", "open from 10am" |
 | Today, an event's start | "8:00pm" | "8pm" |
-| Place page | "Write a Take" button and "Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon." | both gone |
+| Place page | "Write a Take" button and "Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon." | the button stays and opens the composer; the "comes soon" line is gone |
 | Place page, closed for good or for now | opening or usual hours, "Call ahead", "Walk-in only" and other ways to book, "Groups up to N" | none of these |
 | Place page that leads nowhere | "Back" only | a button "Search Plansy" (new) |
 | Place page, broken address | the server's "Check the params." | "We can't find that page." (new) |

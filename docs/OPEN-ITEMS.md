@@ -76,6 +76,9 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, phone discovery, m27 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/event/EventScreen.tsx | A postponed event shows the old date as if it stands, with tickets on. Left: event pages were not to be changed. | minor |
 | walk, phone discovery, m28 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/event/EventScreen.tsx | A moved event does not say whether the date shown is the old or the new one. Left: event pages were not to be changed. | minor |
 | walk, phone discovery, m29 (`.review/pwalk9-r1.md`) | apps/mobile/src/features/thing/ThingScreen.tsx | A thing to do that was never checked says nothing about it; search says "Not checked yet". Left: not that piece's folder. | minor |
+| pxwalk9 round 1, n1 (`.review/pxwalk9-r1.md`) | packages/ranking/src/query.ts; supabase/migrations/20261201120000_b25_01_search_docs.sql (`ranking.norm`) | The server still drops search words in letters outside the Latin alphabet without saying so, so any places come back as if they matched. The phone says they did not match; other callers do not. | minor |
+| pxwalk9 round 1, n4 (`.review/pxwalk9-r1.md`) | apps/mobile/src/features/plan/screens/Pitch.tsx, apps/mobile/src/features/plan/logic/huddle.ts | By reading: a suggestion's reason on plan pages can still write a time as "20:00". Left: another piece holds those files. | minor |
+| pxwalk9-fix1 (`.handover/pxwalk9-fix1.md`) | apps/mobile/src/features/takes/Composer.tsx | Signed out, "Sign in to write a Take" has no Back button on the page; only the phone's own way back leads to the place. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
 | walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |

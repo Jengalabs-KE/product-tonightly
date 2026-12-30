@@ -10,7 +10,6 @@ import { C_AI } from "@/src/consumer/me/consentFlow";
 /** Said by the phone too (apps/mobile/src/features/ask/useAiGate.tsx). */
 export const WAITING = "Checking if Tilly may answer. Your question waits until we know.";
 export const OFFLINE_WAITS = "You're offline. Your question waits until you're back online.";
-export const NOT_SAVED = "We couldn't confirm that your answer was saved.";
 export const SIGNED_OUT = {
   title: "You're no longer signed in",
   body: "Your question waits. Sign in again, or ask without signing in: then your saved allergies and diet are not used.",

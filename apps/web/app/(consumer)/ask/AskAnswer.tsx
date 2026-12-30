@@ -18,11 +18,11 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
 import { dropQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
 import { onAnswer } from "@/src/consumer/me/consentFlow";
-import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noWaits, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
+import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noWaits, notSaved, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
 import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
 import { deviceId as browserId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { AskCard } from "./AskCard";
-import { CARD_BELOW, Dropped, NOT_SAVED, OFFLINE_WAITS, SignedOutCard, TillyCard, Waiting, mayFocus, useTyping } from "./TillyCard";
+import { CARD_BELOW, Dropped, OFFLINE_WAITS, SignedOutCard, TillyCard, Waiting, mayFocus, useTyping } from "./TillyCard";
 import { toCards } from "./model";
 
 /** Tilly's words above the cards, and the cards (best first) that go with them. */
@@ -339,7 +339,7 @@ export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDro
       if (userId) await recordTilly(api, userId, { ...onAnswer("ai_assistant", yes)!, surface: "web.ask" }, () => accountId() === userId);
       else keepVisitorAnswer(yes);
     } catch (e) {
-      const problem = `${NOT_SAVED} ${errorText(e)}`;
+      const problem = notSaved(e, errorText);
       return setWait((w) => (w?.key === key ? { key, at: w.at, problem } : w));
     }
     // Somebody else is here by now, or it was said in another tab since the tap: that stands.

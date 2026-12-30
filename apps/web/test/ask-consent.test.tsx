@@ -392,7 +392,11 @@ describe("one answer for the person", () => {
 
   it("said no in another tab while the yes here was being saved: the no stands", async () => {
     let save!: () => void;
-    reply["POST /me/consents"] = () => new Promise((r) => { save = () => r(json(201, { consent: row(true) })); });
+    reply["POST /me/consents"] = (c) => {
+      const at = new Date().toISOString();
+      if (!c.body!.granted) return (rows = [row(false, "c-ai-1", at)], json(201, { consent: rows[0] }));
+      return new Promise((r) => { save = () => { rows = [row(true, "c-ai-1", at, "web.ask")]; r(json(201, { consent: rows[0] })); }; });
+    };
     await go(`/ask?q=${Q}`);
     await until(card);
     await press("Allow and ask");
@@ -402,6 +406,10 @@ describe("one answer for the person", () => {
     await settle();
     expect(asks()).toEqual([]);
     expect(card()).not.toBeNull();
+    // The yes landed on top of it, so the no is saved once more: for the person's other devices too.
+    await until(() => !noWaits(ME));
+    expect(saved().map((b) => b!.granted)).toEqual([true, false]);
+    expect(rows[0]!.granted).toBe(false);
   });
 });
 

@@ -8,7 +8,7 @@ import { C_CON, C_LOC, C_SEN } from "../session/onboarding";
 /** What is turned on by reading its words and saying yes. */
 export type AskKind = "contacts" | "location" | "ai_assistant";
 export type ConsentKind = AskKind | "sensitive_profile";
-export type ConsentRow = { type: string; granted: boolean; at: string; wordingVersion: string };
+export type ConsentRow = { type: string; granted: boolean; at: string; wordingVersion: string; surface?: string };
 
 export const SURFACE = "web.privacy";
 
@@ -34,6 +34,9 @@ export const CONSENT_ROWS: Array<{ type: ConsentKind; title: string; line: strin
 
 /** With no answer the switch is off and a question waits at the card (app/(consumer)/ask/AskAnswer.tsx). */
 export const TILLY_UNANSWERED = "You haven't answered yet, so we ask you before your first question, except on a plan link.";
+
+/** A save that failed, or got no reply: it may be there all the same. */
+export const NOT_SAVED = "We couldn't confirm that your answer was saved.";
 
 /** A no from this browser that the API does not have yet (tillyAnswer.ts). */
 export const TILLY_UNSAVED = "Off, not saved yet. No AI service gets your questions from this browser. Your other devices may not know yet.";

@@ -2,8 +2,8 @@
 // else this app keeps goes, so a new key goes by itself. `browserKeys.test.tsx` lists every key; add new ones there.
 // This is on every page: keep it small.
 
-/** Stays: about the browser and not a person, a no to Tilly that is not saved yet (it does not say whose: tillyAnswer.ts), or another sign-in with its own Sign out (the venue pages). */
-const STAYS = /^(tn\.(theme|low-data|tilly-off|had\.v1|device\.v1|viewas\.v1|venue\..+|guest\.(session|device)\.v1)|plansy\.reloaded)$/;
+/** Stays: about the browser and not a person, an answer about Tilly that may not be saved yet (it does not say whose: tillyAnswer.ts), or another sign-in with its own Sign out (the venue pages). */
+const STAYS = /^(tn\.(theme|low-data|tilly-(off|yes)|had\.v1|device\.v1|viewas\.v1|venue\..+|guest\.(session|device)\.v1)|plansy\.reloaded)$/;
 /** The sign-in made on a plan link (app/(guest)/_lib/store.ts), and that page's ID for the API's limits. */
 const LINK = ["tn.guest.session.v1", "tn.guest.device.v1"] as const;
 

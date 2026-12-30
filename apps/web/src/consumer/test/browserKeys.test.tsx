@@ -45,6 +45,10 @@ const KEYS: Record<string, "goes" | "stays" | "signed out"> = {
   // A no to Tilly that could not be saved: a code for the account that said it, so it still holds when they sign in again.
   // The code does not say who that is (ask-consent.test.tsx).
   "tn.tilly-off": "stays",
+  // The same for a yes with no reply yet: a no that is said later must hold on when it lands.
+  "tn.tilly-yes": "stays",
+  // Which answer about Tilly was the last one saved from here.
+  "tonightly.tilly-known": "goes",
   // Staging only: made-up demo people.
   "tn.viewas.v1": "stays",
   // The venue pages' own sign-in, with its own Sign out.
@@ -144,7 +148,7 @@ describe("what a person leaves in the browser", () => {
     const goes = _name === "a sign-out" ? ["goes", "signed out"] : ["goes"];
     expect(Object.keys(KEYS).filter((k) => goes.includes(KEYS[k]!) && left.has(real(k)))).toEqual([]);
     expect(left.has("tonightly.ask.held")).toBe(_name !== "a sign-out");
-    for (const k of ["tn.theme", "tn.low-data", "tn.tilly-off", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
+    for (const k of ["tn.theme", "tn.low-data", "tn.tilly-off", "tn.tilly-yes", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
   });
 });
 

@@ -123,14 +123,10 @@ describe("signing in, after a wrong code", () => {
     expect(h.sent).toEqual([A, A]);
     expect(text()).toContain(ON_ITS_WAY);
     expect(text()).not.toContain(WRONG);
-    await expect(press("Sign in", { code: "111111" })).rejects.toThrow("REDIRECT /");
-  });
-
-  it("a second wrong code after a new send is told again", async () => {
-    await press("Send again");
     await press("Sign in", { code: "999999" });
     expect(text()).toContain(WRONG);
     expect(text()).not.toContain(ON_ITS_WAY);
+    await expect(press("Sign in", { code: "111111" })).rejects.toThrow("REDIRECT /");
   });
 
   it("an address with no account reads the same as one that has it", async () => {
@@ -140,6 +136,7 @@ describe("signing in, after a wrong code", () => {
       return text().replaceAll(email, "ADDRESS");
     };
     const known = await answer(B);
+    expect(known).toContain("Code sent to ADDRESS.");
     h.sendError = { message: "Signups not allowed for otp", status: 422 };
     expect(await answer("nobody@example.test")).toBe(known);
   });

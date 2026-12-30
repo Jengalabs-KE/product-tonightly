@@ -10,7 +10,7 @@ Model: the one the brief set (not named, as the repository is public). Effort: h
 
 | No. | Finding, short | On today's code | Now |
 |---|---|---|---|
-| N1 | Sign-in: no way to change the email or ask again | open | mended: "Send again" and "Use another email" |
+| N1 | Sign-in: no way to change the email or ask again | open | mended, in full since pxwalk14-fix1: "Send again" and "Use another email" work after a wrong code too; the newest answer is the one that shows |
 | N2 | Second step: no way to sign out | open | mended: a sign-out button on the second step |
 | N3 | A founder is told to ask the founder | open | mended: the sentence says who adds the app, and with what |
 | N4 | Filter with no match says the queue is clear | open | mended: "Nothing matches this filter.", with a link back |
@@ -36,7 +36,7 @@ Model: the one the brief set (not named, as the repository is public). Effort: h
 | N24 | Claim reason lost after an error | closed already (5d8be06a2; `test/claims/claims.test.tsx`, "a refusal keeps what was typed") | nothing to do |
 | N25 | An app claimant is only "Signed-in app user" | open | left (row): what a curator may see is the owner's decision, then a database step |
 | N26 | Claim trail shows the action code | open (the words were keyed to a name the log does not use) | mended: "rejected", "approved" |
-| N27 | Two people sort one place: the second wins silently | open | mended in part (row): the second person is told; the same instant needs a database step |
+| N27 | Two people sort one place: the second wins silently | open | mended in part (row): the first choice is kept, and since pxwalk14-fix1 the second person can read that somebody else sorted the place, until they go on; the same instant needs a database step |
 | N28 | Nothing confirms a category choice | open | mended: "Saved: NAME is sorted." |
 | N29 | Editorial picks cannot be reordered | open | left (row): needs a database step |
 | N30 | A closed pick in a live month is not flagged at the top | open | mended: a warning at the top of the live month |

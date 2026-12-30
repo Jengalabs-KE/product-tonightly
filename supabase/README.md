@@ -132,7 +132,16 @@ and test people live only inside the tests.
   oldest kept copy are otherwise not protected from the owner. Until that job exists, the chain is
   tamper-evident against everyone except the owner.
 - `consents`, `venue_changes` and `user_approvals` are append-only too (an approval may only be marked
-  used, once, before it expires).
+  used, once, before it expires, or stopped once). One more change, by the nightly sweep alone: once the
+  account is deleted and the approval is used or has run out, its details keep only the place, the times
+  and the number of people (`private.approval_kept`), and the hash is made again from those. A new key in
+  the details of an approval goes too, unless `approval_kept` names it.
+  A booking says whose name stands on it (`bookings.name_by`, set by a trigger; who asked, `requested_by`, typed
+  the note), and `private.delete_account` clears by those two. A booking from before that column goes by the first
+  name and who had to do with it (`private.booking_people`). When it can as well be the name of somebody who stays, it
+  is left; the sweep reports how many as `bookings.names_left`. Members cannot read `name_by` and `name_taken_over`,
+  so their right to read `bookings` is by column: **a new column of `bookings` needs its own `grant select`.**
+  A desk request loses the person and the note only when their account is deleted.
 - A writer holds its chain's head lock until its transaction ends. Keep transactions that write audit
   rows short, never wait on a provider inside one, and when one transaction writes to two chains use
   the same order everywhere (`booking_events`, then `payment_events`, then `agent_actions`, then

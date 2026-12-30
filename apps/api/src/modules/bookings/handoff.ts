@@ -16,6 +16,8 @@ import { movedLine } from "./agent/plan-moved";
 
 export const DESK_LINE = "Our desk is handling this booking. Nothing is booked until the venue says yes.";
 export const NAME_CHANGE_LINE = "You run this plan now. The venue still has the old name for the table. Tell them, then tap the button.";
+/** pxL2: the last organiser deleted their account, and their name and note went with it. */
+export const NEW_NAME_LINE = "Your name is on this now. Add a note if the place should know something.";
 export const deskAsks = (question: string) => `Our desk asks: ${question}`;
 
 export interface Hold {
@@ -69,6 +71,7 @@ interface Row extends Hold {
   slot: Date;
   timeZone: string | null;
   firstName: string | null;
+  newName: boolean;
 }
 
 /** What the screens show about a hand-off, or null when there is nothing to say. */
@@ -76,7 +79,11 @@ export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: 
   const [r] = await tx<Row[]>`
     select h.holder, coalesce(h.with_desk, false) as with_desk, h.question, coalesce(h.name_change_due, false) as name_change_due,
            b.state, b.agent_memory is not null as agent, pl.name as place_name, b.party_size, b.code,
-           coalesce(b.confirmed_slot, b.requested_slot) as slot, c.time_zone, u.first_name
+           coalesce(b.confirmed_slot, b.requested_slot) as slot, c.time_zone, u.first_name,
+           -- Until it goes out, or this organiser has tapped send themselves.
+           b.name_taken_over and b.agent_memory is not null and b.state in ('draft', 'approved') and b.message_count = 0
+             and not exists (select 1 from public.user_approvals a where a.target_table = 'bookings' and a.target_id = b.id
+                              and a.action = 'booking_send' and a.user_id = p.organiser_id and a.used_at is not null) as new_name
       from public.bookings b
       left join public.booking_handoffs h on h.booking_id = b.id
       join public.places pl on pl.id = b.place_id
@@ -100,7 +107,8 @@ export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: 
   const moved = r.agent ? await movedLine(tx, { id: booking.id, state: r.state, placeName: r.placeName }, isOrganiser) : null;
   // A plan that is called off or over has nothing to hand on; the booking's own status says it.
   if (moved) return moved.why === "over" ? null : { withDesk: false, line: moved.line, nameChange: null };
-  return nameChange ? { withDesk: false, line: NAME_CHANGE_LINE, nameChange } : null;
+  if (nameChange) return { withDesk: false, line: NAME_CHANGE_LINE, nameChange };
+  return isOrganiser && r.newName ? { withDesk: false, line: NEW_NAME_LINE, nameChange: null, newName: true } : null;
 }
 
 /**

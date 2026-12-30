@@ -481,6 +481,27 @@ describe("states", () => {
     expect(screen.queryByTestId("link-refused")).toBeNull();
   });
 
+  it("offline: a pasted link and a tap on Send lose nothing; back online, the next Send makes its card", async () => {
+    env.net = { isConnected: false, isInternetReachable: false };
+    const s = await hostSetup();
+    const ui = () => s.wrap(<Host context={contextFor("place", { name: "Lantern House", id: PLACE_ID })} />);
+    const view = render(ui());
+    fireEvent.click(await screen.findByRole("button", { name: "Ask Tilly" }));
+    const box = () => screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement;
+    await screen.findByRole("textbox", { name: "Ask Tilly" });
+    fireEvent.change(box(), { target: { value: "https://www.lantern-house.example/menu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(box().value).toBe("https://www.lantern-house.example/menu");
+    env.net = { isConnected: true, isInternetReachable: true };
+    view.rerender(ui());
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(screen.queryByTestId("card-link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(screen.getAllByTestId("card-link")).toHaveLength(1);
+    expect(box().value).toBe("");
+  });
+
   it("the connection drops after the tap: the turn says You're offline, with no retry button", async () => {
     usePort(async () => { throw new Error("Network request failed"); });
     await openOnPlace();

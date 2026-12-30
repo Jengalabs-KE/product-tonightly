@@ -53,7 +53,7 @@ export type LinksAndPostersOptions = {
 };
 
 export type LinksAndPosters = {
-  /** The kit's `onPasteLink`. True when a card was made; false offline. */
+  /** The kit's `onPasteLink`. True when the address has its card (made now or before); false offline. */
   onPasteLink: (url: string) => boolean;
   /** The kit's `onPhoto`, and the "Send a screenshot" button. */
   onPhoto: () => void;
@@ -130,7 +130,8 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
 
   const add = useCallback((e: NewExtra) => {
     setExtras((list) => {
-      // One sign-in card and one of each note is enough.
+      // One sign-in card, one of each note and one card for each address is enough.
+      if (e.kind === "link" && list.some((x) => x.kind === "link" && x.url === e.url)) return list;
       if (e.kind === "sign-in" && list.some((x) => x.kind === "sign-in")) return list;
       if (e.kind === "note" && list.some((x) => x.kind === "note" && x.text === e.text)) return list;
       return [...list, { ...e, id: uuid(), at: live.current.turns } as Extra];

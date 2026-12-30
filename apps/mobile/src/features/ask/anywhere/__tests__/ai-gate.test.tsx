@@ -81,6 +81,21 @@ describe("C-AI on the Tilly sheet", () => {
     expect(await kv.get("tonightly.ask.ai.device")).toBe("no");
   });
 
+  it("after Not now, two pasted addresses get their cards and Send still sends nothing", async () => {
+    const { kv } = await setup();
+    const no = await screen.findByTestId("ask-ai_assistant-no");
+    await act(async () => fireEvent.click(no));
+    const box = screen.getByRole("textbox", { name: "Ask Tilly" });
+    fireEvent.change(box, { target: { value: "Which, https://www.lantern-house.example/menu or https://tickets.example/jazz?" } });
+    await waitFor(() => expect(screen.getAllByTestId("card-link")).toHaveLength(2));
+    const net = vi.spyOn(globalThis, "fetch");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    expect(hold.ask).not.toHaveBeenCalled();
+    expect(net).not.toHaveBeenCalled();
+    expect(await kv.get("tonightly.ask.ai.device")).toBe("no");
+    net.mockRestore();
+  });
+
   it("sends the held prompt after Allow and ask", async () => {
     await setup();
     const yes = await screen.findByTestId("ask-ai_assistant-yes");

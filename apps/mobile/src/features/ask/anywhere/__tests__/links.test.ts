@@ -192,6 +192,22 @@ describe("linkIn and wordsWithoutLinks", () => {
     expect(wordsWithoutLinks("https://example.com/a and https://example.org/b")).toBe("and https://example.org/b");
     expect(wordsWithoutLinks("see https://x.com/lantern/status/1 and http://localhost:3000/x")).toBe("see and");
   });
+
+  it("closing marks are no part of the address, the same ones the kit leaves out", () => {
+    for (const text of ["[L]", "<L>", "{L}", "“L”", "‘L’", "L…", "L's list", "I like L’s.", "(see L)."]) {
+      expect(linkIn(text.replace("L", "https://example.com/x")), text).toBe("https://example.com/x");
+    }
+    expect(linkIn("(see https://example.com/Jazz_(band))")).toBe("https://example.com/Jazz_(band)");
+    expect(linkIn("https://- then https://example.com/x")).toBe("https://example.com/x");
+  });
+
+  it("the closing marks leave with the address: marks alone are not words to ask", () => {
+    for (const text of ["[L]", "<L>", "“L”", "(L).", "L…", "L's"]) expect(wordsWithoutLinks(text.replace("L", "https://example.com/x")), text).toBeNull();
+    expect(wordsWithoutLinks("is [https://example.com/x] open?")).toBe("is [ open?");
+    expect(wordsWithoutLinks("see https://example.com/x's menu")).toBe("see menu");
+    // A later address that was not sent before is still not sent: with its bracket it read as no web page.
+    expect(wordsWithoutLinks("https://example.com/a and <https://example.org>")).toBe("and <");
+  });
 });
 
 /* ---------------- the readers ---------------- */

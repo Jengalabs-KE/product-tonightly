@@ -107,30 +107,53 @@ export function hostLabel(url: string): string {
 
 const WEB_LINK = /\bhttps?:\/\/\S+/i;
 
-/** The first http or https address in the text, with a sentence's closing punctuation taken off; or null. Text only: nothing is opened. */
-export function linkIn(text: string): string | null {
-  const m = WEB_LINK.exec(text);
-  if (!m) return null;
-  let url = m[0];
-  while (/[.,;:!?'"]$/.test(url) || (url.endsWith(")") && !url.includes("("))) url = url.slice(0, -1);
-  return /^https?:\/\/[^\s/?#.]/i.test(url) ? url : null;
+/** The same marks and the same rule as the kit's `findWebLink`, so the address with a card is the one taken out here. */
+const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？";
+const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【" };
+
+function trimAddress(run: string): string {
+  let url = run;
+  for (;;) {
+    const last = url.slice(-1);
+    const open = OPENS[last];
+    if (/['’]s$/i.test(url)) url = url.slice(0, -2);
+    else if (END_MARKS.includes(last) || (open && url.split(last).length > url.split(open).length)) url = url.slice(0, -1);
+    else return url;
+  }
 }
 
+/** The first address in the text, and the run of letters it sits in (its closing marks with it). */
+function firstAddress(text: string): { url: string; run: string } | null {
+  for (const [run] of text.matchAll(new RegExp(WEB_LINK, "gi"))) {
+    const url = trimAddress(run);
+    if (/^https?:\/\/[^\s/?#.@:-]/i.test(url)) return { url, run };
+  }
+  return null;
+}
+
+/** The first http or https address in the text, with closing marks taken off; or null. Text only: nothing is opened. */
+export function linkIn(text: string): string | null {
+  return firstAddress(text)?.url ?? null;
+}
+
+/** Nothing but spaces, brackets, quotes and stops: what is left of "(see nothing)" once its address is out. */
+const ONLY_MARKS = /^[\s.,;:!?'"`…‘’“”«»‹›。、，！？()[\]{}<>（）【】]*$/;
+
 /**
- * The words to send to Tilly once a link has its own card: the first address is taken out, and so is any social or
- * refused address after it (those never travel anywhere). Null when nothing but links was typed.
+ * The words to send to Tilly once a link has its own card: the first address is taken out with its closing marks, and
+ * so is any social or refused address after it (those never travel anywhere). Null when no words are left.
  */
 export function wordsWithoutLinks(text: string): string | null {
-  const first = linkIn(text);
   // No address in it: the words go as they are typed.
-  if (!first && !WEB_LINK.test(text)) return text.trim() || null;
-  let rest = first ? text.replace(first, " ") : text;
-  rest = rest.replace(/\bhttps?:\/\/\S+/gi, (found) => {
+  if (!WEB_LINK.test(text)) return text.trim() || null;
+  const first = firstAddress(text);
+  const rest = (first ? text.replace(first.run, " ") : text).replace(/\bhttps?:\/\/\S+/gi, (found) => {
     const url = linkIn(found);
-    return url && classifyLink(url) === "web" ? found : " ";
+    // Both readings must call it a web page: with the marks still on, and with them off.
+    return url && classifyLink(url) === "web" && classifyLink(found.replace(/[.,;:!?'")]+$/, "")) === "web" ? found : " ";
   });
   const words = rest.replace(/\s+/g, " ").trim();
-  return words ? words : null;
+  return ONLY_MARKS.test(words) ? null : words;
 }
 
 /* ---------------- the reader: a port, with a fixture behind it ---------------- */

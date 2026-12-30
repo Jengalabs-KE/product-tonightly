@@ -186,6 +186,50 @@ describe("a pasted link in the sheet", () => {
   });
 });
 
+describe("the box, seen from the app (open rows pui05)", () => {
+  const linkCards = () => screen.queryAllByTestId("link-answer");
+  const start = async () => {
+    const s = await setup({ signedIn: false });
+    render(s.wrap(<TillyHeaderButton context={contextFor("activity")} />));
+    await open();
+    return s;
+  };
+
+  it("two addresses in one paste get a card each; only the words and the second web address are asked, as before", async () => {
+    await start();
+    paste("Which is better, https://www.lantern-house.example/menu or https://tickets.example/jazz?");
+    await waitFor(() => expect(linkCards()).toHaveLength(2));
+    expect(hold.ask).not.toHaveBeenCalled();
+    expect(net).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(1));
+    expect(sentTexts()).toEqual(["Which is better, or https://tickets.example/jazz?"]);
+    expect(linkCards()).toHaveLength(2);
+  });
+
+  it("an address in square brackets moves into its card with its brackets, and nothing is left to send", async () => {
+    await start();
+    paste("[https://www.lantern-house.example/menu]");
+    await screen.findByTestId("link-answer");
+    expect(screen.getByTestId("link-answer").textContent).toContain("Source: lantern-house.example");
+    expect(field()).toHaveProperty("value", "");
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(hold.ask).not.toHaveBeenCalled();
+  });
+
+  it("the same address pasted again, after the app emptied the field, leaves the field again and keeps one card", async () => {
+    await start();
+    paste("https://www.lantern-house.example/menu");
+    await waitFor(() => expect(linkCards()).toHaveLength(1));
+    expect(field()).toHaveProperty("value", "");
+    paste("https://www.lantern-house.example/menu");
+    await tick();
+    expect(field()).toHaveProperty("value", "");
+    expect(linkCards()).toHaveLength(1);
+    expect(hold.ask).not.toHaveBeenCalled();
+  });
+});
+
 describe("a photo in the sheet", () => {
   it("signed out: one line and a Sign in button, with no picker and no page change", async () => {
     const s = await setup({ signedIn: false });

@@ -229,8 +229,8 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         value={text}
         onChangeText={setText}
         onSend={(t) => {
-          // Also while a question waits: the words stay in the field.
-          if (offlineRef.current || aiHeld) return;
+          // Also while a question waits: the words stay in the field, and may be sent again.
+          if (offlineRef.current || aiHeld) return false;
           setText("");
           // A link already has its card: only the words around it go to Tilly.
           const words = shared.askText(t);
@@ -240,8 +240,10 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         onMic={() => leave("/ask?voice=1")}
         onPhoto={shared.onPhoto}
         onPasteLink={(url) => {
-          // Offline no card is made, so the link stays in the field.
-          if (shared.onPasteLink(url)) setText((t) => shared.fieldAfterPaste(t, url));
+          // Offline no card is made, so the link stays in the field, and the sheet offers it again.
+          const taken = shared.onPasteLink(url);
+          if (taken) setText((t) => shared.fieldAfterPaste(t, url));
+          return taken;
         }}
       >
         {offline || notice || aiCard || turns.length || shared.any ? (

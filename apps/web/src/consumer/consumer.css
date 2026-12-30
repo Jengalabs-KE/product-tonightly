@@ -105,8 +105,6 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 .c-grid-2 { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
 .c-grid > .tn-card, .c-grid-2 > .tn-card { width: auto !important; }
-/* Explore's place cards: the line ends with the distance, so it wraps and is not cut. */
-.c-places .tn-card-body > p.tn-ell { white-space: normal; }
 .c-scroller { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: var(--space-4); overflow-x: auto; padding-bottom: 0.25rem; scroll-snap-type: x mandatory; }
 .c-scroller > * { scroll-snap-align: start; }
 @media (min-width: 900px) { .c-scroller { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); overflow: visible; } }

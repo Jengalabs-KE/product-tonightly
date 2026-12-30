@@ -105,7 +105,8 @@ describe("a place photo that cannot be read (m8)", () => {
     expect(host.querySelector("img")).toBeNull();
     expect(host.querySelector('[data-art="lead"]')).not.toBeNull();
     expect(host.textContent).not.toContain("A. Credit");
-    expect(host.textContent).toContain("Illustrations stand in until the venue adds photos.");
+    expect(host.textContent).toContain("The photo could not be loaded. Illustrations stand in for now.");
+    expect(host.textContent).not.toContain("until the venue adds photos");
     expect(host.querySelector(".c-gallery")!.getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -187,7 +188,7 @@ describe("Explore's count, distance chip and cards (m12, m13, m14)", () => {
   it("lets the card line with the distance wrap", async () => {
     api.places = [row(1)];
     expect(await explore({ category: "food" })).toContain('class="c-grid c-places"');
-    const css = readFileSync(join(import.meta.dirname, "../../src/consumer/consumer.css"), "utf8");
+    const css = readFileSync(join(import.meta.dirname, "explore/places.css"), "utf8");
     expect(css).toMatch(/\.c-places \.tn-card-body > p\.tn-ell \{ white-space: normal; \}/);
   });
 });

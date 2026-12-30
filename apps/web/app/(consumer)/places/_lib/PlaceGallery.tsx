@@ -26,7 +26,7 @@ export function PlaceGallery({ photo, lead, children }: { photo: Photo | null; l
         {children}
       </div>
       <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>
-        {shown ? `Photo: ${shown.credit}. Illustrations fill the rest.` : "Illustrations stand in until the venue adds photos."}
+        {shown ? `Photo: ${shown.credit}. Illustrations fill the rest.` : photo ? "The photo could not be loaded. Illustrations stand in for now." : "Illustrations stand in until the venue adds photos."}
       </Text>
     </>
   );

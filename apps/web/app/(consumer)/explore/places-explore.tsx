@@ -17,6 +17,7 @@ import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { loadTrending, trendKind, type TrendKind } from "./trending";
 import { TrendingLoading, TrendingSection } from "./TrendingSection";
 import { thingsToDo, withThings } from "./ThingsToDo";
+import "./places.css";
 
 // "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
 const CATEGORIES = ["food", "family", "culture", "hospitality", "wellness", "business", "drinks", "nightlife", "other"];

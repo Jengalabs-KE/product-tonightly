@@ -24,8 +24,10 @@ import {
   approvalDetailsFor, AGENT_FREE_FOR_DRAFT, contextFor, deskHasOne, insertDraft, latestAgentBooking, loadAgentBooking, presentBooking, runAgentEvent,
   type AgentRow, type bookingOut,
 } from "./store";
+import { tableWantedAgain } from "./jobs";
 import { holdOf } from "../handoff";
 import type { Tx } from "../../../lib/db";
+import { venueWord } from "./venue-word";
 import type { Deps } from "../../../deps";
 import { requireMadeUp, venueGuardOn, venueVerdicts } from "../../../lib/venue-guard";
 
@@ -82,7 +84,9 @@ function refusalMessage(reason: string | undefined): string {
   if (r === "plan_moved:changed") return "Your plan's place or time changed since we asked this venue. Withdraw this request, then ask again.";
   // Before "used" below, which "paused" ends with.
   if (/agent_paused/.test(r)) return OFF.booking;
-  if (/venue_paused_by_ops/.test(r)) return OFF.bookingVenue;
+  // By staff, or because the venue wrote something nobody has read yet.
+  if (/venue_paused/.test(r)) return OFF.bookingVenue;
+  if (r === "venue_reading") return OFF.bookingReading;
   if (/city_paused/.test(r)) return OFF.bookingCity;
   if (/expired/.test(r)) return "That tap has expired. Check the details and tap again.";
   if (/used/.test(r)) return "That tap was already used. Tap again.";
@@ -93,6 +97,11 @@ function refusalMessage(reason: string | undefined): string {
   if (/attempt_limit/.test(r)) return "Tilly has asked three places for this plan. Book the next one yourself, or ask our desk.";
   if (/no_opt_in|venue/.test(r)) return "Tilly can't message this venue now.";
   return "That can't be done now.";
+}
+
+/** Another group's reply is with the reader for these seconds: the same tap works in a minute. */
+async function orReading(tx: Tx, placeId: string, ctx: TB.SendContext, reason: string): Promise<string> {
+  return /venue_paused/.test(reason) && !anyPause(ctx.pauses) && (await venueWord(tx, placeId)).reading ? "venue_reading" : reason;
 }
 
 /** Runs one organiser event on a booking; spends a fresh tap only when the machine used it. */
@@ -111,7 +120,7 @@ async function organiserEvent(
   const { event, tap } = await build(row, ctx);
   const r = await runAgentEvent(tx, row, event, { cause: "user", by: userId, freshApprovalId: tap?.id });
   // Refused: answered after the commit, so the refusal stays in the log (approvals/gate.ts).
-  if (r.first.outcome === "refused") return { refused: r.first.reason ?? "" };
+  if (r.first.outcome === "refused") return { refused: await orReading(tx, row.placeId, ctx, r.first.reason ?? "") };
   if (tap) {
     // Spent once, in this transaction, with exactly the details the machine checked. A step that
     // logged a refusal for this tap (its message was blocked) leaves it unspent.
@@ -242,6 +251,9 @@ export const tillyBookingHandlers: AgentHandlers = {
         if (!body.accept) return { event: { type: "decline_counter" } };
         // Paused: the yes could not reach the venue, so it is not taken. Declining and withdrawing still work.
         if (anyPause(ctx.pauses)) throw new ApiError(409, "conflict", bookingOffLine(ctx.pauses));
+        // The same when the venue said stop to another group, or wrote something nobody has read yet.
+        const open = TB.checkVenueOptIn(ctx.venue);
+        if (!open.ok) throw new ApiError(409, "conflict", refusalMessage(await orReading(tx, row.placeId, ctx, open.reason)));
         const details = approvalDetailsFor(row.agentMemory).counter_accept;
         if (!details) throw new ApiError(409, "conflict", "There's no other time to take.");
         const approval = await approvalRecord(tx, body.approvalId, user.userId, row.id);
@@ -257,7 +269,11 @@ export const tillyBookingHandlers: AgentHandlers = {
 
   withdrawTillyBooking: agentHandler("withdrawTillyBooking", async ({ deps, user, params }) => {
     return afterCommit(await deps.db.service(user.userId, (tx) =>
-      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } }),
+      organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row) => {
+        // "No longer needed" is not true when the plan has, or asks for, a table there that night by another way.
+        const wanted = await tableWantedAgain(tx, row);
+        return { event: { type: "withdraw", reason: "organiser", ...(wanted ? { tellVenue: false as const } : {}) } };
+      },
         { withdrawing: true })));
   }),
 

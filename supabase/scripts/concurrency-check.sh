@@ -102,11 +102,11 @@ check "purge vs running load: no value left" "$(q -c "select (select count(*) fr
 late=$(q -c "select set_config('tonightly.source', 'cc_vendor', true); update public.places set phone = '+000' where id = '$P'" 2>&1 || true)
 case "$late" in *"is paused"*) echo "ok   purge: a later write from the source is refused" ;; *) echo "FAIL purge: later write was not refused: $late"; fail=1 ;; esac
 
-# 6. Two nightly clean-ups at once: 20 refused event entries whose 12 months are over
+# 6. Two nightly clean-ups at once: 20 refused event entries whose 12 months, and those of their contact, are over
 q >/dev/null <<SQL
-insert into public.event_submissions (channel, status, event_name, organiser, starts_on, venue_name, area, category, contact, contact_type, has_rights, consent_version, created_at)
+insert into public.event_submissions (channel, status, event_name, organiser, starts_on, venue_name, area, category, contact, contact_type, has_rights, consent_version, created_at, updated_at)
 select 'site', 'rejected', 'Concurrency night', 'Made-up organiser', current_date, 'Made-up venue', 'Westlands', 'events', 'cc' || g || '@example.test', 'email', true, 'v1',
-       now() - interval '13 months' from generate_series(1, $N) g;
+       now() - interval '13 months', now() - interval '13 months' from generate_series(1, $N) g;
 SQL
 sweep() { q -c "begin; select 'gone:' || (r ->> 'event_submissions') || ' failed:' || (select count(*) from jsonb_each_text(r) where value like 'failed%') from (select private.retention_sweep() as r) x; select pg_sleep(2); commit;"; }
 sweep > "$TMP/night1" & sweep > "$TMP/night2" &

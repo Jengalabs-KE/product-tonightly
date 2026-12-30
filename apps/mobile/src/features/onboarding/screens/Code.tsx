@@ -32,7 +32,7 @@ const CODE_TRIES = 5;
 export function CodeScreen() {
   const router = useRouter();
   const { session, kv, api } = useShell();
-  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, invite, setInvite, setMoved, setMovedPlans, setNotMoved } = useOnboarding();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, setJustSentUntil, codeSeconds, setCodeSeconds, invite, setInvite, setMoved, setMovedPlans, setNotMoved } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +94,8 @@ export function CodeScreen() {
       setError(refused.current >= CODE_TRIES ? "This code has been refused five times. Ask for a new code." : messageFor(e));
       if (!invite) setCode(""); // an invite code is long: keep it, to fix one letter
       sent.current = null;
+      // A code that is used up, or a check refused for too many tries: a second ask must not lead back to this code.
+      if (refused.current >= CODE_TRIES || (e instanceof ApiCallError && e.status === 429)) setJustSentUntil(0);
       // Too many tries: the wait the API asked for is the earliest a new code helps.
       if (e instanceof ApiCallError && e.status === 429 && e.retryAfterSeconds) setResendAt(Date.now() + e.retryAfterSeconds * 1000);
     } finally {
@@ -110,6 +112,7 @@ export function CodeScreen() {
       const r = await session.startPhone(phone);
       refused.current = 0;
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
+      setJustSentUntil(Date.now() + r.resendAfterSeconds * 1000);
       setCodeSeconds(r.expiresInSeconds);
       setInvite(r.codeKind === "invite");
     } catch (e) {

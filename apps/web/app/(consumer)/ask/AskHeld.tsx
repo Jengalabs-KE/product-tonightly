@@ -9,6 +9,9 @@ import { AskForm } from "@/src/consumer/components/AskForm";
 import { heldQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
 import { AskAnswer } from "./AskAnswer";
 
+/** The number in the address means nothing here: another tab's, or this browser keeps nothing over a reload. */
+export const LOST = "We no longer have that question. Ask it again.";
+
 /** `linked`: the words a link or an example brought. `empty`: the page with no question. `after`: what stands under the answer. */
 export function AskHeld({ linked, empty, after, avatar }: { linked: string; empty: ReactNode; after?: ReactNode; avatar?: ReactNode }) {
   const at = useSearchParams()?.get("h") ?? null;
@@ -27,12 +30,14 @@ export function AskHeld({ linked, empty, after, avatar }: { linked: string; empt
     return () => clearTimeout(t);
   }, [at, linked]);
   /** Somebody else's question: this page has none. */
-  const gone = useCallback(() => setFound((f) => f && { ...f, question: null }), []);
+  const gone = useCallback(() => setFound((f) => f?.question ? { ...f, question: { ...f.question, text: "" } } : f), []);
   /** "Not now": the field forgets it too. */
   const drop = useCallback(() => setFound((f) => f && { ...f, dropped: true }), []);
 
   const now = found && (!at || found.at === at) ? found : null;
   const question = now?.question;
+  // With no words it was dropped here: that is no loss to speak of.
+  if (now && !question && at) return <>{empty}<div className="c-wrap c-narrow" role="status" style={{ marginTop: "0.75rem" }}><Notice>{LOST}</Notice></div></>;
   if (now && (!question || question.text.length < 2)) return <>{empty}</>;
   const text = now?.dropped ? undefined : question?.text;
   return (
@@ -40,7 +45,6 @@ export function AskHeld({ linked, empty, after, avatar }: { linked: string; empt
       <h1 className="tn-sr">{text ? `Your question to Tilly: ${text}` : "Ask Tilly"}</h1>
       <div className="c-narrow">
         <AskForm key={text ? question?.id : "none"} id="ask-again" defaultValue={text} />
-        <noscript><Notice tone="warning">Tilly needs JavaScript to answer. Turn it on and try again.</Notice></noscript>
       </div>
       {question ? <AskAnswer key={question.id} text={question.text} held={question} avatar={avatar} onGone={gone} onDrop={drop} /> : null}
       {after}

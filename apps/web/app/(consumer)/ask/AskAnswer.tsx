@@ -17,11 +17,11 @@ import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
 import { dropQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
 import { onAnswer } from "@/src/consumer/me/consentFlow";
-import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, recordTilly, saidNoElsewhere, visitorAnswer, visitorSaidSince, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
+import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noWaits, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
 import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
 import { deviceId as browserId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { AskCard } from "./AskCard";
-import { Dropped, NOT_SAVED, OFFLINE_WAITS, SignedOutCard, TillyCard, Waiting } from "./TillyCard";
+import { Dropped, NOT_SAVED, OFFLINE_WAITS, SignedOutCard, TillyCard, Waiting, mayFocus, useTyping } from "./TillyCard";
 import { toCards } from "./model";
 
 /** Tilly's words above the cards, and the cards (best first) that go with them. */
@@ -151,7 +151,7 @@ const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
 
 /** `held`: where the question is kept in this tab. `onGone`: it is somebody else's, so this page has no question. `onDrop`: a "Not now". */
 export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string; held?: HeldQuestion; avatar?: ReactNode; onGone?: () => void; onDrop?: () => void }) {
-  const { state, api, getToken, signOut } = useSession();
+  const { state, api, getToken, accountId, signOut } = useSession();
   const router = useRouter();
   const [got, setGot] = useState<Got | null>(null);
   const [wait, setWait] = useState<Wait | null>(null);
@@ -166,6 +166,10 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
   const owner = useRef(held?.owner ?? null);
   /** Just said yes for this person and question: used for one send. */
   const allowed = useRef<string | null>(null);
+  const typing = useTyping();
+  /** Where Tilly's line and her answer stand. After a tap on a card it takes the focus the button had. */
+  const place = useRef<HTMLDivElement>(null);
+  const tapped = useRef(false);
   /** How often another tab said no meanwhile. */
   const noes = useRef(0);
   const { status } = state;
@@ -179,7 +183,7 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
   useEffect(() => {
     keyNow.current = key;
     if (status === "loading" || leaving.current || dropped.current) return;
-    // What the tab held went with the sign-in, so the question is held again, for this person.
+    // What the tab held may have gone with the sign-in, so the question is held again, for this person.
     if (over && id) holdQuestion(text, id, owner.current);
     // The sign-in ended while this page was open: sign-in is opening (SignInOver.tsx), and nobody would see an answer.
     if (over && wasSignedIn.current) return;
@@ -229,6 +233,8 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
       }
       const token = await getToken();
       if (stop.signal.aborted || !token) return false; // over: the next run says so
+      // A no from here that the API does not have yet: tried again. Meanwhile it holds (accountAnswer), so the card comes.
+      if (noWaits(userId)) void saveNoAgain(api, userId, () => accountId() === userId);
       let said: TillyAnswer = null;
       let unread = false;
       try {
@@ -295,7 +301,13 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
       stop.abort();
       window.removeEventListener("storage", onStorage);
     };
-  }, [status, over, key, text, userId, id, turn, api, getToken, onGone]);
+  }, [status, over, key, text, userId, id, turn, api, getToken, accountId, onGone]);
+
+  useEffect(() => {
+    if (!tapped.current || sending !== key) return;
+    tapped.current = false;
+    if (mayFocus(typing)) place.current?.focus();
+  }, [sending, key, typing]);
 
   // Back online: read again, and the question goes on by itself after a yes.
   const offline = wait?.key === key && wait.at === "offline";
@@ -327,6 +339,7 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
     if (!yes || keyNow.current !== key) return;
     if (noes.current !== before) return setWait({ key, at: "ask" });
     allowed.current = key;
+    tapped.current = true;
     setTurn((t) => t + 1);
   };
 
@@ -341,6 +354,7 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
   const askAsVisitor = async () => {
     setWait({ key, at: "signed-out", busy: true });
     visitorChosen.current = true;
+    tapped.current = true;
     owner.current = null;
     forgetUnkeptAnswer();
     if (status === "signed-in") {
@@ -357,11 +371,15 @@ export function AskAnswer({ text, held, avatar, onGone, onDrop }: { text: string
     return (
       <div className="c-narrow" style={{ marginTop: "1rem" }}>
         <div role="status">{!waits ? <Waiting /> : waits.at === "offline" ? <Notice tone="warning">{OFFLINE_WAITS}</Notice> : null}</div>
-        {waits?.at === "ask" ? <TillyCard busy={waits.busy} problem={waits.problem} onAnswer={(yes) => void answer(yes)} /> : null}
-        {waits?.at === "signed-out" ? <SignedOutCard busy={waits.busy} onSignIn={() => void signInAgain()} onGoOn={() => void askAsVisitor()} /> : null}
+        {waits?.at === "ask" ? <TillyCard typing={typing} busy={waits.busy} problem={waits.problem} onAnswer={(yes) => void answer(yes)} /> : null}
+        {waits?.at === "signed-out" ? <SignedOutCard typing={typing} busy={waits.busy} onSignIn={() => void signInAgain()} onGoOn={() => void askAsVisitor()} /> : null}
         {waits?.at === "dropped" ? <Dropped problem={waits.problem} /> : null}
       </div>
     );
   }
-  return <AskAnswerView result={shown?.result ?? null} now={shown?.now ?? new Date(0)} who={who} ended={shown?.ended} avatar={avatar} onSignIn={() => void signInAgain()} />;
+  return (
+    <div ref={place} tabIndex={-1} style={{ outline: "none" }}>
+      <AskAnswerView result={shown?.result ?? null} now={shown?.now ?? new Date(0)} who={who} ended={shown?.ended} avatar={avatar} onSignIn={() => void signInAgain()} />
+    </div>
+  );
 }

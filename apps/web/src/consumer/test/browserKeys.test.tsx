@@ -15,7 +15,7 @@ import { SessionProvider, useSession } from "../session/SessionProvider";
 const ME = "u-made-up";
 const OTHER = "u-someone-else";
 /** Every key this app keeps in a browser, and whether it stays when a sign-in ends. A new key? Add it here. */
-const KEYS: Record<string, "goes" | "stays"> = {
+const KEYS: Record<string, "goes" | "stays" | "signed out"> = {
   "tn.savelink": "goes",
   "tn.session.v1": "goes",
   "tn.night.v1": "goes",
@@ -28,7 +28,8 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tonightly.terms.${userId}": "goes",
   "plansy.browser.plans": "goes",
   "tonightly.browser.saves": "goes",
-  "tonightly.ask.held": "goes",
+  // A question to Tilly that waits, tied to its person: gone at a sign-out, kept when the sign-in ends by itself.
+  "tonightly.ask.held": "signed out",
   "tonightly.ask.visitor": "goes",
   "plansy.browser.linkPlans": "goes",
   "plansy.explore.located": "goes",
@@ -139,7 +140,9 @@ describe("what a person leaves in the browser", () => {
     localStorage.setItem("another-app", "x");
     await end();
     const left = new Set([...Object.keys(localStorage), ...Object.keys(sessionStorage)]);
-    expect(Object.keys(KEYS).filter((k) => KEYS[k] === "goes" && left.has(real(k)))).toEqual([]);
+    const goes = _name === "a sign-out" ? ["goes", "signed out"] : ["goes"];
+    expect(Object.keys(KEYS).filter((k) => goes.includes(KEYS[k]!) && left.has(real(k)))).toEqual([]);
+    expect(left.has("tonightly.ask.held")).toBe(_name !== "a sign-out");
     for (const k of ["tn.theme", "tn.low-data", "tn.tilly-off", "tn.venue.device.v1", "another-app"]) expect(left).toContain(k);
   });
 });

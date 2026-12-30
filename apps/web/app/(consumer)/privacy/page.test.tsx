@@ -48,7 +48,8 @@ describe("/privacy", () => {
       expect(t).toMatch(mine);
       expect(notice).toMatch(full);
     }
-    for (const same of ["Tilly works by fixed rules on our own servers", "If you're under 18, use it with a parent's or guardian's permission."]) {
+    const link = "On a plan link it is different: a guest who is not signed in can ask Tilly there without being asked first. So can you while you are signed in, if this browser is a guest on that plan, also after a no to Tilly. Our own fixed rules answer there, and no AI provider gets the question.";
+    for (const same of [link, "Tilly works by fixed rules on our own servers", "If you're under 18, use it with a parent's or guardian's permission."]) {
       expect(t).toContain(same);
       expect(notice).toContain(same);
     }

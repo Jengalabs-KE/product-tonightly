@@ -2,24 +2,28 @@
 // Tilly in the website's list of permissions: a no from the phone shows here, and can be turned into a yes. Made-up person.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({
-  useSession: () => ({ state: { status: "signed-in", me: { id: "u1", kind: "member", deleteAt: null } }, api, signOut: async () => undefined }),
+  useSession: () => ({ state: { status: "signed-in", me: { id: "u1", kind: "member", deleteAt: null } }, api, accountId: () => "u1", signOut: async () => undefined }),
   errorText: () => "error",
   deviceId: () => "device-1",
 }));
 const { PrivacyScreen } = await import("./PrivacyScreen");
 
 let rows: { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }[];
+const failing = new Set<string>();
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   rows = [];
+  failing.clear();
+  localStorage.clear();
   api.call.mockReset().mockImplementation(async (name: string, o?: { body: { type: string; granted: boolean; wordingVersion: string; surface: string } }) => {
+    if (failing.has(name)) throw new Error("down");
     if (name === "listConsents") return { consents: rows };
     if (name === "recordConsent") { rows = [{ ...o!.body, at: new Date().toISOString() }]; return {}; }
     return new Promise(() => undefined);
@@ -56,7 +60,7 @@ it("a no from the phone: off; the words are shown, and the yes is recorded as th
 it("no answer yet: says that the first question is asked about, and Not now is recorded", async () => {
   await mount();
   expect(on()).toBe(false);
-  expect(host.textContent).toContain("You haven't answered yet, so we ask you before your first question.");
+  expect(host.textContent).toContain("You haven't answered yet, so we ask you before your first question, except on a plan link.");
   await act(async () => sw().click());
   await button("Not now");
   expect(recorded()).toEqual([body(false)]);
@@ -72,4 +76,62 @@ it("a page that still shows an older no: Not now is saved again, over a yes give
   await button("Not now");
   expect(recorded()).toEqual([body(false)]);
   expect(on()).toBe(false);
+});
+
+describe("a no that could not be saved", () => {
+  const LINE = "Off, not saved yet.";
+  const yes = () => { rows = [{ ...body(true), at: "2026-12-01T10:00:00Z" }]; };
+  async function turnOff() {
+    yes();
+    await mount();
+    expect(on()).toBe(true);
+    failing.add("recordConsent");
+    await act(async () => sw().click());
+    await button("Turn off");
+  }
+
+  it("shows as off and not saved yet, though the account still says yes", async () => {
+    await turnOff();
+    expect(on()).toBe(false);
+    expect(host.textContent).toContain(LINE);
+    expect(rows[0]!.granted).toBe(true);
+  });
+
+  it("is said too when the answers cannot be loaded at all", async () => {
+    failing.add("listConsents");
+    localStorage.setItem("tn.tilly-off", `u1@${Date.now()}`);
+    await mount();
+    expect(sw()).toBeNull();
+    expect(host.textContent).toContain(LINE);
+  });
+
+  it("is tried again when the page is next opened, and then shows as plainly off", async () => {
+    await turnOff();
+    failing.clear();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(rows[0]!.granted).toBe(false);
+    expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+    expect(on()).toBe(false);
+    expect(host.textContent).not.toContain(LINE);
+  });
+
+  it("somebody else's is not shown", async () => {
+    yes();
+    localStorage.setItem("tn.tilly-off", `u2@${Date.now()}`);
+    await mount();
+    expect(on()).toBe(true);
+    expect(host.textContent).not.toContain(LINE);
+  });
+
+  it("a yes lifts it", async () => {
+    await turnOff();
+    failing.clear();
+    await act(async () => sw().click());
+    await button("Allow and ask");
+    expect(on()).toBe(true);
+    expect(host.textContent).not.toContain(LINE);
+    expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+  });
 });

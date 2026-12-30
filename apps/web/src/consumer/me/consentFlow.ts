@@ -33,7 +33,10 @@ export const CONSENT_ROWS: Array<{ type: ConsentKind; title: string; line: strin
 ];
 
 /** With no answer the switch is off and a question waits at the card (app/(consumer)/ask/AskAnswer.tsx). */
-export const TILLY_UNANSWERED = "You haven't answered yet, so we ask you before your first question.";
+export const TILLY_UNANSWERED = "You haven't answered yet, so we ask you before your first question, except on a plan link.";
+
+/** A no from this browser that the API does not have yet (tillyAnswer.ts). */
+export const TILLY_UNSAVED = "Off, not saved yet. No AI service gets your questions from this browser. Your other devices may not know yet.";
 
 export const OFF: Record<ConsentKind, { title: string; body: string; button: string; done: string }> = {
   contacts: {

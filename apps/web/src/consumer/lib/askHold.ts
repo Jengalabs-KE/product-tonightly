@@ -1,6 +1,7 @@
 // A question to Tilly on its way to the Ask page. It waits in this tab under a number, and the address carries only
 // the number (/ask?h=...): no question stands in an address, in the browser's history or in a log. A reload, Back and
-// the way through sign-in find it again. It goes with the tab, with a sign-out and with a "Not now".
+// the way through sign-in find it again. It goes with the tab, with a sign-out and with a "Not now". A sign-in that ends
+// by itself leaves it (session/browserKeys.ts).
 // The field of every page's top bar uses this: keep it small.
 
 const KEY = "tonightly.ask.held";
@@ -48,4 +49,5 @@ export function holdQuestion(text: string, id = Math.random().toString(36).slice
 
 export const heldQuestion = (id: string | null): HeldQuestion | null => all().find((q) => q.id === id) ?? null;
 
-export const dropQuestion = (id: string) => keep(others(id));
+/** Its words go. The number stays, so the Ask page does not call it lost. */
+export const dropQuestion = (id: string) => keep([...others(id), { id, text: "" }]);

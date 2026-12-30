@@ -3,20 +3,23 @@
 // and session; the network is a fixture that notes every call. All people, questions and answers are made up.
 import { StrictMode, act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GRILL, answerOf, ndjson, streamLines } from "./ask-fixture";
 
-const nav = vi.hoisted(() => ({ go: (_to: string): void => undefined }));
+const nav = vi.hoisted(() => ({ go: (_to: string): void => undefined, given: [] as string[] }));
 vi.mock("next/navigation", () => {
-  const router = { push: (to: string) => nav.go(to), replace: (to: string) => nav.go(to) };
+  const to = (address: string) => { nav.given.push(address); nav.go(address); };
+  const router = { push: to, replace: to };
   return { useRouter: () => router, useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => window.location.pathname };
 });
 vi.mock("@/src/consumer/components/PlaceActions", () => ({ SaveButton: () => null, ReportProblem: () => null }));
 
 const { SessionProvider, useSession } = await import("../src/consumer/session/SessionProvider");
 const { SignInOver } = await import("../src/consumer/session/SignInOver");
+const { TermsLater } = await import("../src/consumer/session/TermsLater");
 const { TopBar } = await import("../src/consumer/components/Nav");
 const { AskForm } = await import("../src/consumer/components/AskForm");
 const { useAnswers } = await import("../app/(consumer)/me/privacy/_parts/useAnswers");
@@ -79,7 +82,7 @@ function Site() {
     };
     void load();
   }, []);
-  return <SessionProvider><SignInOver /><TopBar ask={<AskForm id="top-ask" />} />{page}</SessionProvider>;
+  return <SessionProvider><SignInOver /><TermsLater /><TopBar ask={<AskForm id="top-ask" />} />{page}</SessionProvider>;
 }
 async function draw(strict = false) {
   root = createRoot(box);
@@ -117,12 +120,15 @@ function expectHeld(words = Q) {
   expect(asks()).toEqual([]);
   expect(calls.map((c) => c.url + c.headers + JSON.stringify(c.body)).join("\n")).not.toMatch(new RegExp(words.split(" ")[0]!, "i"));
   expect(decodeURIComponent(window.location.href)).not.toContain(words.split(" ")[0]);
+  // Nor in an address that our own code gave the router, which the page would have cleaned a moment later.
+  expect(nav.given.map(decodeURIComponent).join("\n")).not.toContain(words.split(" ")[0]);
 }
 
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetVisitorAnswer();
+  nav.given = [];
   calls = [];
   rows = [];
   reply = {};
@@ -166,6 +172,8 @@ describe("the card", () => {
     }
     const [yes, no] = [...card()!.querySelectorAll("button")];
     expect(no!.className).toBe(yes!.className);
+    expect(no!.getAttribute("style")).toBe(yes!.getAttribute("style"));
+    expect(parseFloat(no!.style.minHeight)).toBeGreaterThanOrEqual(44);
     // The focus is on the title, so a key pressed too early is no answer.
     expect(document.activeElement).toBe(card()!.querySelector("h2"));
   });
@@ -333,7 +341,7 @@ describe("one answer for the person", () => {
     let atSave: string | null = null;
     reply["POST /me/consents"] = () => { atSave = localStorage.getItem("tn.tilly-off"); return json(201, { consent: row(false) }); };
     await turnOffIn(document.createElement("div"));
-    expect(atSave).toBe(ME);
+    expect(atSave).toMatch(new RegExp(`^${ME}@\\d+$`));
     // Saved: the account has it, so nothing stays here.
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
   });
@@ -416,6 +424,107 @@ describe("when the answer cannot be saved or read", () => {
     delete reply["POST /me/consents"];
     await press("Allow and ask");
     await until(() => asks().length);
+    expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+  });
+
+  /** A no said at the card that the API did not take. */
+  async function lostNo() {
+    rows = [row(true)];
+    reply["GET /me/consents"] = () => json(200, { consents: [] });
+    reply["POST /me/consents"] = down;
+    await go(`/ask?q=${Q}`);
+    await until(card);
+    await press("Not now");
+    await until(() => box.querySelector('[role="alert"]'));
+    delete reply["GET /me/consents"];
+    delete reply["POST /me/consents"];
+    calls = [];
+  }
+  const NO = { type: "ai_assistant", granted: false, wordingVersion: "c-ai-1" };
+
+  it("a no that is not saved is tried again when any page opens", async () => {
+    await lostNo();
+    await go("/explore", true);
+    await until(() => localStorage.getItem("tn.tilly-off") === null);
+    expect(saved()).toEqual([expect.objectContaining(NO)]);
+    expect(rows.at(-1)!.granted).toBe(false);
+    // Once: nothing is left to save.
+    await go("/explore", true);
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("a no that is not saved is tried again at the next question, which waits at the card", async () => {
+    await lostNo();
+    await type("ask-again", "brunch");
+    await until(card);
+    await until(() => localStorage.getItem("tn.tilly-off") === null);
+    expect(saved()).toEqual([expect.objectContaining(NO)]);
+    expectHeld("brunch");
+  });
+
+  it("still not saved: the note stays, every question waits, and nothing is said twice at once", async () => {
+    await lostNo();
+    reply["POST /me/consents"] = down;
+    await go("/ask", true);
+    await type("ask-page", Q);
+    await until(card);
+    expectHeld();
+    expect(localStorage.getItem("tn.tilly-off")).toContain(ME);
+  });
+
+  it("only the reply was lost: the account has the no, so it is not sent again", async () => {
+    await lostNo();
+    rows = [row(true), row(false, "c-ai-1", "2026-12-02T08:00:00Z")];
+    await go("/explore", true);
+    await until(() => localStorage.getItem("tn.tilly-off") === null);
+    expect(saved()).toEqual([]);
+  });
+
+  it("a yes given later on another device is not written over; here the no holds until the person answers", async () => {
+    await lostNo();
+    rows = [row(true, "c-ai-1", new Date(Date.now() + 60_000).toISOString())];
+    await go("/ask", true);
+    await type("ask-page", Q);
+    await until(card);
+    expect(saved()).toEqual([]);
+    expectHeld();
+    expect(localStorage.getItem("tn.tilly-off")).toContain(ME);
+    await press("Allow and ask");
+    await until(() => asks().length);
+    expect(localStorage.getItem("tn.tilly-off")).toBeNull();
+  });
+
+  it("somebody else signs in while it is tried again: their account does not get it", async () => {
+    await lostNo();
+    let read!: () => void;
+    reply["GET /me/consents"] = (c) => c.auth === `Bearer access-${ME}` ? new Promise((r) => { read = () => r(json(200, { consents: [row(true)] })); }) : json(200, { consents: [] });
+    await go("/explore", true);
+    await until(() => read);
+    signedIn("u-someone-else");
+    await fromOtherTab(KEY, localStorage.getItem(KEY));
+    await act(async () => read());
+    await settle();
+    expect(saved()).toEqual([]);
+    expect(localStorage.getItem("tn.tilly-off")).toContain(ME);
+  });
+
+  it("a yes waits for an older no that is on its way, so the yes is the last word", async () => {
+    await lostNo();
+    let save!: () => void;
+    const order: unknown[] = [];
+    reply["POST /me/consents"] = (c) => {
+      order.push(c.body!.granted);
+      return c.body!.granted ? json(201, { consent: row(true) }) : new Promise((r) => { save = () => r(json(201, { consent: row(false) })); });
+    };
+    await type("ask-again", "brunch");
+    await until(card);
+    await until(() => save);
+    await press("Allow and ask");
+    expect(order).toEqual([false]);
+    expect(asks()).toEqual([]);
+    await act(async () => save());
+    await until(() => asks().length);
+    expect(order).toEqual([false, true]);
     expect(localStorage.getItem("tn.tilly-off")).toBeNull();
   });
 
@@ -584,5 +693,121 @@ describe("a sign-in that has ended: the question never goes out as a visitor's b
     await until(() => box.querySelector("#ask-page"));
     expectHeld();
     expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("quiet");
+  });
+});
+
+describe("a question is never lost without a word", () => {
+  it("a sign-in reaches its end date while the question waits: it is still there after more than one load, and after signing in again", async () => {
+    signedIn();
+    await go("/ask");
+    await type("ask-page", Q);
+    await until(card);
+    const at = window.location.pathname + window.location.search;
+    localStorage.setItem(KEY, JSON.stringify({ ...session(), sessionEndsAt: new Date(Date.now() - 1000).toISOString() }));
+    for (let load = 1; load <= 3; load++) {
+      await go(at, true);
+      await until(choice);
+      expectHeld();
+    }
+    signedIn();
+    await go(at, true);
+    await until(card);
+    await press("Allow and ask");
+    await until(() => asks().length);
+    expect(asks().map((c) => c.body!.text)).toEqual([Q]);
+  });
+
+  it("a chosen sign-out takes it, and nobody after them finds it", async () => {
+    signedIn();
+    await go("/ask");
+    await type("ask-page", Q);
+    await until(card);
+    const seen = vi.fn<(out: () => Promise<void>) => void>();
+    const Grab = () => { seen(useSession().signOut); return null; };
+    await close();
+    root = createRoot(box);
+    await act(async () => root!.render(<SessionProvider><Grab /></SessionProvider>));
+    await act(async () => seen.mock.lastCall![0]());
+    expect(sessionStorage.getItem("tonightly.ask.held")).toBeNull();
+  });
+
+  const LOST = "We no longer have that question. Ask it again.";
+  it("a number this tab does not know: a line says so, beside the field", async () => {
+    await go("/ask?h=unknown1", true);
+    await until(() => box.querySelector("#ask-page"));
+    expect(box.textContent).toContain(LOST);
+    expect(calls.filter((c) => c.path === "/ask")).toEqual([]);
+  });
+
+  it("after a Not now, and with no number, nothing is called lost", async () => {
+    await go("/ask", true);
+    expect(box.textContent).not.toContain(LOST);
+    await type("ask-page", Q);
+    await until(card);
+    await press("Not now");
+    await go(window.location.pathname + window.location.search, true);
+    await until(() => box.querySelector("#ask-page"));
+    expect(box.textContent).not.toContain(LOST);
+  });
+
+  it("with no scripts, every Ask field says that Tilly needs them", () => {
+    for (const id of ["top-ask", "ask-page"]) {
+      const html = renderToStaticMarkup(<AskForm id={id} />);
+      expect(html).toMatch(/<noscript[^>]*>Tilly needs JavaScript to answer\. Turn it on and try again\.<\/noscript><\/form>/);
+    }
+  });
+});
+
+describe("where the focus is", () => {
+  const field = () => box.querySelector<HTMLInputElement>("#top-ask")!;
+
+  it("the card comes while the person types the next question: the field keeps the focus", async () => {
+    signedIn();
+    let read!: () => void;
+    reply["GET /me/consents"] = () => new Promise((r) => { read = () => r(json(200, { consents: [] })); });
+    await go("/explore");
+    await type("top-ask", Q);
+    await until(() => read);
+    await act(async () => { field().focus(); field().dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => read());
+    await until(card);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("the field the question was sent from does not count as typing: the card's title gets the focus", async () => {
+    await go("/explore");
+    field().focus();
+    await type("top-ask", Q);
+    await until(card);
+    expect(document.activeElement).toBe(card()!.querySelector("h2"));
+  });
+
+  it("after Allow it goes to Tilly's line, and stays there when the answer comes", async () => {
+    let late!: () => void;
+    reply["/ask"] = () => new Promise((r) => { late = () => r(ndjson(streamLines(answerOf([GRILL])))); });
+    await go(`/ask?q=${Q}`);
+    await until(card);
+    button("Allow and ask").focus();
+    await press("Allow and ask");
+    await until(() => late);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement!.textContent).toContain("Looking for what fits");
+    await act(async () => late());
+    await until(() => box.textContent!.includes("Test Grill"));
+    expect(document.activeElement!.textContent).toContain("Test Grill");
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("the card scrolls clear of the tab bar when it takes the focus", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element, how) { scrolled(this, how); };
+    try {
+      await go(`/ask?q=${Q}`);
+      await until(card);
+      expect(scrolled).toHaveBeenCalledWith(card(), { block: "nearest" });
+      expect((card() as HTMLElement).getAttribute("style")).toContain("safe-area-inset-bottom");
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 });

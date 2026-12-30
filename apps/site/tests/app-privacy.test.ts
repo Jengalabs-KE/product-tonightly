@@ -228,6 +228,8 @@ test('the app notice covers Plansy in a browser', () => {
   assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
   assert.match(app, /It never asks your browser for your position/);
   assert.match(app, /The website asks you before your first question to Tilly/);
+  // The one place where nobody is asked first; the web app's own page says it in the same words.
+  assert.match(app, /On a plan link it is different: a guest who is not signed in can ask Tilly there without being asked first\. So can you while you are signed in, if this browser is a guest on that plan, also after a no to Tilly\. Our own fixed rules answer there, and no AI provider gets the question\./);
 });
 
 test('the keep times the nightly clean-up holds are all in the table', () => {

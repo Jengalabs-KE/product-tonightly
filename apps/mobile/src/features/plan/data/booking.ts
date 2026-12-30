@@ -10,6 +10,7 @@
  * `createApproval` (exact details); only then may the agent send. Venues that have not opted in get
  * the "message them yourself" link or the call script instead.
  */
+import type { Booking as ServerBooking } from "@tonightly/contracts";
 import type { BookingDetails } from "../logic/invite";
 
 export type BookingRoute = "whatsapp" | "self_whatsapp" | "call_self" | "walk_in";
@@ -55,6 +56,18 @@ export interface Booking {
   handoff?: { withDesk: boolean; line: string; nameChange: { name: string; messageToSend: string } | null } | null;
   /** After a cancel: what the organiser sends the venue themselves. */
   venueWords?: string | null;
+  /** The exact state on the server, so a line never says more than is so. Absent for the stand-in. */
+  on?: ServerBooking["state"];
+  /** False: no tap on this phone can take it back, so no button offers it. */
+  canCancel?: boolean;
+  /** The organiser took the venue's other time, and the venue has yet to get it. */
+  tookCounter?: boolean;
+  /** The head count of the venue's other time. */
+  counterSize?: number | null;
+  /** What the venue asked for up front, when the server says so. */
+  deposit?: { amountMinor: number | null; currency: string } | null;
+  /** After a cancel of Tilly's: the server's words on whether the venue knows. */
+  toldVenue?: string | null;
 }
 
 /** The exact details shown on the sheet; the approval stores these and the sender must match them. */

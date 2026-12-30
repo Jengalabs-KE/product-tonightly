@@ -19,8 +19,17 @@ function stateOf(b: ServerBooking): BookingState {
   if (b.approvalNeeded) return "needs_ok";
   // "handed_off" on the organiser's own routes: they asked, and nobody has said how it went.
   if (b.state === "handed_off" && b.route !== "agent") return "asked";
+  // Nothing of the organiser's own is ever "sending": an unsettled one waits for them.
+  if (b.state === "draft" && b.route !== "agent") return "needs_ok";
+  // This answer holds no other time to take, so there is nothing to tap.
+  if (b.state === "counter_offered") return "waiting";
   return screenState(b.state);
 }
+
+/** Tilly's request before the organiser's tap went through: nothing went to the venue, so it is not a booking yet. */
+const unsent = (b: ServerBooking): boolean => b.route === "agent" && b.state === "draft" && !b.approvalNeeded;
+/** Tilly's requests that no venue has (yet). */
+const NOT_OUT: readonly ServerBooking["state"][] = ["approved", "sending", "send_failed"];
 
 export interface ServerBookingsDeps {
   call: BookingCall;
@@ -64,18 +73,31 @@ export function serverBookings(d: ServerBookingsDeps): BookingPort {
       id: b.id, planId: b.planId, pitchId: place.pitchId, route: ROUTE[b.route], state: stateOf(b),
       // The server does not give the name on the table: the screens name the organiser.
       details: { venue: place.name, planDate, time: minutesOf(slot, planDate), window: null, partySize: b.partySize, name: "", notes: "" },
-      sentAt: at, seenAt: null, counterTime: null,
+      sentAt: b.route === "agent" && NOT_OUT.includes(b.state) ? null : at, seenAt: null, counterTime: null,
       // The venue never saw the code of a table the organiser booked themselves.
       code: b.route === "agent" && b.state === "confirmed" ? b.code : null,
       freeCancelUntil: null, replyMinutes: 20, createdAt: at, decision: null, updatedAt: at,
       handoff: b.handoff ?? null, venueWords: words.get(b.id) ?? null,
+      // Tilly's own are taken back on her live port only (below).
+      on: b.state, canCancel: b.route !== "agent",
     };
   };
 
+  /** Tilly's port knows the place, not always the plan's pitch for it (after a restart, or on a friend's phone). */
+  const placed = async (b: Booking, placeId: string): Promise<Booking> =>
+    b.pitchId === placeId ? { ...b, pitchId: (await placeOf(b.planId, placeId)).pitchId } : b;
+
+  /** The same for an answer to a tap, from what was read before it. */
+  const known = (b: Booking): Booking => ({ ...b, pitchId: places.get(`${b.planId}:${b.pitchId}`)?.pitchId ?? b.pitchId });
+
   const get = async (planId: string): Promise<Booking | null> => {
-    const b = await read(planId);
+    const newest = await read(planId);
+    const b = newest && !unsent(newest) ? newest : null;
     // Tilly's live port knows more about her own bookings (the steps, the venue's other time).
-    if (b?.route === "agent" && d.base.live) return (await d.base.get(planId)) ?? toBooking(b);
+    if (b?.route === "agent" && d.base.live) {
+      const live = await d.base.get(planId);
+      return live ? placed(live, b.placeId) : toBooking(b);
+    }
     const mine = d.base.live ? null : await d.base.get(planId);
     if (!b || (mine && mine.createdAt > Date.parse(b.createdAt))) return mine;
     return toBooking(b);
@@ -155,7 +177,7 @@ export function serverBookings(d: ServerBookingsDeps): BookingPort {
       change(planId, async () => d.call("answerSelfBooking", { params: { planId, bookingId: (await own(planId)).id }, body: { answer: said } })),
     approve: (planId) => change(planId, async () => d.call("approveSelfBooking", { params: { planId, bookingId: (await own(planId)).id } })),
     async acceptCounter(planId) {
-      const b = await d.base.acceptCounter(planId);
+      const b = known(await d.base.acceptCounter(planId));
       show(planId, b);
       return b;
     },
@@ -163,7 +185,7 @@ export function serverBookings(d: ServerBookingsDeps): BookingPort {
       const now = await get(planId);
       const b = await read(planId);
       if (!b || now?.id !== b.id || (b.route === "agent" && d.base.live)) {
-        const done = await d.base.cancel(planId);
+        const done = known(await d.base.cancel(planId));
         show(planId, done);
         return done;
       }

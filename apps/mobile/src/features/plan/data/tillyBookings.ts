@@ -117,16 +117,21 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       venue: b.placeName, planDate, time: minutesOf(b.slot, planDate), window: mine?.details.window ?? null,
       partySize: b.partySize, name: mine?.details.name ?? "", notes: mine?.details.notes ?? "",
     };
+    const counter = b.status.counter;
     // With a person on the desk the request is still open, whatever the agent last saw: no buttons of its own.
-    const state = b.handoff?.withDesk ? "waiting" : screenState(b.state);
+    // An other time with nothing left to take was taken: it waits for the venue to get the yes.
+    const state = b.handoff?.withDesk || (b.state === "counter_offered" && !counter) ? "waiting" : screenState(b.state);
     const seen = b.status.steps.find((s) => s.id === "seen")?.done ?? false;
     const asked = b.status.steps.find((s) => s.id === "asked")?.done ?? false;
     const updatedAt = Date.parse(b.updatedAt);
     return {
       id: b.id, planId: b.planId, pitchId: mine?.pitchId ?? b.placeId, route: "whatsapp", state, details,
-      sentAt: asked ? mine?.createdAt ?? updatedAt : null,
+      // The last change is the time it went only while nothing came after it.
+      sentAt: asked ? mine?.createdAt ?? (b.state === "sent" ? updatedAt : null) : null,
       seenAt: seen ? updatedAt : null,
-      counterTime: b.status.counter ? minutesOf(b.status.counter.slot, planDate) : null,
+      counterTime: counter ? minutesOf(counter.slot, planDate) : null,
+      counterSize: counter?.partySize ?? null,
+      tookCounter: b.state === "counter_offered" && !counter,
       code: state === "confirmed" ? b.code : null,
       freeCancelUntil: null,
       replyMinutes: 20,
@@ -134,6 +139,10 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       decision: mine?.decision ?? null,
       updatedAt,
       handoff: b.handoff ?? null,
+      on: b.state,
+      canCancel: b.status.actions.some((a) => a === "withdraw" || a === "cancel"),
+      deposit: b.status.deposit,
+      toldVenue: b.state === "cancelled_by_user" || b.state === "withdrawn" ? b.status.detail || null : null,
     };
   };
 

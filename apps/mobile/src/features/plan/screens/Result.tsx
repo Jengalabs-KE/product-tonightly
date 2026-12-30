@@ -163,7 +163,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   };
 
   const bookingLine = booking
-    ? booking.state === "confirmed" ? "You're booked." : ["declined", "no_reply"].includes(booking.state) ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
+    ? booking.state === "confirmed" ? "You're booked." : booking.on === "no_show" ? null : booking.state === "no_reply" || booking.on === "send_failed" || booking.on === "released" ? "There's no table yet. Let's re-plan." : booking.state === "declined" ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
   const people = tableSizeOf(plan);
   const timeText = day && window ? windowText(window, day) : "";

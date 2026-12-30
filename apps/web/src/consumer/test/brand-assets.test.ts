@@ -218,7 +218,7 @@ describe("web icon and metadata", () => {
   });
   it("home, get the app and the venue pages carry Plansy titles", () => {
     expect(read("app", "(consumer)", "page.tsx")).toContain('title: { absolute: "Plansy: plans with your people" }');
-    expect(read("app", "(consumer)", "get-the-app", "page.tsx")).toMatch(/title: "Get the app", description: "Plansy for iPhone/);
+    expect(read("app", "(consumer)", "get-the-app", "page.tsx")).toMatch(/title: "About the app", description: "Plansy for iPhone/);
     expect(read("app", "(venue)", "layout.tsx")).toContain('title: { default: "Plansy for venues", template: "%s · Plansy for venues" }');
   });
   it("get the app says Takes can be written on the web, with a link", () => {

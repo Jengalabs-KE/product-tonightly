@@ -137,12 +137,12 @@ export function SaveLink({ initial }: { initial: string }) {
       {link ? (
         <div className="c-stack">
           <Text variant="title-3" as="h2">{COPY.pick}</Text>
-          <TextField label="Place name" hideLabel icon="magnifying-glass" placeholder="Name of the place" value={term} onChange={(e) => { setTerm(e.target.value); setPick(null); }} />
+          <TextField id="save-place-name" label="Place name" hideLabel icon="magnifying-glass" placeholder="Name of the place" value={term} onChange={(e) => { setTerm(e.target.value); setPick(null); }} />
           {places && places.length === 0 ? <Text variant="body" color="text-2" as="p">{COPY.none}</Text> : null}
           {here && here.places === null ? (
             <Notice tone="warning">
               <p style={{ margin: "0 0 0.75rem" }}>{COPY.searchFailed}</p>
-              <Button variant="secondary" size="sm" onClick={() => { setFound(null); setAgain((n) => n + 1); }}>{COPY.searchAgain}</Button>
+              <Button variant="secondary" size="sm" onClick={() => { document.getElementById("save-place-name")?.focus(); setFound(null); setAgain((n) => n + 1); }}>{COPY.searchAgain}</Button>
             </Notice>
           ) : null}
           <div role="radiogroup" aria-label={COPY.pick} className="c-stack">

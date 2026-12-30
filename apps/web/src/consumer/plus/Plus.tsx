@@ -119,15 +119,19 @@ export function PlusNotOpenView() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const signedIn = state.status === "signed-in";
-  // Whether they told us before. `null` until the server answers; the button waits for it.
+  // The server takes interest from members only: a signed-in web guest is offered nothing here.
+  const member = state.status === "signed-in" && state.me.kind === "member";
+  const guest = state.status === "signed-in" && !member;
+  // Whether they told us before. `null` until the server answers; the button waits for it, 3 seconds at most
+  // (the server keeps the first date, so a second tap does no harm).
   const [noted, setNoted] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!member) return;
     let gone = false;
+    const late = setTimeout(() => setNoted((n) => n ?? false), 3000);
     api.call("getMyPlan").then((p) => !gone && setNoted(!!p.notifyWhenOpenAt), () => !gone && setNoted(false));
-    return () => { gone = true; };
-  }, [api, signedIn]);
+    return () => { gone = true; clearTimeout(late); };
+  }, [api, member]);
   // Saves a date on the account and sends nothing; no message is promised, the plan page says it is noted.
   const remember = async () => {
     setBusy(true);
@@ -144,10 +148,10 @@ export function PlusNotOpenView() {
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "3rem", maxWidth: 520, textAlign: "center" }} data-testid="plus-not-open">
       <Text variant="title-1" as="h1">Payment is not open yet</Text>
-      <Text variant="body" color="muted" as="p">Plus isn&apos;t on sale yet. Nothing has been charged.{signedIn && noted ? "" : " You can tell us you're interested."}</Text>
+      <Text variant="body" color="muted" as="p">Plus isn&apos;t on sale yet. Nothing has been charged.{guest || (member && noted) ? "" : " You can tell us you're interested."}</Text>
       {err ? <Notice tone="error">{err}</Notice> : null}
-      {signedIn && noted ? <Notice tone="success">We&apos;ve noted your interest.</Notice> : null}
-      {signedIn && !noted ? <Button full loading={busy || noted === null} onClick={() => void remember()} data-testid="notify-when-open">I&apos;m interested</Button> : null}
+      {member && noted ? <Notice tone="success">We&apos;ve noted your interest.</Notice> : null}
+      {member && !noted ? <Button full loading={busy || noted === null} onClick={() => void remember()} data-testid="notify-when-open">I&apos;m interested</Button> : null}
       {state.status === "signed-out" ? (
         <Link href={`/sign-in?next=${encodeURIComponent(plusHref.notOpen)}`} className="tn-btn" style={{ ...LINK, justifyContent: "center" }} data-testid="notify-sign-in">Sign in to say you&apos;re interested</Link>
       ) : null}
@@ -246,7 +250,7 @@ export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = fal
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
         {member
           ? t.plusOnSale ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link> : null
-          : guest ? null : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
+          : guest ? null : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={{ ...LINK, whiteSpace: "normal", textAlign: "center" }} data-testid="limit-sign-in">Create a free account for more asks</Link>}
         {member || guest ? <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link> : null}
       </div>
     </section>

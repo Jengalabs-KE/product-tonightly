@@ -19,9 +19,10 @@ const call = vi.fn(async (_route: string) => {
 });
 const api = { call };
 let status = "signed-in";
+let kind = "member";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/me/plan", useSearchParams: () => new URLSearchParams() }));
-vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: { status }, api }), errorText: () => "" }));
+vi.mock("@/src/consumer/session/SessionProvider", () => ({ useSession: () => ({ state: { status, me: status === "signed-in" ? { kind } : null }, api }), errorText: () => "" }));
 
 let root: Root | null = null;
 let box: HTMLDivElement;
@@ -38,6 +39,7 @@ beforeEach(() => {
   server = PLAN;
   down = false;
   status = "signed-in";
+  kind = "member";
   call.mockClear();
 });
 afterEach(async () => {
@@ -52,6 +54,26 @@ describe("Payment is not open yet", () => {
     await open(<PlusNotOpenView />);
     expect(box.querySelector('[data-testid="notify-sign-in"]')?.getAttribute("href")).toBe("/sign-in?next=%2Fplus%2Fnot-open");
     expect(interested()).toBeNull();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("offers the button after 3 seconds when the plan has no answer yet", async () => {
+    vi.useFakeTimers();
+    call.mockImplementationOnce(() => new Promise<MyPlan>(() => {}));
+    await open(<PlusNotOpenView />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2900); });
+    expect(interested()?.disabled).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(interested()?.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("offers a signed-in web guest nothing to tap, since the server takes it from members only", async () => {
+    kind = "guest";
+    await open(<PlusNotOpenView />);
+    expect(interested()).toBeNull();
+    expect(box.textContent).not.toContain("You can tell us");
+    expect(box.querySelector('[data-testid="notify-sign-in"]')).toBeNull();
     expect(call).not.toHaveBeenCalled();
   });
 
@@ -113,6 +135,11 @@ describe("plans and prices", () => {
     expect(tag.parentElement!.className).toBe("c-wrap-row");
     expect(tag.parentElement!.textContent).toContain("Prices and limits are examples, not decided yet");
     expect(tag.parentElement!.nextElementSibling!.tagName).toBe("FIELDSET");
+  });
+
+  it("lets the words of the account button at the daily limit wrap on a narrow screen", () => {
+    const a = doc(<TillyLimitPanel />).querySelector<HTMLElement>('[data-testid="limit-sign-in"]')!;
+    expect(a.style.whiteSpace).toBe("normal");
   });
 
   it("offers a visitor at the daily limit no plan to go back to", () => {

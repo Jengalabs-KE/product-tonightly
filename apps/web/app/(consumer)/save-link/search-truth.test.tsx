@@ -59,6 +59,18 @@ describe("save from a link: the place search", () => {
     expect(box.textContent).not.toContain("The search didn't work");
   });
 
+  it("keeps the keyboard's place when Search again goes away", async () => {
+    down = true;
+    await open();
+    const again = [...box.querySelectorAll("button")].find((b) => b.textContent === "Search again")!;
+    again.focus();
+    down = false;
+    await act(async () => again.click());
+    await settle();
+    expect(box.contains(again)).toBe(false);
+    expect(document.activeElement).toBe(box.querySelector('input[placeholder="Name of the place"]'));
+  });
+
   it("shows a plain kind and the area on each row", async () => {
     await open();
     expect(rows()).toEqual(["Made Up GardenStreet food · Made Up North", "Made Up GardenStreet food · Made Up South", "Made Up GardenDrinks"]);

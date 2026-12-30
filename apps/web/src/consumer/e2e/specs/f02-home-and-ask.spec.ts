@@ -1,7 +1,7 @@
 // F-2 Home and Ask (docs/product/11), consumer web. Level 1 (our own data) only: Tilly's live
 // web search is B28's; its "Searching the web..." row is tested when that lands.
 import { expect, test } from "@playwright/test";
-import { lowEnd } from "../support";
+import { lowEnd, saidYesToTilly } from "../support";
 
 test.describe("F-2 Home and Ask", () => {
   test("home shows the Ask bar, tonight's events and collections", async ({ page }, info) => {
@@ -19,6 +19,7 @@ test.describe("F-2 Home and Ask", () => {
   test("an Ask shows cards from our data in under 3 seconds, each with a label, a checked time or source, and actions", async ({ page }, info) => {
     const slow = info.project.name === "low-end-android";
     if (slow) await lowEnd(page);
+    await saidYesToTilly(page);
     await page.goto("/");
     const ask = page.locator("#hero-ask");
     // "This weekend", not "tonight": Ask keeps to opening hours, so before dawn nothing matches "tonight"
@@ -53,6 +54,7 @@ test.describe("F-2 Home and Ask", () => {
   });
 
   test("an Ask with nothing to match says so plainly", async ({ page }) => {
+    await saidYesToTilly(page);
     await page.goto("/ask?q=" + encodeURIComponent("zzqx qqvv"));
     // The empty state's title, or Tilly's own no-results words. No card of any kind may show.
     await expect(page.getByText(/^(Nothing matches all of that\.|Nothing on our list yet)/).first()).toBeVisible();

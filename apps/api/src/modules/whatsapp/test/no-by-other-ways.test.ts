@@ -236,7 +236,7 @@ describe("STOP on WhatsApp", () => {
     expect(e.lastTo(p.digits)!.text).toContain("START"); // the one answer to STOP
   });
 
-  it("the worker dies on its last try: the STOP goes back in the queue", async () => {
+  it("the worker dies on its last try: the STOP goes back in the queue, another message ends", async () => {
     const p = await fromChat();
     await comesIn(p.digits, "stop");
     await e.admin.sql`update public.jobs set attempts = 7 where kind = 'whatsapp.inbound' and state = 'queued'`;
@@ -244,6 +244,12 @@ describe("STOP on WhatsApp", () => {
     await e.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where kind = 'whatsapp.inbound' and state = 'running'`;
     await e.waWorker.releaseStale();
     expect((await e.admin.sql<{ state: string }[]>`select state from public.jobs where kind = 'whatsapp.inbound' order by id desc limit 1`)[0]!.state).toBe("queued");
+    // Not a STOP: its job carries no hash, and ends after its tries as before.
+    await e.admin.sql`delete from public.jobs where kind = 'whatsapp.inbound'`;
+    await comesIn(p.digits, "the matatu stop is far");
+    await broken(p.digits).run(8);
+    const [other] = await e.admin.sql<{ payload: object; state: string }[]>`select payload, state from public.jobs where kind = 'whatsapp.inbound'`;
+    expect([Object.keys(other!.payload), other!.state]).toEqual([["inboundId"], "failed"]);
   });
 
   it("its words are gone before it could be handled (2 days): it still holds, and a later START waits for it", async () => {
@@ -261,15 +267,6 @@ describe("STOP on WhatsApp", () => {
     await e.admin.sql`update public.jobs set run_at = now() where kind = 'whatsapp.inbound' and state = 'queued'`;
     await e.drain();
     expect(await message(p.hash)).toBe(true); // START was their last word
-  });
-
-  it("other messages from them still end after their tries, and carry no hash", async () => {
-    const p = await fromChat();
-    await comesIn(p.digits, "the matatu stop is far");
-    const [job] = await e.admin.sql<{ payload: object }[]>`select payload from public.jobs where kind = 'whatsapp.inbound' and state = 'queued'`;
-    expect(Object.keys(job!.payload)).toEqual(["inboundId"]);
-    await broken(p.digits).run(8);
-    expect((await e.admin.sql<{ state: string }[]>`select state from public.jobs where kind = 'whatsapp.inbound' order by id desc limit 1`)[0]!.state).toBe("failed");
   });
 
   it("a venue's booking talk is not taken for a STOP; its STOP is, and its page says so at once", async () => {
@@ -293,6 +290,10 @@ describe("what the app says", () => {
     const p = await chatFirst();
     expect(await row(p.m)).toMatchObject({ granted: true, surface: "whatsapp", wordingVersion: "c-wac-v1" });
     expect(await page(p.m)).toBe(true);
+    // Where WhatsApp is not set up, the list holds the stored answers alone.
+    const res = await buildApp({ ...e.deps }).request("http://api.test/me/consents", { headers: { authorization: `Bearer ${p.m.token}`, "x-forwarded-for": "10.0.0.2" } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { consents: { type: string }[] }).consents.some((c) => c.type === "whatsapp_reminders")).toBe(false);
     // Turned off from that line, with its own wording sent back, as the web page does.
     expect((await api(p.m, "POST", "/me/consents", { ...YES, granted: false, wordingVersion: "c-wac-v1" })).status).toBe(201);
     expect([(await row(p.m))!.granted, await page(p.m)]).toEqual([false, false]);
@@ -325,12 +326,5 @@ describe("what the app says", () => {
     expect([(await row(p.m))!.granted, await page(p.m), await message(p.hash)]).toEqual([false, false, false]);
     await e.say(p.digits, "start", { at: new Date(Date.now() + 1000) });
     expect([(await row(p.m))!.granted, await page(p.m), await message(p.hash)]).toEqual([true, true, true]);
-  });
-
-  it("where WhatsApp is not set up, the list holds the stored answers alone", async () => {
-    const p = await chatFirst();
-    const res = await buildApp({ ...e.deps }).request("http://api.test/me/consents", { headers: { authorization: `Bearer ${p.m.token}`, "x-forwarded-for": "10.0.0.2" } });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { consents: { type: string }[] }).consents.some((c) => c.type === "whatsapp_reminders")).toBe(false);
   });
 });

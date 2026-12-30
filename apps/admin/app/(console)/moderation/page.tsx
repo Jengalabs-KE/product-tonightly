@@ -103,7 +103,7 @@ export default async function Moderation({ searchParams }: { searchParams?: Prom
   const staff = await requireStaff("moderation");
   const asked = (await searchParams)?.closed ?? "";
   const page = /^[1-9]\d{0,4}$/.test(asked) ? Number(asked) : 1;
-  const [{ open, openTotal, appeals, targets }, closed] = await Promise.all([reportList(staff), closedWords(staff, page)]);
+  const [{ open, openTotal, appeals, targets, reasons }, closed] = await Promise.all([reportList(staff), closedWords(staff, page)]);
   return (
     <>
       <h1>Moderation</h1>
@@ -191,7 +191,12 @@ export default async function Moderation({ searchParams }: { searchParams?: Prom
                   <td>
                     <Target t={t} row={targets[`${t}:${String(r.target_id)}`]} />
                   </td>
-                  <td>Decision: {show(r.decision)}</td>
+                  <td>
+                    Decision: {show(r.decision)}
+                    <div className="small" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>
+                      {reasons[String(r.id)] ? `Reason given: “${reasons[String(r.id)]}”` : "No reason is on record for it."}
+                    </div>
+                  </td>
                   <td>
                     <ActionForm action="report.appeal" fixed={{ reportId: r.id }} submit="Judge" inline>
                       <div className="field">

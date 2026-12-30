@@ -137,7 +137,7 @@ test("5. takedowns show a visible 24-hour countdown", async ({ page }) => {
   await page.waitForURL(/\/takedowns\/[0-9a-f-]{36}/);
   await expect(page.getByTestId("takedown-clock")).toContainText("left");
   await page.getByTestId("takedown-act").getByLabel("Action").selectOption("hide");
-  await page.getByTestId("takedown-act").getByRole("button", { name: "Do it" }).click();
+  await page.getByTestId("takedown-act").getByRole("button", { name: "Hide now" }).click();
   await expect(page.getByTestId("takedown-act").getByRole("status")).toHaveText("Done.");
   await expect(page.locator(".badge", { hasText: "hidden" }).first()).toBeVisible();
   // Nothing is chosen for the next press.
@@ -160,7 +160,7 @@ test("5b. a wrong listing is swapped while the request stays open; Remove asks f
   await page.getByTestId("save-targets").click();
   await expect(picker).toContainText("Listings saved.");
   await act.getByLabel("Action").selectOption("hide");
-  await act.getByRole("button", { name: "Do it" }).click();
+  await act.getByRole("button", { name: "Hide now" }).click();
   await expect(act.getByRole("status")).toHaveText("Done.");
 
   await find("Acacia Oven");
@@ -172,7 +172,7 @@ test("5b. a wrong listing is swapped while the request stays open; Remove asks f
   await expect(picker).not.toContainText("Baobab Bakery");
 
   // Nothing chosen: nothing sent. Remove without a reason: nothing sent. A "no" to the question: nothing sent.
-  await act.getByRole("button", { name: "Do it" }).click();
+  await act.getByRole("button", { name: "Confirm" }).click();
   await act.getByLabel("Action").selectOption("remove");
   await act.getByRole("button", { name: "Remove for good" }).click();
   await act.getByLabel(/^Reason/).fill("The venue asked us to");

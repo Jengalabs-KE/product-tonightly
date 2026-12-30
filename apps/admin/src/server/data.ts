@@ -315,7 +315,7 @@ export async function closedWords(staff: Staff, page: number): Promise<{ rows: R
   return { rows: rows(r, "closed reports"), total: r.count ?? 0 };
 }
 
-export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row> }> {
+export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row>; reasons: Record<string, string> }> {
   const c = db(staff);
   const [{ open, openTotal }, appeals] = await Promise.all([
     openReports(c),
@@ -341,7 +341,19 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal
       if (copy) targets[`plan_guest_words:${String(r.target_id)}`] = copy;
     }
   };
+  // Why the first decision was made: the newest note of that same decision on the same thing.
+  const reasons: Record<string, string> = {};
+  const loadReasons = async () => {
+    if (appeals.length === 0) return;
+    const notes = rows(await c.from("moderation_actions").select("target_table, target_id, action, reason, created_at")
+      .in("target_id", [...new Set(appeals.map((r) => r.target_id as string))]).order("created_at", { ascending: false }).limit(500), "why each decision was made");
+    for (const r of appeals) {
+      const note = notes.find((n) => n.target_table === r.target_table && n.target_id === r.target_id && n.action === r.decision);
+      if (note?.reason) reasons[String(r.id)] = String(note.reason);
+    }
+  };
   await Promise.all([
+    loadReasons(),
     loadWords(),
     load("takes", "id, body, overall, status, place_id, event_id, author_id, is_safety_report, created_at"),
     load("take_comments", "id, body, status, take_id, author_id, created_at"),
@@ -350,7 +362,7 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal
     load("events", COLUMNS.events_brief),
     load("party_details", "plan_id, type, visibility, max_guests, adults_only"),
   ]);
-  return { open, openTotal, appeals, targets };
+  return { open, openTotal, appeals, targets, reasons };
 }
 
 // X6 Takedowns ------------------------------------------------------------------------------------
@@ -417,24 +429,40 @@ export async function agentOverview(staff: Staff) {
   const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
   const [runs, actions, pauses] = await Promise.all([
     c.from("agent_runs").select("id, agent, outcome, cost_micro_usd, latency_ms, level_used, started_at, tool_calls").gte("started_at", since)
-      .order("started_at", { ascending: false }).limit(5000).then((r) => rows<{ agent: string; outcome: string | null; cost_micro_usd: number; latency_ms: number | null }>(r, "agent runs")),
+      .order("started_at", { ascending: false }).limit(5000).then((r) => rows<{ id: string; agent: string; outcome: string | null; cost_micro_usd: number; latency_ms: number | null; started_at: string }>(r, "agent runs")),
     c.from("agent_actions").select("seq, run_id, actor, action, target_table, target_id, approval_id, result, refusal_reason, cost_micro_usd, created_at")
       .order("seq", { ascending: false }).limit(100).then((r) => rows(r, "agent actions")),
     c.from("agent_pauses").select("id, scope, target, set_by, reason, until, created_at").order("created_at", { ascending: false }).limit(200)
       .then((r) => rows<Row & { until: string | null }>(r, "pauses")),
   ]);
+  const bad = (r: { outcome: string | null }) => !!r.outcome && /fail|error|refus/i.test(r.outcome);
   const byAgent = new Map<string, { runs: number; failed: number; cost: number; latency: number[] }>();
   for (const r of runs) {
     const a = byAgent.get(r.agent) ?? { runs: 0, failed: 0, cost: 0, latency: [] };
     a.runs++;
-    if (r.outcome && /fail|error|refus/i.test(r.outcome)) a.failed++;
+    if (bad(r)) a.failed++;
     a.cost += Number(r.cost_micro_usd ?? 0);
     if (r.latency_ms) a.latency.push(r.latency_ms);
     byAgent.set(r.agent, a);
   }
   const active = pauses.filter((p) => !p.until || new Date(p.until).getTime() > Date.now());
   const ended = pauses.filter((p) => p.until && new Date(p.until).getTime() <= Date.now()).slice(0, 20);
-  return { byAgent: [...byAgent.entries()].map(([agent, v]) => ({ agent, ...v })), actions, active, ended };
+  // A paused venue by its name, and who lifted an ended pause (one that ran to its end has no such row).
+  const venueIds = [...new Set([...active, ...ended].filter((p) => p.scope === "venue").map((p) => String(p.target)))];
+  const endedIds = ended.map((p) => String(p.id));
+  const [venues, lifts] = await Promise.all([
+    venueIds.length ? c.from("places").select(COLUMNS.places_brief).in("id", venueIds).then((r) => rows(r, "paused venues")) : Promise.resolve([]),
+    endedIds.length ? c.from("audit_log").select("actor, target_id").eq("action", "admin.pause.lift").in("target_id", endedIds).then((r) => rows(r, "who lifted pauses")) : Promise.resolve([]),
+  ]);
+  return {
+    byAgent: [...byAgent.entries()].map(([agent, v]) => ({ agent, ...v })),
+    failedRuns: runs.filter(bad).slice(0, 20),
+    actions,
+    active,
+    ended,
+    venueNames: Object.fromEntries(venues.map((v) => [String(v.id), String(v.name)])),
+    liftedBy: Object.fromEntries(lifts.map((l) => [String(l.target_id), l.actor as string | null])),
+  };
 }
 
 // X8 Bookings -------------------------------------------------------------------------------------
@@ -621,12 +649,24 @@ export async function ownSourcesOverview(staff: Staff) {
 
 // Activity and staff ------------------------------------------------------------------------------
 
-export async function activity(staff: Staff, f: { action?: string; actor?: string; target?: string } = {}): Promise<Row[]> {
-  let q = db(staff).from("audit_log").select("seq, actor, actor_role, action, target_table, target_id, detail, created_at").order("seq", { ascending: false }).limit(200);
-  if (f.action) q = q.like("action", `${f.action.replace(/[%_]/g, "")}%`);
-  if (f.actor) q = q.eq("actor", f.actor);
-  if (f.target) q = q.eq("target_id", f.target);
+export const ACTIVITY_LIMIT = 200;
+
+/** The newest rows. `action` matches any part of the name, `target` the start of the ID; `actors` empty finds nothing. */
+export async function activity(staff: Staff, f: { action?: string; actors?: string[]; target?: string } = {}): Promise<Row[]> {
+  if (f.actors && f.actors.length === 0) return [];
+  // A typed % or \ is meant as itself; _ stays, as action names hold it.
+  const typed = (v: string) => v.trim().replace(/[\\%]/g, "\\$&");
+  let q = db(staff).from("audit_log").select("seq, actor, actor_role, action, target_table, target_id, detail, created_at").order("seq", { ascending: false }).limit(ACTIVITY_LIMIT);
+  if (f.action) q = q.like("action", `%${typed(f.action)}%`);
+  if (f.actors) q = q.in("actor", f.actors);
+  if (f.target) q = q.like("target_id", `${typed(f.target)}%`);
   return rows(await q, "the activity log");
+}
+
+/** Area names by ID, for log rows that keep the ID only. */
+export async function areaNames(staff: Staff): Promise<Record<string, string>> {
+  const list = rows(await db(staff).from("areas").select("id, name").limit(500), "areas");
+  return Object.fromEntries(list.map((a) => [String(a.id), String(a.name)]));
 }
 
 export async function staffList(staff: Staff): Promise<Row[]> {

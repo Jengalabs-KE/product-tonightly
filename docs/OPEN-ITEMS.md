@@ -64,7 +64,8 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
-| walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |
+| walk, staff console (N32) | `supabase/migrations` (source-quality checks) | The rule that only the founder answers the founder's rows is held by the console screen alone, and earlier answers still count. Holding it below the screen needs a database step. | minor |
+| walk, staff console (N36) | `apps/api/src/modules/places/routes.ts` (plain place search) | The plain list on Explore and its search by name still show a hidden area's places, with no message. The console now says so. Whether they should hide them is the owner's call, and the file is outside the console. | minor |
 | walk, website | `.review/pwalk16-r1.md` | 18 minor findings. | minor |
 | pwfix-nightfacts read, 24 Dec 2026 | apps/web/app/(guest)/_components/guest/GuestApp.tsx | On a past plan, a called-off event now shows in place of 'That was the night'. | minor |
 | pwfix-chk-h and pwfix-chk-k, 24 Dec 2026 | apps/mobile/src/features/plan/data/serverBookings.ts | BEFORE THE BOOKING SWITCH GOES ON: A booking request that was drafted but never went out is shown on the phone as sent, nor can it be cancelled there. Only with Tilly's live booking switched on; no build switches it on today. Fix before it is. | major |

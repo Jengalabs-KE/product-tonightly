@@ -1,14 +1,18 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
-import { agentOverview, staffNames } from "@/src/server/data.ts";
+import { agentOverview, placeSearch, staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { AGENTS } from "@/src/contract/admin.ts";
 import { formatTime, show, usd } from "@/src/lib/format.ts";
 
 export const metadata = { title: "Agents" };
 
-export default async function Agents() {
+export default async function Agents({ searchParams }: { searchParams?: Promise<{ venue?: string }> }) {
   const staff = await requireStaff("agents");
-  const [d, names] = await Promise.all([agentOverview(staff), staffNames(staff)]);
+  const venue = ((await searchParams)?.venue ?? "").trim();
+  const [d, names, found] = await Promise.all([agentOverview(staff), staffNames(staff), venue.length >= 2 ? placeSearch(staff, venue) : []]);
+  const isFounder = staff.roles.includes("founder");
+  const targetName = (p: Record<string, unknown>) => (p.scope === "venue" ? (d.venueNames[String(p.target)] ?? show(p.target)) : show(p.target ?? "everything"));
+  const twice = (p: Record<string, unknown>) => d.active.some((o) => o.id !== p.id && o.scope === p.scope && o.target === p.target);
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
   const everything = d.active.find((p) => p.scope === "all");
   return (
@@ -53,6 +57,31 @@ export default async function Agents() {
           )}
         </tbody>
       </table>
+      {d.failedRuns.length ? (
+        <>
+          <h3 style={{ marginTop: 12 }}>Failed or refused runs, newest first{d.failedRuns.length === 20 ? " (the last 20)" : ""}</h3>
+          <table className="small" data-testid="failed-runs">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Agent</th>
+                <th>What was recorded</th>
+                <th>Run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.failedRuns.map((r) => (
+                <tr key={r.id}>
+                  <td>{formatTime(r.started_at)}</td>
+                  <td>{r.agent}</td>
+                  <td>{show(r.outcome)}</td>
+                  <td className="mono">{r.id}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
 
       <h2>Pause switches</h2>
       <div className="grid2">
@@ -75,7 +104,8 @@ export default async function Agents() {
                 d.active.map((p) => (
                   <tr key={String(p.id)}>
                     <td>
-                      <span className="badge warn">{show(p.scope)}</span> {show(p.target ?? "everything")}
+                      <span className="badge warn">{show(p.scope)}</span> {targetName(p)}
+                      {twice(p) ? <div className="small muted">Paused more than once: it stays paused until every one of these is lifted.</div> : null}
                     </td>
                     <td className="small">
                       {show(p.reason)}
@@ -85,11 +115,15 @@ export default async function Agents() {
                     </td>
                     <td className="small">{p.until ? formatTime(p.until as string) : "until lifted"}</td>
                     <td>
-                      <ActionForm action="pause.lift" fixed={{ pauseId: p.id }} submit="Lift" variant="plain" inline>
-                        <div className="field">
-                          <input name="reason" placeholder="Why (required)" aria-label="Why lift" required minLength={3} />
-                        </div>
-                      </ActionForm>
+                      {p.scope === "all" && !isFounder ? (
+                        <span className="small muted">Only the founder lifts this one.</span>
+                      ) : (
+                        <ActionForm action="pause.lift" fixed={{ pauseId: p.id }} submit="Lift" variant="plain" inline>
+                          <div className="field">
+                            <input name="reason" placeholder="Why (required)" aria-label="Why lift" required minLength={3} />
+                          </div>
+                        </ActionForm>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -99,18 +133,18 @@ export default async function Agents() {
         </div>
         <div className="panel">
           <h3>Pause</h3>
-          <ActionForm action="pause.set" submit="Pause" variant="danger" testId="pause-set">
+          <ActionForm action="pause.set" submit="Pause" variant="danger" testId="pause-set"
+            confirmWhen={{ field: "scope", is: "all", ask: "Pause everything? Every agent stops for everybody, and only the founder can lift it early." }}>
             <div className="field">
               <label htmlFor="p-scope">What</label>
               <select id="p-scope" name="scope" defaultValue="agent">
                 <option value="agent">One agent</option>
-                <option value="venue">One venue (its automation)</option>
                 <option value="city">One city</option>
                 <option value="all">Everything</option>
               </select>
             </div>
             <div className="field">
-              <label htmlFor="p-target">Which (agent name, venue place ID or city slug; empty for everything)</label>
+              <label htmlFor="p-target">Which (agent name or city slug; empty for everything)</label>
               <input id="p-target" name="target" list="agents-list" />
               <datalist id="agents-list">
                 {AGENTS.map((a) => (
@@ -128,6 +162,39 @@ export default async function Agents() {
               <input id="p-until" name="until" type="datetime-local" data-type="datetime" />
             </div>
           </ActionForm>
+
+          <h3 style={{ marginTop: 16 }}>Pause one venue (its automation)</h3>
+          <form className="inline-form" style={{ marginBottom: 8 }}>
+            <div className="field">
+              <input name="venue" defaultValue={venue} placeholder="Find the venue by name" aria-label="Find the venue by name" />
+            </div>
+            <button type="submit">Find venue</button>
+          </form>
+          {venue && !found.length ? <p className="small">{venue.length < 2 ? "Type at least 2 letters." : `No venue found for “${venue}”.`}</p> : null}
+          {found.length ? (
+            <ActionForm action="pause.set" fixed={{ scope: "venue" }} submit="Pause this venue" variant="danger" testId="pause-venue">
+              <div className="field">
+                <label htmlFor="pv-target">Venue</label>
+                <select id="pv-target" name="target" required defaultValue="">
+                  <option value="" disabled>Pick the venue</option>
+                  {found.map((v) => (
+                    <option key={String(v.id)} value={String(v.id)}>
+                      {String(v.name)}
+                      {v.address ? `, ${String(v.address)}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="pv-reason">Why</label>
+                <input id="pv-reason" name="reason" required minLength={3} />
+              </div>
+              <div className="field">
+                <label htmlFor="pv-until">Until (Nairobi time, optional)</label>
+                <input id="pv-until" name="until" type="datetime-local" data-type="datetime" />
+              </div>
+            </ActionForm>
+          ) : null}
         </div>
       </div>
 
@@ -176,10 +243,12 @@ export default async function Agents() {
               {d.ended.map((p) => (
                 <tr key={String(p.id)}>
                   <td>
-                    {show(p.scope)} {show(p.target ?? "everything")}
+                    {show(p.scope)} {targetName(p)}
                   </td>
                   <td>{show(p.reason)}</td>
-                  <td>ended {formatTime(p.until as string)}</td>
+                  <td>
+                    ended {formatTime(p.until as string)}, {d.liftedBy[String(p.id)] ? `lifted by ${who(d.liftedBy[String(p.id)])}` : "at its set end time"}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -6,6 +6,7 @@ import { listingSearch, takedownDetail } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { isClosedTakedown, parseTakedownRule, takedownState } from "@/src/lib/countdown.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
+import { TAKEDOWN_ASK, TAKEDOWN_ASKER, TAKEDOWN_CHANNEL, TAKEDOWN_STATE, inWords } from "@/src/lib/words.ts";
 import { TakedownActForm } from "./TakedownActForm.tsx";
 import { TargetPicker, type Pick } from "./TargetPicker.tsx";
 
@@ -47,11 +48,11 @@ export default async function TakedownPage({ params, searchParams }: { params: P
         <Countdown receivedAt={String(t.received_at)} dueAt={String(t.due_at)} state={String(t.state)} rule={rule} />
       </div>
       <p className="row small">
-        <span className="badge">{takedownState(t)}</span>
+        <span className="badge">{inWords(TAKEDOWN_STATE, takedownState(t))}</span>
         {t.legal_notice ? <span className="badge bad">legal notice: tell the founder today</span> : null}
         {t.requester_verified ? <span className="badge ok">verified requester: hide first</span> : <span className="badge">requester not verified</span>}
         <span className="muted">
-          via {show(t.channel)} · {show(t.request_type ?? t.scope)} · from a {show(t.relation ?? "requester")} · received {formatTime(t.received_at as string)} · due {formatTime(t.due_at as string)}
+          via {inWords(TAKEDOWN_CHANNEL, t.channel)} · asks: {inWords(TAKEDOWN_ASK, t.request_type ?? t.scope)} · from {t.relation ? inWords(TAKEDOWN_ASKER, t.relation) : "the requester"} · received {formatTime(t.received_at as string)} · due {formatTime(t.due_at as string)}
         </span>
       </p>
       <div className="grid2">
@@ -67,8 +68,8 @@ export default async function TakedownPage({ params, searchParams }: { params: P
               </p>
             ))}
             <p className="small muted">
-              The requester&apos;s contact ({show(t.contact_type ?? "unknown")}) is sealed and not shown here. Sending the reply from the API is not built yet (B09 and B24); until then the founder
-              sends it from the team inbox, then marks it sent here.
+              The requester&apos;s contact ({show(t.contact_type ?? "unknown")}) is sealed and not shown here. The app cannot send the reply yet: the founder sends it from the team inbox, then marks
+              it sent here.
             </p>
           </div>
           <div className="panel">
@@ -79,6 +80,11 @@ export default async function TakedownPage({ params, searchParams }: { params: P
               </div>
               <button type="submit">Find</button>
             </form>
+            {q && !foundPicks.length ? (
+              <p className="small" data-testid="nothing-found">
+                {q.trim().length < 2 ? "Type at least 2 letters to search." : `Nothing found for “${q.trim()}”.`}
+              </p>
+            ) : null}
             {d.atVenue.length ? (
               <p className="small muted">
                 This venue has {d.atVenue.length} upcoming event{d.atVenue.length === 1 ? "" : "s"}. They stay listed, with its name, unless you tick them too.
@@ -118,7 +124,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             <div className="panel">
               <h3>Decided</h3>
               <p>
-                {show(t.state)}: {show(t.decision_reason)}
+                {inWords(TAKEDOWN_STATE, t.state)}: {t.decision_reason ? show(t.decision_reason) : "no reason was recorded"}
               </p>
               {t.reply_sent ? (
                 <p className="badge ok">Reply sent</p>

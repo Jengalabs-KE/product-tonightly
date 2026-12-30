@@ -29,6 +29,7 @@ import {
   rsvpOpen,
   seesDetails,
   counts,
+  stillHere,
   type PartyRow,
 } from "./read";
 
@@ -101,7 +102,7 @@ async function goingExcept(tx: Tx, planId: string, userId: string): Promise<numb
   const [r] = await tx<{ n: number }[]>`
     select coalesce(sum(1 + r.plus_ones), 0)::int as n from public.party_rsvps r join public.plans p on p.id = r.plan_id
      where r.plan_id = ${planId} and r.user_id <> ${userId} and r.answer = 'going' and r.accepted and not r.declined
-       and exists (select 1 from public.users u where u.id = r.user_id and u.deleted_at is null)
+       and exists (select 1 from public.users u where u.id = r.user_id and ${stillHere(tx)})
        and not private.is_blocked_between(p.organiser_id, r.user_id)`;
   return r!.n;
 }
@@ -111,7 +112,7 @@ const onlyLeft = (n: number, more = false) => `Only ${n} ${more ? "more " : ""}$
 
 /**
  * The guests as a host may see them, first answered first; `only` for one of them. Somebody who shares a block
- * with the host or with the co-host who asks is not among them, and neither is a deleted account.
+ * with the host or with the co-host who asks is not among them, and neither is an account that is gone.
  */
 async function guestRows(tx: Tx, p: PartyRow, viewerId: string, only?: string) {
   const rows = await tx<{
@@ -121,7 +122,7 @@ async function guestRows(tx: Tx, p: PartyRow, viewerId: string, only?: string) {
     select r.user_id, u.first_name, u.kind, r.answer, r.accepted, r.declined, r.plus_ones, r.answers,
            r.confirmed_18_plus_at is not null as confirmed_18_plus, r.updated_at as answered_at
       from public.party_rsvps r join public.users u on u.id = r.user_id
-     where r.plan_id = ${p.id} and u.deleted_at is null and (${only ?? null}::uuid is null or r.user_id = ${only ?? null}::uuid)
+     where r.plan_id = ${p.id} and ${stillHere(tx)} and (${only ?? null}::uuid is null or r.user_id = ${only ?? null}::uuid)
        and not private.is_blocked_between(${p.organiserId}::uuid, r.user_id) and not private.is_blocked_between(${viewerId}::uuid, r.user_id)
      order by r.created_at, r.user_id`;
   return rows.map((g) => ({ ...g, answeredAt: isoReq(g.answeredAt) }));
@@ -336,7 +337,8 @@ export const partyHandlers: Handlers = {
       // Nobody is asked their age. Someone who has said they are under 18 is not let in to an 18+ party.
       if (coming && (p.adultsOnly || (await isAdultTarget(tx, { placeId: p.placeId }))) && (await saidUnder18(tx, user.userId)))
         throw forbidden("This party is 18+, and you told us you're under 18.");
-      const accepted = before?.accepted ?? !approvalNeeded(p);
+      // Somebody still waiting when the host stopped asking for approval answers as if for the first time.
+      const accepted = before?.accepted || !approvalNeeded(p);
       // The places they have are theirs to keep or give up, also when the host has set the limit lower since.
       const held = before?.accepted && before.answer === "going" ? 1 + before.plusOnes : 0;
       if (accepted && body.answer === "going" && p.maxGuests !== null && 1 + plusOnes > held) {
@@ -349,10 +351,10 @@ export const partyHandlers: Handlers = {
                values (${p.id}, ${user.userId}, ${body.answer}, ${accepted}, ${tx.json(body.answers)}, ${plusOnes},
                        ${p.adultsOnly && coming && body.confirmed18Plus ? tx`now()` : null})
                on conflict (plan_id, user_id) do update set
-                 answer = excluded.answer, answers = excluded.answers, plus_ones = excluded.plus_ones,
+                 answer = excluded.answer, accepted = excluded.accepted, answers = excluded.answers, plus_ones = excluded.plus_ones,
                  confirmed_18_plus_at = coalesce(public.party_rsvps.confirmed_18_plus_at, excluded.confirmed_18_plus_at),
                  updated_at = now()`;
-      if (!before || before.answer !== body.answer || before.plusOnes !== plusOnes) {
+      if (!before || before.answer !== body.answer || before.plusOnes !== plusOnes || before.accepted !== accepted) {
         const hosts = await tx<{ userId: string }[]>`select user_id from public.plan_members where plan_id = ${p.id} and role in ('organiser', 'cohost')
                                                          and not private.is_blocked_between(user_id, ${user.userId}::uuid)`;
         await notifyAll(tx, hosts.map((h) => h.userId), coming && !accepted ? "party_join_request" : "party_rsvp", { planId: p.id, userId: user.userId });

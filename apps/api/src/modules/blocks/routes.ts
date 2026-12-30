@@ -54,6 +54,18 @@ export const SETTLE_BLOCK_JOB = "blocks.settle";
 /** Seconds after a block. The second is well past the longest a request can run. */
 const SETTLE_AGAIN = [10, 120];
 
+/**
+ * The answers of these two at each other's parties go. The parties are locked first: an answer on its way holds that
+ * lock, so it is either there by now or reads the block when its turn comes.
+ */
+async function dropPartyAnswers(tx: Tx, me: string, them: string): Promise<void> {
+  await tx`select p.id from public.plans p
+            where p.kind = 'party' and p.organiser_id in (${me}, ${them}) and p.status <> all(${OVER}::text[]) order by p.id for update`;
+  await tx`delete from public.party_rsvps r using public.plans p
+            where p.id = r.plan_id and p.kind = 'party' and p.status <> all(${OVER}::text[])
+              and ((p.organiser_id = ${me} and r.user_id = ${them}) or (p.organiser_id = ${them} and r.user_id = ${me}))`;
+}
+
 /** Everything a block ends, for a block that is there. Safe to run again: it only takes away. */
 async function settleBlock(tx: Tx, me: string, them: string): Promise<void> {
     await tx`delete from public.follows
@@ -78,9 +90,7 @@ async function settleBlock(tx: Tx, me: string, them: string): Promise<void> {
     }
 
     // Parties: neither sees the other's any more, so the answers go too, and an unblock does not bring them back.
-    await tx`delete from public.party_rsvps r using public.plans p
-              where p.id = r.plan_id and p.kind = 'party' and p.status <> all(${OVER}::text[])
-                and ((p.organiser_id = ${me} and r.user_id = ${them}) or (p.organiser_id = ${them} and r.user_id = ${me}))`;
+    await dropPartyAnswers(tx, me, them);
 
     // Nor do they stay on as a co-host of a party the blocker hosts.
     await tx`delete from public.plan_members m using public.plans p
@@ -157,8 +167,14 @@ export const blockHandlers: TakeHandlers = {
 
   unblockUser: takeHandler("unblockUser", async ({ deps, user, params }) => {
     // Only the caller's own row. A block the other person made is never touched, and nothing here says there is one.
-    await deps.db.service(user.userId, (tx) => tx`
-      delete from public.blocks where blocker_id = ${user.userId} and blocked_id = ${params.userId}`);
+    await retrying(() => deps.db.service(user.userId, async (tx) => {
+      const [mine] = await tx<{ them: string }[]>`
+        select blocked_id as them from public.blocks where blocker_id = ${user.userId} and blocked_id = ${params.userId} for update`;
+      if (!mine) return;
+      // An answer that slipped in beside the block took no place at the party. It must not take one now.
+      await dropPartyAnswers(tx, user.userId, mine.them);
+      await tx`delete from public.blocks where blocker_id = ${user.userId} and blocked_id = ${mine.them}`;
+    }));
     return { blocked: false };
   }),
 };

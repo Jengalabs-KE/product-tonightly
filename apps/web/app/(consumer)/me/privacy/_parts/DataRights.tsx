@@ -24,7 +24,7 @@ export function DeleteScope({ parties = false }: { parties?: boolean }) {
       We sign you out on your other devices now. After 7 days we delete your account, profile, plans you alone are in, votes, messages,
       saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone
       else in it takes over now and everyone in it is told; you don't get it back if you keep your account. If none of the others can take it over, it is called off when your account is deleted. Plans where everyone else only used the link are deleted.
-      {parties ? " A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told." : ""}{" "}
+      {parties ? " A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told. Your answer to a party, with your first name, stays on its guest list until your account is deleted." : ""}{" "}
       Your part of a shared bill stays for the others, without your name. Things you typed for others, such as a note on a suggestion or a friend's name, can stay in their plans. We also keep some records, such as booking and payment records, proof of your consents, and reports of abuse.
       Until then you can sign in again and keep your account.
     </Text>

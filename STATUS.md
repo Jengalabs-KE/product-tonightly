@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: never more people let in than a party has places (pxparty3-fix1)
+
+Parties stay switched off. A guest whose account waits to be deleted keeps their places until it is gone, so nobody is let in twice to the same place. A block takes an answer away for good. A guest still waiting when approval is switched off gets a real answer the next time they answer. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty3-fix1.md`.
+
 ## 30 Dec 2026: the host's side of a party on the phone (pxparty1)
 
 The host sees who is coming and says yes or no to each guest. A party that is called off reaches everybody who was told yes, also when a no was still on its way. No notice holds an address. Parties stay switched off. No database step. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxparty1-fix2.md`.

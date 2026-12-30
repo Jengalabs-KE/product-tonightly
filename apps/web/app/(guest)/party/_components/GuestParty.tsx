@@ -113,8 +113,8 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
   const canAnswer = party.rsvpOpen && (view ? isHost || stage === "answer" || (!!view.rsvp && !view.rsvp.declined) : canJoin);
   /** Only the first look at the link says that the party is full: later, "not joinable" may also be a link that is off. */
   const fullOrClosed = !party.rsvpOpen || !latest;
-  /** Waiting for the host, also when the host no longer asks for approval: that lets nobody in while there is no room. */
-  const letsIn = party.approvalNeeded || stage === "waiting";
+  /** Who gets the address. Still waiting though no approval is asked any more: the host lets them in, or a new answer does. */
+  const letsIn = party.approvalNeeded ? "host" : stage === "waiting" ? "list" : "answer";
   const showArea = !calledOff && !over && !whereOf(view) && stage !== "cant" && stage !== "declined";
   const lookup = look === "no" ? null : <Suspense fallback={null}><HostLook planId={planId} onAnswer={onLook} /></Suspense>;
 
@@ -227,8 +227,9 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
 }
 
 /** Who gets the address. True whether or not there is one yet. `host` null: said to the host. */
-function onlyFor(letsIn: boolean, host: string | null): string {
-  return `The address is only for guests ${letsIn ? `${host ?? "you"} let${host ? "s" : ""} in` : "who answer Going or Maybe"}.`;
+function onlyFor(letsIn: "host" | "list" | "answer", host: string | null): string {
+  if (letsIn === "list") return "The address is only for guests on the list.";
+  return `The address is only for guests ${letsIn === "host" ? `${host ?? "you"} let${host ? "s" : ""} in` : "who answer Going or Maybe"}.`;
 }
 
 /** What the host's own link does now. */

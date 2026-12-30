@@ -774,7 +774,7 @@ describe("every state says only what is true", () => {
     ["link off, had not answered", GONE, ["This link has expired."], ["Are you coming?", "full"]],
     ["RSVPs closed, had not answered", ok(view({}, { joinable: false, rsvpOpen: false, rsvpDeadline: "2029-12-29T09:00:00Z" })), ["RSVPs are closed"], ["RSVP by", "full"]],
     ["no approval asked, not answered", ok(view({}, { approvalNeeded: false })), ["The address is only for guests who answer Going or Maybe."], ["lets in"]],
-    ["no approval asked any more, but still waiting for room", ok(waiting({ approvalNeeded: false, joinable: false })), ["Amani hasn't let you in yet.", ONLY], ["who answer"]],
+    ["no approval asked any more, but still waiting for room", ok(waiting({ approvalNeeded: false, joinable: false })), ["Amani hasn't let you in yet.", "The address is only for guests on the list."], ["who answer", ONLY]],
     ["over, was let in, no address", ok(isIn(null, over)), ["This party is over", "Amani had you on the list."], ["hasn't added", "It shows here", "people going"]],
     ["called off: nobody is counted as going", ok(view({ rsvp: rsvp() }, { ...over, status: "cancelled" })), ["Amani called this party off"], ["people going", "Plus-one"]],
     ["told no: nothing asks for an answer", ok(view({ rsvp: rsvp({ accepted: false, declined: true }) }, { rsvpDeadline: "2030-01-04T09:00:00Z" })), ["Not this time"], ["RSVP by", "Plus-one"]],

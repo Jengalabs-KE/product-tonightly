@@ -54,6 +54,13 @@ export interface RsvpRow {
   updatedAt: Date;
 }
 
+/**
+ * A guest whose account is there, for a query with `public.users u`. One that waits to be deleted still is: the
+ * person can keep it until its day, so their places stay taken and their row stays on the list, for everybody alike.
+ * If their places went before that day, others could take them, and there would be too few when the person came back.
+ */
+export const stillHere = (tx: Tx) => tx`(u.deleted_at is null or u.deleted_at > now())`;
+
 /** One party (a Plan of kind party), or 404. `forUpdate` locks the Plan row for a write. */
 export async function loadParty(tx: Tx, planId: string, opts: { forUpdate?: boolean } = {}): Promise<PartyRow> {
   if (opts.forUpdate) await tx`select 1 from public.plans where id = ${planId} and kind = 'party' for update`;
@@ -66,7 +73,7 @@ export async function loadParty(tx: Tx, planId: string, opts: { forUpdate?: bool
            d.adults_only, d.show_guest_list, d.place_id, pl.name as place_name, pa.name as place_area_name,
            (select coalesce(sum(1 + r.plus_ones), 0)::int from public.party_rsvps r
              where r.plan_id = p.id and r.answer = 'going' and r.accepted and not r.declined
-               and exists (select 1 from public.users g where g.id = r.user_id and g.deleted_at is null)
+               and exists (select 1 from public.users u where u.id = r.user_id and ${stillHere(tx)})
                and not private.is_blocked_between(p.organiser_id, r.user_id)) as going_count,
            now() as now
       from public.plans p
@@ -153,7 +160,7 @@ export function preview(p: PartyRow): PartyPreview {
   };
 }
 
-/** The host's numbers, for the people `guestRows` lists: nobody across a block with the host or with `viewerId`, no deleted account. */
+/** The host's numbers, for the people `guestRows` lists: nobody across a block with the host or with `viewerId`, no account that is gone. */
 export async function counts(tx: Tx, planId: string, viewerId: string) {
   const [c] = await tx<{ going: number; maybe: number; cant: number; waiting: number; plusOnes: number }[]>`
     select count(*) filter (where r.answer = 'going' and r.accepted)::int as going,
@@ -162,7 +169,7 @@ export async function counts(tx: Tx, planId: string, viewerId: string) {
            count(*) filter (where r.answer <> 'cant' and not r.accepted)::int as waiting,
            coalesce(sum(r.plus_ones) filter (where r.answer = 'going' and r.accepted), 0)::int as plus_ones
       from public.party_rsvps r join public.plans p on p.id = r.plan_id join public.users u on u.id = r.user_id
-     where r.plan_id = ${planId} and not r.declined and u.deleted_at is null
+     where r.plan_id = ${planId} and not r.declined and ${stillHere(tx)}
        and not private.is_blocked_between(p.organiser_id, r.user_id) and not private.is_blocked_between(${viewerId}::uuid, r.user_id)`;
   return c!;
 }
@@ -185,7 +192,7 @@ export async function partyView(tx: Tx, planId: string, userId: string, opts: { 
   if (p.showGuestList && details) {
     const rows = await tx<{ firstName: string | null }[]>`
       select u.first_name from public.party_rsvps r join public.users u on u.id = r.user_id
-       where r.plan_id = ${planId} and r.answer = 'going' and r.accepted and not r.declined and u.deleted_at is null
+       where r.plan_id = ${planId} and r.answer = 'going' and r.accepted and not r.declined and ${stillHere(tx)}
          and not private.is_blocked_between(${userId}::uuid, r.user_id)
          and not private.is_blocked_between(${p.organiserId}::uuid, r.user_id)
        order by r.created_at`;

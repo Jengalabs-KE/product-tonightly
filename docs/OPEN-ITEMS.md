@@ -63,7 +63,8 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, phone sign-up | `.review/pwalk8-r1.md` | 10 minor findings. | minor |
 | walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
-| walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
+| walk, phone night, minor 1 | apps/mobile/src/features/night/screens/Night.tsx | The night card can still ask how a place was after the person has said they did not go. Left because a held piece of work changes this file. | minor |
+| walk, phone night, minor 2 | apps/mobile/src/features/night/screens/Night.tsx | A plan that was called off still asks for the trip time. Left because a held piece of work changes this file. | minor |
 | walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |
 | walk, website (pwalk16), minor 4 | packages/contracts/src/u1-fixture.ts | Example data only: three of the five trending places have no place page and show a load error. | minor |
 | walk, website (pwalk16), minor 5 | packages/contracts/src/u1-fixture.ts; apps/web/next.config.ts | Example data only: the example photos show as broken pictures. | minor |

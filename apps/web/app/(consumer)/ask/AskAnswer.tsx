@@ -297,7 +297,7 @@ export function AskAnswer({ text, held, avatar, examples, areas, onOwner, onOver
 
     let understood: string[] = [];
     const send = (who: { token?: string; deviceId?: string }) =>
-      askTilly(text, { onUnderstood: (s) => { understood = s; }, baseUrl: API_URL, fetch: (input, init) => fetch(input, init), conversationId: crypto.randomUUID(), signal: stop.signal, ...who });
+      askTilly(text, { baseUrl: API_URL, onUnderstood: (s) => { understood = s; }, fetch: (input, init) => fetch(input, init), conversationId: crypto.randomUUID(), signal: stop.signal, ...who });
     /** `null` when the question waits again, or the page has moved on (signed out, or someone else signed in): the next run asks. */
     const ask = async (): Promise<Got | null> => {
       const done = (result: TillyResult, ended = false): Got => ({ key, result, now: new Date(), ended, understood });

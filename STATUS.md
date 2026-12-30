@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: Today, Explore, the map, Ask and My account after the design review (pxU4)
+
+Round 1 of the repairs. The first screen shows places sooner, dots on the map can be told apart, and a card says each fact once. Empty rows are gone, and an error says what happened and what is safe. The question field in Ask is always in view, and the permission shows its two main facts with the full text one tap away. My account on the web has one edge and one kind of switch. The phone app writes in two letter styles only. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU4.md`.
+
 ## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
 
 Every list with a filter goes to its true end, page by page, and the words say only what is known. Pictures and areas read right. No server code, no database step. The search function itself still looks only at the nearest places before it filters; that is mended in its own piece before the test site is filled. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk1-fix2.md`.

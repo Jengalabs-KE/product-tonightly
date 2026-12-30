@@ -55,7 +55,7 @@ describe("the source an event is credited to", () => {
     expect(pick(listing(), partner({ gaveTicket: false }))).toBe("Made-up Rooftop");
     expect(pick(listing({ url: "http://listings.example/7" }), listing({ key: "b", credit: "Second", reliability: 0.4, firstSeen: at(20) }))).toBe("Second");
     expect(pick(listing(), listing({ key: "b", credit: "Second", reliability: 0.95, firstSeen: at(20) }))).toBe("Second");
-    expect(pick(listing(), listing({ key: "b", credit: "Second", firstSeen: at(1) }))).toBe("Second");
+    expect(pick(listing(), listing({ key: "z", credit: "Second", firstSeen: at(1) }))).toBe("Second");
     expect(pick(listing(), listing({ key: "a", credit: "Second" }))).toBe("Second");
   });
 });

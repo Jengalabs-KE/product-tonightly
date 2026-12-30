@@ -56,9 +56,10 @@ test("e starts typing in the first box of a queue item", async ({ page }) => {
   await page.goto("/queue");
   await page.getByTestId("start").click();
   await expect(page.getByTestId("queue-bench")).toHaveAttribute("data-ready", "1");
-  const first = page.locator("table.fields input").first();
-  const before = await first.inputValue();
+  // The first box holds the name (an event's title). The boxes come with the key, so read it as shown before.
+  const before = await page.locator('table.fields tr:is([data-field="name"], [data-field="title"]) td > span').first().innerText();
   await page.keyboard.press("e");
+  const first = page.locator("table.fields input").first();
   await expect(first).toBeFocused();
   await expect(first).toHaveValue(before);
 });

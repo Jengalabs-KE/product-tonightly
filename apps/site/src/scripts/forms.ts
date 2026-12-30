@@ -107,6 +107,22 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-form]')
     if (ref && input instanceof HTMLInputElement) input.value = ref.slice(0, 12);
   }
 
+  // Leaving the waitlist is not about a listing, so the questions about one are put away.
+  const request = form.elements.namedItem('request_type');
+  if (kind === 'takedown' && request instanceof HTMLSelectElement) {
+    const fit = () => {
+      const leaving = request.value === 'remove_my_data';
+      for (const name of ['subject', 'link', 'relation']) {
+        const box = fieldBox(form, name);
+        if (!box) continue;
+        box.hidden = leaving;
+        box.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select').forEach((el) => (el.disabled = leaving));
+      }
+    };
+    request.addEventListener('change', fit);
+    fit(); // the browser may bring back an earlier choice
+  }
+
   // Clear a field's error as soon as the person changes it.
   form.addEventListener('input', (e) => {
     const box = (e.target as HTMLElement).closest<HTMLElement>('[data-field].invalid');

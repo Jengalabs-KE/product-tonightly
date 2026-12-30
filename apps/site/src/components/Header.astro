@@ -4,6 +4,13 @@ import Icon from './Icon.astro';
 interface Props { variant?: 'night' | 'plain' }
 const { variant = 'night' } = Astro.props;
 const night = variant === 'night';
+// Beside the logo on a wide screen; on a row of their own on a narrow one.
+const links = [
+  { href: '/#how', text: 'How it works' },
+  { href: '/venues/', text: 'Venues' },
+  { href: '/organisers/', text: 'Organisers' },
+  { href: '/#faq', text: 'FAQ' },
+];
 ---
 <header class:list={['site-header', night ? 'is-night on-night' : 'is-plain']}>
   <div class="container bar">
@@ -17,10 +24,7 @@ const night = variant === 'night';
     </a>
     <nav aria-label="Main">
       <ul>
-        <li class="hide-sm"><a href="/#how">How it works</a></li>
-        <li class="hide-sm"><a href="/venues/">Venues</a></li>
-        <li class="hide-sm"><a href="/organisers/">Organisers</a></li>
-        <li class="hide-sm"><a href="/#faq">FAQ</a></li>
+        {links.map((l) => <li class="hide-sm"><a href={l.href}>{l.text}</a></li>)}
         <li>
           <button type="button" class="theme-toggle" aria-label="Switch to dark mode" data-theme-toggle>
             <Icon name="moon" class="icon icon-moon" />
@@ -31,6 +35,11 @@ const night = variant === 'night';
       </ul>
     </nav>
   </div>
+  <nav aria-label="Pages" class="container phone-links">
+    <ul>
+      {links.map((l) => <li><a href={l.href}>{l.text}</a></li>)}
+    </ul>
+  </nav>
 </header>
 
 <style>
@@ -46,6 +55,9 @@ const night = variant === 'night';
   .btn-sm { min-height: 44px; padding: 0 18px; font-size: 0.9375rem; box-shadow: none; }
   .hide-sm { display: none; }
   @media (min-width: 900px) { .hide-sm { display: list-item; } }
+  .phone-links ul { flex-wrap: wrap; row-gap: 0; column-gap: clamp(10px, 3.6vw, 28px); }
+  .phone-links li a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.875rem; }
+  @media (min-width: 900px) { .phone-links { display: none; } }
   .is-night { position: absolute; inset: 0 0 auto 0; }
   .only-dark { display: none; }
   /* Dark logo: follows the device setting unless the header button chose a mode (data-theme on <html>). */

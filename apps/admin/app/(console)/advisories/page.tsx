@@ -1,6 +1,7 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { advisoryOverview } from "@/src/advisory/data.ts";
-import type { AdvisoryRow } from "@/src/advisory/rules.ts";
+import { overlapping, type AdvisoryRow } from "@/src/advisory/rules.ts";
+import { staffNames } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay, formatTime } from "@/src/lib/format.ts";
 
@@ -10,7 +11,7 @@ function days(r: AdvisoryRow) {
   return r.first_day === r.last_day ? formatDay(r.first_day) : `${formatDay(r.first_day)} to ${formatDay(r.last_day)}`;
 }
 
-function List({ rows, empty, testId }: { rows: AdvisoryRow[]; empty: string; testId: string }) {
+function List({ rows, live, names, empty, testId }: { rows: AdvisoryRow[]; live: AdvisoryRow[]; names: Record<string, string>; empty: string; testId: string }) {
   return (
     <table data-testid={testId}>
       <thead>
@@ -35,7 +36,11 @@ function List({ rows, empty, testId }: { rows: AdvisoryRow[]; empty: string; tes
               <td className="small">{days(r)}</td>
               <td className="small">
                 {r.message}
-                <div className="muted">raised {formatTime(r.raised_at)}</div>
+                <div className="muted">
+                  raised {formatTime(r.raised_at)}
+                  {r.raised_by ? ` by ${names[r.raised_by] ?? `staff ${r.raised_by.slice(0, 8)}`}` : ""}
+                </div>
+                {overlapping(r, live).length ? <div className="muted">Another advisory covers this area on some of these days: people can see both messages.</div> : null}
               </td>
               <td>
                 <ActionForm action="advisory.lift" fixed={{ advisoryId: r.id }} submit="Lift" variant="plain" inline>
@@ -54,20 +59,22 @@ function List({ rows, empty, testId }: { rows: AdvisoryRow[]; empty: string; tes
 
 export default async function Advisories() {
   const staff = await requireStaff("advisories");
-  const d = await advisoryOverview(staff);
+  const [d, names] = await Promise.all([advisoryOverview(staff), staffNames(staff)]);
+  const live = [...d.active, ...d.coming];
   return (
     <>
       <h1>Area advisories</h1>
       <p className="muted">
         Flag an area for a day or a few (14 at most) when going there is unsafe or blocked, such as a protest day.
         &quot;Hide&quot; leaves the area&apos;s places and events out of suggestions, feeds and Tilly&apos;s picks on those days;
-        &quot;warn&quot; keeps them with your message. Your message is shown to people exactly as you write it. Plans, pitches,
-        bookings and place pages are never changed. A lift counts at once.
+        &quot;warn&quot; keeps them with your message. Your message is shown to people exactly as you write it. The plain list on
+        Explore and its search by name still show a hidden area&apos;s places, with no message. Plans, pitches, bookings and place
+        pages are never changed. A lift counts at once.
       </p>
       <h2>On today</h2>
-      <List rows={d.active} empty="No advisory is on today." testId="advisories-active" />
+      <List rows={d.active} live={live} names={names} empty="No advisory is on today." testId="advisories-active" />
       <h2>Coming</h2>
-      <List rows={d.coming} empty="Nothing coming." testId="advisories-coming" />
+      <List rows={d.coming} live={live} names={names} empty="Nothing coming." testId="advisories-coming" />
 
       <div className="panel">
         <h3>Raise an advisory</h3>
@@ -103,6 +110,7 @@ export default async function Advisories() {
           <div className="field">
             <label htmlFor="a-message">Message people will see (10 to 200 characters)</label>
             <textarea id="a-message" name="message" required minLength={10} maxLength={200} rows={3} />
+            <p className="small muted">Name the area in it: the message can show without the area&apos;s name, also to people looking at the area next door.</p>
           </div>
         </ActionForm>
       </div>

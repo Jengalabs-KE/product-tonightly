@@ -41,6 +41,9 @@ const netlifyAttrs = netlify ? { name: formName, 'data-netlify': 'true', 'netlif
     {store === 'supabase' && (
       <noscript><p class="form-status is-info">This form needs JavaScript to send. Everything else on this site works without it.</p></noscript>
     )}
+    {netlify && kind === 'waitlist' && (
+      <noscript><p class="form-status is-info">With JavaScript off, you join the list but get no referral code.</p></noscript>
+    )}
     <button class="btn btn-glow submit" type="submit" disabled={store !== 'json' && !netlify}><span class="label">{submit}</span></button>
   </form>
 

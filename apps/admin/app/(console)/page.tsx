@@ -3,6 +3,7 @@ import { Countdown } from "@/src/components/Countdown.tsx";
 import { homeCounts } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { canOpen } from "@/src/lib/roles.ts";
+import { TAKEDOWN_STATE, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Today" };
 
@@ -48,7 +49,7 @@ export default async function Home() {
                   <td>
                     <Link href={`/takedowns/${t.id}`}>{t.subject ?? "Takedown request"}</Link> {t.legal_notice ? <span className="badge bad">legal notice</span> : null}
                   </td>
-                  <td>{t.state}</td>
+                  <td>{inWords(TAKEDOWN_STATE, t.state)}</td>
                   <td>
                     <Countdown receivedAt={t.received_at} dueAt={t.due_at} state={t.state} />
                   </td>

@@ -66,7 +66,7 @@ export async function signIn(page: Page, opts: { firstName: string; next?: strin
   // Taste and food needs are optional: skip both.
   await expect(page.getByRole("heading", { name: "What do you like?" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();
-  await page.getByRole("button", { name: "Go to Today" }).click();
+  await page.getByRole("button", { name: /^(Go to Today|Go on)$/ }).click();
   return phone;
 }
 

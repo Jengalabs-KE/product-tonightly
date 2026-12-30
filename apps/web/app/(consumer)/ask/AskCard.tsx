@@ -12,7 +12,7 @@ import "./ask.css";
 export function AskCard({ card, pick }: { card: CardView; pick?: boolean }) {
   const { proof } = card;
   return (
-    <article className="tn-card c-ask-card" data-card={card.id} data-origin={card.ours ? "ours" : "web"}>
+    <article className="tn-card c-answer" data-card={card.id} data-origin={card.ours ? "ours" : "web"}>
       <Text variant="title-3" as="h3">{card.detailHref ? <Link href={card.detailHref} prefetch={false} className="c-ask-name">{card.title}</Link> : card.title}</Text>
       {card.meta ? <Text variant="caption" color="muted" as="p">{card.meta}</Text> : null}
       {card.why ? <Text variant="body" color="text-2" as="p">{card.why}</Text> : null}

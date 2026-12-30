@@ -210,6 +210,26 @@ const WAYS: Array<[string, () => Promise<void>]> = [
   }],
 ];
 
+it("letters typed in the bar's field while this page was coming go on in its own field: here the bar's is not to be seen", async () => {
+  await go("/explore");
+  const top = box.querySelector<HTMLInputElement>("#top-ask")!;
+  // As a browser answers for a field that ask.css hides.
+  top.checkVisibility = () => window.location.pathname !== "/ask";
+  const to = nav.go;
+  nav.go = (at) => {
+    // Typed after the question was sent, before the page is there.
+    top.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(top, "brunch in Karen");
+    top.dispatchEvent(new Event("input", { bubbles: true }));
+    to(at);
+  };
+  await type("top-ask", Q);
+  await until(card);
+  const own = box.querySelector<HTMLInputElement>("#ask-again")!;
+  expect(own.value).toBe("brunch in Karen");
+  expect(document.activeElement).toBe(own);
+});
+
 describe.each([["signed in", true], ["a visitor", false]])("%s, no answer yet", (_who, member) => {
   beforeEach(() => { if (member) signedIn(); });
 

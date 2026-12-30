@@ -8,8 +8,8 @@
 // before any food need is saved, both with the exact docs/legal/07 words.
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Chip, ChipRow, Notice, PageSkeleton, Text, TextField, Wordmark } from "@tonightly/ui-web";
-import { ApiCallError, inviteCodeComplete, tidyInviteCode, type Client } from "@tonightly/contracts";
+import { Button, Chip, ChipRow, Notice, PageSkeleton, Text, TextField } from "@tonightly/ui-web";
+import { ApiCallError, formatPhone, inviteCodeComplete, normalisePhone, tidyInviteCode, type Client } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
 import { keptPlanPassed, keptPlanTitle } from "../kept/lightKept";
 import { useKeptPlans } from "../kept/useKept";
@@ -78,6 +78,8 @@ export function accountClient(api: Pick<Client, "call">, accountId: () => string
   };
 }
 
+/** The shape of a number is looked at here first, by the rule the API has (packages/contracts/src/phone.ts). */
+export const WRONG_NUMBER = "That number doesn't look right. Check it and try again.";
 const CODE_SECONDS = 300;
 const SURFACE = "web.onboarding";
 
@@ -195,13 +197,29 @@ function SignInForm() {
     }
   };
 
+  // An error stands under its field, and the focus goes there: a screen reader then reads both.
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error !== null) page.current?.querySelector<HTMLInputElement>("input[aria-invalid]")?.focus();
+  }, [error]);
+
+  /** The number as the API will read it, or null when it can not be one. */
+  const read = normalisePhone(phone);
   const sendCode = () => run(async () => {
+    if (!read) return setError(WRONG_NUMBER);
     const r = await api.call("otpStart", { body: { phone: phone.trim(), deviceId: deviceId() } });
     setResendAt(Date.now() + r.resendAfterSeconds * 1000);
     setCodeWrong(false);
     setInvite(r.codeKind === "invite");
     setStep("code");
   });
+
+  /** A new code is not the one that was wrong. */
+  const typeCode = (c: string) => {
+    setCode(c);
+    setCodeWrong(false);
+    setError(null);
+  };
 
   const verify = async () => {
     setBusy(true);
@@ -325,12 +343,14 @@ function SignInForm() {
     setStep("done");
   });
 
+  const shownPhone = read ? formatPhone(read) : phone;
+  const codeError = codeWrong && error !== null ? ["That code didn't work.", error, invite ? null : codeHelp(CODE_SECONDS)].filter(Boolean).join(" ") : undefined;
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const first = state.status === "signed-in" ? state.me.firstName ?? name.trim() : name.trim();
   const termsBox = (
     <label className="c-check" data-testid="terms">
-      <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
-      I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.
+      <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+      <span>I agree to the <a href="/terms" target="_blank" rel="noopener">terms of use</a>.</span>
     </label>
   );
   const leave = (
@@ -339,24 +359,23 @@ function SignInForm() {
       {holds && asking ? (
         <>
           <Button variant="secondary" type="button" disabled={busy} onClick={() => void anotherNumber()}>Clear them and use another number</Button>
-          <Button variant="ghost" type="button" disabled={busy} onClick={() => setAsking(false)}>Keep them</Button>
+          <Plain disabled={busy} onClick={() => setAsking(false)}>Keep them</Plain>
         </>
       ) : (
-        <Button variant="ghost" type="button" disabled={busy} onClick={() => (holds ? setAsking(true) : void anotherNumber())}>Use another number</Button>
+        <Plain disabled={busy} onClick={() => (holds ? setAsking(true) : void anotherNumber())}>Use another number</Plain>
       )}
     </>
   );
   if (checking) return <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}><PageSkeleton /></div>;
   return (
-    <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}>
-      <div className="c-center"><Wordmark /></div>
+    <div ref={page} className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}>
       {step === "phone" ? (
         <form className="c-form" data-step="phone" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
           <div>
             <Text variant="title-1" as="h1">{create ? "Create your account" : "Welcome back"}</Text>
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>{create ? "Plan with friends, vote and book. We text you a six-digit code." : "Sign in with your number. We text you a six-digit code."}</Text>
           </div>
-          <TextField label="Mobile number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={9} maxLength={20} icon="device-mobile" error={error ?? undefined} />
+          <TextField label="Mobile number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }} required minLength={9} maxLength={20} icon="device-mobile" error={error ?? undefined} />
           {create ? termsBox : null}
           {kept + keptPlans > 0 ? <Notice tone="plain">{moveLine(keptPlans, kept)}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
@@ -364,24 +383,19 @@ function SignInForm() {
           <Text variant="body" as="p" className="c-center">
             {create ? <>Have an account? <a href={`/sign-in?next=${encodeURIComponent(next)}`}>Sign in</a></> : <>New to Plansy? <a href={`/sign-in?mode=create&next=${encodeURIComponent(next)}`}>Create account</a></>}
           </Text>
-          <Button variant="ghost" type="button" onClick={() => router.push(next)}>Look around first, no account</Button>
+          <Plain onClick={() => router.push(next)}>Look around first, no account</Plain>
         </form>
       ) : step === "code" ? (
         <form className="c-form" data-step="code" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
           <div>
             <Text variant="title-1" as="h1">{invite ? "Enter your invite code" : "Enter the code"}</Text>
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>{invite
-              ? `Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number (${phone}). We don't text you one.`
-              : `We sent six digits to ${phone}. It works for ${Math.round(CODE_SECONDS / 60)} minutes.`}</Text>
+              ? `Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number (${shownPhone}). We don't text you one.`
+              : `We sent six digits to ${shownPhone}. It works for ${Math.round(CODE_SECONDS / 60)} minutes.`}</Text>
           </div>
           {invite ? (
-            <TextField autoFocus label="Invite code" name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCDE-23456" value={code} onChange={(e) => setCode(tidyInviteCode(e.target.value))} />
-          ) : <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />}
-          {codeWrong && error !== null ? (
-            <Notice tone="warning">
-              <strong>That code didn&apos;t work.</strong> {error}{invite ? null : ` ${codeHelp(CODE_SECONDS)}`}
-            </Notice>
-          ) : null}
+            <TextField autoFocus label="Invite code" name="invite" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCDE-23456" value={code} onChange={(e) => typeCode(tidyInviteCode(e.target.value))} error={codeError} />
+          ) : <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => typeCode(e.target.value.replace(/\D/g, ""))} error={codeError} />}
           <Button type="submit" full loading={busy} disabled={invite ? !inviteCodeComplete(code) : code.length !== 6}>{create ? "Create account" : "Sign in"}</Button>
           <div className="c-row-between">
             <button type="button" className="c-link-btn" onClick={() => { setStep("phone"); setCode(""); setError(null); setCodeWrong(false); }}>Change number</button>
@@ -394,7 +408,7 @@ function SignInForm() {
             <Text variant="title-1" as="h1">What should friends call you?</Text>
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Your first name shows on plans you join.</Text>
           </div>
-          <TextField label="First name" name="firstName" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} error={error ?? undefined} />
+          <TextField label="First name" name="firstName" autoComplete="given-name" value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={40} error={error ?? undefined} />
           {/* A new account made from Sign in hasn't seen the terms yet. */}
           {askTerms ? termsBox : null}
           <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>
@@ -407,7 +421,7 @@ function SignInForm() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>One thing before you go on.</Text>
           </div>
           {termsBox}
-          {error ? <Notice tone="warning">{error}</Notice> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={!terms}>Next</Button>
           {leave}
         </form>
@@ -438,14 +452,14 @@ function SignInForm() {
               <Chip selected={personal === false} disabled={busy} onClick={() => setPersonal(false)}>{C_PER.no}</Chip>
             </ChipRow>
           </section>
-          {error ? <Notice tone="warning">{error}</Notice> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
           <Button type="submit" full loading={busy}>Next</Button>
-          {tasteTried && !busy ? null : <Button variant="ghost" type="button" disabled={busy} onClick={() => setStep("done")}>Skip</Button>}
+          {tasteTried && !busy ? null : <Plain disabled={busy} onClick={() => setStep("done")}>Skip</Plain>}
         </form>
       ) : step === "needs" ? (
         <form className="c-form" data-step="needs" onSubmit={(e) => { e.preventDefault(); void saveNeeds(); }}>
           <div>
-            <Text variant="title-1" as="h1">Three quick taps</Text>
+            <Text variant="title-1" as="h1">Any food needs?</Text>
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Anything we should always filter for?</Text>
           </div>
           {food.status === "loading" ? <div role="status"><Text variant="body" color="muted" as="p">Checking your food needs…</Text></div> : null}
@@ -460,9 +474,9 @@ function SignInForm() {
           </ChipRow>
           {foodYes === true ? <Text variant="caption" color="muted" as="p">Saved only to filter places. Change it any time in Me, Privacy.</Text> : null}
           {foodYes === false ? <Text variant="caption" color="muted" as="p">{C_SEN.ifNo}</Text> : null}
-          {error ? <Notice tone="warning">{error}</Notice> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={food.status === "loading"}>Done</Button>
-          {foodTried && !busy ? null : <Button variant="ghost" type="button" disabled={busy} onClick={() => setStep("done")}>Skip</Button>}
+          {foodTried && !busy ? null : <Plain disabled={busy} onClick={() => setStep("done")}>Skip</Plain>}
         </form>
       ) : step === "food-consent" ? (
         <form className="c-form" data-step="food-consent" onSubmit={(e) => { e.preventDefault(); void answerFood(true); }}>
@@ -471,9 +485,14 @@ function SignInForm() {
           <label className="c-check">
             <input type="checkbox" checked={foodTick} onChange={(e) => setFoodTick(e.target.checked)} /> {C_SEN.checkbox}
           </label>
-          {error ? <Notice tone="warning">{error}</Notice> : null}
-          <Button type="submit" full loading={busy}>{C_SEN.yes}</Button>
-          <Button variant="ghost" type="button" disabled={busy} onClick={() => void answerFood(false)}>{C_SEN.no}</Button>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {/* The two answers are equal (docs/legal/07 rule 3): the same size, colour and weight. */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(7.5rem, 1fr))", gap: "0.5rem" }}>
+            <Button variant="secondary" type="submit" full disabled={busy}>{C_SEN.yes}</Button>
+            <Button variant="secondary" type="button" full disabled={busy} onClick={() => void answerFood(false)}>{C_SEN.no}</Button>
+          </div>
+          {/* Without an answer: nothing is sent or kept. */}
+          <Plain disabled={busy} onClick={() => { setPendingNeed(null); setError(null); setStep("needs"); }}>Back</Plain>
         </form>
       ) : (
         <div className="c-form" data-step="done">
@@ -484,12 +503,17 @@ function SignInForm() {
               <ul className="c-list" data-testid="moved">{moved.map((m, i) => <li key={`${m}-${i}`}>{m}</li>)}</ul>
             </>
           ) : null}
-          <Button full onClick={() => router.replace(next)}>Go to Today</Button>
+          <Button full onClick={() => router.replace(next)}>{next === "/" ? "Go to Today" : "Go on"}</Button>
         </div>
       )}
       <noscript><Notice tone="warning">Sign-in needs JavaScript.</Notice></noscript>
     </div>
   );
+}
+
+/** Anything that is not the one main button of a page: plain words, 44 high. */
+function Plain(p: { disabled?: boolean; onClick: () => void; children: string }) {
+  return <button type="button" className="c-link-btn" style={{ alignSelf: "center" }} {...p} />;
 }
 
 function keep(key: string, value: unknown): void {

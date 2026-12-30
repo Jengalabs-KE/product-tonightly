@@ -56,10 +56,10 @@ export function FlowPanel({ q, d }: { q: UsePlan; d: PlanBundle }) {
           {r.reason ? <Text variant="caption" color="text-2" testID="suggestion-reason">{r.reason}</Text> : null}
           {r.runnerUp ? <Text variant="caption" color="muted" testID="suggestion-second">{`Second best: ${r.runnerUp.name}`}</Text> : null}
           {organiser && nextStep !== "wait" ? (
-            <Button loading={busy === "confirm"} onPress={() => void run("confirm", () => api.call("lockPlan", { params: { planId: plan.id } }), `/plan/${plan.id}/result?deciding=1`)} testID="suggestion-confirm">Go with this</Button>
+            <Button key={`go ${suggestion.pitchId}`} loading={busy === "confirm"} onPress={() => void run("confirm", () => api.call("lockPlan", { params: { planId: plan.id } }), `/plan/${plan.id}/result?deciding=1`)} testID="suggestion-confirm">Go with this</Button>
           ) : null}
           {canTurnDown ? (
-            <Button variant="secondary" loading={busy === "reject"} onPress={() => void run("reject", () => api.call("rejectOption", { params: { planId: plan.id, pitchId: suggestion.pitchId } }))} testID="suggestion-reject">Not this one</Button>
+            <Button key={`no ${suggestion.pitchId}`} variant="secondary" loading={busy === "reject"} onPress={() => void run("reject", () => api.call("rejectOption", { params: { planId: plan.id, pitchId: suggestion.pitchId } }))} testID="suggestion-reject">Not this one</Button>
           ) : null}
           {!organiser ? <Text variant="caption" color="muted">Only the organiser decides.</Text> : null}
         </Card></View>
@@ -88,7 +88,7 @@ export function FlowPanel({ q, d }: { q: UsePlan; d: PlanBundle }) {
         </Card></View>
       ) : null}
       {!simple && organiser && r.ready && nextStep === "confirm" && r.winner ? (
-        <Button onPress={() => void run("confirm", () => api.call("lockPlan", { params: { planId: plan.id } }), `/plan/${plan.id}/result?deciding=1`)} loading={busy === "confirm"} testID="flow-confirm">{`Confirm ${r.winner.name}`}</Button>
+        <Button key={r.winner.pitchId} onPress={() => void run("confirm", () => api.call("lockPlan", { params: { planId: plan.id } }), `/plan/${plan.id}/result?deciding=1`)} loading={busy === "confirm"} testID="flow-confirm">{`Confirm ${r.winner.name}`}</Button>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
     </View>

@@ -164,7 +164,7 @@ export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" |
   };
   return (
     <View style={{ alignItems: "center", marginTop: 18 }}>
-      <Pressable role="button" feedback="dim" haptic={out ? "none" : "warning"} onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
+      <Pressable key={out ? "out" : "in"} role="button" feedback="dim" haptic={out ? "none" : "warning"} onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
         <Icon name="calendar-x" size={18} color={light ? "#FFFFFF" : undefined} />
         <Text variant="label" color={light ? "inherit" : "muted"} style={light ? { color: "#FFFFFF" } : undefined}>

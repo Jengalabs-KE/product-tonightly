@@ -359,6 +359,18 @@ describe("nothing untrue goes to the venue for a plan that moved", () => {
     expect(now.handoff.line).not.toMatch(/We asked/);
   });
 
+  it.each([["waiting for 9am", "approved"], ["on its way", "sending"], ["that the venue has", null]] as const)("a request %s: a friend is not told it is theirs, or to withdraw it", async (_n, state) => {
+    atHour(state ? 7 : 12);
+    const c = await night();
+    const id = await sent(c);
+    if (state) await env.admin.sql`update public.bookings set state = ${state} where id = ${id}`;
+    await shift(c, "7 days", 7);
+    const theirs = await get(c.member, c.planId);
+    for (const words of [theirs.handoff.line, theirs.status.detail, theirs.status.headline]) expect(words).not.toMatch(/\bYour request|withdraw/);
+    expect(theirs.handoff.line).toMatch(/plan’s place or time has changed/);
+    expect((await get(c.org, c.planId)).handoff.line).toMatch(/withdraw the request/);
+  });
+
   it("a draft is not sent while the group votes again", async () => {
     const c = await night();
     const d = await draft(c);

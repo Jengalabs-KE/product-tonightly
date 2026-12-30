@@ -170,6 +170,18 @@ export function serverBookings(d: ServerBookingsDeps): BookingPort {
     preview: test.preview,
     get,
     venueOptedIn: (placeId) => d.base.venueOptedIn(placeId),
+    async stillAsRead(planId, seen) {
+      const now = await get(planId);
+      if (!now) return;
+      try {
+        mustBeRead(seen, now, "revote");
+      } catch (e) {
+        // A read that set out before this one must not draw over it.
+        turns.set(planId, turn(planId) + 1);
+        show(planId, now);
+        throw e;
+      }
+    },
     async send(planId, pitchId, details, decision) {
       // Tilly asks for the plan's own place, so the runner-up becomes it first.
       const b = await d.base.send(planId, pitchId, details, d.base.live ? await moveTo(planId, pitchId) : decision);

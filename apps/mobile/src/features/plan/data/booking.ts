@@ -128,6 +128,8 @@ export interface BookingPort {
   /** `read` holds the time and seats that were on the button. */
   acceptCounter(planId: string, read: Booking): Promise<Booking>;
   cancel(planId: string, read: Booking): Promise<Booking>;
+  /** Before a re-vote: if the booking is another one than was read, draws it and throws `BookingMoved`. */
+  stillAsRead?(planId: string, read: Booking): Promise<void>;
   /** A new organiser says the venue has their name now. Only bookings the server holds have this. */
   tellNameChange?(planId: string, read: Booking): Promise<Booking>;
   subscribe(planId: string, cb: (b: Booking | null) => void): () => void;

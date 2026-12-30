@@ -41,6 +41,9 @@ const BOOKED = "You're booked.";
 /** The server takes no answer, OK or new booking on a plan that is called off or over. */
 const OVER: readonly string[] = ["cancelled", "expired", "happened"];
 
+/** The end of the server's note on a changed plan, left out where no button here can withdraw. */
+const WITHDRAW_ADVICE = / If you don’t need the table, withdraw the request( and we tell them)?\./;
+
 /** The venue's other time as it is on the button: with its day when that is not the day asked for. */
 const offerClock = (b: Booking): string => {
   const t = b.counterTime ?? b.details.time;
@@ -210,8 +213,11 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
       else if (what === "approve") await port.approve?.(plan.id, booking);
       else {
         // The page said this one is over. If it is not any more, opening the vote could end a table.
-        const now = await port.get(plan.id);
-        if (now) mustBeRead(booking, now, "revote");
+        if (port.stillAsRead) await port.stillAsRead(plan.id, booking);
+        else {
+          const now = await port.get(plan.id);
+          if (now) mustBeRead(booking, now, "revote");
+        }
         analytics.track("replan_started", { reason: booking.state === "no_reply" ? "no_reply" : booking.state === "declined" ? "declined" : "cancelled" }, { planId: plan.id });
         // A quick re-vote: open the plan again for 10 minutes (docs/product/04 step 10).
         await api.call("reopenPlan", { params: { planId: plan.id }, body: { deadline: new Date(Date.now() + 10 * 60_000).toISOString() } });
@@ -258,7 +264,8 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
             {[
               // A new organiser did not send it: the name on the table is then not on this phone.
               ["Booked by", booking.route === "whatsapp" ? (det.name ? `Tilly, for ${det.name}` : "Tilly") : `${by}, ${booking.route === "walk_in" ? "walking in" : "directly"}`],
-              ["Deposit", booking.route !== "whatsapp" ? "As you agreed with them" : booking.deposit ? `They asked for ${money(booking.deposit)}. Pay them yourself.` : "None"],
+              // Of Tilly's table the phone is not always told about a deposit: then it says nothing of one.
+              ...(booking.route === "whatsapp" && booking.deposit === undefined ? [] : [["Deposit", booking.route !== "whatsapp" ? "As you agreed with them" : booking.deposit ? `They asked for ${money(booking.deposit)}. Pay them yourself.` : "None"]]),
               ...(booking.freeCancelUntil ? [["Free cancellation", booking.freeCancelUntil]] : []),
               ...(booking.code ? [["Booking code", booking.code]] : []),
             ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
@@ -269,8 +276,8 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         <HandOff booking={booking} />
         {resize}
         {/* A table that was used can't be cancelled. */}
-        {iOrganise && booking.on !== "completed" ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => setCancelOpen(true)} testID="cancel-booking">Cancel booking</Button> : null}
-        {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
+        {iOrganise && booking.on !== "completed" ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => { setErr(null); setCancelOpen(true); }} testID="cancel-booking">Cancel booking</Button> : null}
+        {err && !cancelOpen ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
         <Sheet open={cancelOpen} title="Cancel the booking?" onClose={() => setCancelOpen(false)}>
           <View style={{ gap: 12 }}>
@@ -284,6 +291,7 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
               <Button variant="secondary" full icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button>
             ) : null}
             {sending}
+            {err ? <View testID="cancel-error"><Notice tone="error">{err}</Notice></View> : null}
             {booking.route === "whatsapp" && words.cancelTheirs(venue) ? null : (
               <Button variant="danger" full loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-confirm">Cancel booking</Button>
             )}
@@ -371,6 +379,8 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
 
   if (booking.state === "counter_offered" && booking.counterTime !== null) {
     const seats = booking.counterSize && booking.counterSize !== det.partySize ? ` for ${booking.counterSize}` : "";
+    // Another offer is another button: a finger that is down on the older one sends nothing.
+    const offered = `${offerClock(booking)}${seats}`;
     return (
       <Screen testID="plan-booking" tilly={tilly}>
         <PlanHeader title="Booking" sub={sub} onBack={back} />
@@ -381,8 +391,8 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
         {iOrganise ? (
           <View style={{ gap: 8, marginTop: 14 }}>
             {sending}
-            <Button full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${offerClock(booking)}${seats}`}</Button>
-            {canCancel ? <Button variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="refuse-counter">No, find another way</Button> : null}
+            <Button key={`take ${offered}`} full loading={busy === "counter"} disabled={!!busy} onPress={() => void doit("counter")} testID="take-counter">{`Take ${offerClock(booking)}${seats}`}</Button>
+            {canCancel ? <Button key={`no ${offered}`} variant="secondary" full loading={busy === "cancel"} disabled={!!busy} onPress={() => void doit("cancel")} testID="refuse-counter">No, find another way</Button> : null}
           </View>
         ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser decides.</Text>}
         </Swap>
@@ -479,7 +489,7 @@ function HandOff({ booking }: { booking: Booking }) {
   };
   return (
     <View style={{ marginTop: 12, gap: 8 }} testID="handoff">
-      <Notice tone="plain">{handoff.line}</Notice>
+      <Notice tone="plain">{booking.canCancel === false ? handoff.line.replace(WITHDRAW_ADVICE, "") : handoff.line}</Notice>
       {change ? (
         <Card flat style={{ padding: 14, gap: 10 }}>
           <Text variant="label">{`Tell ${booking.details.venue} it's ${change.name} now`}</Text>

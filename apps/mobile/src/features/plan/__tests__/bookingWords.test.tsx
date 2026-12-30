@@ -280,7 +280,7 @@ describe("switch on: today's words", () => {
     const a = await plan(true, "decided");
     a.asked();
     a.open(<PlanDirectionsScreen />);
-    await screen.findByText("Booking request sent. Waiting for the venue.");
+    await screen.findByText("Not booked yet. The venue hasn't said yes.");
     a.h.api.plans.get(a.planId)!.bookings!.at(-1)!.state = "withdrawn";
     a.h.api.plans.get(a.planId)!.status = "locked";
     a.open(<PlanBookingScreen />);

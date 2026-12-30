@@ -209,7 +209,9 @@ export function buildCard(input: {
   const sameDecision = !!saved && saved.decision !== null && saved.decision === (result?.lockedAt ?? null);
   // The plan was read just now: a kept request stands only while the plan is still booking, and a kept table
   // only while the plan has one (or is over). Otherwise the copy is older than what the plan says.
-  const stands = saved?.booking?.confirmed ? plan.status !== "booking" && plan.status !== "locked" : plan.status === "booking";
+  // One that waits for the organiser's OK leaves the plan locked.
+  const stands = saved?.booking?.confirmed ? plan.status !== "booking" && plan.status !== "locked"
+    : plan.status === "booking" || (saved?.booking?.state === "needs_ok" && plan.status === "locked");
   const keepSaved = decided && stands && input.booking === null && sameDecision && !!saved?.booking && !!win && saved!.venue?.placeId === (win.placeId ?? null) && saved!.venue?.eventId === (win.eventId ?? null);
   if (keepSaved) booking = saved!.booking;
   const day = plan.planDate ?? (input.event ? dayOf(new Date(input.event.startsAt), tz) : null);

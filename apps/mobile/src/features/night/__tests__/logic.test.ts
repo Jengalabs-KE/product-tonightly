@@ -185,6 +185,13 @@ describe("the night card", () => {
     expect(again(card(), "locked")).toBeNull();
   });
 
+  it("a saved wait for the organiser's OK stands while the plan is locked", () => {
+    const waits = card({ plan: { status: "locked" }, booking: booking({ route: "call_self", state: "needs_ok", on: "draft", code: null }) });
+    const again = (status: Plan["status"]) => buildCard({ plan: plan({ status }), pitches: [pitch], result, booking: null, saved: waits, place, event: null, myId: ME, now: 0 }).booking;
+    expect(again("locked")).toMatchObject({ state: "needs_ok", confirmed: false });
+    expect(again("booked")).toBeNull();
+  });
+
   it("a request the plan moved on from does not move the night to its place", () => {
     const other = { ...pitch, id: "77777777-7777-4777-8777-777777777777", placeId: "88888888-8888-4888-8888-888888888888", target: { ...pitch.target!, name: "Old Place" } } as Pitch;
     const handoff = { withDesk: false, line: "Your plan changed.", nameChange: null };

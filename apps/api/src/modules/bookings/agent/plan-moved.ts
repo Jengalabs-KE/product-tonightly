@@ -72,7 +72,7 @@ export async function ownTableHere(tx: Tx, b: { id: string; planId: string; plac
 }
 
 /** What the booking screen says about a plan that moved, or about a yes that came while it had. */
-export async function movedLine(tx: Tx, b: { id: string; state: string; placeName: string }): Promise<{ why: PlanMoved | null; headline: string; line: string; saidYes: boolean } | null> {
+export async function movedLine(tx: Tx, b: { id: string; state: string; placeName: string }, organiser = true): Promise<{ why: PlanMoved | null; headline: string; line: string; saidYes: boolean } | null> {
   if (!OPEN.includes(b.state)) return null;
   const why = await planMoved(tx, b.id);
   const saidYes = await yesKept(tx, b.id);
@@ -93,11 +93,14 @@ export async function movedLine(tx: Tx, b: { id: string; state: string; placeNam
   const [told] = await tx`select 1 from public.booking_messages where booking_id = ${b.id} and direction = 'outbound'
     and split_part(dedupe_key, ':', 2) in ('closing', 'counter_release') limit 1`;
   const next = told ? "We told them you don’t need the table." : null;
+  // Only the organiser can withdraw, and only theirs is "your request".
+  const withdraw = organiser ? " If you don’t need the table, withdraw the request." : "";
+  const Whose = organiser ? "Your" : "The";
   // Nothing has gone out: do not say that we asked. The next timer takes it back.
-  if (b.state === "approved") return { why, headline: "Your request has not gone out", line: `Your request to ${b.placeName} has not gone out, and ${now}. Nothing is booked. If you don’t need the table, withdraw the request.`, saidYes };
+  if (b.state === "approved") return { why, headline: `${Whose} request has not gone out`, line: `${Whose} request to ${b.placeName} has not gone out, and ${now}. Nothing is booked.${withdraw}`, saidYes };
   // Going out right now: we do not know yet if they got it.
-  if (b.state === "sending") return { why, headline: "Your plan changed", line: `Your request to ${b.placeName} may have gone out, but ${now}. A yes from them books nothing now. If you don’t need the table, withdraw the request.`, saidYes };
+  if (b.state === "sending") return { why, headline: "Your plan changed", line: `${Whose} request to ${b.placeName} may have gone out, but ${now}. A yes from them books nothing now.${withdraw}`, saidYes };
   return saidYes
-    ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there. ${next ?? "If you don’t need the table, withdraw the request and we tell them."}`, saidYes }
-    : { why, headline: "Your plan changed after we asked", line: `We asked ${b.placeName} for a table, but ${now}. A yes from them books nothing now. ${next ?? "If you don’t need the table, withdraw the request."}`, saidYes };
+    ? { why, headline: "The venue said yes, but your plan changed", line: `${b.placeName} said yes, but ${now}. Nothing is booked there.${next ? ` ${next}` : organiser ? " If you don’t need the table, withdraw the request and we tell them." : ""}`, saidYes }
+    : { why, headline: "Your plan changed after we asked", line: `We asked ${b.placeName} for a table, but ${now}. A yes from them books nothing now.${next ? ` ${next}` : withdraw}`, saidYes };
 }

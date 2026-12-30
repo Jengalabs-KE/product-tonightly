@@ -482,3 +482,99 @@ describe("the plan's own steps after the night", () => {
     await screen.findByLabelText("Booked: not yet, in progress");
   });
 });
+
+/** A button that is another one now is a new one on the screen: a press that was down on the old one goes nowhere. */
+describe("an offer that changes under the finger (pxtrue1, check 2)", () => {
+  it.each(["take-counter", "refuse-counter"])("%s: the button that was pressed is gone, and nothing is sent", async (button) => {
+    const o: Parameters<typeof tilly>[1] = { status: { counter: offer(21) } };
+    const { calls } = await shows("counter_offered", o);
+    const down = screen.getByTestId(button);
+    o.status = { counter: offer(22) };
+    // The page reads by itself, every five seconds.
+    await waitFor(() => expect(screen.getByTestId("take-counter").textContent).toBe("Take 10:00pm for 2"), { timeout: 8000 });
+    expect(down.isConnected).toBe(false);
+    fireEvent.click(down);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("what the second check found", () => {
+  const desk = { withDesk: true, line: "Our desk is handling this booking.", nameChange: null };
+
+  it.each([["the organiser", false], ["a friend", true]] as const)("a failed request the desk took is in progress on the result, for %s", async (_n, friend) => {
+    // The plan itself is only locked, so the line is from the booking.
+    const t = await tilly("send_failed", { handoff: desk, friend });
+    t.open(<PlanResultScreen />);
+    await screen.findByText("Booking in progress.");
+    expect(screen.queryByText("There's no table yet. Let's re-plan.")).toBeNull();
+  });
+
+  it.each([["message", true], ["call", true], ["walk_in", true], ["message", false]] as const)("an own booking by %s with no answer, switch on: %s, is not called sent", async (route, live) => {
+    const t = await tilly("handed_off", { live });
+    t.row.route = route;
+    t.open(<PlanDirectionsScreen />);
+    await screen.findByText("Not booked yet. The venue hasn't said yes.");
+  });
+
+  it("a refused re-vote draws the booking it just read", async () => {
+    const { row } = await shows("declined");
+    row.state = "confirmed";
+    row.confirmedSlot = row.slot;
+    fireEvent.click(screen.getByTestId("quick-revote"));
+    await screen.findByText(/This booking changed while you were reading/);
+    // Well before the next read, five seconds later.
+    expect(has("booked")).toBe(true);
+  });
+
+  it.each([["followed_up", "I'll ask the organiser before doing anything else."], ["waiting", "I send one reminder, then ask the organiser."]] as const)("a friend is not told %s will be put to them", async (state, line) => {
+    await shows(state, { friend: true });
+    expect(page()).toContain(line);
+    expect(page()).not.toMatch(/ask you\b/);
+  });
+
+  it.each(["", " and we tell them"])("a phone that can't withdraw is not told to (%s)", async (more) => {
+    const line = `Your plan changed. If you don’t need the table, withdraw the request${more}.`;
+    const handoff = { withDesk: false, line, nameChange: null };
+    const own = await tilly("waiting", { live: false });
+    Object.assign(own.row, { handoff });
+    own.open(<PlanBookingScreen />);
+    expect((await screen.findByTestId("handoff")).textContent).toBe("Your plan changed.");
+    cleanup();
+    await shows("waiting", { handoff: { withDesk: false, line, nameChange: null } });
+    expect(screen.getByTestId("handoff").textContent).toBe(line);
+  });
+
+  it("no deposit is claimed to be none when the phone was not told", async () => {
+    await shows("confirmed", { live: false });
+    expect(page()).not.toContain("Deposit");
+    cleanup();
+    await shows("confirmed");
+    expect(page()).toContain("Deposit");
+  });
+
+  it("why a cancel failed is said in the open sheet", async () => {
+    const t = await tilly("confirmed", { live: false });
+    t.row.route = "message";
+    t.open(<PlanBookingScreen />);
+    fireEvent.click(await screen.findByTestId("cancel-booking"));
+    const answered = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/cancel")) throw new TypeError("Network request failed");
+      return answered(url, init);
+    });
+    fireEvent.click(screen.getByTestId("cancel-confirm"));
+    const why = (await screen.findByTestId("cancel-error")).textContent!;
+    // Said once, in the sheet, and not behind it.
+    expect(screen.getAllByText(why)).toHaveLength(1);
+  });
+
+  it("an own request that never got a yes is not called a booking", async () => {
+    const t = await tilly("cancelled_by_user", { live: false });
+    t.row.route = "message";
+    t.open(<PlanBookingScreen />);
+    await screen.findByTestId("replan");
+    expect(page()).toContain("The request was cancelled.");
+    expect(page()).not.toContain("The booking was cancelled.");
+  });
+});

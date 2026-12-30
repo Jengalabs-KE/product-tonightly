@@ -43,3 +43,40 @@ describe("createRanking", () => {
     await expect(r.feed(null, "nope" as never)).rejects.toThrow(/unknown feed/);
   });
 });
+
+describe("the pages of a search (pxsearch1-fix1)", () => {
+  /** A database that answers with these rows, whatever is asked, and keeps the questions. */
+  const answering = (rows: { id: string; score: number; kind?: string }[]) => {
+    const asked: { text: string; body: { kinds: string[]; offset: number } }[] = [];
+    const db: Queryable = {
+      async query(text, values) {
+        if (!text.includes("ranking.search")) return { rows: [] } as never;
+        asked.push({ text, body: JSON.parse(String(values?.[1])) });
+        return { rows: rows.map((r) => ({ kind: "place", relevance: null, parts: {}, flags: [], display: {}, ...r })) } as never;
+      },
+    };
+    return { asked, search: createRanking({ db }).search };
+  };
+
+  it("asks for places alone when a filter only places have is on, and for both otherwise", async () => {
+    const kindsFor = async (filters: object, kinds?: ("place" | "event")[]) => {
+      const { asked, search } = answering([]);
+      await search(null, { kinds, filters });
+      return asked[0]!.body.kinds;
+    };
+    for (const f of [{ bookable: true }, { minRating: 4 }, { maxPriceBand: 2 as const }, { tagsAll: ["rooftop"] }, { vibes: ["chill"] }, { diets: ["halal"] }, { allergenFree: ["peanut"] }]) {
+      expect(await kindsFor(f), JSON.stringify(f)).toEqual(["place"]);
+      expect(await kindsFor(f, ["event", "place"]), JSON.stringify(f)).toEqual(["place"]);
+      expect(await kindsFor(f, ["event"]), JSON.stringify(f)).toEqual(["event"]);
+    }
+    for (const f of [{}, { bookable: false }, { minRating: 0 }, { tagsAll: [] }, { vibes: [] }, { diets: [] }, { allergenFree: [] }, { openNow: true }, { radiusKm: 3 }, { maxPriceMinor: 1000 }, { categories: ["food"] }]) {
+      expect(await kindsFor(f), JSON.stringify(f)).toEqual(["place", "event"]);
+    }
+  });
+
+  it("keeps the database's order for one kind, and asks for the whole score", async () => {
+    const { asked, search } = answering([{ id: "c", score: 0.5 }, { id: "a", score: 0.5 }, { id: "b", score: 0.5 }]);
+    expect((await search(null, { kinds: ["place"] })).results.map((r) => r.id)).toEqual(["c", "a", "b"]);
+    expect(asked[0]!.text).toContain("score::float8 as score");
+  });
+});

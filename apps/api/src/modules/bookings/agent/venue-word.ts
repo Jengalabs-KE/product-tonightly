@@ -56,24 +56,12 @@ export async function venueWord(tx: Tx, placeId: string): Promise<VenueWord> {
  * `askIfNoHost`: with no host allowed, a new reply to an open request counts as unclear, and the venue is asked for YES or NO.
  */
 export async function readWords(model: ModelProvider, m: TB.Booking, messageId: string, text: string, at: Date, askIfNoHost = false) {
-  let down = false;
-  const watched: ModelProvider = {
-    name: model.name,
-    complete: async (r) => {
-      try {
-        return await model.complete(r);
-      } catch (e) {
-        down = true;
-        throw e;
-      }
-    },
-  };
   try {
-    const read = await TB.readVenueReply(watched, m, messageId, text, at);
-    return down && !askIfNoHost ? null : read;
-  } catch (e) {
-    if (down) return null;
-    throw e;
+    const read = await TB.readVenueReply(model, m, messageId, text, at);
+    return read.noHost && !askIfNoHost ? null : read;
+  } catch {
+    // Only the reader can fail here. Whatever the reason, the words are unread, and nothing goes until they are read.
+    return null;
   }
 }
 

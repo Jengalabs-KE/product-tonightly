@@ -54,7 +54,6 @@ async function night(script = "silent"): Promise<Night> {
 }
 
 const base = (c: Night) => `/plans/${c.planId}/tilly-booking`;
-const get = async (c: Night) => (await ok(c.org, "GET", base(c))).booking;
 const tap = async (c: Night, action: string, id: string, details: unknown): Promise<string> =>
   (await ok(c.org, "POST", "/approvals", { action, targetTable: "bookings", targetId: id, details }, 201)).approval.id;
 async function ask(c: Night): Promise<string> {
@@ -86,10 +85,6 @@ async function fireNext(id: string, kind?: string): Promise<boolean> {
 async function drain(id: string): Promise<void> {
   for (let i = 0; i < 20; i++) if (!(await fireNext(id))) return;
   throw new Error("timers did not run out");
-}
-async function until(id: string, state: string): Promise<void> {
-  for (let i = 0; i < 10 && (await memory(id)).state !== state; i++) await fireNext(id);
-  expect((await memory(id)).state).toBe(state);
 }
 async function unanswered(): Promise<{ c: Night; id: string }> {
   const c = await night();

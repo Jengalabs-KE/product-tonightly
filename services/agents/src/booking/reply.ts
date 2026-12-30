@@ -156,7 +156,7 @@ export async function readReply(
   text: string,
   requestSummary: string,
   opts: ReadReplyOptions = {},
-): Promise<{ reply: VenueReply; response?: ModelResponse; by: 'rules' | 'model' }> {
+): Promise<{ reply: VenueReply; response?: ModelResponse; by: 'rules' | 'model'; /** No host may read bookings: nobody has read the words. */ noHost?: true }> {
   const byRules = readReplyByRules(text);
   if (byRules) return { reply: byRules, by: 'rules' };
   if (opts.mayCallModel && !opts.mayCallModel()) return { reply: { kind: 'unclear', confidence: 0 }, by: 'rules' };
@@ -165,7 +165,7 @@ export async function readReply(
     r = await readReplyByModel(model, text, requestSummary, opts.names, judgeAnswer(text));
   } catch (e) {
     // No host may read bookings, so a retry would not help. A passing outage still throws.
-    if (e instanceof ModelError && e.noBookingHost) return { reply: { kind: 'unclear', confidence: 0 }, by: 'rules' };
+    if (e instanceof ModelError && e.noBookingHost) return { reply: { kind: 'unclear', confidence: 0 }, by: 'rules', noHost: true };
     throw e;
   }
   const reply = r.reply.kind === 'yes' && doubtfulYes(text) ? { ...r.reply, confidence: Math.min(r.reply.confidence, DOUBTFUL_CONFIDENCE) } : r.reply;

@@ -2,7 +2,7 @@
 import { MADE_UP_VENUE } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { matchLine, TodayError, TodayLoading, TodayRows, type TodayData } from "@/src/consumer/components/TodayRows";
+import { TodayError, TodayLoading, TodayRows, type TodayData } from "@/src/consumer/components/TodayRows";
 
 const NOW = new Date("2026-12-10T15:00:00Z");
 const CHIPS = [
@@ -30,7 +30,6 @@ describe("Today rows", () => {
   });
 
   it("a card the engine did not rank shows no match and no number", () => {
-    expect(matchLine({ match: null })).toBeUndefined();
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "trending_near", title: "Trending near you", cards: [card({ match: null })], empty: null, failed: false }])} />);
     expect(html).not.toContain("% match");
   });
@@ -39,18 +38,27 @@ describe("Today rows", () => {
     const rows = (c: Record<string, unknown>) => renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "picks", title: "Picks", cards: [card(c)], empty: null, failed: false }])} />);
     expect(rows({ flags: ["hours_unknown"], checkedAt: null })).toContain("Hours not checked yet · Not checked yet");
     expect(rows({ checkedAt: "2026-12-01T09:00:00Z" })).toContain("Checked 1 Dec 2026");
-    for (const [flag, word] of [["sold_out", "Sold out"], ["moved", "Moved"], ["postponed", "Postponed"]])
-      expect(rows({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: [flag], checkedAt: "2026-12-10T13:00:00Z" })).toContain(`${word} · Checked 2h ago`);
+    for (const [flag, word] of [["sold_out", "Sold out"], ["moved", "Moved"], ["postponed", "Postponed"]] as const) {
+      const html = rows({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: [flag], checkedAt: "2026-12-10T13:00:00Z" });
+      expect(html).toContain("Checked 2h ago");
+      // Said once: on the picture, or in the line under the card (F7).
+      expect(html.match(new RegExp(word, "g")), flag).toHaveLength(1);
+    }
   });
 
-  it("a row with no data shows its empty line", () => {
+  it("a row with no data is not drawn, and a page with none says it is quiet (F6)", () => {
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "social", title: "Buzzing online", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
-    expect(html).toContain("no social media numbers");
+    expect(html).not.toContain("Buzzing online");
+    expect(html).not.toContain("no social media numbers");
+    for (const words of ["Quiet around here right now.", "Try another area or ask Tilly.", 'href="/ask"']) expect(html).toContain(words);
   });
 
   it("a failed row says so and offers a retry", () => {
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} />);
-    expect(html).toContain("can&#x27;t load this row");
+    expect(html.match(/We couldn&#x27;t load Today/g)).toHaveLength(1);
+    expect(html).toContain("Your plans and saved places are safe.");
+    expect(html).toContain("Try again");
+    expect(html).not.toContain("Quiet around here");
   });
 
   it("draws the chips in order with the active one marked", () => {
@@ -68,6 +76,6 @@ describe("Today rows", () => {
 
   it("has loading and error states", () => {
     expect(renderToStaticMarkup(<TodayLoading />)).toContain("Loading");
-    expect(renderToStaticMarkup(<TodayError />)).toContain("reach our listings");
+    expect(renderToStaticMarkup(<TodayError />)).toContain("We couldn&#x27;t load Today");
   });
 });

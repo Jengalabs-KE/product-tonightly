@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
@@ -58,17 +59,28 @@ export function PageSkeleton({ label = "Loading", rows = 3 }: { label?: string; 
 
 const errorIcon: Record<ErrorKind, IconName> = { network: "wifi-slash", "booking-failed": "calendar-x", "payment-declined": "warning-circle", broke: "warning-circle" };
 
-export type ErrorStateProps = { kind: ErrorKind; onAction?: (index: number) => void; actions?: string[] };
+export type ErrorStateProps = {
+  kind: ErrorKind;
+  onAction?: (index: number) => void;
+  actions?: string[];
+  /** What happened, by its name: "We couldn't load Today". */
+  title?: string;
+  /** What is safe. */
+  body?: string;
+  /** The way on when it is a link and not a button (a page drawn on the server). */
+  children?: ReactNode;
+};
 
 /** Error state: calm, plain, one or two actions. Announced to screen readers. */
-export function ErrorState({ kind, onAction, actions }: ErrorStateProps) {
+export function ErrorState({ kind, onAction, actions, title, body, children }: ErrorStateProps) {
   const c = ERROR_COPY[kind];
   const labels = actions ?? [...c.actions];
   return (
     <section className="tn-state" role="alert">
       <span className="tn-state-icon tn-state-icon-error" aria-hidden><Icon name={errorIcon[kind]} size={28} weight="fill" /></span>
-      <Text variant="title-3" as="h2">{c.title}</Text>
-      <Text variant="body" color="text-2">{c.body}</Text>
+      <Text variant="title-3" as="h2">{title ?? c.title}</Text>
+      <Text variant="body" color="text-2">{body ?? c.body}</Text>
+      {children ? <div className="tn-state-actions">{children}</div> : null}
       {onAction ? (
         <div className="tn-state-actions">
           {labels.map((l, i) => (

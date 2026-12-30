@@ -1,11 +1,12 @@
 // Shown while the search route answers.
-import { Text } from "@tonightly/ui-web";
+import { FindLoading } from "@/src/consumer/components/FindLoading";
 
 export default function SearchLoading() {
   return (
     <div className="c-wrap" aria-busy="true" data-testid="search-loading">
-      <Text variant="title-1" as="h1">Search</Text>
-      <p role="status"><Text variant="body" color="muted">Searching…</Text></p>
+      <h1 className="tn-sr">Search</h1>
+      <p role="status" className="tn-sr">Searching…</p>
+      <FindLoading map={false} />
     </div>
   );
 }

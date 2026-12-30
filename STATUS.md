@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: Today on the website after midnight (pxu3-fix2)
+
+Between midnight and 5am, "Tomorrow" on the website now starts at 5am of the coming day, so that day's events in "Our picks" are under a button. When the chosen day leaves events out, one line names them and links to the week's events. No server code, no database step, no new package. See `.handover/pxu3-fix2-r1.md`.
+
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
 The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.

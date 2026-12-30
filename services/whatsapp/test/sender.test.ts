@@ -64,6 +64,16 @@ describe('a no that is given and not carried out yet', () => {
     expect(await x.sender.send(x.h, text, { purpose: 't' })).toMatchObject({ ok: false, reason: 'opted_out', attempts: 1 });
   });
 
+  it('of another venue on the number only holds a message back: it is told apart, and goes when asked again', async () => {
+    let no: boolean | 'later' = 'later';
+    const x = kit(5, undefined, async () => no);
+    x.windows.opened(x.h, x.clock.now(), 'venue');
+    expect(await x.sender.send(x.h, text, { purpose: 't', line: 'venue', idempotencyKey: 'k' })).toMatchObject({ ok: false, reason: 'later', attempts: 0 });
+    expect(x.graph.sent).toHaveLength(0);
+    no = false;
+    expect(await x.sender.send(x.h, text, { purpose: 't', line: 'venue', idempotencyKey: 'k' })).toMatchObject({ ok: true });
+  });
+
   it('can not be asked: nothing is sent', async () => {
     const x = kit(5, undefined, async () => {
       throw new Error('away');

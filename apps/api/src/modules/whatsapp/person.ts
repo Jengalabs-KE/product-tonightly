@@ -37,8 +37,8 @@ export async function accountsBehind(tx: Tx, hash: string, digits: string | unde
              coalesce((select max(r.created_at) from public.data_requests r where r.user_id = u.id and r.type = 'delete'
                                                                              and r.status in ('received', 'in_progress')), u.updated_at),
              -- Asked again: the first date stands, and the no is saved anew (consents/deletion.ts).
-             (select max(c.at) from public.consents c where c.user_id = u.id and c.type = 'whatsapp_reminders' and not c.granted
-                                                        and c.wording_version = ${DELETION_WORDING})) end as deleting
+             (select c.at from public.consents c where c.user_id = u.id and c.type = 'whatsapp_reminders' and not c.granted
+                                                   and c.wording_version = ${DELETION_WORDING} order by c.seq desc limit 1)) end as deleting
       from public.users u
      where u.id in (select id from own
                     union select user_id from public.whatsapp_contacts where phone_hash = ${hash}

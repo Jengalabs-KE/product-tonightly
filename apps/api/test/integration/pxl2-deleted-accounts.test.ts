@@ -37,11 +37,14 @@ afterEach(() => {
 
 /** The agent sends from 09:00 to 21:00 Nairobi only: moves `Date` back into the day, or to 07:00 (`early`). */
 function daytime(early = false) {
+  vi.useRealTimers(); // first: a clock that was moved already would be moved again
   const real = new Date();
   const hour = (real.getUTCHours() + 3) % 24;
-  vi.useRealTimers();
-  if (!early && hour >= 10 && hour < 19) return;
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date(real.getTime() - ((hour - (early ? 7 : 12) + 24) % 24) * 3600_000) });
+  const isDay = hour >= 10 && hour < 19;
+  if (!early && isDay) return;
+  // Hours back to noon. The early morning is that of the same day, so the clock never runs past anybody's sign-in.
+  const noon = isDay ? hour - 12 : (hour + 12) % 24;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(real.getTime() - (early ? noon + 5 : noon) * 3600_000) });
 }
 
 const sql = () => env.admin.sql;
@@ -85,15 +88,39 @@ const tap = async (who: Who, action: string, id: string, details: unknown): Prom
 const get = async (p: Plan, who: Who) => (await ok(who, "GET", base(p.id))).booking;
 const send = async (p: Plan, who: Who, b: { id: string; approvalDetails: { booking_send: unknown } }) =>
   ok(who, "POST", `${base(p.id)}/${b.id}/send`, { approvalId: await tap(who, "booking_send", b.id, b.approvalDetails.booking_send) });
-/** What the demo venues answer, all of it. The agent's own timers do not run. */
+/**
+ * What the demo venues answer, all of it. The agent's own timers do not run: when `daytime` moves the app's clock
+ * back, and not the database's, they are due the moment they are set, and the request would end before the answer.
+ */
 async function venuesAnswer(): Promise<void> {
   for (let i = 0; i < 60; i++) {
+    await sql()`update public.job_timers set due_at = now() + interval '1 day' where kind = 'booking_agent' and fired_at is null and due_at < now() + interval '1 hour'`;
     const due = await sql()`update public.job_timers set due_at = now() - interval '1 second' where kind = 'demo_venue_delivery' and fired_at is null returning id`;
     if (!due.length) return;
     await new Worker(env.deps).tick();
   }
   throw new Error("the venues did not finish");
 }
+/** The venue never got these requests: its side reports that they failed, which no script of a demo venue does. */
+async function failsOnTheWay(ids: string[]): Promise<void> {
+  await sql()`delete from public.job_timers t where t.target_id = any(${ids}::uuid[]) and t.kind = 'demo_venue_delivery' and t.fired_at is null
+               and t.id <> (select min(o.id::text)::uuid from public.job_timers o where o.target_id = t.target_id and o.kind = t.kind and o.fired_at is null and o.payload #>> '{delivery,kind}' = 'status')`;
+  await sql()`update public.job_timers set payload = jsonb_set(payload, '{delivery,status}', '"failed"') where target_id = any(${ids}::uuid[]) and kind = 'demo_venue_delivery' and fired_at is null`;
+}
+/** The desk, by the console's own actions. */
+let deskId = "";
+async function desk(): Promise<string> {
+  const [here] = await sql()`select 1 from public.users where id = ${deskId || null}::uuid`;
+  if (!here) {
+    deskId = (await signIn(env)).userId;
+    await sql()`insert into public.staff_roles (user_id, role) values (${deskId}, 'ops')`;
+  }
+  return deskId;
+}
+const versionOf = async (id: string) => (await sql()<{ v: number }[]>`select state_version as v from public.bookings where id = ${id}`)[0]!.v;
+const deskTakes = async (id: string) => sql()`select private.admin_booking_take_over(${await desk()}, ${id}, ${await versionOf(id)})`;
+const deskSays = async (id: string, outcome: "confirm" | "decline") => sql()`select private.admin_booking_resolve(${await desk()}, ${id}, ${outcome}, ${await versionOf(id)},
+  case when ${outcome} = 'confirm' then (select requested_slot from public.bookings where id = ${id}) end, 'Rang the venue (made up)')`;
 const leave = (p: Plan, who: Who) => who.client.call("removeMember", { params: { planId: p.id, userId: who.userId } });
 const job = (kind: string) => jobHandlers[kind]!(env.deps, { id: 0, kind, payload: {}, attempts: 1, maxAttempts: 3 });
 const atOnce = () => job(ORGANISER_GONE_JOB);
@@ -464,7 +491,12 @@ describe("a booking from before the step, and a first name that is not what it w
     const d = await draft(p, a);
     await send(p, a, d);
     await leave(p, a);
-    await sql()`update public.bookings set state = 'send_failed', agent_memory = jsonb_set(agent_memory, '{state}', '"send_failed"') where id = ${d.id}`;
+    await failsOnTheWay([d.id]);
+    await venuesAnswer();
+    expect((await row(d.id)).state).toBe("send_failed");
+    // So long ago that what people were told of the hand-over is not kept any more: it may have come after the failure.
+    await sql()`update public.bookings set created_at = now() - interval '91 days' where id = ${d.id}`;
+    await sql()`delete from public.notifications where payload ->> 'planId' = ${p.id}`;
     await fromBeforeStep(d.id);
     const could = async () => ((await sql()<{ c: string[] | null }[]>`select name_could_be as c from public.bookings where id = ${d.id}`)[0]!.c ?? null)?.slice().sort();
     expect(await could()).toEqual([a.userId, b.userId, c.userId].sort());
@@ -481,6 +513,104 @@ describe("a booking from before the step, and a first name that is not what it w
     await nightly();
     expect((await row(d.id)).tableName).toBeNull();
     expect(await heldOf(a)).toEqual([]);
+  });
+});
+
+/** Each of these is made by the real routes and the desk's own actions, and then taken back to before the step. */
+describe("a booking from before the step, and whose name it holds goes by when things happened", () => {
+  const deleted = async (who: Who) => {
+    await asksDeletion(who);
+    await atOnce();
+    await goes(who);
+  };
+  /** Tapped at 07:00: it waits for the morning, so the venue has not got it. */
+  async function waits(p: Plan, who: Who, id?: string): Promise<string> {
+    daytime(true);
+    const b = id ? await get(p, who) : await draft(p, who);
+    await send(p, who, b);
+    expect((await row(b.id)).state).toBe("approved");
+    return b.id;
+  }
+  /** The name is this person's: it stays when the others are deleted, and goes with them. */
+  async function isOf(id: string, who: Who, others: Who[]): Promise<void> {
+    await fromBeforeStep(id);
+    expect(await row(id)).toMatchObject({ tableName: who.name, memoryName: who.name, by: who.userId });
+    for (const o of others) await deleted(o);
+    expect(await row(id)).toMatchObject({ tableName: who.name, memoryName: who.name, by: who.userId });
+    await deleted(who);
+    expect(await heldOf(who)).toEqual([]);
+  }
+
+  it("the desk settled it and the agent never sent it: who asked keeps their name", async () => {
+    const p = await planOf(3, "silent");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const id = await waits(p, a);
+    await deskTakes(id);
+    await deskSays(id, "decline");
+    await isOf(id, a, [b, c]);
+  });
+
+  it("handed on, then the desk took it, then handed on again: it is of who organised in between", async () => {
+    const p = await planOf(3, "silent");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const id = await waits(p, a);
+    await leave(p, a);
+    await deskTakes(id);
+    await leave(p, b);
+    await deskSays(id, "confirm");
+    await isOf(id, b, [a, c]);
+  });
+
+  it("handed on as a draft and tapped by the next one, and the desk settled it: it is of who tapped", async () => {
+    const p = await planOf(3, "silent");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await leave(p, a);
+    const id = await waits(p, b, d.id);
+    await deskTakes(id);
+    await deskSays(id, "decline");
+    await isOf(id, b, [a, c]);
+  });
+
+  it("it failed on the way, was handed on, called off and handed on again: it is of who organised when it was called off", async () => {
+    const p = await planOf(3, "silent");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await failsOnTheWay([d.id]);
+    await venuesAnswer();
+    await leave(p, a);
+    await sql()`update public.bookings set state = 'withdrawn', agent_memory = jsonb_set(agent_memory, '{state}', '"withdrawn"') where id = ${d.id}`;
+    await sql()`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause) values (${d.id}, ${p.id}, 'send_failed', 'withdrawn', 'user')`;
+    await leave(p, b);
+    await isOf(d.id, b, [a, c]);
+  });
+
+  it("handed on while the venue could still have it, and then it failed: it is of who sent it", async () => {
+    const p = await planOf(3, "silent");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await leave(p, a);
+    await failsOnTheWay([d.id]);
+    await venuesAnswer();
+    await deskTakes(d.id);
+    await deskSays(d.id, "decline");
+    await isOf(d.id, a, [b, c]);
+  });
+
+  it("who asked was deleted before the step, after it was over: the name that took the place is of who organises still", async () => {
+    const p = await planOf(3, "silent");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await leave(p, a);
+    await deskTakes(d.id);
+    await deskSays(d.id, "decline");
+    await deleted(a);
+    // What the deletion of that day did besides: the name of who organises took the place of theirs.
+    await sql()`update public.bookings set table_name = ${b.name}, agent_memory = jsonb_set(agent_memory, '{details,tableName}', to_jsonb(${b.name}::text)) where id = ${d.id}`;
+    await isOf(d.id, b, [c]);
   });
 });
 
@@ -563,7 +693,7 @@ const STEP = 2;
 
 describe("many accounts, in every order", () => {
   /** The same made-up orders on every run (mulberry32). */
-  let seed = 20261230;
+  let seed = Number(process.env.PXL2_SEED ?? 20261230);
   const rnd = () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -613,6 +743,8 @@ describe("many accounts, in every order", () => {
     for (const w of people) for (const x of [w.name.toLowerCase(), w.note]) byWord.set(x, [...(byWord.get(x) ?? []), w]);
     /** Whose name a booking holds, as it really was: kept here, by what people did. Null once it has no name. */
     let whose = new Map<string, Who | null>();
+    /** The bookings somebody took over with nobody told, the night being over: if they left too, nothing has their name. */
+    let silent = new Set<string>();
     /** The plans in which people leave often, also the last one, so that the plan is called off. */
     const restless = new Set(plans.filter((_, i) => i % 4 === 1 || i % 9 === 0).map((p) => p.id));
     /** Who told the venue their name: they leave more often than others, having done nothing else on the booking. */
@@ -633,9 +765,15 @@ describe("many accounts, in every order", () => {
 
     /** What the person who runs this plan now does this round. Whatever the rules refuse is simply not done. */
     async function turn(p: Plan): Promise<void> {
-      const [now] = await sql()<{ o: string | null }[]>`select organiser_id as o from public.plans where id = ${p.id} and status not in ('cancelled', 'expired', 'happened')`;
+      const [now] = await sql()<{ o: string | null; status: string }[]>`select organiser_id as o, status from public.plans where id = ${p.id} and status not in ('cancelled', 'expired')`;
       const who = p.people.find((w) => w.userId === now?.o);
       if (!who || asked.has(who)) return;
+      if (now!.status === "happened") {
+        // The night is over: all that is left is to call a failed request off.
+        const old = chance(0.6) ? await get(p, who) : null;
+        if (old && (await call(who, "POST", `${base(p.id)}/${old.id}/withdraw`)).status === 200) count("called off after the night");
+        return;
+      }
       let b = await get(p, who);
       if (chance(0.3)) {
         const r = await call(who, "POST", `/plans/${p.id}/desk-requests`, { kind: "hold", placeId: p.placeId, slot: p.slot, partySize: 4, note: who.note });
@@ -649,7 +787,11 @@ describe("many accounts, in every order", () => {
         if (chance(0.4)) return;
         b = await get(p, who);
       }
-      if ((!b || (b.state === "draft" && chance(0.3)) || ["declined", "withdrawn"].includes(b.state)) && chance(0.8)) {
+      if (b && ["waiting", "approved", "send_failed", "read"].includes(b.state) && chance(0.12) && (await call(who, "POST", `${base(p.id)}/${b.id}/withdraw`)).status === 200) {
+        count("called a request off");
+        b = await get(p, who);
+      }
+      if ((!b || (b.state === "draft" && chance(0.3)) || ["declined", "withdrawn", "send_failed", "expired"].includes(b.state)) && chance(0.8)) {
         // Now and then they type another name for the table: one of their own, or that of somebody else in the plan.
         const typed = chance(0.25) ? (chance(0.5) ? `Zqn${Array.from({ length: 10 }, () => Math.floor(rnd() * 16).toString(16)).join("")}` : p.people[Math.floor(rnd() * 3)]!.name) : who.name;
         const r = await call(who, "POST", base(p.id), { placeId: p.placeId, slot: p.slot, partySize: 4, tableName: typed, notes: who.note });
@@ -670,25 +812,55 @@ describe("many accounts, in every order", () => {
       }
       if (chance(0.6)) {
         const approvalId = await tap(who, open, b.id, d[open]);
+        // Some tap before the venue may be written to: it waits, and the desk can have it before it goes.
+        const waits = open === "booking_send" && chance(0.35);
+        if (waits) daytime(true);
         const r = open === "booking_send" ? await call(who, "POST", `${base(p.id)}/${b.id}/send`, { approvalId })
           : await call(who, "POST", `${base(p.id)}/${b.id}/counter`, { accept: true, approvalId });
-        if (r.status === 200) count(`used: ${open}`);
+        daytime();
+        if (r.status !== 200) return;
+        count(`used: ${open}`);
+        if (waits) count("waits for the morning");
+        const [by] = await sql()<{ asked: string | null }[]>`select requested_by as asked from public.bookings where id = ${b.id}`;
+        if (open === "booking_send" && by!.asked !== who.userId) count("tapped by another than who asked");
       }
     }
 
-    interface HeldBooking { by: string | null; over: boolean; sent: boolean; name: string | null; note: string | null; mName: string | null; mNote: string | null; organiser: string | null; unsent: boolean }
-    interface Held { bookings: Map<string, HeldBooking>; desk: Map<string, { note: string | null; plan: string }>; approvals: Map<string, { user: string; details: string; over: boolean }> }
+    /** What the venues and the desk do this round: some requests fail on the way, and the desk takes and settles some. */
+    async function others(): Promise<void> {
+      const ids = plans.map((p) => p.id);
+      const sent = await sql()<{ id: string }[]>`select id from public.bookings where plan_id = any(${ids}::uuid[]) and state = 'sent' order by created_at`;
+      const fails = sent.filter(() => chance(0.18)).map((b) => b.id);
+      if (fails.length) await failsOnTheWay(fails);
+      count("failed on the way", fails.length);
+      const open = await sql()<{ id: string; held: boolean; state: string }[]>`
+        select b.id, b.state, coalesce(h.with_desk, false) as held from public.bookings b left join public.booking_handoffs h on h.booking_id = b.id
+         where b.plan_id = any(${ids}::uuid[]) and b.agent_memory is not null and b.state = any(array['approved', 'sent', 'read', 'waiting', 'no_reply', 'send_failed']) order by b.created_at`;
+      for (const b of open) {
+        if (!b.held && chance(b.state === "approved" ? 0.5 : 0.12)) await deskTakes(b.id).then(() => count("the desk took it"), () => undefined);
+        else if (b.held && chance(0.6))
+          // It can not confirm for a plan that is over, or that has a newer request: then the venue said no.
+          await deskSays(b.id, chance(0.5) ? "confirm" : "decline").catch(() => deskSays(b.id, "decline")).then(() => count(b.state === "approved" ? "settled by the desk, never sent" : "settled by the desk"));
+      }
+    }
+
+    interface HeldBooking { by: string | null; over: boolean; sent: boolean; name: string | null; note: string | null; mName: string | null; mNote: string | null; organiser: string | null; unsent: boolean; desk: boolean; live: boolean; could: string[] | null; askedBy: string | null; takes: boolean }
+    interface Held { there: Set<string>; bookings: Map<string, HeldBooking>; desk: Map<string, { note: string | null; plan: string }>; approvals: Map<string, { user: string; details: string; over: boolean }> }
     async function held(): Promise<Held> {
       const b = await sql()<(HeldBooking & { id: string })[]>`
         select b.id, name_by as "by", b.state = any(${[...OVER]}::text[]) as over, table_name as name, notes as note,
                exists (select 1 from public.booking_messages m where m.booking_id = b.id and m.direction = 'outbound') as sent, nullif(agent_memory #>> '{details,tableName}', '') as m_name, agent_memory #>> '{details,notes}' as m_note,
-               p.organiser_id as organiser, b.state in ('draft', 'send_failed') or (b.state = 'approved' and b.message_count = 0) as unsent
-          from public.bookings b left join public.plans p on p.id = b.plan_id`;
+               p.organiser_id as organiser, (b.state in ('draft', 'send_failed') or (b.state = 'approved' and b.message_count = 0)) and not coalesce(h.with_desk, false) as unsent,
+               exists (select 1 from public.booking_events e where e.booking_id = b.id and e.cause = 'staff') as desk,
+               coalesce(p.status not in ('cancelled', 'expired', 'happened'), false) as live, name_could_be as could, b.requested_by as asked_by,
+               (h.booking_id is not null and not h.name_change_due) or (h.booking_id is null and b.state in ('draft', 'approved', 'send_failed')) as takes
+          from public.bookings b left join public.plans p on p.id = b.plan_id left join public.booking_handoffs h on h.booking_id = b.id`;
       const d = await sql()<{ id: string; note: string | null; plan: string }[]>`select id, note, plan_id as plan from public.booking_desk_requests`;
       const a = await sql()<{ id: string; user: string; details: string; over: boolean }[]>`
         select id, user_id as "user", details::text as details, used_at is not null or expires_at < now() as over from public.user_approvals`;
+      const there = await sql()<{ id: string }[]>`select id from public.users where id = any(${people.map((w) => w.userId)}::uuid[])`;
       return {
-        bookings: new Map(b.map(({ id, ...x }) => [id, x])), desk: new Map(d.map(({ id, ...x }) => [id, x])), approvals: new Map(a.map(({ id, ...x }) => [id, x])),
+        there: new Set(there.map((r) => r.id)), bookings: new Map(b.map(({ id, ...x }) => [id, x])), desk: new Map(d.map(({ id, ...x }) => [id, x])), approvals: new Map(a.map(({ id, ...x }) => [id, x])),
       };
     }
     const owners = (w: string | null) => (w === null ? [] : byWord.get(w.toLowerCase()) ?? []);
@@ -698,9 +870,15 @@ describe("many accounts, in every order", () => {
         const o = people.find((w) => w.userId === b.organiser);
         const before = was.bookings.get(id);
         if (b.name === null) whose.set(id, null);
-        else if (o && before && (b.name !== before.name || (b.unsent && b.organiser !== before.organiser))) whose.set(id, o);
+        else if (o && before && (b.name !== before.name || (b.unsent && b.organiser !== before.organiser))) {
+          whose.set(id, o);
+          if (!b.live) silent.add(id);
+        }
         // The name of who asked to be deleted has left what is open, also where the organiser's is the same word.
-        else if (o && wordsLeft && !b.over && whose.get(id) && asked.has(whose.get(id)!)) whose.set(id, o);
+        else if (o && wordsLeft && b.live && !b.over && !b.could && whose.get(id) && asked.has(whose.get(id)!)) whose.set(id, o);
+        // Who asked was just deleted: the organiser's name takes the place of theirs, or of that of somebody deleted before them
+        // (private.user_leaves_plans), also where it is the same word.
+        else if (o && before?.askedBy && !b.askedBy && b.takes && whose.get(id) && !is.there.has(whose.get(id)!.userId)) whose.set(id, o);
       }
     };
 
@@ -709,9 +887,12 @@ describe("many accounts, in every order", () => {
       const present = async () => new Set((await sql()<{ id: string }[]>`select id from public.users where id = any(${people.map((w) => w.userId)}::uuid[])`).map((r) => r.id));
       const [before, thereBefore] = [await held(), await present()];
       const report = (await run()) as Record<string, number> | undefined;
-      // All of these are told by what is on record: nothing has to be left for somebody else.
-      if (run === nightly) expect(Number(report!["bookings.names_left"])).toBe(0);
       const [after, there] = [await held(), await present()];
+      // Nothing is left for somebody else, but where the record does not tell whose it is: the known limit.
+      const limit = [...after.bookings.values()].filter((b) => b.name !== null && b.could);
+      const [names, was] = [Number(report?.["bookings.names_left"] ?? 0), [...before.bookings.values()].filter((b) => b.name !== null && b.could).length];
+      expect(names === 0 || was > 0, "a name left, and the record told whose it is").toBe(true);
+      count("names left, the known limit", names);
       const [stuck] = await sql()<{ n: number }[]>`select count(*)::int as n from public.users where deleted_at <= now()`;
       if (run === nightly) expect(stuck!.n, "accounts whose time has come").toBe(0);
 
@@ -719,6 +900,13 @@ describe("many accounts, in every order", () => {
       const early: unknown[] = [];
       for (const [id, was] of before.bookings) {
         const is = after.bookings.get(id);
+        const real = whose.get(id);
+        if (was.could && was.name !== null && is?.name === null && real && !was.could.includes(real.userId) && !was.could.some((x) => there.has(x)) && (!there.has(real.userId) || silent.has(id))) {
+          // The last one it could be is gone. Whose it was is gone already, or had left the plan with no trace (the known limit).
+          count(there.has(real.userId) ? "gone while who it is stays, the known limit" : "gone with the last one it could be");
+          if (is.mName !== null) early.push([id, "the two copies differ"]);
+          continue;
+        }
         for (const k of ["name", "note", "mName", "mNote"] as const)
           if (is?.[k] !== was[k] && was[k] !== null) {
             // Only for somebody who asked for it, and never the name of a person who stays, whoever else has it.
@@ -746,14 +934,18 @@ describe("many accounts, in every order", () => {
       for (const [w, tables] of await wordsHeld()) {
         const all = byWord.get(w);
         if (!all || all.some((x) => there.has(x.userId))) continue;
-        for (const t of tables) if (t !== "public.user_approvals") left.push([w, t]);
+        for (const t of tables)
+          if (t === "public.bookings" && limit.some((b) => b.name!.toLowerCase() === w)) count("found by the search, the known limit");
+          else if (t !== "public.user_approvals") left.push([w, t]);
       }
       // Every name on a booking is of somebody who is there, whoever else has the same one, and the row says whose.
       for (const [id, b] of after.bookings) {
         const really = whose.get(id);
         // Bookings of the single cases above are of people who are not in this run.
         if (b.name === null || !owners(b.name).length) continue;
-        if (!really || !there.has(really.userId)) left.push([b.name, "a booking of somebody who is gone"]);
+        if (b.could) {
+          if (!b.could.some((x) => there.has(x)) && run === nightly) left.push([b.name, "it can be nobody's"]);
+        } else if (!really || !there.has(really.userId)) left.push([b.name, "a booking of somebody who is gone"]);
         else if (b.by !== really.userId) left.push([b.name, "the booking says it is somebody else's"]);
       }
       for (const [id, a] of after.approvals) {
@@ -772,8 +964,17 @@ describe("many accounts, in every order", () => {
       expect(left).toEqual([]);
     }
 
+    /** The table time came, and the plan ended with it. */
+    async function nightOver(id: string): Promise<void> {
+      await sql()`update public.plans set status = 'happened', proposed_window = tstzrange(now(), now() + interval '150 minutes') where id = ${id}`;
+      count("nights over with a failed request");
+    }
+
     /** Every booking of these plans is as `main` left it, and then the step is put in, twice. */
     async function step(database: string): Promise<void> {
+      const twice = await sql()`select payload ->> 'planId' from public.notifications where type = 'plan_booking_handoff' and payload ->> 'handoff' = 'you_organise'
+        and payload ->> 'planId' = any(${fromBefore}::text[]) group by 1 having count(distinct user_id) > 1`;
+      count("handed on twice and told, before the step", twice.length);
       await sql()`update public.bookings set name_by = null where plan_id = any(${fromBefore}::uuid[])`;
       const was = await held();
       putStepIn(database);
@@ -783,13 +984,19 @@ describe("many accounts, in every order", () => {
       const wrong: unknown[] = [];
       for (const [id, b] of was.bookings) {
         const now = is.bookings.get(id)!;
-        const neverSentAndOver = b.by === null && b.name !== null && b.over && !b.sent;
+        const neverSentAndOver = b.by === null && b.name !== null && b.over && !b.sent && !b.desk;
         if (neverSentAndOver) {
           count("never sent and over: the name went with the step");
           whose.set(id, null);
         }
         if (now.name !== (neverSentAndOver ? null : b.name) || (now.name === null ? now.mName !== null : now.mName !== b.mName) || now.note !== b.note) wrong.push([id, "changed"]);
-        if (now.name !== null && whose.has(id) && now.by !== whose.get(id)?.userId) wrong.push([id, "whose it is"]);
+        if (now.could) {
+          // Only a failed request of a plan that is over: from then on a hand-over is told to nobody.
+          count("not on record whose it is");
+          const among = now.could.includes(whose.get(id)!.userId);
+          if (b.live || (!among && !silent.has(id))) wrong.push([id, "not on record"]);
+          if (!among) count("not on record, and who it is left with no trace");
+        } else if (now.name !== null && whose.has(id) && now.by !== whose.get(id)?.userId) wrong.push([id, "whose it is"]);
         if (now.name !== null && b.by === null) count("worked out by the step");
       }
       expect(wrong).toEqual([]);
@@ -811,13 +1018,63 @@ describe("many accounts, in every order", () => {
         }
     };
 
-    let atBackup: { asked: Map<Who, number>; older: Set<string>; whose: typeof whose } | null = null;
+    // What chance brings too seldom, a few times for certain. All of these are from before the step.
+    const goesOn = async (p: Plan, who: Who) => {
+      const was = await held();
+      await leave(p, who);
+      follow(was, await held());
+    };
+    for (const [i, p] of plans.entries()) {
+      const [a, b] = p.people as [Who, Who];
+      if (![3, 9, 15, 21].includes(i % 24)) continue;
+      const d = await draft(p, a);
+      whose.set(d.id, a);
+      if (i % 24 === 9) {
+        // Handed on as a draft, tapped by the next one before the venue may be written to, and the desk settled it.
+        await goesOn(p, a);
+        daytime(true);
+        await send(p, b, await get(p, b));
+        daytime();
+        count("tapped by another than who asked");
+        await deskTakes(d.id);
+        await deskSays(d.id, "decline");
+        count("settled by the desk, never sent");
+        expect(await row(d.id)).toMatchObject({ tableName: b.name, state: "declined" });
+        continue;
+      }
+      await send(p, a, d);
+      if (i % 24 === 21) {
+        // Handed on twice while the venue can have it, and both are told.
+        await goesOn(p, a);
+        await goesOn(p, b);
+        expect(await row(d.id)).toMatchObject({ tableName: a.name });
+        continue;
+      }
+      await failsOnTheWay([d.id]);
+      await venuesAnswer();
+      // The known limit (3): the night was over when it was handed on, so nobody was told. Else (15) they were, and somebody else came after.
+      if (i % 24 === 3) await nightOver(p.id);
+      await goesOn(p, a);
+      await ok(b, "POST", `${base(p.id)}/${d.id}/withdraw`);
+      expect(await row(d.id)).toMatchObject({ tableName: b.name, state: "withdrawn" });
+      if (i % 24 === 15) await goesOn(p, b);
+    }
+    await noteOlder([]);
+
+    let atBackup: { asked: Map<Who, number>; older: Set<string>; whose: typeof whose; silent: Set<string> } | null = null;
     for (let round = 1; round <= ROUNDS; round++) {
       await sql()`delete from public.rate_limits`;
       const ids = (await sql()<{ id: string }[]>`select id from public.user_approvals`).map((r) => r.id);
       for (const p of plans) await turn(p);
       await noteOlder(ids);
+      await others();
       if (chance(0.8)) await venuesAnswer();
+      // Some nights are over with a request that failed.
+      for (const { id } of await sql()<{ id: string }[]>`select p.id from public.plans p
+        where exists (select 1 from public.bookings b where b.plan_id = p.id and b.state = 'send_failed') and p.status in ('locked', 'booking') and p.id = any(${plans.map((p) => p.id)}::uuid[]) order by p.created_at`)
+        if (chance(0.3)) {
+          await nightOver(id);
+        }
 
       // Some change their first name, now and then to the one of somebody else in the plan.
       for (const p of plans)
@@ -860,7 +1117,7 @@ describe("many accounts, in every order", () => {
         admin(`drop database if exists ${copy} with (force)`);
         admin(`create database ${copy} owner postgres template ${dbName}`);
         await open(url);
-        atBackup = { asked: new Map(asked), older: new Set(older), whose: new Map(whose) };
+        atBackup = { asked: new Map(asked), older: new Set(older), whose: new Map(whose), silent: new Set(silent) };
       }
       if (round === STEP) await step(dbName);
       if (round === RESTORE) {
@@ -869,15 +1126,16 @@ describe("many accounts, in every order", () => {
         const gone = (await sql()<{ n: number }[]>`select count(*)::int as n from private.deletion_list where state = 'deleted'`)[0]!.n;
         await open(TEST_DB_URL.replace(/\/[^/]+$/, `/${copy}`));
         // The backup is from before the step: whose names those are is worked out again, from the older record.
-        ({ older, whose } = atBackup!);
+        ({ older, whose, silent } = atBackup!);
         await step(copy);
+        const restored = await held();
         const said = deletionList("apply", "--db", copy);
         const again = Number(/applied: (\d+) account/.exec(said)?.[1]);
         expect(again).toBeGreaterThan(0);
         expect(again).toBeLessThanOrEqual(gone);
         count("deleted again after the restore", again);
         // The names of those just deleted again are gone or left.
-        for (const [id, b] of (await held()).bookings) if (b.name === null) whose.set(id, null);
+        follow(restored, await held());
         // Asked and thought again since: the list has that too. `asked` is as it is now.
         await check(nightly);
       }
@@ -896,14 +1154,16 @@ describe("many accounts, in every order", () => {
     count("plans called off", (await sql()`select 1 from public.plans where id = any(${plans.map((p) => p.id)}::uuid[]) and status = 'cancelled'`).length);
     // Every kind of thing did happen, or the rest says nothing.
     for (const what of ["asked", "asked, from before the step", "approved, not used", "used: booking_send", "used: counter_accept", "told the venue", "asked the desk", "left", "left after telling the venue", "kept their account",
-      "typed another name", "changed their first name", "never sent and over: the name went with the step", "worked out by the step", "plans called off"])
+      "typed another name", "changed their first name", "waits for the morning", "tapped by another than who asked", "failed on the way", "the desk took it", "settled by the desk", "settled by the desk, never sent",
+      "called a request off", "nights over with a failed request", "handed on twice and told, before the step", "never sent and over: the name went with the step", "worked out by the step", "plans called off", "not on record whose it is", "names left, the known limit"])
       expect(did[what] ?? 0, what).toBeGreaterThan(0);
     process.stdout.write(`pxL2: ${JSON.stringify({ accounts: people.length, deleted: n!.gone, approvals: n!.approvals, olderApprovalsOfOthers: older.size, ...did })}\n`);
 
     // The copy of their own data that somebody who stays can download.
+    const unknown = new Set([...(await held()).bookings.values()].filter((b) => b.name !== null && b.could).map((b) => b.name!.toLowerCase()));
     for (const who of people.filter((w) => !asked.has(w)).slice(0, 10)) {
       const [r] = await sql()<{ doc: string }[]>`select private.export_user_data(${who.userId}) #- '{tables,user_approvals.user_id}' as doc`;
-      for (const [w] of JSON.stringify(r!.doc).toLowerCase().matchAll(/zq[nt][0-9a-f]{10}/g)) expect(byWord.get(w)!.every((x) => asked.has(x))).toBe(false);
+      for (const [w] of JSON.stringify(r!.doc).toLowerCase().matchAll(/zq[nt][0-9a-f]{10}/g)) expect(byWord.get(w)!.every((x) => asked.has(x)) && !unknown.has(w), w).toBe(false);
     }
   });
 });

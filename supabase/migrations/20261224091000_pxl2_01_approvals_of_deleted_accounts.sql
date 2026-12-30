@@ -133,11 +133,14 @@ create trigger bookings_name_by before insert or update of table_name on public.
 
 -- The bookings from before name_by: whose name it is, from what is on record. First names are not looked at: people
 -- change them, share them, and type another one for the table. Only rows with a name and nothing known are touched, so
--- a second run finds none. What the API did until now, and what is on record of it:
---  * A hand-over puts the new organiser's name on a request that has not gone out, and marks every other one
---    (name_change_due) until they told the venue ("name_change_told"). The mark goes when the booking is over.
---  * The agent writes to the venue under the name of who organises at that moment (agent_actions).
---  * When who asked deleted their account, the name of who organised then could take its place. Nothing says who.
+-- a second run finds none. The name is of the last one on record who put theirs there. What the API did until now:
+--  * Who asked typed the name. The tap that was used, and the request the agent sent, are of who organised at that
+--    moment, and until then every hand-over had put the new organiser's name there.
+--  * A hand-over changes the name before the request goes out, and after it failed; not once the desk has it or it is
+--    over. The new organiser is told ("you_organise"), if the plan is not closed and has a request that is more than a draft.
+--  * Any other hand-over leaves the name and marks the booking (name_change_due) until the organiser told the venue
+--    ("name_change_told"). The mark goes when the booking is over.
+--  * When who asked deleted their account, the name went. That of who organised that day took its place, unless the mark was there.
 create or replace function private.name_older_bookings() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -149,40 +152,81 @@ declare
   cleared bigint;
 begin
   create temp table older on commit drop as
-  with told as (
-    select distinct on (e.booking_id) e.booking_id, (e.detail ->> 'by')::uuid as who from public.booking_events e
-     where e.detail ->> 'what' = 'name_change_told' and e.detail ->> 'by' ~* is_id order by e.booking_id, e.seq desc
-  ), wrote as (
-    select distinct on (g.target_id) g.target_id as booking_id, g.on_behalf_of as who from public.agent_actions g
+  with k as materialized (
+    select b.*, b.agent_memory is not null as agent from public.bookings b
+     where b.table_name is not null and b.name_by is null and b.name_could_be is null
+  ), happened as materialized (
+    select e.booking_id, min(e.created_at) filter (where e.cause = 'staff') as desk_at,
+           min(e.created_at) filter (where e.to_state = any (is_over)) as over_at,
+           min(e.created_at) filter (where e.to_state = 'send_failed' and e.from_state is distinct from 'send_failed') as failed_at,
+           min(e.detail ->> 'by') filter (where e.from_state is null and e.detail ->> 'by' ~* is_id) as asker
+      from public.booking_events e join k on k.id = e.booking_id group by e.booking_id
+  ), wrote as materialized (
+    select distinct on (g.target_id) g.target_id as booking_id, g.on_behalf_of as who, g.created_at as at from public.agent_actions g
      where g.target_table = 'bookings' and g.action = 'send:request' and g.result = 'done' order by g.target_id, g.seq desc
-  ), failed as (
-    select distinct e.booking_id from public.booking_events e where e.to_state = 'send_failed'
+  ), organised as materialized (
+    -- Everyone on record as the organiser at some moment. named: that moment put their name on this booking, or it was there.
+    select k.id, k.requested_by as who, k.created_at as at, 0 as nth, true as named from k where k.requested_by is not null
+    union all select k.id, a.user_id, a.used_at, 1, true from k join public.user_approvals a on a.target_id = k.id
+     where k.agent and a.target_table = 'bookings' and a.action = 'booking_send' and a.used_at is not null
+    union all select k.id, n.user_id, n.created_at, 2, k.agent and n.created_at < least(coalesce(h.desk_at, 'infinity'), coalesce(h.over_at, 'infinity'))
+                     and (w.at is null or n.created_at < w.at or coalesce(n.created_at > h.failed_at, false))
+      from k join public.notifications n on n.type = 'plan_booking_handoff' and n.payload ->> 'handoff' = 'you_organise' and n.payload ->> 'planId' = k.plan_id::text
+      left join happened h on h.booking_id = k.id left join wrote w on w.booking_id = k.id
+    union all select k.id, w.who, w.at, 3, true from k join wrote w on w.booking_id = k.id where k.agent and w.who is not null
+    union all select k.id, (e.detail ->> 'by')::uuid, e.created_at, 4, true from k join public.booking_events e on e.booking_id = k.id
+     where e.detail ->> 'what' = 'name_change_told' and e.detail ->> 'by' ~* is_id
+  ), last as materialized (
+    select distinct on (o.id) o.id, o.who, o.at from organised o where o.named order by o.id, o.at desc, o.nth desc
+  ), since as materialized (
+    -- From when it is on record that who organises now did: nobody else has since, as long as they never left the plan.
+    select o.id, min(o.at) as at from organised o join k on k.id = o.id join public.plans p on p.id = k.plan_id and p.organiser_id = o.who
+      join public.plan_members m on m.plan_id = p.id and m.user_id = o.who and m.created_at <= o.at group by o.id
+  ), gone as materialized (
+    select l.target_id as asker, max(l.created_at) as at from public.audit_log l where l.target_table = 'users' and l.action = 'account_deleted' group by l.target_id
+  ), night as materialized (
+    -- The earliest a plan can have ended: somebody said "We're here", or 2 hours before the table (plans/night-window.ts).
+    select p.id, least((select min(n.here_at) from public.plan_night n where n.plan_id = p.id),
+                       least((select min(s.requested_slot) from public.bookings s where s.plan_id = p.id), lower(p.agreed_window), lower(p.proposed_window),
+                             case when p.agreed_window is null and p.proposed_window is null then p.plan_date::timestamp at time zone coalesce(c.time_zone, 'Africa/Nairobi') end)
+                       - interval '2 hours') as opens
+      from public.plans p left join public.cities c on c.id = p.city_id
+     where p.status in ('cancelled', 'expired', 'happened') and p.id in (select k.plan_id from k where k.agent)
   ), b as (
-    select k.id, k.plan_id, k.requested_by as asked, p.organiser_id as runs, t.who as told, w.who as wrote,
-           k.agent_memory is not null as agent, k.state = any (is_over) as over, coalesce(h.name_change_due, false) as due,
+    select k.id, k.plan_id, k.agent, k.requested_by as asked, p.organiser_id as runs, l.who, exists (select 1 from public.users u where u.id = l.who) as there,
+           l.at, s.at as since, g.at as gone_at, h.over_at, h.desk_at is not null as desk, k.state = any (is_over) as over, coalesce(d.name_change_due, false) as due,
            k.state in ('draft', 'send_failed') or (k.state = 'approved' and k.message_count = 0) as unsent,
-           f.booking_id is not null as failed,
-           w.booking_id is not null or k.message_count > 0 or k.agent_memory ->> 'firstSentAt' is not null as sent
-      from public.bookings k
+           w.booking_id is not null or k.message_count > 0 or k.agent_memory ->> 'firstSentAt' is not null as sent,
+           -- A hand-over could change the name and tell nobody (the plan had ended, and neither was the request over nor had the desk taken it), or what
+           -- they were told is not kept any more (90 days).
+           k.agent and (w.booking_id is null or h.failed_at is not null)
+             and (t.id is not null and coalesce(least(h.over_at, h.desk_at) >= t.opens, true) or k.created_at < now() - interval '90 days') as untold,
+           t.id is not null as ended
+      from k
       left join public.plans p on p.id = k.plan_id
-      left join public.booking_handoffs h on h.booking_id = k.id
-      left join told t on t.booking_id = k.id
+      left join public.booking_handoffs d on d.booking_id = k.id
+      left join happened h on h.booking_id = k.id
       left join wrote w on w.booking_id = k.id
-      left join failed f on f.booking_id = k.id
-     where k.table_name is not null and k.name_by is null and k.name_could_be is null
+      left join night t on t.id = k.plan_id
+      left join last l on l.id = k.id
+      left join since s on s.id = k.id
+      left join gone g on k.requested_by is null and g.asker = h.asker
   )
-  select b.id, b.plan_id, b.agent and b.over and not b.sent as never_sent, x.who, x.who is not null as known
+  select b.id, b.plan_id, b.agent and b.over and not b.sent and not b.desk as never_sent, x.who, x.who is not null as known
     from b cross join lateral (select case
-      -- Has not gone out, and nothing is waiting to be told: every hand-over put its organiser's name there.
-      when b.agent and b.unsent and not b.due and b.runs is not null then b.runs
-      -- It failed on the way. Whether a hand-over came before or after that is not on record, unless there was none.
-      when b.agent and (b.unsent or b.failed) then
-        case when b.told is null and b.asked = b.runs and b.asked = b.wrote then b.asked end
-      -- Who asked is gone, and the name that took the place of theirs is that of who organised that day.
-      when b.asked is null and b.over then null
-      when b.told is not null then b.told
-      when b.asked is null and not exists (select 1 from public.users u where u.id = b.wrote) then null
-      else coalesce(b.wrote, b.asked) end as who) x;
+      -- Has not gone out, and nothing is waiting to be told: every hand-over put its organiser's name there. Where the desk has it
+      -- a hand-over leaves the name and marks it, but not once the plan has ended.
+      when b.agent and b.unsent and not b.due and (not b.desk or b.asked is null and not b.ended) and b.runs is not null then b.runs
+      -- Who asked is gone, and the name that took the place of theirs is that of who organised that day. While the booking
+      -- was not over, that was the one whose name it had. After that, and where the desk has it and the plan has ended, it is
+      -- on record only for who organises still.
+      when b.asked is null and (b.over or b.desk and b.ended) then case
+        when b.over_at > b.gone_at then case when b.there then b.who end
+        when b.since <= coalesce(b.gone_at, case when b.who = b.runs then b.at end) then b.runs end
+      when b.asked is null and not b.there then null
+      -- Somebody else organises the plan now and nothing says since when, or nobody does and others can have in between.
+      when b.untold and b.runs is distinct from b.who and b.since is null then null
+      else b.who end as who) x;
   create index on older (id);
   analyze older;
 
@@ -201,7 +245,7 @@ begin
         union all select r.id, (e.detail ->> 'by')::uuid from older r join public.booking_events e on e.booking_id = r.id and e.detail ->> 'by' ~* is_id
         union all select r.id, a.user_id from older r join public.user_approvals a on a.target_table = 'bookings' and a.target_id = r.id
         union all select r.id, g.on_behalf_of from older r join public.agent_actions g on g.target_table = 'bookings' and g.target_id = r.id
-        union all select r.id, n.user_id from older r join public.notifications n on n.type = 'plan_booking_handoff' and n.payload ->> 'bookingId' = r.id::text
+        union all select r.id, n.user_id from older r join public.notifications n on n.type = 'plan_booking_handoff' and n.payload ->> 'planId' = r.plan_id::text
       ) x join older o2 on o2.id = x.id and not o2.known join public.users u on u.id = x.who group by x.id) c on c.id = o.id
    where o.id = k.id and k.table_name is not null and k.name_by is null and k.name_could_be is null;
   get diagnostics unknown = row_count;

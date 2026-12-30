@@ -6,7 +6,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
 import { classifyKey } from "../../../../../../services/agents/src/finder/classify";
+import type { FinderAnswer } from "../agents";
 import { askForPlan } from "../guest";
+import { stillShowable } from "../stream";
 import { ask, askEnv, member, parse, seedTagged, yesMember, type AskEnv } from "./helpers";
 
 let env: AskEnv;
@@ -163,4 +165,35 @@ it("a place and a ride home: both, for a member and on a plan link", async () =>
   const on = await askForPlan(env.deps, { planId: plan.id, area: "Westlands", start, end: new Date(start.getTime() + 3 * 3600_000), date: null }, "rooftop bar then a cab home");
   expect(on.picks.some((p) => bars.includes(p.refId))).toBe(true);
   expect(on.message).toMatch(/To get home/);
+});
+
+it("the two quiet lines are part of the answer: for a guest, a member and on a plan link, in the language of the question", async () => {
+  const bar = /^18 and over\. If you've been drinking, get a ride home\./;
+  const food = "Allergic to something? Tell the place before you order.";
+  // The first cards of a fresh question, before the answer.
+  const early = (await ask(env, { token: null }, { text: "rooftop bar in Westlands tonight please" })).lines.find((l) => l.type === "options");
+  expect(early?.goodToKnow?.some((l: string) => bar.test(l))).toBe(true);
+  const { token } = await member(env);
+  for (const t of [null, token]) {
+    const a = await answerOf(t, "rooftop bar in Westlands");
+    expect(hit(a, bars)).toBeGreaterThan(0);
+    expect(a.goodToKnow.filter((l: string) => bar.test(l))).toHaveLength(1);
+    expect((await answerOf(t, "biryani in Karen")).goodToKnow).toEqual([food]);
+    expect((await answerOf(t, "biryani in Karen, nut allergy")).goodToKnow).toEqual([]);
+    expect((await answerOf(t, "nishow rooftop bar poa Westi")).goodToKnow.join(" ")).toMatch(/^Miaka 18 na zaidi/);
+  }
+  const m = await member(env);
+  const { plan } = await m.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  const start = new Date(Date.now() + 86_400_000);
+  start.setUTCHours(17, 0, 0, 0);
+  const on = await askForPlan(env.deps, { planId: plan.id, area: "Westlands", start, end: new Date(start.getTime() + 3 * 3600_000), date: null }, "rooftop bar");
+  expect(on.picks.length).toBeGreaterThan(0);
+  expect(on.goodToKnow?.filter((l) => bar.test(l))).toHaveLength(1);
+});
+
+it("a card taken out just before sending takes its line with it", async () => {
+  const card = (refId: string, o: object) => ({ refId, origin: "database", kind: "place", title: "Made-up", cautions: [], sources: [], actions: [], ...o });
+  const lines = ["18 and over. If you've been drinking, get a ride home. Use a ride app (Uber, Bolt or Little), a taxi, or a lift from someone you trust who has not been drinking.", "Allergic to something? Tell the place before you order."];
+  const a = { kind: "options", options: [card(kitchens[1]!, { eats: true }), card("00000000-0000-4000-8000-000000000001", { grownUps: true })], notes: [], goodToKnow: lines } as unknown as FinderAnswer;
+  expect(await stillShowable(env.deps, a)).toMatchObject({ goodToKnow: [lines[1]] });
 });

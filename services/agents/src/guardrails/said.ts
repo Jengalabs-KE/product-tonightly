@@ -98,6 +98,8 @@ const NOT_AN_AGE = String.raw`(?!\s*-?\s*(?:anniversar\w*|ago|together|married|m
 /** Words that make years a length of time: married, friends for, living here, not been out. */
 const LONG_TIME =
   /\b(?:my (?:husband|wife|partner) and i|(?:me|i) and my (?:husband|wife|partner)|married|marriage|together|dating|friends for|known|knew|lived?|living|worked|working|anniversar\w*|haven'?t|hasn'?t|not (?:been|gone|had)|since|ago|been (?:friends|here|coming|going|sober|away|together|married|in|living|working|a|with)|company|business|firm|the bar turned|sober|away from|first\b[^.!?]{0,25}\bin|reunion|\w*oana|\w*olewa|ndoa|urafiki|marafiki|pamoja|(?:ni|tu|a|wa)(?:me|li)?(?:ishi|kaa|kuwa|juana|jua|fahamiana|fanya kazi)|naishi|tunaishi|hatuja\w*|sijaenda|sijatoka|sijawahi|iliyopita|iliopita|kampuni|biashara|tangu)\b/;
+/** Two people and the few years they reached together: "my wife and I made 6 years". Nobody of that age writes here. */
+const TWO_REACHED = /\b(?:(?:husband|wife|partner) and i|(?:i|me) and my (?:husband|wife|partner)|we)\s+(?:just |have |finally |both )*(?:hit|made|reached|clocked|did|turned)\s+([2-9])\s*(?:years?|yrs?)\b(?!\s*old)/;
 /** The word before years that makes them a length of time: "in 5 years", "for 12 years", "kwa miaka 10". */
 const FOR_YEARS = /\b(?:in|for|last|past|over|after|every|within|nearly|almost|another|next|first|these|kwa|baada ya|kila|zaidi ya|muda wa|karibu)\s+(?:the\s+(?:last|past)\s+|about\s+|like\s+)?(?:miaka\s+)?$/;
 
@@ -240,6 +242,7 @@ export function ageSaid(text: string, year = new Date().getUTCFullYear()): SaidA
         const has = /(?:\b(?:nina|ana|una|tuna|wana|mna|niko na|nko na|ako na|tuko na|wako na|yuko na|mwenye|wenye|umri(?: wa)?|wa|i'?m|i am|am|is|are|he's|she's)|'s)\s+(?:only |just |both |all |kama |tu |ni )*$/.test(before);
         if (LONG_TIME.test(part) && !(has && /\b(?:i'?m|i am|am|umri(?: wa)?|mwenye|wenye)\s+(?:only |just )*$/.test(before))) continue;
         if (!has && FOR_YEARS.test(before)) continue;
+        if (TWO_REACHED.exec(t)?.[1] === m[1]) continue;
         const after = part.slice(m.index + m[0].length);
         // "Nina miaka 8 Nairobi": nobody of 8 writes here, so it is how long.
         const few = Number(m[1]) < 10 && /(?:\b(?:nina|tuna|niko na|tuko na|i'?m|i am|am|we'?re)|^)\s*(?:\w+ )?$/.test(before);

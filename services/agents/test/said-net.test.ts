@@ -198,6 +198,7 @@ const EVERYDAY: string[] = [
   "drinks minus the kids in Westlands",
   "15 years of teaching, bar in Westlands",
   "celebrating 7 years, bar in Westlands",
+  "my husband and I hit 6 years, bar in Westlands",
   "tuna miaka 5 na bibi yangu, bar Westlands",
   "today I turn 18, bar in Westlands",
   "leo nafikisha 18, bar Westlands",
@@ -328,6 +329,9 @@ describe('a slip put right, and the small ones', () => {
     expect(stillHeld(held, "I'm 26").ageYears).toBe(16);
     expect(ageSaid("I'm 26 not 16, my sister is 15").years).toBe(15);
     expect(ageSaid("I'm 16 not 26").years).toBe(16);
+    // The years of a couple are theirs; a child's years beside them still count.
+    expect(ageSaid('my wife and I made 9 years and our son is 12 years, bar').years).toBe(12);
+    expect(ageSaid('my son just hit 6 years, bar').years).toBe(6);
   });
   it('a child with no number says how to put it, where a bar was asked for', async () => {
     expect(words(await ask('bar in Westlands with my son'))).toContain(COPY.childAlong);

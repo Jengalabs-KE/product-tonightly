@@ -48,9 +48,9 @@ const base = (planId: string) => `/plans/${planId}/tilly-booking`;
 
 /** A made-up person with a name and a note nobody else has: a search for either finds only theirs. */
 type Who = Person & { name: string; note: string };
-async function person(): Promise<Who> {
+async function person(name?: string): Promise<Who> {
   const id = randomBytes(5).toString("hex");
-  const p = Object.assign(await signIn(env), { name: `Zqn${id}`, note: `zqt${id}` });
+  const p = Object.assign(await signIn(env), { name: name ?? `Zqn${id}`, note: `zqt${id}` });
   await sql()`update public.users set first_name = ${p.name} where id = ${p.userId}`;
   return p;
 }
@@ -66,9 +66,10 @@ async function venue(script: Script): Promise<string> {
 }
 
 interface Plan { id: string; people: Who[]; placeId: string; slot: string }
-async function planOf(n: number, script: Script): Promise<Plan> {
+/** `sameName`: for each person, the place in the list of an earlier one whose first name they share. */
+async function planOf(n: number, script: Script, sameName: Record<number, number> = {}): Promise<Plan> {
   const people: Who[] = [];
-  for (let i = 0; i < n; i++) people.push(await person());
+  for (let i = 0; i < n; i++) people.push(await person(people[sameName[i] ?? -1]?.name));
   const t = tomorrowEvening();
   const { plan } = await people[0]!.client.call("createPlan", { body: { occasion: "dinner", ...t } });
   for (const p of people.slice(1)) await p.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
@@ -107,6 +108,9 @@ const row = async (id: string) => (await sql()<Row[]>`
   select table_name, notes, agent_memory #>> '{details,tableName}' as memory_name, agent_memory #>> '{details,notes}' as memory_notes, name_by as "by", state
     from public.bookings where id = ${id}`)[0]!;
 const under = (who: Who, notes: string | null = null) => ({ tableName: who.name, memoryName: who.name, notes, memoryNotes: notes, by: who.userId });
+
+/** The booking as one from before the step: nothing says whose name it is. */
+const fromBeforeStep = (id: string) => sql()`update public.bookings set name_by = null where id = ${id}`;
 
 /** Every made-up word of ours in every table of the database, with the tables that hold it. */
 async function wordsHeld(): Promise<Map<string, string[]>> {
@@ -261,6 +265,118 @@ describe("the organiser deletes their account and somebody else takes the plan o
   });
 });
 
+/** Bookings from before the step do not say whose name they hold. */
+describe("a booking from before the step", () => {
+  it("two people share a first name: the one who did not book deletes, the other keeps their name until they delete too", async () => {
+    const p = await planOf(3, "confirms", { 1: 0 });
+    const [a, b] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await venuesAnswer();
+    await fromBeforeStep(d.id);
+    await asksDeletion(b);
+    await atOnce();
+    await due([b.userId]);
+    expect(await nightly()).toMatchObject({ "users.deleted": 1, "bookings.names_left": 1 });
+    expect(await row(d.id)).toMatchObject({ ...under(a, a.note), state: "confirmed" });
+    await asksDeletion(a);
+    await due([a.userId]);
+    expect(await nightly()).toMatchObject({ "users.deleted": 1, "bookings.names_left": 0 });
+    expect(await heldOf(a)).toEqual([]);
+  });
+
+  it("...also when the one who booked deletes and the organiser has that first name", async () => {
+    const p = await planOf(3, "confirms", { 1: 0 });
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await venuesAnswer();
+    await leave(p, a);
+    await ok(b, "POST", `/plans/${p.id}/bookings/${d.id}/name-told`);
+    await fromBeforeStep(d.id);
+    await asksDeletion(a);
+    await atOnce();
+    await goes(a);
+    expect(await row(d.id)).toMatchObject({ ...under(b), state: "confirmed" });
+    // Then they hand it on and delete as well: nobody else can have put it there.
+    await leave(p, b);
+    await asksDeletion(b);
+    await atOnce();
+    expect(await row(d.id)).toMatchObject(under(c));
+    await goes(b);
+    expect(await heldOf(b)).toEqual([]);
+  });
+
+  it("somebody told the venue, left without approving anything, and deletes: the next approval does not hold their name", async () => {
+    const p = await planOf(3, "counter");
+    const [a, b, c] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await leave(p, a);
+    await ok(b, "POST", `/plans/${p.id}/bookings/${d.id}/name-told`);
+    await leave(p, b);
+    await venuesAnswer();
+    await fromBeforeStep(d.id);
+    expect(await row(d.id)).toMatchObject({ tableName: b.name, by: null, state: "counter_offered" });
+    await asksDeletion(b);
+    await atOnce();
+    const mine = await get(p, c);
+    expect(mine.approvalDetails.counter_accept.tableName).toBe(c.name);
+    await tap(c, "counter_accept", d.id, mine.approvalDetails.counter_accept);
+    await goes(b);
+    expect(await heldOf(b)).toEqual([]);
+    expect(await row(d.id)).toMatchObject(under(c, a.note));
+  });
+
+  it("...and once the table is over, or nobody opened it in between, their name goes with the account", async () => {
+    const p = await planOf(3, "confirms");
+    const [a, b] = p.people as [Who, Who, Who];
+    const d = await draft(p, a);
+    await send(p, a, d);
+    await venuesAnswer();
+    await leave(p, a);
+    await ok(b, "POST", `/plans/${p.id}/bookings/${d.id}/name-told`);
+    await leave(p, b);
+    await sql()`update public.bookings set state = 'completed' where id = ${d.id}`;
+    await fromBeforeStep(d.id);
+    await asksDeletion(b);
+    await goes(b);
+    expect(await heldOf(b)).toEqual([]);
+    expect((await row(d.id)).notes).toBe(a.note);
+  });
+});
+
+it("the line about the new name stands only above a request whose name or note was changed", async () => {
+  const p = await planOf(2, "silent");
+  const [a, b] = p.people as [Who, Who];
+  const d = await draft(p, a);
+  await leave(p, a);
+  // The venue could not be reached, and the new organiser writes their own request.
+  await sql()`update public.bookings set state = 'send_failed', agent_memory = jsonb_set(agent_memory, '{state}', '"send_failed"') where id = ${d.id}`;
+  const own = await draft(p, b);
+  await asksDeletion(a);
+  await atOnce();
+  expect(await row(d.id)).toMatchObject(under(b));
+  expect(await row(own.id)).toMatchObject(under(b, b.note));
+  expect((await get(p, b)).handoff).toBeNull();
+});
+
+it("a sheet opened before the words were taken away can not be approved any more, and nothing of it is kept", async () => {
+  const p = await planOf(2, "silent");
+  const [a, b] = p.people as [Who, Who];
+  const d = await draft(p, a);
+  await leave(p, a);
+  const old = (await get(p, b)).approvalDetails.booking_send;
+  expect(old.notes).toBe(a.note);
+  await asksDeletion(a);
+  await atOnce();
+  const r = await call(b, "POST", "/approvals", { action: "booking_send", targetTable: "bookings", targetId: d.id, details: old });
+  expect(r.status).toBe(409);
+  await goes(a);
+  expect(await heldOf(a)).toEqual([]);
+  await send(p, b, await get(p, b));
+});
+
 /** The time of these people's open approvals is over. */
 async function runOut(ids: string[]): Promise<void> {
   await sql().begin(async (tx) => {
@@ -278,6 +394,8 @@ const ROUNDS = 7;
 /** The backup is taken after this round, and restored after that one. */
 const BACKUP = 2;
 const RESTORE = 4;
+/** The step is put in after this round: until then half of the plans have bookings that do not say whose name it is. */
+const STEP = 3;
 
 describe("many accounts, in every order", () => {
   /** The same made-up orders on every run (mulberry32). */
@@ -319,10 +437,24 @@ describe("many accounts, in every order", () => {
     const plans: Plan[] = [];
     for (let i = 0; i < PLANS; i++) {
       await sql()`delete from public.rate_limits`;
-      plans.push(await planOf(3, (["counter", "confirms", "silent"] as const)[i % 3]!));
+      // Three first names, two people with one (each pair), or one for all three.
+      const same = ([{}, { 1: 0 }, { 2: 0 }, { 2: 1 }, { 1: 0, 2: 0 }] as Record<number, number>[])[Math.floor(i / 6) % 5]!;
+      plans.push(await planOf(3, (["counter", "confirms", "silent"] as const)[i % 3]!, same));
     }
+    /** Every second plan of each kind of venue. */
+    const fromBefore = plans.filter((_, i) => i % 6 >= 3).map((p) => p.id);
     const people = plans.flatMap((p) => p.people);
-    const byWord = new Map(people.flatMap((w) => [[w.name.toLowerCase(), w], [w.note, w]] as const));
+    /** Who has this word: one person for a note, everyone with that first name for a name. */
+    const byWord = new Map<string, Who[]>();
+    for (const w of people) for (const x of [w.name.toLowerCase(), w.note]) byWord.set(x, [...(byWord.get(x) ?? []), w]);
+    /** Whose name a booking holds, as it really was: kept here, by what people did. Null once that person is gone and the name was left. */
+    let whose = new Map<string, Who | null>();
+    /** Who had to do with a booking: asked, organised, told, tapped. */
+    let tied = new Map<string, Set<Who>>();
+    const ties = (id: string, who: Who) => tied.set(id, (tied.get(id) ?? new Set()).add(who));
+    let leftToOther = 0;
+    /** Who told the venue their name: they leave more often than others, having done nothing else on the booking. */
+    const told = new Set<Who>();
     expect(people.length).toBeGreaterThanOrEqual(PLANS * 3);
     /** The round in which somebody asked for their account to be deleted. */
     const asked = new Map<Who, number>();
@@ -338,20 +470,26 @@ describe("many accounts, in every order", () => {
       const who = p.people.find((w) => w.userId === now?.o);
       if (!who || asked.has(who)) return;
       let b = await get(p, who);
+      if (b) ties(b.id, who);
       if (chance(0.3)) {
         const r = await call(who, "POST", `/plans/${p.id}/desk-requests`, { kind: "hold", placeId: p.placeId, slot: p.slot, partySize: 4, note: who.note });
         if (r.status === 201) count("asked the desk");
       }
       if (b?.handoff?.nameChange && chance(0.5)) {
         await ok(who, "POST", `/plans/${p.id}/bookings/${b.id}/name-told`);
+        whose.set(b.id, who);
+        told.add(who);
         count("told the venue");
+        if (chance(0.4)) return;
         b = await get(p, who);
       }
       if ((!b || (b.state === "draft" && chance(0.3)) || ["declined", "withdrawn"].includes(b.state)) && chance(0.8)) {
         const r = await call(who, "POST", base(p.id), { placeId: p.placeId, slot: p.slot, partySize: 4, tableName: who.name, notes: who.note });
         if (r.status === 201) {
           b = r.json.booking;
-          count("asked");
+          whose.set(b.id, who);
+          ties(b.id, who);
+          count(fromBefore.includes(p.id) ? "asked, from before the step" : "asked");
         }
       }
       const d = b?.approvalDetails;
@@ -369,10 +507,13 @@ describe("many accounts, in every order", () => {
       }
     }
 
-    interface Held { bookings: Map<string, { name: string | null; note: string | null; mName: string | null; mNote: string | null }>; desk: Map<string, { note: string | null; plan: string }>; approvals: Map<string, { user: string; details: string; over: boolean }> }
+    interface HeldBooking { name: string | null; note: string | null; mName: string | null; mNote: string | null; organiser: string | null; unsent: boolean }
+    interface Held { bookings: Map<string, HeldBooking>; desk: Map<string, { note: string | null; plan: string }>; approvals: Map<string, { user: string; details: string; over: boolean }> }
     async function held(): Promise<Held> {
-      const b = await sql()<{ id: string; name: string | null; note: string | null; mName: string | null; mNote: string | null }[]>`
-        select id, table_name as name, notes as note, nullif(agent_memory #>> '{details,tableName}', '') as m_name, agent_memory #>> '{details,notes}' as m_note from public.bookings`;
+      const b = await sql()<(HeldBooking & { id: string })[]>`
+        select b.id, table_name as name, notes as note, nullif(agent_memory #>> '{details,tableName}', '') as m_name, agent_memory #>> '{details,notes}' as m_note,
+               p.organiser_id as organiser, b.state in ('draft', 'send_failed') or (b.state = 'approved' and b.message_count = 0) as unsent
+          from public.bookings b left join public.plans p on p.id = b.plan_id`;
       const d = await sql()<{ id: string; note: string | null; plan: string }[]>`select id, note, plan_id as plan from public.booking_desk_requests`;
       const a = await sql()<{ id: string; user: string; details: string; over: boolean }[]>`
         select id, user_id as "user", details::text as details, used_at is not null or expires_at < now() as over from public.user_approvals`;
@@ -380,14 +521,25 @@ describe("many accounts, in every order", () => {
         bookings: new Map(b.map(({ id, ...x }) => [id, x])), desk: new Map(d.map(({ id, ...x }) => [id, x])), approvals: new Map(a.map(({ id, ...x }) => [id, x])),
       };
     }
-    const owner = (w: string | null) => (w === null ? undefined : byWord.get(w.toLowerCase()));
+    const owners = (w: string | null) => (w === null ? [] : byWord.get(w.toLowerCase()) ?? []);
+    /** A request that has not gone out goes under the name of whoever runs the plan now. */
+    const follow = (was: Held, is: Held) => {
+      for (const [id, b] of is.bookings) {
+        const o = people.find((w) => w.userId === b.organiser);
+        if (o) ties(id, o);
+        const before = was.bookings.get(id);
+        if (b.name === null) whose.set(id, null);
+        else if (o && before && (b.name !== before.name || (b.unsent && b.organiser !== before.organiser))) whose.set(id, o);
+      }
+    };
 
     /** One run of the job that hands over, or of the night, and every rule checked after it. */
     async function check(run: () => Promise<unknown>): Promise<void> {
-      const before = await held();
-      await run();
-      const after = await held();
-      const there = new Set((await sql()<{ id: string }[]>`select id from public.users where id = any(${people.map((w) => w.userId)}::uuid[])`).map((r) => r.id));
+      const present = async () => new Set((await sql()<{ id: string }[]>`select id from public.users where id = any(${people.map((w) => w.userId)}::uuid[])`).map((r) => r.id));
+      const [before, thereBefore] = [await held(), await present()];
+      const report = (await run()) as Record<string, number> | undefined;
+      if (run === nightly) leftToOther += Number(report!["bookings.names_left"]);
+      const [after, there] = [await held(), await present()];
       const [stuck] = await sql()<{ n: number }[]>`select count(*)::int as n from public.users where deleted_at <= now()`;
       if (run === nightly) expect(stuck!.n, "accounts whose time has come").toBe(0);
 
@@ -396,33 +548,48 @@ describe("many accounts, in every order", () => {
       for (const [id, was] of before.bookings) {
         const is = after.bookings.get(id);
         for (const k of ["name", "note", "mName", "mNote"] as const)
-          if (is?.[k] !== was[k] && was[k] !== null && !asked.has(owner(was[k])!)) early.push([id, k]);
+          if (is?.[k] !== was[k] && was[k] !== null) {
+            // Only for somebody who asked for it, and never the name of a person who stays, whoever else has it.
+            if (!owners(was[k]).some((w) => asked.has(w) && thereBefore.has(w.userId))) early.push([id, k]);
+            const really = k === "name" ? whose.get(id) : null;
+            if (really && !asked.has(really) && is?.name !== was.name) early.push([id, "the name of a person who stays"]);
+          }
         if (is && (is.name !== is.mName || is.note !== is.mNote)) early.push([id, "the two copies differ"]);
       }
       // A plan with nobody left in it goes whole, with what was asked of the desk for it.
       const standing = new Set((await sql()<{ id: string }[]>`select id from public.plans`).map((r) => r.id));
       for (const [id, was] of before.desk) {
         const is = after.desk.get(id);
-        if (!is ? standing.has(was.plan) : is.note !== was.note && there.has(owner(was.note)!.userId)) early.push([id, "desk"]);
+        if (!is ? standing.has(was.plan) : is.note !== was.note && there.has(owners(was.note)[0]!.userId)) early.push([id, "desk"]);
       }
       for (const [id, was] of before.approvals) {
         const is = after.approvals.get(id);
         if (is?.details !== was.details && (there.has(was.user) || !is!.over)) early.push([id, "approval"]);
       }
       expect(early).toEqual([]);
+      follow(before, after);
 
       // None left, in any table, history or log.
       const left: unknown[] = [];
       for (const [w, tables] of await wordsHeld()) {
-        const who = byWord.get(w);
-        if (!who || there.has(who.userId)) continue;
+        const all = byWord.get(w);
+        if (!all || all.some((x) => there.has(x.userId))) continue;
         for (const t of tables) if (t !== "public.user_approvals") left.push([w, t]);
+      }
+      // A name that was somebody's who is gone stays only for a person of that name who is there and had to do with it.
+      for (const [id, b] of after.bookings) {
+        const really = whose.get(id);
+        if (b.name === null || (really && there.has(really.userId))) continue;
+        if (!owners(b.name).some((x) => there.has(x.userId) && tied.get(id)?.has(x))) left.push([b.name, "a booking, and nobody else's"]);
+        whose.set(id, null);
       }
       for (const [id, a] of after.approvals) {
         for (const [w] of a.details.toLowerCase().matchAll(/zq[nt][0-9a-f]{10}/g)) {
-          const who = byWord.get(w);
-          if (!who || there.has(who.userId)) continue;
-          if (who.userId === a.user) {
+          const all = byWord.get(w);
+          if (!all) continue;
+          const own = all.some((x) => x.userId === a.user);
+          if (own ? there.has(a.user) : all.some((x) => there.has(x.userId))) continue;
+          if (own) {
             if (a.over) left.push([w, "their own approval, over"]);
             else kept.stillOpen++;
           } else if (older.has(id)) kept.afterUse++;
@@ -437,16 +604,16 @@ describe("many accounts, in every order", () => {
       for (const { id, user, details } of await sql()<{ id: string; user: string; details: string }[]>`
         select id, user_id as "user", details::text as details from public.user_approvals where id <> all(${from}::uuid[])`)
         for (const [w] of details.toLowerCase().matchAll(/zq[nt][0-9a-f]{10}/g)) {
-          const who = byWord.get(w);
-          if (!who || who.userId === user) continue;
+          const all = byWord.get(w);
+          if (!all || all.some((x) => x.userId === user)) continue;
           // Never of somebody who has asked for their account to be deleted, and never where a deletion handed the plan on.
-          expect(asked.has(who), "a new approval holds words of a person who is being deleted").toBe(false);
+          expect(all.every((x) => asked.has(x)), "a new approval holds words of a person who is being deleted").toBe(false);
           if (!older.has(id)) count("approved with words of somebody who left without a deletion");
           older.add(id);
         }
     };
 
-    let atBackup: { asked: Map<Who, number>; older: Set<string> } | null = null;
+    let atBackup: { asked: Map<Who, number>; older: Set<string>; whose: typeof whose; tied: typeof tied } | null = null;
     for (let round = 1; round <= ROUNDS; round++) {
       await sql()`delete from public.rate_limits`;
       const ids = (await sql()<{ id: string }[]>`select id from public.user_approvals`).map((r) => r.id);
@@ -466,11 +633,15 @@ describe("many accounts, in every order", () => {
             await asksDeletion(who);
             asked.set(who, round);
             count("asked to be deleted");
-          } else if (chance(0.08)) {
-            await leave(p, who).then(() => count("left"), () => undefined);
+          } else if (chance(told.has(who) ? 0.5 : 0.08)) {
+            const was = await held();
+            await leave(p, who).then(() => count(told.has(who) ? "left after telling the venue" : "left"), () => undefined);
+            follow(was, await held());
           }
         }
       }
+      if (round <= STEP)
+        await sql()`update public.bookings set name_by = null where plan_id = any(${fromBefore}::uuid[]) and name_by is not null and requested_by is not null`;
       await check(atOnce);
       if (chance(0.7)) await runOut(people.filter(() => chance(0.5)).map((w) => w.userId));
       // Their days are over a round later.
@@ -484,7 +655,7 @@ describe("many accounts, in every order", () => {
         admin(`drop database if exists ${copy} with (force)`);
         admin(`create database ${copy} owner postgres template ${dbName}`);
         await open(url);
-        atBackup = { asked: new Map(asked), older: new Set(older) };
+        atBackup = { asked: new Map(asked), older: new Set(older), whose: new Map(whose), tied: new Map([...tied].map(([id, s]) => [id, new Set(s)])) };
       }
       if (round === RESTORE) {
         // Everything since the backup is lost but the deletion list, which the repository's own script puts back.
@@ -496,7 +667,9 @@ describe("many accounts, in every order", () => {
         expect(again).toBeGreaterThan(0);
         expect(again).toBeLessThanOrEqual(gone);
         count("deleted again after the restore", again);
-        older = atBackup!.older;
+        ({ older, whose, tied } = atBackup!);
+        // The names of those just deleted again are gone or left.
+        for (const [id, b] of (await held()).bookings) if (b.name === null) whose.set(id, null);
         // Asked and thought again since: the list has that too. `asked` is as it is now.
         await check(nightly);
       }
@@ -513,14 +686,15 @@ describe("many accounts, in every order", () => {
       select ${people.length}::int - count(*)::int as gone, (select count(*)::int from public.user_approvals) as approvals from public.users where id = any(${people.map((w) => w.userId)}::uuid[])`;
     expect(n!.gone).toBe([...asked].length);
     // Every kind of thing did happen, or the rest says nothing.
-    for (const what of ["asked", "approved, not used", "used: booking_send", "used: counter_accept", "told the venue", "asked the desk", "left", "kept their account"])
+    for (const what of ["asked", "asked, from before the step", "approved, not used", "used: booking_send", "used: counter_accept", "told the venue", "asked the desk", "left", "left after telling the venue", "kept their account"])
       expect(did[what] ?? 0, what).toBeGreaterThan(0);
-    process.stdout.write(`pxL2: ${JSON.stringify({ accounts: people.length, deleted: n!.gone, approvals: n!.approvals, olderApprovalsOfOthers: older.size, ...did })}\n`);
+    expect(leftToOther, "names left to a person who stays").toBeGreaterThan(0);
+    process.stdout.write(`pxL2: ${JSON.stringify({ accounts: people.length, deleted: n!.gone, approvals: n!.approvals, olderApprovalsOfOthers: older.size, namesLeftToOthers: leftToOther, ...did })}\n`);
 
     // The copy of their own data that somebody who stays can download.
     for (const who of people.filter((w) => !asked.has(w)).slice(0, 10)) {
       const [r] = await sql()<{ doc: string }[]>`select private.export_user_data(${who.userId}) #- '{tables,user_approvals.user_id}' as doc`;
-      for (const [w] of JSON.stringify(r!.doc).toLowerCase().matchAll(/zq[nt][0-9a-f]{10}/g)) expect(asked.has(byWord.get(w)!)).toBe(false);
+      for (const [w] of JSON.stringify(r!.doc).toLowerCase().matchAll(/zq[nt][0-9a-f]{10}/g)) expect(byWord.get(w)!.every((x) => asked.has(x))).toBe(false);
     }
   });
 });

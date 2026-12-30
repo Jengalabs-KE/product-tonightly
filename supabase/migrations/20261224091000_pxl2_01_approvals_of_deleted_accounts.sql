@@ -101,7 +101,7 @@ alter table public.bookings
 comment on column public.bookings.name_by is
   'pxL2: the account whose name stands in table_name. Null: no name, or a row from before this column.';
 comment on column public.bookings.name_taken_over is
-  'pxL2: the organiser deleted their account, so the request went under the new organiser''s name, without a note. The new one is told before sending.';
+  'pxL2: the organiser deleted their account, and that changed the name or the note of this request. The new one is told before sending.';
 create index if not exists bookings_name_by_idx on public.bookings (name_by) where name_by is not null;
 create index if not exists bookings_requested_by_idx on public.bookings (requested_by) where requested_by is not null;
 create index if not exists bookings_older_name_idx on public.bookings (btrim(table_name)) where name_by is null and table_name is not null;
@@ -126,8 +126,82 @@ create trigger bookings_name_by before insert or update of table_name on public.
   for each row execute function private.booking_name_by();
 
 -- 5. The deletion clears by that --------------------------------------------------------------------------------
--- The note goes by who asked, the name by whose it is. A row from before name_by: by who asked, or by the same
--- first name in a plan they were in, changed, or approved the booking of.
+-- The note goes by who asked, the name by whose it is. A row from before name_by does not say whose it is, so it is
+-- worked out from who had to do with the booking.
+create index if not exists user_approvals_booking_idx on public.user_approvals (target_id) where target_table = 'bookings';
+
+-- Everyone who could have put their name on a booking: who asked, who organises now, who did something on it
+-- themselves ("I told the venue"), who approved something for it, and for whom the agent wrote to the venue.
+create or replace function private.booking_people(p_booking uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select b.requested_by from public.bookings b where b.id = p_booking and b.requested_by is not null
+  union
+  select p.organiser_id from public.bookings b join public.plans p on p.id = b.plan_id where b.id = p_booking and p.organiser_id is not null
+  union
+  select (e.detail ->> 'by')::uuid from public.booking_events e
+   where e.booking_id = p_booking and e.detail ->> 'by' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  union
+  select a.user_id from public.user_approvals a where a.target_table = 'bookings' and a.target_id = p_booking
+  union
+  select g.on_behalf_of from public.agent_actions g
+   where g.target_table = 'bookings' and g.target_id = p_booking and g.on_behalf_of is not null
+$$;
+comment on function private.booking_people(uuid) is 'pxL2: the accounts that could have put their name on this booking.';
+
+-- The older rows whose name can be this person's: they asked, or it is their first name and they were in the plan,
+-- changed it, or had to do with the booking.
+create or replace function private.older_names_of(p_user uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select b.id from public.bookings b where b.requested_by = p_user and b.name_by is null and b.table_name is not null
+  union
+  select b.id from public.users u join public.bookings b on btrim(b.table_name) = btrim(u.first_name)
+   where u.id = p_user and b.name_by is null and b.table_name is not null
+     and (exists (select 1 from public.plan_members m where m.plan_id = b.plan_id and m.user_id = p_user)
+          or exists (select 1 from public.plan_changes c where c.plan_id = b.plan_id and c.by_user = p_user)
+          or p_user in (select private.booking_people(b.id)))
+$$;
+comment on function private.older_names_of(uuid) is 'pxL2: bookings from before name_by whose name can be this person''s.';
+
+-- Who else that name can belong to: somebody with the same first name who could have put it there, and who stays.
+-- An account that waits to be deleted counts only with p_waiting, and never once its time has come.
+create or replace function private.older_name_stays(p_booking uuid, p_user uuid, p_waiting boolean) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(u.id order by u.id), '{}')
+    from public.bookings b
+    join public.users u on btrim(u.first_name) = btrim(b.table_name)
+   where b.id = p_booking and u.id <> p_user
+     and u.id in (select private.booking_people(p_booking))
+     and (u.deleted_at is null or (p_waiting and u.deleted_at > now()))
+$$;
+comment on function private.older_name_stays(uuid, uuid, boolean) is
+  'pxL2: the people who stay and whose name this older booking can hold as well. The name is then left.';
+
+-- Takes the name of an account that is deleted now off its bookings. When an older row can as well be the name of
+-- somebody who stays, it is left. If that is one person only, the row is theirs from here on, so it goes with their
+-- account. Returns how many were left. The night adds these up; no name is written anywhere.
+create or replace function private.booking_names_go(p_user uuid) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  r record;
+  n bigint := 0;
+begin
+  update public.bookings set table_name = null where name_by = p_user and table_name is not null;
+  for r in select o.id, private.older_name_stays(o.id, p_user, true) as stays from private.older_names_of(p_user) o (id) loop
+    if cardinality(r.stays) = 0 then
+      update public.bookings set table_name = null where id = r.id;
+    else
+      n := n + 1;
+      if cardinality(r.stays) = 1 then
+        update public.bookings set name_by = r.stays[1] where id = r.id;
+      end if;
+    end if;
+  end loop;
+  perform set_config('tonightly.names_left', (coalesce(nullif(current_setting('tonightly.names_left', true), ''), '0')::bigint + n)::text, true);
+  return n;
+end $$;
+comment on function private.booking_names_go(uuid) is
+  'pxL2: part of the deletion of an account. Returns the number of older bookings whose name was left, because it can be that of somebody who stays.';
+
 do $do$
 declare
   def text := pg_get_functiondef('private.delete_account(uuid,boolean)'::regprocedure);
@@ -139,20 +213,37 @@ begin
   if position(had in def) = 0 then raise exception 'private.delete_account() has no step for the name and notes of a booking'; end if;
   def := replace(def, had, $x$  -- pxL2: the note by who asked, the name by whose it is.
   update public.bookings set notes = null where requested_by = p_user and notes is not null;
-  update public.bookings set table_name = null
-   where table_name is not null and id in (
-     select b.id from public.bookings b where b.name_by = p_user
-     union all
-     select b.id from public.bookings b where b.requested_by = p_user and b.name_by is null
-     union all
-     select b.id from public.users u join public.bookings b on btrim(b.table_name) = btrim(u.first_name)
-      where u.id = p_user and b.name_by is null and b.table_name is not null
-        and (b.plan_id = any (plan_ids)
-             or exists (select 1 from public.plan_changes c where c.plan_id = b.plan_id and c.by_user = p_user)
-             or exists (select 1 from public.user_approvals a
-                         where a.user_id = p_user and a.target_table = 'bookings' and a.target_id = b.id)));
+  rep := rep || jsonb_build_object('booking_names_left', private.booking_names_go(p_user));
 $x$);
   execute def;
+end $do$;
+
+-- The night's report has the number for all accounts it deleted.
+do $do$
+declare
+  def text := pg_get_functiondef('private.retention_sweep()'::regprocedure);
+  starts text := $x$  perform set_config('tonightly.audit_retention', 'on', true);$x$;
+  had text := $x$    ('users.deletion_failed',$x$;
+begin
+  if position('bookings.names_left' in def) > 0 then return; end if;
+  if position(starts in def) = 0 or position(had in def) = 0 then raise exception 'private.retention_sweep() has no step for accounts'; end if;
+  def := replace(def, starts, $x$  perform set_config('tonightly.names_left', '0', true);   -- pxL2
+$x$ || starts);
+  def := replace(def, had, $x$    -- pxL2: older bookings that kept a name, because it can be that of somebody who stays. A number only.
+    ('bookings.names_left', $q$select coalesce(nullif(current_setting('tonightly.names_left', true), ''), '0')::bigint$q$),
+$x$ || had);
+  execute def;
+end $do$;
+
+-- The two columns are for the server. Members read the rest of a booking, as before; the app gets the line about the
+-- new name from the API. A column added later has to be granted by its own step.
+do $do$
+begin
+  revoke select on public.bookings from authenticated;
+  execute (select format('grant select (%s) on public.bookings to authenticated', string_agg(quote_ident(a.attname), ', ' order by a.attnum))
+             from pg_attribute a
+            where a.attrelid = 'public.bookings'::regclass and a.attnum > 0 and not a.attisdropped
+              and a.attname not in ('name_by', 'name_taken_over'));
 end $do$;
 
 -- 6. A request to the desk ---------------------------------------------------------------------------------------
@@ -197,7 +288,11 @@ begin
   raise exception 'a desk request can only be handled, once' using errcode = 'insufficient_privilege';
 end $$;
 
-revoke all on function private.approval_kept(jsonb), private.approval_guard(), private.booking_name_by() from public, anon, authenticated, service_role;
+revoke all on function private.approval_kept(jsonb), private.approval_guard(), private.booking_name_by(), private.booking_people(uuid),
+  private.booking_names_go(uuid) from public, anon, authenticated, service_role;
+-- The API asks these two when an organiser is being deleted (bookings/agent/handover.ts).
+revoke all on function private.older_names_of(uuid), private.older_name_stays(uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function private.older_names_of(uuid), private.older_name_stays(uuid, uuid, boolean) to service_role;
 revoke execute on function private.g4_desk_guard() from public, anon, authenticated;
 revoke execute on function private.retention_sweep() from public, anon, authenticated;
 grant execute on function private.retention_sweep() to service_role;

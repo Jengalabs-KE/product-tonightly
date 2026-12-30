@@ -64,12 +64,15 @@ export async function handOverGoneOrganisers(deps: Deps): Promise<GoneReport> {
       failed(id, e);
     }
   }
-  // Plans they handed on earlier, without deleting anything: their words may still stand in a request.
+  // Plans they handed on earlier, without deleting anything: their words may still stand in a request. The rows from
+  // before `name_by` are found by the rule the deletion itself uses.
   const left = await deps.db.service(null, (tx) => tx<{ planId: string; goneId: string }[]>`
     select distinct p.id as plan_id, g.id as gone_id
       from public.users g
-      join public.bookings b on b.name_by = g.id
-                             or (b.requested_by = g.id and (b.notes is not null or (b.name_by is null and b.table_name is not null)))
+      cross join lateral (select id from public.bookings where name_by = g.id
+                          union select id from public.bookings where requested_by = g.id and notes is not null
+                          union select private.older_names_of(g.id)) w (id)
+      join public.bookings b on b.id = w.id
       join public.plans p on p.id = b.plan_id
      where g.deleted_at is not null and p.kind = 'plan' and p.status = any(${LIVE as string[]}::text[])
        and p.organiser_id is not null and p.organiser_id <> g.id and b.state <> all(${OVER as string[]}::text[])

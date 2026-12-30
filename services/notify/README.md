@@ -102,10 +102,7 @@ and 3 hours before), `review_nudge` (10:00 the morning after), `thursday_plan` (
 `booking_*` (B29), `squareup_*` (B23/B16), `home_safe` (B28). Queued by the database (pt28,
 DECISIONS #50): `freed_up`, "a table or ticket you asked about frees up", when a Plansy booking at the
 place is cancelled or a sold-out event is back on sale; an alert (1 a day, 5 a week, the alert wording),
-push only, dropped if the person switched the alert off or the listing was taken down. Queued by the
-parties module, only while parties are on: `party_join_request`, `party_rsvp` (host); `party_accepted`, `party_declined`,
-`party_updated`, `party_message`, `party_cancelled` (guests). They never carry an address, a door code, an answer to the
-host's question or the host's words, and never go on WhatsApp. Known but not produced yet (V1):
+push only, dropped if the person switched the alert off or the listing was taken down. Known but not produced yet (V1):
 `deal_alert`, `group_memory`, `win_back`.
 
 ## Use it
@@ -196,9 +193,7 @@ Sunday 7 Feb
    alert goes out; Plan messages are not affected.
 6. **Held-back messages stay in Activity** (channel `in_app`), and so do messages no phone took,
    unless they no longer apply, the person switched them off, or they are offers without the
-   marketing consent. Two party notices are a line in Activity also when switched off (`keepsLine` in the
-   catalogue): the party is called off, and "Not this time" to a guest who had been let in. Blocks still hold.
-   If the party is called off before that no went out, the guest gets the call-off instead (`noNotSent` in its payload).
+   marketing consent.
 7. **Ideas and new-near-you come from B25's feeds** (`ranking.feed`, `this_weekend` and
    `new_this_week`), so the person's hard limits always apply. Favourite-place events check age
    limits here the way B25 does: nobody is asked their age, so only "I'm under 18" or a date of birth

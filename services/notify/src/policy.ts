@@ -44,13 +44,6 @@ export interface PlanFacts {
   date: string | null;
   /** The recipient's place in the Plan; null if they are not (or no longer) a member. */
   member: { state: string; approved: boolean } | null;
-  /**
-   * The recipient's own answer to a party: where they stand with the host, and whether they said going or maybe.
-   * Null or absent: they have not answered, their answer is gone, or they share a block with the host.
-   */
-  partyGuest?: { standing: "waiting" | "let_in" | "refused"; coming: boolean } | null;
-  /** A call-off for a guest who was let in, then told no, and never got that no (payload.noNotSent): they still believe they are in. */
-  noNotSent?: boolean;
   /** The recipient is the organiser (join requests go to them). */
   isOrganiser: boolean;
   /** The message was made for another start time (the Plan moved since). */
@@ -184,15 +177,6 @@ function planCapHold(f: Facts, cfg: NotifyConfig): string | null {
   return had.counted >= limit ? `already ${had.counted} messages about this plan` : null;
 }
 
-/** Does this party notice still fit the guest it is for (TypeDef.partyGuest)? */
-function fitsPartyGuest(def: TypeDef, { partyGuest: g, noNotSent }: PlanFacts): boolean {
-  const want = def.partyGuest;
-  if (!g) return false;
-  if (def.type === "party_cancelled" && noNotSent && g.standing === "refused") return g.coming;
-  if (want === "refused") return g.standing === "refused";
-  return g.coming && (want === "let_in" ? g.standing === "let_in" : g.standing !== "refused");
-}
-
 export function decide(f: Facts, cfg: NotifyConfig): Decision {
   const def = f.def;
   const cls = classOf(f, cfg);
@@ -212,9 +196,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
     if (f.plan.eventOff && HELD_WHEN_EVENT_OFF.has(def.type)) return suppress("stale", "the event is off");
     const m = f.plan.member;
     const asOrganiser = def.type === "plan_join_request" && f.plan.isOrganiser;
-    if (def.partyGuest) {
-      if (!fitsPartyGuest(def, f.plan)) return suppress("stale", "no longer fits this guest");
-    } else if (!asOrganiser) {
+    if (!asOrganiser) {
       if (!m || !m.approved) return suppress("stale", "no longer in the plan");
       if (m.state === "out" && !def.reachesOut) return suppress("stale", "said they can't make it");
     }

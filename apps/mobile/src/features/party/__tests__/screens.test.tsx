@@ -93,8 +93,7 @@ describe("Host a party (createParty)", () => {
     expect((await find("party-link")).textContent).toContain(`/party/${party.linkCode}`);
     expect(screen.getByText(/Your party is ready/)).toBeTruthy();
     expect(id("party-where").textContent).toContain("12 Fixture Court");
-    // The page asks for the party, then (the host only) for its guests.
-    expect(h.api.calls.slice(-2)).toMatchObject([{ method: "GET", path: `/parties/${party.planId}` }, { method: "GET", path: `/parties/${party.planId}/guests` }]);
+    expect(h.api.calls.at(-1)).toMatchObject({ method: "GET", path: `/parties/${party.planId}` });
 
     const open = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     fireEvent.click(id("party-share-whatsapp"));

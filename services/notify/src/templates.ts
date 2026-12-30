@@ -123,8 +123,6 @@ function fit(title: string, body: string, url: string): Content {
 }
 
 const planUrl = (p: RenderPlan | null, path = "") => (p ? `tonightly://plan/${p.id}${path}` : "tonightly://tonight");
-/** A party has its own page: its guests are not in the plan, and the plan's page is not theirs to open. */
-const partyUrl = (p: RenderPlan | null) => (p ? `tonightly://party/${p.id}` : "tonightly://tonight");
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 
 type Renderer = (c: RenderCtx) => Content;
@@ -294,17 +292,6 @@ const RENDER: Record<string, Renderer> = {
       default: return fit("You run this plan now", `The booking for ${occasion(c.plan)} is yours now. See what's left to do.`, url);
     }
   },
-  // Parties. Never the address, a door code, the host's own words or a guest's answer: the page has them.
-  party_join_request: (c) => fit("Someone wants to come", `${clean(c.personFirstName) || "Someone"} wants to come to ${occasion(c.plan)}. Let them in?`, partyUrl(c.plan)),
-  party_rsvp: (c) => fit("A guest answered", `${clean(c.personFirstName) || "Someone"} answered for ${occasion(c.plan)}. See the guest list.`, partyUrl(c.plan)),
-  party_accepted: (c) => fit("You're in", `You're on the list for ${occasion(c.plan)}. Open it to see where and when.`, partyUrl(c.plan)),
-  party_declined: (c) => fit("Not this time", `The host couldn't fit you in for ${occasion(c.plan)}.`, partyUrl(c.plan)),
-  party_updated: (c) => fit("The party changed", `${partyChange(c.payload.what)} for ${occasion(c.plan)}. Open it to see.`, partyUrl(c.plan)),
-  party_message: (c) => fit("From the host", `There's a message for the guests of ${occasion(c.plan)}. Open it to read.`, partyUrl(c.plan)),
-  party_cancelled: (c) => {
-    const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
-    return fit("Party called off", `${cap(occasion(c.plan))}${day} is called off.`, partyUrl(c.plan));
-  },
   plan_reminder: (c) => reminder(c, "plan"),
   party_reminder: (c) => reminder(c, "party"),
   booking_confirmed: (c) => {
@@ -383,16 +370,6 @@ const RENDER: Record<string, Renderer> = {
   },
   sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
-
-/** What changed at a party, never what it is now. */
-function partyChange(what: unknown): string {
-  const list = Array.isArray(what) ? what : [];
-  if (list.includes("time") && list.includes("place")) return "There's a new time and place";
-  if (list.includes("time")) return "There's a new time";
-  if (list.includes("place")) return "There's a new place";
-  if (list.includes("plus_ones")) return "How many you can bring changed";
-  return "Something changed";
-}
 
 /** The T35 question a plan reminder carries (DECISIONS #49). */
 export const STILL_COMING = "Still coming? Yes, no or running late.";

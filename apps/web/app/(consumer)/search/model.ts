@@ -25,6 +25,8 @@ export type SearchState = {
   /** A launch area's name ("Westlands"); searched around its centre. */
   area: string | null;
   view: View;
+  /** Which screenful of places and events, from 1. */
+  page: number;
   /** The rest apply to things to do only (`kind` "activity"). */
   thingKinds: string[];
   free: boolean;
@@ -38,7 +40,7 @@ export type SearchState = {
   setting: "indoor" | "outdoor" | null;
 };
 
-export const EMPTY: SearchState = { q: "", rightNow: false, categories: [], tags: [], kind: null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false, area: null, view: "list", thingKinds: [], free: false, maxHead: 0, group: 0, kids: false, age: null, setting: null };
+export const EMPTY: SearchState = { q: "", rightNow: false, categories: [], tags: [], kind: null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false, area: null, view: "list", page: 1, thingKinds: [], free: false, maxHead: 0, group: 0, kids: false, age: null, setting: null };
 
 export const CATEGORY_CHIPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "food", label: "Food" },
@@ -79,6 +81,8 @@ export const GROUP_SIZES: readonly number[] = [1, 2, 4, 6, 10, 20];
 export const RIGHT_NOW_TRAVEL_MIN = 30;
 /** The route's page cap is 49; the map and the list show the same page. */
 export const LIMIT = 48;
+/** The route skips at most 500 rows, so the eleventh screenful (480 skipped) is the last. */
+export const MAX_PAGE = 11;
 const AREA_RADIUS_KM = 3;
 
 type RawSP = Record<string, string | string[] | undefined>;
@@ -93,11 +97,14 @@ export function parse(raw: RawSP, forceView?: View): SearchState {
   const rating = Number(one(raw.rating));
   const kind = one(raw.kind);
   const area = one(raw.area);
+  const page = Number(one(raw.page));
   const shared = {
     q: (one(raw.q) ?? "").trim().slice(0, 120),
     bookable: on(one(raw.book)),
     area: area ? areaByName(area)?.name ?? null : null,
     view: forceView ?? (one(raw.view) === "map" ? ("map" as const) : ("list" as const)),
+    // Things to do come as one screenful: their list route cannot skip rows.
+    page: kind !== "activity" && Number.isInteger(page) && page > 1 ? Math.min(page, MAX_PAGE) : 1,
   };
   // Each side drops the other's chips and filters: none of them could be applied to it.
   if (kind === "activity") {
@@ -153,6 +160,7 @@ export function href(s: SearchState, change: Partial<SearchState> = {}, base = "
   if (n.setting) qs.set("setting", n.setting);
   if (n.area) qs.set("area", n.area);
   if (n.view === "map" && base === "/search") qs.set("view", "map");
+  if (n.page > 1) qs.set("page", String(n.page));
   const str = qs.toString();
   return str ? `${base}?${str}` : base;
 }
@@ -164,7 +172,10 @@ export type SearchQueryIn = NonNullable<RequestOf<"search">["query"]>;
 /** The query for GET /search. Every chip and filter that is on adds a condition; none removes one. */
 export function toQuery(s: SearchState): SearchQueryIn {
   const area = s.area ? areaByName(s.area) : null;
-  const kind: Kind | null = s.rightNow ? "place" : s.kind;
+  // With a filter only places have, places are asked for alone: asked for with events, the server skips
+  // the earlier rows twice and later pages lose most places.
+  const placesOnly = s.rightNow || (!s.kind && (s.bookable || s.maxPriceBand > 0 || s.minRating > 0 || s.tags.length > 0));
+  const kind: Kind | null = placesOnly ? "place" : s.kind;
   const out: Record<string, unknown> = {
     city: DEFAULT_CITY.slug,
     q: s.q || undefined,
@@ -181,6 +192,7 @@ export function toQuery(s: SearchState): SearchQueryIn {
     minRating: s.minRating || undefined,
     bookable: s.bookable ? "true" : undefined,
     limit: LIMIT,
+    offset: s.page > 1 ? (s.page - 1) * LIMIT : undefined,
   };
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out as SearchQueryIn;
@@ -216,6 +228,12 @@ export function toThingsQuery(s: SearchState): ThingsQueryIn | null {
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out as ThingsQueryIn;
 }
+
+/**
+ * False for words the search cannot read at all (an emoji, "!!!", Arabic letters): the server keeps
+ * only the letters a to z and digits (ranking.norm), so it would answer with the whole city.
+ */
+export const readableWords = (q: string): boolean => /[a-z0-9]/i.test(q.normalize("NFKD"));
 
 /** Nothing typed or picked: the page invites a search rather than listing the whole city. */
 export function isBlank(s: SearchState): boolean {
@@ -305,6 +323,13 @@ export function placeCheck(d: Record<string, unknown>, now: Date): string {
   return `Not checked yet, seen in a source ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(seen))}`;
 }
 
+/** An event's lowest price; a price of 0 is said as on the event page. */
+function fromPrice(minor: number | null, currency: string | null): string | null {
+  if (minor === 0) return "Free entry";
+  const m = money(minor, currency);
+  return m ? `From ${m}` : null;
+}
+
 export function toCard(row: SearchResponse["results"][number], now: Date = new Date(), area: string | null = null): Card {
   const d = row.display as Record<string, unknown>;
   const checkedAt = str(d.checked_at);
@@ -327,7 +352,7 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
   const startsAt = str(d.starts_at);
   return {
     id: row.id, kind: "event", title, href: eventHref({ id: row.id, title }),
-    meta: joinMeta([str(d.venue), str(d.area), money(num(d.price_from_minor), str(d.currency)) ? `From ${money(num(d.price_from_minor), str(d.currency))}` : null, travelText(travel, d.from, area)]),
+    meta: joinMeta([str(d.venue), str(d.area), fromPrice(num(d.price_from_minor), str(d.currency)), travelText(travel, d.from, area)]),
     status: startsAt ? whenLabel(startsAt, now) : null,
     proof: joinMeta([checked, str(d.organiser) ?? str(d.label) ?? "Source not recorded"]),
     flags, lat: num(d.lat), lng: num(d.lng),

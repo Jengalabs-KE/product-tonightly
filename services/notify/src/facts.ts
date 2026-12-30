@@ -37,6 +37,8 @@ export interface Loaded {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAVED_PLACE_TYPES = new Set(["favourite_place_event", "opening_soon", "deal_alert"]);
+/** What a host hears about one guest. */
+const PARTY_GUEST_NEWS = new Set(["party_join_request", "party_rsvp"]);
 /** pt28: a table or ticket the person asked about freed up. */
 const FREED_UP = "freed_up";
 
@@ -133,7 +135,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     const [r] = await tx<{
       id: string; kind: "plan" | "party"; title: string | null; occasion: string | null; status: string; planDate: string | null;
       deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
-      memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
+      memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; guestAnswer: string | null; guestAccepted: boolean | null; guestDeclined: boolean | null; inCount: number; votedCount: number; partySize: number | null;
       remindRank: number | null; eventOff: boolean | null;
       mode: string; shape: string; loop: boolean; suggestAnother: boolean; iDecide: boolean; coOrganiser: boolean; hasPlaces: boolean;
     }[]>`
@@ -149,7 +151,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
              (select o.first_name from public.users o where o.id = p.organiser_id and o.deleted_at is null
                  and not private.is_blocked_between(o.id, ${row.userId}::uuid)) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,
-             (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
+             rs.accepted and rs.answer = 'going' as rsvp_going,
+             rs.answer as guest_answer, rs.accepted as guest_accepted, rs.declined as guest_declined,
              (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved and x.state = 'in') as in_count,
              (select count(distinct v.user_id)::int from public.votes v
                 join public.plan_members vm on vm.plan_id = v.plan_id and vm.user_id = v.user_id and vm.join_approved and vm.state = 'in'
@@ -170,6 +173,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
         from public.plans p
         left join public.cities ct on ct.id = p.city_id
         left join public.plan_members m on m.plan_id = p.id and m.user_id = ${row.userId}
+        left join public.party_rsvps rs on p.kind = 'party' and rs.plan_id = p.id and rs.user_id = ${row.userId}
+             and not private.is_blocked_between(p.organiser_id, ${row.userId}::uuid)
         left join lateral (select bk.confirmed_slot, bk.party_size from public.bookings bk
                             where bk.plan_id = p.id and bk.state in ('confirmed', 'completed') and bk.confirmed_slot is not null
                             order by bk.updated_at desc limit 1) b on true
@@ -185,12 +190,16 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
           : isOrganiser
             ? { state: "in", approved: true }
             : null;
+      const partyGuest = r.guestAnswer === null ? null : {
+        standing: r.guestAccepted ? ("let_in" as const) : r.guestDeclined ? ("refused" as const) : ("waiting" as const),
+        coming: r.guestAnswer !== "cant",
+      };
       const start = r.start;
       // A reminder carries the start it was made for; if the Plan moved, it is not for this time.
       const madeFor = dateIn(p, "start");
       const startMoved = madeFor !== null && (start === null || Math.abs(madeFor.getTime() - start.getTime()) > 60_000);
       // pb2b: nobody is on Plus yet (no payment exists), so every organiser's plan is Free.
-      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved, eventOff: r.eventOff === true, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
+      plan = { status: r.status, start, date: r.planDate, member, partyGuest, isOrganiser, startMoved, eventOff: r.eventOff === true, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
       const ask = askOf(r);
       renderPlan = {
         id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,
@@ -232,6 +241,13 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
               -- A ticket: still on sale, still listed, and no takedown request on the event or its venue.
               or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
       : [];
+  // News of one guest for the host: dropped once it is no longer so (they took the answer back, left, or were decided on).
+  const [guestNews] = PARTY_GUEST_NEWS.has(row.type)
+    ? await tx<{ gone: boolean }[]>`
+        select not exists (select 1 from public.party_rsvps r join public.users u on u.id = r.user_id
+                            where r.plan_id = ${planId}::uuid and r.user_id = ${personId}::uuid and u.deleted_at is null
+                              and (${row.type} <> 'party_join_request' or (r.answer <> 'cant' and not r.accepted and not r.declined))) as gone`
+    : [];
   // About somebody the person shares a block with, made after this was queued: dropped, as if it no longer applied.
   const [across] = await tx<{ yes: boolean }[]>`select private.notice_across_block(${row.userId}::uuid, ${row.type}, ${tx.json(p as never)}) as yes`;
   // Someone who says they are under 18 when it is sent is not offered an 18+ place, however old the message is.
@@ -263,7 +279,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     devices: devices.length,
     whatsapp: { linked: wa !== undefined, optedOut: wa?.optedOut ?? false },
     plan,
-    targetGone: (target?.gone ?? false) || tooYoung || across?.yes === true,
+    targetGone: (target?.gone ?? false) || (guestNews?.gone ?? false) || tooYoung || across?.yes === true,
     counts,
   };
   const ctx: RenderCtx = {

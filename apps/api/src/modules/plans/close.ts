@@ -13,6 +13,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { bookingsLeftBehind } from "../bookings/agent/handover";
 import { cancelText, changeBooking, COLUMNS, FINAL_STATES, isSelfRoute, type BookingRow } from "../bookings/self/routes";
+import { CALL_OFF_ON_ITS_PAGE } from "../parties/off";
 import { isLoop, loadPlanState, lockPlanRow, OPEN_STATUSES, type PlanRow } from "./engine";
 import { isIDecide, noVoteHere } from "./i-decide-state";
 import { scheduleTimers } from "./lock";
@@ -86,6 +87,8 @@ async function announceCancel(tx: Tx, planId: string, by: string): Promise<void>
 export async function closePlan(tx: Tx, planId: string, userId: string): Promise<ToSend[] | undefined> {
   const row = await lockPlanRow(tx, planId, true);
   await requireOrganiser(tx, row, userId);
+  // A party's guests are not plan members, so this would tell none of them: only `cancelParty` ends a party.
+  if (row.kind === "party") throw new ApiError(409, "conflict", CALL_OFF_ON_ITS_PAGE);
   if (END_STATES.includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already closed.");
 
   if (!isLoop(row)) {
@@ -266,7 +269,7 @@ export interface Restored {
  */
 export async function restorePlan(tx: Tx, planId: string, userId: string): Promise<Restored> {
   const row = await lockPlanRow(tx, planId, true);
-  if (row.kind !== "plan") throw new ApiError(409, "conflict", "A party is brought back from its own page.");
+  if (row.kind !== "plan") throw new ApiError(409, "conflict", "A party that was called off stays off. Start a new one.");
   // A Plan emptied by its last member leaving has no organiser: nobody can bring it back.
   if (!row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can bring this Plan back.");
   await requireOrganiser(tx, row, userId);

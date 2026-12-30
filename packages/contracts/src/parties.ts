@@ -205,7 +205,18 @@ export const PartyGuest = z.object({
 });
 export const PartyGuestList = z.object({ guests: z.array(PartyGuest), counts: PartyCounts });
 
-export const DecideGuestBody = z.strictObject({ accept: z.boolean() });
+/** Where a guest stands with the host: not decided yet, let in, or told "not this time". */
+export const GuestStanding = z.enum(["waiting", "let_in", "refused"]);
+export type GuestStanding = z.infer<typeof GuestStanding>;
+
+export const DecideGuestBody = z.strictObject({
+  accept: z.boolean(),
+  /**
+   * How the guest stood on the page that was tapped. When the answer has been given from another phone
+   * meanwhile, the tap is refused (409) instead of turning that answer round. Not given: not checked.
+   */
+  was: GuestStanding.optional(),
+});
 
 export const PartyMessage = z.object({ id: Uuid, body: z.string(), createdAt: IsoTime });
 export const PartyMessageList = z.object({ messages: z.array(PartyMessage) });

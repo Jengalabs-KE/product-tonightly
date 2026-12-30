@@ -5,6 +5,7 @@
  * after acceptance"). Reads and writes run with the service key; who sees what is decided in
  * `read.ts`, and the address in the database (`private.party_address_for`).
  */
+import type { GuestStanding } from "@tonightly/contracts";
 import { isAdultTarget, refuseAdultTarget, saidUnder18 } from "../../lib/age";
 import { linkCode } from "../../lib/crypto";
 import { isoReq, type Tx } from "../../lib/db";
@@ -100,21 +101,34 @@ async function goingExcept(tx: Tx, planId: string, userId: string): Promise<numb
   const [r] = await tx<{ n: number }[]>`
     select coalesce(sum(1 + r.plus_ones), 0)::int as n from public.party_rsvps r join public.plans p on p.id = r.plan_id
      where r.plan_id = ${planId} and r.user_id <> ${userId} and r.answer = 'going' and r.accepted and not r.declined
+       and exists (select 1 from public.users u where u.id = r.user_id and u.deleted_at is null)
        and not private.is_blocked_between(p.organiser_id, r.user_id)`;
   return r!.n;
 }
 
-async function guestRow(tx: Tx, planId: string, userId: string) {
-  const [g] = await tx<{
+/**
+ * The guests as a host may see them, first answered first; `only` for one of them. Somebody who shares a block
+ * with the host or with the co-host who asks is not among them, and neither is a deleted account.
+ */
+async function guestRows(tx: Tx, p: PartyRow, viewerId: string, only?: string) {
+  const rows = await tx<{
     userId: string; firstName: string | null; kind: "member" | "guest"; answer: "going" | "maybe" | "cant"; accepted: boolean;
     declined: boolean; plusOnes: number; answers: Record<string, string>; confirmed18Plus: boolean; answeredAt: Date;
   }[]>`
     select r.user_id, u.first_name, u.kind, r.answer, r.accepted, r.declined, r.plus_ones, r.answers,
            r.confirmed_18_plus_at is not null as confirmed_18_plus, r.updated_at as answered_at
       from public.party_rsvps r join public.users u on u.id = r.user_id
-     where r.plan_id = ${planId} and r.user_id = ${userId}`;
-  if (!g) throw notFound("That person hasn't answered this invite.");
-  return { ...g, answeredAt: isoReq(g.answeredAt) };
+     where r.plan_id = ${p.id} and u.deleted_at is null and (${only ?? null}::uuid is null or r.user_id = ${only ?? null}::uuid)
+       and not private.is_blocked_between(${p.organiserId}::uuid, r.user_id) and not private.is_blocked_between(${viewerId}::uuid, r.user_id)
+     order by r.created_at, r.user_id`;
+  return rows.map((g) => ({ ...g, answeredAt: isoReq(g.answeredAt) }));
+}
+
+/** One of them, or the same 404 for somebody who never answered, left, or is across a block. */
+async function guestRow(tx: Tx, p: PartyRow, viewerId: string, userId: string) {
+  const [g] = await guestRows(tx, p, viewerId, userId);
+  if (!g) throw notFound("That person isn't on the guest list any more.");
+  return g;
 }
 
 export const partyHandlers: Handlers = {
@@ -339,30 +353,39 @@ export const partyHandlers: Handlers = {
     deps.db.service(user.userId, async (tx) => {
       const p = await loadParty(tx, params.planId);
       await requireHost(tx, p, user.userId);
-      const rows = await tx<{ userId: string }[]>`select user_id from public.party_rsvps where plan_id = ${p.id}
-                                                    and not private.is_blocked_between(user_id, ${user.userId}::uuid) order by created_at`;
-      const guests = [];
-      for (const r of rows) guests.push(await guestRow(tx, p.id, r.userId));
-      return { guests, counts: await counts(tx, p.id) };
+      return { guests: await guestRows(tx, p, user.userId), counts: await counts(tx, p.id, user.userId) };
     })),
 
+  /**
+   * The host lets a guest in, or says no. A decision can be turned round later, both ways, while the party is
+   * still to come: a guest let in after a no sees the address, and one taken off the list no longer does.
+   */
   decidePartyGuest: handler("decidePartyGuest", async ({ deps, user, params, body }) =>
     deps.db.service(user.userId, async (tx) => {
       const p = await loadParty(tx, params.planId, { forUpdate: true });
       await requireHost(tx, p, user.userId);
       requireNotCancelled(p);
+      if (partyStatus(p) === "over") throw new ApiError(409, "plan_closed", "This party is over.");
       const r = await loadRsvp(tx, p.id, params.userId, true);
-      if (!r) throw notFound("That person hasn't answered this invite.");
-      if (body.accept && !r.accepted) {
+      const g = await guestRow(tx, p, user.userId, params.userId);
+      if (!r) return g;
+      const standing: GuestStanding = r.accepted ? "let_in" : r.declined ? "refused" : "waiting";
+      if (standing === (body.accept ? "let_in" : "refused")) return g;
+      // Decided from another phone since this page was drawn: that answer stands until somebody has seen it.
+      if (body.was && body.was !== standing)
+        throw new ApiError(409, "conflict", standing === "let_in" ? "They were already let in from another phone." : standing === "refused" ? "They were already told no from another phone." : "They answered again. Have another look.");
+      if (body.accept) {
+        if (r.answer === "cant") throw new ApiError(409, "conflict", "They can't come any more, so there is nobody to let in.");
         if (r.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, r.userId)) + 1 + r.plusOnes > p.maxGuests)
-          throw new ApiError(409, "plan_full", "The party is full. Raise the guest limit first.");
+          throw new ApiError(409, "plan_full", "The party is full.");
         await tx`update public.party_rsvps set accepted = true, declined = false, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
-        if (!(await blockedWithHost(tx, p, r.userId))) await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });
-      } else if (!body.accept && !r.declined) {
+        await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });
+      } else {
         await tx`update public.party_rsvps set accepted = false, declined = true, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
-        if (!(await blockedWithHost(tx, p, r.userId))) await notifyAll(tx, [r.userId], "party_declined", { planId: p.id });
+        // Somebody who already said they can't come has nothing to be told.
+        if (r.answer !== "cant") await notifyAll(tx, [r.userId], "party_declined", { planId: p.id });
       }
-      return guestRow(tx, p.id, r.userId);
+      return guestRow(tx, p, user.userId, r.userId);
     })),
 
   listPartyMessages: handler("listPartyMessages", async ({ deps, user, params }) =>

@@ -6,20 +6,21 @@
 // them, in the words the guest page uses. The server refuses anything else there.
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ageLabel, allGoneText, ApiCallError, cardChecked, cardPrice, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
-import { Button, Tag, Text } from "@tonightly/ui-web/v2";
+import { ageLabel, ApiCallError, cardChecked, cardPrice, voteTotalsVisible } from "@tonightly/contracts";
+import { Button, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Chip, Empty, Heading, HuddleVote, Notice, PitchCounter, SegmentedControl, Thumb } from "./kit";
+import { allGoneText, TABLE_STATUS_TEXT } from "./lightContract";
 import { later } from "./later";
 import type { PlaceHit, SearchMsg } from "./PitchSearch";
 import type { Pitch, PlanData } from "./usePlan";
 import { isDecided, isOpen } from "./words";
 
 const PitchSearch = later(() => import("./PitchSearch").then((m) => m.PitchSearch));
-const SwipeView = later(() => import("./SwipeView").then((m) => m.SwipeView));
+const SwipeView = later(() => import("./SwipeView").then((m) => m.SwipeView), <LoadingState label="Loading the cards" />);
 export const preloadPitchParts = () => Promise.all([PitchSearch.preload(), SwipeView.preload()]);
 
 type VoteValue = StoredVote;
@@ -49,6 +50,9 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   const [mode, setMode] = useState<"list" | "swipe">(initial?.mode ?? "list");
   const [searchOpen, setSearchOpen] = useState(initial?.searchOpen ?? false);
   const [error, setError] = useState<string | null>(null);
+  // "Swipe" tapped, or chosen with Enter or Space: the keyboard goes to the card when it is there (SwipeView.tsx).
+  // Not with the arrow keys, which stay on the two tabs: on the card the same keys vote.
+  const toCardRef = useRef<Element | null>(null);
   const open = isOpen(plan.status) && plan.myState !== "out";
   // One filled button on the page. With pitches in, an organiser's is "Lock it now" (LockPanel);
   // with none, the empty state's own "Pitch a spot" is. Otherwise it is this one.
@@ -142,7 +146,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
 
   return (
     <Card id="pitches" title={!open ? "The pitches" : picking ? "Which works for you?" : "Pitch and vote"} note={open && !allGone ? [how, totalsNote].filter(Boolean).join(" ") : totalsNote}>
-      <div className="plw-stack">
+      <div className="plw-stack" onClick={(e) => { const tab = (e.target as Element).closest('[role="tab"][aria-selected="false"]'); if (tab) toCardRef.current = tab.textContent === "Swipe" ? tab : null; }}>
         {open && limit > 0 ? (
           <div className="plw-between">
             <PitchCounter used={plan.pitchAllowance.used} total={limit} note={simple ? `You can add up to ${limit}.` : undefined} />
@@ -150,7 +154,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
           </div>
         ) : null}
         {pitches.length > 1 && open && !allGone && !simple ? (
-          <SegmentedControl label="How to vote" value={mode} onChange={(v) => setMode(v as "list" | "swipe")} options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
+          <SegmentedControl label="How to vote" value={mode} onChange={(v) => { if (v === "list") toCardRef.current = null; setMode(v as "list" | "swipe"); }} options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {allGone ? <Notice>{allGone}</Notice> : null}
@@ -158,7 +162,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
         {!pitches.length ? (
           <Empty kind="blank-huddle" onAction={open && left > 0 ? () => setSearchOpen(true) : undefined} body={limit > 0 ? undefined : "No places yet. The organiser adds them."} />
         ) : mode === "swipe" && open && !allGone && !simple ? (
-          <SwipeView top={top} left={unvoted.length} onVote={(id, v) => void vote(id, v)} />
+          <SwipeView toCardRef={toCardRef} top={top} left={unvoted.length} onVote={(id, v) => void vote(id, v)} />
         ) : (
           <>
           {totals?.hidden ? <Text variant="footnote" color="muted" as="p">Votes are hidden until the vote closes.</Text> : null}

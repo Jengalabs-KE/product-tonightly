@@ -8,7 +8,7 @@ import type { Client } from "@tonightly/contracts";
 import { TERMS_VERSION } from "@/src/consumer/session/onboarding";
 import { agreeToTerms, sendWaitingTerms, termsWait } from "@/src/consumer/session/terms";
 import { checkTerms } from "@/src/consumer/session/termsCheck";
-import { mustAskTerms } from "@/src/consumer/session/termsNote";
+import { mustAskTerms, TERMS_CHECK_MS } from "@/src/consumer/session/termsNote";
 import { ask, call } from "../_lib/api";
 import { errorText } from "../_lib/errors";
 import { clearSession, readSession } from "../_lib/store";
@@ -45,7 +45,7 @@ export function sentLater(userId: string): boolean {
 
 /** Whether to ask, once the API has been asked if it has a record. */
 export async function mustAsk(userId: string): Promise<boolean> {
-  await checkTerms(accountCalls(userId, ask), userId, () => readSession()?.userId === userId);
+  await checkTerms(accountCalls(userId, ask), userId, () => readSession()?.userId === userId, TERMS_CHECK_MS);
   return mustAskTerms(userId);
 }
 

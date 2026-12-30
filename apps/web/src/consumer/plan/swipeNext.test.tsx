@@ -3,6 +3,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { PlanData } from "./usePlan";
 
 const api = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock("../session/SessionProvider", async (original) => ({
@@ -20,7 +21,7 @@ const start = {
   pitches: [pitch("a", "Made-up Grill"), pitch("b", "Made-up Cafe"), pitch("c", "Made-up Bar")],
   votes: new Map(),
   totals: null,
-} as never;
+} as unknown as PlanData;
 
 function Page() {
   const [data, setData] = useState(start);

@@ -99,3 +99,15 @@ describe("the plan page's first load", () => {
     expect(found).toEqual([]);
   });
 });
+
+describe("the first load of Activity and of the list of plans", () => {
+  const shell = ["app/layout.tsx", "app/(consumer)/layout.tsx"];
+  it.each([
+    ["/activity", [...shell, "app/(consumer)/activity/page.tsx"], ["src/consumer/activity/Activity.tsx", "src/consumer/activity/NoAccountActivity.tsx", "src/consumer/activity/linkState.ts"]],
+    ["/plans", [...shell, "app/(consumer)/plans/layout.tsx", "app/(consumer)/plans/page.tsx"], ["src/consumer/plan/PlansList.tsx", "src/consumer/kept/pruneKept.ts"]],
+  ])("%s takes nothing that brings the API's schemas with it", (_page, entries, own) => {
+    const { files, found } = walk(entries);
+    expect(files).toEqual(expect.arrayContaining([...own, "src/consumer/plan/KeptPlans.tsx", "src/consumer/kept/browserPlans.ts", "src/consumer/activity/useLinkLines.ts"]));
+    expect(found).toEqual([]);
+  });
+});

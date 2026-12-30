@@ -288,8 +288,9 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
       ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi"
     ink=rgb(211,214,220) "Fri 27 Nov · 8pm – 2am"
     bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "Tickets"
-      ink=rgb(243,244,246) "From KSh 800"
+      id=ticket-row
+        ink=rgb(243,244,246) "Tickets"
+        ink=rgb(243,244,246) "From KSh 800"
       ink=rgb(158,162,170) "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee."
     id=phosphor-react-native-seal-check-fill
     ink=rgb(76,212,131) "Verified"
@@ -342,8 +343,9 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
       ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi"
     ink=rgb(71,74,81) "Fri 27 Nov · 8pm – 2am"
     bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "Tickets"
-      ink=rgb(23,24,28) "From KSh 800"
+      id=ticket-row
+        ink=rgb(23,24,28) "Tickets"
+        ink=rgb(23,24,28) "From KSh 800"
       ink=rgb(103,106,114) "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee."
     id=phosphor-react-native-seal-check-fill
     ink=rgb(26,127,70) "Verified"

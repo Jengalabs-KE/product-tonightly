@@ -1,25 +1,33 @@
 /**
  * One party in the app (screen 38): for the host, the share link, counts and the address; for a
  * guest who answered in the app, their RSVP and, once accepted, the address. Reads getMyParty.
+ * The host also has the guest list, lets each guest in or not, and calls the party off (cancelParty).
+ * The page reads itself again while it is open, so an address that is no longer the guest's goes.
  */
-import { Badge, Button, Card, ErrorState, Icon, IconButton, Notice, Text, useTheme } from "@tonightly/ui-native";
-import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Linking, Share, View } from "react-native";
+import { Badge, Button, Card, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme } from "@tonightly/ui-native";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState, Linking, Share, View } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
-import { Appear, Skeleton } from "@/src/ui";
+import { Appear, Pressable, Skeleton } from "@/src/ui";
 import { dayText, windowText } from "../../plan/logic/time";
 import { SectionLabel, useBack } from "../../plan/ui/parts";
 import { partyInvite, partyLink, partyTypeLabel, partyWhatsapp, statusLine, type PartyView } from "../logic/party";
+import { afterCallOff, beforeCallOff, countsOf } from "../logic/guests";
+import { useGuests } from "../logic/useGuests";
+import { GuestList } from "../ui/GuestList";
 import { PartyHeader, tappedRow } from "../ui/shared";
+
+/** How often an open page reads the party again. */
+const POLL_MS = 15_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type State = { kind: "loading" } | { kind: "ready"; view: PartyView } | { kind: "error"; text: string; offline: boolean } | { kind: "missing" };
 
-export function PartyScreen() {
+export function PartyScreen({ pollMs = POLL_MS }: { pollMs?: number }) {
   const api = useApi();
   const c = useTheme().colors;
   const back = useBack("/parties");
@@ -31,14 +39,62 @@ export function PartyScreen() {
   // The row this page was opened from: its title and day draw at once, so the title can move here.
   const row = tappedRow(session.status === "signedIn" ? session.user.id : null, planId);
 
-  const load = useCallback(() => {
+  const [callOff, setCallOff] = useState<{ open: boolean; busy: boolean; error: string | null }>({ open: false, busy: false, error: null });
+  /** Goes up with every read and with calling it off, so an older answer never draws over a newer one. */
+  const turn = useRef(0);
+
+  /** `quiet`: a read of a page that already shows the party. No connection leaves it as it is; "not yours" does not. */
+  const load = useCallback((quiet = false) => {
     if (!planId) return;
+    const mine = ++turn.current;
     api.call("getMyParty", { params: { planId }, query: {} }).then(
-      (view) => setState({ kind: "ready", view }),
-      (e) => setState((e as { status?: number }).status === 404 ? { kind: "missing" } : { kind: "error", text: messageFor(e), offline: isNetworkError(e) }),
+      (view) => { if (mine === turn.current) setState({ kind: "ready", view }); },
+      (e) => {
+        if (mine !== turn.current) return;
+        if ((e as { status?: number }).status === 404) setState({ kind: "missing" });
+        else if (!quiet) setState({ kind: "error", text: messageFor(e), offline: isNetworkError(e) });
+      },
     );
   }, [api, planId]);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
+
+  const hosting = state.kind === "ready" && state.view.role === "host";
+  const list = useGuests(planId, () => load(true));
+  const loadGuests = list.load;
+  useEffect(() => { if (hosting) void loadGuests(); }, [hosting, loadGuests]);
+
+  // Again and again while the page is in view, and at once when the person comes back to it.
+  const ready = state.kind === "ready";
+  useFocusEffect(useCallback(() => {
+    if (!ready) return;
+    const again = () => {
+      if (AppState.currentState !== "active") return;
+      load(true);
+      if (hosting) void loadGuests();
+    };
+    const t = setInterval(again, pollMs);
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") again(); });
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
+  }, [ready, hosting, load, loadGuests, pollMs]));
+
+  const callItOff = async () => {
+    if (!planId || callOff.busy) return;
+    turn.current++;
+    setCallOff({ open: true, busy: true, error: null });
+    try {
+      const view = await api.call("cancelParty", { params: { planId } });
+      turn.current++;
+      setState({ kind: "ready", view });
+      setCallOff({ open: false, busy: false, error: null });
+    } catch (e) {
+      setCallOff({ open: true, busy: false, error: messageFor(e) });
+      load(true);
+    }
+    void loadGuests();
+  };
   const retry = () => {
     setState({ kind: "loading" });
     load();
@@ -61,6 +117,7 @@ export function PartyScreen() {
 
   const { party: p, role, rsvp, address, host } = state.view;
   const isHost = role === "host";
+  const counts = host ? (list.guests ? countsOf(list.guests) : host.counts) : null;
   const msg = host ? partyInvite({ host: p.hostFirstName, title: p.title, planDate: p.planDate, window: p.window }, host.linkCode) : "";
   const shareWhatsApp = () => Linking.openURL(partyWhatsapp(msg)).catch(() => setShareErr("WhatsApp didn't open. Use Share instead."));
   const shareOther = () => Share.share({ message: msg }).catch(() => undefined);
@@ -69,16 +126,16 @@ export function PartyScreen() {
     <Appear>
         {params.new === "1" && isHost ? <Notice tone="success">Your party is ready. Share the link so guests can RSVP.</Notice> : null}
         <View style={{ flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-          <View testID="party-status"><Badge tone={p.status === "open" ? "live" : "dusk"}>{statusLine(p.status, host?.counts)}</Badge></View>
+          <View testID="party-status"><Badge tone={p.status === "open" ? "live" : "dusk"}>{statusLine(p.status, counts)}</Badge></View>
           {p.adultsOnly ? <Badge tone="glow">18+, bring ID</Badge> : null}
           {p.plusOnesAllowed ? <Badge tone="dusk">{`Plus-ones: up to ${p.plusOnesAllowed}`}</Badge> : null}
         </View>
 
-        {isHost && host ? (
+        {isHost && host && counts ? (
           <>
             <SectionLabel>Invite guests</SectionLabel>
             {p.status !== "open" ? (
-              <Notice tone="warning">{p.status === "cancelled" ? "You called this party off. The link no longer takes RSVPs." : "This party is over."}</Notice>
+              <View testID="party-ended"><Notice tone="warning">{p.status === "cancelled" ? `${afterCallOff(list.guests)} The link no longer takes RSVPs.` : "This party is over."}</Notice></View>
             ) : !host.linkOn ? (
               <Notice tone="warning">The link is off. People who answered keep their place.</Notice>
             ) : (
@@ -98,22 +155,25 @@ export function PartyScreen() {
             )}
             <SectionLabel>Answers so far</SectionLabel>
             <View testID="party-counts"><Card flat style={{ padding: 16, flexDirection: "row", justifyContent: "space-between" }}>
-              {([["Going", host.counts.going + host.counts.plusOnes], ["Maybe", host.counts.maybe], ["Can't", host.counts.cant], ["Waiting", host.counts.waiting]] as const).map(([k, n]) => (
+              {([["Going", counts.going + counts.plusOnes], ["Maybe", counts.maybe], ["Can't", counts.cant], ["Waiting", counts.waiting]] as const).map(([k, n]) => (
                 <View key={k} style={{ alignItems: "center", flex: 1 }}>
                   <Text variant="title-2">{String(n)}</Text>
                   <Text variant="caption" color="muted">{k}</Text>
                 </View>
               ))}
             </Card></View>
+            <SectionLabel>Guests</SectionLabel>
+            <GuestList q={list} questions={p.questions} open={p.status === "open"} />
           </>
         ) : (
           <>
+            {p.status === "cancelled" ? <View testID="party-ended" style={{ marginTop: 14 }}><Notice tone="warning">{`${p.hostFirstName ?? "The host"} called this party off.`}</Notice></View> : null}
             <SectionLabel>Your RSVP</SectionLabel>
             <View testID="party-my-rsvp"><Card flat style={{ padding: 16 }}>
               <Text variant="label">
                 {!rsvp ? "You haven't answered yet." : rsvp.answer === "cant" ? "You can't make it" : `${rsvp.answer === "going" ? "Going" : "Maybe"}${rsvp.plusOnes ? ` + ${rsvp.plusOnes}` : ""}`}
               </Text>
-              {rsvp && rsvp.answer !== "cant" ? (
+              {rsvp && rsvp.answer !== "cant" && p.status !== "cancelled" ? (
                 <Text variant="caption" color="muted">{rsvp.declined ? "The host said no this time." : rsvp.accepted ? "You're on the list." : "Waiting for the host to let you in."}</Text>
               ) : null}
             </Card></View>
@@ -128,6 +188,20 @@ export function PartyScreen() {
             {isHost && address ? <Text variant="caption" color="muted">Only guests you let in see this.</Text> : null}
           </View>
         </Card></View>
+
+        {isHost && p.status === "open" ? (
+          <Pressable role="button" feedback="dim" haptic="warning" onPress={() => setCallOff({ open: true, busy: false, error: null })} style={{ minHeight: 44, alignItems: "center", justifyContent: "center", marginTop: 14 }} testID="party-call-off">
+            <Text variant="label" color="error">Call the party off</Text>
+          </Pressable>
+        ) : null}
+        <Sheet open={callOff.open} title="Call the party off?" onClose={() => setCallOff({ open: false, busy: callOff.busy, error: null })}>
+          <View style={{ gap: 12 }}>
+            <Text variant="body" color="text-2">{beforeCallOff(list.guests)}</Text>
+            {callOff.error ? <Notice tone="warning">{callOff.error}</Notice> : null}
+            <Button variant="danger" full loading={callOff.busy} onPress={() => void callItOff()} testID="party-call-off-confirm">Call it off</Button>
+            <Button variant="ghost" full onPress={() => setCallOff({ open: false, busy: callOff.busy, error: null })}>Keep the party</Button>
+          </View>
+        </Sheet>
     </Appear>
   ));
 }

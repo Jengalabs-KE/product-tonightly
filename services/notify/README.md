@@ -102,7 +102,10 @@ and 3 hours before), `review_nudge` (10:00 the morning after), `thursday_plan` (
 `booking_*` (B29), `squareup_*` (B23/B16), `home_safe` (B28). Queued by the database (pt28,
 DECISIONS #50): `freed_up`, "a table or ticket you asked about frees up", when a Plansy booking at the
 place is cancelled or a sold-out event is back on sale; an alert (1 a day, 5 a week, the alert wording),
-push only, dropped if the person switched the alert off or the listing was taken down. Known but not produced yet (V1):
+push only, dropped if the person switched the alert off or the listing was taken down. Queued by the
+parties module, only while parties are on: `party_join_request`, `party_rsvp` (host); `party_accepted`, `party_declined`,
+`party_updated`, `party_message`, `party_cancelled` (guests). They never carry an address, a door code, an answer to the
+host's question or the host's words, and never go on WhatsApp. Known but not produced yet (V1):
 `deal_alert`, `group_memory`, `win_back`.
 
 ## Use it

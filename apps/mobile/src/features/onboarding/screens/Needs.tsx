@@ -7,7 +7,7 @@ import { AVOID_AREAS, FOOD_NEEDS, otherFoodWords, sameKeys, SPEND_CAPS, toggle, 
 import { useOnboarding } from "../Onboarding";
 import { isFoodChanged, readSaved, saveFoodNeeds, saveNeeds, withSaved } from "../save";
 import { AuthPage, Label, TextLink } from "../v3";
-import { perPerson, useSignedInGuard } from "./useStep";
+import { perPerson, useSignedInGuard, useStepNote } from "./useStep";
 
 /**
  * Prototype v3 `taste-needs`, `taste-needs-ticked` and `taste-needs-declined` (T38): food needs, the
@@ -27,6 +27,7 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   useSignedInGuard();
+  useStepNote("limits");
 
   const api = saveDeps?.api;
   /** The account could not be read: said on the page, with a way to try again. */

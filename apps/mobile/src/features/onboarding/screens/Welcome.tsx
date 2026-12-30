@@ -47,7 +47,8 @@ export function WelcomeScreen() {
           <PlansyWordmark height={space[8]} />
           {asked ? null : (
             <>
-              <Text variant="display" heading color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
+              {/* Not the display style: its face (Figtree) is not in the app, and a browser draws a Times-like one instead. */}
+              <Text variant="large-title" heading color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
               <Text variant="body-lg" color="inherit" style={{ color: themeColors.dark["text-2"], marginTop: space[2] }}>What are we doing tonight? Find it, decide together, go.</Text>
             </>
           )}

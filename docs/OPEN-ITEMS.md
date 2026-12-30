@@ -67,7 +67,7 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxcons2 round 1 | apps/api/src/modules/whatsapp/jobs.ts | For a person who joined by WhatsApp, turning WhatsApp off in Settings does not reach the gateway. Task pxwaoff. WhatsApp must not go live before it is on main; do not run the consent clean-up with --delete before then. | major |
 | walk, web plans | `.review/pwalk3-r1.md` | 21 minor findings. | minor |
 | walk, web guest | `.review/pwalk5-r1.md` | 16 minor findings. | minor |
-| walk, phone sign-up | `.review/pwalk8-r1.md` | 10 minor findings. | minor |
+| walk, phone sign-up (pwalk8), minor 2 | apps/mobile/src/shell/AppTheme.tsx | The brand's display face (Figtree) is not in the app, so a browser draws a stand-in face wherever the display style is still used (a decided plan, a booking, splitting the bill). Welcome and "You're set" now use the phone's own face. Loading Figtree needs a font package or file. | minor |
 | walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |

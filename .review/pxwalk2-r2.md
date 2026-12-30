@@ -1,6 +1,6 @@
 # pxwalk2, check, round 2 of 2
 
-Reviewed commit: `ec4be8936` (branch `origin/claude/pxwalk2-fix-3pha5b`), against `f069ee9d9` and `origin/main` at `31dbdfcc9`
+Reviewed commit: `ec4be8936` (the repair branch pxwalk2-fix), against `f069ee9d9` and `origin/main` at `31dbdfcc9`
 
 Blockers: 0
 Majors: 0

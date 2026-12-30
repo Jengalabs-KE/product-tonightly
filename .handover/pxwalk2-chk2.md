@@ -4,7 +4,7 @@ Status: finished
 
 Model and effort: the ones the brief set (effort high). No helpers.
 
-Reviewed: `origin/claude/pxwalk2-fix-3pha5b` at `ec4be8936`, against `f069ee9d9` and `origin/main` at `31dbdfcc9`.
+Reviewed: the repair branch pxwalk2-fix at `ec4be8936`, against `f069ee9d9` and `origin/main` at `31dbdfcc9`.
 
 ## Founder said
 

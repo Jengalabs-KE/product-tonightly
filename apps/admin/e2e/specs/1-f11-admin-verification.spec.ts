@@ -93,9 +93,9 @@ test("3. approve, edit, merge and reject with a reason, from the keyboard", asyn
   }
   expect(merged).not.toBeNull();
 
-  for (const [id, decision] of [[approved, "publish"], [edited, "edit_publish"], [rejected, "reject"], [merged!, "merge"]] as const) {
+  for (const [id, decision] of [[approved, "published"], [edited, "published with changes"], [rejected, "rejected"], [merged!, "merged"]] as const) {
     await page.goto(`/queue/${id}`);
-    await expect(page.getByText(`Decided: ${decision}`)).toBeVisible();
+    await expect(page.getByText(`Decided: ${decision}`, { exact: true })).toBeVisible();
   }
 
   // A reject without a reason is refused.

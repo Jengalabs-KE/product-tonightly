@@ -7,7 +7,7 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, stopVenues, type VenueOptInInput, venueOptOut } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
 import { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
@@ -19,7 +19,7 @@ import { Sender, type SenderDeps, type SendKeyStore } from './send/sender.js';
 import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
 import { type Line, ServiceWindows } from './send/windows.js';
-import { asksToStop, classify, classifyText } from './flows/scope-guard.js';
+import { asksToStop, classify } from './flows/scope-guard.js';
 import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
 import { type Change, cloneSnapshot, diffSnapshots, emptySnapshot, type Snapshot } from './store/snapshot.js';
@@ -240,7 +240,7 @@ export class Gateway {
     c.optOut.add(who, sentAt);
     c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, c.clock.now());
     const venue = c.venues.byPhone(who);
-    if (venue) await venueOptOut(c, venue, 'whatsapp_stop', sentAt);
+    if (venue) await stopVenues(c, venue, sentAt);
   }
 
   /** Would this message lift a STOP? Only START does. */
@@ -282,8 +282,8 @@ export class Gateway {
       await handleUserMessage(c, ev, who);
       // A venue's number that sends STOP to the people number has said stop to us: its booking
       // requests stop too, its open requests close and Tilly is told.
-      if (venue && intent.kind === 'stop' && ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop') {
-        await venueOptOut(c, venue, 'whatsapp_stop', ev.at);
+      if (venue && asksToStop(ev.content, ev.content.type === 'text')) {
+        await stopVenues(c, venue, ev.at);
       }
     }
     return true;

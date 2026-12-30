@@ -235,15 +235,17 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       const offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
       // The number follows the hash: a confirmed new booking number replaces the old one in the row.
       const digits = w.phoneOf(String(v.phoneHash));
+      // A START never undoes the page. The page may have said off while this START was being handled.
+      const started = v.optedIn === true && v.method === "whatsapp_reply";
       const updated = await tx`
         update public.venue_messaging_optins set phone_hash = ${String(v.phoneHash)}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
                whatsapp_number = coalesce(${digits ? `+${digits}` : null}, whatsapp_number),
-               off_reason = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and opted_out_at > ${String(v.recordedAt)}::timestamptz
+               off_reason = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and (opted_out_at > ${String(v.recordedAt)}::timestamptz or (${started} and off_reason in ('page', 'handover')))
                                  then off_reason when ${offReason}::text = 'page' and off_reason = 'handover' then off_reason else ${offReason}::text end,
                evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)},
                -- The pause belongs to ops (the table); the gateway never writes it. An opt-out made on
                -- the venue page after this record was made is never cleared from memory.
-               opted_out_at = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and opted_out_at > ${String(v.recordedAt)}::timestamptz
+               opted_out_at = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and (opted_out_at > ${String(v.recordedAt)}::timestamptz or (${started} and off_reason in ('page', 'handover')))
                                    then opted_out_at else ${optedOutAt}::timestamptz end,
                updated_at = now()
          where place_id = ${c.key} and channel = 'whatsapp' returning id`;

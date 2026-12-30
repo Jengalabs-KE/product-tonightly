@@ -40,7 +40,7 @@ const notifyWorker = process.env.NOTIFY_WORKER === "0" ? null : new Worker({ ...
 notifyWorker?.start();
 if (notifyWorker) deps.log.info("notify worker started", { workerId: `${config.workerId}-notify` });
 
-// WhatsApp off (WA_ENABLED not 1): jobs left for its worker rest until it is on again.
+// WhatsApp off (WA_ENABLED not 1): jobs left for its worker rest until it is on again. On: they are woken.
 const stopRest = restWhileOff(deps, config);
 
 function shutdown() {

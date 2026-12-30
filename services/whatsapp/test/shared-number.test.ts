@@ -122,6 +122,23 @@ describe('two venues on one number', () => {
     await d.gw.tick();
     expect(toVenue()).toBe(sent);
   });
+
+  it('a STOP marks both venues, by whatever way it comes; one that is off on its page keeps the page\'s word', async () => {
+    const said = (venueId: string) => d.gw.ctx.venues.get(venueId)!;
+    for (const how of ['a word', 'no words left'] as const) {
+      on(ONE);
+      on(TWO);
+      if (how === 'a word') await hear(d.inbound.text(V, 'STOP', d.clock.now()));
+      else await d.gw.stopNumber(d.hash(V), d.clock.now());
+      for (const v of [ONE, TWO]) expect([said(v).optedIn, said(v).revokedBy], how).toEqual([false, 'stop']);
+      d.gw.ctx.optOut.lift(d.hash(V), d.clock.now());
+    }
+    on(ONE);
+    on(TWO);
+    await d.gw.setVenueStatus({ venueId: ONE, optedOut: true });
+    await hear(d.inbound.text(V, 'STOP', d.clock.now()));
+    expect([said(ONE).revokedBy, said(TWO).revokedBy]).toEqual(['page', 'stop']);
+  });
 });
 
 describe('a number that was forgotten', () => {

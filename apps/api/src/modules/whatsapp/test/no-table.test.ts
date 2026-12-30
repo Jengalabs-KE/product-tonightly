@@ -40,7 +40,9 @@ const NEXT = ["a message was waiting", "a new message", "on again", "a second no
 const LATER: readonly string[] = ["the host fails", "the save fails", "START after it", "two noes at one moment"];
 const LATER_ENTRIES: readonly string[] = ["the app", "a 1:1 plan"];
 const VENUE_WAYS = ["a venue's off on its page", "a venue's STOP on WhatsApp", "one of two venues on the number, on its page"] as const;
-const VENUE_NEXT = ["a message was waiting", "a new message", "a second no in another way", "on again", "two noes at one moment"] as const;
+const VENUE_NEXT = ["a message was waiting", "a new message", "a second no in another way", "on again", "two noes at one moment", "START before it, handled after", "START after it"] as const;
+/** Only for a venue's off on its page: a START does not undo the page. After its own STOP it does ("on again"). */
+const STARTS: readonly string[] = ["START before it, handled after", "START after it"];
 type Way = (typeof WAYS)[number] | (typeof VENUE_WAYS)[number];
 type Fail = (typeof FAILS)[number];
 
@@ -326,8 +328,21 @@ async function oneVenue(way: (typeof VENUE_WAYS)[number], fail: Fail, next: (typ
     await e.admin.sql`update public.jobs set run_at = now() + interval '1 hour' where payload ->> 'name' = 'probe' and state = 'queued'`;
   }
   const [no, another] = way === "a venue's STOP on WhatsApp" ? [() => stop(v.digits, true), page] : [page, () => stop(v.digits, true)];
+  const starts = async (at: number) => {
+    e.inbound.useNumber(VENUE_NUMBER_ID);
+    expect((await e.deliver(e.inbound.text(v.digits, "START", new Date(at)))).status).toBe(200);
+  };
+  if (next === "START before it, handled after") {
+    // It came in first. Nobody has handled it when the page says off, and its job is taken before the page's.
+    await starts(Date.now() - 2000);
+    await e.admin.sql`update public.jobs set priority = 0 where kind = 'whatsapp.inbound' and state = 'queued'`;
+  }
   if (next === "two noes at one moment") await Promise.all([no(), another()]);
   else await no();
+  if (next === "START after it") {
+    await starts(Date.now() + 2000);
+    await e.admin.sql`update public.jobs set priority = 0 where kind = 'whatsapp.inbound' and state = 'queued'`;
+  }
   const b = breaking();
   await theNoFails(fail, b);
   if (fail === "nothing" && next !== "a message was waiting") await recover(b);
@@ -386,7 +401,10 @@ describe("a no given in any way holds", () => {
   for (const way of VENUE_WAYS)
     it(way, async () => {
       const from = lines.length;
-      for (const fail of FAILS) for (const next of VENUE_NEXT) await oneVenue(way, fail, next);
+      for (const fail of FAILS) for (const next of VENUE_NEXT) {
+        if (way === "a venue's STOP on WhatsApp" && STARTS.includes(next)) continue;
+        await oneVenue(way, fail, next);
+      }
       expect(lines.slice(from).filter((l) => !l.ok)).toEqual([]);
     }, 120_000);
 });

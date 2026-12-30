@@ -206,6 +206,20 @@ async function noFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void>
 }
 
 /**
+ * A number writes to us, and a venue on it was switched off on its page (or changed hands) before the gateway heard of
+ * it. It hears it now, before the message is read: a START of the venue does not undo its page. The job that waits
+ * for this finds it done. A venue counts that has this number now, or that the gateway still has on it.
+ */
+async function pageOffFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void> {
+  const here = gw.ctx.venues.all().filter((v) => v.phoneHash === hash).map((v) => v.venueId);
+  const off = await db.service(null, (tx) => tx<{ placeId: string }[]>`
+    select place_id from public.venue_messaging_optins
+     where channel = 'whatsapp' and opted_out_at is not null and off_reason in ('page', 'handover')
+       and (phone_hash = ${hash} or place_id::text = any(${here}::text[])) order by opted_out_at, place_id`);
+  for (const { placeId } of off) await gw.setVenueStatus({ venueId: placeId, optedOut: true });
+}
+
+/**
  * The gateway forgets a number. The yes it holds ends with it, and the proof says why, but for a number that an
  * account that stays has: 12 silent months are no answer, and its page still says what the person said.
  */
@@ -215,11 +229,28 @@ async function forgetNumber(db: Deps["db"], gw: Gateway, hash: string, f: Pick<F
   // A yes is what this is about; without one no account needs to be looked for beyond what is linked.
   const yes = consent.has(hash as never, "wa_plan_updates") || consent.has(hash as never, "wa_marketing");
   const stays = await accountStays(db, hash, vault.get(hash as never), f.at, yes && !byAccount ? (p) => hasher.hash(p) : null);
-  return gw.forgetPerson(`wa:${hash}`, {
+  // A venue that takes booking requests keeps the number (gateway.forgetPerson).
+  const kept = gw.ctx.venues.byPhone(hash as never)?.optedIn === true;
+  const [digits, seen] = [vault.get(hash as never), vault.lastSeen(hash as never)];
+  const done = await gw.forgetPerson(`wa:${hash}`, {
     stays,
     at: f.at,
     reason: byAccount ? NOTICE_VERSIONS.accountDeleted : f.why === "silent" ? NOTICE_VERSIONS.silent : NOTICE_VERSIONS.numberRemoved,
   });
+  if (kept) {
+    // Its row went with the account, so it is saved again: sealed anew, it counts as changed. After a restart the
+    // gateway no longer has it, but the venue's own row does.
+    const number = digits ?? (await venueNumber(db, gw, hash));
+    if (number) vault.put(hash as never, number, seen ?? f.at);
+  }
+  return done;
+}
+
+/** The number of a venue that takes booking requests, from its own row. */
+async function venueNumber(db: Deps["db"], gw: Gateway, hash: string): Promise<string | undefined> {
+  const rows = await db.service(null, (tx) => tx<{ number: string }[]>`
+    select whatsapp_number as number from public.venue_messaging_optins where channel = 'whatsapp' and phone_hash = ${hash} and opted_out_at is null`);
+  return rows.map((r) => r.number.replace(/\D/g, "")).find((d) => gw.ctx.hasher.hash(d) === hash);
 }
 
 /**
@@ -787,6 +818,7 @@ async function handleMessage(deps: Deps, rt: WhatsappRuntime, job: Job, id: numb
         const hash = gw.ctx.hasher.hash(ev.from);
         const digits = ev.from.replace(/\D/g, "");
         done = await forgetFirst(deps.db, gw, hash, digits, ev.at);
+        await pageOffFirst(deps.db, gw, hash);
         if (gw.sentBeforeForgotten(ev, await deps.db.service(null, (tx) => lastForgotten(tx, hash, digits)))) {
           // It is about what is gone. Only a STOP still counts, and it brings no number back, so nobody is answered.
           if (!stop) return { handled: false, overtaken: [] };
@@ -840,7 +872,10 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
       if (!ev) {
         if (!stopped) return { skipped: true };
         // A STOP that waited so long that its words are gone (2 days). It still holds: the job says whose it is.
-        await rt.run((gw) => gw.stopNumber(stopped as never, new Date(stopAt!)), async (tx) => {
+        await rt.run(async (gw) => {
+          await pageOffFirst(deps.db, gw, stopped);
+          await gw.stopNumber(stopped as never, new Date(stopAt!));
+        }, async (tx) => {
           await tx`update public.whatsapp_inbound set handled_at = now(), outcome = 'handled', sealed = null, updated_at = now() where id = ${id}`;
         });
         return { handled: true };

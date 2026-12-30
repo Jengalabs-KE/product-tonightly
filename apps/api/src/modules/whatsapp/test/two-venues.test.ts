@@ -1,13 +1,15 @@
 /**
  * Two venues on one WhatsApp number (two rooms of one owner). One turns booking requests off on its page: nothing goes
  * to the number while that waits to be carried out, and what was meant for the other goes after it. The gateway is the
- * pretend host. All made up.
+ * pretend host. Then: a page's off against messages of the venue's own that still wait, a STOP that counts for both,
+ * and the number of a venue that is its owner's own. All made up.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
+import { jobHandlers } from "../../../worker/handlers";
 import { enqueue } from "../../../worker/queue";
-import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
+import { api, signIn, VENUE_NUMBER_ID, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
 beforeAll(async () => {
@@ -126,5 +128,150 @@ describe("two venues on one number", () => {
     await due();
     await tick();
     expect([requests(old), requests(next)]).toEqual([0, 0]);
+  });
+});
+
+/** It came in; nobody has handled it yet. */
+const comesIn = async (digits: string, text: string, o: { at?: Date; people?: boolean } = {}) => {
+  e.inbound.useNumber(o.people ? e.wa.gateway.phoneNumberId : VENUE_NUMBER_ID);
+  expect((await e.deliver(e.inbound.text(digits, text, o.at ?? new Date()))).status).toBe(200);
+};
+const row = async (v: Venue) => (await e.admin.sql<{ off: boolean; why: string | null }[]>`
+  select opted_out_at is not null as off, off_reason as why from public.venue_messaging_optins where place_id = ${v.placeId}`)[0]!;
+const holds = (v: Venue) => e.rt.gateway!.venueState(v.placeId)?.optedIn;
+
+describe("a venue's off on its page, and a message of its own that still waits", () => {
+  for (const venues of [1, 2])
+    for (const when of ["before", "after"] as const)
+      it(`START sent ${when} the off, ${venues === 1 ? "one venue" : "two venues"} on the number: the off stays`, async () => {
+        const digits = waNumber();
+        const a = await venueOn(digits);
+        const b = venues === 2 ? await venueOn(digits) : null;
+        if (when === "before") await comesIn(digits, "START", { at: new Date(Date.now() - 2000) });
+        await off(a);
+        await late();
+        if (when === "after") await comesIn(digits, "START", { at: new Date(Date.now() + 2000) });
+        await e.drain(); // the START, not the off
+        expect([await says(a), holds(a), await row(a)]).toEqual(["off", false, { off: true, why: "page" }]);
+        await book(a);
+        expect(requests(digits)).toBe(0);
+        await due();
+        await e.restart();
+        await tick();
+        expect([await says(a), holds(a)]).toEqual(["off", false]);
+        if (b) {
+          expect([await says(b), holds(b)]).toEqual(["on", true]);
+          await book(b);
+          expect(requests(digits)).toBe(1);
+        }
+      });
+
+  it("a STOP read after the off does not take its place: START does not undo the page", async () => {
+    for (const people of [false, true]) {
+      const digits = waNumber();
+      const a = await venueOn(digits);
+      await comesIn(digits, "STOP", { people });
+      await off(a);
+      await late();
+      await e.drain();
+      expect(await row(a)).toEqual({ off: true, why: "page" });
+      await comesIn(digits, "START", { at: new Date(Date.now() + 2000) });
+      await e.drain();
+      await due();
+      expect([await says(a), holds(a)]).toEqual(["off", false]);
+    }
+  });
+
+  it("a STOP whose words are gone, read after the off: the same", async () => {
+    const digits = waNumber();
+    const a = await venueOn(digits);
+    await comesIn(digits, "STOP");
+    await e.admin.sql`update public.whatsapp_inbound set sealed = null where handled_at is null`;
+    await off(a);
+    await late();
+    await e.drain();
+    expect(await row(a)).toEqual({ off: true, why: "page" });
+  });
+
+  it("the page says off while a START is being handled: the off stays", async () => {
+    const digits = waNumber();
+    const a = await venueOn(digits);
+    e.clock.set(new Date(Date.now() + 60_000)); // the gateway's yes is dated later than the page's no
+    const send = e.graph.request;
+    e.graph.request = async (...x: Parameters<typeof send>) => {
+      e.graph.request = send;
+      await off(a);
+      await late();
+      return send.apply(e.graph, x);
+    };
+    await comesIn(digits, "START");
+    await e.drain();
+    e.graph.request = send;
+    expect([await row(a), await says(a)]).toEqual([{ off: true, why: "page" }, "off"]);
+    await due();
+    expect([await says(a), holds(a)]).toEqual(["off", false]);
+    e.clock.set(`${new Date().toISOString().slice(0, 10)}T09:00:00Z`);
+  });
+});
+
+describe("a STOP is the number's", () => {
+  for (const how of ["written to our venue number", "written to our people number", "tapped on our people number"] as const)
+    it(`${how}, then START to the people number: no page says "on" while nothing goes`, async () => {
+      const digits = waNumber();
+      const [a, b] = [await venueOn(digits), await venueOn(digits)];
+      if (how.startsWith("tapped")) await e.tapTemplate(digits, "v1:stop", undefined);
+      else await comesIn(digits, "STOP", { people: how.endsWith("people number") });
+      await e.drain();
+      expect([await row(a), await row(b)]).toEqual([{ off: true, why: "stop" }, { off: true, why: "stop" }]);
+      await comesIn(digits, "START", { at: new Date(Date.now() + 2000), people: true });
+      await e.drain();
+      expect([await says(a), await says(b)]).toEqual(["off", "off"]);
+      // Its own START, to the venue number, still turns one of them on. The other does it on its page.
+      await comesIn(digits, "START", { at: new Date(Date.now() + 3000) });
+      await e.drain();
+      const on = [a, b].filter(holds);
+      expect(on).toHaveLength(1);
+      expect([await says(a), await says(b)].sort()).toEqual(["off", "on"]);
+      await book(on[0]!);
+      expect(requests(digits)).toBe(1);
+    });
+});
+
+describe("a venue's number that is its owner's own", () => {
+  const goes = async (m: Owner) => {
+    await e.admin.sql`update public.users set deleted_at = now() where id = ${m.userId}`;
+    await jobHandlers["system.retention_sweep"]!(e.deps, { id: 0, kind: "system.retention_sweep", payload: {}, attempts: 1, maxAttempts: 3 });
+  };
+  for (const [when, before] of [["the gateway forgets the account, then starts again", false], ["the worker starts again first", true]] as const)
+    it(`the account goes, ${when}: requests still reach the venue`, async () => {
+      const m = await signIn(e);
+      const digits = m.phone!.slice(1);
+      const v = await venueOn(digits);
+      expect((await api(m, "PUT", "/me/whatsapp", { planUpdates: true, marketing: false, noticeVersion: "app-wa-v1" })).status).toBe(200);
+      await e.drain();
+      await goes(m);
+      if (before) await e.restart();
+      await e.drain();
+      await e.restart();
+      expect(await says(v)).toBe("on");
+      await book(v);
+      expect(requests(digits)).toBe(1);
+      // Only the number is kept. Nothing says whose it was, and the person's yes is gone.
+      const kept = await e.admin.sql<{ userId: string | null }[]>`select user_id from public.whatsapp_contacts where phone_hash = ${e.rt.hashOf(digits)}`;
+      expect(kept.map((r) => r.userId)).toEqual([null]);
+      expect(e.rt.gateway!.ctx.consent.has(e.rt.hashOf(digits) as never, "wa_plan_updates")).toBe(false);
+    });
+
+  it("no venue takes requests on it any more: the number goes with the account", async () => {
+    const m = await signIn(e);
+    const digits = m.phone!.slice(1);
+    const v = await venueOn(digits);
+    expect((await api(m, "PUT", "/me/whatsapp", { planUpdates: true, marketing: false, noticeVersion: "app-wa-v1" })).status).toBe(200);
+    await off(v);
+    await e.drain();
+    await goes(m);
+    await e.drain();
+    expect(await e.admin.sql`select 1 from public.whatsapp_contacts where phone_hash = ${e.rt.hashOf(digits)}`).toHaveLength(0);
+    expect(e.rt.gateway!.ctx.vault.get(e.rt.hashOf(digits) as never)).toBeUndefined();
   });
 });

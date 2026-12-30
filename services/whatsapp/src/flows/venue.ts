@@ -659,8 +659,21 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, sentAt: Date, rep
     b.lastActivityAt = now;
     closed.push(b.bookingId);
   }
+  await stopOthers(ctx, venue, sentAt);
   await reply(copy.venueStopped);
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
+}
+
+/** A STOP is the number's: every other venue on it is marked as stopped, too. */
+async function stopOthers(ctx: FlowContext, venue: VenueRecord, sentAt: Date): Promise<void> {
+  for (const v of ctx.venues.all()) if (v.phoneHash === venue.phoneHash && v.venueId !== venue.venueId) await venueOptOut(ctx, v, 'whatsapp_stop', sentAt);
+  ctx.venues.upsert(ctx.venues.get(venue.venueId) ?? venue); // it still speaks for the number
+}
+
+/** The number sent STOP, and not in a venue's booking talk: `venue`, which speaks for it, and every other venue on it stop. */
+export async function stopVenues(ctx: FlowContext, venue: VenueRecord, sentAt: Date): Promise<void> {
+  await venueOptOut(ctx, venue, 'whatsapp_stop', sentAt);
+  await stopOthers(ctx, venue, sentAt);
 }
 
 /**

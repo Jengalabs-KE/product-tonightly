@@ -231,13 +231,26 @@ describe("jobs at rest", () => {
     expect((await queued()).map((j) => j.far)).toEqual([false]);
   });
 
-  it("the API puts them to rest when it starts with WhatsApp off, and touches nothing with it on", async () => {
-    for (const [on, far] of [["1", false], ["0", true]] as const) {
+  it("the API puts them to rest when it starts with WhatsApp off, and wakes them when it starts with it on", async () => {
+    // Awake at first: on, nothing changes. Then off, and on again while no WhatsApp worker runs.
+    for (const [on, far] of [["1", false], ["0", true], ["1", false]] as const) {
       const stop = restWhileOff(e.deps, e.deps.config, { WA_ENABLED: on });
       for (let i = 0; i < 40 && (await queued())[0]!.far !== far; i++) await new Promise((r) => setTimeout(r, 25));
       stop();
       expect((await queued())[0]!.far).toBe(far);
     }
+  });
+
+  it("WhatsApp is on and its worker does not start: the health check sees what waits", async () => {
+    await e.admin.sql`delete from public.jobs`;
+    await e.rt.stop();
+    await command({ name: "plan_reminder", planId: "x" });
+    await restWhatsappJobs(e.deps);
+    expect(await checked()).toEqual(GREEN);
+    const stop = restWhileOff(e.deps, e.deps.config, { WA_ENABLED: "1" });
+    for (let i = 0; i < 40 && (await queued())[0]!.far; i++) await new Promise((r) => setTimeout(r, 25));
+    stop();
+    expect(await checked()).not.toEqual(GREEN);
   });
 
   it("the order stays: what was left first is done first", async () => {

@@ -2,13 +2,16 @@
  * Yes, no, STOP, START, deletion and new accounts in random orders, while the worker runs, stands still, dies or fails,
  * messages are handled late, WhatsApp is down, or nothing can be saved. After every step, before and after the worker's turn: nothing is sent
  * after a no, the app never says "off" while messages go, its two pages agree, and in the end every no has arrived.
+ * The same for venues below: one or two on a number, and one that is a person's own number.
  * The start is fixed, so every run is the same (RANDOM_SEED=<n> tries another). The pretend host only; all made up.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { jobHandlers } from "../../../worker/handlers";
+import { enqueue } from "../../../worker/queue";
 import { Worker } from "../../../worker/worker";
 import { whatsappJobHandlers } from "../jobs";
-import { api, hostDown, saveFails, signIn, waEnv, type WaEnv } from "./wa-helpers";
+import { api, hostDown, saveFails, signIn, VENUE_NUMBER_ID, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 const SEED = Number(process.env.RANDOM_SEED ?? 13);
 const PEOPLE = 12;
@@ -109,7 +112,7 @@ async function say(w: Who, word: (typeof WORDS)[number]): Promise<boolean> {
 }
 
 const due = () => e.admin.sql`update public.jobs set run_at = now() where kind like 'whatsapp.%' and state = 'queued'`;
-async function turn(weather: (typeof WEATHER)[number]): Promise<void> {
+async function turn(weather: (typeof WEATHER)[number] | "the pages wait"): Promise<void> {
   const ticks = async (w: Worker, times: number) => {
     for (let i = 0; i < times; i++) {
       await due();
@@ -118,6 +121,7 @@ async function turn(weather: (typeof WEATHER)[number]): Promise<void> {
   };
   if (weather === "runs") await ticks(e.waWorker, 2);
   else if (weather === "messages wait") await ticks(new Worker(e.deps, { "whatsapp.command": whatsappJobHandlers(e.rt)["whatsapp.command"]! }, {}), 2); // as after a failed try: what came in is handled later
+  else if (weather === "the pages wait") await ticks(new Worker(e.deps, { "whatsapp.inbound": whatsappJobHandlers(e.rt)["whatsapp.inbound"]! }, {}), 2);
   else if (weather === "WhatsApp is down") await hostDown(e, () => ticks(e.waWorker, 2));
   else if (weather === "can not save") await saveFails(e, () => ticks(e.waWorker, 2));
   else if (weather === "dies") {
@@ -205,3 +209,143 @@ it(`${PEOPLE} people, ${STEPS} words each, in a random order from a fixed start`
   expect(checks).toBe(PEOPLE * (2 * STEPS + 1));
   expect(went).toBeGreaterThan(5);
 }, 120_000);
+
+// ---- Venues --------------------------------------------------------------------------------------------------------
+
+/** `again`: it was turned on again on its page. */
+interface Room { placeId: string; owner: Account; off: boolean; again: boolean }
+/** A number with its venues. `who`: the person whose own number it is, too. */
+interface Line { digits: string; hash: string; stopped: boolean; rooms: Room[]; who: Who | null; story: string[] }
+const VENUE_WORDS = ["page off", "page off", "page on", "STOP", "START", "START", "START to the people number", "talk", "off, and START, at one moment"] as const;
+const OWN_WORDS = [...VENUE_WORDS, "the person's yes", "the person's no", "the account goes"] as const;
+const VENUE_WEATHER = [...WEATHER, "the pages wait", "the pages wait"] as const;
+const VENUE_SEEDS = [13, 14, 15];
+
+const toUs = async (l: Line, text: string, venueLine: boolean) => {
+  e.inbound.useNumber(venueLine ? VENUE_NUMBER_ID : e.wa.gateway.phoneNumberId);
+  expect((await e.deliver(e.inbound.text(l.digits, text, new Date()))).status).toBe(200);
+};
+const optin = (placeId: string) => e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.command", { name: "venue_optin", placeId }, { maxAttempts: 6 }));
+async function room(digits: string): Promise<Room> {
+  const { placeId } = await venueWithNumber(e);
+  const owner = await signIn(e);
+  await e.admin.sql`insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
+    values (${placeId}, 'whatsapp', ${`+${digits}`}, now() - interval '1 hour', 'recorded_call', ${`demo:${placeId}`}, ${e.rt.hashOf(digits)}, 'staff:demo')`;
+  await e.admin.sql`insert into public.venue_staff (place_id, user_id, role) values (${placeId}, ${owner.userId}, 'owner')`;
+  await optin(placeId);
+  return { placeId, owner, off: false, again: false };
+}
+const pageOff = async (r: Room) => expect((await api(r.owner, "DELETE", `/venues/${r.placeId}/whatsapp`)).status).toBe(200);
+const pageSays = async (r: Room) => (await api(r.owner, "GET", `/venues/${r.placeId}/whatsapp`)).json.whatsapp.state as string;
+
+/** Does the word, if it can be said now. `r`: the venue whose page it is. */
+async function venueSays(l: Line, r: Room, word: (typeof OWN_WORDS)[number]): Promise<boolean> {
+  const person = l.who?.m;
+  switch (word) {
+    case "page off":
+      await pageOff(r);
+      r.off = true;
+      return true;
+    case "page on":
+      if (l.stopped) return false; // the page says that only a START does it
+      // What the page writes for a yes (routes.ts, putVenueWhatsapp), with terms that are not final yet.
+      await e.admin.sql`update public.venue_messaging_optins set opted_out_at = null, off_reason = null, opted_in_at = now(), evidence_ref = ${`again:${++n}`} where place_id = ${r.placeId}`;
+      await optin(r.placeId);
+      Object.assign(r, { off: false, again: true });
+      return true;
+    case "STOP":
+      await toUs(l, "STOP", true);
+      l.stopped = true;
+      return true;
+    case "START":
+    case "START to the people number":
+      await toUs(l, "START", word === "START");
+      l.stopped = false;
+      return true;
+    case "off, and START, at one moment":
+      await Promise.all([pageOff(r), toUs(l, "START", true)]);
+      r.off = true;
+      l.stopped = false;
+      return true;
+    case "talk":
+      await toUs(l, "we have a table at 9", true);
+      return true;
+    default:
+  }
+  if (!person) return false;
+  if (word === "the account goes") {
+    await e.admin.sql`update public.users set deleted_at = now() where id = ${person.userId}`;
+    await jobHandlers["system.retention_sweep"]!(e.deps, { id: 0, kind: "system.retention_sweep", payload: {}, attempts: 1, maxAttempts: 3 });
+    l.who!.m = null;
+  } else await consent(person, word === "the person's yes");
+  return true;
+}
+
+/** The organiser asks this venue for a table. How many messages reach its number? */
+async function request(l: Line, r: Room): Promise<number> {
+  const before = e.graph.to(l.digits).length;
+  await e.rt.run((gw) => {
+    const now = gw.ctx.clock.now();
+    const slot = new Date(now.getTime() + 30 * 3_600_000);
+    return gw.requestBooking({
+      bookingId: randomUUID(), planId: randomUUID(), venueId: r.placeId, placeName: "Made-up Cafe", partySize: 3, slot, windowStart: slot, windowEnd: slot,
+      guestFirstName: "Wanjiru", organiserRef: "demo", approvedAt: now,
+    });
+  });
+  return e.graph.to(l.digits).length - before;
+}
+
+for (const seed of process.env.RANDOM_SEED ? [SEED] : VENUE_SEEDS)
+  it(`venues, one or two on a number and on a person's own, ${STEPS} words each, in a random order (start ${seed})`, async () => {
+    const roll = dice(seed);
+    const lines: Line[] = [];
+    for (const [rooms, own] of [[1, false], [1, true], [2, false], [2, false], [2, true]] as const) {
+      const m = own ? await signIn(e) : null;
+      const digits = m ? m.phone!.slice(1) : waNumber();
+      const hash = e.rt.hashOf(digits);
+      const l: Line = { digits, hash, stopped: false, rooms: [], who: m ? { phone: m.phone!, digits, hash, m, yes: true, stopped: false, deleting: false, story: [] } : null, story: [] };
+      if (m) expect((await api(m, "PUT", "/me/whatsapp", { planUpdates: true, marketing: false, noticeVersion: "app-wa-v1" })).status).toBe(200);
+      for (let i = 0; i < rooms; i++) l.rooms.push(await room(digits));
+      lines.push(l);
+    }
+    /** Noon: a request may go to a venue. */
+    const noon = () => e.clock.set(new Date(`${new Date().toISOString().slice(0, 10)}T09:00:00Z`));
+    noon();
+    await e.drain();
+    const wrong: string[] = [];
+    let went = 0;
+    const check = async (when: string, end = false) => {
+      for (const l of lines) for (const [i, r] of l.rooms.entries()) {
+        const says = await pageSays(r);
+        const sent = await request(l, r);
+        went += sent;
+        const tell = (what: string) => wrong.push(`${what}, venue ${i + 1} of ${l.rooms.length}${l.who ? ", a person's own number" : ""}, ${when}: ${l.story.join(" > ")}`);
+        if (sent && (l.stopped || r.off)) tell("sent after a no");
+        if (sent && says !== "on") tell('a false "off"');
+        if (says === "on" && (l.stopped || r.off)) tell('the page says "on" after a no');
+        // On again just before the worker starts anew: the page can say "on" and nothing goes (row in docs/OPEN-ITEMS.md).
+        if (end && says === "on" && !sent && !r.again) tell('the page says "on", and nothing goes');
+        if (end && r.off && e.rt.gateway!.venueState(r.placeId)?.optedIn) tell("a no did not arrive");
+      }
+    };
+    for (let step = 0; step < STEPS; step++) {
+      await new Promise((r) => setTimeout(r, 1020 - (Date.now() % 1000)));
+      await e.admin.sql`delete from public.rate_limits`;
+      noon();
+      const weather = roll(VENUE_WEATHER);
+      for (const l of lines) {
+        let [r, word] = [roll(l.rooms), roll(OWN_WORDS)];
+        while (!(await venueSays(l, r, word))) [r, word] = [roll(l.rooms), roll(OWN_WORDS)];
+        l.story.push(`${word}${/page|off/.test(word) ? ` ${l.rooms.indexOf(r) + 1}` : ""} (${weather})`);
+      }
+      await check("before the worker's turn");
+      await turn(weather);
+      await check("after it");
+    }
+    for (let i = 0; i < 3; i++) await turn("runs");
+    await e.restart(); // what is not saved is gone
+    noon();
+    await check("in the end", true);
+    expect(wrong).toEqual([]);
+    expect(went).toBeGreaterThan(5);
+  }, 120_000);

@@ -5,6 +5,7 @@ import { CollectionForm } from "./CollectionForm.tsx";
 import { eventMemberIds, eventsByIds, searchEvents, type CollectionRow } from "./data.ts";
 import type { CollectionDef } from "./defs.ts";
 import { eventProblems, eventReadiness, manualRules, type EventFacts } from "./rules.ts";
+import { plainRule } from "./plain.ts";
 
 /** The screen of a collection that holds events: the same steps as for venues, with events to pick. */
 const when = (e: EventFacts) => formatDay(e.starts_at);
@@ -88,7 +89,7 @@ export async function EventsCollection({ staff, row, def, q, offline }: { staff:
         </p>
         <ul className="small">
           {def.must.map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{plainRule(m)}</li>
           ))}
         </ul>
         <p className="small">
@@ -97,7 +98,7 @@ export async function EventsCollection({ staff, row, def, q, offline }: { staff:
         <ul className="small">
           {def.never.map((n) => (
             <li key={n.text}>
-              {n.text} <span className="badge">you confirm it</span>
+              {plainRule(n.text)} <span className="badge">you confirm it</span>
             </li>
           ))}
         </ul>
@@ -208,7 +209,7 @@ export async function EventsCollection({ staff, row, def, q, offline }: { staff:
                               {manual.map((m) => (
                                 <label key={m.key} className="small" style={{ display: "block", margin: "4px 0" }}>
                                   <input type="checkbox" name="confirmed" value={m.key} /> {m.kind === "must" ? "Must: " : "Never: "}
-                                  {m.text}
+                                  {plainRule(m.text)}
                                 </label>
                               ))}
                             </CollectionForm>

@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the staff console finds a listing by its whole name (pxwalk14)
+
+The small findings of the staff pages are mended. The searches of Places, Events, Agents, duplicates and takedowns find a listing by its whole name, and a list that is cut says so. The pickers of Editorial and Collections still have their own search and its old fault; that is a row, first of the staff pieces later. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk14-fix2.md`.
+
 ## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1)
 
 Search applies every filter first and cuts the list only after that. In made-up cities of 6,000 and 20,000 places every list shows all matches, or says that there are more. One database step: `20261224090700`. On the phone a long list without words can still get stuck; that was so before, and it is mended in its own small piece (pxsearch2), which must be in before any site is filled with real places and before the next phone build. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1-fix1.md`.

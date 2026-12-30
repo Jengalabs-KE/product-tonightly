@@ -19,6 +19,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
     spotChecksOpen(staff),
   ]);
   const first = items[0];
+  const filtered = !!(sp.kind || sp.category || sp.reason || sp.mine === "1");
   return (
     <>
       <div className="spread">
@@ -89,7 +90,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
           {items.length === 0 ? (
             <tr>
               <td colSpan={7} className="muted">
-                Nothing waiting. The queue is clear.
+                {filtered ? <>Nothing matches this filter. <Link href="/queue">Show everything waiting</Link></> : "Nothing waiting. The queue is clear."}
               </td>
             </tr>
           ) : (

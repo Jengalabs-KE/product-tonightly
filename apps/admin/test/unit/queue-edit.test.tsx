@@ -88,6 +88,17 @@ describe("the editor on the page", () => {
     expect(box("starts_at", EVENT.starts_at)).toContain("Nairobi time");
     expect(box("title", "Made-up night")).not.toContain("time");
   });
+  /** pxwalk14 round 1, minor 4. */
+  it("a fact kept as a code is chosen from a list, in words, and the code is what is sent", () => {
+    const list = (value: unknown, add = false) => renderToStaticMarkup(<FieldEditor field="category" value={value} add={add} words={{ hospitality: "Stays", food: "Food" }} onText={() => {}} />);
+    expect(list("hospitality")).toContain('<option value="hospitality" selected="">Stays</option>');
+    expect(list("hospitality")).not.toContain("<input");
+    expect(list("made_up_code")).toContain('<option value="made_up_code" selected="">made up code</option>');
+    expect(list(null)).toContain('<option value="" selected="">—</option>');
+    expect(list(undefined, true)).toContain('<option value="" selected="">—</option>');
+    expect(changedEdits({ category: "hospitality" }, { category: "food" })).toEqual({ category: "food" });
+    expect(changedEdits({ category: "hospitality" }, { category: "hospitality" })).toEqual({});
+  });
   it("before editing, the price reads as money, not as cents", () => {
     const html = renderToStaticMarkup(
       <QueueBench

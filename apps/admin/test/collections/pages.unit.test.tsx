@@ -281,6 +281,7 @@ describe("collection screen", () => {
     const html = await detail();
     expect(html).toContain("walk-in only");
     expect(html).toContain("the console checks it");
-    expect(html).toContain("booking_method is whatsapp, call or partner");
+    expect(html).toContain("books by WhatsApp, by phone or through a partner");
+    expect(html).not.toContain("booking_method");
   });
 });

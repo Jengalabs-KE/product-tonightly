@@ -58,7 +58,7 @@ describe("the history of a place", () => {
     state.tables.places_history = [{ history_id: 1, row_id: PLACE, op: "update", valid_to: "2026-12-22T08:00:00Z", changed_by: "u1" }];
     const html = await page();
     expect(html).toMatch(/Hidden \(merged into another place\): no reason given<\/td><td>system/);
-    const at = ["Open again", ">update<", "merged into another"].map((s) => html.indexOf(s));
+    const at = ["Open again", ">Updated<", "merged into another"].map((s) => html.indexOf(s));
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at[0]).toBeGreaterThan(0);
   });

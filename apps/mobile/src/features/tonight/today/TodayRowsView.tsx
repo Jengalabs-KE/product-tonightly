@@ -89,7 +89,7 @@ export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), ar
   if (state === "loading") {
     // Row-shaped places, so the rows land where they were held (M9-02). Said aloud once.
     return Array.from({ length: HELD_ROWS }, (_, i) => ({ key: `loading-${i}`, node: (
-      <View testID={i ? "today-skeleton" : "today-loading"} aria-hidden={i ? true : undefined} style={{ marginTop: tokens.space[6] }}>
+      <View testID={i ? "today-skeleton" : "today-loading"} aria-hidden={i ? true : undefined}>
         <CardRowSkeleton label="Loading Today" title count={2} width={TODAY_CARD_WIDTH} height={(TODAY_CARD_WIDTH * 3) / 4} />
       </View>
     ) }));
@@ -120,7 +120,7 @@ export function todayBlocks({ state, data, onOpen, onRetry, now = new Date(), ar
     const fullLine = (trends.state === "fresh" || trends.state === "stale") && trends.rowKey === row.key;
     const tagOnly = !fullLine && trends.state === "stale" && trends.tagRowKeys.includes(row.key);
     blocks.push({ key: row.key, node: (
-      <View testID={`today-row-${row.key}`} style={{ marginTop: tokens.space[6] }}>
+      <View testID={`today-row-${row.key}`}>
         <SectionHeader title={row.title} />
         {tagOnly && trends.state === "stale" ? <View style={{ ...GUTTER, marginBottom: tokens.space[3], alignItems: "flex-start" }}><Tag kind="warning">{trends.tag}</Tag></View> : null}
         {fullLine && (trends.state === "fresh" || trends.state === "stale") ? (

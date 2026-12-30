@@ -120,7 +120,8 @@ export function matchText(match: CardMatch | null, showPercent: boolean = SHOW_M
   return [!showPercent || match.percent === null ? null : `${match.percent}% match`, match.reason].filter(Boolean).join(" · ") || null;
 }
 
-const plain = (s: string) => s.toLowerCase().replace(/^(in|about|from|starts|under)\s+/, "").trim();
+/** Any kind of space counts as one: prices and times are written with ones that do not break. */
+const plain = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim().replace(/^(in|about|from|starts|under)\s+/, "").trim();
 
 /**
  * The reason without what the card already says (F7): "CBD · starts 6:30pm · from KSh 1,300" beside a card that shows the
@@ -128,8 +129,8 @@ const plain = (s: string) => s.toLowerCase().replace(/^(in|about|from|starts|und
  */
 export function newInReason(reason: string | null, said: ReadonlyArray<string | null | undefined>): string | null {
   if (!reason) return null;
-  const parts = said.flatMap((s) => (s ?? "").split(/ · | – /)).map(plain).filter(Boolean);
-  const left = reason.split(" · ").filter((p) => !parts.some((s) => s === plain(p)));
+  const parts = said.flatMap((s) => (s ?? "").split(/\s·\s|\s?–\s?/)).map(plain).filter(Boolean);
+  const left = reason.split(/\s·\s/).filter((p) => !parts.some((s) => s === plain(p)));
   return left.join(" · ") || null;
 }
 

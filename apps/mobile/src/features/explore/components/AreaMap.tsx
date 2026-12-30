@@ -6,9 +6,9 @@
  */
 import { AREA_ATTRIBUTION, AREAS_GEOJSON } from "@tonightly/geo";
 import { memo, useMemo, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
-import { Button, Icon, Pressable, TAP, Text, radius, space, tokens, typeStyle, useTheme } from "@/src/ui";
+import { Button, Icon, Pressable, TAP, Text, radius, space, tokens, useTheme } from "@/src/ui";
 import type { HubItem } from "../hub/cards";
 import { brandWords } from "../hub/words";
 import { PinSize } from "./PinSize";
@@ -36,6 +36,9 @@ const DOT = 28;
 const CHOSEN = 36;
 
 export type PinGroup = { keys: string[]; x: number; y: number };
+
+/** The phone's own letters, as in the rest of the app. The browser draws SVG text in a serif unless it is told. */
+const MAP_FONT = Platform.OS === "web" ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined;
 
 /**
  * Pins closer than a finger's width join into one group at their middle, so no two tap areas overlap. The nearest two
@@ -90,8 +93,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
   /** A picture only (the place page's own pin): nothing to tap. */
   still?: boolean;
 }) {
-  const theme = useTheme();
-  const c = theme.colors;
+  const c = useTheme().colors;
   // The group the map went in to. A pin chosen outside it (from the cards) brings the whole map back.
   const [within, setWithin] = useState<readonly string[] | null>(null);
   const inside = useMemo(() => {
@@ -101,9 +103,11 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
   }, [within, pins, selected]);
   const f = useMemo(() => (inside ? frame(inside, 0.0006) : frame([...pins, ...(me ? [me] : [])])), [inside, pins, me]);
   // Equirectangular is fine at this scale (a few km on the equator); keep the aspect ratio square.
-  const scale = Math.min(width / (f.maxLng - f.minLng), height / (f.maxLat - f.minLat));
+  // Gone in to a group, the top strip is kept for "Show all", so no dot is under it.
+  const top = inside ? TAP : 0;
+  const scale = Math.min(width / (f.maxLng - f.minLng), (height - top) / (f.maxLat - f.minLat));
   const ox = (width - (f.maxLng - f.minLng) * scale) / 2;
-  const oy = (height - (f.maxLat - f.minLat) * scale) / 2;
+  const oy = top + (height - top - (f.maxLat - f.minLat) * scale) / 2;
   const x = (lng: number) => ox + (lng - f.minLng) * scale;
   const y = (lat: number) => oy + (f.maxLat - lat) * scale;
   const paths = useMemo(() => LAUNCH.map((feat) => {
@@ -137,7 +141,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
           <Path key={p.id} d={p.d} fill={area} stroke={c.line} strokeWidth={1.2} />
         ))}
         {paths.map((p) => (p.lx > 8 && p.lx < width - 8 && p.ly > 8 && p.ly < height - 8 ? (
-          <SvgText key={`t-${p.id}`} x={p.lx} y={p.ly} fontSize={tokens.typography.caption.fontSize} fontFamily={typeStyle(theme, "caption").fontFamily} fontWeight="600" fill={c["text-muted"]} textAnchor="middle">{p.name}</SvgText>
+          <SvgText key={`t-${p.id}`} x={p.lx} y={p.ly} fontSize={tokens.typography.caption.fontSize} fontFamily={MAP_FONT} fontWeight="600" fill={c["text-muted"]} textAnchor="middle">{p.name}</SvgText>
         ) : null))}
         {me ? <Circle cx={x(me.lng)} cy={y(me.lat)} r={16} fill={c.primary} opacity={0.2} /> : null}
         {me ? <Circle cx={x(me.lng)} cy={y(me.lat)} r={8} fill={c.primary} stroke={edge} strokeWidth={3} /> : null}

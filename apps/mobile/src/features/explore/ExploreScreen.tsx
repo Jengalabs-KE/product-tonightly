@@ -129,7 +129,7 @@ function ExploreHome({ onFullSearch }: { onFullSearch?: () => void }) {
             label="Search places, events, areas"
             hideLabel
             icon="magnifying-glass"
-            placeholder="Search places, events, areas"
+            placeholder="Places, events, areas"
             value={typed}
             onChangeText={setTyped}
             onSubmitEditing={() => setQ(typed.trim())}
@@ -413,7 +413,7 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
   const select = (p: Pin) => {
     setSelected(p.item.key);
     const i = pins.findIndex((x) => x.item.key === p.item.key);
-    if (i >= 0) list.current?.scrollToIndex({ index: i, animated: true });
+    if (i >= 0) list.current?.scrollToIndex({ index: i, animated: true, viewOffset: -space[3] });
   };
   if (!pins.length) return <Empty title="Nothing to show on the map." body="None of these have a map location yet. Try the list." />;
   return (

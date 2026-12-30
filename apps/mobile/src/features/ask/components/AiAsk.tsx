@@ -8,8 +8,8 @@ import { C_AI } from "../aiConsent";
  * `C_AI.body`; if that text changes, these change with it (a test holds the names together).
  */
 export const AI_FACTS: ReadonlyArray<{ icon: IconName; text: string }> = [
-  { icon: "paper-plane-tilt", text: "Your question, with details like area, time, budget and group size, goes to an outside AI service: Groq, Cerebras or Google Gemini. Web search words go to Brave Search. They may keep what they get." },
-  { icon: "lock-simple", text: "We don't send your name, phone number or contacts, so please leave personal details out of your question." },
+  { icon: "paper-plane-tilt", text: "Your question and its details go to an outside AI service: Groq, Cerebras or Google Gemini. Search words go to Brave Search. They may keep them." },
+  { icon: "lock-simple", text: "We don't send your name, phone number or contacts. Please leave personal details out." },
 ];
 
 /**

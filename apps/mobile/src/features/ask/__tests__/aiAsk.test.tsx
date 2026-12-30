@@ -24,9 +24,9 @@ describe("the ask before Tilly's first question", () => {
     expect(screen.getByTestId("ask-ai_assistant-no")).toBeTruthy();
   });
 
-  it("names every service and every kind of detail that the agreed words name", () => {
+  it("names every service that the agreed words name, what is not sent, and that they may keep it", () => {
     const facts = AI_FACTS.map((f) => f.text).join(" ");
-    for (const word of ["Groq", "Cerebras", "Google Gemini", "Brave Search", "outside AI service", "area", "time", "budget", "group size", "name, phone number or contacts", "leave personal details out", "may keep"]) {
+    for (const word of ["Groq", "Cerebras", "Google Gemini", "Brave Search", "outside AI service", "details", "may keep", "name, phone number or contacts", "leave personal details out"]) {
       expect(C_AI.body).toContain(word);
       expect(facts).toContain(word);
     }

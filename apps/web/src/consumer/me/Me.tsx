@@ -169,7 +169,7 @@ export function Me() {
           <Field label="First name" error={blank.firstName} value={firstName} onChange={(e) => { setFirstName(e.target.value); setMsg(null); setBlank((b) => ({ ...b, firstName: undefined })); }} maxLength={40} autoComplete="given-name" />
           {me.kind === "member" ? <Field label="Handle" hint="3 to 30 letters, numbers, dots or underscores." error={blank.handle} value={handle} onChange={(e) => { setHandle(e.target.value.toLowerCase()); setMsg(null); setBlank((b) => ({ ...b, handle: undefined })); }} maxLength={30} pattern="[a-z0-9_.]{3,30}" /> : null}
           {/* The kit's button does not submit a form, and Enter in a field must: its look, on a plain submit button. */}
-          <div><button type="submit" className="btn sm" disabled={saving} aria-busy={saving || undefined}>Save</button></div>
+          <div><button type="submit" className="btn sm" disabled={saving} aria-busy={saving || undefined}><span className="t-headline">Save</span></button></div>
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>
       </Panel>

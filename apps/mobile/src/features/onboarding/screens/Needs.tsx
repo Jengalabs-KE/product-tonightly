@@ -27,7 +27,7 @@ export const NeedsScreen = perPerson(function NeedsScreen() {
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   useSignedInGuard();
-  useStepNote("needs");
+  useStepNote("limits");
 
   const api = saveDeps?.api;
   /** The account could not be read: said on the page, with a way to try again. */

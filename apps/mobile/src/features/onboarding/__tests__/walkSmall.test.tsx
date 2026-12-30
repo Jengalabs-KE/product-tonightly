@@ -79,8 +79,10 @@ describe("sign-up closed half-way", () => {
   it("opens at the food needs again, not at the taste pick, and keeps the picks", async () => {
     const h = await partWay();
     render(h.wrap(<NeedsScreen />));
-    await waitFor(async () => expect((await kept(h)).step).toBe("needs"));
+    await waitFor(async () => expect((await kept(h)).step).toBe("limits"));
     expect(await kept(h)).toMatchObject({ tastes: ["food"], budget: "1000_2000" });
+    // What the phone keeps never names food needs.
+    expect(await h.kv.get(accountKeys.onboardingDraft(userId(h)))).not.toMatch(/needs/i);
     expect(await reopen(h)).toBe("/needs");
   });
 

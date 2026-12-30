@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
 import { saveStore } from "@/src/features/explore/hub/saves";
 import { movePhoneSaves } from "@/src/features/onboarding/phoneKept";
-import { readStep, type SignUpStep } from "@/src/features/onboarding/step";
+import { readStep, STEP_PAGES, type SignUpStep } from "@/src/features/onboarding/step";
 import { checkTerms, mustAskTerms, onTermsAsking, sendTerms, termsAsking } from "@/src/features/onboarding/terms";
 import type { Client } from "@tonightly/contracts";
 import { accountClient } from "./api";
@@ -31,7 +31,7 @@ export async function decideStart(opts: {
   if (opts.signedInUserId && opts.deletionPending) return "/settings?page=delete";
   if (opts.signedInUserId && !opts.hasName) return "/name";
   if (opts.signedInUserId && opts.askTerms) return "/agree";
-  if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return `/${opts.step ?? "taste"}`;
+  if (opts.signedInUserId && opts.pendingFor === opts.signedInUserId) return STEP_PAGES[opts.step ?? "taste"];
   if (!opts.firstOpenSeen && !opts.signedInUserId) return "/first-open";
   return "/tonight";
 }

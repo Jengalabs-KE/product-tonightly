@@ -90,14 +90,17 @@ async function setup() {
 
 describe("older friends' Takes", () => {
   it("stay when the screen comes back into view, read again from the top", async () => {
-    const { h } = await setup();
+    const { h, hold } = await setup();
     more();
     await screen.findByTestId(`takes-card-${T(2)}`);
     await calm();
     wired(); // the feed notes how far it was read once the page is drawn
     h.world.calls.length = 0;
     const left = watchCards(1, 2);
+    // Held, so that a list that empties while it is read again is seen to.
+    const letPage = hold("page 0");
     await comeBack();
+    await letPage();
     await waitFor(() => expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(2));
     await calm();
     expect(card(1)).toBeTruthy();

@@ -82,9 +82,6 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |
 | walk, staff console | `.review/pwalk15-r1.md` | 36 minor findings. | minor |
 | walk, website | `.review/pwalk16-r1.md` | 18 minor findings. | minor |
-| walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, blocker B3 | No way to add a staff member by work email. Before the public; repaired right after the list for the friends' test. | major |
-| walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, major M2 | A wrong listing on a takedown request cannot be swapped. Before the public. | major |
-| walk, staff console, 24 Dec 2026 | `.review/pwalk15-r1.md`, major M4 | In the activity log, ops sees ids instead of staff names. Before the public. | major |
 | pwfix-nightfacts read, 24 Dec 2026 | apps/web/app/(guest)/_components/guest/GuestApp.tsx | On a past plan, a called-off event now shows in place of 'That was the night'. | minor |
 | pwfix-chk-h and pwfix-chk-k, 24 Dec 2026 | apps/mobile/src/features/plan/data/serverBookings.ts | BEFORE THE BOOKING SWITCH GOES ON: A booking request that was drafted but never went out is shown on the phone as sent, nor can it be cancelled there. Only with Tilly's live booking switched on; no build switches it on today. Fix before it is. | major |
 | pxwaoff-chk, 24 Dec 2026, #2 | apps/api/src/worker/worker.ts | A "WhatsApp off" job that fails 6 times (about 5 minutes) is dropped: the app says off, and the person keeps getting messages until the clean-up is run by hand (docs/ops/CONSENT-CLEANUP.md). Older than that work. Fix: keep trying it until it works, with one alarm. | major |

@@ -10,6 +10,14 @@ import Check from '../../components/forms/Check.astro';
 import TextArea from '../../components/forms/TextArea.astro';
 import { TAKEDOWN_RELATIONS, TAKEDOWN_TYPES } from '../../lib/forms/schema.ts';
 import { CONTACT_EMAIL } from '../../lib/company.ts';
+import { storeName } from '../../lib/forms/store.ts';
+// As on /privacy: entries at the forms host are deleted by a person, once a month. The other build names no time.
+const byHand = storeName({
+  PUBLIC_STORE: import.meta.env.PUBLIC_STORE,
+  PUBLIC_SUPABASE_URL: import.meta.env.PUBLIC_SUPABASE_URL,
+  PUBLIC_SUPABASE_ANON_KEY: import.meta.env.PUBLIC_SUPABASE_ANON_KEY,
+  DEV: import.meta.env.DEV,
+}) !== 'supabase';
 ---
 <Base title="Remove or fix a listing on Plansy" description="If a listing, event, photo or text on Plansy is yours or about you, tell us. We act on it within 24 hours.">
   <PageIntro
@@ -22,14 +30,17 @@ import { CONTACT_EMAIL } from '../../lib/company.ts';
       <div>
         <h2>What we do</h2>
         <ul class="check-list">
-          <li><Icon name="check-circle" /><span>Within 24 hours we remove or correct it, or tell you why we can't.</span></li>
-          <li><Icon name="check-circle" /><span>If you ask us to stop reading your page or account, we stop for good.</span></li>
+          <li><Icon name="check-circle" /><span>Within 24 hours we remove or correct a listing, event, photo or text, or tell you why we can't.</span></li>
+          <li><Icon name="check-circle" /><span>If you ask us to stop reading your page or account, we stop within 24 hours, and for good.</span></li>
           <li><Icon name="check-circle" /><span>We may ask you to show it's yours, for example with a message from the venue's official account.</span></li>
           <li><Icon name="check-circle" /><span>We don't remove honest reviews just because a venue disagrees with them.</span></li>
         </ul>
       </div>
       <p class="promise-note">
-        <b>Leaving the waitlist?</b> Choose "Remove my waitlist details" and use the same phone number or email you signed up with.
+        <b>Leaving the waitlist?</b> Choose "Remove my waitlist details" and use the same phone number or email you signed up with.{byHand && ' A person deletes waitlist details by hand, once a month. So yours can stay for up to about a month after you ask.'}
+      </p>
+      <p>
+        <b>Something else?</b> If it is about a listing, we act within 24 hours. If you want us to delete details you sent with another of our forms, {byHand ? 'a person does that by hand, once a month.' : 'tell us which form.'}
       </p>
       <p>
         <b>Form not working?</b> Email <a href={`mailto:${CONTACT_EMAIL}?subject=Takedown`}>{CONTACT_EMAIL}</a> with "Takedown" in the subject.
@@ -47,7 +58,7 @@ import { CONTACT_EMAIL } from '../../lib/company.ts';
       <Fragment slot="success">
         <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1">Got it.</h3>
-        <p>We'll act on this within 24 hours and tell you what we did.</p>
+        <p>We act on a listing, event, photo or text, or a page we read, within 24 hours. {byHand ? 'We delete waitlist details, and other details you sent with our forms, by hand, once a month.' : 'If you asked us to delete details you sent with our forms, we delete them.'} We'll tell you what we did.</p>
         <a class="btn btn-outline" href="/">Back to Plansy</a>
       </Fragment>
     </FormShell>

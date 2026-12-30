@@ -255,7 +255,7 @@ test('the words on AI providers hold with live answers on and off, and everyone 
 test('what a browser keeps, and that picks made for you need a yes, are said in full', () => {
   const app = text(read('privacy/app/index.html'));
   assert.match(app, /the plan's title, its day and when you opened it\./);
-  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work\./);
+  assert.match(app, /places and events you save .*? the plan links you opened, and small settings and marks that make the site work, and, for a short time, what you typed before you sign in\./);
   assert.match(app, /Only with your yes\. We also use the tastes you pick and the places you have been\./);
 });
 
@@ -267,6 +267,36 @@ test('the website notice says that our email company may get a form, and that a 
   assert.match(page, /we'll delete your details\. A person does that by hand, once a month\./);
   assert.match(page, /No entry goes by itself\. A person deletes the entries at Netlify by hand, once a month\./);
   assert.match(page, /that copy can stay longer, until a person deletes it\./);
+});
+
+test('the times on the removal page are those of the website notice', () => {
+  const privacy = text(read('privacy/index.html'));
+  const html = read('takedown/index.html');
+  const page = text(html);
+  const when = privacy.match(/we'll delete your details\. A person does that by hand, ([^.]+)\./)?.[1];
+  assert.equal(when, 'once a month');
+  const longest = privacy.match(/for up to about (a month) after the times above, or after you ask\./)?.[1];
+  assert.ok(longest);
+  // After sending, and beside the form: details typed into a form go by hand, at the time the notice gives.
+  const sent = text(html.match(/<div class="success"[\s\S]*$/)![0]);
+  assert.ok(sent.includes(`We delete waitlist details, and other details you sent with our forms, by hand, ${when}.`));
+  assert.ok(page.includes(`A person deletes waitlist details by hand, ${when}. So yours can stay for up to about ${longest} after you ask.`));
+  assert.ok(page.includes(`delete details you sent with another of our forms, a person does that by hand, ${when}.`));
+  // No sentence gives such details a time in hours; a listing keeps its 24.
+  for (const s of page.split(/(?<=[.?!])\s/)) if (/waitlist|details you sent/.test(s)) assert.doesNotMatch(s, /hour/, s);
+  assert.doesNotMatch(page, /act on this within/);
+  assert.match(sent, /We act on a listing, event, photo or text, or a page we read, within 24 hours\./);
+  assert.match(page, /Within 24 hours we remove or correct a listing, event, photo or text, or tell you why we can't\./);
+  assert.match(page, /stop reading your page or account, we stop within 24 hours, and for good\./);
+  assert.match(page, /Something else\? If it is about a listing, we act within 24 hours\./);
+  // The page on deleting an account names 14 days for the app, and the same time as the notice for the forms.
+  assert.ok(text(read('delete-account/index.html')).includes(`We do it within 14 days. What you sent with a form on our website can take longer: a person deletes that by hand, ${when}.`));
+});
+
+test('the app notice names our email company, and rules only with live answers off', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /With live answers off, Tilly works by fixed rules on our own servers, and picks from the places and events we list\. For that, no AI provider gets your question\./);
+  assert.match(app, /The company that carries our email What you write if you email us To read it and answer you\./);
 });
 
 test('the website notice says what comes with a form, and that booking requests have not started', () => {

@@ -37,17 +37,19 @@ const LANDED_MS = 10 * 60_000;
 const LOOK_MS = 30_000;
 
 const here = new Map<string, string>(); // for a browser that cannot keep them
-/** The same for a no only, so that a reload of this tab does not forget it: this storage may have room when the other has none. */
-function tabNote(value?: string): string | null {
+/** The same for a no, and for a yes that is out, so that a reload of this tab does not forget them: this storage may have
+ * room when the other has none. */
+function tabNote(key: string, value?: string): string | null {
+  if (key !== OFF && key !== YES) return null;
   try {
-    if (value) sessionStorage.setItem(OFF, value);
-    else if (value === "") sessionStorage.removeItem(OFF);
-    return sessionStorage.getItem(OFF);
+    if (value) sessionStorage.setItem(key, value);
+    else if (value === "") sessionStorage.removeItem(key);
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
-const unkept = (key: string) => here.get(key) ?? (key === OFF ? tabNote() : null);
+const unkept = (key: string) => here.get(key) ?? tabNote(key);
 function get(key: string): string {
   try {
     return unkept(key) ?? localStorage.getItem(key) ?? "";
@@ -59,7 +61,7 @@ function get(key: string): string {
 function keepHere(key: string, value: string | null) {
   if (value === null) here.delete(key);
   else here.set(key, value);
-  if (key === OFF) tabNote(value ?? "");
+  tabNote(key, value ?? "");
 }
 function put(key: string, value: string) {
   const was = unkept(key) !== null;
@@ -160,6 +162,12 @@ function heard(userId: string, at: number) {
 }
 /** Replies may come in another order than they were asked for: one that was asked for earlier says nothing new. */
 let asked = 0, told = 0;
+/** The reply to a save: newer than every read that is still out. */
+function saved(userId: string, at: number) {
+  if (!at) return;
+  told = asked;
+  heard(userId, at);
+}
 /** All answers of the account, read now. */
 export async function readAnswers(api: Pick<Client, "call">, userId: string) {
   const mine = ++asked;
@@ -280,15 +288,14 @@ const refused = (e: unknown) => { const { status = 0 } = e as { status?: number 
 const when = (r: unknown) => Date.parse((r as { consent?: { at?: string } } | null)?.consent?.at ?? "");
 
 /** The no is in the account. Its note goes, unless a yes landed on top of it since, or one that is out still may. */
-function noSaved(api: Pick<Client, "call">, userId: string, no: string, saved: number, still: () => boolean) {
-  const at = saved || 0;
+function noSaved(api: Pick<Client, "call">, userId: string, no: string, at: number, still: () => boolean) {
   known(userId, "-", at);
-  if (at) told = asked, heard(userId, at);
+  saved(userId, at);
   if (idOf(noteOf(userId)) !== idOf(no)) return;
-  const after = yeses(userId).filter((n) => mayLand(n) || savedAt(n) > at);
+  const after = yeses(userId).filter((n) => mayLand(n) || savedAt(n) > (at || 0));
   replace(YES, userId, ...after);
   if (!after.length) return note(userId);
-  note(userId, `${no.split("@").slice(0, 2).join("@")}@${at}`);
+  note(userId, `${no.split("@").slice(0, 2).join("@")}@${at || 0}`);
   lookLater(api, userId, still, after.every(isOut) ? LOOK_MS : 0);
 }
 let looking: ReturnType<typeof setTimeout> | undefined;
@@ -341,7 +348,7 @@ async function recordYes(api: Pick<Client, "call">, userId: string, body: Reques
       yesOut = sent.catch(() => undefined);
       try {
         const at = when(await sent);
-        if (at) told = asked, heard(userId, at);
+        saved(userId, at);
         const no = noteOf(userId);
         // A no was said since. With no time in the reply it counts as still out.
         if (no && idOf(no) !== older) return at ? settle(at) : undefined;

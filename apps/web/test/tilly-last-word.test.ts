@@ -53,7 +53,9 @@ class Clock {
 
 type Row = { type: "ai_assistant"; granted: boolean; wordingVersion: string; surface: string; at: string };
 /** `knew`: the account's answers that its browser had heard of. */
-type Said = { yes: boolean; at: number; device: number; landed: number; knew: Set<string> };
+type Said = { yes: boolean; at: number; device: number; landed: number; knew: Set<string>; tab: Tab };
+/** How long a tab takes at most to hear another. */
+const TOLD_MS = 3;
 
 /** The set-ups. `off`: each browser's clock is wrong by an hour or a day. `full`: the browser keeps no new note, `refused`:
  * it keeps and gives nothing at all. */
@@ -80,8 +82,12 @@ class Day {
   log: string[] = [];
   constructor(readonly roll: () => number, readonly locks: boolean, readonly setUp: SetUp) {}
   last() { return this.said.at(-1); }
-  /** Has nobody seen this no? Its page is gone, its browser kept nothing, and the API does not have it. */
-  unseen(no: Said, tab: Tab) { return this.setUp === "refused" && !no.landed && tab.loaded >= no.at; }
+  /** Can this tab not know of the no? Its page is gone, its browser kept nothing, and the API does not have it. Or, where the
+   * browser keeps nothing, the word of the other tab is still on its way: `TOLD_MS`, the shortest time there is. */
+  unseen(no: Said, tab: Tab) {
+    if (this.setUp !== "full" && this.setUp !== "refused") return false;
+    return (this.setUp === "refused" && !no.landed && tab.loaded >= no.at) || (tab !== no.tab && this.clock.now - no.at <= TOLD_MS);
+  }
   sent(tab: Tab) {
     this.out++;
     const from = tab.browser.n;
@@ -123,7 +129,7 @@ class Browser {
     const set = (key: string, v: string | null) => {
       const oldValue = this.kept.get(key) ?? null;
       if (v === null) this.kept.delete(key); else this.kept.set(key, v);
-      for (const other of this.tabs) if (other !== tab() && v !== oldValue) this.day.clock.in(this.day.roll() * 3, () => other.storage({ key, oldValue, newValue: v }));
+      for (const other of this.tabs) if (other !== tab() && v !== oldValue) this.day.clock.in(this.day.roll() * TOLD_MS, () => other.storage({ key, oldValue, newValue: v }));
     };
     const no = () => { throw new Error("SecurityError"); };
     if (this.day.setUp === "refused") return { getItem: no, setItem: no, removeItem: no };
@@ -214,13 +220,13 @@ class Tab {
   }
   told(data: unknown) {
     const { life } = this;
-    this.browser.day.clock.in(this.browser.day.roll() * 3, () => { if (life === this.life) this.channel.onmessage?.({ data }); });
+    this.browser.day.clock.in(this.browser.day.roll() * TOLD_MS, () => { if (life === this.life) this.channel.onmessage?.({ data }); });
   }
   /** A tap on the card, as the Ask page does it (app/(consumer)/ask/AskAnswer.tsx). */
   async say(yes: boolean) {
     const { day } = this.browser;
     const { life, noes } = this;
-    const word: Said = { yes, at: day.clock.now, device: this.browser.n, landed: 0, knew: new Set(this.browser.heard) };
+    const word: Said = { yes, at: day.clock.now, device: this.browser.n, landed: 0, knew: new Set(this.browser.heard), tab: this };
     day.said.push(word);
     day.log.push(`${day.clock.now % 1e9} ${this.browser.n}.${this.n} says ${yes ? "yes" : "no"}`);
     // The body is read as it is sent, so the answer of the row is known there.

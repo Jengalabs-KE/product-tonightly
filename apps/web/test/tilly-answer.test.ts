@@ -510,7 +510,8 @@ describe("a browser that keeps no new note", () => {
     if (off) for (const name of ["getItem", "removeItem"] as const) vi.spyOn(Storage.prototype, name).mockImplementation(() => { throw new Error("SecurityError"); });
   }
   beforeEach(() => sessionStorage.clear());
-  afterEach(() => { vi.restoreAllMocks(); looks.splice(0).forEach((t) => clearTimeout(t)); sessionStorage.clear(); });
+  // What one tab told the others is heard before the next test: here all tabs have one storage for their tab.
+  afterEach(async () => { vi.restoreAllMocks(); looks.splice(0).forEach((t) => clearTimeout(t)); await wait(10); sessionStorage.clear(); });
 
   it.each([["full", false], ["off", true]])("storage %s: a no in one tab is told to the others at once, before it is saved, and so is its end", async (_name, off) => {
     const [a, b] = [await tab(), await tab()];
@@ -572,6 +573,26 @@ describe("a browser that keeps no new note", () => {
     expect(saves).toHaveLength(1);
     expect(sessionStorage.getItem("tn.tilly-off")).toBeNull();
     await vi.waitFor(() => expect(after.noWaits(ME)).toBe(false));
+  });
+
+  it("full: a reload still knows of a yes that is out, so a lost no is sent again when that yes has landed", async () => {
+    const before = await tab();
+    full();
+    const { api: slow, saves } = slowApi();
+    void before.recordTilly(slow, ME, body(true), still).catch(() => undefined);
+    const after = await tab();
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as Navigator, { locks: locks() })); // its lock went with the page
+    await after.accountAnswer(slow, ME); // no answer yet
+    const no = after.recordTilly(slow, ME, body(false), still);
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.lose();
+    await expect(no).rejects.toThrow("lost");
+    saves[0]!.land();
+    void after.saveNoAgain(slow, ME, still);
+    await vi.waitFor(() => expect(saves.map((s) => s.yes)).toEqual([true, false, false]));
+    saves[2]!.land();
+    saves[2]!.reply();
+    await vi.waitFor(() => expect(rows.at(-1)!.granted).toBe(false));
   });
 
   it("every page looks for such a note as it opens", async () => {

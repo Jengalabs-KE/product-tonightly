@@ -78,9 +78,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
   };
 
   // The answer is in the account after all, and the page found out by itself: the line that nobody knew goes.
-  const said = note?.tilly;
-  const there = said !== undefined && said === isOn("ai_assistant") && !unsaved;
-  useEffect(() => { if (there) setNote(null); }, [there]);
+  if (note?.tilly !== undefined && note.tilly === isOn("ai_assistant") && !unsaved) setNote(null);
 
   const tap = (t: ConsentKind) => {
     setNote(null);

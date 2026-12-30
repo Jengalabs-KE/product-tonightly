@@ -72,6 +72,9 @@ export const TAKEDOWN_RELATIONS: Option[] = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Leaving the waitlist is not about a listing: the page asks neither which one nor how the person is connected to it. */
+export const WAITLIST_REMOVAL = { subject: 'Waitlist details', relation: 'person' };
+
 type FieldType = 'text' | 'longtext' | 'contact' | 'choice' | 'url' | 'date' | 'time' | 'consent' | 'bool' | 'code';
 export type Field = {
   name: string;
@@ -83,7 +86,13 @@ export type Field = {
   message: string;
 };
 
-const contact: Field = { name: 'contact', type: 'contact', required: true, message: 'Add a phone number (like 0712 345 678) or an email address.' };
+export const CONTACT_MESSAGE = 'Add a phone number (like 0712 345 678) or an email address.';
+// The rule of normaliseContact (below) as an HTML pattern, so a browser with JavaScript off does not send a contact we could not use.
+const GAP = String.raw`[\s\-\(\)\.]*`; // what normaliseContact strips from a phone number
+const DIGITS = (n: string) => String.raw`(?:\d${GAP}){${n}}`;
+export const CONTACT_PATTERN = String.raw`\s*(?:[^\s@]+@[^\s@]+\.[^\s@]{2,}|${GAP}(?:0|2${GAP}5${GAP}4)${GAP}[17]${GAP}${DIGITS('8')}|${GAP}\+${GAP}${DIGITS('8,15')})\s*`;
+
+const contact: Field = { name: 'contact', type: 'contact', required: true, message: CONTACT_MESSAGE };
 const consent: Field = { name: 'consent', type: 'consent', required: true, message: 'Tick the box so we can keep your details for this.' };
 
 export const FIELDS: Record<FormKind, Field[]> = {
@@ -187,6 +196,9 @@ export type Validation = { ok: true; row: Row } | { ok: false; errors: Record<st
 export function validate(kind: FormKind, input: Record<string, unknown>, now = new Date()): Validation {
   const errors: Record<string, string> = {};
   const row: Row = {};
+  if (kind === 'takedown' && input.request_type === 'remove_my_data') {
+    input = { ...input, subject: input.subject || WAITLIST_REMOVAL.subject, relation: input.relation || WAITLIST_REMOVAL.relation };
+  }
   for (const f of FIELDS[kind]) {
     const v = input[f.name];
     const str = typeof v === 'string' ? (f.type === 'longtext' ? v.trim() : v.trim().replace(/\s+/g, ' ')) : '';

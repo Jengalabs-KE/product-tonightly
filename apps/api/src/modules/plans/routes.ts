@@ -10,7 +10,7 @@ import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite, crewPlanInvitees } from "../crews/routes";
-import { CALL_OFF_ON_ITS_PAGE, partiesAreOn } from "../parties/off";
+import { partiesAreOn } from "../parties/off";
 import { addLoopPitch } from "../pitches/routes";
 import { calledOffFacts, calledOffLine } from "./called-off";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
@@ -615,8 +615,6 @@ export const planHandlers: Handlers = {
       if (!me) throw notFound("No such Plan.");
       const self = params.userId === user.userId;
       if (!self && row.organiserId !== user.userId) throw forbidden("Only the organiser can remove people.");
-      // A party's guests are not plan members, so its host leaving would end it with no guest told.
-      if (self && row.kind === "party" && row.organiserId === user.userId) throw new ApiError(409, "conflict", CALL_OFF_ON_ITS_PAGE);
       const before = await attendees(tx, row.id);
       const removed = await tx<{ role: string }[]>`
         delete from public.plan_members where plan_id = ${row.id} and user_id = ${params.userId} returning role`;

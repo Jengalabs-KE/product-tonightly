@@ -168,13 +168,13 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-crumbs a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--text-muted); }
 .c-title { font: 800 2rem/1.1 var(--font-display); margin: 0.5rem 0 0; overflow-wrap: anywhere; }
 @media (min-width: 900px) { .c-title { font-size: 2.5rem; } }
-.c-gallery { display: grid; gap: 0.5rem; margin-top: var(--space-5); border-radius: var(--radius-xl); overflow: hidden; grid-template-columns: 1fr 1fr; grid-template-rows: 11rem 6rem; }
-.c-gallery > :first-child { grid-column: span 2; }
-.c-gallery .tn-art { height: 100%; }
-@media (min-width: 900px) {
-  .c-gallery { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 10.5rem 10.5rem; }
-  .c-gallery > :first-child { grid-column: auto; grid-row: span 2; }
-}
+.c-gallery { height: 15rem; margin-top: var(--space-5); border-radius: var(--radius-xl); overflow: hidden; }
+.c-gallery-art { height: 10rem; }
+.c-gallery > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (min-width: 900px) { .c-gallery { height: 24rem; } .c-gallery-art { display: none; } }
+
+/* No tag to show: no gap for it either. */
+.c-stack-lg > .c-wrap-row:empty { display: none; }
 .c-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); margin-top: var(--space-6); }
 @media (min-width: 900px) { .c-two { grid-template-columns: minmax(0, 1fr) 380px; gap: 2.5rem; } .c-aside { position: sticky; top: 5.5rem; align-self: start; } }
 .c-ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); }
@@ -276,6 +276,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-inline-tap::after { content: ""; position: absolute; inset: -0.875rem -0.5rem; }
 .c-phone-only { display: inline-flex; }
 @media (min-width: 900px) { .c-phone-only { display: none !important; } }
+@media (max-width: 899.98px) { .c-wide-only { display: none !important; } }
 .c-toolbar { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); }
 .c-searchrow { display: flex; gap: 0.5rem; align-items: flex-end; }
 .c-searchrow > :first-child { flex: 1; min-width: 0; }
@@ -323,8 +324,8 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-hero :focus-visible, .c-plan-head :focus-visible { outline-color: #fff !important; }
 .c-tabs .tn-tab { text-decoration: none; }
 .c-tabs .tn-tab[aria-current="page"] { color: var(--primary-text); }
-.c-event-art { height: 13rem; border-radius: var(--radius-xl); margin-top: 1.25rem; }
-@media (min-width: 900px) { .c-event-art { height: 15rem; max-width: 34rem; } }
+.c-event-art { height: 10rem; border-radius: var(--radius-xl); }
+@media (min-width: 900px) { .c-event-art { height: 15rem; } }
 
 /* Account steps (sign-in, prototype v3): the terms box, the taste tiles and the moved list. */
 .c-check { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.4; }

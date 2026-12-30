@@ -85,7 +85,7 @@ describe("back to the collections (m6)", () => {
 
 describe("a place photo that cannot be read (m8)", () => {
   const photo = { src: "/places/a/photos/b", alt: "Photo of Test Lounge. Photo: A. Credit", credit: "A. Credit" };
-  const gallery = () => <PlaceGallery photo={photo} lead={<span data-art="lead" />}><span data-art="rest" /></PlaceGallery>;
+  const gallery = () => <PlaceGallery photo={photo} art={<span data-art="lead" />} />;
   let unmount = () => {};
   afterEach(() => unmount());
   const mount = async (node: ReactElement) => {
@@ -100,13 +100,15 @@ describe("a place photo that cannot be read (m8)", () => {
   it("gives way to the drawn tile, and its credit goes too", async () => {
     const host = await mount(gallery());
     expect(host.querySelector("img")!.getAttribute("alt")).toBe(photo.alt);
-    expect(host.textContent).toContain("Photo: A. Credit.");
+    expect(host.textContent).toBe("Photo: A. Credit");
+    // One picture, not a row of drawings beside it (F10).
+    expect(host.querySelector("[data-art]")).toBeNull();
     await act(async () => void host.querySelector("img")!.dispatchEvent(new Event("error")));
     expect(host.querySelector("img")).toBeNull();
     expect(host.querySelector('[data-art="lead"]')).not.toBeNull();
     expect(host.textContent).not.toContain("A. Credit");
-    expect(host.textContent).toContain("The photo could not be loaded. Illustrations stand in for now.");
-    expect(host.textContent).not.toContain("until the venue adds photos");
+    // The drawing says nothing about itself, and has nothing to read out.
+    expect(host.textContent).toBe("");
     expect(host.querySelector(".c-gallery")!.getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -119,10 +121,46 @@ describe("a place photo that cannot be read (m8)", () => {
   it("is so on the place page", async () => {
     api.place = place({ photos: [{ id: "p1", url: "https://storage.test/x.jpg", credit: "A. Credit" }] });
     const host = await mount(await PlacePage.default({ params: Promise.resolve({ placeId: ID, slug: ["test-lounge"] }) }));
-    expect(host.textContent).toContain("Photo: A. Credit. Illustrations fill the rest.");
+    expect(host.textContent).toContain("Photo: A. Credit");
     await act(async () => void host.querySelector('[data-testid="place-photo"]')!.dispatchEvent(new Event("error")));
     expect(host.querySelector('[data-testid="place-photo"]')).toBeNull();
     expect(host.textContent).not.toContain("A. Credit");
+  });
+});
+
+describe("what the place page says about trust (F8, F10)", () => {
+  const text = (html: string) => html.replace(/<script.*?<\/script>/gs, "").replace(/<[^>]+>/g, "|");
+  const line = (html: string) => html.match(/data-testid="place-trust"><p[^>]*>([^<]*)</)?.[1];
+
+  it("says what is known once, with its date and source, and leaves out what is not", async () => {
+    api.place = place({ isClaimed: true, lastVerified: "2026-11-02T09:00:00Z", credits: [{ source: "test_source", attribution: "A test source" }] });
+    expect(line(await placeHtml())).toBe("Claimed by the venue · Checked 2 Nov 2026 · Source: A test source");
+    api.place = place({ phone: null, bookingMethod: null });
+    const html = await placeHtml();
+    expect(line(html)).toBe("Checked 1 Jan 2020");
+    for (const gone of ["Not claimed", "Verified", "Found", "not known yet", "No contact details", "Ratings by source", "Illustrations"]) expect(text(html), gone).not.toContain(gone);
+  });
+
+  it("keeps Unconfirmed, a place never checked and Call ahead", async () => {
+    api.place = place({ status: "unverified", lastVerified: null, hours: null });
+    const html = await placeHtml();
+    expect(text(html)).toContain("Unconfirmed");
+    expect(line(html)).toBe("Not checked yet");
+    expect(text(html)).toContain("Call ahead.");
+  });
+
+  it("has one tag near the name", async () => {
+    api.place = place({ status: "unverified", lastVerified: null });
+    for (const p of [api.place, place()]) {
+      api.place = p;
+      expect((await placeHtml()).match(/class="tn-badge/g)).toHaveLength(1);
+    }
+  });
+
+  it("writes a take from the Takes tab only", async () => {
+    const html = await placeHtml();
+    expect(html.match(/Write a take/g)).toHaveLength(1);
+    expect(html.indexOf("Write a take")).toBeGreaterThan(html.indexOf('role="tablist"'));
   });
 });
 

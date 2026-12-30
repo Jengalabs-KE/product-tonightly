@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { Image } from "react-native";
 import * as kit from "../src/v2";
 import { ExploreCard, MAX_CARD_REASONS, ThemeProvider, cardReasons, cardTag, exploreCardStories, themeColors, tokens, type ExploreCardProps, type ExploreCardWarning, type ExploreReason } from "../src/v2";
 import { StoryFrame } from "../src/v2/stories";
@@ -519,6 +520,13 @@ describe("photo and loading", () => {
     expect(container.querySelector("img")).toBeNull();
     rerender(<ThemeProvider theme="light"><ExploreCard {...base} photo="https://example.com/other.jpg" /></ThemeProvider>);
     expect(container.querySelector("img")!.getAttribute("src")).toBe("https://example.com/other.jpg");
+  });
+
+  it("the photo is fetched once, by the photo itself: no second fetch to see whether it is broken", () => {
+    const prefetch = vi.spyOn(Image, "prefetch");
+    draw();
+    expect(prefetch).not.toHaveBeenCalled();
+    prefetch.mockRestore();
   });
 
   it("a photo that loads stays", () => {

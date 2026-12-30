@@ -25,14 +25,16 @@ export interface FormState {
 const email = z.string().trim().toLowerCase().email().max(200);
 
 /** Step 1: send a one-time code. Only existing accounts get one (no sign-up from the console). */
-export async function requestCode(_prev: FormState, form: FormData): Promise<FormState> {
+export async function requestCode(prev: FormState, form: FormData): Promise<FormState> {
   const parsed = email.safeParse(form.get("email"));
   if (!parsed.success) return { ok: false, step: "email", message: "Enter your work email." };
   const { error } = await authClient().auth.signInWithOtp({ email: parsed.data, options: { shouldCreateUser: false } });
+  // After a failed "Send again" the code box stays: the person may still hold a good code.
+  const step = prev.step === "code" && prev.email === parsed.data ? "code" : "email";
   // The same answer whether or not the address has an account, so the form cannot be used to find staff.
   if (error && !/signups not allowed|not found|otp_disabled/i.test(error.message)) {
-    if (/rate limit|too many/i.test(error.message)) return { ok: false, step: "email", email: parsed.data, message: "Too many codes asked for. Wait a minute." };
-    if (isDown(error) && (await signInServiceDown())) return { ok: false, step: "email", email: parsed.data, message: OUTAGE_MESSAGE };
+    if (/rate limit|too many/i.test(error.message)) return { ok: false, step, email: parsed.data, message: "Too many codes asked for. Wait a minute." };
+    if (isDown(error) && (await signInServiceDown())) return { ok: false, step, email: parsed.data, message: OUTAGE_MESSAGE };
   }
   return { ok: true, step: "code", email: parsed.data, message: "If this address has a staff account, an email is on its way. Open its link, or type its code here." };
 }

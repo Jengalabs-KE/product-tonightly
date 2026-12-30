@@ -56,10 +56,11 @@ test("e starts typing in the first box of a queue item", async ({ page }) => {
   await page.goto("/queue");
   await page.getByTestId("start").click();
   await expect(page.getByTestId("queue-bench")).toHaveAttribute("data-ready", "1");
-  await page.keyboard.press("e");
   const first = page.locator("table.fields input").first();
+  const before = await first.inputValue();
+  await page.keyboard.press("e");
   await expect(first).toBeFocused();
-  await expect(first).not.toHaveValue(/e$/);
+  await expect(first).toHaveValue(before);
 });
 
 test("a wrong phone number is refused in words; hours typed as lines are saved", async ({ page }) => {

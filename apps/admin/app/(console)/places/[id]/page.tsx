@@ -62,7 +62,8 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
   const [d, names] = await Promise.all([placeDetail(staff, id), staffNames(staff)]);
   if (!d) notFound();
   const p = d.place;
-  const matches = dup ? (await placeSearch(staff, dup)).filter((x) => x.id !== id && x.listing_status !== "removed") : [];
+  const found = dup ? await placeSearch(staff, dup) : [];
+  const matches = found.filter((x) => x.id !== id && x.listing_status !== "removed");
   const duplicates = matches.slice(0, 10);
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
   const byField = new Map<string, typeof d.values>();
@@ -227,7 +228,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
                 </ActionForm>
               </div>
             ))}
-            {matches.length > duplicates.length ? <p className="small muted">These are the first 10. Type more of the name.</p> : null}
+            {matches.length > duplicates.length || found.length >= 50 ? <p className="small muted">These are the first {duplicates.length}. Type more of the name. If that is the whole name, give the ID below.</p> : null}
             <p className="small muted">Or give its ID:</p>
             <ActionForm action="merge.create" fixed={{ kind: "place", keptId: id }} submit="Merge into this one" confirm="Merge the other place into this one? It will be hidden.">
               <div className="field">

@@ -22,7 +22,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
   const t = d.t;
   const closed = isClosedTakedown(String(t.state));
   const rule = parseTakedownRule(d.rule);
-  const found = q ? await listingSearch(staff, q) : { places: [], events: [], activities: [] };
+  const found = q ? await listingSearch(staff, q) : { places: [], events: [], activities: [], cut: [] };
   const current: Pick[] = [
     ...d.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)} (${inWords(LISTING_STATUS, a.listing_status)})` })),
     ...d.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)} (${inWords(LISTING_STATUS, p.listing_status)})` })),
@@ -83,6 +83,11 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             {q && !(found.places.length || found.events.length || found.activities.length) ? (
               <p className="small" data-testid="nothing-found">
                 {q.trim().length < 2 ? "Type at least 2 letters to search." : `Nothing found for “${q.trim()}”.`}
+              </p>
+            ) : null}
+            {found.cut.length ? (
+              <p className="small" data-testid="more-found">
+                There are more {found.cut.join(" and ")} with this name than are shown here. Type more of the name.
               </p>
             ) : null}
             {d.atVenue.length ? (

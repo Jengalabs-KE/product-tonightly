@@ -57,7 +57,7 @@ vi.mock("@/src/server/data.ts", () => {
     CLOSED_WORDS_PAGE: 25,
     takedownList: read("takedownList"),
     takedownDetail: read("takedownDetail"),
-    listingSearch: async () => ({ places: [], events: [], activities: [] }),
+    listingSearch: async () => ({ places: [], events: [], activities: [], cut: h.data.cut ?? [] }),
     agentOverview: read("agentOverview"),
     placeSearch: async () => h.data.placeSearch ?? [],
     staffNames: async () => h.names,
@@ -115,6 +115,15 @@ const detail = (t: Row) => ({ t, targets: [], places: [], events: [], activities
 const page = async (q?: string) => text(await Takedown({ params: sp({ id: ID }), searchParams: sp(q === undefined ? {} : { q }) }));
 
 describe("takedowns", () => {
+  /** pxwalk14 round 2, major 1. */
+  it("says when the search found more listings than it shows", async () => {
+    h.data.takedownDetail = detail(request());
+    h.data.cut = ["places", "events"];
+    expect(await page("The Bar")).toContain("There are more places and events with this name than are shown here.");
+    h.data.cut = [];
+    expect(await page("The Bar")).not.toContain("There are more");
+  });
+
   it("N1: the list says what is asked in words, not codes", async () => {
     h.data.takedownList = { open: [request(), request({ id: "2", request_type: "stop_reading" })], closed: [], rule: null };
     const html = text(await Takedowns());

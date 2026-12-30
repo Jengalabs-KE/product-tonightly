@@ -129,6 +129,26 @@ describe("signing in, after a wrong code", () => {
     await expect(press("Sign in", { code: "111111" })).rejects.toThrow("REDIRECT /");
   });
 
+  /** pxwalk14 round 2, minor 1. */
+  it("send again, not sent: the code box stays, and the code the person holds signs in", async () => {
+    h.sendError = { message: "email rate limit exceeded", status: 429 };
+    await press("Send again");
+    expect(text()).toContain("Too many codes asked for.");
+    expect(text()).toContain(`Code sent to ${A}.`);
+    h.sendError = { message: "service unavailable", status: 503 };
+    await press("Send again");
+    expect(text()).toContain(`Code sent to ${A}.`);
+    await expect(press("Sign in", { code: "111111" })).rejects.toThrow("REDIRECT /");
+  });
+
+  it("another email, not sent: the page asks for the email, as no code went to it", async () => {
+    h.sendError = { message: "email rate limit exceeded", status: 429 };
+    click("Use another email");
+    await press("Send me a code", { email: B });
+    expect(text()).toContain("Work email");
+    expect(text()).not.toContain("Code sent to");
+  });
+
   it("an address with no account reads the same as one that has it", async () => {
     const answer = async (email: string) => {
       click("Use another email");

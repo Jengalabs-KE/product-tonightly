@@ -194,6 +194,9 @@ describe("places", () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `Made-up copy ${i}`, listing_status: "live" }));
     h.data.placeSearch = many(11);
     expect(html(await Place(at(ID, { dup: "Made-up" })))).toContain("These are the first 10. Type more of the name.");
+    // A full search of which few can be shown (the others are removed) is cut too.
+    h.data.placeSearch = [...many(2), ...Array.from({ length: 48 }, (_, i) => ({ id: `r${i}`, name: "Made-up", listing_status: "removed" }))];
+    expect(html(await Place(at(ID, { dup: "Made-up" })))).toContain("These are the first 2. Type more of the name.");
     h.data.placeSearch = many(10);
     expect(html(await Place(at(ID, { dup: "Made-up" })))).not.toContain("These are the first 10.");
   });

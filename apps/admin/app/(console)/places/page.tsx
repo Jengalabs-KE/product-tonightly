@@ -60,7 +60,7 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
       ) : sp.q || sp.listing ? (
         <p className="muted">No place matches.</p>
       ) : null}
-      {list.length >= 50 ? <p className="small muted">These are the first 50 by name. Type more of the name to find others.</p> : null}
+      {list.length >= 50 ? <p className="small muted">These are the first {list.length} by name. Type more of the name to find others.</p> : null}
     </>
   );
 }

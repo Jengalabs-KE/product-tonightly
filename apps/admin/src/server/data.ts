@@ -120,6 +120,41 @@ export function searchTerm(v: string): string {
   return words ? literal.replace(ANY_ONE, "_").replaceAll(" ", "%") : literal.replace(/\*/g, "\\_");
 }
 
+/** A space as a stored name may hold it, the no-break kinds too. */
+const GAP = "[\\s\\u00a0\\u2007\\u202f]";
+/** A quote mark as a stored name may hold it: straight, curly, or one that looks like it. */
+const QUOTE = "['‘’‛ʼʻ′`´\"“”„″]";
+
+/**
+ * The typed words as a pattern the database holds names against: every sign is a plain letter, a run of
+ * spaces is any run of spaces, and nothing else may stand between two words. A quote mark is any quote mark.
+ */
+export function namePattern(v: string): string {
+  return v.trim().replace(/\s+/g, " ").replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/['‘’"“”]/g, QUOTE).replaceAll(" ", `${GAP}+`);
+}
+
+/** Listings that carry the whole typed name are read apart from the rest, up to this many. */
+const WHOLE_NAMES = 200;
+type NameQuery = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
+
+/**
+ * A search by name. Listings with the whole name as typed come first and are all kept, as there is no more
+ * to type to find them; the names that only hold it fill the list up to its size. `cut` says if any were left out.
+ */
+async function byName(read: () => PromiseLike<unknown>, column: "name" | "title", q: string, size: number, what: string): Promise<{ list: Row[]; cut: boolean }> {
+  const query = () => read() as NameQuery;
+  const words = namePattern(q);
+  const [whole, holding] = await Promise.all([
+    query().filter(column, "imatch", `^${GAP}*${words}${GAP}*$`).limit(WHOLE_NAMES).then((r) => rows(r, what)),
+    query().ilike(column, `%${searchTerm(q)}%`).filter(column, "imatch", words).limit(size + WHOLE_NAMES).then((r) => rows(r, what)),
+  ]);
+  const typed = q.trim();
+  const same = (r: Row) => String(r[column]).trim() === typed;
+  const all = [...new Map([...whole.filter(same), ...whole, ...holding].map((r) => [r.id, r])).values()];
+  const list = all.slice(0, Math.max(size, whole.length));
+  return { list, cut: all.length > list.length };
+}
+
 // X1 Queue ----------------------------------------------------------------------------------------
 
 export interface QueueListRow {
@@ -220,10 +255,11 @@ export async function spotChecksOpen(staff: Staff): Promise<Row[]> {
 // X2 Places ---------------------------------------------------------------------------------------
 
 export async function placeSearch(staff: Staff, q: string, listing?: string): Promise<Row[]> {
-  let r = db(staff).from("places").select(COLUMNS.places_brief).order("name").limit(50);
-  if (q.trim()) r = r.ilike("name", `%${searchTerm(q)}%`);
-  if (listing) r = r.eq("listing_status", listing);
-  return rows(await r, "places");
+  const query = () => {
+    const r = db(staff).from("places").select(COLUMNS.places_brief).order("name");
+    return listing ? r.eq("listing_status", listing) : r;
+  };
+  return q.trim() ? (await byName(query, "name", q, 50, "places")).list : rows(await query().limit(50), "places");
 }
 
 export async function placeDetail(staff: Staff, id: string) {
@@ -250,13 +286,15 @@ export async function placeDetail(staff: Staff, id: string) {
 // X3 Events ---------------------------------------------------------------------------------------
 
 export async function eventList(staff: Staff, f: { q?: string; status?: string; listing?: string; past?: boolean; venue?: boolean } = {}): Promise<Row[]> {
-  let r = db(staff).from("events").select(`${COLUMNS.events_brief}, event_venue_tags${f.venue ? "!inner" : ""}(place_id)`).limit(200);
-  r = f.past ? r.lt("starts_at", new Date().toISOString()).order("starts_at", { ascending: false })
-    : r.gte("starts_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).order("starts_at");
-  if (f.q?.trim()) r = r.ilike("title", `%${searchTerm(f.q)}%`);
-  if (f.status) r = r.eq("status", f.status);
-  if (f.listing) r = r.eq("listing_status", f.listing);
-  return rows(await r, "events");
+  const query = () => {
+    let r = db(staff).from("events").select(`${COLUMNS.events_brief}, event_venue_tags${f.venue ? "!inner" : ""}(place_id)`);
+    r = f.past ? r.lt("starts_at", new Date().toISOString()).order("starts_at", { ascending: false })
+      : r.gte("starts_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).order("starts_at");
+    if (f.status) r = r.eq("status", f.status);
+    if (f.listing) r = r.eq("listing_status", f.listing);
+    return r;
+  };
+  return f.q?.trim() ? (await byName(query, "title", f.q, 200, "events")).list : rows(await query().limit(200), "events");
 }
 
 export async function eventDetail(staff: Staff, id: string) {
@@ -444,16 +482,16 @@ export async function takedownDetail(staff: Staff, id: string) {
   return { t, targets, places, events, activities, atVenue, rule, optouts, merges };
 }
 
-export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {
-  if (q.trim().length < 2) return { places: [], events: [], activities: [] };
-  const term = searchTerm(q);
+export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[]; cut: string[] }> {
+  if (q.trim().length < 2) return { places: [], events: [], activities: [], cut: [] };
   const c = db(staff);
   const [places, events, activities] = await Promise.all([
-    c.from("places").select(COLUMNS.places_brief).ilike("name", `%${term}%`).limit(15).then((r) => rows(r, "places")),
-    c.from("events").select(COLUMNS.events_brief).ilike("title", `%${term}%`).order("starts_at", { ascending: false }).limit(15).then((r) => rows(r, "events")),
-    c.from("activities").select(COLUMNS.activities_brief).ilike("title", `%${term}%`).limit(15).then((r) => rows(r, "activities")),
+    byName(() => c.from("places").select(COLUMNS.places_brief).order("name"), "name", q, 15, "places"),
+    byName(() => c.from("events").select(COLUMNS.events_brief).order("starts_at", { ascending: false }), "title", q, 15, "events"),
+    byName(() => c.from("activities").select(COLUMNS.activities_brief).order("title"), "title", q, 15, "activities"),
   ]);
-  return { places, events, activities };
+  const cut = [...(places.cut ? ["places"] : []), ...(events.cut ? ["events"] : []), ...(activities.cut ? ["things to do"] : [])];
+  return { places: places.list, events: events.list, activities: activities.list, cut };
 }
 
 // X7 Agents ---------------------------------------------------------------------------------------

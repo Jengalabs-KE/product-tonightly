@@ -77,6 +77,19 @@ describe("Tilly's live booking port (pb5)", () => {
     expect(f.approvals).toEqual([]);
   });
 
+  it("the words told to the venue are the ones that were read", async () => {
+    let name = "Amani";
+    const f = fakeApi({
+      getTillyBooking: () => ({ booking: booking({ state: "sent", handoff: { withDesk: false, line: "You run this plan now.", nameChange: { name, messageToSend: `It is ${name} now.` } } }) }),
+      tellNameChange: () => ({}),
+    });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
+    const read = (await port.get(PLAN))!;
+    name = "Baraka";
+    await expect(port.tellNameChange!(PLAN, read)).rejects.toThrow(/Nothing was sent/);
+    expect(f.calls.map((c) => c.name)).not.toContain("tellNameChange");
+  });
+
   it("refuses when two places Tilly may ask share the name", async () => {
     const f = fakeApi({ tillyBookablePlaces: () => ({ places: [{ placeId: PLACE, name: details.venue }, { placeId: BOOKING, name: details.venue }] }) });
     const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });

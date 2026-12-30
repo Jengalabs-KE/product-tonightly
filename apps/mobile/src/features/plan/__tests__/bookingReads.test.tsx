@@ -58,40 +58,39 @@ describe("the first read of a booking", () => {
 });
 
 describe("a read that began before a tap", () => {
-  it.each(["cancel", "acceptCounter"] as const)("%s: does not bring the older booking back", async (tap) => {
-    let state: ServerBooking["state"] = "counter_offered";
-    const slow = later<{ booking: ServerBooking }>();
-    let held = false;
-    const shape = (s: Booking["state"]) => ({ id: agent("sent").id, planId: PLAN, pitchId: PLACE, state: s, details: {} }) as Booking;
+  it.each(["cancel", "acceptCounter"] as const)("%s: does not bring the older booking back, and the answer has the plan's own pitch", async (tap) => {
+    const after = tap === "cancel" ? "withdrawn" : "confirmed";
+    // As on a friend's phone or after a restart: Tilly's port knows the place, not the plan's pitch for it.
+    const shape = (s: Booking["state"]) => ({ id: "b", planId: PLAN, pitchId: PLACE, state: s, details: {} }) as Booking;
+    let state: Booking["state"] = "counter_offered";
+    let down = false;
+    let hold: ReturnType<typeof later<Booking>> | null = null;
+    let polled = false;
+    let tapped = false;
     const base = live({
-      get: async () => shape(state === "counter_offered" ? "counter_offered" : tap === "cancel" ? "withdrawn" : "confirmed"),
-      cancel: async () => { state = "withdrawn"; return shape("withdrawn"); },
-      acceptCounter: async () => { state = "confirmed"; return shape("confirmed"); },
+      get: async () => {
+        if (hold && !tapped) { polled = true; return hold.p; }
+        if (down) throw new ApiCallError(503, "unavailable", "Busy.");
+        return shape(state);
+      },
+      cancel: async () => { state = after; down = true; return shape(after); },
+      acceptCounter: async () => { state = after; down = true; return shape(after); },
     });
-    const call = vi.fn(async () => {
-      if (held) { held = false; return slow.p; }
-      return { booking: agent(state) };
-    });
-    const port = serverBookings({ call: call as never, api: pitches as never, base, pollMs: 20 });
-    const drawn: string[] = [];
-    const off = port.subscribe(PLAN, (b) => drawn.push(b!.state));
+    const port = serverBookings({ call: (async () => ({ booking: agent("counter_offered") })) as never, api: pitches as never, base, pollMs: 20 });
     const read = (await port.get(PLAN))!;
-    held = true;
-    await waitFor(() => expect(held).toBe(false));
-    const before = agent("sent");
-    // The place was never read by this port under its own ID on the plan: the pitch comes from the plan's list.
+    const drawn: string[] = [];
+    hold = later<Booking>();
+    const off = port.subscribe(PLAN, (b) => drawn.push(b!.state));
+    await waitFor(() => expect(polled).toBe(true));
+    tapped = true;
     const done = await port[tap](PLAN, read);
-    expect(done.pitchId).toBe(PITCH);
-    const n = drawn.length;
-    expect(drawn.at(-1)).toBe(tap === "cancel" ? "withdrawn" : "confirmed");
-    base.get = async () => shape("sent");
-    slow.go({ booking: before });
-    base.get = async () => shape(tap === "cancel" ? "withdrawn" : "confirmed");
-    await tick();
+    expect(done).toMatchObject({ state: after, pitchId: PITCH });
+    expect(drawn).toEqual([after]);
+    // The read that set out before the tap lands now.
+    hold.go(shape("counter_offered"));
     await new Promise((r) => setTimeout(r, 60));
     off();
-    expect(drawn.slice(n)).not.toContain("sent");
-    expect(drawn.at(-1)).toBe(tap === "cancel" ? "withdrawn" : "confirmed");
+    expect(drawn).toEqual([after]);
   });
 
   it("two reads in the wrong order leave the newer one on the page", async () => {

@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { linkOn, partyStatus, partyView, preview, type PartyRow, type RsvpRow } from "../../../../../api/src/modules/parties/read";
+import { linkOn, partyStatus, partyView, preview, seesDetails, type PartyRow, type RsvpRow } from "../../../../../api/src/modules/parties/read";
 import { _resetApiForTests } from "../../_lib/api";
 import { _resetStoreForTests, clearSession, saveSession } from "../../_lib/store";
 import { GuestParty } from "../_components/GuestParty";
@@ -33,9 +33,9 @@ const NOW = new Date("2029-12-30T09:00:00Z");
 const DIMS = {
   who: ["host", "host, Plansy only", "on the link", "Plansy only", "signed out", "never answered"],
   answer: ["none", "going", "maybe", "can't"],
-  /** For a host: somebody else is waiting, or nobody is. */
-  standing: ["waiting", "let in", "told no"],
-  party: ["open", "closed", "full", "called off", "over"],
+  /** For a host: somebody else is waiting, or nobody is. Blocked: by the host, or the host by them. */
+  standing: ["waiting", "let in", "told no", "blocked"],
+  party: ["open", "closed", "full", "begun", "called off", "over"],
   link: ["on", "off"],
   approval: ["asked", "not asked", "switched off", "switched on"],
   address: ["given", "none yet"],
@@ -56,15 +56,18 @@ const reads = (s: State) => isHost(s) || s.who === "on the link" || s.who === "s
 function impossible(s: State): string | null {
   if (isHost(s) || s.who === "never answered") {
     if (s.answer !== "none") return "the host, and who never answered, have no answer";
-    if (s.standing === "told no" || (s.who === "never answered" && s.standing !== "waiting")) return "no answer, so no standing";
+    if (s.standing === "told no" || (isHost(s) && s.standing === "blocked")) return "no answer, so no standing";
+    if (s.who === "never answered" && s.standing !== "waiting" && s.standing !== "blocked") return "no answer, so no standing";
   } else if (s.answer === "none") {
     if (s.who === "signed out") return "signed out after an answer: there is one";
-    if (s.standing !== "waiting") return "no answer, so no standing";
+    if (s.standing !== "waiting" && s.standing !== "blocked") return "no answer, so no standing";
   }
   if (s.standing === "waiting" && s.approval === "not asked" && (isHost(s) || s.answer !== "none")) return "nobody waits where approval was never asked";
   if (s.opened === "before" && !reads(s)) return "the page of somebody who is not signed in does not read again";
   if (s.reading !== "fresh" && !(reads(s) && !(s.who === "signed out" && s.opened === "after"))) return "nothing is read, so nothing grows old";
   if (s.who === "host, Plansy only" && s.opened === "after" && !opens(s) && s.reading !== "fresh") return "nothing is read, so nothing grows old";
+  if (s.standing === "blocked" && s.who === "signed out" && s.opened === "before") return "the page of somebody who is blocked has nothing to sign out with";
+  if (s.standing === "blocked" && s.who === "on the link" && s.opened === "after" && s.reading !== "fresh") return "the server gives nothing, so nothing grows old";
   if (s.who === "on the link" && s.answer === "none" && !opens(s) && s.reading !== "fresh") return "the server gives nothing, so nothing grows old";
   return null;
 }
@@ -75,26 +78,28 @@ const opens = (s: State) => s.link === "on" && s.party !== "called off" && s.par
 
 const row = (s: State): PartyRow => {
   const over = s.party === "over";
-  const day = over ? "2029-12-29" : "2030-01-05";
+  const begun = s.party === "begun";
+  const day = over ? "2029-12-29" : begun ? "2029-12-30" : "2030-01-05";
   return {
     id: PLAN, title: "Garden party", status: s.party === "called off" ? "cancelled" : "gathering", linkCode: CODE,
     settings: { anyone_with_link: s.link === "on", approval_needed: asks(s) }, stateVersion: 1, planDate: day,
-    wStart: new Date(`${day}T16:00:00Z`), wEnd: new Date(`${day}T20:00:00Z`), cityId: null, timeZone: "Africa/Nairobi", areaId: null,
+    wStart: new Date(`${day}T${begun ? "07" : "16"}:00:00Z`), wEnd: new Date(`${day}T20:00:00Z`), cityId: null, timeZone: "Africa/Nairobi", areaId: null,
     areaName: "Kilimani", organiserId: "u-host", hostFirstName: "Amani", type: "birthday", cover: null, plusOnesAllowed: 1,
-    maxGuests: s.party === "full" ? 3 : 20, rsvpDeadline: new Date(s.party === "closed" || over ? "2029-12-28T09:00:00Z" : "2030-01-04T09:00:00Z"),
+    maxGuests: s.party === "full" ? 3 : 20, rsvpDeadline: new Date(s.party === "closed" || begun || over ? "2029-12-28T09:00:00Z" : "2030-01-04T09:00:00Z"),
     questions: ["Any food we should know about?"], adultsOnly: true, showGuestList: true, placeId: null, placeName: null, placeAreaName: null,
     goingCount: 3, now: NOW,
   };
 };
 const rsvpOf = (s: State): RsvpRow | null => (s.answer === "none" ? null : {
-  userId: "u-guest", answer: s.answer === "can't" ? "cant" : s.answer, accepted: s.standing === "let in", declined: s.standing === "told no",
+  userId: "u-guest", answer: s.answer === "can't" ? "cant" : s.answer, accepted: s.standing === "let in" || s.standing === "blocked", declined: s.standing === "told no",
   answers: {}, plusOnes: 0, confirmed18PlusAt: null, updatedAt: NOW,
 });
 /** Each question of read.ts to the database, by its words. One that is not known here fails. */
 function database(s: State) {
   const p = row(s);
   const r = isHost(s) ? null : rsvpOf(s);
-  const getsAddress = isHost(s) || (p.status !== "cancelled" && !!r?.accepted && !r.declined && r.answer !== "cant"); // private.party_address_for
+  const blocked = s.standing === "blocked";
+  const getsAddress = isHost(s) || (p.status !== "cancelled" && !blocked && !!r?.accepted && !r.declined && r.answer !== "cant"); // private.party_address_for
   const tx = async (q: TemplateStringsArray) => {
     const sql = q.join("?");
     if (sql.includes("join public.party_details")) return [p];
@@ -103,7 +108,7 @@ function database(s: State) {
     if (sql.includes("as maybe")) return [{ going: 2, maybe: 0, cant: 0, waiting: s.standing === "waiting" ? 1 : 0, plusOnes: 1 }];
     if (sql.includes("select u.first_name")) return [{ firstName: "Zawadi" }, { firstName: "Otieno" }];
     if (sql.includes("from public.party_rsvps where")) return r ? [r] : [];
-    if (sql.includes("is_blocked_between")) return [{ blocked: false }];
+    if (sql.includes("is_blocked_between")) return [{ blocked }];
     throw new Error(`Not known here: ${sql}`);
   };
   return tx as unknown as Parameters<typeof partyView>[0];
@@ -114,7 +119,7 @@ type Server = { preview: PartyView["party"] | null; withLink: Answer; byId: Answ
 async function serverIn(s: State): Promise<Server> {
   const p = row(s);
   const view = (linkCode?: string) => partyView(database(s), PLAN, isHost(s) ? "u-host" : "u-guest", { linkCode }).then((body) => ({ status: 200, body }), () => GONE);
-  const inList = isHost(s) || (s.answer !== "none" && s.standing !== "told no"); // listMyParties in routes.ts
+  const inList = isHost(s) || (s.answer !== "none" && s.standing !== "told no" && s.standing !== "blocked"); // listMyParties in routes.ts
   return {
     preview: linkOn(p) && partyStatus(p) === "open" ? preview(p) : null, // partyPreview in routes.ts
     withLink: await view(CODE),
@@ -123,7 +128,7 @@ async function serverIn(s: State): Promise<Server> {
   };
 }
 /** The same person, before the host changed anything. */
-const beforeOf = (s: State): State => ({ ...s, party: "open", link: "on", address: "given", approval: s.approval === "switched off" ? "asked" : s.approval === "switched on" ? "not asked" : s.approval });
+const beforeOf = (s: State): State => ({ ...s, standing: s.standing === "blocked" ? "let in" : s.standing, party: "open", link: "on", address: "given", approval: s.approval === "switched off" ? "asked" : s.approval === "switched on" ? "not asked" : s.approval });
 
 // ---- the page ----
 
@@ -216,15 +221,17 @@ async function pageIn(s: State): Promise<string[][]> {
 /** What is so, whatever the page thinks. Not taken from what the server sent. */
 function facts(s: State) {
   const live = s.party !== "called off" && s.party !== "over";
-  const taking = live && s.party !== "closed";
+  const taking = live && s.party !== "closed" && s.party !== "begun";
   const known = s.who === "host" || s.who === "host, Plansy only" ? opens(s) || s.opened === "before" || s.who === "host" : s.who === "on the link";
   const host = isHost(s) && known;
-  const guest = !isHost(s) && known && s.answer !== "none";
+  /** The server knows who this is, and gives them nothing of the party. */
+  const blocked = known && s.standing === "blocked";
+  const guest = !isHost(s) && known && !blocked && s.answer !== "none";
   const newcomer = taking && s.link === "on" && s.party !== "full";
-  const coming = guest && s.standing === "let in" && s.answer !== "can't";
+  const coming = guest && seesDetails(rsvpOf(s)); // the server's own rule for who gets the address
   const fresh = s.reading === "fresh";
   return {
-    s, live, taking, known, host, guest, newcomer, fresh, coming,
+    s, live, taking, known, host, guest, newcomer, fresh, coming, blocked,
     over: s.party === "over", off: s.party === "called off", full: s.party === "full",
     waiting: s.standing === "waiting" && (host || guest),
     cant: guest && s.answer === "can't" && s.standing !== "told no",
@@ -241,15 +248,17 @@ const RULES: [string | RegExp, (f: Facts) => boolean][] = [
   ["Amani invited you to", (f) => !f.host],
   ["Garden party", always],
   ["Garden party (called off)", (f) => f.off],
-  ["Sat 5 Jan · 7 – 11pm", (f) => !f.over],
+  ["Sat 5 Jan · 7 – 11pm", (f) => !f.over && f.s.party !== "begun"],
+  ["Sun 30 Dec · 10am – 11pm", (f) => f.s.party === "begun"],
   ["Sat 29 Dec · 7 – 11pm", (f) => f.over],
   ["3 people going", (f) => f.live],
   [/^RSVP by Fri 4 Jan/, (f) => f.canAnswer],
   ["Plus-one welcome", (f) => f.canAnswer],
   // Who gets the address.
   ["The address is only for guests Amani lets in.", (f) => !f.over && !f.off && (asks(f.s) || f.waiting)],
-  ["The address is only for guests you let in.", (f) => f.host && f.live && (asks(f.s) || f.waiting)],
-  ["The address is only for guests who answer Going or Maybe.", (f) => f.live && !asks(f.s) && !f.waiting],
+  // With approval off, the server lets a new guest in by itself (rsvpParty in routes.ts), whoever still waits.
+  ["The address is only for guests you let in.", (f) => f.host && f.live && asks(f.s)],
+  ["The address is only for guests who answer Going or Maybe.", (f) => f.live && !asks(f.s) && (f.host || !f.waiting)],
   ["Amani hasn't added the address yet.", (f) => f.coming && f.live && f.fresh && f.s.address === "none yet"],
   ["It shows here when they do.", (f) => f.coming && f.live && f.fresh && f.s.address === "none yet"],
   [HOME, (f) => f.seesAddress],
@@ -301,7 +310,7 @@ const RULES: [string | RegExp, (f: Facts) => boolean][] = [
   [/^Signed in as (Imani|Amani)\.$/, (f) => f.known],
   ["Sign out", (f) => f.known],
   // A link that opens nothing for this person. The same words for every reason, so that they give no hint.
-  [/^(This link has expired\.|Ask whoever sent it for a new one\.)$/, (f) => !opens(f.s)],
+  [/^(This link has expired\.|Ask whoever sent it for a new one\.)$/, (f) => !opens(f.s) || f.blocked],
   [/^(Your parties|Open|We have no party to show for this number\.|Ask the host\.)$/, (f) => f.known],
   // Names of things, and the sign-in form that every link shares.
   [/^(No app needed|Kilimani|Birthday|18\+, bring ID|Host your own party|See what's on in Nairobi|First name|Phone \(for a one-time code\)|Send code|Privacy notice)$/, always],
@@ -394,7 +403,7 @@ function boxes(states: State[]): Box[] {
 }
 const inWords = (b: Box) => KEYS.filter((k) => b[k].length < DIMS[k].length).map((k) => `${k}: ${b[k].join(" / ")}`).join("; ");
 /** Said on every page, or only the name of a thing. */
-const PLAIN = /^(No app needed|Garden party|Sat .*|Kilimani|Birthday|18\+, bring ID|Host your own party|See what's on.*|First name|Phone .*|Privacy notice|Get reminders.*|Only messages.*|Reply STOP.*|We use your number.*|You stay signed in.*|Under the Kenya.*|Sign out|Signed in as.*|Send code|Cancel|Just me|Me \+ 1|Can't go|Any food.*|Send RSVP|Bringing anyone\?|Your answer|Only the host sees this\.|This party is 18\+.*|The host may check.*)$/;
+const PLAIN = /^(No app needed|Garden party|Sat .*|Sun .*|Kilimani|Birthday|18\+, bring ID|Host your own party|See what's on.*|First name|Phone .*|Privacy notice|Get reminders.*|Only messages.*|Reply STOP.*|We use your number.*|You stay signed in.*|Under the Kenya.*|Sign out|Signed in as.*|Send code|Cancel|Just me|Me \+ 1|Can't go|Any food.*|Send RSVP|Bringing anyone\?|Your answer|Only the host sees this\.|This party is 18\+.*|The host may check.*)$/;
 
 afterAll(() => {
   if (!process.env.PARTY_TABLE || table.length === 0) return;

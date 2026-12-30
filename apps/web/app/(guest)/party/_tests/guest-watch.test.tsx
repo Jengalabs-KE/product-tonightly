@@ -549,6 +549,42 @@ describe("signed out with the link off", () => {
   });
 });
 
+it("opened without a link, then signed out: nobody is asked to RSVP", async () => {
+  await open(ok(isIn()), "");
+  await click("Sign out");
+  expect(text()).toContain("Already answered?");
+  expect(text()).not.toMatch(/RSVP with your number|who's coming|RSVP by|Plus-one/);
+  expect(text()).not.toContain(HOME);
+});
+
+describe("a host with no name", () => {
+  const nameless = { hostFirstName: null };
+  const CASES: [string, PartyView, string[]][] = [
+    ["a guest who waits", waiting(nameless), ["The host invited you to", "The address is only for guests the host lets in."]],
+    ["a guest who can't come", view({ rsvp: rsvp({ answer: "cant" }) }, nameless), ["Thanks for letting the host know."]],
+    ["called off", view({ rsvp: rsvp() }, { ...nameless, status: "cancelled", joinable: false, rsvpOpen: false }), ["The host called this party off", "Ask the host."]],
+  ];
+  it.each(CASES)("%s: a small \"the\" inside a sentence", async (_who, v, says) => {
+    await open(ok(v), CODE, v.party);
+    for (const s of says) expect(text()).toContain(s);
+  });
+  it("somebody who can still answer", async () => {
+    clearSession();
+    await open(GONE, CODE, party(nameless));
+    expect(text()).toContain("So the host knows who's coming. The address is only for guests the host lets in.");
+  });
+  it.each<[string, Partial<Party>]>([["no room", {}], ["closed", { rsvpOpen: false }]])("signed out, %s: the same when asking about room", async (_why, over) => {
+    clearSession();
+    await open(GONE, CODE, party({ ...nameless, joinable: false, ...over }));
+    expect(text()).toContain(over.rsvpOpen === false ? "RSVPs are closed" : "Ask the host if there's still room.");
+    expect(text()).not.toMatch(/(Ask|So|guests|letting) The host/);
+  });
+  it("signed in with no answer, and no room", async () => {
+    await open(ok(view({}, { ...nameless, joinable: false })), CODE, party({ ...nameless, joinable: false }));
+    expect(text()).toContain("Ask the host if there's still room.");
+  });
+});
+
 describe("what the guest is typing", () => {
   it("stays through readings, with the same field in use, and is sent", async () => {
     await open(ok(view()));

@@ -127,7 +127,7 @@ The site's test of the app notice:
 | A no elsewhere: while a yes is saved, while a question is on its way | 1, 1 |
 | A refusal by the server is not shown as the card | 1 |
 | The two buttons do not look alike | 1 |
-| The held question's address carries its words | 34 of 59 in `ask-consent` |
+| The held question's address carries its words | 41 of 59 in `ask-consent` |
 | The form puts the words in the address | **0** (minor 5) |
 | The server's lock (`said-no.test.ts` of the API) | 6 of 24 |
 

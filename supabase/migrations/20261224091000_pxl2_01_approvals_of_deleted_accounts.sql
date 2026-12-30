@@ -4,6 +4,8 @@
 -- typed. When the account is deleted the nightly clean-up takes those out, once the approval is used or has run
 -- out. Until then it stays as it was. An account that only waits to be deleted is not touched.
 -- This step clears nothing when it is put in: the next nightly run does, also for accounts deleted before today.
+-- Parts 4 to 6: a booking knows whose name stands on it, the deletion clears by that, and a request to the desk no
+-- longer holds a deletion back.
 -- Safe to run again.
 
 -- 1. What stays of an approval's details ------------------------------------------------------------------
@@ -90,7 +92,113 @@ $x$ || had);
   execute def;
 end $do$;
 
-revoke all on function private.approval_kept(jsonb), private.approval_guard() from public, anon, authenticated, service_role;
+-- 4. Whose name stands on a booking --------------------------------------------------------------------------
+-- requested_by is who asked, and typed the note. The name can be somebody else's by now: a new organiser's. The
+-- trigger keeps name_by, so no code that sets the name can forget it. Rows from before have none.
+alter table public.bookings
+  add column if not exists name_by uuid references public.users (id) on delete set null,
+  add column if not exists name_taken_over boolean not null default false;
+comment on column public.bookings.name_by is
+  'pxL2: the account whose name stands in table_name. Null: no name, or a row from before this column.';
+comment on column public.bookings.name_taken_over is
+  'pxL2: the organiser deleted their account, so the request went under the new organiser''s name, without a note. The new one is told before sending.';
+create index if not exists bookings_name_by_idx on public.bookings (name_by) where name_by is not null;
+create index if not exists bookings_requested_by_idx on public.bookings (requested_by) where requested_by is not null;
+create index if not exists bookings_older_name_idx on public.bookings (btrim(table_name)) where name_by is null and table_name is not null;
+create index if not exists booking_desk_requests_asked_by_idx on public.booking_desk_requests (asked_by) where asked_by is not null;
+create index if not exists booking_desk_requests_handled_by_idx on public.booking_desk_requests (handled_by) where handled_by is not null;
+
+create or replace function private.booking_name_by() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.table_name is null then
+    new.name_by := null;
+  elsif tg_op = 'INSERT' then
+    new.name_by := coalesce(new.name_by, new.requested_by);
+  elsif new.name_by is not distinct from old.name_by then
+    -- A name set later is always the organiser's: a hand-over, or "I told the venue".
+    new.name_by := (select p.organiser_id from public.plans p where p.id = new.plan_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists bookings_name_by on public.bookings;
+create trigger bookings_name_by before insert or update of table_name on public.bookings
+  for each row execute function private.booking_name_by();
+
+-- 5. The deletion clears by that --------------------------------------------------------------------------------
+-- The note goes by who asked, the name by whose it is. A row from before name_by: by who asked, or by the same
+-- first name in a plan they were in, changed, or approved the booking of.
+do $do$
+declare
+  def text := pg_get_functiondef('private.delete_account(uuid,boolean)'::regprocedure);
+  had text := $x$  update public.bookings set table_name = null, notes = null
+   where requested_by = p_user and (table_name is not null or notes is not null);
+$x$;
+begin
+  if position('pxL2' in def) > 0 then return; end if;
+  if position(had in def) = 0 then raise exception 'private.delete_account() has no step for the name and notes of a booking'; end if;
+  def := replace(def, had, $x$  -- pxL2: the note by who asked, the name by whose it is.
+  update public.bookings set notes = null where requested_by = p_user and notes is not null;
+  update public.bookings set table_name = null
+   where table_name is not null and id in (
+     select b.id from public.bookings b where b.name_by = p_user
+     union all
+     select b.id from public.bookings b where b.requested_by = p_user and b.name_by is null
+     union all
+     select b.id from public.users u join public.bookings b on btrim(b.table_name) = btrim(u.first_name)
+      where u.id = p_user and b.name_by is null and b.table_name is not null
+        and (b.plan_id = any (plan_ids)
+             or exists (select 1 from public.plan_changes c where c.plan_id = b.plan_id and c.by_user = p_user)
+             or exists (select 1 from public.user_approvals a
+                         where a.user_id = p_user and a.target_table = 'bookings' and a.target_id = b.id)));
+$x$);
+  execute def;
+end $do$;
+
+-- 6. A request to the desk ---------------------------------------------------------------------------------------
+-- As built in g4_01, with the step marked pxL2. The account's own foreign key sets the person to null when the
+-- account is deleted. The key also means that no other change can look like this one: while a request names an
+-- account, that account is there.
+create or replace function private.g4_desk_guard() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  asker_gone boolean;
+  handler_gone boolean;
+begin
+  if tg_op = 'DELETE' then
+    if not exists (select 1 from public.plans where id = old.plan_id) then
+      return old;
+    end if;
+    raise exception 'desk requests are kept' using errcode = 'insufficient_privilege';
+  end if;
+  if old.status = 'open' and new.status in ('handled', 'dropped')
+     and (to_jsonb(new) - 'status' - 'handled_by' - 'handled_at' - 'updated_at' - 'booking_id')
+       = (to_jsonb(old) - 'status' - 'handled_by' - 'handled_at' - 'updated_at' - 'booking_id') then
+    new.handled_at := now();
+    return new;
+  end if;
+  -- A booking deleted later sets booking_id to null (on delete set null): allowed, nothing else.
+  if new.booking_id is null and old.booking_id is not null
+     and (to_jsonb(new) - 'booking_id' - 'updated_at') = (to_jsonb(old) - 'booking_id' - 'updated_at') then
+    return new;
+  end if;
+  -- pxL2: the account of who asked, or of who handled it, was just deleted. Who asked takes their note along.
+  asker_gone := old.asked_by is not null and new.asked_by is null
+                and not exists (select 1 from public.users u where u.id = old.asked_by);
+  handler_gone := old.handled_by is not null and new.handled_by is null
+                  and not exists (select 1 from public.users u where u.id = old.handled_by);
+  if (asker_gone or handler_gone)
+     and (asker_gone or new.asked_by is not distinct from old.asked_by)
+     and (handler_gone or new.handled_by is not distinct from old.handled_by)
+     and (to_jsonb(new) - 'asked_by' - 'handled_by' - 'updated_at') = (to_jsonb(old) - 'asked_by' - 'handled_by' - 'updated_at') then
+    if asker_gone then new.note := null; end if;
+    return new;
+  end if;
+  raise exception 'a desk request can only be handled, once' using errcode = 'insufficient_privilege';
+end $$;
+
+revoke all on function private.approval_kept(jsonb), private.approval_guard(), private.booking_name_by() from public, anon, authenticated, service_role;
+revoke execute on function private.g4_desk_guard() from public, anon, authenticated;
 revoke execute on function private.retention_sweep() from public, anon, authenticated;
 grant execute on function private.retention_sweep() to service_role;
 

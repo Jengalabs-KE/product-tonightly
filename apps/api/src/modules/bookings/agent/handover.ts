@@ -5,6 +5,9 @@
  * A new organiser takes them over: the booking agent now answers to them, an unsent request goes under
  * their name, a table already asked for or held is flagged so they tell the venue the new name, and
  * they are told. When nobody is left, a request the venue has not confirmed is withdrawn.
+ *
+ * pxL2: when the organiser deletes their account, their name and their note leave the request at that moment
+ * (`wordsLeave`), so nothing the new organiser approves can hold them.
  */
 import type { Tx } from "../../../lib/db";
 import { tellOrganiser } from "../handoff";
@@ -12,18 +15,47 @@ import { sameTable } from "./plan-moved";
 import { loadAgentBooking, runAgentEvent } from "./store";
 
 /** States after which nothing more can happen at the venue. */
-const OVER = ["declined", "expired", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "venue_opted_out", "completed",
+export const OVER = ["declined", "expired", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "venue_opted_out", "completed",
   "no_show", "released"];
+
+/**
+ * pxL2: takes the words of an account that is being deleted out of the plan's bookings that are not over: a name of
+ * theirs becomes the organiser's, a note of theirs goes, and the organiser is told so before they send
+ * (`handoffView`). Words of anybody else stay. What is over keeps them until the account goes: nobody approves it
+ * again. `goneId` is null when the account is gone already; a request then has no name. Call with the plan locked.
+ */
+export async function wordsLeave(tx: Tx, planId: string, goneId: string | null, organiserId: string): Promise<void> {
+  const open = tx`b.plan_id = ${planId} and b.state <> all(${OVER}::text[])`;
+  // Rows from before `name_by`: by who asked, or by the same first name.
+  await tx`
+    update public.bookings b set table_name = o.first_name, state_version = b.state_version + 1, updated_at = now(),
+           agent_memory = case when b.agent_memory is not null
+             then jsonb_set(b.agent_memory, '{details,tableName}', to_jsonb(coalesce(o.first_name, ''))) end
+      from public.users o
+     where o.id = ${organiserId} and ${open}
+       and case when b.table_name is null then b.agent_memory is not null
+                when b.name_by is not null then b.name_by = ${goneId}::uuid
+                else b.requested_by = ${goneId}::uuid
+                  or exists (select 1 from public.users g where g.id = ${goneId}::uuid and btrim(g.first_name) = btrim(b.table_name)) end`;
+  await tx`
+    update public.bookings b set name_taken_over = true, updated_at = now(),
+           notes = case when b.requested_by = ${goneId}::uuid then null else b.notes end
+     where ${open}`;
+}
 
 /**
  * The role has already moved. `noTableStates` are those in which the venue has no table for the group,
  * or was never asked. Returns true when a booking was flagged for the name change.
+ * `deleted` is set when the last organiser is deleting their account (its `id` is null once it is gone).
  */
-export async function bookingsChangeHands(tx: Tx, planId: string, organiserId: string, noTableStates: readonly string[]): Promise<boolean> {
+export async function bookingsChangeHands(
+  tx: Tx, planId: string, organiserId: string, noTableStates: readonly string[], deleted: { id: string | null } | null = null,
+): Promise<boolean> {
   const [who] = await tx<{ firstName: string; closed: boolean }[]>`
     select u.first_name, p.status in ('cancelled', 'expired', 'happened') as closed
       from public.plans p join public.users u on u.id = ${organiserId} where p.id = ${planId}`;
   if (!who) return false;
+  if (deleted) await wordsLeave(tx, planId, deleted.id, organiserId);
   // The agent takes orders from the organiser it has on record: without this the new one is refused.
   await tx`update public.bookings set agent_memory = jsonb_set(agent_memory, '{organiserId}', to_jsonb(${organiserId}::text)), updated_at = now()
             where plan_id = ${planId} and agent_memory is not null`;

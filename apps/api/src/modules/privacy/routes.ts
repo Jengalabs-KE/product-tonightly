@@ -62,12 +62,14 @@ export const STAFF_DECISION_SECTIONS: ReadonlySet<string> = new Set([
 
 /**
  * Sections where the person acted on a record that is someone else's: why another member can't come
- * (the organiser never sees who or why), the organiser's booking that a member checked in to. Only the
+ * (the organiser never sees who or why), the organiser's booking that a member checked in to, a booking under
+ * their name that somebody else asked for, whose note may still be in it. Only the
  * columns that say what the caller did are kept.
  */
 export const ACTION_ONLY_SECTIONS: ReadonlyMap<string, readonly string[]> = new Map([
   ["plan_cants.overridden_by", ["id", "plan_id", "override", "overridden_at"]],
   ["bookings.checked_in_by", ["id", "plan_id", "arrived_at"]],
+  ["bookings.name_by", ["id", "plan_id", "table_name"]],
 ]);
 
 /** History sections: `<table>_history.changed_by` holds the OLD row of a record the caller only changed. */

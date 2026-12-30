@@ -136,6 +136,9 @@ and test people live only inside the tests.
   account is deleted and the approval is used or has run out, its details keep only the place, the times
   and the number of people (`private.approval_kept`), and the hash is made again from those. A new key in
   the details of an approval goes too, unless `approval_kept` names it.
+  A booking says whose name stands on it (`bookings.name_by`, set by a trigger; who asked, `requested_by`, typed
+  the note), and `private.delete_account` clears by those two. A desk request loses the person and the note only
+  when their account is deleted.
 - A writer holds its chain's head lock until its transaction ends. Keep transactions that write audit
   rows short, never wait on a provider inside one, and when one transaction writes to two chains use
   the same order everywhere (`booking_events`, then `payment_events`, then `agent_actions`, then

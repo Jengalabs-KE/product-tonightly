@@ -11,18 +11,21 @@ Review findings left open when their work merged (decision 144: minors do not bl
 
 The full text and the suggested fix are in the review files, which are not on main: `pex06-c2.md` and `pex06-r2.md` on branch `oracle/pex06`; `pui03-r1.md` at commit 4538c5a9; `pui04-r1.md` on `oracle/pui04`; `pui05-r1.md` at commit 170037e7.
 
-The major in pex06 check 2 was not caused by that work. Settle it before any partner email is sent. The pex06 round 2 minors have not been rechecked since the later fix.
+Before any partner email is sent, close the list "Before any letter is sent" in `ops/messages/partner-feeds/README.md`. The pex06 round 2 minors have not been rechecked since the later fix.
 
 | Source | File | Finding | Severity |
 | --- | --- | --- | --- |
-| pex06 check 2, #1 | ops/messages/partner-feeds/01-ticketer.md:11 (same in 02, 03, 05, 06, 07; README.md:45; 04-ticketer.md:11) | The concierge's page reader reads partners' event pages whenever a user asks, outside "nightly, and each event up to hourly". | major |
-| pex06 check 2, #2 | services/discovery/src/discovery/freshness.py:193-197 (and :58-68, :161-164) | "Up to hourly" is not a ceiling on two edge paths. | minor |
-| pex06 check 2, #3 | services/discovery/src/discovery/adapters/jsonld.py:228 with freshness.py:148-149 and fetch.py:205-206, :220-221 | A page that lists several events is re-read once per event, so more than once an hour. | minor |
-| pex06 check 2, #4 | ops/messages/partner-feeds/01-ticketer.md:11 (fact lists in 01 to 03 and 05 to 07; README.md:45 "the facts listed") | The reader keeps more facts than the drafts list. | minor |
-| pex06 check 2, #5 | ops/messages/partner-feeds/README.md:46 | The schedule line leaves out two things the re-check does. | low |
-| pex06 check 2, #6 | ops/messages/partner-feeds/01-ticketer.md:11 (also 02, 03) | The feed ask lost "public" and "with ticket links". | low |
-| pex06 round 2, #3 | ops/messages/partner-feeds/README.md:43-45 | The README does not say what a "no" to reading, or no reply, means for the reader. | minor |
-| pex06 round 2, #4 | ops/messages/partner-feeds/01-ticketer.md:13 (line 13 of all seven; README.md:46) | The click-total promise has no owner and no built sum. | minor |
+| pex06 check 2, #6 | ops/messages/partner-feeds/01-ticketer.md:11 (also 02, 03) | The feed ask lost "public" and "with ticket links". It says nothing untrue, so it is the founder's choice. Ready words, as in draft 4: "of your public Nairobi events with ticket links, and a referral code". The drafts stay under 150 words. | low |
+| pex06 round 2, #4 | ops/messages/partner-feeds/README.md ("Click totals") | The click-total promise has an owner now (the founder, then the curator). The sum per partner is still not built: clicks are counted per place or event. It must exist before 1 March. | minor |
+| pxread1 round 1, #4 | packages/contracts/src/places.ts (`Event`); the event screens on web and phone | The letters promise "via" the partner with a link on every event. No screen shows it. Settle it before a letter is sent (pxvia1). | major |
+| pxread1 round 2, minor 4 | services/discovery/src/discovery/extract.py:584 | A page that waits for a model reading is stored as text, which can hold a description. Settle it before such a reader is switched on. | minor |
+| pxread1 round 3, low | services/discovery/src/discovery/pages.py (`_read`); adapters/jsonld.py (`parse_page`) | For a page read in a browser, the mark is made from the page before its scripts ran, so a change is not seen. The list of such sites is empty. Settle it before one goes on. By reading. | low |
+| pxread1 round 2, low | services/discovery/src/discovery/fetch.py (`_robots_for`) | A site whose `robots.txt` forwards to one of our pages gets that page asked for without a count. Very rare. | low |
+| pxread1 round 2, low | services/agents/test/page-reads.test.ts ("the finder") | The made-up answer has the key `extract:` where the code asks for `finder.extract:`, so that reading always fails in the test. What it asserts still holds. | low |
+| pxread1 repair 2 | services/discovery/src/discovery/writer.py (`_shows_what_was_read`) | A listing whose price, venue or line-up staff changed keeps its old "last checked" for good, because no page says the same. After 48 hours it may read as not re-checked. A person's own check has no date of its own yet. | minor |
+| pxread1 repair 2 | services/discovery/src/discovery/writer.py (`coalesce(?, ticket_url)`) | When a page drops its ticket link, a listing that nobody touched keeps the old link under the new date. By reading. | low |
+| pxread1 repair 2 | services/agents/src/finder/router.ts (`thingCandidate`) | A thing to do from several sources says "seen in a source" with the newest of their days, not the oldest. By reading. | low |
+| pxread1 repair 3 | supabase/migrations/20261224060300_pwfix_history_01_event_end_and_place_trail.sql:62 | Saving a correction on an event's page in the console still sets "last checked" to now, for the facts the person did not touch too. If the next read finds other facts, that time stays. The page says so. Fix: leave the line out, or give a person's own check its own date (the owner's choice). Needs a database step. | minor |
 | pex06 round 2, #5 | .handover/pex06-emails.md:2 | The copied builder hand-over gives the model's full ID, which contains the AI vendor's product name (repo rule 8, decision 146). | low |
 | pex06 round 2, #6 | ops/messages/partner-feeds/01-ticketer.md:3 | and :17-20 (same lines in all seven) Two small losses from the trim. | low |
 | pui03 round 1, #15 | packages/ui-web/src/v2/exploreCard.tsx:245 | The photo error listener is bound once per photo address. | low |

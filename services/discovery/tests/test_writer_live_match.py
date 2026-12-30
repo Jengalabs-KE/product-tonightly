@@ -86,6 +86,7 @@ def make_writer(rows: list[dict], held: set[str] = frozenset(), link_row: Any = 
         "ends_at": None, "place_id": PLACE if venue_open else None, "venue_text": item.venue_name, "venue_location": None, "ticket_url": item.ticket_url,
         "price_from_minor": None, "currency": "KES", "organiser_name": None, "performers": [], "age_limit": None,
         "time_zone": "Africa/Nairobi", "status": "scheduled", "label": "found", "confidence": None}
+    w._shows_what_was_read = lambda lid, cols: True  # asks the database; test_page_reads_round2.py has it on Postgres
     w._link = lambda item_id, table, lid, role: w.links.append((item_id, lid, role))
     w._event_sources = lambda lid, item, conf, now: w.sources.append(lid)
     w._remember_write = lambda *a, **k: None

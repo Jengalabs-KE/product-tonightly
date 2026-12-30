@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 from .config import CityConfig, SourceConfig
 from .dedupe import (
     ASK,
+    MERGE_TITLE,
     SAME,
     SAME_START,
     KnownVenue,
@@ -42,6 +43,7 @@ from .dedupe import (
     distance_m,
     generic_link,
     match_live_event,
+    similarity,
 )
 from .models import (
     BASE_RELIABILITY,
@@ -56,7 +58,7 @@ from .models import (
     SourceType,
     item_from_json,
 )
-from .optout import OptOutList, norm_name
+from .optout import OptOutList, norm_name, norm_url
 from .scoring import Verdict
 from .series import sync_series
 from .store import Store, _iso
@@ -354,11 +356,7 @@ class LiveWriter:
     # -------------------------------------------------------------- opt-outs and known places
 
     def load_optouts(self, optout: OptOutList) -> None:
-        """Staff opt-outs (source_optouts, B21) join the discovery list before anything is fetched."""
-        kinds = {"domain": "domains", "url": "urls", "venue": "venues", "handle": "handles"}
-        for r in self.db.execute("select pattern, scope from source_optouts").fetchall():
-            if r["scope"] in kinds:
-                optout.add(kinds[r["scope"]], r["pattern"])
+        """The database's opt-outs join the list before anything is fetched."""
         self.store.load_optouts_into(optout)
 
     def known_venues(self) -> list[KnownVenue]:
@@ -793,9 +791,11 @@ class LiveWriter:
         if same is not None:
             self._link(item.id, "events", str(same["id"]), "attached")
             self._event_sources(str(same["id"]), item, float(r["confidence"]), now)
-            self.db.execute("""update events set last_seen = greatest(last_seen, ?), last_checked = greatest(last_checked, ?)
+            read = _iso(item.last_checked or now)
+            self.db.execute("""update events set last_seen = greatest(last_seen, ?),
+                                  last_checked = case when ? then greatest(last_checked, ?) else last_checked end
                                 where id = ? and listing_status = 'live'""",
-                            (_iso(now), _iso(item.last_checked or now), same["id"]))
+                            (read, self._shows_what_was_read(str(same["id"]), cols), read, same["id"]))
             rep.attached += 1
             return
         if not human and not cols["place_id"] and self._at_held_venue(item):
@@ -812,8 +812,8 @@ class LiveWriter:
             (cols["title"], cols["category"], cols["subcategories"], cols["description"], cols["starts_at"], cols["ends_at"],
              cols["place_id"], cols["venue_text"], cols["venue_location"], cols["ticket_url"], cols["price_from_minor"],
              cols["currency"], cols["organiser_name"], cols["performers"], cols["age_limit"], cols["time_zone"],
-             cols["status"], cols["label"], cols["confidence"], self.city_uuid, _iso(item.first_seen or now), _iso(now),
-             _iso(item.last_checked or now)),
+             cols["status"], cols["label"], cols["confidence"], self.city_uuid, _iso(item.first_seen or now),
+             _iso(item.last_checked or now), _iso(item.last_checked or now)),
         ).fetchone()
         eid = str(new[0])
         self._link(item.id, "events", eid, "created")
@@ -837,6 +837,27 @@ class LiveWriter:
                      evidence = excluded.evidence, confidence = excluded.confidence""",
                 (event_id, ctl.uuid, link.url, _iso(m.first_seen or now), _iso(m.last_checked or link.fetched_at),
                  json.dumps(m.evidence), confidence))
+
+    def _shows_what_was_read(self, event_id: str, cols: dict[str, Any]) -> bool:
+        """Does this listing show the facts of our record (`cols`)? Its "last checked" may move on only then: a listing
+        that a person approved or edited, or that somebody else made, keeps its own facts. Price and start must be the
+        same. Anything else it shows must be what we read; what it does not show is no old fact."""
+        row = self.db.execute(
+            """select title, starts_at, ends_at, price_from_minor, currency, place_id, venue_text, ticket_url, organiser_name, performers,
+                      age_limit from events where id = ?""", (event_id,)).fetchone()
+        if row is None or row["price_from_minor"] != cols["price_from_minor"] or _dt(row["starts_at"]) != _dt(cols["starts_at"]):
+            return False
+        same_venue = (str(row["place_id"]) == str(cols["place_id"]) if row["place_id"] and cols["place_id"]
+                      else norm_name(row["venue_text"]) == norm_name(cols["venue_text"]))
+        return (
+            similarity(row["title"], cols["title"]) >= MERGE_TITLE  # a curator may tidy a title
+            and same_venue
+            and (row["price_from_minor"] in (None, 0) or row["currency"] == cols["currency"])
+            and (not row["ends_at"] or _dt(row["ends_at"]) == _dt(cols["ends_at"]))
+            and (not row["ticket_url"] or norm_url(row["ticket_url"]) == norm_url(cols["ticket_url"]))
+            and (not row["organiser_name"] or norm_name(row["organiser_name"]) == norm_name(cols["organiser_name"]))
+            and (not row["performers"] or {norm_name(p) for p in row["performers"]} == {norm_name(p) for p in cols["performers"]})
+            and (row["age_limit"] is None or row["age_limit"] == cols["age_limit"]))
 
     def _may_touch(self, r: Any, table: str, lid: str) -> tuple[bool, Any]:
         """(allowed, row). Never a removed listing, one under a takedown, or one staff hid. A listing the
@@ -870,12 +891,15 @@ class LiveWriter:
                 # Status changes only when discovery's own status changed since it last wrote one, so a status
                 # staff set (cancelled by phone, say) is never flipped back by the same old source facts.
                 new_status = cols["status"] != r["listing_status_written"]
+                read = _iso(item.last_checked or now)
                 if human:
-                    # A person checked (and may have edited) it: only the facts a re-check finds change.
+                    # A person checked (and may have edited) it: only the facts a re-check finds change. Its date moves
+                    # on only when what it shows is what was read. Otherwise its facts are older than this read.
                     self.db.execute(
-                        """update events set status = case when ? then ? else status end, last_checked = ?, last_seen = ?,
-                                  label = ?, listing_status = 'live' where id = ?""",
-                        (new_status, cols["status"], _iso(item.last_checked or now), _iso(now), label, lid))
+                        """update events set status = case when ? then ? else status end,
+                                  last_checked = case when ? then ? else least(last_checked, ?) end,
+                                  last_seen = greatest(last_seen, ?), label = ?, listing_status = 'live' where id = ?""",
+                        (new_status, cols["status"], self._shows_what_was_read(lid, cols), read, read, read, label, lid))
                 else:
                     same = self._event_with_ticket(item.ticket_url)
                     ticket = item.ticket_url if same is None or str(same["id"]) == lid else None
@@ -885,19 +909,19 @@ class LiveWriter:
                                   ticket_url = coalesce(?, ticket_url), price_from_minor = ?, currency = ?,
                                   organiser_name = ?, performers = ?, age_limit = ?,
                                   status = case when ? then ? else status end, label = ?, confidence = ?,
-                                  last_checked = ?, last_seen = ?, listing_status = 'live'
+                                  last_checked = ?, last_seen = greatest(last_seen, ?), listing_status = 'live'
                             where id = ?""",
                         (cols["title"], cols["category"], cols["subcategories"], cols["description"], cols["starts_at"],
                          cols["ends_at"], cols["place_id"], cols["venue_text"], cols["venue_location"], ticket,
                          cols["price_from_minor"], cols["currency"], cols["organiser_name"], cols["performers"],
                          cols["age_limit"], new_status, cols["status"], label, float(r["confidence"]),
-                         _iso(item.last_checked or now), _iso(now), lid))
+                         read, read, lid))
                     self._remember_write(item.id, "events", lid)
                 self.db.execute("update discovery_items set listing_status_written = ? where id = ?", (cols["status"], item.id))
                 self.db.execute("update discovery_items set listing_hidden_by_discovery = false, listing_hidden_at = null where id = ?",
                                 (item.id,))
             else:
-                self.db.execute("update events set last_seen = greatest(last_seen, ?) where id = ?", (_iso(now), lid))
+                self.db.execute("update events set last_seen = greatest(last_seen, ?) where id = ?", (_iso(item.last_checked or now), lid))
             rep.updated += 1
         elif table == "places" and isinstance(item, Place):
             ok, row = self._may_touch(r, "places", lid)
@@ -986,7 +1010,7 @@ class LiveWriter:
                 wrote = True
         if wrote:
             self.db.execute("select private.recompute_place_fields(?, ?, false)", (place_id, []))
-        self.db.execute("update places set last_seen = greatest(last_seen, ?) where id = ?", (_iso(now), place_id))
+        self.db.execute("update places set last_seen = greatest(last_seen, ?) where id = ?", (_iso(item.last_checked or now), place_id))
 
     def _stop_taken_down_place(self, r: Any, item: Place, now: datetime, rep: SyncReport) -> bool:
         twin = self._refuse_taken_down_twin(item, rep)
@@ -1026,7 +1050,7 @@ class LiveWriter:
                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, '{}'::jsonb) returning id""",
             (item.name, item.category, f.get("location"), f.get("address"), f.get("locality"), self.city.country,
              f.get("phone"), f.get("website"), f.get("instagram"), f.get("status", "open"), self.city_uuid,
-             float(r["confidence"]), _iso(item.first_seen or now), _iso(now)),
+             float(r["confidence"]), _iso(item.first_seen or now), _iso(item.last_checked or now)),
         ).fetchone()
         self.db.execute("select set_config('tonightly.source', '', true)")
         pid = str(new[0])
@@ -1155,6 +1179,8 @@ class LiveWriter:
         parts = json.loads(r["score_parts"]) if isinstance(r["score_parts"], str) else (r["score_parts"] or {})
         codes = reason_codes(reasons)
         fetched = max((s.fetched_at for s in item.sources), default=now)
+        if isinstance(item, Event):  # the console dates the event it makes by this: the oldest read of its facts
+            fetched = item.last_checked or fetched
         if r["candidate_id"] is None:
             held = self._held_without_new_source(item, now)
             if held:

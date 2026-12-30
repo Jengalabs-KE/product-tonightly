@@ -70,6 +70,12 @@ describe("the tag on an event at a venue that was taken down", () => {
     expect(html).not.toContain("venue taken down");
   });
 
+  it("says what last checked means, and what moves it (pxread1)", async () => {
+    const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: PLAIN }) }));
+    expect(html).toContain("Last checked is the time when the facts shown here were read.");
+    expect(html).toContain("Saving a correction on this page does.");
+  });
+
   it("is on the list, and the list can show only those", async () => {
     const count = (h: string) => h.split('<span class="badge warn">venue taken down</span>').length - 1;
     const all = renderToStaticMarkup(await EventsPage({ searchParams: Promise.resolve({}) }));

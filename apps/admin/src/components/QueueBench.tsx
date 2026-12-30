@@ -256,6 +256,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
               </>
             ) : null}
           </p>
+          {item.kind === "event" && !decided ? (
+            <p className="small muted" data-testid="checked-note">
+              If you approve this, the event says it was last checked when this find was read, not now. If you merge it, the event you pick keeps its own facts and its own time.
+            </p>
+          ) : null}
           {segments.length ? (
             <div className="source-text" data-testid="source-text">
               {segments.map((s, i) =>

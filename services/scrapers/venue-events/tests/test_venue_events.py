@@ -17,6 +17,7 @@ from discovery.adapters.venue_events import VenueEventsAdapter, parse_seed_line
 from discovery.config import CONFIG_DIR, PACKAGE_ROOT, load_city
 from discovery.fetch import PoliteFetcher, fixture_transport
 from discovery.optout import OptOutList
+from discovery.pages import PageStates
 from discovery.pipeline import run
 from discovery.store import Store
 
@@ -232,6 +233,22 @@ def test_follows_only_same_host_event_links_up_to_the_cap(now):
     adapter, res, t, _ = collect(now, seeds=[line("https://capped.example/events")], max_pages=2,
                                  max_pages_per_venue=10)
     assert len(t.pages()) == 2
+
+
+def test_a_retry_within_the_hour_reads_the_event_pages_and_not_the_seed_again(now):
+    """The seed is asked for once an hour; a run that was cut off after it goes on with the links it named."""
+    store = Store()
+    seen = []
+    for cap in (1, 5):
+        city, src, ctx, t = make(now, [line("https://capped.example/events")], max_pages=cap)
+        store.ensure_sources(city, now)
+        ctx.pages = PageStates(store)
+        ctx.fetcher.reads = store.page_reads(lambda: now)
+        REGISTRY[src.adapter](src, ctx).collect()
+        seen.append(t.pages())
+    assert seen[0] == ["https://capped.example/events"]
+    assert seen[1] and "https://capped.example/events" not in seen[1]
+    assert all(u.startswith("https://capped.example/events/") for u in seen[1])
 
 
 # ---------------------------------------------------------------- records

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from discovery.fetch import Blocked, FetchError, SourceBlocked
+from discovery.fetch import Blocked, FetchError, ReadRecently, SourceBlocked
 
 from . import facts as facts_mod
 from . import load
@@ -30,7 +30,7 @@ class PageResult:
     url: str
     kind: str
     venue: str
-    state: str  # read | unchanged | blocked | failed | stopped_host | written | no_match | review | ...
+    state: str  # read | unchanged | read_recently | blocked | failed | stopped_host | written | no_match | review | ...
     note: str = ""
     hours: dict[str, list[str]] = field(default_factory=dict)
     items: int = 0
@@ -91,6 +91,9 @@ def run(sites: SiteList, fetcher: Any, memory: PageMemory, *, connect: Connect |
         except SourceBlocked as exc:
             stopped.add(site.host)
             res.state, res.note = "blocked", str(exc)
+            continue
+        except ReadRecently as exc:  # another job read it within the hour: the next run looks again
+            res.state, res.note = "read_recently", str(exc)
             continue
         except Blocked as exc:
             res.state, res.note = "blocked", str(exc)

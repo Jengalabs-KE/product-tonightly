@@ -35,7 +35,7 @@ export class TillySubmissionReader implements SubmissionReader {
     if (!text && input.link) {
       if (rt.setup.modes.pages !== "live") return null;
       try {
-        const page = await rt.tilly.tools.pages.fetch(input.link, { timeoutMs: 8_000 });
+        const page = await rt.tilly.tools.pages.fetch(input.link, { timeoutMs: 8_000, pasted: true });
         text = `${page.data.title}\n${page.data.markdown}`;
         readFrom = "link";
       } catch {

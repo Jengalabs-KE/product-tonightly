@@ -21,6 +21,7 @@ import { withRedaction } from '../model/redact.js';
 import type { PageExtract, WebSearch } from '../tools/interfaces.js';
 import { optedOut } from './opt-out.js';
 import { PoliteReader } from './page-reader.js';
+import type { PageReadRows } from './page-reads.js';
 import { CompatSpeechToText, FixtureSpeechToText, type SpeechToText } from './stt.js';
 import { BraveWebSearch } from './web-search.js';
 
@@ -47,7 +48,7 @@ function mode(v: string | undefined, live: string[], name: string): Mode {
 
 export function liveFromEnv(
   env: NodeJS.ProcessEnv = process.env,
-  opts: { isOptedOut?: (host: string, url: string) => boolean | Promise<boolean>; evaluation?: boolean } = {},
+  opts: { isOptedOut?: (host: string, url: string) => boolean | Promise<boolean>; pageReads?: PageReadRows; evaluation?: boolean } = {},
 ): LiveSetup {
   let modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http', 'openai-compat'], 'TILLY_MODEL_PROVIDER');
   // The free-host chain with no host that has both a key and a model: no model, so the rules answer.
@@ -72,6 +73,7 @@ export function liveFromEnv(
     if (ua !== undefined && !/^PlansyReader\/\S+ \(/.test(ua)) throw new ModelError('TILLY_READER_USER_AGENT must start with "PlansyReader/<version> (" and give a contact', 'config');
     pages = new PoliteReader({
       userAgent: ua,
+      reads: opts.pageReads,
       isOptedOut: async (host, url) => optedOut(optOut, host, url) || Boolean(await opts.isOptedOut?.(host, url)),
     });
   }

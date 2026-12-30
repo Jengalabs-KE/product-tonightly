@@ -17,6 +17,7 @@ from ..config import CityConfig, SourceConfig
 from ..fetch import Fetcher, FetchError, Response
 from ..models import RawItem
 from ..optout import ORGANISER_OPTED_OUT, OptOutList
+from ..pages import dated, read_time
 
 
 @dataclass
@@ -86,7 +87,8 @@ class BaseAdapter(ABC):
     def read(self, url: str, parse: Callable[[Response], list[RawItem]], lastmod: str | None = None) -> list[RawItem]:
         """Fetch and parse a page, unless it has not changed since last time (pages.py)."""
         if self.ctx.pages is None:
-            return parse(self.ctx.fetcher.get(url))
+            resp = self.ctx.fetcher.get(url)
+            return dated(parse(resp), read_time(resp, self.ctx.now))
         return self.ctx.pages.read(self.ctx.fetcher, self.source.id, url, parse, self.ctx.now, lastmod=lastmod,
                                    city=self.ctx.city, parser_version=f"{self.name}:{self.parser_version}",
                                    keep=self.remembers_pages)

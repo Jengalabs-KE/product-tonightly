@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time as dtime, timedelta
 from typing import Callable
 
-from .fetch import Fetcher, FetchError, Response
+from .fetch import Fetcher, FetchError, ReadRecently, Response
 
 SERVICE = "discovery_extraction"
 
@@ -103,7 +103,11 @@ class BudgetedFetcher:
             kwargs["headers"] = headers
         if hop_check is not None:  # the venue-page clearance list rides through to every redirect hop
             kwargs["hop_check"] = hop_check
-        return self.inner.get(url, **kwargs)
+        try:
+            return self.inner.get(url, **kwargs)
+        except ReadRecently:
+            self.budget.fetches -= 1  # not asked for: it takes no page from the others
+            raise
 
     def __getattr__(self, name):  # robots cache, pushback state and so on
         return getattr(self.inner, name)

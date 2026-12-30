@@ -1,6 +1,6 @@
 # pxtrue1-run
 
-Status: running
+Status: finished
 Model and effort: sonnet, low
 Commit under test: ac16815624227259c0d5d14afd71c6df66fca42a (detached checkout; `git rev-parse HEAD` confirmed)
 Machine: cloud container, 4 cores, 15 GB, Node 22.24.0, pnpm 12.23.0
@@ -28,3 +28,37 @@ Build with size check (`node scripts/first-screen-check.mjs`, which builds and s
 ```
 First screens: 67 measured, 0 over 300.0 KB; biggest /plans/00000000-0000-4000-8000-000000000000 at 299.7 KB.
 ```
+
+## Part 3: types, lint, contracts, cost-map
+- apps/mobile `typecheck` (`tsc --noEmit && tsc -p tsconfig.node.json`): exit 0. `lint` (`eslint .`): exit 0.
+- apps/web `typecheck`: exit 0. `lint`: exit 0.
+- packages/contracts `vitest run`, exit 0:
+```
+ Test Files  30 passed (30)
+      Tests  379 passed (379)
+```
+- services/agents `vitest run test/cost-map.test.ts test/cost-map-check-script.test.ts`, exit 0:
+```
+ Test Files  2 passed (2)
+      Tests  61 passed (61)
+```
+
+## Red tests
+None. No file was run a second time.
+
+## What changed
+Only this hand-over file. No code changed; the checkout under test stayed clean.
+
+## Done when
+- Every count line is in this file: yes.
+- Pushed: yes.
+- No test runs any more: yes (every run was waited for and exited).
+
+## Known limits
+- Only the runs listed above. No database tests, no browser (e2e) tests, no other packages or services.
+- The size check measures the app without real data; its biggest first screen is 299.7 KB of 300.0 KB.
+- The phone app's count includes 2 skipped tests.
+- The assigned branch name does not follow the repository's `cloud/tonightly-<task>` rule; the brief said to push only to the assigned branch.
+
+## Left
+Nothing for this run.

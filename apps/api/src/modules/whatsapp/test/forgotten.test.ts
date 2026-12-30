@@ -196,6 +196,23 @@ describe("a message sent before the number was forgotten", () => {
     expect([e.rt.gateway!.ctx.optOut.has(p.hash as never), knows(p.hash), e.graph.to(p.digits).length]).toEqual([true, false, before]);
   });
 
+  it("sent between two accounts that went on the same number, all of it handled late: it ends with the second", async () => {
+    const p = await onInApp();
+    await mark(p.m);
+    await sweep();
+    await pause();
+    const next = await newAccount(p);
+    await comesIn(p.digits, "START", new Date());
+    await new Promise((r) => setTimeout(r, 1020 - (Date.now() % 1000)));
+    await mark(next);
+    await sweep();
+    await e.drain();
+    expect([has(p.hash), knows(p.hash), await message(p.hash)]).toEqual([false, false, false]);
+    // Another night, and nothing is left to do for it twice.
+    await sweep();
+    expect(await e.admin.sql`select 1 from public.jobs where payload ->> 'name' = 'forget_number' and state = 'queued'`).toHaveLength(0);
+  });
+
   it("one sent after it is a new start", async () => {
     const p = await onInApp();
     await mark(p.m);

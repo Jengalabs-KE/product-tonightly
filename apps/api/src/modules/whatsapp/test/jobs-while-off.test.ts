@@ -155,6 +155,7 @@ async function one(c: Case, wasOn: boolean): Promise<void> {
   await c.run(p, v);
   const jobs = await left();
   await restWhatsappJobs(e.deps); // the API does this at its start and once a minute
+  const [awake] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind like 'whatsapp.%' and state = 'queued' and run_at < now() + interval '1 year'`;
   const counted = JSON.stringify(await checked()) !== JSON.stringify(GREEN);
   expect(await left()).toEqual(jobs); // none is dropped
 
@@ -189,7 +190,7 @@ async function one(c: Case, wasOn: boolean): Promise<void> {
   const ok = !counted && held && !after.length && (wasOn || !jobs.length);
   lines.push({ what: c.what, before: wasOn ? "off after it was on" : "never on", jobs: jobs.join(", ") || "none", counted, held, later: after.join(", ") || "none", ok });
   if (process.env.JOBS_TABLE_OUT)
-    appendFileSync(process.env.JOBS_TABLE_OUT, `| ${c.what} | ${wasOn ? "off after it was on" : "never on"} | ${jobs.join(", ") || "none"} | ${jobs.length ? "rests" : "-"} | ${counted ? "**yes**" : "no"} | ${wants && !news ? (held ? "the yes stands" : "**no**") : held ? "yes" : "**no**"} | ${after.length ? `**${after.join(", ")}**` : "none"} | ${ok ? "right" : "**wrong**"} |\n`);
+    appendFileSync(process.env.JOBS_TABLE_OUT, `| ${c.what} | ${wasOn ? "off after it was on" : "never on"} | ${jobs.join(", ") || "none"} | ${jobs.length ? (awake!.n ? "**no**" : "yes") : "-"} | ${counted ? "**yes**" : "no"} | ${wants && !news ? (held ? "the yes stands" : "**no**") : held ? "yes" : "**no**"} | ${after.length ? `**${after.join(", ")}**` : "none"} | ${ok ? "right" : "**wrong**"} |\n`);
   expect(lines.at(-1)).toMatchObject({ ok: true });
 }
 

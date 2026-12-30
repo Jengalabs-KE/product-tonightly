@@ -124,7 +124,9 @@ export const jobHandlers: Record<string, JobHandler> = {
          where u.deleted_at <= now() and u.phone_hash is not null
            and ${anyoneOnWhatsapp(tx)}
            and not exists (select 1 from public.jobs j where j.kind = ${OFF_JOB} and j.state = 'queued'
-                              and j.payload ->> 'name' = 'forget_number' and j.payload ->> 'contactHash' = u.phone_hash)`;
+                              and j.payload ->> 'name' = 'forget_number' and j.payload ->> 'contactHash' = u.phone_hash
+                              -- One from an earlier account on the number ends with what was written since. This account needs its own.
+                              and (j.payload ->> 'at')::timestamptz >= u.deleted_at)`;
       const going = await tx<{ phoneHash: string }[]>`
         select c.phone_hash from public.whatsapp_contacts c join public.users u on u.id = c.user_id where u.deleted_at <= now()`;
       const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;

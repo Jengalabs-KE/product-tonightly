@@ -32,8 +32,9 @@ function Panel({ title, testId, icon, children }: { title: string; testId: strin
   );
 }
 
-function Two({ children }: { children: ReactNode }) {
-  return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(8rem, 1fr))", gap: "0.5rem" }}>{children}</div>;
+/** Side by side where both fit: stacked, the second would be out of sight on a small phone. `min`: the longer label. */
+function Two({ min, children }: { min: string; children: ReactNode }) {
+  return <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${min}, 1fr))`, gap: "0.5rem" }}>{children}</div>;
 }
 
 export function TillyCard({ busy, problem, onAnswer }: { busy?: boolean; problem?: string; onAnswer: (yes: boolean) => void }) {
@@ -41,7 +42,7 @@ export function TillyCard({ busy, problem, onAnswer }: { busy?: boolean; problem
     <Panel title={C_AI.title} testId="ask-ai_assistant" icon>
       {problem ? <Notice tone="error">{problem}</Notice> : null}
       <Text variant="body" color="text-2" as="p">{C_AI.body}</Text>
-      <Two>
+      <Two min="7.5rem">
         <Button variant="secondary" size="sm" full disabled={busy} onClick={() => onAnswer(true)}>{C_AI.yes}</Button>
         <Button variant="secondary" size="sm" full disabled={busy} onClick={() => onAnswer(false)}>{C_AI.no}</Button>
       </Two>
@@ -53,7 +54,7 @@ export function SignedOutCard({ busy, onSignIn, onGoOn }: { busy?: boolean; onSi
   return (
     <Panel title={SIGNED_OUT.title} testId="ask-signed-out">
       <Text variant="body" color="text-2" as="p">{SIGNED_OUT.body}</Text>
-      <Two>
+      <Two min="11rem">
         <Button variant="secondary" size="sm" full disabled={busy} onClick={onSignIn}>{SIGNED_OUT.signIn}</Button>
         <Button variant="secondary" size="sm" full disabled={busy} onClick={onGoOn}>{SIGNED_OUT.goOn}</Button>
       </Two>

@@ -552,6 +552,14 @@ describe("a sign-in that has ended: the question never goes out as a visitor's b
     expect(asks().map((c) => c.auth)).toEqual([`Bearer access-${ME}`, "Bearer access-new"]);
   });
 
+  it("refused when their answer is read, also after a renewal: it waits, and nothing is sent", async () => {
+    reply["GET /me/consents"] = over;
+    reply["/auth/refresh"] = () => json(200, { ...session(), accessToken: "access-new" });
+    await go(`/ask?q=${Q}`);
+    await until(choice);
+    expectHeld();
+  });
+
   it("signed out in another tab: their question waits for a choice, also when a visitor said yes here", async () => {
     rows = [row(true)];
     reply["/ask"] = () => new Promise(() => undefined);

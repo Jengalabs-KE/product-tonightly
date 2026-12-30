@@ -57,12 +57,11 @@ export function saidNoElsewhere(e: StorageEvent, userId: string | null): boolean
 
 /** The account's answer now. Throws when it cannot be read. */
 export async function accountAnswer(api: Pick<Client, "call">, userId: string): Promise<TillyAnswer> {
-  if (isOff(userId)) return "no";
   let t: ReturnType<typeof setTimeout>;
   const late = new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("No answer in time.")), READ_MS); });
   const { consents } = await Promise.race([api.call("listConsents"), late]).finally(() => clearTimeout(t));
   const last = latestConsents(consents).get(C_AI.type);
-  // Said while the read was on its way.
+  // A no counts from the tap, also one said while the read was on its way.
   if (isOff(userId) || last?.granted === false) return "no";
   return last?.wordingVersion === C_AI.version ? "yes" : null;
 }

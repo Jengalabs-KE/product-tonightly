@@ -144,7 +144,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-grid > .tn-card, .c-grid-2 > .tn-card { width: auto !important; }
 .c-scroller { display: grid; grid-auto-flow: column; grid-auto-columns: 15rem; gap: var(--space-4); overflow-x: auto; padding-bottom: 0.25rem; scroll-snap-type: x mandatory; }
 .c-scroller > * { scroll-snap-align: start; }
-@media (min-width: 900px) { .c-scroller { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); overflow: visible; } }
+@media (min-width: 900px) { .c-scroller { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; } }
 .c-collections { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 700px) { .c-collections { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 1100px) { .c-collections { grid-template-columns: repeat(6, 1fr); } }
@@ -208,8 +208,6 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-fieldset legend { padding: 0; margin-bottom: 0.5rem; }
 
 /* ---------- plan ---------- */
-.c-plan-head { background: var(--gradient-night); color: #fff; border-radius: var(--radius-xl); padding: var(--space-6); }
-.c-plan-head .tn-c-muted { color: #CFC6EA; }
 .c-steps { display: flex; gap: 0.25rem; list-style: none; padding: 0; margin: var(--space-4) 0 0; flex-wrap: wrap; }
 .c-steps li { font: 700 0.75rem/1 var(--font-body); padding: 0.5rem 0.75rem; border-radius: var(--radius-pill); background: #ffffff1f; color: #E9E3FF; }
 .c-steps li[aria-current="step"] { background: var(--color-brand-glow-300); color: var(--color-neutral-ink); }
@@ -218,15 +216,6 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 @media (min-width: 700px) { .c-pitch { grid-template-columns: 5.25rem 1fr auto; align-items: center; } }
 .c-pitch .tn-art { width: 100%; height: 4.5rem; border-radius: var(--radius-md); }
 @media (min-width: 700px) { .c-pitch .tn-art { height: 5.25rem; } }
-.c-pitch-vote { grid-column: 1 / -1; }
-@media (min-width: 700px) { .c-pitch-vote { grid-column: auto; width: 19rem; } }
-.c-tally { font: 600 0.75rem/1.3 var(--font-body); color: var(--text-muted); }
-.c-chat { display: flex; flex-direction: column; gap: 0.75rem; max-height: 22rem; overflow-y: auto; padding: 0.25rem; }
-.c-msg { background: var(--surface-2); border-radius: 1rem; padding: 0.625rem 0.875rem; max-width: 85%; }
-.c-msg-me { align-self: flex-end; background: var(--primary-soft); }
-.c-winner { border-radius: var(--radius-xl); overflow: hidden; background: var(--surface); box-shadow: inset 0 0 0 2px var(--primary); }
-.c-swipe-wrap { max-width: 24rem; margin: 0 auto; }
-.c-swipe-wrap .tn-swipe { height: 30rem; }
 .c-keycode { font: 800 1.5rem/1 var(--font-display); letter-spacing: 0.2em; }
 .c-share { display: flex; gap: 0.5rem; align-items: stretch; flex-wrap: wrap; }
 .c-share code { flex: 1; min-width: 12rem; background: var(--surface-2); border-radius: var(--radius-md); padding: 0.75rem 0.875rem; font: 600 0.875rem/1.4 var(--font-mono); overflow-wrap: anywhere; }
@@ -281,7 +270,6 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 /* ---------- small helpers ---------- */
 .c-muted { color: var(--text-muted); }
 .c-center { text-align: center; }
-.c-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .c-link-btn { background: none; border: 0; padding: 0.625rem 0; color: var(--primary-text); font: 700 0.875rem/1.3 var(--font-body); cursor: pointer; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 .c-link-btn:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 /* A link in a sentence with a finger's room round it. */
@@ -335,10 +323,8 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-title-link { color: inherit; text-decoration: none; }
 .c-title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .c-title-link:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
-.c-winner .c-plan-head { position: relative; padding-right: 6.5rem; }
-.c-winner-moon { position: absolute; right: 1.25rem; top: 1.25rem; }
 /* Focus on the night bands: the kit's Dusk ring is too dark there, so it turns white. */
-.c-hero :focus-visible, .c-plan-head :focus-visible { outline-color: #fff !important; }
+.c-hero :focus-visible { outline-color: #fff !important; }
 .c-tabs .tn-tab { text-decoration: none; }
 .c-tabs .tn-tab[aria-current="page"] { color: var(--primary-text); }
 .c-event-art { height: 10rem; border-radius: var(--radius-xl); }

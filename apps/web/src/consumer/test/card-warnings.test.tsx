@@ -36,3 +36,7 @@ it("the fixed tab bar has room kept for it, so it does not cover what the keyboa
   const css = readFileSync("src/consumer/consumer.css", "utf8");
   expect(css).toMatch(/@media \(max-width: 899px\) \{ html:has\(\.c-tabs\) \{ scroll-padding-bottom: \d+rem; \} \}/);
 });
+
+it("a long name never pushes a row of four cards past the edge of a wide screen", () => {
+  expect(readFileSync("src/consumer/consumer.css", "utf8")).toMatch(/\.c-scroller \{[^}]*repeat\(4, minmax\(0, 1fr\)\)/);
+});

@@ -261,3 +261,8 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxU3, 30 Dec 2026, #6 | apps/api (GET /places) | Explore can show the first 48 places of a pick and no more: the route has no next page. The page says so. | minor |
 | pxU3, 30 Dec 2026, #7 | tests/e2e/flows.ts:58, :72; `apps/web/src/consumer/e2e/specs/` | The list of flows still names the labels "Verified, Found" and "Ratings by source" on every place page. The specs for the place and claim pages have the new words but were not run here. | low |
 | pxU3, 30 Dec 2026, #8 | `apps/web/src/consumer/components/ExploreMap.tsx` | The credit links on the map are 28 high, not 44: they belong to the map's own credit line. The site's footer names OpenStreetMap too. | low |
+| pxU3 check, r1, minor 10 (main too) | place page and event page, web | With letters at 200% at 320 wide, both pages run over the edge. Let the buttons, tabs and facts wrap. | minor |
+| pxU3 check, r1, minor 11 (main too) | `apps/web/src/consumer/components/Nav.tsx` (`BottomTabs`) | At 320 wide the tab bar runs 10 over the edge, so the last tab is partly cut. | minor |
+| pxU3 check, r1, minor 13 (main too) | `apps/web/app/(consumer)/search/model.ts` | A place that is not confirmed says so on its page but not on its search card, when the server sends no flag for it. | minor |
+| pxU3 check, r1, minor 14 (main too) | web `/search`, `/map` | Without scripts both stay on their loading words. | low |
+| pxU3-fix1, 30 Dec 2026, #1 | apps/api (GET /today) | Between midnight and 5am the server's "tonight" ends at 5am and its "tomorrow" is the next date, so the coming day's own events are under neither. Choose where they go. The website shows what the server sends. | owner's choice |

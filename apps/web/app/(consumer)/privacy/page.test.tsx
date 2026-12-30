@@ -1,0 +1,64 @@
+// The web's privacy summary must say what the full app notice says (apps/site/src/pages/privacy/app.astro).
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readRepo as read } from "@/test/legal-doc";
+import PrivacyAtAGlance from "./page";
+
+const words = (h: string) => h.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const page = () => renderToStaticMarkup(<PrivacyAtAGlance />);
+const notice = words(read("apps/site/src/pages/privacy/app.astro"));
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("/privacy", () => {
+  it("does not say that nobody else gets the number or that only a crew sees the profile", () => {
+    const t = words(page());
+    expect(t).not.toMatch(/Nobody else sees your number|show your crew who you are/);
+    expect(t).toContain("The company that sends the SMS gets it");
+    expect(t).toContain("shows to the plan until the bill is settled or dropped");
+    expect(t).toContain("Other people signed in to Plansy can open it");
+  });
+
+  it("gives the same facts as the full notice", () => {
+    const t = words(page());
+    const both: Array<[RegExp, RegExp]> = [
+      [/plans and chat for 12 months/, /Plans and plan chat 12 months after the plan date, unless you save the plan as a memory/],
+      [/keep them 30 days after the plan/, /Private plan answers 30 days after the plan date/],
+      [/“Did you go\?”\. We keep them for 24 months/, /or a booking check-in\): the place or event and the date 24 months/],
+      [/shared bills .*? We keep them for 24 months\. What you approved is kept for 7 years/, /Bill splits 24 months .*Booking records 24 months .*with its name and notes 7 years/],
+      [/the words for 90 days, and what Tilly understood for 12 months/, /Your questions to Tilly \(the words\) 90 days .*what it did 12 months/],
+      [/90 days after the last use/, /Device records 90 days after the device was last used/],
+      [/proof of your consents \(7 years\)/, /Proof of your consents 7 years/],
+      [/remove it within 14 days/, /It is done within 14 days/],
+      [/a cookie says so for up to 60 days/, /a cookie says so for up to 60 days/],
+      [/a cookie knows you there for up to 30 days/, /a cookie for up to 30 days/],
+      [/OpenFreeMap, which sees your connection address and the part of the map/, /OpenFreeMap\. When a map loads, it gets your internet address and the part of the map/],
+      [/On the web, Tilly answers before you have said yes or no/, /ask Tilly a question there before you have said yes or no/],
+    ];
+    for (const [mine, full] of both) {
+      expect(t).toMatch(mine);
+      expect(notice).toMatch(full);
+    }
+    for (const same of ["Today no AI provider receives any of your data.", "If you're under 18, use it with a parent's or guardian's permission."]) {
+      expect(t).toContain(same);
+      expect(notice).toContain(same);
+    }
+  });
+
+  it("names the company and a contact, the same as the website's", () => {
+    const company = read("apps/site/src/lib/company.ts");
+    const t = words(page());
+    for (const fact of ["Nucleus Cloud Limited", "PVT-AJUX26XK", "Jenga Labs", "support@nucleus.business"]) {
+      expect(company).toContain(fact);
+      expect(t).toContain(fact);
+    }
+  });
+
+  it("links the full notice when the website has an address, and never a made-up one when it has not", () => {
+    vi.stubEnv("NEXT_PUBLIC_LANDING_URL", "https://site.example");
+    expect(page()).toContain('href="https://site.example/privacy/app/"');
+    vi.stubEnv("NEXT_PUBLIC_LANDING_URL", "");
+    expect(page()).not.toContain("/privacy/app/");
+    expect(words(page())).not.toContain("before the public launch");
+  });
+});

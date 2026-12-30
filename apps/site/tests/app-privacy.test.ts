@@ -205,6 +205,47 @@ test('delete-account words: what is called off, what stays, and the album goes w
   }
 });
 
+test('the notices say what is so today about contacts, voice, Tilly, votes and who can reach the data', () => {
+  const app = text(read('privacy/app/index.html'));
+  assert.match(app, /today the app does not read your contacts/);
+  assert.ok(!/The app reads the numbers on your phone/.test(app), 'the page says contacts are read');
+  assert.match(app, /Voice notes, for Tilly and for reviews, are not switched on yet/);
+  assert.ok(!/answers we prepared in advance/.test(app), 'the page says the answers are prepared');
+  assert.match(app, /Tilly works on our own servers with fixed rules/);
+  assert.match(app, /Of the votes, only the totals\./);
+  assert.match(app, /Today our servers do not take them in or keep them\./);
+  assert.match(app, /App use events Not kept today\. Once our servers take them in: 30 days/);
+  assert.ok(!/only you can read/.test(app), 'the page says nobody at the company can reach the data');
+  assert.match(app, /The people who run our servers can reach the database\./);
+});
+
+test('the app notice covers Plansy in a browser', () => {
+  const html = read('privacy/app/index.html');
+  const app = text(html);
+  assert.match(html, /<h2 id="browser"[^>]*>Plansy in a browser<\/h2>/);
+  assert.match(app, /for Plansy in a browser, and for plan links/);
+  assert.match(app, /a cookie says so for up to 60 days/);
+  assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
+  assert.match(app, /It never asks your browser for your position/);
+  assert.match(app, /The website does not ask you first\./);
+});
+
+test('the keep times the nightly clean-up holds are all in the table', () => {
+  const app = text(read('privacy/app/index.html'));
+  for (const row of [
+    /what it did 12 months\./, /We clear a review you delete after 14 days\./, /Posters you send us 30 days after we decide/,
+    /Testers' feedback 3 years/, /Testers' invite codes 30 days/, /Sign-in codes 1 day/, /Sign-ins that have ended 30 days/,
+    /to limit too many tries 2 days/, /to spot fake reviews 90 days/,
+  ]) assert.match(app, row);
+});
+
+test('the website notice says what comes with a form, and that booking requests have not started', () => {
+  const page = text(read('privacy/index.html'));
+  assert.match(page, /with the time you opened the form/);
+  assert.match(page, /your tick that you organise it or may list it/);
+  assert.match(page, /when booking requests start, to send them to you on WhatsApp, .*? We do not send them yet\./);
+});
+
 // The store pages (8 Dec 2026): Apple needs a support URL; Google needs a deletion page and child safety standards.
 const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
   ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],

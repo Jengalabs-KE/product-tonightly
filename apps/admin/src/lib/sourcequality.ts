@@ -68,10 +68,11 @@ export function sourceState(s: Record<string, unknown> | null | undefined): Sour
  * - "not set up yet": no source row, so nothing to judge;
  * - "opted out" and "paused": the source is switched off, so it is not called stale;
  * - "never": it is on and nothing was ever stored;
+ * - "no time recorded": rows are stored but none carries a fetch time, so it cannot be judged;
  * - "fresh" / "stale": its newest stored row against the limit for its kind (stale is strictly past it);
  * - "no limit": a source the plan sets no job schedule for (open datasets, our own checks).
  */
-export type FreshnessStatus = "not set up yet" | "opted out" | "paused" | "never" | "fresh" | "stale" | "no limit";
+export type FreshnessStatus = "not set up yet" | "opted out" | "paused" | "never" | "no time recorded" | "fresh" | "stale" | "no limit";
 
 export interface Freshness {
   status: FreshnessStatus;
@@ -86,6 +87,7 @@ export function freshnessOf(
   newestStoredAt: unknown,
   state: SourceState,
   now: Date = new Date(),
+  storedRows = 0,
 ): Freshness {
   const t = newestStoredAt === null || newestStoredAt === undefined || newestStoredAt === "" ? NaN : new Date(String(newestStoredAt)).getTime();
   const ageHours = Number.isNaN(t) ? null : Math.max(0, (now.getTime() - t) / 3_600_000);
@@ -93,7 +95,7 @@ export function freshnessOf(
   if (state === "not set up yet") return { status: "not set up yet", ageHours: null, limitHours };
   if (state === "opted out") return { status: "opted out", ageHours, limitHours };
   if (state === "paused") return { status: "paused", ageHours, limitHours };
-  if (ageHours === null) return { status: "never", ageHours: null, limitHours };
+  if (ageHours === null) return { status: storedRows > 0 ? "no time recorded" : "never", ageHours: null, limitHours };
   if (limitHours === null) return { status: "no limit", ageHours, limitHours };
   return { status: ageHours > limitHours ? "stale" : "fresh", ageHours, limitHours };
 }
@@ -208,7 +210,7 @@ export function buildSourceQuality(input: BuildInput): { known: SourceQualityRow
       lastDataAt: s?.newest_stored_at ? String(s.newest_stored_at) : null,
       lastRunStartedAt: s?.last_run_started_at ? String(s.last_run_started_at) : null,
       lastRunFinishedAt: s?.last_run_finished_at ? String(s.last_run_finished_at) : null,
-      freshness: freshnessOf(group ? kind : null, s?.newest_stored_at, state, now),
+      freshness: freshnessOf(group ? kind : null, s?.newest_stored_at, state, now, n(s?.stored_rows)),
       areas,
       areaTotal: areas.reduce((sum, a) => sum + a.count, 0),
     };

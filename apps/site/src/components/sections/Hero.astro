@@ -37,6 +37,7 @@ import Icon from '../Icon.astro';
 
 <style>
   .hero { position: relative; overflow: hidden; padding-top: clamp(104px, 14vw, 148px); }
+  @media (max-width: 899.98px) { .hero { padding-top: 8.75rem; } }
   .grid { position: relative; z-index: 1; display: grid; gap: 40px; align-items: center; padding-bottom: 72px; }
   @media (min-width: 960px) { .grid { grid-template-columns: 1.05fr 1fr; gap: 24px; padding-bottom: 96px; } }
 

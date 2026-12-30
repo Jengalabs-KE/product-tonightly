@@ -116,7 +116,7 @@ export function convert(raw: string, type: string | undefined, name: string): un
     case "usd": {
       // Dollars typed by a person → micro-dollars (how costs are stored).
       const n = Number(raw.replace(/[$, ]/g, ""));
-      if (!Number.isFinite(n)) throw new Error(`${name} must be an amount in dollars.`);
+      if (!Number.isFinite(n)) throw new Error("Enter an amount in dollars, such as 15.");
       return Math.round(n * 1_000_000);
     }
     case "minor": {

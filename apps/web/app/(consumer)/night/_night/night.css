@@ -39,16 +39,17 @@
 .nt-link { text-decoration: underline; text-underline-offset: 3px; }
 .nt-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 2.75rem; cursor: pointer; list-style: none; font-size: 1rem; font-weight: 600; border-radius: var(--radius-sm); }
 .nt-fold > summary::-webkit-details-marker { display: none; }
-.nt-fold > summary .tn-icon, .nt-fold > summary svg { transform: rotate(90deg); color: var(--text-muted); flex: none; }
+.nt-fold > summary svg { transform: rotate(90deg); color: var(--text-muted); flex: none; }
 .nt-fold[open] > summary svg { transform: rotate(-90deg); }
 .nt-fold-in { display: flex; flex-direction: column; padding-top: 0.5rem; }
 .nt-tight { gap: 0.625rem; }
 
 /* One filled button a page: the rest is grey. What is picked is dark, not blue. Everything is 44 high to tap. */
-.nt-page .tn-btn { min-height: 2.75rem; padding-block: 0.5rem; }
+.nt-page .tn-btn, .nt-state .tn-btn { min-height: 2.75rem; padding-block: 0.5rem; }
 .nt-page .tn-btn:not(.tn-btn-sm, .tn-btn-xs) { min-height: 3.25rem; }
 .nt-page .tn-btn-secondary { background: var(--surface-2); color: var(--text); }
 .nt-page .tn-btn[disabled]:not(.tn-btn-busy) { color: var(--text-2); }
 .nt-page .tn-chip { min-height: 2.75rem; }
 .nt-page .tn-chip[aria-pressed="true"] { background: var(--text); color: var(--surface); }
 .nt-page .tn-seg-opt { min-height: 2.75rem; }
+.nt-page .tn-text { overflow-wrap: anywhere; }

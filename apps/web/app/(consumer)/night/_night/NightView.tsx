@@ -47,13 +47,13 @@ export interface NightViewProps {
 }
 
 /** What is true about the table. Nothing here says that Plansy booked it. Null: nothing to say. */
-function bookingWords(card: NightCard): string | null {
+function bookingWords(card: NightCard, over: boolean): string | null {
   if (card.status === "booked") return card.timeFrom === "booking" && card.startMs !== null ? `The table is booked for ${clock(card.startMs, card.tz)}.` : "The table is booked.";
   if (card.status === "booking") return "The venue has been asked. No table is confirmed yet.";
   // The night is over: a table, if there was one, is on the plan. The link says so.
   if (card.status === "happened") return null;
   // The note says why this one can't be booked, so it stands in place of asking you to call.
-  return card.venue?.bookingNote ? "No table is booked." : "No table is booked. To book one, message or call the venue yourself.";
+  return over || card.venue?.bookingNote ? "No table is booked." : "No table is booked. To book one, message or call the venue yourself.";
 }
 
 /** A row that opens: what is there, but not needed first. */
@@ -93,11 +93,13 @@ export function NightView(p: NightViewProps) {
   const safetyFirst = !calledOff && (phase === "on" || phase === "after");
   const amHome = !!p.marks?.me.homeSafeAt;
   const canAsk = askable && ask.kind === "ready";
+  // Over: nobody is still going.
+  const coming = afterNight ? whoLine(card).replace(" going", " in") : whoLine(card);
   const main: "directions" | "home" | "ask" | "square" | null = calledOff ? null
     : safetyFirst ? (!amHome && live ? "home" : canAsk ? "ask" : phase === "after" ? "square" : null)
     : afterNight ? "square"
     : v && !isOff(card) ? "directions" : null;
-  const booking = bookingWords(card);
+  const booking = bookingWords(card, afterNight);
 
   const onNight = onTheNight ? (
     <Section key="onthenight" id="onthenight" title="On the night">
@@ -145,9 +147,9 @@ export function NightView(p: NightViewProps) {
     <section key="card" className="c-panel-flat c-stack" aria-labelledby="nv-h" data-testid="night-card">
       <div>
         <Text variant="caption" color="muted" as="p" className="nt-kicker">{card.timeFrom === "booking" ? "Booked for" : card.timeFrom === "window" ? "Planned for" : "Starts"}{card.startMs !== null ? ` ${dayLabel(card.startMs, card.tz)}` : ""}</Text>
-        <Text variant="title-2" as="h2" id="nv-h" className="nt-venue">{v?.name ?? "Place to be confirmed"}</Text>
+        <Text variant="title-2" as="h2" id="nv-h" className="nt-venue">{v?.name ?? (calledOff ? "No place was chosen" : "Place to be confirmed")}</Text>
         <Text variant="body" color="text-2" as="p">
-          {[card.startMs !== null ? `${card.timeFrom === "window" ? "From " : ""}${clock(card.startMs, card.tz)}` : null, whoLine(card)].filter(Boolean).join(" · ")}
+          {[card.startMs !== null ? `${card.timeFrom === "window" ? "From " : ""}${clock(card.startMs, card.tz)}` : null, calledOff ? null : coming].filter(Boolean).join(" · ")}
         </Text>
       </div>
       {changed ? <div data-testid="event-changed"><Notice tone="warning">{changed}. The event page says so now. Check before you go.</Notice></div> : null}
@@ -243,14 +245,16 @@ export function NightView(p: NightViewProps) {
     </Section>
   ) : null;
 
+  // Over or called off: nobody is still coming.
+  const past = calledOff || afterNight;
   const who = (
-    <Section key="who" id="who" title="Who's coming" note={whoLine(card)}>
+    <Section key="who" id="who" title={past ? "Who was in" : "Who's coming"} note={calledOff ? undefined : coming}>
       <ul className="nt-list">
         {card.people.filter((x) => x.state !== "invited").map((x) => (
           <li key={x.id} className="nt-row" data-testid={`person-${x.id}`}>
             <Text variant="label" as="span">{x.name}{x.me ? " (you)" : ""}</Text>
             <Text variant="caption" color={x.state === "in" ? "success" : x.state === "out" ? "warning" : "muted"} as="span">
-              {x.state === "in" ? (x.organiser ? "Coming · organiser" : "Coming") : x.state === "maybe" ? "Maybe" : "Can't make it"}
+              {x.state === "in" ? `${past ? "In" : "Coming"}${x.organiser ? " · organiser" : ""}` : x.state === "maybe" ? "Maybe" : past ? "Couldn't make it" : "Can't make it"}
             </Text>
           </li>
         ))}

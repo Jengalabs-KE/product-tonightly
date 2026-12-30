@@ -117,9 +117,19 @@ describe("the page's letters and sizes", () => {
     for (const at of [START - 30 * HOUR, START + HOUR, END + 30 * HOUR]) expect(await page(at)).not.toContain("tn-t-overline");
   });
   it("is 44 high to tap", () => {
-    for (const cls of [".nt-page .tn-btn ", ".nt-page .tn-chip ", ".nt-page .tn-seg-opt ", ".nt-back, .nt-link ", ".nt-fold > summary "]) {
+    for (const cls of [".nt-page .tn-btn, .nt-state .tn-btn ", ".nt-page .tn-chip ", ".nt-page .tn-seg-opt ", ".nt-back, .nt-link ", ".nt-fold > summary "]) {
       const rule = css.slice(css.indexOf(`${cls}{`));
       expect(rule.slice(0, rule.indexOf("}")), cls).toContain("min-height: 2.75rem");
     }
   });
+});
+
+it("says nobody is still coming once it is over or called off, and does not send anybody to book then", async () => {
+  const over = words(await page(END + 30 * HOUR));
+  expect(over).toContain("Who was in");
+  expect(over).not.toMatch(/Who's coming|· organiser Coming|To book one|going\b/);
+  const off = words(await page(START - HOUR, { world: { status: "cancelled" } }));
+  expect(off).toContain("Who was in");
+  expect(off).not.toMatch(/Who's coming|going/);
+  expect(words(await page(START - HOUR))).toContain("Who's coming");
 });

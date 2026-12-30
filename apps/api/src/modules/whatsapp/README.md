@@ -96,7 +96,7 @@ database: two runs at once fail each other's tests.
 | `test/two-venues.test.ts` | Two venues on one number: nothing goes while one's off still waits, the other's request goes after it, once, also after a restart; its open booking goes on; a venue that moved to another number. A page's off holds against a START or STOP that still waits; a STOP marks both venues; a venue keeps the number that is its owner's own when that account goes. |
 | `test/forgotten.test.ts` | A number is forgotten: whose yes ends and what the proof says (account gone, 12 silent months, an account that stays); a START sent before it is not acted on, a STOP is; a deletion asked for twice. |
 | `test/jobs-while-off.test.ts` | Every job that can be left for this worker, with WhatsApp never on and switched off after it was on: 27 lines. None is counted by the server's health check (its own SQL is read from the script), none is lost, every no holds on the day WhatsApp comes on. `JOBS_TABLE_OUT=<file>` writes the table. |
-| `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. `RANDOM_SEED=<n>` tries another order. |
+| `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. The same for venues, one or two on a number and on a person's own, from three starts. `RANDOM_SEED=<n>` tries another order. |
 
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
@@ -214,10 +214,10 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 36. **Two venues can share a number.** A page's off is that venue's alone; a STOP is the number's. While the off of one
     still waits, the sender answers `later` for the number: a request goes back in the queue, other words wait with the
     booking, and both go after it. When all venues on the number are off, nothing goes.
-37. **A page's off comes before what the venue wrote** (`jobs.ts`, `pageOffFirst`): before a message from a number is read,
-    every page's off (or change of owner) for a venue on it is carried out. A START never clears a page's off, in the table either.
 37. **A yes ends with the number only if no account that stays has it.** 12 silent months are no answer: the account keeps its
     yes and its link. The proof says why a yes ended: `account-deleted-v1`, `silent-12-months-v1` or `number-removed-v1`.
 38. **What was sent before a number was forgotten is not acted on,** but for a STOP, which counts and gets no answer. Each
     account that goes has its own forgetting, also when two in a row had the same number.
 39. **Each request to delete the account is a new no.** A START is weighed by the last one.
+40. **A page's off comes before what the venue wrote** (`jobs.ts`, `pageOffFirst`): before a message from a number is read,
+    every page's off (or change of owner) for a venue on it is carried out. A START never clears a page's off, in the table either.

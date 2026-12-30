@@ -491,6 +491,53 @@ describe("two devices at one moment", () => {
     expect(bodies[0]!.lastKnownAt).toBe("2023-11-14T22:15:00.000Z");
   });
 
+  it("an answer saved from here is known at once, also when a read that was asked for before it comes in after it", async () => {
+    const a = await tab();
+    const { api: strict, bodies, phone } = strictApi();
+    phone(true, 1_700_000_000_000);
+    const old = rows;
+    let come!: () => void;
+    const late = a.readAnswers({ call: () => new Promise((r) => { come = () => r({ consents: old }); }) } as never, ME);
+    await a.recordTilly(strict, ME, body(false), still);
+    const no = rows[0]!.at;
+    come();
+    await late;
+    // No read since: the person changes their mind on the same page.
+    await a.recordTilly(strict, ME, body(true), still);
+    expect(bodies.at(-1)!.lastKnownAt).toBe(no);
+    expect(rows[0]!.granted).toBe(true);
+  });
+
+  it("a no said while the account could not be read, and lost: it is sent again over the yes that is found there", async () => {
+    const a = await tab();
+    const { api: strict, phone, losing } = strictApi();
+    await expect(a.accountAnswer({ call: () => Promise.reject(new Error("down")) } as never, ME)).rejects.toThrow("down");
+    losing(true);
+    await expect(a.recordTilly(strict, ME, body(false), still)).rejects.toThrow("lost");
+    losing(false);
+    phone(true, 1_700_000_000_000);
+    await a.saveNoAgain(strict, ME, still);
+    expect(rows[0]!.granted).toBe(false);
+  });
+
+  it("a yes from another browser while one from here may still land: written over once at most, and then it stands", async () => {
+    const a = await tab();
+    const { api: strict, bodies, losing } = strictApi();
+    losing(true);
+    await expect(a.recordTilly(strict, ME, body(true), still)).rejects.toThrow("lost");
+    losing(false);
+    await a.recordTilly(strict, ME, body(false), still);
+    expect(a.noWaits(ME)).toBe(true); // it holds on, as the yes may still land
+    const elsewhere = () => { rows = [{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask", at: new Date(Date.parse(rows[0]!.at) + 1_000).toISOString() } as never]; };
+    elsewhere();
+    await a.saveNoAgain(strict, ME, still);
+    expect(rows[0]!.granted).toBe(false);
+    elsewhere();
+    await a.saveNoAgain(strict, ME, still);
+    expect(rows[0]!.granted).toBe(true);
+    expect(bodies.map((b) => b.granted)).toEqual([true, false, false]);
+  });
+
   it("says only the API's reason after a refusal: it is known that the yes was not saved", async () => {
     const a = await tab();
     const why = () => "the reason";

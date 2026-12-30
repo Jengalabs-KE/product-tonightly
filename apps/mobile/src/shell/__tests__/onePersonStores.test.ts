@@ -57,6 +57,7 @@ const KEPT: Record<string, string> = {
   "src/features/explore/hub/useHub.ts: sources": "the app's client, and the routes this API does not have",
   "src/features/explore/saveLink/SaveLinkScreen.tsx: NOT_THEIRS": FIXED,
   "src/features/me/data/choices.ts: NO_ANSWER": FIXED,
+  "src/features/onboarding/leftOnPhone.ts: trying": "when the retry of the phone's own saves ends; it holds nothing about anyone",
   "src/features/me/data/choices.ts: last": COUNT,
   "src/features/me/data/choices.ts: left": COUNT,
   "src/features/me/data/choices.ts: listeners": LISTENERS,

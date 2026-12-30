@@ -2,6 +2,7 @@ import { Redirect, usePathname, useRouter } from "expo-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearReturn, dropLink, keepReturn, land, readReturn, useNotedLink, whoIs } from "./arrival";
 import { saveStore } from "@/src/features/explore/hub/saves";
+import { noteSavesRetry } from "@/src/features/onboarding/leftOnPhone";
 import { movePhoneSaves } from "@/src/features/onboarding/phoneKept";
 import { readStep, STEP_PAGES, type SignUpStep } from "@/src/features/onboarding/step";
 import { checkTerms, mustAskTerms, onTermsAsking, sendTerms, termsAsking } from "@/src/features/onboarding/terms";
@@ -67,7 +68,7 @@ export function Gate() {
       let target: string = await decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName, askTerms: who === "terms", deletionPending, step });
       // A save that did not move at sign-up or sign-in is tried again. Only for an account with its name and its answer
       // to the terms: nothing moves into any other.
-      if (userId && !deletionPending && (who === "ready" || who === "taste")) void retrySaves(accountClient(store, api, userId), kv, userId, () => store.accountId() === userId);
+      if (userId && !deletionPending && (who === "ready" || who === "taste")) noteSavesRetry(kv, retrySaves(accountClient(store, api, userId), kv, userId, () => store.accountId() === userId));
       // Waiting to be deleted: "Keep my account" first, whatever was asked for.
       const kept = !deletionPending && !link && who === "ready" && userId ? await readReturn(kv) : null;
       if (!deletionPending && link) {

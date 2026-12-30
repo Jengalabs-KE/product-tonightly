@@ -68,6 +68,8 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, web plans | `.review/pwalk3-r1.md` | 21 minor findings. | minor |
 | walk, web guest | `.review/pwalk5-r1.md` | 16 minor findings. | minor |
 | walk, phone sign-up (pwalk8), minor 2 | apps/mobile/src/shell/AppTheme.tsx | The brand's display face (Figtree) is not in the app, so a browser draws a stand-in face wherever the display style is still used (a decided plan, a booking, splitting the bill). Welcome and "You're set" now use the phone's own face. Loading Figtree needs a font package or file. | minor |
+| pxwalk8-r1, #3 | apps/mobile/src/shell/Gate.tsx:40 | A save that did not move, and whose place is no longer listed, leaves the phone at the next opening and nobody is told. | minor |
+| pxwalk8-r1, #4 (pwalk8, minors 5 and 9) | apps/mobile/src/shell/arrival.ts:32; apps/mobile/src/features/onboarding/Onboarding.tsx | A link that starts the app part-way through sign-up opens the taste page, not the page it was closed at. A code asked for again after a restart, or after trying another number in between, still says "Too many tries". | minor |
 | walk, phone discovery | `.review/pwalk9-r1.md` | 29 minor findings. | minor |
 | walk, phone planning | `.review/pwalk10-r1.md` | 24 minor findings. | minor |
 | walk, phone night | `.review/pwalk11-r1.md` | 7 minor findings. | minor |

@@ -72,8 +72,8 @@ export function MovedScreen() {
         <View style={{ width: space[12] + space[2], height: space[12] + space[2], borderRadius: radius.pill, backgroundColor: c.success, alignItems: "center", justifyContent: "center" }}>
           <Icon name="check" size={28} weight="bold" color={c["on-primary"]} />
         </View>
-        {/* A long first name breaks over lines rather than running off both edges. Not the display style: its face is not in the app. */}
-        <Text variant="large-title" heading style={{ marginTop: space[4], textAlign: "center", alignSelf: "stretch", ...({ wordBreak: "break-word" } as object) }}>{title}</Text>
+        {/* A long first name breaks over lines rather than running off both edges. The brand's own letter: the end of sign-up is one of its moments. */}
+        <Text variant="display" heading style={{ marginTop: space[4], textAlign: "center", alignSelf: "stretch", ...({ wordBreak: "break-word" } as object) }}>{title}</Text>
         <Text variant="body" color="text-2" style={{ marginTop: space[2], textAlign: "center" }}>{lead}</Text>
       </View>
       {anyNotMoved(left) ? (

@@ -53,19 +53,17 @@ exports[`each onboarding screen renders in light and dark > Code: a snapshot in 
 `;
 
 exports[`each onboarding screen renders in light and dark > First open: a snapshot in each theme, and the two differ > dark 1`] = `
-"role=button id=first-open name="Plansy. Tonight, sorted. Tap to start." bg=rgb(23,24,28)
-  bg=rgba(0,0,0,0)
-    role=img id=plansy-wordmark name="Plansy"
-  ink=rgb(211,214,220) "Tonight, sorted."
+"role=button id=first-open name="Plansy. Everyone's in. Tap to start." bg=rgb(23,24,28)
+  role=img id=plansy-wordmark name="Plansy"
+  ink=rgb(211,214,220) "Everyone's in."
   ink=rgb(158,162,170) "Nairobi""
 `;
 
 exports[`each onboarding screen renders in light and dark > First open: a snapshot in each theme, and the two differ > light 1`] = `
-"role=button id=first-open name="Plansy. Tonight, sorted. Tap to start." bg=rgb(245,246,248)
-  bg=rgb(23,24,28)
-    role=img id=plansy-wordmark name="Plansy"
-  ink=rgb(71,74,81) "Tonight, sorted."
-  ink=rgb(103,106,114) "Nairobi""
+"role=button id=first-open name="Plansy. Everyone's in. Tap to start." bg=rgb(23,24,28)
+  role=img id=plansy-wordmark name="Plansy"
+  ink=rgb(211,214,220) "Everyone's in."
+  ink=rgb(158,162,170) "Nairobi""
 `;
 
 exports[`each onboarding screen renders in light and dark > Health facts consent: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -348,14 +346,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   ink=rgb(158,162,170) "Usual spend each (KSh)"
   role=tablist name="Usual spend each" bg=rgba(243,244,246,0.09)
     bg=rgb(32,34,39)
-    role=tab name="Under 1,000" selected=false
-      ink=rgb(211,214,220) "Under 1,000"
-    role=tab name="1–2,000" selected=false
-      ink=rgb(211,214,220) "1–2,000"
-    role=tab name="2–4,000" selected=false
-      ink=rgb(211,214,220) "2–4,000"
-    role=tab name="More" selected=false
-      ink=rgb(211,214,220) "More"
+    role=tab name="Under 1k" selected=false
+      ink=rgb(211,214,220) "Under 1k"
+    role=tab name="1k–2k" selected=false
+      ink=rgb(211,214,220) "1k–2k"
+    role=tab name="2k–4k" selected=false
+      ink=rgb(211,214,220) "2k–4k"
+    role=tab name="4k+" selected=false
+      ink=rgb(211,214,220) "4k+"
   ink=rgb(158,162,170) "Your areas"
   role=group name="Your areas"
     role=button selected=false
@@ -435,14 +433,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   ink=rgb(103,106,114) "Usual spend each (KSh)"
   role=tablist name="Usual spend each" bg=rgba(23,24,28,0.07)
     bg=rgb(255,255,255)
-    role=tab name="Under 1,000" selected=false
-      ink=rgb(71,74,81) "Under 1,000"
-    role=tab name="1–2,000" selected=false
-      ink=rgb(71,74,81) "1–2,000"
-    role=tab name="2–4,000" selected=false
-      ink=rgb(71,74,81) "2–4,000"
-    role=tab name="More" selected=false
-      ink=rgb(71,74,81) "More"
+    role=tab name="Under 1k" selected=false
+      ink=rgb(71,74,81) "Under 1k"
+    role=tab name="1k–2k" selected=false
+      ink=rgb(71,74,81) "1k–2k"
+    role=tab name="2k–4k" selected=false
+      ink=rgb(71,74,81) "2k–4k"
+    role=tab name="4k+" selected=false
+      ink=rgb(71,74,81) "4k+"
   ink=rgb(103,106,114) "Your areas"
   role=group name="Your areas"
     role=button selected=false

@@ -26,7 +26,7 @@ export function WelcomeScreen() {
   const status = useSession().status;
   const [signedInAtOpen] = useState(() => status === "signedIn");
   const [asked] = useState(() => router.canGoBack());
-  const [kept, setKept] = useState<[plans: number, saves: number]>([0, 0]);
+  const [kept, setKept] = useState<[plans: number, saves: number] | null>(null);
   useEffect(() => {
     let live = true;
     void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept([p.filter((x) => !keptPlanPassed(x, new Date())).length, sv.length]));
@@ -37,7 +37,8 @@ export function WelcomeScreen() {
 
   if (signedInAtOpen) return <Redirect href="/tonight" />;
 
-  const keptLine = onPhoneLine(...kept) ?? "Without an account, saves and plans stay on this phone and move over when you sign up.";
+  // Until what is kept here has been read, the line keeps its room and says nothing: nothing below or above it moves.
+  const keptLine = (kept && onPhoneLine(...kept)) ?? "Without an account, saves and plans stay on this phone and move over when you sign up.";
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID={asked ? "account-ask" : "welcome"}>
@@ -47,8 +48,8 @@ export function WelcomeScreen() {
           <PlansyWordmark height={space[8]} />
           {asked ? null : (
             <>
-              {/* Not the display style: its face (Figtree) is not in the app, and a browser draws a Times-like one instead. */}
-              <Text variant="large-title" heading color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
+              {/* One of the moments the brand's own letter is for (shell/AppTheme.tsx). */}
+              <Text variant="display" heading color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
               <Text variant="body-lg" color="inherit" style={{ color: themeColors.dark["text-2"], marginTop: space[2] }}>What are we doing tonight? Find it, decide together, go.</Text>
             </>
           )}
@@ -75,7 +76,7 @@ export function WelcomeScreen() {
               </Button>
             )}
           </View>
-          <Text variant="footnote" color="muted" style={{ textAlign: "center", marginTop: space[3] }} testID="kept-line">{keptLine}</Text>
+          <Text variant="footnote" color="muted" style={{ textAlign: "center", marginTop: space[3], opacity: kept ? 1 : 0 }} testID="kept-line">{keptLine}</Text>
         </View>
       </ScrollView>
     </View>

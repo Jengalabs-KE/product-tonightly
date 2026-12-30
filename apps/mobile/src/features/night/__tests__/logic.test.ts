@@ -174,6 +174,26 @@ describe("the night card", () => {
     expect(buildCard({ plan: plan(), pitches: [pitch], result, booking: null, saved: elsewhere, place, event: null, myId: ME, now: 0 }).booking).toBeNull();
   });
 
+  it("a saved request or table goes once the plan says it has none", () => {
+    const again = (saved: NightCard, status: Plan["status"]) => buildCard({ plan: plan({ status }), pitches: [pitch], result, booking: null, saved, place, event: null, myId: ME, now: 0 }).booking;
+    const asked = card({ plan: { status: "booking" }, booking: booking({ state: "sent", on: "sent", code: null }) });
+    expect(asked.booking).toMatchObject({ confirmed: false, on: "sent" });
+    expect(again(asked, "booking")).toMatchObject({ on: "sent" });
+    expect(again(asked, "locked")).toBeNull();
+    expect(again(asked, "booked")).toBeNull();
+    expect(again(card(), "happened")?.code).toBe("PLS-48K2");
+    expect(again(card(), "locked")).toBeNull();
+  });
+
+  it("a request the plan moved on from does not move the night to its place", () => {
+    const other = { ...pitch, id: "77777777-7777-4777-8777-777777777777", placeId: "88888888-8888-4888-8888-888888888888", target: { ...pitch.target!, name: "Old Place" } } as Pitch;
+    const handoff = { withDesk: false, line: "Your plan changed.", nameChange: null };
+    const at0 = (over: Partial<Booking>) => buildCard({ plan: plan({ status: "booking" }), pitches: [pitch, other], result, booking: booking({ pitchId: other.id, state: "waiting", on: "waiting", ...over }), place, event: null, myId: ME, now: 0 });
+    expect(at0({ handoff }).venue?.name).toBe("Saffron Yard");
+    expect(at0({ handoff }).booking?.moved).toBe(true);
+    expect(at0({}).venue?.name).toBe("Old Place");
+  });
+
   it("reads back only cards of this version", () => {
     expect(readCard(JSON.stringify(card()))?.planId).toBe(PLAN);
     expect(readCard('{"v":0}')).toBeNull();

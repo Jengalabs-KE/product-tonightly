@@ -72,7 +72,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const insets = useSafeAreaInsets();
   const back = useBack(`/plan/${d.plan.id}`);
   const plan = d.plan;
-  const [changed, setResult] = useState<Result | null>(null);
+  // The answer to a tap here, until the plan was read after it (`from`: the first read did not bring a result, a later one may).
+  const [tapped, setTapped] = useState<{ result: Result | null; from: number | null } | null>(null);
+  const changed = tapped && !(tapped.from !== null && d.result && d.at > tapped.from) ? tapped.result : null;
   // Open again (a quick re-vote after the venue said no): the old result no longer stands. Just
   // after a lock the copy on screen can still say "voting" until the first refresh lands.
   const [mountedAt] = useState(() => Date.now());
@@ -146,8 +148,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     setBusy(what);
     setErr(null);
     try {
-      if (what === "confirm") setResult((await api.call("confirmResult", { params: { planId: plan.id } })).result);
-      else if (what === "other") setResult((await api.call("pickOtherWinner", { params: { planId: plan.id } })).result);
+      let answer: Result | null = null;
+      if (what === "confirm") answer = (await api.call("confirmResult", { params: { planId: plan.id } })).result;
+      else if (what === "other") answer = (await api.call("pickOtherWinner", { params: { planId: plan.id } })).result;
       else {
         await api.call("reopenPlan", { params: { planId: plan.id }, body: {} });
         await q.refresh();
@@ -155,7 +158,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
         return;
       }
       // The plan's own copy has it now, and any later change too: this answer must not stay over that.
-      if ((await q.refresh())?.result) setResult(null);
+      setTapped({ result: answer, from: null });
+      const read = await q.refresh();
+      setTapped(read?.result ? null : { result: answer, from: Date.now() });
     } catch (e) {
       setErr(messageFor(e));
     } finally {

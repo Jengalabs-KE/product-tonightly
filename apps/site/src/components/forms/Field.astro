@@ -1,5 +1,6 @@
 ---
 // One labelled input with an optional hint and a slot for an error message.
+import { CONTACT_MESSAGE, CONTACT_PATTERN } from '../../lib/forms/schema.ts';
 interface Props {
   name: string;
   label: string;
@@ -15,6 +16,8 @@ interface Props {
 const { name, label, type = 'text', required = false, hint, autocomplete = 'off', inputmode, maxlength, placeholder, form } = Astro.props;
 const id = `${form}-${name}`;
 const describedBy = [hint && `${id}-hint`, `${id}-error`].filter(Boolean).join(' ');
+// Only used with JavaScript off: the script turns the browser's own checks off and shows our messages.
+const contact = name === 'contact';
 ---
 <div class="field" data-field={name}>
   <label for={id}>{label}{!required && <span class="opt"> (optional)</span>}</label>
@@ -22,6 +25,7 @@ const describedBy = [hint && `${id}-hint`, `${id}-error`].filter(Boolean).join('
   <input
     id={id} name={name} type={type} required={required} autocomplete={autocomplete} inputmode={inputmode}
     maxlength={maxlength} placeholder={placeholder} aria-describedby={describedBy}
+    pattern={contact ? CONTACT_PATTERN : undefined} title={contact ? CONTACT_MESSAGE : undefined}
   />
   <p class="error" id={`${id}-error`} hidden></p>
 </div>

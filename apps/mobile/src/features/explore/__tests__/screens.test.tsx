@@ -14,6 +14,7 @@ import { router } from "@/src/shell/__tests__/setup";
 import { saveStore } from "../hub/saves";
 import { hubFake, type Mount, type TrendingFake } from "./hubFake";
 import { drawn, scrolledTo } from "./stubs/flash-list";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[], consentSent: null as null | (() => boolean) }));
@@ -670,7 +671,9 @@ describe("Place page", () => {
     const p = s.api.places[2]!;
     params.value = { placeId: p.id };
     render(s.wrap(<PlaceScreen />));
-    fireEvent.click(await screen.findByTestId("pitch"));
+    const pitch = await screen.findByTestId("pitch");
+    await hookedUp();
+    fireEvent.click(pitch);
     expect(await screen.findByTestId("start-new-plan")).toBeTruthy();
     const plan = await screen.findByText("Friday dinner · day to agree · 5 in");
     await act(async () => {
@@ -796,9 +799,11 @@ describe("Place page: Popular here and quick reactions (T31)", () => {
     expect(screen.getByText("Had: Mbuzi choma · Dawa")).toBeTruthy();
     // Your own Take has no reaction chips: only the other one does.
     expect(screen.getAllByText("Yummy · 2")).toHaveLength(1);
+    await hookedUp();
     fireEvent.click(screen.getByText("Yummy · 2"));
     await screen.findByText("Yummy · 3");
     expect(s.api.reacted).toEqual([{ takeId: "00000000-0000-4000-8000-0000000000b1", kind: "yummy", on: true }]);
+    await hookedUp();
     fireEvent.click(screen.getByText("Yummy · 3"));
     await screen.findByText("Yummy · 2");
   });

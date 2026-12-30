@@ -11,6 +11,7 @@ import { memoryKv } from "../kv.web";
 import { NotToldBanner } from "../NotToldBanner";
 import { bootShell, ShellProvider } from "../Shell";
 import { router } from "./setup";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
 const PLAN = "cccccccc-0000-4000-8000-000000000001";
@@ -115,6 +116,7 @@ describe("the crew hasn't been told", () => {
     p.draw(<SettingsHome />);
     fireEvent.click(screen.getByTestId("sign-out"));
     await screen.findByTestId("crew-not-told");
+    await hookedUp();
     p.net.home = 200;
     const { tellCrew } = await import("@/src/features/night/data/homeSafeTell");
     await act(async () => void (await tellCrew(p.deps.api, p.deps.kv, A, PLAN)));

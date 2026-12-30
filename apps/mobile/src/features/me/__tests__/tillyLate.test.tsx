@@ -11,6 +11,7 @@ import { OFFLINE_WAITS, useAiGate } from "../../ask/useAiGate";
 import { PermissionsPage } from "../../settings/Privacy";
 import { CHOICE_TIMEOUT_MS, choose, useLost } from "../data/choices";
 import { b17Harness } from "./harness";
+import { hookedUp } from "@/src/shell/__tests__/listening";
 
 /** A page's focus effects, kept so a test can bring the page back into view. */
 const focus = vi.hoisted(() => ({ pages: new Set<() => unknown>() }));
@@ -464,6 +465,7 @@ describe("two questions asked while the answer is read", () => {
     await waitFor(() => expect(asked.texts).toEqual(["Comedy tomorrow"]));
     // Now it is taken.
     await calm();
+    await hookedUp();
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(asked.texts).toEqual(["Comedy tomorrow", "Somewhere quiet"]));
   });

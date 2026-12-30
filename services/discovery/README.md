@@ -700,7 +700,7 @@ The model server would need its own start at boot (a user service or `@reboot` l
 config/cities/nairobi.toml   sources and rules for Nairobi
 config/seeds/                seed pages for the JSON-LD adapter
 config/optout.json           opt-out list
-sql/                         Postgres tables and grants (to merge into supabase/migrations; 002: top-300 views)
+sql/                         Postgres tables and grants (to merge into supabase/migrations; 002, top-300 views: the migration 20261224090500_pxgrant1_01_role_rights.sql does it now)
 src/discovery/
   adapters/                  one file per kind of source
   fetch.py                   polite, logged-out fetching

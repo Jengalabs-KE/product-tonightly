@@ -370,7 +370,7 @@ export function InvitePage({ token: raw }: { token: string }) {
           ) : view.kind === "sign-in" ? (
             <ButtonLink href={`/sign-in?next=${encodeURIComponent(here)}`}>Sign in to follow</ButtonLink>
           ) : view.kind === "get-app" ? (
-            <ButtonLink href="/get-the-app">Get the app to follow friends</ButtonLink>
+            <ButtonLink href="/get-the-app">About the app</ButtonLink>
           ) : (
             <>
               <Text variant="body" color="text-2" as="p">{`Follow ${name} to see their Takes in Seen.`}</Text>

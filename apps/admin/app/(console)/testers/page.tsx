@@ -3,6 +3,7 @@ import { formatTime } from "@/src/lib/format.ts";
 import type { TesterCode } from "@/src/testers/contract.ts";
 import { runTesterAction } from "@/src/testers/run.ts";
 import { CancelCode, MakeCode } from "@/src/testers/TesterForms.tsx";
+import { TESTER_STATE, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Tester codes" };
 
@@ -42,7 +43,7 @@ export default async function Testers() {
             codes.map((c) => (
               <tr key={c.id}>
                 <td>{c.label}</td>
-                <td>{c.state}</td>
+                <td>{inWords(TESTER_STATE, c.state)}</td>
                 <td className="small">{c.firstUsedAt ? formatTime(c.firstUsedAt) : ""}</td>
                 <td className="small">{formatTime(c.endsAt)}</td>
                 <td>{c.state === "cancelled" ? null : <CancelCode id={c.id} label={c.label} />}</td>

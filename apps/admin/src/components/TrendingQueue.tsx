@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { decideTrending, type TrendingQueueRow } from "../server/trending.ts";
+import { TRENDING_STATE, inWords } from "@/src/lib/words.ts";
 
 const WHY: Record<TrendingQueueRow["why"], string> = {
   new_event: "New event",
@@ -87,7 +88,7 @@ function TrendingRow({ entry }: { entry: TrendingQueueRow }) {
             Take down
           </button>
         ) : (
-          <span className="muted small">{entry.status}</span>
+          <span className="muted small">{inWords(TRENDING_STATE, entry.status)}</span>
         )}
         {msg ? (
           <div className={`msg ${msg.ok ? "ok" : "bad"}`} role={msg.ok ? "status" : "alert"}>

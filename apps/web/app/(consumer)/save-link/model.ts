@@ -14,6 +14,8 @@ export const COPY = {
   sub: "Paste a link from TikTok or Instagram. Then pick the place it shows.",
   pick: "Which place is it?",
   none: "No match. Try the name of the place.",
+  searchFailed: "The search didn't work. Try again in a moment.",
+  searchAgain: "Search again",
   save: "Save to Want to go",
   saved: "Saved to Want to go.",
   note: "We keep the link as a note. We never open it.",

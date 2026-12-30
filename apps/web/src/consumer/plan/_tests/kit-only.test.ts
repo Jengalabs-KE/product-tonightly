@@ -55,9 +55,9 @@ describe("kit-only imports", () => {
     expect(strip).not.toMatch(/plw-|ui-web\/v2/);
     // Every other import of the plan folder from outside it is one of the four /plans pages, the
     // plans layout, or logic (words, deadlineChoices), which did not change.
-    const outside = ["../../../app/(consumer)/me/privacy/_parts/PrivacyScreen.tsx", "../me/Privacy.tsx"];
-    for (const f of outside) expect(readFileSync(resolve(dir, f), "utf8")).toMatch(/import \{ Card \} from "(?:@\/src\/consumer|\.\.)\/plan\/PlanSections";/);
-    expect(readFileSync(resolve(dir, "../me/Me.tsx"), "utf8")).toContain('import { OldCard as Card } from "../plan/kit";');
+    expect(readFileSync(resolve(dir, "../me/Privacy.tsx"), "utf8")).toMatch(/import \{ Card \} from "\.\.\/plan\/PlanSections";/);
+    // My account and its privacy page have their own cards (design review F18): they borrow no part of the plan pages.
+    for (const f of ["../me/Me.tsx", "../../../app/(consumer)/me/privacy/_parts/PrivacyScreen.tsx"]) expect(readFileSync(resolve(dir, f), "utf8")).not.toMatch(/consumer\/plan\/|\.\.\/plan\//);
   });
 
   it("the plans layout loads v2.css and plan.css, and wraps the routes in the theme", () => {

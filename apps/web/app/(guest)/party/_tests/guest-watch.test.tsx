@@ -484,6 +484,21 @@ describe("a party that does not come back is read less often", () => {
     expect(unsure).toBe(false);
   });
 
+  it("over, and one reading fails: there is time for another before the page says that it cannot check", async () => {
+    await open(ok(waiting(over)));
+    answer = offline;
+    await pass(45_000);
+    expect(reads.length).toBeGreaterThan(1);
+    answer = ok(waiting(over));
+    let unsure = false;
+    const watch = new MutationObserver(() => { unsure ||= text().includes("We can't check this"); });
+    watch.observe(box, { childList: true, subtree: true, characterData: true });
+    await pass(40_000);
+    watch.disconnect();
+    expect(unsure).toBe(false);
+    expect(text()).toContain("nothing more to do");
+  });
+
   it("over, with the address on the page: as often as before, so it goes as soon as before", async () => {
     await open(ok(isIn(HOME, over)));
     expect(await inAnHour()).toBe(360);

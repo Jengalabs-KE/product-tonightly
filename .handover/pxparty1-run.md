@@ -22,3 +22,9 @@ An earlier try does not count. The package build through turbo had failed (`unab
     part 5/6   Test Files  30 passed (30)   Tests  369 passed (369)
     part 6/6   Test Files  30 passed (30)   Tests  462 passed (462)
     total      184 files; 2714 passed, 9 expected fail, 0 failed
+
+### `services/notify`
+
+    tests (`vitest run`)                        Test Files  19 passed (19)   Tests  325 passed (325)
+    database tests (`test:db`), fresh database  Test Files  11 passed (11)   Tests  173 passed (173)
+    SQL checks (`test:sql`), fresh database     total 27 checks, 0 failed, 0 files with problems

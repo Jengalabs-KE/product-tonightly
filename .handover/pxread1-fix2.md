@@ -137,6 +137,7 @@ Discovery has no lint set up. A look with ruff for unused names finds none in th
 - Joining by hand in the console still sets the date to now. Row there.
 - A listing that nobody touched keeps an old ticket link when the page drops it. Row there, by reading only.
 - A page that does not answer is still tried again each hour, as before.
+- For majors 2 and 3 the title must be alike, not letter for letter the same. The other facts must be equal.
 - No real page was read. Only made-up pages prove all of this.
 
 ## What is left

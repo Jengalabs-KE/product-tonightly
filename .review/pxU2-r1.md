@@ -1,6 +1,6 @@
 # pxU2, round 1: the phone app's pages of a place, an event, a plan, the vote and the night
 
-Reviewed commit: `44be49abd` on `claude/tonightly-mobile-features-tg2jhz`, against its starting point `0b18db0a8` and `origin/main` at `73f414ba8`. The branch has one newer commit, `c5fd53ce2`. It only fills in the test counts of the hand-over, so this report holds for it too.
+Reviewed commit: `44be49abd` on the pxU2 branch, against its starting point `0b18db0a8` and `origin/main` at `73f414ba8`. The branch has one newer commit, `c5fd53ce2`. It only fills in the test counts of the hand-over, so this report holds for it too.
 Checker: a session that did not write it. Report only. Made-up people and places.
 
 Blockers: 0

@@ -57,7 +57,12 @@ const SCREENS: Array<{ name: string; signedIn?: boolean; newAccount?: boolean; e
   { name: "Three quick taps", element: () => <NeedsScreen />, ready: () => screen.findByText("Halal") },
   { name: "Health facts consent", element: () => <FoodConsentScreen />, ready: () => screen.findByTestId("consent-tick") },
   { name: "Moved", element: () => <MovedScreen />, ready: () => screen.findByTestId("go-today") },
-  { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />, ready: () => screen.findByTestId("me-phone-saves") },
+  { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />,
+    // The row is there before the phone has counted its saves.
+    ready: async () => {
+      await screen.findByTestId("me-phone-saves");
+      await waitFor(() => expect(screen.getByTestId("me-phone-saves").getAttribute("aria-label")).not.toContain("…"));
+    } },
 ];
 
 describe("each onboarding screen renders in light and dark", () => {

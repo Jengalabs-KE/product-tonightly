@@ -64,7 +64,10 @@ describe("Search screen on GET /search", () => {
 
     fireEvent.click(chip("Rooftop"));
     fireEvent.click(chip("Right Now"));
-    await waitFor(() => expect(resultIds()).toHaveLength(1));
+    // One row is on screen already: wait for this search to be asked, then answered.
+    await waitFor(() => expect(load.calls.at(-1)).toMatchObject({ openNow: "true" }));
+    await waitFor(() => expect(screen.getByTestId("search-count").textContent).not.toBe("Searching…"));
+    expect(resultIds()).toHaveLength(1);
     expect(load.calls.at(-1)).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: 30, categories: "food" });
     expect(screen.getByTestId("right-now-note").textContent).toContain("of the city centre");
     // The screen shows exactly what the route gave for that query.

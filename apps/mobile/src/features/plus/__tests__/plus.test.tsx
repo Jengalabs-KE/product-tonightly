@@ -56,6 +56,7 @@ describe("each B2 screen renders in light and dark", () => {
         const h = await b17Harness({ theme });
         const { container } = render(h.wrap(s.element()));
         await s.ready();
+        await h.answered();
         await waitFor(() => expect(container.querySelector('[role="progressbar"]')).toBeNull());
         pages[theme] = describePage(s.sheet ? document.body : container);
         expect(pages[theme]).toMatchSnapshot(theme);

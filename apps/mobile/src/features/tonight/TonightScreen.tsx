@@ -7,12 +7,13 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import {
   Button, Chip, ChipRow, IconButton, LargeTitleHeader, PlanCard, Segmented, Text, formatCountdown, space, useCollapsingTitle, useTheme,
   type PlanSummary,
 } from "@/src/ui";
 import { AskBar } from "./AskBar";
+import { todayPlanKey } from "./planHeld";
 import { TillyPicks } from "./TillyPicks";
 import { TodayRows } from "./today/TodayRows";
 import { ItemRow } from "../explore/components/ItemCard";
@@ -61,6 +62,7 @@ function Tonight() {
   const c = useTheme().colors;
   const { collapsed, onScroll } = useCollapsingTitle();
   const [tab, setTab] = useState<"for_you" | "seen">("for_you");
+  const [failed, setFailed] = useState(false);
   const pull = usePullRefresh(insets.top + space[12]);
   const above = (
     <>
@@ -83,13 +85,13 @@ function Tonight() {
       <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
         <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
       </View>
-      {tab === "for_you" ? <ForYou /> : <Seen />}
+      {tab === "for_you" ? <ForYou said={failed} /> : <Seen said={failed} />}
     </>
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tonight">
       {pull.ring}
-      <TodayRows above={above} below={below} refreshControl={pull.control} onScroll={(e) => { pull.onScroll(e); onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }} />
+      <TodayRows above={above} below={below} onFailed={setFailed} refreshControl={pull.control} onScroll={(e) => { pull.onScroll(e); onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }} />
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>
@@ -117,7 +119,18 @@ function LivePlan() {
     // The one that needs you soonest: open votes first, then by deadline.
     return live.sort((a, b) => Number(b.status === "voting") - Number(a.status === "voting") || (a.deadline ?? "9").localeCompare(b.deadline ?? "9"))[0];
   }, [plans.data]);
-  if (!plan) return null;
+  const { kv } = useShell();
+  const heldKey = signedIn ? todayPlanKey(session.user.id) : null;
+  const [held, setHeld] = useState(false);
+  // Whether this person had a plan here the last time: then its card's room is kept while it loads (F20).
+  useEffect(() => {
+    if (heldKey) void kv.get(heldKey).then((v) => setHeld(v === "1"), () => undefined);
+  }, [heldKey, kv]);
+  const known = plans.status === "ready" ? !!plan : null;
+  useEffect(() => {
+    if (heldKey && known !== null) void (known ? kv.set(heldKey, "1") : kv.remove(heldKey)).catch(() => undefined);
+  }, [heldKey, known, kv]);
+  if (!plan) return held && signedIn && plans.status === "loading" ? <View style={{ marginTop: space[5] }} testID="live-plan-hold"><PlanCard plan={null} loading height={PLAN_CARD_HEIGHT} /></View> : null;
   const left = plan.deadline ? new Date(plan.deadline).getTime() - now : null;
   const status = plan.status === "voting" ? "Huddle open" : plan.status === "gathering" ? "Pitch spots and answer the time" : plan.status === "locked" ? "It's on" : plan.status === "booking" ? "Booking in progress" : "Booked";
   const closes = left !== null && left > 0 && (plan.status === "voting" || plan.status === "gathering") ? `Closes in ${formatCountdown(left)}` : undefined;
@@ -135,7 +148,16 @@ function LivePlan() {
   );
 }
 
-function ForYou() {
+/** The feed did not load. When Today already says so above, this is one quiet line, not a second error with a second cause (F19). */
+function FeedError({ what, said, error, onRetry }: { what: string; said: boolean; error: unknown; onRetry: () => void }) {
+  return (
+    <View style={{ marginTop: space[4] }}>
+      {said ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: space.gutter }}>{`${what} didn't load either.`}</Text> : <LoadError what={what} error={error} onRetry={onRetry} />}
+    </View>
+  );
+}
+
+function ForYou({ said }: { said: boolean }) {
   const src = useHubSource();
   const loc = useHubLocation();
   const router = useRouter();
@@ -149,7 +171,7 @@ function ForYou() {
   useEffect(() => {
     analytics.track("feed_viewed", { feed: "for_you" });
   }, [analytics]);
-  if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
+  if (data.status === "error" && !data.data) return <FeedError what="For you" said={said} error={data.error} onRetry={data.reload} />;
   if (!data.data) return <View style={{ marginTop: space[4] }}><RowsLoading label="Loading For you" rows={3} picture={!lowData} /></View>;
   const items = data.data.items;
   if (!items.length) return <Empty title="Nothing for you yet." body="Save a few places or vote in a plan and this fills up." action="Explore" onAction={() => router.push("/explore")} />;
@@ -171,7 +193,7 @@ function ForYou() {
 }
 
 /** Seen: friends' Takes and visits (B25 Friends feed). */
-function Seen() {
+function Seen({ said }: { said: boolean }) {
   const src = useHubSource();
   const loc = useHubLocation();
   const router = useRouter();
@@ -187,7 +209,7 @@ function Seen() {
   if (session.status !== "signedIn") {
     return <Empty kind="quiet-feed" title="See where friends went." body="Sign in and follow friends to see their Takes here." action="Sign in" onAction={() => router.push("/welcome")} />;
   }
-  if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
+  if (data.status === "error" && !data.data) return <FeedError what="Seen" said={said} error={data.error} onRetry={data.reload} />;
   if (!data.data) return <View style={{ marginTop: space[4] }}><RowsLoading label="Loading Seen" rows={3} picture={false} /></View>;
   if (data.data.mode === "none") return <Empty kind="quiet-feed" title="Seen is coming soon." body="Friends' Takes show here once our new feeds are switched on." />;
   const items = data.data.items;

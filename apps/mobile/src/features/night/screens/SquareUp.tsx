@@ -9,7 +9,7 @@
  * and none asks for a card or an M-Pesa PIN.
  */
 import { ApiCallError, billChangedWords } from "@tonightly/contracts";
-import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
+import { Button, Card, Chip, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -43,7 +43,7 @@ import {
 import { useNightPorts, useSquareUp } from "../data/ports";
 import { SquareUpRefused, anyonePaid, outstanding, type PayTo, type SeenShare, type ShareAction, type SquareUp } from "../data/squareUp";
 import { useNight } from "../data/useNight";
-import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
+import { NightFrame, PageError, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
 import { SquareUpSkeleton } from "../ui/skeletons";
 
 export function SquareUpScreen() {
@@ -75,7 +75,7 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
           <PlanHeader title="Square up" sub={sub} onBack={goBack} />
           {error ? (
             <View testID="square-up-error">
-              <ErrorState kind={n.q.offline ? "network" : "broke"} onAction={reload} />
+              <PageError offline={n.q.offline} onRetry={reload} />
             </View>
           ) : (
             <SquareUpSkeleton />

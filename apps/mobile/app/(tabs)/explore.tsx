@@ -1,12 +1,13 @@
+import { useRouter } from "expo-router";
 import { ExploreScreen } from "@/src/features/explore";
 import { LostOnTab } from "@/src/features/me/Lost";
-import { SearchEntry } from "@/src/features/search";
 
-/** Explore, with a way in to the full search (chips, filters, map, Right Now). */
+/** Explore. The full search (things to do, tags, group size) opens from its filters sheet. */
 export default function ExploreTab() {
+  const router = useRouter();
   return (
     <>
-      <ExploreScreen entry={<SearchEntry />} />
+      <ExploreScreen onFullSearch={() => router.push("/search" as never)} />
       <LostOnTab />
     </>
   );

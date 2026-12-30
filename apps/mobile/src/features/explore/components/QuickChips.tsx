@@ -1,11 +1,9 @@
 /**
- * Explore's one-tap chips (pt26, plan/17 T26): Open now, Within 2 km, Under KSh 2,500, Rated 4+ and the
- * four vibe tags. Each tap changes the filters in use straight away (no sheet); they combine with each
- * other and with the filters sheet, and "Clear" takes them all off in one tap. The server does the
- * filtering (GET /search), over every place, not just the first page.
+ * Explore's quick filters (pt26, plan/17 T26): Open now, Within 2 km, Under KSh 2,500, Rated 4+ and the four vibe
+ * tags. "Open now" is the last chip of the kinds row; the others are in the filters sheet (F9). They combine with each
+ * other. The server does the filtering (GET /search), over every place, not just the first page.
  */
 import { VIBE_TAGS } from "@tonightly/contracts";
-import { Chip, ChipRow } from "@/src/ui";
 import type { Filters } from "../hub/feeds";
 
 export const NEAR_KM = 2;
@@ -54,23 +52,3 @@ export function clearQuick(f: Filters): Filters {
 }
 
 export const anyQuick = (f: Filters) => QUICK.some((q) => isOn(f, q.key)) || !!f.vibes?.length;
-
-/** The analytics name of a chip turned on (packages/analytics filter_used). */
-const TRACK = { open: "open_now", near: "distance", price: "price", rated: "tag" } as const;
-export type QuickTrack = (typeof TRACK)[QuickKey] | "tag";
-
-export function QuickChips({ value, onChange }: { value: Filters; onChange: (f: Filters, turnedOn: QuickTrack | null) => void }) {
-  return (
-    <ChipRow scroll label="Quick filters">
-      {QUICK.map((q) => (
-        <Chip key={q.key} selected={isOn(value, q.key)}
-          onPress={() => onChange(toggleQuick(value, q.key), isOn(value, q.key) ? null : TRACK[q.key])}>{q.label}</Chip>
-      ))}
-      {VIBE_TAGS.map((v) => (
-        <Chip key={v.slug} selected={isOn(value, { vibe: v.slug })}
-          onPress={() => onChange(toggleQuick(value, { vibe: v.slug }), isOn(value, { vibe: v.slug }) ? null : "tag")}>{v.label}</Chip>
-      ))}
-      {anyQuick(value) ? <Chip icon="x" onPress={() => onChange(clearQuick(value), null)}>Clear filters</Chip> : null}
-    </ChipRow>
-  );
-}

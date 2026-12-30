@@ -209,7 +209,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
             returnKeyType="send"
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, height: CONTROL - 2, paddingVertical: 0, color: c.text, outlineWidth: 0 }]}
+            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, height: CONTROL - 2, paddingVertical: 0, color: c.text, outlineWidth: 0, outlineStyle: "solid" }]}
           />
           {voice === "unavailable" ? null : (
             <Pressable role="button" aria-label={listening ? "Stop listening" : "Ask by voice"} onPress={onMic} hitSlop={slop(MIC)} testID="tilly-mic"

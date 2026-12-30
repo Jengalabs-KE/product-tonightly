@@ -6,7 +6,7 @@ import { C_LOC, DPA_RIGHTS } from "@/src/shell/consents";
 import { Button, Chip, ChipRow, Icon, Notice, Pressable, Sheet, Text, space, useTheme } from "@/src/ui";
 import { AREA_CHOICES, useHubLocation } from "../hub/location";
 
-/** Header chip: "Westlands ▾". Opens the picker. */
+/** The area beside a page's title: "Westlands ›". Opens the picker. */
 export function WhereChip({ testID = "where-chip" }: { testID?: string }) {
   const loc = useHubLocation();
   const [open, setOpen] = useState(false);
@@ -15,9 +15,8 @@ export function WhereChip({ testID = "where-chip" }: { testID?: string }) {
     <>
       <Pressable role="button" feedback="dim" testID={testID} onPress={() => setOpen(true)} hitSlop={space[2]} aria-label={loc.label === "Near you" ? "Showing places near you. Change" : `Showing places for ${loc.label}. Change`}
         style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: space["cell-min"], alignSelf: "flex-start" }}>
-        <Icon name="navigation-arrow" size={15} color={c["text-muted"]} />
-        <Text variant="body" weight={600}>{loc.label}</Text>
-        <Icon name="caret-down" size={13} color={c["text-muted"]} />
+        <Text variant="body" weight={600} color="primary-text">{loc.label}</Text>
+        <Icon name="caret-right" size={13} color={c["primary-text"]} />
       </Pressable>
       <WhereSheet open={open} onClose={() => setOpen(false)} />
     </>

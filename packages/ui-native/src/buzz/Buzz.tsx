@@ -39,7 +39,7 @@ export function BuzzPill({ text, testID }: BuzzPillProps) {
     <View accessible aria-label={text.spoken} testID={testID} data-buzz={text.icon}
       style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 22, paddingHorizontal: 8, borderRadius: 999, backgroundColor: bg, alignSelf: "flex-start" }}>
       <BuzzIcon kind={text.icon} size={13} color={fg} />
-      <Text variant="caption" color="inherit" style={[fontFor(theme, "body", 700), { color: fg, fontSize: 11, lineHeight: 14, letterSpacing: 0.3 }]}>{text.pill}</Text>
+      <Text variant="caption" color="inherit" style={[fontFor(theme, "body", 700), { color: fg, fontSize: 12, lineHeight: 16 }]}>{text.pill}</Text>
     </View>
   );
 }

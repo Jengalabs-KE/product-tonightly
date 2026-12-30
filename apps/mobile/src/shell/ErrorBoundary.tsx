@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { View } from "react-native";
 import { Appear } from "@/src/ui/motion";
+import { useSafeLine } from "./Shell";
 
 type Props = { children: ReactNode; onError?: (error: Error, info: ErrorInfo) => void; fallback?: (reset: () => void) => ReactNode };
 
@@ -10,18 +11,21 @@ type Props = { children: ReactNode; onError?: (error: Error, info: ErrorInfo) =>
 export const ERROR_SCREEN = {
   title: "Something went wrong on this screen.",
   body: "Your plans and votes are safe.",
+  /** For somebody who is not signed in, or whose account waits to be deleted. */
+  bodyOther: "Try again, or go back to Today.",
   actions: ["Try again", "Go to Today"],
 } as const;
 
 /** The kit's error state on the page colour: Try again (tinted) and Go to Today (plain). */
 export function ErrorScreen({ onTryAgain, onToday }: { onTryAgain: () => void; onToday: () => void }) {
   const c = useTheme().colors;
+  const safe = useSafeLine();
   return (
     <View style={{ flex: 1, justifyContent: "center", backgroundColor: c.bg, paddingHorizontal: tokens.space.gutter }} testID="error-boundary">
       <Appear>
         <ErrorState
           title={ERROR_SCREEN.title}
-          body={ERROR_SCREEN.body}
+          body={safe ? ERROR_SCREEN.body : ERROR_SCREEN.bodyOther}
           actions={[...ERROR_SCREEN.actions]}
           onAction={(i) => (i === 1 ? onToday() : onTryAgain())}
         />

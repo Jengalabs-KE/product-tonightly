@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Appear, Button, Chip, ChipRow, Icon, MyBubble, Notice, Pressable, TAP, Tag, Text, TillyBubble, space, useTheme } from "@/src/ui";
 import { nav } from "@/src/features/me/nav";
+import { AREA_CHOICES } from "../../explore/hub/location";
 import type { AskOption, AskQuota } from "../model/contract";
 import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
@@ -71,6 +72,17 @@ function QuotaLine({ q }: { q: AskQuota }) {
 }
 
 /**
+ * The answers in the area that was asked for, and the ones in another area (F11). "Westlands" and "Near Westlands" are
+ * how the question was read. With no area asked for, or an answer that names none, nothing is called further away.
+ */
+export function byArea(options: AskOption[], understood: readonly string[]): { here: AskOption[]; further: AskOption[] } {
+  const said = understood.map((u) => u.replace(/^near /i, "").toLowerCase());
+  const asked = new Set(AREA_CHOICES.map((a) => a.name.toLowerCase()).filter((n) => said.includes(n)));
+  const far = (o: AskOption) => asked.size > 0 && !!o.area && !asked.has(o.area.toLowerCase());
+  return { here: options.filter((o) => !far(o)), further: options.filter(far) };
+}
+
+/**
  * One Ask and Tilly's answer. The first Ask from the Ask bar reads as a results page (big pick card,
  * then rows); later turns read as a chat (prototype "Tilly chat").
  */
@@ -90,6 +102,7 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
   const toCheck = new Set(a?.kind === "no_results" ? a.toCheck?.map((o) => o.refId) : []);
   const checking = shown.filter((o) => toCheck.has(o.refId));
   const fitting = shown.filter((o) => !toCheck.has(o.refId));
+  const { here, further } = byArea(fitting, turn.understood);
   const indent = results ? 0 : INDENT;
 
   return (
@@ -132,7 +145,9 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {checking.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{checking.map(card)}</Appear> : null}
       {a?.kind === "no_results" && fitting.length ? <View style={{ marginLeft: indent }} testID="closest-label"><Text variant="footnote" weight={600} color="text-muted">Closest we have</Text></View> : null}
       {/* The cards fade in over the skeleton; nothing moves. */}
-      {fitting.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{fitting.map(card)}</Appear> : null}
+      {here.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{here.map(card)}</Appear> : null}
+      {further.length ? <View style={{ marginLeft: indent }} testID="further-label"><Text variant="footnote" weight={600} color="text-muted" heading>A little further away</Text></View> : null}
+      {further.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{further.map((o) => card(o, 1))}</Appear> : null}
       {!results && !all && turn.options.length > 3 ? (
         <View style={{ marginLeft: INDENT }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
       ) : null}

@@ -8,7 +8,7 @@ import type { AskOption } from "../model/contract";
 const option = {
   refId: "p1", kind: "place", title: "Saffron Yard", area: "Westlands", trust: "found", origin: "database",
   freshness: { label: "checked 2 Dec", checkedAt: "2027-12-02T09:00:00.000Z" }, sources: [{ url: "/places/p1", label: "OpenStreetMap", seenAt: "2027-12-02T09:00:00.000Z" }],
-  cautions: [], warnings: [], why: "Has a terrace",
+  actions: [], cautions: [], warnings: [], why: "Has a terrace",
 } as unknown as AskOption;
 const handlers = { onOpen: () => undefined } as never;
 

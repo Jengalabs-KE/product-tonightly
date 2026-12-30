@@ -32,13 +32,14 @@ describe("Today is a list (M5-03)", () => {
     render(<ThemeProvider theme="light"><TodayRows above={<Text>above</Text>} below={<Text>below</Text>} /></ThemeProvider>);
     await screen.findByText("Made-up Bar 3");
     const page = lists.filter((l) => !l.horizontal).at(-1)!;
-    expect(page.keys).toEqual(["picks", "whats_on", "trending_near"]);
+    expect(page.keys).toEqual(["picks", "whats_on"]);
     // A kind per row: a row's sideways place is never handed to another row.
     expect(page.kinds).toEqual(page.keys);
     const sideways = lists.filter((l) => l.horizontal);
     expect(new Set(sideways.map((l) => l.keys.join()))).toEqual(new Set([`place-${card(1).id},place-${card(2).id}`, `place-${card(3).id}`]));
     const text = document.body.textContent!;
     expect(text.indexOf("above")).toBeLessThan(text.indexOf("Row picks"));
-    expect(text.indexOf("Nothing yet.")).toBeLessThan(text.indexOf("below"));
+    expect(text).not.toContain("Nothing yet.");
+    expect(text.indexOf("Row whats_on")).toBeLessThan(text.indexOf("below"));
   });
 });

@@ -10,7 +10,7 @@ import { jobHandlers } from "../../../worker/handlers";
 import { enqueue } from "../../../worker/queue";
 import { Worker } from "../../../worker/worker";
 import { whatsappJobHandlers } from "../jobs";
-import { api, signIn, venueWithNumber, waEnv, VENUE_NUMBER_ID, type WaEnv } from "./wa-helpers";
+import { api, hostDown, saveFails, signIn, venueWithNumber, waEnv, VENUE_NUMBER_ID, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
 let jobsBefore = 0;
@@ -34,10 +34,13 @@ afterAll(async () => {
 type Person = Awaited<ReturnType<typeof signIn>>;
 const WAYS = ["off in the app", "STOP on WhatsApp", "account to be deleted", "account gone"] as const;
 const ENTRIES = ["the app", "a plan's link", "a 1:1 plan", "linked later"] as const;
-const FAILS = ["nothing", "the job, once", "the job, for hours", "the worker stopped", "the setting can not be read"] as const;
-const NEXT = ["a message was waiting", "a new message", "on again", "a second no in another way", "the account deleted meanwhile"] as const;
-const VENUE_WAYS = ["a venue's off on its page", "a venue's STOP on WhatsApp"] as const;
-const VENUE_NEXT = ["a message was waiting", "a new message", "a second no in another way"] as const;
+const FAILS = ["nothing", "the job, once", "the job, for hours", "the worker stopped", "the setting can not be read", "the host fails", "the save fails"] as const;
+const NEXT = ["a message was waiting", "a new message", "on again", "a second no in another way", "the account deleted meanwhile", "START after it", "two noes at one moment"] as const;
+/** These came later. They run for two of the four ways in: the other two differ only in what the first five and five ask. */
+const LATER: readonly string[] = ["the host fails", "the save fails", "START after it", "two noes at one moment"];
+const LATER_ENTRIES: readonly string[] = ["the app", "a 1:1 plan"];
+const VENUE_WAYS = ["a venue's off on its page", "a venue's STOP on WhatsApp", "one of two venues on the number, on its page"] as const;
+const VENUE_NEXT = ["a message was waiting", "a new message", "a second no in another way", "on again", "two noes at one moment"] as const;
 type Way = (typeof WAYS)[number] | (typeof VENUE_WAYS)[number];
 type Fail = (typeof FAILS)[number];
 
@@ -106,6 +109,16 @@ const reached = (digits: string) => e.graph.to(digits).filter((m) => {
 }).length;
 const due = () => e.admin.sql`update public.jobs set run_at = now() where kind like 'whatsapp.%' and state = 'queued'`;
 
+async function tries(b: ReturnType<typeof breaking>, times: number): Promise<void> {
+  for (let i = 0; i < times; i++) {
+    await due();
+    await b.worker.tick(20);
+  }
+}
+/** What goes on failing while the next thing happens. (The host is back: a message must be able to go.) */
+const under = (fail: Fail, run: () => Promise<void>): Promise<void> =>
+  fail === "the setting can not be read" ? unreadable(run) : fail === "the save fails" ? saveFails(e, run) : run();
+
 async function theNoFails(fail: Fail, b: ReturnType<typeof breaking>): Promise<void> {
   if (fail === "nothing" || fail === "the setting can not be read") return;
   if (fail === "the job, once") {
@@ -115,12 +128,10 @@ async function theNoFails(fail: Fail, b: ReturnType<typeof breaking>): Promise<v
   }
   if (fail === "the job, for hours") {
     b.state.left = 1_000_000;
-    for (let i = 0; i < HOURS; i++) {
-      await due();
-      await b.worker.tick(20);
-    }
-    return;
+    return tries(b, HOURS);
   }
+  if (fail === "the host fails") return hostDown(e, () => tries(b, 3));
+  if (fail === "the save fails") return saveFails(e, () => tries(b, 3));
   // The worker takes the job and dies. Another one starts, and finds it ten minutes later.
   await b.worker.claim();
   await e.restart();
@@ -220,10 +231,11 @@ async function one(way: (typeof WAYS)[number], entry: (typeof ENTRIES)[number], 
     await waiting(p.hash);
     await e.admin.sql`update public.jobs set run_at = now() + interval '1 hour' where payload ->> 'name' = 'probe' and state = 'queued'`;
   }
-  await sayNo(way, p);
+  if (next === "two noes at one moment") await Promise.all([sayNo(way, p), way === "STOP on WhatsApp" ? sayNo("off in the app", p) : stop(p.digits)]);
+  else await sayNo(way, p);
   const b = breaking();
   await theNoFails(fail, b);
-  const tell = async (run: () => Promise<void>) => (fail === "the setting can not be read" ? unreadable(run) : run());
+  const tell = (run: () => Promise<void>) => under(fail, run);
 
   // What happens next, while the no has not been carried out (or has, when nothing fails).
   if (fail === "nothing" && next !== "a message was waiting") await recover(b);
@@ -252,6 +264,12 @@ async function one(way: (typeof WAYS)[number], entry: (typeof ENTRIES)[number], 
     await gone(p.m);
     who = null;
   }
+  else if (next === "START after it") {
+    // Their own last word, on WhatsApp. An account that is to be deleted still gets nothing.
+    e.inbound.useNumber(e.wa.gateway.phoneNumberId);
+    expect((await e.deliver(e.inbound.text(p.digits, "START", new Date(Date.now() + 2000)))).status).toBe(200);
+    yesAgain = way !== "account to be deleted";
+  }
   const offBefore = reached(p.digits);
   const said = await appSays(who);
   await tell(() => probe(p.hash));
@@ -267,12 +285,16 @@ async function one(way: (typeof WAYS)[number], entry: (typeof ENTRIES)[number], 
   const c = e.rt.gateway!.ctx;
   const h = p.hash as never;
   const holds = c.consent.has(h, "wa_plan_updates") && !c.optOut.has(h) && c.vault.get(h) !== undefined;
-  const arrived = yesAgain ? holds : !holds;
+  // A START in the waiting days is kept for when they keep the account. Until then the account's no is what counts.
+  const startKept = next === "START after it" && way === "account to be deleted";
+  const arrived = yesAgain ? holds : startKept ? after === 0 : !holds;
   const fits = (s: typeof said, sent: number) => s === "signed out" || (s === "on" ? sent > 0 : s === "off" && sent === 0);
   const appTrue = (!readable || fits(said, went)) && fits(last, after);
   const sentAfter = yesAgain ? 0 : after;
   write({ way, entry, fail, next, sentWhile, sentAfter, arrived, app: said === last ? last : `${said}, then ${last}`, appTrue, ok: !sentWhile && !sentAfter && arrived && appTrue });
 }
+
+const stopsLeft = async (hash: string) => (await e.admin.sql`select 1 from public.jobs where kind = 'whatsapp.inbound' and state in ('queued', 'running') and payload ->> 'stop' = ${hash}`).length;
 
 async function oneVenue(way: (typeof VENUE_WAYS)[number], fail: Fail, next: (typeof VENUE_NEXT)[number]): Promise<void> {
   await e.admin.sql`delete from public.jobs where kind like 'whatsapp.%'`;
@@ -283,6 +305,13 @@ async function oneVenue(way: (typeof VENUE_WAYS)[number], fail: Fail, next: (typ
   const owner = await signIn(e);
   await e.admin.sql`insert into public.venue_staff (place_id, user_id, role) values (${v.placeId}, ${owner.userId}, 'owner')`;
   await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.command", { name: "venue_optin", placeId: v.placeId }, { maxAttempts: 6 }));
+  const shared = way === "one of two venues on the number, on its page";
+  const other = shared ? await venueWithNumber(e) : null;
+  if (other) {
+    await e.admin.sql`insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
+      values (${other.placeId}, 'whatsapp', ${`+${v.digits}`}, now() - interval '1 hour', 'recorded_call', 'demo-2', ${hash}, 'staff:demo')`;
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.command", { name: "venue_optin", placeId: other.placeId }, { maxAttempts: 6 }));
+  }
   await e.drain();
   await e.say(v.digits, "hello", { venueLine: true });
   const start0 = reached(v.digits);
@@ -296,28 +325,49 @@ async function oneVenue(way: (typeof VENUE_WAYS)[number], fail: Fail, next: (typ
     await waiting(hash, true);
     await e.admin.sql`update public.jobs set run_at = now() + interval '1 hour' where payload ->> 'name' = 'probe' and state = 'queued'`;
   }
-  const no = way === "a venue's off on its page" ? page : () => stop(v.digits, true);
-  await no();
+  const [no, another] = way === "a venue's STOP on WhatsApp" ? [() => stop(v.digits, true), page] : [page, () => stop(v.digits, true)];
+  if (next === "two noes at one moment") await Promise.all([no(), another()]);
+  else await no();
   const b = breaking();
   await theNoFails(fail, b);
   if (fail === "nothing" && next !== "a message was waiting") await recover(b);
-  const tell = async (run: () => Promise<void>) => (fail === "the setting can not be read" ? unreadable(run) : run());
+  const tell = (run: () => Promise<void>) => under(fail, run);
+  let yesAgain = false;
+  // For the other venue on the number messages go again, as soon as this one's off is carried out.
+  let done = false;
+  const carriedOut = () => shared && e.rt.gateway?.venueState(v.placeId)?.optedIn === false;
   if (next === "a message was waiting") {
     const w = breaking();
     await e.admin.sql`update public.jobs set run_at = now(), priority = 0 where payload ->> 'name' = 'probe' and state = 'queued'`;
     await tell(async () => void (await w.worker.tick(1)));
-  } else if (next === "a second no in another way") await (way === "a venue's off on its page" ? stop(v.digits, true) : page());
+  } else if (next === "a second no in another way") await another();
+  else if (next === "on again") {
+    yesAgain = true;
+    if (way === "a venue's STOP on WhatsApp") {
+      e.inbound.useNumber(VENUE_NUMBER_ID);
+      expect((await e.deliver(e.inbound.text(v.digits, "START", new Date(Date.now() + 2000)))).status).toBe(200);
+    } else {
+      // What the page writes for a yes (routes.ts, putVenueWhatsapp), with terms that are not final yet.
+      await e.admin.sql`update public.venue_messaging_optins set opted_out_at = null, off_reason = null, opted_in_at = now(), evidence_ref = 'demo-again' where place_id = ${v.placeId}`;
+      await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.command", { name: "venue_optin", placeId: v.placeId }, { maxAttempts: 6 }));
+    }
+  }
   const said = await says();
+  done = carriedOut() && (await stopsLeft(hash)) === 0;
   await tell(() => probe(hash, true));
-  const sentWhile = reached(v.digits) - start;
+  const sentWhile = yesAgain || done ? 0 : reached(v.digits) - start;
   await recover(b);
   const mid = reached(v.digits);
   await probe(hash, true);
   const rec = e.rt.gateway!.venueState(v.placeId);
-  const arrived = rec?.optedIn === false;
   const last = await says();
-  const sentAfter = reached(v.digits) - mid;
-  const appTrue = said === "off" && last === "off";
+  const after = reached(v.digits) - mid;
+  const stopped = way === "a venue's STOP on WhatsApp" || next === "a second no in another way" || next === "two noes at one moment";
+  /** The other venue on the number did not say no: its messages go. A STOP is the number's. */
+  const othersGo = shared && !stopped;
+  const arrived = rec?.optedIn === yesAgain && (!othersGo || (after === 2 && e.rt.gateway!.venueState(other!.placeId)?.optedIn === true));
+  const sentAfter = yesAgain || othersGo ? 0 : after;
+  const appTrue = yesAgain ? last === "on" && after === 2 : said === "off" && last === "off";
   write({ way, entry: "its page", fail, next, sentWhile, sentAfter, arrived, app: said === last ? last : `${said}, then ${last}`, appTrue, ok: !sentWhile && !sentAfter && arrived && appTrue });
 }
 
@@ -326,7 +376,11 @@ describe("a no given in any way holds", () => {
     for (const entry of ENTRIES)
       it(`${way}, came in by ${entry}`, async () => {
         const from = lines.length;
-        for (const fail of FAILS) for (const next of NEXT) if (!(way === "account gone" && next === "the account deleted meanwhile")) await one(way, entry, fail, next);
+        for (const fail of FAILS) for (const next of NEXT) {
+          if (way === "account gone" && next === "the account deleted meanwhile") continue;
+          if ((LATER.includes(fail) || LATER.includes(next)) && !LATER_ENTRIES.includes(entry)) continue;
+          await one(way, entry, fail, next);
+        }
         expect(lines.slice(from).filter((l) => !l.ok)).toEqual([]);
       }, 120_000);
   for (const way of VENUE_WAYS)

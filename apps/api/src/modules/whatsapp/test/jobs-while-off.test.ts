@@ -42,7 +42,7 @@ interface Known { m: Person; digits: string; hash: string }
 interface Case {
   what: string;
   /** What is left at the moment WhatsApp is switched off, or the no given while it is. */
-  run: (p: Known, v: { placeId: string; digits: string; owner: Person }) => Promise<void>;
+  run: (p: Known, v: { placeId: string; digits: string; owner: Person }) => Promise<unknown>;
   /** On the day WhatsApp comes on: "no" to the person, "no" to the venue, or their yes that stands. "news no": plan messages go, news do not. */
   then: "no" | "yes" | "news no" | "venue no" | "venue yes";
   /** It can not come about while WhatsApp was never on: no page or route for it. */

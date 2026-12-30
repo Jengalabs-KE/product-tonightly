@@ -7,7 +7,7 @@ import { useSession } from "@/src/consumer/session/SessionProvider";
 import { phaseOf, type NightCard } from "./card";
 import { askCrewHomeSafe, loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type AskResult, type MarkResult, type NightLoad } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
-import { NightView } from "./NightView";
+import { NightView, type SaidKey } from "./NightView";
 import { MemberAlbum } from "./Album";
 import { createTapGuard, type TapKey } from "./tapGuard";
 import "./night.css";
@@ -43,6 +43,14 @@ export function NightPage({ planId }: { planId: string }) {
   const [askNote, setAskNote] = useState<{ text: string; sent: boolean } | null>(null);
   const run = useRef(0);
   const guard = useRef(createTapGuard());
+  /** The line that says a tap went, once it is drawn: the keyboard goes there, unless it has moved on. */
+  const [went, setWent] = useState<{ key: SaidKey } | null>(null);
+  useEffect(() => {
+    if (!went) return;
+    const at = document.activeElement;
+    if (at && at !== document.body && !at.closest('[data-testid="on-the-night"]')) return;
+    document.querySelector<HTMLElement>(`[data-said="${went.key}"]`)?.focus({ preventScroll: true });
+  }, [went]);
 
   const load = useCallback(async () => {
     if (!myId) return;
@@ -70,7 +78,8 @@ export function NightPage({ planId }: { planId: string }) {
 
   const card = state.status === "ready" ? state.card : null;
   const live = state.status === "ready" && state.savedAt === null;
-  const phase = card ? phaseOf(card, now) : null;
+  // The night is on from the first "We're here", which the plan read earlier may not say yet.
+  const phase = card ? phaseOf(marks?.here.length ? { ...card, status: card.status === "cancelled" || card.status === "expired" ? card.status : "happened" } : card, now) : null;
   const wantMarks = live && (phase === "soon" || phase === "on" || phase === "after" || phase === "morning" || phase === "past");
 
   const readMarks = useCallback(async () => {
@@ -115,8 +124,10 @@ export function NightPage({ planId }: { planId: string }) {
       busy(false);
     }
     if (r === null) return;
-    if (r.ok) setMarks(r.view);
-    else setTapError(r.message);
+    if (r.ok) {
+      setMarks(r.view);
+      setWent({ key: key as SaidKey });
+    } else setTapError(r.message);
   };
 
   // "Home safe?" to the crew: one call per tap, through the same guard. The server keeps the limit.
@@ -137,6 +148,7 @@ export function NightPage({ planId }: { planId: string }) {
     if (r.ok) {
       setMarks(r.view);
       setAskNote({ text: r.note, sent: r.sent });
+      setWent({ key: "ask" });
     } else setTapError(r.message);
   };
 

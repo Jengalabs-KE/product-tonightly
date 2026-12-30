@@ -57,7 +57,8 @@ describe('"Swipe" on the plan page', () => {
     expect(loading()).toBeTruthy();
     expect(card()).toBeNull();
     line.open();
-    await settle();
+    // The file comes when it comes, also on a busy machine: wait for the card, not for a number of turns.
+    await vi.waitFor(async () => { await settle(); expect(card()).toBeTruthy(); }, { timeout: 4000 });
     expect(loading()).toBeNull();
     expect(card()).toBeTruthy();
     expect(document.activeElement).toBe(card());

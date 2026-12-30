@@ -12,6 +12,7 @@ import { clockIn, dayIn, hourIn, iDecideClosedLine, iDecideHeadline, inWords, is
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
+import { nightIsOn, nightStage } from "../../../../src/consumer/lib/night";
 import type { SelfChoice } from "../../_lib/guest/asSelf";
 import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { Frame } from "./Frame";
@@ -67,6 +68,8 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
   const d = card.iDecide;
   const you = card.you?.state ?? "invited";
   const open = !d.calledOff && (d.phase === "asking" || d.phase === "on");
+  // The server's phase is "over" from the planned end. The night is on until 6am, as on every other page.
+  const tonight = d.phase === "over" && nightIsOn(nightStage({ status: card.status, agreedWindow: { start: d.start, end: d.end } }));
   // An answer to the old time is not an answer to this one.
   const said = d.askAgain ? "invited" : you;
   const who = card.organiser ?? "The organiser";
@@ -82,14 +85,14 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
       <section className="pg-hero pg-hero--ask" style={{ backgroundImage: `url("/i-decide/${d.wallpaper}.svg")` }} aria-labelledby="pg-title" data-night={hourIn(d.start, d.timeZone) >= 17 || undefined}>
         <div className="pg-hero-top"><Logo height={22} tone="white" /><span className="pg-bar-note">No app needed</span></div>
         {card.organiser && d.phase === "asking" && !d.calledOff ? <p className="pg-hero-by"><Avatar name={card.organiser} onPhoto /><span>{card.organiser} is asking</span></p> : null}
-        <h1 className="pg-hero-title pg-ask-title" id="pg-title">{iDecideHeadline(d)}</h1>
+        <h1 className="pg-hero-title pg-ask-title" id="pg-title">{iDecideHeadline(tonight ? { ...d, phase: "on" } : d)}</h1>
         <p className="pg-hero-meta">{[isMadeUpVenueName(d.place.name) ? MADE_UP_VENUE : null, dayIn(d.start, d.timeZone), d.place.area].filter(Boolean).join(" · ")}</p>
       </section>
       <div className="pg-section pg-pad">
         {d.phase === "off" ? (
           <p className="pg-note" role="status" data-testid="is-off">{card.organiser ? `${card.organiser} called it off.` : "The organiser called it off."} There&apos;s nothing left to answer.</p>
         ) : d.phase === "over" ? (
-          <p className="pg-note" role="status" data-testid="is-over">{children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
+          <p className="pg-note" role="status" data-testid="is-over">{tonight ? "The planned end has passed. Answers are closed." : children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
         ) : d.calledOff ? (
           <p className="pg-note" role="status" data-testid="event-off">There&apos;s nothing to answer. {who} can tell you what happens next.</p>
         ) : (

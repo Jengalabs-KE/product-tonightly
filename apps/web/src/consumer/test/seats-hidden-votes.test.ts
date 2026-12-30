@@ -44,8 +44,11 @@ describe("most people and the line (T36)", () => {
   });
 
   it("shows the organiser the line, a raise to fit everyone, and the limit control", () => {
-    const h = render(React.createElement(Seats, { plan: plan({ seats }), onChange: () => undefined }));
-    expect(h).toContain("Most people");
+    const h = render(React.createElement(Seats, { plan: plan({ seats }), part: "line", onChange: () => undefined }));
+    // The limit itself is set in "Plan settings".
+    const limit = render(React.createElement(Seats, { plan: plan({ seats }), part: "limit", onChange: () => undefined }));
+    expect(limit).toContain("Most people");
+    expect(limit).toContain("8 of 8 going · 2 waiting");
     expect(h).toContain("8 of 8 going · 2 waiting");
     expect(h).toContain("Waiting in line · 2");
     expect(h).toContain("Faith");
@@ -55,17 +58,17 @@ describe("most people and the line (T36)", () => {
 
   it("shows someone waiting their place, and a seat offered with Take the seat; never the line", () => {
     const member = { ...seats, line: null };
-    const waiting = render(React.createElement(Seats, { plan: plan({ myRole: "member", myState: "invited", seats: { ...member, you: { position: 2, offerUntil: null } } }), onChange: () => undefined }));
+    const waiting = render(React.createElement(Seats, { plan: plan({ myRole: "member", myState: "invited", seats: { ...member, you: { position: 2, offerUntil: null } } }), part: "line", onChange: () => undefined }));
     expect(waiting).toContain("second in line");
     expect(waiting).toContain("Leave the line");
     expect(waiting).not.toContain("Faith");
-    const offered = render(React.createElement(Seats, { plan: plan({ myRole: "member", myState: "invited", seats: { ...member, you: { position: 1, offerUntil: "2026-12-14T09:30:00.000Z" } } }), onChange: () => undefined }));
+    const offered = render(React.createElement(Seats, { plan: plan({ myRole: "member", myState: "invited", seats: { ...member, you: { position: 1, offerUntil: "2026-12-14T09:30:00.000Z" } } }), part: "line", onChange: () => undefined }));
     expect(offered).toContain("Take the seat");
     expect(offered).toContain("A seat came free");
   });
 
   it("shows nothing to a member when there is no limit", () => {
-    expect(render(React.createElement(Seats, { plan: plan({ myRole: "member", seats: null }), onChange: () => undefined }))).toBe("");
+    for (const part of ["line", "limit"] as const) expect(render(React.createElement(Seats, { plan: plan({ myRole: "member", seats: null }), part, onChange: () => undefined }))).toBe("");
   });
 });
 

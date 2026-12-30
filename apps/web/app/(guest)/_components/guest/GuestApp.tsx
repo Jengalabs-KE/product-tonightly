@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { choiceKey, markedOptions, overtaken, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
-import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers, TIME_UP_LINE } from "../../_lib/guest/present";
+import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, guestStage, takesAnswers, TIME_UP_LINE } from "../../_lib/guest/present";
 import type { SelfChoice } from "../../_lib/guest/asSelf";
 import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { rememberLinkPlan } from "../../_lib/linkPlans";
@@ -387,7 +387,13 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
 }) {
   const w = card.winner;
   const rsvp = card.shape === "rsvp";
-  const open = takesAnswers(card);
+  // The night is on until 6am. "Happened" says only that somebody was there.
+  const stage = guestStage(card);
+  const over = stage === "over";
+  const happened = card.status === "happened";
+  const who = card.organiser ?? "The organiser";
+  // Once its planned end has passed nobody is asked if they are coming.
+  const open = takesAnswers(card) && !over && stage !== "late";
   const changed = card.status === "happened" ? null : eventStatusWord(w?.eventStatus);
   // The place closed after the decision. A guest gets no message, so this page is where they learn it.
   const placeStatus = card.status === "happened" ? null : w?.placeStatus;
@@ -398,14 +404,14 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         {off ? null : <span className="pg-tick"><CheckIcon size={30} /></span>}
-        <h1 className="pg-display">{off ?? (card.status === "happened" ? "That was the night." : rsvp ? "You're invited." : "It's on.")}</h1>
-        <p className="pg-lead">{shut ? shut : off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
+        <h1 className="pg-display">{off ?? (over ? "That was the night." : stage === "started" ? "The night has started." : rsvp && stage !== "on" && stage !== "late" ? "You're invited." : "It's on.")}</h1>
+        <p className="pg-lead">{shut ? shut : off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : over ? (!happened ? `${who}'s plan is over.` : card.you ? "Add your photos to the album below." : `${who}'s plan has happened.`) : stage === "started" ? `${who}'s plan has started.` : stage === "on" || stage === "late" ? `${who}'s plan is on now.` : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
       </section>
       <div className="pg-section pg-pad">
         <NewOrganiser card={card} />
         {changed ? <p className="pg-note" role="alert" data-testid="event-changed" style={{ marginBottom: 12 }}>{changed}. The event page says so now. Check with {card.organiser ?? "the organiser"} before you go.</p> : null}
         {w ? (
-          <div className="pg-opt" style={{ gridTemplateColumns: "auto 1fr" }}>
+          <div className="pg-opt pg-opt--vote">
             <Thumb url={w.photoUrl} />
             <div className="pg-opt-body">
               <p className="pg-opt-name">{w.name}</p>
@@ -425,7 +431,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
           <div style={{ marginTop: 16 }}><ComingPanel card={card} saving={saving} onAnswer={onAnswer} /></div>
         ) : (
           <p className="pg-sub" style={{ marginTop: 16 }} data-testid="answers-closed">
-            Answers are closed. {card.you?.state === "out" || card.status === "happened" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}
+            Answers are closed. {card.you?.state === "out" || over || stage === "started" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}
           </p>
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
@@ -433,14 +439,14 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         {/* plan/25: a guest can take back what they typed after the night too. */}
         {card.iDecide?.words?.mine ? <div style={{ marginTop: 12 }}><OwnWords code={code} text={card.iDecide.words.mine} who={card.organiser ?? "The organiser"} /></div> : null}
         {card.names ? <div style={{ marginTop: 12 }}><WhoIn card={card} /></div> : null}
-        {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
+        {takesAnswers(card) && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
             <NameField inPanel value={name} onChange={setName} onSave={onSaveName} saving={busy !== null} />
           </div>
         ) : null}
         {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
-        {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
-        {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
+        {happened && card.you ? <GuestAlbumSection code={code} /> : null}
+        {happened || over ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
         {card.you ? <MyDataLink code={code} /> : null}
       </div>
     </Frame>

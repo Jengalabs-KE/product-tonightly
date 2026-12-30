@@ -9,9 +9,11 @@ import { ALL_GONE_LINE, allGoneText, comingOf, tableSizeOf } from "./lightContra
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
+import { nightIsOn, nightStage } from "../lib/night";
 import { ActionButton, Card, Disc, Heading, Icon, LinkButton, Notice, TillyBubble } from "./kit";
+import { countWaits } from "./mainButton";
 import type { PlanData } from "./usePlan";
-import { isOpen, isShut, nobodyAnswered, onTheNight, organiserAlone, voteTimeUp, windowText } from "./words";
+import { isOpen, isShut, nobodyAnswered, organiserAlone, voteTimeUp, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 
@@ -23,7 +25,8 @@ function whoIsIn(names: string[], going: number): string {
 }
 
 /** `initial` starts the panel in a given state (tests and the screenshot script); pages never pass it. */
-export function LockPanel({ data, onChange, initial }: { data: PlanData; onChange: () => void; initial?: { deciding?: boolean } }) {
+/** `main`: locking is the one filled button of the page. */
+export function LockPanel({ data, main = true, onChange, initial }: { data: PlanData; main?: boolean; onChange: () => void; initial?: { deciding?: boolean } }) {
   const { api } = useSession();
   const { plan, pitches, totals } = data;
   const [deciding, setDeciding] = useState(initial?.deciding ?? false);
@@ -42,6 +45,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   if (plan.myRole !== "organiser") return null;
   const alone = organiserAlone(plan);
   const unheard = nobodyAnswered(plan);
+  const waits = countWaits(data);
   const timeUp = voteTimeUp(plan);
   if (!pitches.length) {
     // Nothing to decide on yet: say what to do (F19). The pitch list has the button.
@@ -103,8 +107,9 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
               ? "The time to vote is over. Lock it when you're ready, then check the pick."
               : `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
           </Text>
+          {waits ? <Text variant="body" color="2" as="p" className="plw-card-note">{waits}</Text> : null}
           <div className="plw-row plw-card-body">
-            <ActionButton onClick={() => void lock()} icon="check">Lock it now</ActionButton>
+            <ActionButton kind={main ? "filled" : "tinted"} onClick={() => void lock()} icon="check">Lock it now</ActionButton>
           </div>
           {error ? <div className="plw-gap-top"><Notice tone="warning">{error}</Notice></div> : null}
         </>
@@ -114,7 +119,8 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
 }
 
 /** `initial` gives the winner's place without the API (tests and the screenshot script); pages never pass it. */
-export function Decided({ data, onChange, initial, settle }: { data: PlanData; onChange: () => void; initial?: { place?: Place }; settle?: boolean }) {
+/** `main`: the page's one filled button is in here (not while a seat is being kept for you). */
+export function Decided({ data, main: here = true, onChange, initial, settle }: { data: PlanData; main?: boolean; onChange: () => void; initial?: { place?: Place }; settle?: boolean }) {
   const { api } = useSession();
   const { plan, result, pitches } = data;
   const [busy, setBusy] = useState<string | null>(null);
@@ -174,25 +180,31 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
   const when = windowText(plan);
   // pt4: a real place in the friends' test is saved and planned, never booked.
   const noBooking = organiser ? place?.bookingNote ?? null : null;
-  const tonight = onTheNight(plan);
   // The booking page is the organiser's: ask for the table and save the answer, or open the one saved.
   const booked = plan.status === "booking" || plan.status === "booked";
   const canBook = organiser && !!winner.placeId && (booked || (plan.status === "locked" && !noBooking));
   // A place we know is shut takes no table; one booked by hand can still be saved.
   const shut = isShut(place) || !!closed;
-  const bookingLink = !canBook ? null : booked ? "See the booking" : shut ? "Booked it? Save it here" : "Book the table";
-  // One filled button here: "Book the table" when it shows, else the night screen on the night, else "Square up".
+  // Nor does a night whose planned end has passed.
+  const stage = nightStage({ ...plan, startsAt: winner.target?.startsAt });
+  const over = stage === "over";
+  const tonight = nightIsOn(stage);
+  const bookingLink = !canBook ? null : booked ? "See the booking" : shut || over || stage === "late" ? "Booked it? Save it here" : "Book the table";
+  // One filled button here. While the night is on, until 6am: "Open the night", for everybody. Before that "Book the
+  // table" when it shows, else on the day the night page, else the way there. From 6am "Square up". An event or a
+  // place that is off has none.
   const bookIsMain = bookingLink === "Book the table";
+  const main = !here ? null : tonight ? "night" : bookIsMain ? "book" : over ? "square" : stage === "day" ? "night" : off ? null : "way";
 
   return (
     <div className="plw-sections">
       <section className={settle ? "plw-itson plw-settle" : "plw-itson"} aria-labelledby="itson-h">
         <div className="plw-itson-head">
           {off ? null : <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>}
-          <p className={off ? "plw-itson-kicker plw-itson-off t-overline" : "plw-itson-kicker t-overline"}>{off ?? "It's on"}</p>
-          <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
+          <p className={off ? "plw-itson-kicker plw-itson-off t-headline" : "plw-itson-kicker t-display"}>{off ?? (over ? "It was on" : "It's on")}</p>
+          <Heading id="itson-h" variant="title-1">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
           {isMadeUpVenueName(place?.name ?? name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
-          <Text variant="body" color="2" as="p">{when} · {going} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
+          <Text variant="body" color="2" as="p">{when} · {going} {over ? "in" : "coming"}{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>
         {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
         {closed ? <Notice tone="warning">{closed}</Notice> : null}
@@ -228,16 +240,16 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
           <div><dt>Who</dt><dd>{whoIsIn(coming.map((m) => m.firstName ?? "Guest"), going)}{maybe ? ` · ${maybe} maybe` : ""}</dd></div>
         </dl>
         <div className="plw-row plw-gap-top">
-          {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
-          {tonight ? <LinkButton href={`/night/${plan.id}`} kind={bookIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
-          <LinkButton href={`/night/${plan.id}/square-up`} kind={bookIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
+          {tonight || stage === "day" ? <LinkButton href={`/night/${plan.id}`} kind={main === "night" ? "filled" : "tinted"} size="sm">Open the night</LinkButton> : null}
+          {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind={main === "way" ? "filled" : "tinted"} size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
+          <LinkButton href={`/night/${plan.id}/square-up`} kind={main === "square" ? "filled" : "tinted"} size="sm">Square up</LinkButton>
         </div>
         {noBooking ? <Notice tone="dusk">{noBooking}</Notice> : null}
         {bookingLink ? (
           <div className="plw-stack plw-gap-top">
             {bookIsMain ? <Text variant="footnote" color="muted" as="p">Ask them for a table for {seats}, {when}. Plansy has not messaged them.</Text> : null}
             <div className="plw-row">
-              <LinkButton href={`/plans/${plan.id}/booking`} kind={bookIsMain ? "filled" : "tinted"} size="sm">{bookingLink}</LinkButton>
+              <LinkButton href={`/plans/${plan.id}/booking`} kind={main === "book" ? "filled" : "tinted"} size="sm">{bookingLink}</LinkButton>
             </div>
           </div>
         ) : null}

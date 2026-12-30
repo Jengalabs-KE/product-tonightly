@@ -3,17 +3,17 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { markPromptSeen, promptSeen, browserStore } from "../../_lib/prompt";
-import { closesLine, guestPlus, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
+import { closesLine, guestPlus, guestStage, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
 import { type GuestCard, type GuestOption, type VoteValue } from "../../_lib/guest/contract";
-import { CheckIcon, CloseIcon, ImageIcon, PhoneIcon } from "./Icons";
+import { CheckIcon, CloseIcon, PhoneIcon } from "./Icons";
 import { Logo } from "./Logo";
 
-const initial = (name: string): string => Array.from(name.trim())[0] ?? "?";
+const initial = (name: string): string => (Array.from(name.trim())[0] ?? "?").toLocaleUpperCase();
 
 /** A calm avatar: the first letter on grey (the design uses initials only as a fallback). */
 export function Avatar({ name, size = 26, onPhoto = false }: { name: string; size?: number; onPhoto?: boolean }) {
   return (
-    <span className={onPhoto ? "pg-avatar" : "pg-avatar pg-avatar--plain"} style={{ width: size, height: size, fontSize: Math.round(size * 0.46) }} aria-hidden>
+    <span className={onPhoto ? "pg-avatar" : "pg-avatar pg-avatar--plain"} style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size * 0.46)) }} aria-hidden>
       {initial(name)}
     </span>
   );
@@ -46,13 +46,10 @@ export function NewOrganiser({ card }: { card: GuestCard }) {
   return <p className="pg-note" role="status" data-testid="new-organiser" style={{ marginBottom: 12 }}>This plan has a new organiser{card.organiser ? `: ${card.organiser}` : ""}.</p>;
 }
 
+/** A place's photo. Without one there is no box: an empty one helps nobody choose (F16). */
 export function Thumb({ url }: { url: string | null }) {
   const style = photoStyle(url);
-  return (
-    <span className="pg-thumb" style={style} role={style ? undefined : "img"} aria-label={style ? undefined : "No photo yet"}>
-      {style ? null : <ImageIcon />}
-    </span>
-  );
+  return style ? <span className="pg-thumb" style={style} aria-hidden /> : null;
 }
 
 function CountLine({ o, simple }: { o: GuestOption; simple: boolean }) {
@@ -129,7 +126,7 @@ export function VoteOptions({ options, onVote, failed }: OptionsProps) {
                   aria-label={`${VOTE_LABEL[v]} on ${o.name}`}
                   onClick={() => (o.mine === v ? undefined : onVote(o.pitchId, v))}
                 >
-                  {VOTE_LABEL[v]}
+                  {v === "in" && o.mine === v ? <CheckIcon size={18} /> : null}{VOTE_LABEL[v]}
                 </button>
               ))}
             </div>
@@ -193,6 +190,7 @@ export function WhoIn({ card }: { card: GuestCard }) {
   if (!card.names || card.names.length === 0) return null;
   const plus = guestPlus(card.plusGuests);
   const line = namesLine(card.names);
+  const stage = guestStage(card);
   return (
     <div className="pg-panel" data-testid="who-in">
       <div className="pg-who">
@@ -200,7 +198,7 @@ export function WhoIn({ card }: { card: GuestCard }) {
           {card.names.slice(0, 5).map((n, i) => <Avatar key={`${n}-${i}`} name={n} size={32} />)}
         </span>
         <div className="pg-grow">
-          <p className="pg-label">{card.status === "happened" ? "Who came" : "Who's coming"}</p>
+          <p className="pg-label">{stage === "started" ? "Who's in" : stage !== "over" ? "Who's coming" : card.status === "happened" ? "Who came" : "Who was in"}</p>
           <p className="pg-sub">{line}{plus ? ` · ${plus}` : ""}</p>
         </div>
       </div>

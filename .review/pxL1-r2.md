@@ -96,7 +96,7 @@ Major 2 is one by the brief's rule, as a sentence is not so. It errs to the safe
 | 1 | Home page: `apps/web/src/consumer/consumer.css:85` | With no scripts, in light colours, the line "Tilly needs JavaScript" is white on white. The person sees an empty white strip. In dark colours it can be read | Give `.c-ask-off` the field's own text colour | No | No |
 | 2 | `AskHeld.tsx:47`, `AskSend.tsx:11`, `TillyCard.tsx:35` | On a slow line (1.5 s) a person sends a question and types the next one before the page has changed. The letters are gone and the card takes the focus. True for the field on the page and the one in the bar. The question that was sent is safe | Keep what was typed since, and count it as typing | No | Yes in effect: there the whole page changed |
 | 3 | The card: `apps/web/src/consumer/me/tillyAnswer.ts:85` | "Allow" is tapped and the server never replies. After 20 seconds both buttons are still off and nothing is said. A reload brings the card back | The same time limit as for reading | No | No |
-| 4 | Tests | Two pieces can be taken out and no test turns red: trying again when the connection is back (`TermsLater.tsx:23`), and holding the question again at the end of a sign-in (`AskAnswer.tsx:187`, no longer needed). A comment in `consentFlow.ts:113` still says that Tilly answers on the website before an answer | One test, one line less, one comment | Taken out | No |
+| 4 | Tests | Three pieces can be taken out and no test turns red: trying again when the connection is back (`TermsLater.tsx:23`), and holding the question again at the end of a sign-in (`AskAnswer.tsx:187`, no longer needed), and the focus on the card when an error is said (`TillyCard.tsx:47`). A comment in `consentFlow.ts:113` still says that Tilly answers on the website before an answer | Two tests, one line less, one comment | Taken out | No |
 | 5 | Ask page, a link that brings its words | An open privacy point: page and severity only | The orchestrator has it | No | Yes |
 | 6 | Ask page, a computer that people share | An open privacy point: page and severity only | The orchestrator has it. The owner's choice | No | No |
 | 7 | Sign-out, and the notice `/privacy/app` | An open privacy point: page and severity only | The orchestrator has it | No | No |
@@ -159,6 +159,8 @@ The API's Ask tests, and the site's test of the app notice:
 | Minor 4: shown as off; shown when the answers cannot be loaded | 2, 1 |
 | The sentence in the notices; the line on the Privacy page | 1, 1 |
 
+One more piece was taken out and no test turned red: the card takes the focus again when an error is said on it. It works in the browser. It belongs with minor 4.
+
 A first run of these, with three going at once, had one failure in the control too. It was thrown away. The control then passed 5 of 5 on a quieter machine. A test in these files can fail when the machine is very busy.
 
 **Older tests:** the changes since `71a9c0321` read line by line. None is weaker. `browserKeys` now checks a chosen sign-out and an ended sign-in apart.
@@ -179,7 +181,7 @@ Majors 1 and 2 need no row: they are put right before landing.
 | pxL1 round 2, #1 | `.review/pxL1-r2.md`; apps/web/src/consumer/consumer.css:85 | With no scripts, the line "Tilly needs JavaScript" on the home page is white on white in light colours. Give it the field's text colour. | minor |
 | pxL1 round 2, #2 | `.review/pxL1-r2.md`; apps/web/app/(consumer)/ask/AskHeld.tsx:47; apps/web/src/consumer/components/AskSend.tsx:11 | On a slow line, what a person types while the Ask page is still coming is lost, and the card takes the focus. | minor |
 | pxL1 round 2, #3 | `.review/pxL1-r2.md`; apps/web/src/consumer/me/tillyAnswer.ts:85 | "Allow" with a server that never replies: both buttons stay off and nothing is said. Give the save a time limit. | minor |
-| pxL1 round 2, #4 | `.review/pxL1-r2.md`; apps/web/src/consumer/session/TermsLater.tsx:23; apps/web/app/(consumer)/ask/AskAnswer.tsx:187; apps/web/src/consumer/me/consentFlow.ts:113 | No test for trying again when the connection is back. One line is no longer needed. One comment is out of date. | minor |
+| pxL1 round 2, #4 | `.review/pxL1-r2.md`; apps/web/src/consumer/session/TermsLater.tsx:23; apps/web/app/(consumer)/ask/AskAnswer.tsx:187; apps/web/src/consumer/me/consentFlow.ts:113 | No test for trying again when the connection is back, or for the focus on the card when an error is said (TillyCard.tsx:47). One line is no longer needed. One comment is out of date. | minor |
 | pxL1 round 2, #5 | `.review/pxL1-r2.md`; Ask page of the website | A small privacy point, on `main` too; the detail is with the orchestrator. | minor |
 | pxL1 round 2, #6 | `.review/pxL1-r2.md`; Ask page of the website | A small privacy point; the detail is with the orchestrator. | owner's choice |
 | pxL1 round 2, #7 | `.review/pxL1-r2.md`; sign-out on the website; `/privacy/app` | A small privacy point; the detail is with the orchestrator. | minor |

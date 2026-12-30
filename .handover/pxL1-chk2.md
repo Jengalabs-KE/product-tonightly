@@ -42,7 +42,7 @@ The API's Ask tests, and the site's `app-privacy.test.ts`:
 # fail 0
 ```
 
-Pieces taken out: 23 of this repair, beside a control (97 passed). 21 turned tests red, 2 did not (minor 4).
+Pieces taken out: 24, beside a control (97 passed). 21 turned tests red, 3 did not (minor 4).
 
 In a browser, on the built web app with the real API and a stand-in for the outside AI service: 72 walks and the special cases in the report.
 
@@ -59,7 +59,7 @@ The seven points of the task:
 4. Keyboard, reading order and 320 x 568: fine.
 5. The consent words: the same bytes in three places. The server's lock: not changed since round 1.
 6. Size: no page over 300 KB, on the tip and on the join.
-7. New tests: red without their change, but for two pieces. Older ones: none weaker.
+7. New tests: red without their change, but for three pieces. Older ones: none weaker.
 
 ## Known limits
 

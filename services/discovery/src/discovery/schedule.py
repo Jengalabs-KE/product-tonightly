@@ -254,9 +254,8 @@ class Scheduler:
         self.writer.ensure_sources(now)
         self.writer.load_optouts(self.optout)
         # Hosts that pushed back on an earlier tick rest; a new pushback is remembered for the next ones.
-        self.fetcher.cooldowns.update(self.store.host_blocks(now))
-        self.fetcher.reads = self.store.page_reads(self.clock)  # the same page at most once an hour, whoever asks
-        self.fetcher.on_block = lambda host, reason, until: self.store.block_host(host, reason, until)
+        # The same page at most once an hour, whoever asks; opt-outs are read again before each request.
+        self.store.join(self.fetcher, self.clock)
         self._notice_breaker_resets(now)
         src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now, self._breaker_since())
         self._persist_breakers(src_breakers)
@@ -345,6 +344,7 @@ class Scheduler:
         limit = min(int(cfg.get("limit", toprecheck.TOP_LIMIT)), toprecheck.TOP_LIMIT)
         ranking, why = toprecheck.most_viewed_places(self.db, now, int(cfg.get("weeks_of_views", 4)), limit)
         places = toprecheck.select_top(self.store, ranking, limit)
+        self.writer.load_optouts(self.optout)
         budget = SourceBudget(max_fetches=limit, max_seconds=30 * 60)
         if night is not None:
             _, end = self.cfg.window_bounds(night, now)
@@ -612,6 +612,7 @@ class Scheduler:
     # -------------------------------------------------------------- re-checks
 
     def recheck(self, now: datetime) -> dict[str, Any]:
+        self.writer.load_optouts(self.optout)  # a no given during the night counts from here
         budget = SourceBudget(max_fetches=self.cfg.recheck_pages_per_tick, max_seconds=10 * 60)
         results = run_rechecks(self.store, BudgetedFetcher(self.fetcher, budget), self.optout, now,
                                gate=venue_gate(self.city, self.data_dir))

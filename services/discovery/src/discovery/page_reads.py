@@ -9,8 +9,13 @@ and a page that was asked for in the last hour is not asked for again.
   within the hour either.
 - Two spellings of one address are one page (`optout_link.url_key`: no scheme, `www.`, closing slash,
   tracking or language parameter, upper or lower case). When in doubt they are one page.
-- The mark is one row, taken in one statement, so of two workers that ask at once only one may read.
-- The row holds a hash of the address and a time: no address, nothing that was on the page.
+- A parameter we do not know (`?x=1`) may name another page (`?page=2`) or nothing at all. For our own jobs it is
+  another page: their addresses come from the site. For a link that a person pasted it is not (`pasted_address`):
+  only the path and a parameter known to name one thing count. So every read also leaves a second mark, for its
+  path (`path_key`), and a pasted link is read only when that one is free (Tilly's reader; nothing here takes a
+  pasted link).
+- The mark is taken in one step, so of two workers that ask at once only one may read.
+- The rows hold a hash of the address and a time: no address, nothing that was on the page.
 
 The rows live in `discovery_host_blocks`, the table of what may not be asked again before a moment. Their
 key starts with "page:", so they are never taken for a host. Tilly's reader (services/agents/src/live/
@@ -27,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from .optout_link import url_key
+from .optout_link import _BLANK, _ONE_THING, url_key
 
 READ_GAP = timedelta(hours=1)
 PREFIX = "page:"
@@ -38,6 +43,22 @@ ANSWERED = "page read, answered"
 def page_key(url: str) -> str:
     """The key of a page's row: the hash of its address in the one shared spelling."""
     return PREFIX + hashlib.sha256((url_key(url) or url.strip()).encode()).hexdigest()
+
+
+def pasted_address(url: str) -> str:
+    """A pasted link by what is known to name a page: its path, and the parameters that name one thing (`?id=7`).
+    Any other addition is dropped, `;jsessionid=...` in the path too. A name given twice names nothing for sure."""
+    page, _, params = (url_key(url) or url.strip()).partition("?")
+    page = "/".join(p for p in (part.partition(";")[0] for part in page.split("/")) if p)
+    named = sorted({p for p in _BLANK.sub("", params).split("&") if _ONE_THING.match(p)})
+    if len({p.partition("=")[0] for p in named}) < len(named):
+        named = []
+    return page + (f"?{'&'.join(named)}" if named else "")
+
+
+def path_key(url: str) -> str:
+    """The key of the second mark: "some page at this path was read". Never the key of a page itself."""
+    return PREFIX + hashlib.sha256(f"path {pasted_address(url)}".encode()).hexdigest()
 
 
 def _wall_clock() -> datetime:
@@ -76,7 +97,7 @@ class PageReads:
                 self._local[key] = (until, False)
                 return None
         else:
-            held = self.store.claim_page(key, now, until, ASKED)
+            held = self.store.claim_page(key, now, until, ASKED, path_key(url))
             if held is None:
                 return None
             held = (held[0], held[1] == ANSWERED)

@@ -16,7 +16,7 @@ from typing import Any, Callable
 from .adapters import REGISTRY, AdapterContext
 from .config import CityConfig, SourceConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
-from .fetch import Blocked, Fetcher, FetchError, PoliteFetcher, ReadRecently
+from .fetch import Blocked, Fetcher, FetchError, PoliteFetcher, ReadRecently, gone_code
 from .freshness import next_check_at
 from .models import Decision, Event, EventStatus, Item, stable_id, to_jsonable
 from .normalise import normalise
@@ -117,7 +117,7 @@ class PageLinkChecker:
         except Blocked:
             result: bool | None = None  # we may not look; that is not proof it is broken
         except FetchError as e:
-            result = False if re.search(r"HTTP (404|410)", str(e)) else None
+            result = False if gone_code(e) else None  # only "gone" proves the link broken
         else:
             words = [w for w in norm_name(item.display_name).split() if len(w) > 2]
             page = norm_name(re.sub(r"<[^>]+>", " ", resp.text))
@@ -221,6 +221,7 @@ def run(
         if before_source is not None and not before_source(src):
             report.per_source[src.id] = {"found": 0, "dropped": 0, "errors": [], "skipped": True}
             continue
+        store.load_optouts_into(optout)  # a no given while the sources before it were read counts for this one
         src_ctx = ctx if fetcher_for is None else replace(ctx, fetcher=fetcher_for(src))
         adapter = REGISTRY[src.adapter](src, src_ctx)
         res = adapter.collect()
@@ -239,10 +240,15 @@ def run(
                                      "not_cleared": len(skipped_pages)}
     report.raw_count = len(raws)
 
-    # 2. Normalise, skipping anything taken down before
+    # 2. Normalise, skipping anything taken down before, or opted out since its source was read
+    store.load_optouts_into(optout)
     taken_down = store.taken_down_ids()
     fresh: list[Item] = []
     for raw in raws:
+        why = optout.item_blocked(raw)
+        if why:
+            report.dropped.append((raw.fields.get("title") or raw.fields.get("name") or raw.url, why))
+            continue
         try:
             item = normalise(raw, city)
         except Exception as e:  # noqa: BLE001 (one bad record must not stop the run)

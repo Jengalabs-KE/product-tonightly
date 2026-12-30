@@ -32,7 +32,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from .fetch import Blocked, FetchError, SourceBlocked
+from .fetch import Blocked, FetchError, ReadRecently, SourceBlocked
 
 # ------------------------------------------------------------------ genres
 
@@ -410,6 +410,8 @@ def _run_one(src: ChartSource, tz: ZoneInfo, store: ChartStore, fetcher, now: da
     headers = {"If-None-Match": state["etag"]} if state.get("etag") else None
     try:
         resp = fetcher.get(src.chart_url, headers=headers) if headers else fetcher.get(src.chart_url)
+    except ReadRecently as e:  # another run read it within the hour: nothing is wrong, and nothing is known to be new
+        return ChartResult(src.id, "unchanged", f"read {e.last.minutes} min ago; not asked again within the hour")
     except Blocked as e:
         alert(f"source_blocked:{src.id}", "warn", f"{src.id}: refused before fetching ({e}); source stopped this run")
         return ChartResult(src.id, "blocked", str(e), requests=1)

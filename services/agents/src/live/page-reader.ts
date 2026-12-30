@@ -6,7 +6,8 @@
  * - robots.txt is read and obeyed for every host; if it cannot be read, nothing is fetched there;
  * - logged out, no cookies, an honest user agent, one page per host at a time, a gap between them;
  * - a 401, 403, 407 or 429, a challenge or captcha page, or a redirect to a login page stops that
- *   host for the rest of the run: we never retry another way;
+ *   host for a day, for discovery too: we never retry another way (the rest is kept in the shared rows, so it
+ *   outlives a restart, and a site that refused discovery is not asked here either);
  * - a site that discovery refuses or holds (never-read-sites.ts) is asked nothing, robots.txt included;
  * - the same page is asked for at most once an hour, whoever asks (page-reads.ts); no copy of a page is kept,
  *   so a second reader is told when it was read (the finder keeps the facts it took, with that time);
@@ -26,7 +27,7 @@ import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { Costed, ExtractedPage, PageExtract } from '../tools/interfaces.js';
 import { NEVER_READ_SITES } from './never-read-sites.js';
-import { MemoryPageReads, PageReads, pageKey, type PageReadRows } from './page-reads.js';
+import { MemoryPageReads, PageReads, pageKey, restHost, type PageReadRows } from './page-reads.js';
 import { LiveToolError } from './web-search.js';
 
 export const READER_AGENT = 'PlansyReader';
@@ -380,19 +381,19 @@ export class PoliteReader implements PageExtract {
     return 'unknown';
   }
 
-  async fetch(url: string, opts: { timeoutMs: number }): Promise<Costed<ExtractedPage>> {
+  async fetch(url: string, opts: { timeoutMs: number; pasted?: boolean }): Promise<Costed<ExtractedPage>> {
     const deadline = this.now() + Math.max(500, opts.timeoutMs);
     let current = cleanUrl(new URL(url));
     const asked: URL[] = []; // every address of this one read
     for (let hop = 0; hop <= 3; hop++) {
       const rules = await this.checkAllowed(current, deadline);
-      const res = await this.get(current, deadline, rules.delayMs, asked);
+      const res = await this.get(current, deadline, rules.delayMs, asked, opts.pasted);
       if ([301, 302, 303, 307, 308].includes(res.status)) {
         const loc = res.headers.get('location');
         await res.body?.cancel().catch(() => undefined);
         if (!loc) throw new LiveToolError(`${current.host}: redirect without a target`, false, 'http');
         const next = new URL(loc, current);
-        if (LOGIN_PATHS.some((p) => next.pathname.toLowerCase().includes(p))) this.stop(current.hostname, 'redirected to a login page');
+        if (LOGIN_PATHS.some((p) => next.pathname.toLowerCase().includes(p))) await this.stop(current.hostname, 'redirected to a login page');
         current = cleanUrl(next);
         continue;
       }
@@ -413,13 +414,29 @@ export class PoliteReader implements PageExtract {
     const host = u.hostname.toLowerCase();
     // Before the name look-up and robots.txt, and on every hop: a refused site gets no request at all.
     if (NEVER_FETCH.some((d) => onEntry(u, d))) throw new LiveToolError(`${host} is never fetched by the reader`, false, 'not_allowed');
-    const since = this.blocked.get(host);
-    if (since !== undefined && this.now() - since < DAY_MS) throw new LiveToolError(`${host} pushed back earlier; not retrying`, false, 'blocked');
+    if (await this.resting(host)) throw new LiveToolError(`${host} pushed back earlier; not retrying`, false, 'blocked');
     if (await this.o.isOptedOut?.(host, u.toString())) throw new LiveToolError(`${host} has opted out`, false, 'not_allowed');
     await this.checkAddress(host);
     const rules = await this.robotsFor(u, deadline);
     if (!robotsAllows(rules, u.pathname + u.search)) throw new LiveToolError(`${u.host}${u.pathname}: disallowed by robots.txt`, false, 'not_allowed');
     return rules;
+  }
+
+  private async resting(host: string): Promise<boolean> {
+    const since = this.blocked.get(restHost(host));
+    if (since !== undefined && this.now() - since < DAY_MS) return true;
+    try {
+      return await this.reads.rests(host);
+    } catch {
+      // Nobody can say whether this site refused us, so it is not asked.
+      throw new LiveToolError(`${host}: could not tell whether this site may be asked; not looked up`, true, 'network');
+    }
+  }
+
+  /** The host refused us: nobody asks it for a day. The note for the others may fail; we stop anyway. */
+  private async rest(host: string, reason: string): Promise<void> {
+    this.blocked.set(restHost(host), this.now());
+    await this.reads.rest(host, reason).catch(() => undefined);
   }
 
   private async checkAddress(host: string): Promise<void> {
@@ -462,7 +479,7 @@ export class PoliteReader implements PageExtract {
       await res.body?.cancel().catch(() => undefined);
       return BLOCK_ALL; // redirected (often to a login page): treat as unreadable
     }
-    if (res.status === 429) this.blocked.set(u.hostname.toLowerCase(), this.now());
+    if (res.status === 429) await this.rest(u.hostname, 'HTTP 429 on robots.txt');
     if (res.status === 401 || res.status === 403 || res.status === 429 || res.status >= 500) {
       await res.body?.cancel().catch(() => undefined);
       return BLOCK_ALL;
@@ -482,7 +499,7 @@ export class PoliteReader implements PageExtract {
    * One GET, never following redirects (each hop is checked again). A page (`asked` given) goes at a polite
    * pace per host and at most once an hour; robots.txt does neither.
    */
-  private async get(u: URL, deadline: number, crawlDelayMs?: number, asked?: URL[]): Promise<Response> {
+  private async get(u: URL, deadline: number, crawlDelayMs?: number, asked?: URL[], pasted = false): Promise<Response> {
     const host = u.hostname.toLowerCase();
     if (asked) {
       const delay = Math.max(this.o.minIntervalMs ?? 5_000, Math.min(crawlDelayMs ?? 0, 60_000));
@@ -495,7 +512,7 @@ export class PoliteReader implements PageExtract {
       if (slot > this.now()) await this.sleep(slot - this.now());
       if (deadline <= this.now()) throw new LiveToolError(`${host} timed out`, true, 'timeout');
       try {
-        await this.count(u, asked);
+        await this.count(u, asked, pasted);
       } catch (e) {
         // Nothing was asked of the host, so its next page need not wait for this one.
         if (this.lastHit.get(host) === slot) {
@@ -520,12 +537,12 @@ export class PoliteReader implements PageExtract {
   }
 
   /** The hourly limit, right before the request. A forward to another spelling of a page (http to https) is the same read. */
-  private async count(u: URL, asked: URL[]): Promise<void> {
+  private async count(u: URL, asked: URL[], pasted: boolean): Promise<void> {
     if (asked.some((a) => a.href === u.href)) throw new LiveToolError(`${u.host}: redirects to itself`, false, 'http');
     if (!asked.some((a) => pageKey(a.href) === pageKey(u.href))) {
       let last;
       try {
-        last = await this.reads.claim(u.href);
+        last = await this.reads.claim(u.href, pasted);
       } catch {
         // Nobody can say when it was last read, so it is not read.
         throw new LiveToolError(`${u.host}: could not tell when this page was last read; not looked up`, true, 'network');
@@ -535,8 +552,8 @@ export class PoliteReader implements PageExtract {
     asked.push(u);
   }
 
-  private stop(host: string, reason: string): never {
-    this.blocked.set(host.toLowerCase(), this.now());
+  private async stop(host: string, reason: string): Promise<never> {
+    await this.rest(host, reason);
     throw new LiveToolError(`${host}: ${reason}. Stopped; we do not work around blocks.`, false, 'blocked');
   }
 
@@ -583,13 +600,13 @@ export class PoliteReader implements PageExtract {
     const host = u.hostname.toLowerCase();
     if ([401, 403, 407, 429].includes(res.status)) {
       await res.body?.cancel().catch(() => undefined);
-      this.stop(u.hostname, `HTTP ${res.status}`);
+      await this.stop(u.hostname, `HTTP ${res.status}`);
     }
     if (!res.ok) {
       // A 503 can be a bot check ("Just a moment..."): that stops the host like any other block.
       if (res.status === 503 || res.headers.get('cf-mitigated') === 'challenge') {
         const head = (await this.readHead(res, 20_000)).toLowerCase();
-        if (res.headers.get('cf-mitigated') === 'challenge' || CHALLENGE.some((m) => head.includes(m)) || head.includes('captcha')) this.stop(u.hostname, 'challenge page');
+        if (res.headers.get('cf-mitigated') === 'challenge' || CHALLENGE.some((m) => head.includes(m)) || head.includes('captcha')) await this.stop(u.hostname, 'challenge page');
       } else await res.body?.cancel().catch(() => undefined);
       throw new LiveToolError(`${u.host}${u.pathname}: HTTP ${res.status}`, res.status >= 500, 'http');
     }
@@ -600,7 +617,7 @@ export class PoliteReader implements PageExtract {
     }
     const raw = (await this.readCapped(res, this.o.maxBytes ?? 1_500_000)).toString('utf8');
     const low = raw.slice(0, 20_000).toLowerCase();
-    if (res.headers.get('cf-mitigated') === 'challenge' || CHALLENGE.some((m) => low.includes(m)) || (low.includes('g-recaptcha') && low.includes('<form'))) this.stop(u.hostname, 'captcha or bot check');
+    if (res.headers.get('cf-mitigated') === 'challenge' || CHALLENGE.some((m) => low.includes(m)) || (low.includes('g-recaptcha') && low.includes('<form'))) await this.stop(u.hostname, 'captcha or bot check');
     const page = type.includes('html') ? htmlToText(raw, this.o.maxChars ?? 12_000) : { title: '', text: raw.slice(0, this.o.maxChars ?? 12_000) };
     return { url: u.toString(), title: page.title, markdown: page.text, fetchedAt: new Date(this.now()).toISOString(), sourceType: this.sourceTypeOf(host) };
   }

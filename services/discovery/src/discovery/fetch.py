@@ -33,6 +33,17 @@ from .optout import OptOutList, host_of
 from .page_reads import LastRead, PageReads, page_key
 
 
+#: The only answers that say a page is gone. Any other error (a server fault, "too many requests", "bad gateway",
+#: a rule of ours) says nothing about the event or the place.
+GONE = frozenset({404, 410})
+
+
+def gone_code(e: Exception) -> int | None:
+    """404 or 410 when the site itself said that this page is gone; None for every other failure."""
+    status = getattr(e, "status", None)
+    return status if status in GONE else None
+
+
 def _bare(host: str) -> str:
     """A host name without `www.`, lower case, no trailing dot: www.x.example and x.example are one host."""
     return (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
@@ -89,7 +100,11 @@ def _has_auth(headers: dict[str, str] | None) -> bool:
 
 
 class FetchError(Exception):
-    """The page could not be read (network error, 404 and so on)."""
+    """The page could not be read (network error, 404 and so on). `status`: the site's own answer, if it gave one."""
+
+    def __init__(self, *args, status: int | None = None):
+        super().__init__(*args)
+        self.status = status
 
 
 class Blocked(FetchError):
@@ -130,6 +145,7 @@ class Response:
     final_url: str = ""
     location: str = ""  # redirect target for 3xx answers
     headers: dict[str, str] = field(default_factory=dict)  # etag and last-modified, lower-case keys
+    read_at: datetime | None = None  # when the site gave this answer; a copy kept for the run keeps its own time
 
     @property
     def not_modified(self) -> bool:
@@ -267,6 +283,12 @@ class PoliteFetcher:
     cooldowns: dict[str, datetime] = field(default_factory=dict)
     #: called as on_block(host, reason, until) so the rest outlives this process (store.block_host)
     on_block: Callable[[str, str, datetime], None] | None = None
+    #: asked for a host right before each request: until when it rests (`store.host_rest`). So a "no" that another
+    #: job or Tilly's reader got a minute ago counts here too
+    rest_of: Callable[[str], datetime | None] | None = None
+    #: brings the opt-out list up to date right before each request (`store.load_optouts_into`): a no given while
+    #: a long run is under way counts from the next request
+    fresh_optouts: Callable[[OptOutList], None] | None = None
     #: keep good responses for the rest of the run, so each page is fetched once per run
     cache: bool = True
 
@@ -363,7 +385,7 @@ class PoliteFetcher:
                                   "not followed, and that host is not asked")
                 continue
             if resp.status >= 400:
-                raise FetchError(f"{url}: HTTP {resp.status}")
+                raise FetchError(f"{url}: HTTP {resp.status}", status=resp.status)
             if 300 <= resp.status < 400:
                 raise FetchError(f"{url}: HTTP {resp.status} without a usable redirect")
             resp.final_url = resp.final_url or url
@@ -400,12 +422,14 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
+        if self.fresh_optouts is not None:
+            self.fresh_optouts(self.optout)
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
         if host in self._blocked_hosts:
             raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
-        until = self.cooldowns.get(host)
+        until = self._resting(host)
         if until is not None and datetime.now(timezone.utc) < until:
             raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         last = self._last.get(parts.netloc)
@@ -431,6 +455,7 @@ class PoliteFetcher:
         if resp.status == 429:
             self._check_pushback(host, resp)
         self._note_server_error(host, resp)
+        resp.read_at = self.reads.clock()
         if 300 <= resp.status < 400:
             raise FetchError(f"{url.split('?')[0]}: HTTP {resp.status}; API calls are never redirected")
         if resp.status >= 500:
@@ -454,6 +479,26 @@ class PoliteFetcher:
         self._check_pushback(host_of(url), Response(url=url, status=status, text=text, final_url=final_url or url,
                                                     content_type=content_type))
 
+    def _resting(self, host: str) -> datetime | None:
+        """Until when this host rests, by this run or by any other reader on the same database."""
+        known = [u for u in (self.cooldowns.get(host), self.rest_of(host) if self.rest_of is not None else None) if u]
+        return max(known) if known else None
+
+    def _rest(self, host: str, reason: str, resp: Response) -> None:
+        """The host pushed back: nobody asks it again before its rest is over."""
+        self._blocked_hosts.add(host)
+        rest = HOST_REST
+        ra = resp.headers.get("retry-after", "")
+        if ra.isdigit():
+            rest = max(rest, timedelta(seconds=int(ra)))
+        until = datetime.now(timezone.utc) + rest
+        self.cooldowns[host] = until
+        if self.on_block is not None:
+            try:
+                self.on_block(host, reason, until)
+            except Exception:  # noqa: BLE001 (the run still stops for this host)
+                pass
+
     def _precheck(self, url: str):
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
@@ -471,12 +516,14 @@ class PoliteFetcher:
             raise Blocked(f"{url}: Luma pages are never read; only the permitted luma feed (D6)")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
+        if self.fresh_optouts is not None:
+            self.fresh_optouts(self.optout)
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
         if host in self._blocked_hosts:
             raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
-        until = self.cooldowns.get(host)
+        until = self._resting(host)
         if until is not None and datetime.now(timezone.utc) < until:
             raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         robots = self._robots_for(parts.scheme, parts.netloc)
@@ -506,6 +553,7 @@ class PoliteFetcher:
                 raise ReadRecently(url, last)
         asked.append(url)
         resp = self._timed(parts.netloc, robots, url, extra)
+        resp.read_at = self.reads.clock()
         self._check_pushback(host, resp)
         self._note_server_error(host, resp)
         return resp
@@ -552,18 +600,7 @@ class PoliteFetcher:
         elif resp.status == 200 and "html" in resp.content_type and _looks_like_challenge(low):
             reason = "captcha or bot check"
         if reason:
-            self._blocked_hosts.add(host)
-            rest = HOST_REST
-            ra = resp.headers.get("retry-after", "")
-            if ra.isdigit():
-                rest = max(rest, timedelta(seconds=int(ra)))
-            until = datetime.now(timezone.utc) + rest
-            self.cooldowns[host] = until
-            if self.on_block is not None:
-                try:
-                    self.on_block(host, reason, until)
-                except Exception:  # noqa: BLE001 (the run still stops for this host)
-                    pass
+            self._rest(host, reason, resp)
             kind = PageRefused if resp.status in (401, 403) or "login" in reason else SourceBlocked
             raise kind(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
 
@@ -606,7 +643,7 @@ class PoliteFetcher:
         if resp.status in (401, 403, 429):
             rp.parse(["User-agent: *", "Disallow: /"])
             if resp.status == 429:
-                self._blocked_hosts.add(host_of(key))  # pushback on robots.txt itself
+                self._rest(host_of(key), "HTTP 429 on robots.txt", resp)  # pushback on robots.txt itself
         elif 400 <= resp.status < 500:
             rp.parse([])  # no robots.txt: everything allowed
         elif resp.status >= 500:

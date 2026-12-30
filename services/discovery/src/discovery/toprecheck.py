@@ -23,7 +23,7 @@ from .fetch import FetchError, ReadRecently, SourceBlocked
 from .freshness import RecheckResult, detect_place_status, next_check_at, recheck_url
 from .models import Decision, Place
 from .optout import OptOutList
-from .pages import PageStates
+from .pages import PageStates, read_time
 from .scoring import Verdict
 
 TOP_LIMIT = 300  # the job never re-checks more than this many places in one go
@@ -123,13 +123,14 @@ def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: 
         except (SourceBlocked, FetchError) as e:
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
             continue
-        item.last_checked = now
+        seen_at = read_time(resp, now)
+        item.last_checked = max(seen_at, item.last_checked) if item.last_checked else seen_at
         if state != "changed":
             # The change check stopped here: nothing a person would see is different.
             rep.add(RecheckResult(item.id, item.display_name, url, 304 if state == "not_modified" else 200,
                                   before, before, "unchanged"))
             store.update_item(item, now, next_check_at=next_check_at(item, now), stale=False)
-            store.record_recheck(item.id, now, url, 304 if state == "not_modified" else 200, before, False)
+            store.record_recheck(item.id, seen_at, url, 304 if state == "not_modified" else 200, before, False)
             continue
         detected = detect_place_status(resp.status, resp.text or "")
         action, after = "checked", before
@@ -139,7 +140,7 @@ def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: 
             cols.update(visibility="pending", decision="queue", human_resolved=False)
         rep.add(RecheckResult(item.id, item.display_name, url, resp.status, before, after, action))
         store.update_item(item, now, **cols)
-        store.record_recheck(item.id, now, url, resp.status, after, action == "queued")
+        store.record_recheck(item.id, seen_at, url, resp.status, after, action == "queued")
         store.history(item.id, now, "top_recheck", {"url": url, "http_status": resp.status, "after": after,
                                                     "action": action})
         if action == "queued":

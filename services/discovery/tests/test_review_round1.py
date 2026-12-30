@@ -78,23 +78,28 @@ def test_F_M3_pages_with_different_queries_keep_their_own_state():
     assert url_key("https://X.example/event?id=1#t") == url_key("https://x.example/event?id=1")
 
 
-def test_F_M4_feeds_are_read_again_from_the_kept_body_with_todays_date():
+def test_F_M4_feeds_are_read_again_with_todays_date():
+    """A feed's dates and repeat rules depend on today. pxread1 round 1: its text is no longer kept, so it is asked for
+    in full every time, never with "has this changed?"."""
     ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a@x\nDTSTART:20270220T180000Z\nSUMMARY:Concert\nEND:VEVENT\n"
            "END:VCALENDAR\n")
-    calls = []
+    calls, asked_with = [], []
 
     def transport(url, headers, timeout):
         if url.endswith("robots.txt"):
             return Response(url=url, status=404, text="")
+        asked_with.append(headers.get("If-None-Match"))
         if headers.get("If-None-Match") == '"v"':
             return Response(url=url, status=304, text="", headers={"etag": '"v"'})
         return Response(url=url, status=200, text=ics, headers={"etag": '"v"'}, final_url=url)
 
-    store = Store()
-    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    store, at = Store(), [NOW]
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False, reads=PageReads(clock=lambda: at[0]))
     for when in (NOW, NOW + timedelta(days=70)):
+        at[0] = when
         PageStates(store).read(f, "s", "https://x.example/feed.ics", lambda r, w=when: calls.append((w, r.text)) or [], when)
-    assert [c[0] for c in calls] == [NOW, NOW + timedelta(days=70)] and calls[1][1] == ics  # parsed again on the 304
+    assert [c[0] for c in calls] == [NOW, NOW + timedelta(days=70)] and calls[1][1] == ics
+    assert asked_with == [None, None]
 
 
 def test_a_page_never_remembers_what_is_taken_down(city):
@@ -110,7 +115,7 @@ def test_a_page_never_remembers_what_is_taken_down(city):
         return (f"BEGIN:VEVENT\nUID:{uid}\nDTSTART:20270120T180000Z\nDTEND:20270120T210000Z\nSUMMARY:{title}\n"
                 "LOCATION:Made-up Hall\nEND:VEVENT\n")
 
-    ics = "BEGIN:VCALENDAR\n" + event("gone@x", "Quillfeather Night") + event("stays@x", "Marula Night") + "END:VCALENDAR\n"
+    ics = feed = "BEGIN:VCALENDAR\n" + event("gone@x", "Quillfeather Night") + event("stays@x", "Marula Night") + "END:VCALENDAR\n"
     asked_with = []
 
     def transport(url, headers, timeout):
@@ -141,10 +146,26 @@ def test_a_page_never_remembers_what_is_taken_down(city):
     store.save(Cluster(item, [item]), Verdict(Decision.PUBLISH, 0.95, {}, {}, []), NOW, None)
     # As the database does it on a removal; the page is still remembered here, so the 304 is tested too.
     store.db.execute("update discovery_items set visibility = 'taken_down' where id = ?", (item.id,))
-    for _ in range(3):  # not changed (304), then read in full each time
+    for _ in range(3):  # read in full each time (pxread1 round 1: no text of a feed is kept, so nothing to ask 304 with)
         read()
         assert "Quillfeather" not in kept() and "Marula Night" in kept()
-    assert asked_with == [None, '"v"', None, None]
+    assert asked_with == [None, None, None, None]
+    assert store.db.execute("select body, etag from discovery_page_state").fetchone()[:] == (None, None)
+    # A page that is not a feed is still asked "has this changed?", and its 304 keeps nothing of it either.
+    page = "https://x.example/one"
+    ics = "<html><main>One night</main></html>"  # what the made-up site answers now
+    parse = lambda r: [i for i in adapter.parse_feed(url, feed)]  # noqa: E731
+    asked_with.clear()
+    for n in range(2):
+        at[0] += timedelta(hours=1)
+        if n:
+            store.db.execute("update discovery_items set visibility = 'taken_down' where id = ?", (item.id,))
+        else:
+            store.db.execute("update discovery_items set visibility = 'live' where id = ?", (item.id,))
+        PageStates(store).read(f, src.id, page, parse, NOW, city=city)
+        text = store.db.execute("select items from discovery_page_state where url = ?", (page,)).fetchone()[0]
+        assert ("Quillfeather" in text) == (n == 0) and "Marula Night" in text
+    assert asked_with == [None, '"v"']
 
 
 def test_F_M6_page_limit_rotates_through_the_site(city):

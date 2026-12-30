@@ -113,7 +113,8 @@ export interface ExtractedPage {
 }
 
 export interface PageExtract {
-  fetch(url: string, opts: { timeoutMs: number }): Promise<Costed<ExtractedPage>>;
+  /** `pasted`: a person gave this address (not a search or a listing), so it is counted by its path (live/page-reads.ts). */
+  fetch(url: string, opts: { timeoutMs: number; pasted?: boolean }): Promise<Costed<ExtractedPage>>;
 }
 
 // ---------- Social (level 3, V1) ----------

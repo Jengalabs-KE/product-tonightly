@@ -354,11 +354,7 @@ class LiveWriter:
     # -------------------------------------------------------------- opt-outs and known places
 
     def load_optouts(self, optout: OptOutList) -> None:
-        """Staff opt-outs (source_optouts, B21) join the discovery list before anything is fetched."""
-        kinds = {"domain": "domains", "url": "urls", "venue": "venues", "handle": "handles"}
-        for r in self.db.execute("select pattern, scope from source_optouts").fetchall():
-            if r["scope"] in kinds:
-                optout.add(kinds[r["scope"]], r["pattern"])
+        """The database's opt-outs join the list before anything is fetched."""
         self.store.load_optouts_into(optout)
 
     def known_venues(self) -> list[KnownVenue]:

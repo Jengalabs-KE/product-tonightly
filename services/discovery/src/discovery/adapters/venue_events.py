@@ -34,6 +34,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from .. import privacy, taxonomy
 from ..fetch import Blocked, FetchError, ReadRecently, SourceBlocked, _login_path, is_social_host
 from ..models import ItemKind, RawItem
+from ..pages import dated, read_time
 from .base import BaseAdapter
 from .feeds import FeedAdapter
 from .jsonld import JsonLdAdapter, extract_jsonld, types_of
@@ -362,7 +363,7 @@ class VenueEventsAdapter(BaseAdapter):
                         if _bare_host(page) != seed.host:
                             self.skipped.append((url, f"redirected to another host ({_bare_host(page)}) that was not cleared"))
                             return
-                        items.extend(self._parse(page, resp.text, resp.content_type, seed))
+                        items.extend(dated(self._parse(page, resp.text, resp.content_type, seed), read_time(resp, self.ctx.now)))
                         links = same_host_event_links(page, resp.text, seed, seed.link_pattern, per_venue - 1)
                         if pages is not None:
                             pages.remember_links(self.source.id, url, links, self.ctx.now)

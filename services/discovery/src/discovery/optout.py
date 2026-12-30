@@ -36,7 +36,7 @@ def host_of(url: str | None) -> str:
     if not url:
         return ""
     host = urlsplit(url if "://" in url else f"https://{url}").hostname or ""
-    return host.lower().removeprefix("www.")
+    return host.lower().rstrip(".").removeprefix("www.")
 
 
 def norm_handle(handle: str | None) -> str:

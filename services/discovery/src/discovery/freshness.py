@@ -22,8 +22,9 @@ from .adapters.eventbrite import RecheckRun, is_eventbrite_source, other_source_
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .clearance import NotCleared
 from .budget import BudgetSpent
-from .fetch import Blocked, Fetcher, FetchError, ReadRecently, SourceBlocked
+from .fetch import Blocked, Fetcher, FetchError, ReadRecently, SourceBlocked, gone_code
 from .page_reads import READ_GAP
+from .pages import read_time
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
 from .scoring import Verdict
@@ -202,6 +203,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             vouched = replace(item, sources=[s for s in item.sources if not is_eventbrite_source(s.source)])
         if api is not None:
             url, status_code, detected = api.url, api.http_status, api.detected
+            seen_at = now
         else:
             url = fallback or recheck_url(item)
             if url is None:
@@ -229,7 +231,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     continue
             try:
                 resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
-                status_code, html = resp.status, resp.text
+                status_code, html, seen_at = resp.status, resp.text, read_time(resp, now)
             except NotCleared as e:  # a redirect hop left the cleared pages
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
                                              f"skipped: not cleared ({e.why})"))
@@ -246,14 +248,15 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
                 continue
             except FetchError as e:
-                m = re.search(r"HTTP (\d{3})", str(e))
-                if not m:
+                code = gone_code(e)
+                if code is None:
                     results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
                     if not dry_run and not isinstance(e, (Blocked, BudgetSpent)):
-                        # It was asked and did not answer: not again on the next tick, a struggling site least of all.
+                        # It was asked and gave no answer about the event (no reply, or any error but "gone"): its
+                        # status and its date stay, and it is not asked again on the next tick.
                         store.update_item(item, now, next_check_at=now + READ_GAP)
                     continue
-                status_code, html = int(m.group(1)), ""
+                status_code, html, seen_at = code, "", now
             detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
         after = str(detected) if detected else before
         action = "unchanged"
@@ -278,17 +281,17 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         elif isinstance(item, Place) and detected and detected != item.status:
             action = "queued"  # closures always go to a person; never auto-close a venue
             after = f"{before} (reported {detected})"
-        item.last_checked = now
+        item.last_checked = max(seen_at, item.last_checked) if item.last_checked else seen_at
         results.append(RecheckResult(item.id, item.display_name, url, status_code, before, after, action))
         if dry_run:
             continue
         cols.update(next_check_at=next_check_at(item, now), stale=False)
         if isinstance(item, Event) and str(item.status) != before:
-            cols.update(checked_status=str(item.status), checked_at=now)
+            cols.update(checked_status=str(item.status), checked_at=seen_at)
         if action == "queued":
             cols.update(visibility="pending", decision="queue", human_resolved=False)
         store.update_item(item, now, **cols)
-        store.record_recheck(item.id, now, url, status_code, after, action not in ("unchanged",))
+        store.record_recheck(item.id, seen_at, url, status_code, after, action not in ("unchanged",))
         store.history(item.id, now, "recheck", {"url": url, "http_status": status_code, "before": before, "after": after, "action": action})
         if action == "queued":
             store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"re-check: {after}"]), now)

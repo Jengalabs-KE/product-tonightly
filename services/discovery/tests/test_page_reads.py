@@ -20,7 +20,7 @@ from discovery.fetch import Blocked, FetchError, PoliteFetcher, ReadRecently, Re
 from discovery.freshness import run_rechecks
 from discovery.models import Decision, Event, ItemKind, Place, RawItem, SourceLink, SourceType
 from discovery.optout import OptOutList
-from discovery.page_reads import ANSWERED, ASKED, PREFIX, READ_GAP, PageReads, page_key
+from discovery.page_reads import ANSWERED, ASKED, PREFIX, READ_GAP, PageReads, page_key, path_key
 from discovery.pages import PageStates
 from discovery.pipeline import PageLinkChecker
 from discovery.scoring import Verdict
@@ -354,7 +354,7 @@ def test_the_mark_holds_on_both_databases_and_is_no_host(make_store):
     reads.answered(PAGE)
     assert reads.claim(PAGE).answered
     assert store.host_blocks(at[0]) == {}  # never taken for a host that pushed back
-    row = store.db.execute("select host, reason from discovery_host_blocks").fetchone()
+    row = store.db.execute("select host, reason from discovery_host_blocks where host = ?", (page_key(PAGE),)).fetchone()
     assert (row[0], row[1]) == (page_key(PAGE), ANSWERED)  # a hash and a word: not the address
     at[0] += timedelta(seconds=1)
     assert reads.claim(PAGE) is None and not reads.claim(PAGE).answered  # a new read, not yet answered
@@ -382,7 +382,7 @@ def test_two_workers_on_the_real_database_one_reads():
         [t.join() for t in ts]
         assert sorted(g is None for g in got) == [False, True]
     finally:
-        conns[0].execute("delete from discovery_host_blocks where host = ?", (page_key(url),))
+        conns[0].execute("delete from discovery_host_blocks where host in (?, ?)", (page_key(url), path_key(url)))
         conns[0].commit()
         [c.close() for c in conns]
 

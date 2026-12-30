@@ -9,7 +9,8 @@ import { PoliteReader } from "../agents";
 import { DbPageReads } from "../page-reads";
 import { setAskRuntime } from "../runtime";
 import { askEnv, type AskEnv } from "./helpers";
-import { pageKey } from "../../../../../../services/agents/src/live/page-reads";
+import { TillySubmissionReader } from "../reader";
+import { pageKey, pathKey } from "../../../../../../services/agents/src/live/page-reads";
 
 const SHARED = JSON.parse(readFileSync(new URL("../../../../../../services/discovery/tests/fixtures/page_reads.json", import.meta.url), "utf8")) as { asked: string; answered: string };
 
@@ -36,7 +37,7 @@ function reader(at: () => number) {
       return new Response(String(u).endsWith("/robots.txt") ? "" : "<p>Doors at seven</p>", { headers: { "content-type": "text/html" } });
     }) as typeof fetch,
   });
-  return { asked, read: (url: string) => r.fetch(url, { timeoutMs: 5_000 }).then(() => "read", (e: { code: string }) => e.code) };
+  return { asked, read: (url: string, pasted = false) => r.fetch(url, { timeoutMs: 5_000, pasted }).then(() => "read", (e: { code: string }) => e.code) };
 }
 const row = async (url: string) => (await env.admin.sql`select until, reason from public.discovery_host_blocks where host = ${pageKey(url)}`)[0];
 
@@ -59,6 +60,67 @@ describe("one limit for Tilly's reader and discovery", () => {
     const got = await row(url);
     expect(new Date(got!.until).getTime()).toBe(NOW + 60 * 60_000);
     expect(got!.reason).toBe(SHARED.answered);
+  });
+
+  it("of ten people who paste one page with ten additions at the same moment one reads", async () => {
+    const url = page();
+    const all = Array.from({ length: 10 }, () => reader(() => NOW));
+    const got = await Promise.all(all.map((r, i) => r.read(`${url}?x=${i}`, true)));
+    expect(got.filter((g) => g === "read")).toHaveLength(1);
+    expect(all.flatMap((r) => r.asked)).toHaveLength(1);
+  });
+
+  it("a pasted link and another reader at the same moment: one reads", async () => {
+    for (let i = 0; i < 8; i++) {
+      const url = page();
+      const all = [reader(() => NOW), reader(() => NOW)];
+      const got = await Promise.all([all[0]!.read(`${url}?x=1`, true), all[1]!.read(url)]);
+      expect(got.filter((g) => g === "read")).toHaveLength(1);
+    }
+  });
+
+  it("every read leaves the mark for its path; marks that ran out go, those of hosts and of others stay", async () => {
+    const [url, old, held] = [page(), page(), page()];
+    const host = new URL(page()).hostname;
+    await env.admin.sql`insert into public.discovery_host_blocks (host, until, reason) values
+      (${pageKey(old)}, ${new Date(NOW - 1)}, 'page read'), (${pageKey(held)}, ${new Date(NOW + 60_000)}, 'page read'), (${host}, ${new Date(NOW - 1)}, 'HTTP 429')`;
+    await reader(() => NOW).read(url);
+    const [mark] = await env.admin.sql`select until from public.discovery_host_blocks where host = ${pathKey(url)}`;
+    expect(new Date(mark!.until).getTime()).toBe(NOW + 60 * 60_000);
+    const left = await env.admin.sql`select host from public.discovery_host_blocks where host in (${pageKey(old)}, ${pageKey(held)}, ${host})`;
+    expect(left.map((r) => r.host).sort()).toEqual([host, pageKey(held)].sort());
+  });
+
+  it("a site that refused discovery is not asked, and one that refuses Tilly rests for discovery too", async () => {
+    const [a, b] = [page(), page()];
+    await env.admin.sql`insert into public.discovery_host_blocks (host, until, reason) values (${new URL(a).hostname}, ${new Date(NOW + 60_000)}, 'HTTP 403')`;
+    const r = reader(() => NOW);
+    expect(await r.read(a)).toBe("blocked");
+    expect(r.asked).toEqual([]);
+    const refusing = new PoliteReader({
+      reads: new DbPageReads(env.deps), now: () => NOW, sleep: async () => undefined, resolve: async () => ["93.184.216.34"],
+      fetchImpl: (async (u: string | URL) => new Response("", { status: String(u).endsWith("/robots.txt") ? 404 : 403 })) as typeof fetch,
+    });
+    await expect(refusing.fetch(b, { timeoutMs: 5_000 })).rejects.toMatchObject({ code: "blocked" });
+    const [rest] = await env.admin.sql`select until, reason from public.discovery_host_blocks where host = ${new URL(b).hostname}`;
+    expect([new Date(rest!.until).getTime(), rest!.reason]).toEqual([NOW + 24 * 60 * 60_000, "HTTP 403"]);
+  });
+
+  it("the reader for pasted links says that the link was pasted", async () => {
+    const rt = await setAskRuntime(env.deps, { env: { TILLY_READER: "own" } as unknown as NodeJS.ProcessEnv });
+    const pages = rt.tilly.tools.pages;
+    const real = pages.fetch;
+    const seen: unknown[] = [];
+    pages.fetch = async (url: string, opts: { pasted?: boolean }) => {
+      seen.push([url, opts.pasted]);
+      throw new Error("no page is read here");
+    };
+    try {
+      await new TillySubmissionReader(env.deps).read({ kind: "event", link: "https://partner.example/a?x=1", city: { name: "Nairobi" } } as never);
+    } finally {
+      pages.fetch = real;
+    }
+    expect(seen).toEqual([["https://partner.example/a?x=1", true]]);
   });
 
   it("of ten askers at the same moment one reads", async () => {

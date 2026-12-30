@@ -1,7 +1,8 @@
 /**
- * The place page (screen 16, flow F-3): photo, name, badges, category, area, price, open now;
- * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save, Write a Take,
- * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" and "Claim this page" at the bottom.
+ * The place page (screen 16, flow F-3): photo, name, category, area, price, how it books when that is not simply
+ * "yes", open now; the ratings people gave, by source; Directions; tabs Overview (with the checked and source line
+ * at its end), Menu, Takes (with "Write a Take"), Events; "Report a problem" and "Claim it" at the bottom. The bar has
+ * "Plan this" (or "Pitch") as the one filled button, and "Book" beside it only where the place takes bookings.
  */
 import type { ResponseOf } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -29,7 +30,7 @@ import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { agoText, shortDate } from "../explore/hub/time";
 import { nav } from "../me/nav";
 import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
-import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
+import { brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
 import { heroPhoto } from "./photo";
@@ -37,16 +38,26 @@ import { MenuTab, useMyAllergies } from "./MenuTab";
 import { outsideOf, outsideTile, ratingsLinkOf, useTakesTab } from "./ReviewsTab";
 import { useTabFade } from "./tabFade";
 import { PlaceVibes } from "./Vibes";
-import { BookingSheetHost, openBookingSheet } from "../plan/booking";
+import { HALF } from "../plan/ui/Button";
+import { BookingSheetHost, bookingWay, offersBook, openBookingSheet, wayLine } from "../plan/booking";
+import { Reach } from "../plan/booking/Reach";
+import { LoadFailed } from "../plan/ui/LoadFailed";
+import { GonePage } from "./GonePage";
 import { placeReasons } from "../plan/booking/logic";
 import { ClaimSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
-import { Appear, List, ListRowSkeleton, Photo, PlacePageSkeleton, Pressable, SharedPhoto } from "@/src/ui";
+import { Appear, List, Settle, ListRowSkeleton, Photo, Pressable, SharedPhoto, Skeleton } from "@/src/ui";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Tab = "overview" | "menu" | "reviews" | "events";
 
 /** The photo at the top of the page: four of the biggest steps in the kit's spacing scale. */
 const HERO_HEIGHT = space[16] * 4;
+/** With no photo, one quiet picture area (F10). Loading starts at it too: most places have none yet. */
+const NO_PHOTO_HEIGHT = space[16] * 2 + space[8];
+/** The ratings are read beside the place. The page waits this long for them, so they do not push it down (F20). */
+const RATINGS_WAIT_MS = 800;
+/** The room of the ratings while a page that did not wait for them still reads them (a tile is this high). */
+const RATINGS_ROOM = 112;
 /** The still map under Overview. */
 const MAP_HEIGHT = space[16] * 3;
 
@@ -82,29 +93,44 @@ export function PlaceScreen() {
   const analytics = useAnalytics();
   const from = (FROM as readonly string[]).includes(p.from ?? "") ? (p.from as ViewFrom) : "link";
   const data = useAsync(`place:${placeId}`, () => api.call("getPlace", { params: { placeId } }));
+  const src = useHubSource();
+  const ratings = useAsync(`ratings:${placeId}`, async (): Promise<PlaceRatings | null> => {
+    try {
+      return await src.hub("getPlaceRatings", { params: { placeId } });
+    } catch (e) {
+      if (isMissingRoute(e)) return null;
+      throw e;
+    }
+  });
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), RATINGS_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     if (placeId) analytics.track("place_viewed", { from });
   }, [analytics, from, placeId]);
+  // The page was drawn before the ratings had answered: their room is held from then on, whatever the answer is.
+  const pending = ratings.status === "loading";
+  const [late, setLate] = useState(false);
+  if (data.data && waited && pending && !late) setLate(true);
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const router = useRouter();
   if (data.status === "error") {
     const status = data.error instanceof ApiCallError ? data.error.status : 0;
     // 404: no such place now. 400: the address is not a place's address at all. Neither mends by trying again.
-    const dead = status === 404 ? "This place isn't listed any more. It may have closed or been taken down." : status === 400 ? "We can't find that page." : null;
+    const dead = status === 404 ? "gone" : status === 400 ? "We can't find that page." : null;
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
         {dead ? (
-          <View style={{ gap: space[3] }}>
-            <Notice tone="plain" icon="info">{dead}</Notice>
-            <Button kind="tinted" icon="magnifying-glass" onPress={() => router.push("/search" as never)}>Search Plansy</Button>
-          </View>
-        ) : <LoadError error={data.error} onRetry={data.reload} />}
+          <GonePage title={status === 404 ? "This place isn't listed any more." : dead} body={status === 404 ? "It may have closed or been taken down." : undefined} onSearch={() => router.push("/search" as never)} />
+        ) : <LoadFailed title="We couldn't load this place" error={data.error} onRetry={data.reload} />}
       </View>
     );
   }
-  if (!data.data) return <PlaceLoading placeId={placeId} />;
+  if (!data.data || (ratings.status === "loading" && !waited)) return <PlaceLoading placeId={placeId} />;
   // Native deep links drop the query (shell/links.ts); on the web a crafted link could carry a fake
   // offer, so the offer card shows only in the app until there is a deal route (B09 request).
   const offer: Offer | null = Platform.OS !== "web" && typeof p.deal === "string" && p.deal
@@ -112,7 +138,7 @@ export function PlaceScreen() {
     : null;
   // Pitch sources the contract knows: right_now, feed, search (a pasted link counts as link_paste).
   const pitchSource = p.feed === "right_now" ? "right_now" : from === "search" ? "search" : from === "link" ? "link_paste" : "feed";
-  return <PlaceBody place={data.data.place} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
+  return <PlaceBody place={data.data.place} ratings={ratings.data ?? null} asked={{ state: pending ? "reading" : ratings.status === "error" ? "failed" : "known", late, again: () => { setWaited(true); ratings.reload(); } }} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
 }
 
 /** The place page's shape while it loads: the photo box is there at once, so a card's photo has something to grow into. */
@@ -123,12 +149,34 @@ function PlaceLoading({ placeId }: { placeId: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SharedPhoto kind="place" id={placeId}>
-        <Photo height={HERO_HEIGHT} radius={space[0]} alt="Photo" quiet />
+        <Photo height={NO_PHOTO_HEIGHT} radius={space[0]} alt="Photo" quiet />
       </SharedPhoto>
       <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter }}>
         <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
       </View>
-      <PlacePageSkeleton label="Loading the place" photo={0} />
+      <PlaceSkeleton />
+    </View>
+  );
+}
+
+/** The page's own lines (F20): the name, the address, the hours, Directions, the tabs and the hours table; then the bar. */
+function PlaceSkeleton() {
+  const insets = useSafeAreaInsets();
+  const c = useTheme().colors;
+  return (
+    <View role="progressbar" aria-label="Loading the place" aria-busy style={{ flex: 1 }} testID="place-skeleton">
+      <View style={{ flex: 1, overflow: "hidden", paddingHorizontal: space.gutter, marginTop: space[4], gap: space[3] }}>
+        <Skeleton width="65%" height={32} radius={8} />
+        <Skeleton width="85%" height={18} radius={4} />
+        <Skeleton width="45%" height={18} radius={4} />
+        <Skeleton width={136} height={TAP} radius={TAP / 2} />
+        <View style={{ marginTop: space[3] }}><Skeleton height={TAP} radius={TAP / 2} /></View>
+        <Skeleton width="40%" height={18} radius={4} />
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={16} radius={4} />)}
+      </View>
+      <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        <Skeleton height={50} radius={25} />
+      </View>
     </View>
   );
 }
@@ -157,9 +205,14 @@ function OfferCard({ offer }: { offer: Offer }) {
   );
 }
 
-function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
+/** How the read of the ratings went. `late`: the page was drawn without them, so their room is held. */
+type Asked = { state: "reading" | "failed" | "known"; late: boolean; again: () => void };
+
+function PlaceBody({ place, ratings, asked, initialTab, offer, pitchSource }: { place: Place; ratings: PlaceRatings | null; asked: Asked; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // On a narrow phone the two buttons keep their words on one line, without the pictures.
+  const narrow = width < 360;
   const c = useTheme().colors;
   const router = useRouter();
   const api = useApi();
@@ -181,14 +234,6 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const signedIn = session.status === "signedIn";
   const who = useWho();
 
-  const ratings = useAsync(`ratings:${place.id}`, async (): Promise<PlaceRatings | null> => {
-    try {
-      return await src.hub("getPlaceRatings", { params: { placeId: place.id } });
-    } catch (e) {
-      if (isMissingRoute(e)) return null;
-      throw e;
-    }
-  });
   const menu = useAsync(`menu:${place.id}`, async (): Promise<MenuResponse | null> => {
     try {
       return await src.hub("getPlaceMenu", { params: { placeId: place.id } });
@@ -207,18 +252,18 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   });
   const plans = useAsync(`plans:${who}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const open = pitchablePlans(plans.data?.plans ?? []);
-  const takes = useTakesTab({ target: { placeId: place.id }, ratings: ratings.data ?? null, where: place.name, on: tab === "reviews" });
+  const takes = useTakesTab({ target: { placeId: place.id }, ratings, where: place.name, on: tab === "reviews", onWrite: () => router.push(nav.write({ kind: "place", id: place.id, name: place.name }) as never) });
   const fade = useTabFade(tab);
 
   // A place that is not open (closed for now, closed for good, opening soon) never says "Open now".
   const hours = place.status === "open" ? openState(place.hours, now, place.lastVerified) : null;
-  const fresh = freshnessLine(place, now);
   const hoursStale = isPlaceStale(place.lastVerified, now);
   const price = priceText(place);
   const target = { placeId: place.id };
   const saved = saves.isSaved(target);
   const statusBadge = place.status === "closed_temporarily" ? "Closed for now" : place.status === "closed_permanently" ? "Closed for good" : place.status === "opening_soon" ? "Opening soon" : null;
-  const credits = place.credits.map((x) => brandWords(x.attribution ?? x.source));
+  // Said under the address when it is not simply "they take bookings" (F4); that is a line in the Overview.
+  const way = ["direct", "own_site"].includes(bookingWay(place.bookingMethod)) ? null : wayLine(place.bookingMethod);
   const hero = heroPhoto(place);
   const share = async () => {
     const web = process.env.EXPO_PUBLIC_WEB_URL;
@@ -257,7 +302,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             "No photo yet" fallback stands in, never a stock picture. */}
         {/* pu1b: with low data on, the photo waits for a tap; the drawn fallback (small) shows meanwhile. */}
         <SharedPhoto kind="place" id={place.id}>
-          <LowDataPhoto lowData={lowData} height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} credit={hero?.creditLine ?? null} topScrim={!!hero}
+          <LowDataPhoto lowData={lowData} height={hero ? HERO_HEIGHT : NO_PHOTO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} credit={hero?.creditLine ?? null} topScrim={!!hero}
             alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
         </SharedPhoto>
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
@@ -272,22 +317,17 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           {offer ? <OfferCard offer={offer} /> : null}
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
-          {isMadeUpVenueName(place.name) ? <Tag>{MADE_UP_VENUE}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>
+          {isMadeUpVenueName(place.name) ? <Text variant="footnote" color="text-2">{MADE_UP_VENUE}</Text> : null}
           <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, ageLabel(place.ageLimit)].filter(Boolean).join(" · ")}</Text>
-          {place.status !== "open" || offline ? null : hours ? (
-            <Text variant="headline" color={hours.open && !hoursStale ? "success" : "text-2"}>{hours.text}</Text>
-          ) : (
-            <Text variant="footnote" color="text-muted">Opening hours not checked yet</Text>
-          )}
-          <View style={{ gap: space[1] }}>
-            {place.isClaimed ? <Credential>Claimed by the venue</Credential> : <Text variant="footnote" color="text-muted">Not claimed by the venue</Text>}
-            <ProofLine text={fresh.text} stale={fresh.stale} />
-          </View>
-          <Text variant="footnote" color="text-muted">{credits.length ? `Sources: ${credits.join("; ")}` : "Source not recorded"}</Text>
+          {way && !notTrading && !place.bookingNote ? <View testID="booking-way"><Text variant="body" color="text-2">{way}</Text></View> : null}
+          {/* No "Book" here, so the ways to ask them stand beside the sentence. */}
+          {way ? <Reach place={place} /> : null}
+          {place.status === "open" && !offline && hours ? <Text variant="headline" color={hours.open && !hoursStale ? "success" : "text-2"}>{hours.text}</Text> : null}
 
-          <Ratings ratings={ratings.status === "ready" ? ratings.data : null} state={ratings.status === "error" ? "failed" : ratings.status === "loading" ? "loading" : ratings.data === null ? "missing" : "ready"} signedIn={signedIn} onOpen={() => setTab("reviews")} />
+          <Ratings ratings={ratings} asked={asked} onOpen={() => setTab("reviews")} />
 
+          <Settle first={false} what={asked.state} style={{ gap: space[3] }}>
           <PlaceVibes vibes={place.vibes} />
 
           {/* pt4: a real place in the friends' test. The server has already taken its number and links out. */}
@@ -313,11 +353,8 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             <Text variant="footnote" color="text-2">{`${friendTakes.slice(0, 2).map((t) => t.author?.firstName ?? "Someone").join(" and ")}${friendTakes.length > 2 ? ` and ${friendTakes.length - 2} more` : ""} (people you follow) ${friendTakes.length === 1 ? "has" : "have"} been here.${friendTakes[0]?.text ? ` "${quote(friendTakes[0].text)}"` : ""}`}</Text>
           ) : null}
 
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
-            <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
-            <Button size="sm" kind="tinted" icon="heart" selected={saved} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
-            <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => router.push(nav.write({ kind: "place", id: place.id, name: place.name }) as never)}>Write a Take</Button>
-          </View>
+          {/* Save is the heart at the top; "Write a Take" is in the Takes tab (F10): no action twice. */}
+          <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
           {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
 
@@ -331,6 +368,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             {tab === "reviews" ? takes.head : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} placeName={place.name} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </Animated.View>
+          </Settle>
         </Appear>
       </View>
   );
@@ -342,7 +380,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       </Pressable>
       {place.isClaimed ? null : (
         <Pressable role="button" feedback="dim" onPress={() => setSheet("claim")} hitSlop={space[2]} style={{ alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="claim-page">
-          <Text variant="headline" color="primary-text">Is this your venue? Claim this page</Text>
+          <Text variant="headline" color="primary-text">Run this place? Claim it</Text>
         </Pressable>
       )}
     </View>
@@ -367,16 +405,17 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           maintainVisibleContentPosition={{ disabled: true }}
         />
       </View>
-      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {notTrading ? (
           <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? place.opensOn ? `Not open yet: opens ${shortDate(place.opensOn)} (date may change). Save it to hear when it opens.` : "Not open yet." : "This place is closed for now."}</Notice></View>
         ) : open.length ? (
-          <View style={{ flex: 1 }}><Button kind="tinted" full icon="paper-plane-tilt" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
+          <View style={HALF}><Button full icon={narrow ? undefined : "paper-plane-tilt"} label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
-          <View style={{ flex: 1 }}><Button kind="tinted" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
+          <View style={HALF}><Button full icon={narrow ? undefined : "users-three"} onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
-        {notTrading || place.bookingNote ? null : (
-          <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={book} testID="book">Book</Button></View>
+        {/* Only a place that takes bookings has "Book" (F4: plan/booking/takes.ts), and planning stays the main thing. */}
+        {!offersBook(place) ? null : (
+          <View style={HALF}><Button kind="tinted" full icon={narrow ? undefined : "check-circle"} onPress={book} testID="book">Book</Button></View>
         )}
       </View>
       <BookingSheetHost />
@@ -387,33 +426,43 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   );
 }
 
-/** Ratings by source, never blended (DESIGN-NOTES "Show the proof"). */
-function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings | null; state: "ready" | "loading" | "missing" | "failed"; signedIn: boolean; onOpen: () => void }) {
+/** Ratings by source, never blended (DESIGN-NOTES "Show the proof"). A rating nobody gave is not drawn (F8). */
+function Ratings({ ratings, asked, onOpen }: { ratings: PlaceRatings | null; asked: Asked; onOpen: () => void }) {
   const c = useTheme().colors;
+  const { fontScale } = useWindowDimensions();
+  const room = asked.late ? { minHeight: RATINGS_ROOM * Math.max(1, fontScale), marginTop: space[1] } : null;
+  if (asked.state === "reading") return <View style={room} testID="ratings-reading"><Skeleton height={RATINGS_ROOM} radius={radius.lg} /></View>;
+  if (asked.state === "failed") {
+    return (
+      <View style={[{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[3] }, room]} testID="ratings-failed">
+        <Text variant="body" color="text-2">We couldn't load the ratings.</Text>
+        <Button kind="plain" size="sm" onPress={asked.again} testID="ratings-again">Try again</Button>
+      </View>
+    );
+  }
   const tiles: Array<{ source: string; value: string | null; sub: string }> = [];
   if (ratings?.friends) tiles.push({ source: "Friends", value: ratingText(ratings.friends.rating), sub: `${ratings.friends.count} friend${ratings.friends.count === 1 ? "" : "s"}` });
-  else tiles.push({ source: "Friends", value: null, sub: !signedIn ? "Sign in to see" : ratings ? "None yet" : state === "loading" ? "Loading" : "Not available yet" });
-  if (ratings) {
-    const t = ratings.tonightly;
-    tiles.push({ source: "Plansy", value: t.state === "rated" && t.rating !== null ? ratingText(t.rating) : null, sub: t.state === "rated" ? `${t.count} Takes` : brandWords(t.label) });
-  } else tiles.push({ source: "Plansy", value: null, sub: state === "missing" ? "Coming soon" : state === "failed" ? "Couldn't load" : "Loading" });
+  const t = ratings?.tonightly;
+  if (t?.state === "rated" && t.rating !== null) tiles.push({ source: "Plansy", value: ratingText(t.rating), sub: `${t.count} Takes` });
   // The outside rating has its own tile with its own source; it is never averaged with ours.
   const outside = outsideOf(ratings);
   const o = outside ? outsideTile(outside) : null;
   if (o) tiles.push({ source: o.source, value: o.value, sub: [o.sub, o.detail].filter(Boolean).join(" · ") });
   const link = ratingsLinkOf(ratings);
   const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
+  // Said only where the room was held: closing it now would pull the page up under a finger.
+  if (!tiles.length && !link) return room ? <View style={room} testID="ratings-none"><Text variant="body" color="text-muted">No ratings yet.</Text></View> : null;
   return (
-    <View style={{ gap: space[2], marginTop: space[1] }}>
-      <Pressable role="button" feedback="dim" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
+    <View style={[{ gap: space[2], marginTop: space[1] }, room]}>
+      {tiles.length ? <Pressable role="button" feedback="dim" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
         {tiles.map((t) => (
           <View key={t.source} testID={`rating-tile-${t.source}`} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
             <Text variant="footnote" color="text-muted">{t.source}</Text>
-            <Text variant="title-2" heading>{t.value ? `${t.value} ★` : "—"}</Text>
+            <Text variant="title-2" heading>{`${t.value} ★`}</Text>
             <Text variant="footnote" color="text-muted">{t.sub}</Text>
           </View>
         ))}
-      </Pressable>
+      </Pressable> : null}
       {link ? (
         <Button kind="plain" size="sm" icon="link" testID="ratings-link" onPress={() => void Linking.openURL(link.url)}>{link.text}</Button>
       ) : null}
@@ -427,7 +476,12 @@ function Overview({ place, width }: { place: Place; width: number }) {
   const stale = isPlaceStale(place.lastVerified, now);
   // A closed place shows no hours and no way to book it: each would read as if you could still go.
   const closed = place.status === "closed_temporarily" || place.status === "closed_permanently";
-  const how = closed ? null : bookingWords(place.bookingMethod);
+  // Walk-ins, tickets and "not known" stand under the address.
+  const how = closed || place.bookingNote || !["direct", "own_site"].includes(bookingWay(place.bookingMethod)) ? null : wayLine(place.bookingMethod);
+  // What stood at the top of the page is one grey line here, and what is not known is left out (F8).
+  const fresh = place.lastVerified || place.lastSeen ? freshnessLine(place, now) : null;
+  const credits = place.credits.map((x) => brandWords(x.attribution ?? x.source));
+  const sources = credits.length ? `${credits.length > 1 ? "Sources" : "Source"}: ${credits.join("; ")}` : null;
   const facts = [
     how,
     !closed && place.groupCapacity ? `Groups up to ${place.groupCapacity}` : null,
@@ -458,6 +512,10 @@ function Overview({ place, width }: { place: Place; width: number }) {
       {place.website || place.instagram ? (
         <Text variant="footnote" color="text-muted">{[place.website ? `Website: ${place.website}` : null, place.instagram ? `Instagram: ${place.instagram}` : null].filter(Boolean).join(" · ")}</Text>
       ) : null}
+      {place.isClaimed ? <Credential>Claimed by the venue</Credential> : null}
+      <View testID="place-proof">
+        {fresh ? <ProofLine text={fresh.text} stale={fresh.stale} source={sources ?? undefined} /> : sources ? <Text variant="caption" color="text-muted">{sources}</Text> : null}
+      </View>
     </View>
   );
 }

@@ -125,6 +125,11 @@ export function hasAnyChannel(place: Place | null): boolean {
   return !!(place.whatsapp || place.phone || place.website || place.instagram);
 }
 
+/** The venue's own site, when it is an address a phone may open. */
+export function otherSite(url: string | null | undefined): string | null {
+  return url && /^https?:\/\//i.test(url) ? url : null;
+}
+
 /** "Open till 11pm" and "Groups up to 8": the facts a place page shows, as the sheet's two reasons. */
 export function placeReasons(place: Pick<Place, "groupCapacity">, openText: string | null): string[] {
   const out: string[] = [];

@@ -3,7 +3,8 @@
  * who's coming (status only, never a private answer), and the Plan chat.
  */
 import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
-import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { Button, HALF, PAIR } from "../ui/Button";
 import { Pressable, useHaptics } from "@tonightly/ui-native/v2";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,10 +15,14 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
 import { openingMessage } from "../logic/invite";
+import { inJoinAndPitch } from "../logic/flow";
 import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
+import { currentBooking, REPLAN } from "../data/booking";
 import { useBooking } from "../data/bookingPort";
+import { useNightStage } from "../data/useNightStage";
+import { isPast, stillOut } from "../../night/logic/stage";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
@@ -56,8 +61,12 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const open = isOpen(plan.status);
   const decided = isDecided(plan.status);
   const pitchCount = d.pitches.filter((p) => p.status === "active").length;
-  // Once the night is over the plan no longer says if there was a table: the booking does.
-  const table = useBooking(plan.status === "happened" ? plan.id : null);
+  // Once people are there the plan no longer says if there was a table: the booking does. It also says when an ask is open.
+  const table = useBooking(decided ? plan.id : null);
+  const stage = useNightStage(d);
+  const past = isPast(stage);
+  const ask = decided && plan.status !== "booked" ? currentBooking(table, d.result?.lockedAt) : null;
+  const askOpen = !!ask && ask.state !== "confirmed" && !REPLAN.includes(ask.state);
   const steps = planSteps(plan, pitchCount, table?.state === "confirmed" || table?.on === "no_show");
   const allGone = allGoneText(plan, d.pitches);
   const iOrganise = plan.myRole === "organiser";
@@ -119,15 +128,25 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const alone = iOrganise && open && pitchCount === 0 && organiserAlone(plan);
   const unheard = iOrganise && open && pitchCount === 0 && !alone && nobodyAnswered(plan);
 
+  const night = (variant: "primary" | "secondary") => <Button key="night" variant={variant} style={HALF} onPress={() => router.push(`/plan/${plan.id}/directions` as never)} testID="open-night">Open the night</Button>;
+  const canVote = pitchCount > 0 && !inJoinAndPitch(plan);
   const bottom = open ? (
-    <View style={{ flexDirection: "row", gap: 8 }}>
-      <Button variant="secondary" style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
-      <Button style={{ flex: 1.4 }} icon="hand-fist" disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
-        Huddle
+    <View style={PAIR}>
+      {/* The one filled button is what the plan needs now: a place to vote on, then the vote (F23). */}
+      <Button variant={canVote ? "secondary" : "primary"} style={HALF} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
+      <Button variant={canVote ? "primary" : "secondary"} style={HALF} disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
+        {inJoinAndPitch(plan) ? "See the places" : "Vote"}
       </Button>
     </View>
   ) : decided ? (
-    <Button full icon="moon-stars" onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
+    <View style={PAIR}>
+      {/* While the night is on the filled button opens it: who is here, "I'm home safe", the way home. */}
+      {stillOut(stage) ? night("primary") : null}
+      {askOpen
+        ? <Button variant={stillOut(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="go-booking">See the booking</Button>
+        : <Button variant={stillOut(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>}
+      {stage === "day" || stage === "over" ? night("secondary") : null}
+    </View>
   ) : undefined;
   // What went wrong has one place, above the buttons, so nothing on the page is pushed about (M9-04).
   const said = !!err || q.queued > 0;
@@ -141,7 +160,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
 
   return (
     <Screen testID="plan-home" bottom={bar} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
-      <PlanHeader title={planTitle(plan)} sub={sub} shared={plan.id} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+      <PlanHeader title={planTitle(plan)} sub={sub} shared={plan.id} tag onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       <NoteLine q={q} />
       <StatusSteps steps={steps} />
       {/* What the plan's state says sits together and fades in when that state changes (M6-06). */}
@@ -195,13 +214,13 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
         </>
       ) : null}
 
-      <SectionLabel>Who's coming</SectionLabel>
-      <Pressable role="button" aria-label={`Who's coming: ${comingLine}, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
+      <SectionLabel>{past ? "Who was in" : "Who's coming"}</SectionLabel>
+      <Pressable role="button" aria-label={past ? `Who was in: ${comingLine}` : `Who's coming: ${comingLine}, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
         <Card flat style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <AvatarStack people={[...plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe")).map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={30} max={5} />
           <View style={{ flex: 1 }}>
-            <Text variant="label">{`${comingLine}${invited ? ` · ${invited} invited` : ""}`}</Text>
-            <Text variant="caption" color="muted">{open ? "Invite more or see answers" : "See who's coming"}</Text>
+            <Text variant="label">{`${comingLine}${invited && !past ? ` · ${invited} invited` : ""}`}</Text>
+            <Text variant="caption" color="muted">{open ? "Invite more or see answers" : past ? "See who was in" : "See who's coming"}</Text>
           </View>
           <Icon name="caret-right" size={18} color={c["text-muted"]} />
         </Card>
@@ -212,7 +231,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <SectionLabel>Chat</SectionLabel>
       <Chat q={q} d={d} />
 
-      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      {past ? null : <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />}
       {iOrganise && (open || (decided && plan.status !== "happened")) ? (
         <Pressable role="button" feedback="dim" haptic="warning" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
           <Text variant="label" color="error">Call the plan off</Text>
@@ -337,10 +356,10 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
       <Swap k={agreed ? "agreed" : "asking"}>
       {!agreed ? (
         <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
-          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
-            <Button variant={chosen === "cant" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
+          <Button variant={chosen === "works" ? "secondary" : "ghost"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} onPress={() => answer("works")} testID="time-works">Works for me</Button>
+          <View style={PAIR}>
+            <Button variant={chosen === "other_time" ? "secondary" : "ghost"} size="sm" style={{ ...HALF, paddingHorizontal: 8 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
+            <Button variant={chosen === "cant" ? "secondary" : "ghost"} size="sm" style={{ ...HALF, paddingHorizontal: 8 }} icon="calendar-x" label={chosen === "cant" ? "Can't make it, your answer" : undefined} onPress={() => answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
       ) : (
@@ -352,7 +371,7 @@ function TimeAnswer({ q, d, agreed, setAgreeing }: { q: UsePlan; d: PlanBundle; 
         <View testID="time-best"><Card flat style={{ padding: 14, gap: 8 }}>
           <Text variant="label">{`${best.most ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
           <Text variant="caption" color="muted">{[`${best.available} free`, best.notFree ? `${best.notFree} not free then` : "", best.unanswered ? `${best.unanswered} ${best.unanswered === 1 ? "hasn't" : "haven't"} answered` : ""].filter(Boolean).join(" · ")}</Text>
-          {iOrganise ? <Button size="sm" variant="glow" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
+          {iOrganise ? <Button size="sm" variant="secondary" onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
         </Card></View>
       ) : null}
       {why.text ? <Notice tone="error">{why.text}</Notice> : null}
@@ -508,7 +527,7 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
           <View style={{ flex: 1 }}>
             <TextField label="Message the crew" hideLabel value={text} onChangeText={setText} placeholder="Message the crew" maxLength={2000} onSubmitEditing={() => void send()} testID="chat-input" />
           </View>
-          <Button size="sm" disabled={!text.trim()} loading={busy} onPress={() => void send()} testID="chat-send">Send</Button>
+          <Button size="sm" variant="secondary" disabled={!text.trim()} loading={busy} onPress={() => void send()} testID="chat-send">Send</Button>
         </View>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}

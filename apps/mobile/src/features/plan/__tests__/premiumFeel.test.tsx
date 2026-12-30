@@ -19,6 +19,7 @@ import { PlanResultScreen } from "../screens/Result";
 import { agreedPitch } from "../logic/agreed";
 import { drawn } from "../../explore/__tests__/stubs/flash-list";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
+import { wired } from "@/src/shell/__tests__/wired";
 import { planHarness } from "./harness";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
@@ -77,6 +78,7 @@ describe("M3-14: every tappable box on the plan screens answers the finger", () 
     const planId = await seedPlan(h);
     show(h, <PlansScreen />);
     const row = await find(`plan-row-${planId}`);
+    wired();
     down(row);
     await waitFor(() => expect(Number(scale(row))).toBeLessThan(1));
     expect(Number(opacity(row))).toBeLessThan(1);
@@ -90,6 +92,7 @@ describe("M3-14: every tappable box on the plan screens answers the finger", () 
     const planId = await seedPlan(h);
     show(h, <PlansScreen />, true);
     const row = await find(`plan-row-${planId}`);
+    wired();
     down(row);
     await waitFor(() => expect(Number(opacity(row))).toBeLessThan(1));
     expect(scale(row) ?? "1").toBe("1");

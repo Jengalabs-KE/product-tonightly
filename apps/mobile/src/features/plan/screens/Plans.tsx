@@ -1,19 +1,24 @@
 /** The Plan tab: plans happening and past, your Crews, start a plan, join with a code. */
-import { Button, Card, Countdown, EmptyState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Card, Icon, Notice, SegmentedControl, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Button } from "../ui/Button";
 import { Pressable } from "@tonightly/ui-native/v2";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
-import { isOpen, occasionLabel, statusBadge, ENDED } from "../logic/rules";
+import { isNetworkError } from "@/src/shell/api";
+import { useOffline } from "@/src/shell/OfflineBanner";
+import { occasionLabel, planTag, ENDED } from "../logic/rules";
 import { dayText } from "../logic/time";
 import type { CrewSummary, PlanSummary } from "../logic/types";
 import { KeptPlanList, usePhonePlans } from "../ui/kept";
-import { IconTile, Row, SectionLabel, StatusBadge } from "../ui/parts";
+import { LoadFailed, SAFE } from "../ui/LoadFailed";
+import { IconTile, PlanEmpty, PlanTag, Row, SectionLabel } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
 import { rememberPlanRow, SharedTitle } from "../ui/sharedTitle";
+import { nightIsOn, nightStage } from "../../night/logic/stage";
 import { PlanCardsSkeleton, RowsSkeleton } from "../ui/skeletons";
 import { Swap } from "../ui/swap";
 
@@ -26,25 +31,21 @@ export function planTitle(p: { title: string | null; occasion: PlanSummary["occa
 
 function PlanRow({ p, onPress }: { p: PlanSummary; onPress: () => void }) {
   const c = useTheme().colors;
-  const b = statusBadge(p.status);
-  const open = isOpen(p.status);
+  const tag = planTag(p);
+  const { fontScale } = useWindowDimensions();
+  const line = [p.planDate ? dayText(p.planDate) : null, `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`, p.myState === "out" ? "You can't make it" : null].filter(Boolean).join(" · ");
   return (
-    <Pressable role="button" aria-label={`${planTitle(p)}. ${b.text}. ${p.memberCount} people`} onPress={onPress} testID={`plan-row-${p.id}`}>
-      <Card style={{ padding: 16 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <StatusBadge text={b.text} tone={b.tone} />
-          {open && p.deadline ? <Countdown to={new Date(p.deadline)} /> : null}
+    <Pressable role="button" aria-label={`${planTitle(p)}. ${tag.text}. ${line}`} onPress={onPress} testID={`plan-row-${p.id}`}>
+      {/* Two lines, one tag (F14): the name and the tag, then the day and how many. */}
+      <Card style={{ paddingVertical: 12, paddingLeft: 16, paddingRight: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2 }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140 * Math.max(1, fontScale) }}><SharedTitle planId={p.id}><Text variant="title-3" lines={2}>{planTitle(p)}</Text></SharedTitle></View>
+            <PlanTag text={tag.text} tone={tag.tone} />
+          </View>
+          <Text variant="caption" color="muted" style={{ fontSize: 13, lineHeight: 18 }}>{line}</Text>
         </View>
-        <View style={{ marginTop: 10 }}>
-          <SharedTitle planId={p.id}><Text variant="title-3">{planTitle(p)}</Text></SharedTitle>
-        </View>
-        <Text variant="caption" color="muted">
-          {[p.planDate ? dayText(p.planDate) : null, `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`, p.myRole === "organiser" ? "You organise" : null].filter(Boolean).join(" · ")}
-        </Text>
-        {p.myState === "out" ? <Text variant="caption" color="muted" style={{ marginTop: 4 }}>You can't make this one</Text> : null}
-        <View style={{ position: "absolute", right: 14, bottom: 16 }} aria-hidden>
-          <Icon name="caret-right" size={18} color={c["text-muted"]} />
-        </View>
+        <View aria-hidden><Icon name="caret-right" size={18} color={c["text-muted"]} /></View>
       </Card>
     </Pressable>
   );
@@ -61,7 +62,9 @@ export function PlansScreen() {
   const [error, setError] = useState<string | null>(null);
   // The last read of the plans failed, so nothing may be said about having none.
   const [plansFailed, setPlansFailed] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [crewsFailed, setCrewsFailed] = useState(false);
+  const [noNet, setNoNet] = useState(false);
+  const offline = useOffline();
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joinErr, setJoinErr] = useState<string | null>(null);
@@ -80,17 +83,19 @@ export function PlansScreen() {
     const n = ++reads.current;
     setError(null);
     setPlansFailed(false);
-    setLoadFailed(false);
+    setCrewsFailed(false);
     const mine = api.call("listPlans", {}).then((r) => { if (n === reads.current) setPlans(r.plans); }, (e) => {
       if (n === reads.current) setPlansFailed(true);
       throw e;
     });
-    void Promise.all([mine, api.call("listCrews").then((r) => setCrews(r.crews))]).catch((e) => {
-      if (n !== reads.current) return;
-      setError(messageFor(e));
-      setLoadFailed(true);
+    const theirs = api.call("listCrews").then((r) => setCrews(r.crews), (e) => {
+      if (n === reads.current) setCrewsFailed(true);
+      throw e;
     });
-  }, [api, signedIn]);
+    void Promise.all([mine, theirs]).catch((e) => {
+      if (n === reads.current) setNoNet(offline && isNetworkError(e));
+    });
+  }, [api, signedIn, offline]);
   useFocusEffect(load);
 
   const open = (p: PlanSummary) => {
@@ -119,7 +124,7 @@ export function PlansScreen() {
     const here = kept.plans ?? [];
     return (
       <Screen testID="plans">
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
           <Text variant="title-1" heading>Plans</Text>
           {here.length ? <Button size="sm" icon="plus" iconWeight="bold" onPress={() => router.push(NEW_PLAN_PATH as never)} testID="start-plan">Start a plan</Button> : null}
         </View>
@@ -136,7 +141,7 @@ export function PlansScreen() {
         <KeptPlanList plans={here} header="Kept here" onChange={kept.reload} />
         {kept.plans && here.length === 0 ? (
           <View style={{ marginTop: 18 }}>
-            <EmptyState kind="no-plans" title="No plans on this phone" body="Start one now. You can keep it here without an account." action="Start a plan" onAction={() => router.push(NEW_PLAN_PATH as never)} />
+            <PlanEmpty title="No plans on this phone" body="Start one now. You can keep it here without an account." onAction={() => router.push(NEW_PLAN_PATH as never)} />
           </View>
         ) : null}
       </Screen>
@@ -160,14 +165,23 @@ export function PlansScreen() {
     if (left.length) setError("That plan couldn't be added. It's still on this phone. Try again in a moment.");
   };
 
-  const happening = (plans ?? []).filter((p) => !ENDED.includes(p.status));
-  const past = (plans ?? []).filter((p) => ENDED.includes(p.status));
+  // "Happened" starts with the first "We're here": until 6am that night is on, and its row stays on top.
+  const ended = (p: PlanSummary) => ENDED.includes(p.status) && !nightIsOn(nightStage(p));
+  const happening = (plans ?? []).filter((p) => !ended(p));
+  const past = (plans ?? []).filter(ended);
+
+  const nonePlanned = tab === "plans" && plans !== null && !plansFailed && happening.length === 0;
+  // Nothing to show for this tab, because its read failed.
+  const failed = tab === "plans" ? plansFailed : crewsFailed;
+  const failedHere = failed && (tab === "plans" ? plans : crews) === null;
+  const stale = failed && !failedHere;
 
   return (
     <Screen testID="plans">
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8, justifyContent: "space-between", alignItems: "center", marginTop: 4, minHeight: 44 }}>
         <Text variant="title-1" heading>Plans</Text>
-        <Button variant="glow" size="sm" icon="plus" iconWeight="bold" onPress={() => router.push(NEW_PLAN_PATH as never)} testID="start-plan">Start a plan</Button>
+        {/* Once on a page (F24): an empty list has it in the middle. A list that failed keeps "Try again" as the main button. */}
+        {nonePlanned ? null : <Button variant={failedHere ? "secondary" : "primary"} size="sm" icon="plus" iconWeight="bold" onPress={() => router.push(NEW_PLAN_PATH as never)} testID="start-plan">Start a plan</Button>}
       </View>
       <View style={{ marginTop: 14 }}>
         <SegmentedControl label="Show" value={tab} onChange={(v) => setTab(v as "plans" | "crews")} options={[{ value: "plans", label: "Plans" }, { value: "crews", label: "Crews" }]} />
@@ -175,20 +189,26 @@ export function PlansScreen() {
       {error ? (
         <View style={{ marginTop: 14, gap: 12 }}>
           <Notice tone="error">{error}</Notice>
-          {loadFailed ? <View style={{ alignSelf: "flex-start" }}><Button size="sm" variant="secondary" onPress={load} testID="plans-retry">Try again</Button></View> : null}
+        </View>
+      ) : failedHere ? (
+        <LoadFailed title={tab === "plans" ? "We couldn't load your plans" : "We couldn't load your crews"} offline={noNet} onRetry={load} />
+      ) : stale ? (
+        <View style={{ marginTop: 14, gap: 12 }} testID="plans-stale">
+          <Notice tone="error">{`We couldn't refresh your ${tab}. ${SAFE}`}</Notice>
+          <Button size="sm" variant="secondary" onPress={load} testID="plans-retry">Try again</Button>
         </View>
       ) : null}
       <Swap k={tab === "plans" ? (plans === null ? "loading" : "plans") : crews === null ? "crews-loading" : "crews"}>
       {tab === "plans" ? (
         plans === null && plansFailed ? (
           <KeptPlanList plans={kept.plans ?? []} header="Still on this phone" onChange={kept.reload} onAdd={(p) => void addKept(p.id)} adding={adding} />
-        ) : plans === null && !error ? (
+        ) : plans === null ? (
           <PlanCardsSkeleton />
         ) : (
           <>
             {happening.length === 0 ? (
               plansFailed ? null : <View style={{ marginTop: 18 }}>
-                <EmptyState kind="no-plans" onAction={() => router.push(NEW_PLAN_PATH as never)} />
+                <PlanEmpty onAction={() => router.push(NEW_PLAN_PATH as never)} />
               </View>
             ) : (
               <>
@@ -215,7 +235,7 @@ export function PlansScreen() {
       ) : (
         <>
           <SectionLabel>Your crews</SectionLabel>
-          {crews === null && !error ? <RowsSkeleton label="Loading your crews" testID="crews-skeleton" lead={40} /> : null}
+          {crews === null && !crewsFailed ? <RowsSkeleton label="Loading your crews" testID="crews-skeleton" lead={40} /> : null}
           {crews && crews.length === 0 ? (
             <Text variant="body" color="text-2">No crews yet. Start a plan and invite your friends by link.</Text>
           ) : null}

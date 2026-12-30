@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { currentBooking } from "../../plan/data/booking";
 import { useBooking } from "../../plan/data/bookingPort";
+import { bookingWay, offersBook } from "../../plan/booking/takes";
 import { usePlan, type UsePlan } from "../../plan/data/usePlan";
 import { isDecided } from "../../plan/logic/rules";
 import { buildCard, nightPitch, type EventFacts, type NightCard, type PlaceFacts } from "../logic/card";
@@ -122,6 +123,8 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
             // No parking field in the contract yet (request to B25/B09: the `safe-parking` tag).
             parking: null,
             credits: p.credits.map((c) => c.attribution ?? c.source),
+            takesBookings: offersBook(p),
+            walkIn: bookingWay(p.bookingMethod) === "walk_in",
           },
         }),
       )
@@ -136,7 +139,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   // fresh plan never wipes the address the phone already had.
   const fetched = venueId && place?.key === venueId ? place.value : null;
   const savedVenue = saved?.venue && venueId && saved.venue.placeId === venueId ? saved.venue : null;
-  const placeNow: PlaceFacts | null = fetched ?? (savedVenue ? { address: savedVenue.address, lat: savedVenue.lat, lng: savedVenue.lng, phone: savedVenue.phone, whatsapp: savedVenue.whatsapp, category: savedVenue.category, parking: savedVenue.parking, credits: savedVenue.credits } : null);
+  const placeNow: PlaceFacts | null = fetched ?? (savedVenue ? { address: savedVenue.address, lat: savedVenue.lat, lng: savedVenue.lng, phone: savedVenue.phone, whatsapp: savedVenue.whatsapp, category: savedVenue.category, parking: savedVenue.parking, credits: savedVenue.credits, takesBookings: savedVenue.takesBookings, walkIn: savedVenue.walkIn } : null);
 
   const live = useMemo(() => {
     if (!d || !myId || keepSavedEvent) return null;

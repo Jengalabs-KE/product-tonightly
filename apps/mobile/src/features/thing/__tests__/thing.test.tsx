@@ -1,4 +1,5 @@
 /** A thing to do on the phone: found on Explore, opened, and planned. All data is made up. */
+import { wired } from "@/src/shell/__tests__/wired";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
@@ -111,6 +112,7 @@ describe("a thing to do", () => {
     env.params = { crewId: "pick", activityId: THING.id };
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
     await screen.findByText(/Starting with Test Forest Walk/);
+    wired();
     fireEvent.click(screen.getByTestId("occasion-brunch"));
     fireEvent.click(screen.getByTestId("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());

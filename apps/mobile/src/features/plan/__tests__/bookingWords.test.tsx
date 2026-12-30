@@ -242,7 +242,7 @@ describe("switch off: each screen of the walk, without the promise", () => {
 describe("switch on: today's words", () => {
   it("the panel with no plan", async () => {
     await sheet(true, {});
-    expect(screen.getByText("How the ask is sent".toUpperCase())).toBeTruthy();
+    expect(screen.getByText("How the ask is sent")).toBeTruthy();
     expect(screen.getByText("Tilly asks Test Grill for you once your crew has decided. Start a plan with friends and she'll take it from there.")).toBeTruthy();
     expect(screen.getByText("Start a plan: your crew votes, and Tilly asks the venue for the table when it's decided.")).toBeTruthy();
   });

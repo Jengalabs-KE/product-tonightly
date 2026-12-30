@@ -99,10 +99,16 @@ next(booking, event, now, config = PLAN03_RULES) -> { outcome, booking, actions,
   event, and gives `sendFacts` right before each send: `optedOut` when the venue, or a place with the same number, said
   STOP in any booking and has not opted in since; `paused` while it wrote something nobody has read. `venue_paused` makes
   a note wait like a staff pause.
-- **Words that may ask us to stop go to the reader (pxagent3-fix2).** `mayAskToStop` in `reply.ts` is a wide list in English and
-  Swahili. When it matches, the fixed rules say nothing, also beside a refusal, "fully booked", a question or a yes. If the
-  cleaner takes those words out, no reader would see them, and they count as a stop. With no reading host allowed the words
-  stay unread: nothing goes, and the desk is asked.
+- **The fixed rules read only a plain answer with nothing beside it (pxagent3-fix3).** `readReplyByRules` in `reply.ts` has a
+  closed list of words for each answer. One word that is not on it, and the reader gets the reply. So a stop beside a
+  refusal, "fully booked", a question or a yes needs no list of stop words. Never add a word to a list that can turn an
+  answer round.
+- **Words that no reader sees are never passed over.** The cleaner takes some lines out. If such a line may ask us to stop
+  (`mayAskToStop`, a wide list), it counts as a stop. Any other line taken out, or a reply too long to show, stays unread,
+  unless the reader finds a stop in the rest. So does a wish for a message and no call. With no reading host allowed, or over
+  the daily cap, the words stay unread too: nothing goes, and the desk is asked.
+- **A stop that was read is never written over (pxagent3-fix3).** Two jobs may read one reply and differ. The stop stands,
+  whichever came first, and the booking obeys it (`keepReading` in the API).
 - **Drafts do not block.** `checkOnePerPlan` skips a `draft` (nothing is at a venue).
 - **The venue's words never enter the machine.** A reply arrives already read into one of the eight answers. Notices to
   the organiser point at the inbound message ID, so the app can quote it (`plan/03` section 4, layer 4).

@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: a venue's stop is never read as something else and never lost (pxagent3)
+
+The fixed rules read a venue's reply only when it is one plain answer with nothing beside it. All else goes to the reader, or waits for the desk. A stop that was read is never written over by a second reading. The booking switch is off and was not touched; only made-up venues were used. No database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxagent3-fix3.md`.
+
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
 The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.

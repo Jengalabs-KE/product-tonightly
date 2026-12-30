@@ -36,7 +36,11 @@ type Found = { at: string | null; question: HeldQuestion | null; dropped?: boole
 
 /** `linked`: the words a link or an example brought. `empty`: the page with no question. `after`: what stands under the answer. */
 export function AskHeld({ linked, empty, after, avatar }: { linked: string; empty: ReactNode; after?: ReactNode; avatar?: ReactNode }) {
-  const at = useSearchParams()?.get("h") ?? null;
+  const address = useSearchParams();
+  const at = address?.get("h") ?? null;
+  // With Back the router may draw this page from its memory, with the words a link once brought. They count only while the
+  // address has them: a question that was dropped or deleted since does not come back.
+  const brought = !!linked && (!at || !!address?.has("q"));
   const { state } = useSession();
   const [found, setFound] = useState<Found | null>(null);
   useEffect(() => {
@@ -46,15 +50,15 @@ export function AskHeld({ linked, empty, after, avatar }: { linked: string; empt
     const t = setTimeout(() => {
       // The same number once more (the address has just changed to it): what is known of it stays.
       const find = (id: string | null, question: HeldQuestion | null) => setFound((f) => f && f.at === id ? f : { at: id, question });
-      if (!linked) return find(at, question);
+      if (!brought) return find(at, question);
       // An address with a number and words: the question of the number, when there is one. The words go in any case.
-      const to = at && question?.text ? `/ask?h=${encodeURIComponent(at)}` : holdQuestion(linked);
+      const to = at && question ? `/ask?h=${encodeURIComponent(at)}` : holdQuestion(linked);
       const id = to.split("=")[1]!;
       window.history.replaceState(null, "", to);
       find(id, heldQuestion(id));
     });
     return () => clearTimeout(t);
-  }, [at, linked]);
+  }, [at, linked, brought]);
   const now = found && (!at || found.at === at) ? found : null;
   const question = now?.question;
   const me = state.me?.id;

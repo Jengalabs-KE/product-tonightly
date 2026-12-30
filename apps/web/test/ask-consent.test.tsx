@@ -1092,6 +1092,27 @@ describe("no address holds the words of a question", () => {
     expect(box.querySelector<HTMLInputElement>("#ask-again")!.value).toBe("brunch");
   });
 
+  it("Back to a page that a link opened: words the router remembers do not bring a dropped or deleted question back", async () => {
+    const { AskHeld } = await import("../app/(consumer)/ask/AskHeld");
+    // Dropped, or another person's that was deleted: the number is known. After a chosen sign-out it is not.
+    for (const held of [[{ id: "made-up1", text: "" }], []]) {
+      sessionStorage.setItem("tonightly.ask.held", JSON.stringify(held));
+      window.history.replaceState(null, "", "/ask?h=made-up1");
+      await close();
+      root = createRoot(box);
+      await act(async () => root!.render(<SessionProvider><AskHeld linked={Q} empty={<p>No question here</p>} /></SessionProvider>));
+      await until(() => box.textContent!.includes("No question here"));
+      expect(document.documentElement.outerHTML).not.toMatch(/quiet dinner/i);
+      expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("quiet");
+    }
+    // Also when such an address still has the words.
+    sessionStorage.setItem("tonightly.ask.held", JSON.stringify([{ id: "made-up1", text: "" }]));
+    await go(`/ask?h=made-up1&q=${encodeURIComponent(Q)}`, true);
+    await until(() => box.querySelector("#ask-page"));
+    expect(window.location.search).toBe("?h=made-up1");
+    expect(sessionStorage.getItem("tonightly.ask.held")).not.toContain("quiet");
+  });
+
   it("an address to come back to has the number only", async () => {
     const { backTo } = await import("../src/consumer/session/useHere");
     expect(backTo("/ask", `?q=${Q}`)).toBe("/ask");

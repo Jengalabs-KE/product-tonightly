@@ -4,7 +4,8 @@
 // this card only leads there, so a table asked for is always a table recorded.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, comingOf, DECIDES_AT_CLOSE_LINE, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, skipsConfirm, tableSizeOf, type ResponseOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
+import { DECIDES_AT_CLOSE_LINE, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, skipsConfirm, type ResponseOf, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, tableSizeOf } from "./lightContract";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { placeSearch } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay } from "@/src/lib/format.ts";
-import { LISTING_STATUS, PLACE_STATUS, inWords } from "@/src/lib/words.ts";
+import { CATEGORY, LISTING_STATUS, PLACE_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Places" };
 
@@ -48,7 +48,7 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
                 <td>
                   <Link href={`/places/${String(p.id)}`}>{String(p.name)}</Link> {p.is_claimed ? <span className="badge ok">claimed</span> : null}
                 </td>
-                <td>{String(p.category)}</td>
+                <td>{inWords(CATEGORY, p.category)}</td>
                 <td className="small">{String(p.address ?? "—")}</td>
                 <td>{inWords(PLACE_STATUS, p.status)}</td>
                 <td>{inWords(LISTING_STATUS, p.listing_status)}</td>
@@ -57,9 +57,10 @@ export default async function Places({ searchParams }: { searchParams: Promise<{
             ))}
           </tbody>
         </table>
-      ) : sp.q ? (
+      ) : sp.q || sp.listing ? (
         <p className="muted">No place matches.</p>
       ) : null}
+      {list.length >= 50 ? <p className="small muted">These are the first 50 by name. Type more of the name to find others.</p> : null}
     </>
   );
 }

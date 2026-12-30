@@ -1,14 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { requestCode, verifyCode, type FormState } from "@/src/server/actions.ts";
 
 export function SignInForm() {
   const [sent, ask, asking] = useActionState<FormState, FormData>(requestCode, { step: "email" });
   const [checked, check, checking] = useActionState<FormState, FormData>(verifyCode, {});
-  const step = checked.step ?? sent.step ?? "email";
+  // "Use another email" sets aside the answers so far, until the next code is asked for.
+  const [aside, setAside] = useState<{ sent: FormState; checked: FormState } | null>(null);
+  const before = aside?.sent === sent && aside.checked === checked;
+  const step = before ? "email" : (checked.step ?? sent.step ?? "email");
   const email = checked.email ?? sent.email ?? "";
-  const msg = checked.message ?? sent.message;
+  const msg = before ? undefined : (checked.message ?? sent.message);
   const ok = checked.message ? checked.ok : sent.ok;
 
   return (
@@ -35,6 +38,19 @@ export function SignInForm() {
             {checking ? "Checking…" : "Sign in"}
           </button>
         </form>
+      )}
+      {step === "email" ? null : (
+        <div className="row" style={{ marginTop: 8 }}>
+          <form action={ask}>
+            <input type="hidden" name="email" value={email} />
+            <button type="submit" disabled={asking}>
+              {asking ? "Sending…" : "Send again"}
+            </button>
+          </form>
+          <button type="button" onClick={() => setAside({ sent, checked })}>
+            Use another email
+          </button>
+        </div>
       )}
       {msg ? (
         <div className={`msg ${ok ? "ok" : "bad"}`} role={ok ? "status" : "alert"}>

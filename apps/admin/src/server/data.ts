@@ -626,6 +626,18 @@ export async function placeKindQueue(staff: Staff, limit = 200): Promise<{ items
   return { items, total: r.count ?? items.length };
 }
 
+/** A place's name, to say what was just saved. */
+export async function placeName(staff: Staff, id: string): Promise<string | null> {
+  const r = one(await db(staff).from("places").select("name").eq("id", id).maybeSingle(), "the place");
+  return r ? String(r.name) : null;
+}
+
+/** Is this place still waiting for a person's choice? Someone else may have chosen while the list was open. */
+export async function stillToSort(staff: Staff, placeId: unknown): Promise<boolean> {
+  if (typeof placeId !== "string" || !/^[0-9a-f-]{36}$/i.test(placeId)) return true; // the contract says what is wrong
+  return one(await db(staff).from("admin_place_kind_queue").select("place_id").eq("place_id", placeId).maybeSingle(), "the categories queue") !== null;
+}
+
 /** How far sorting has got: places per state (pending, sorted, outside, review), kind and method. */
 export async function placeKindCounts(staff: Staff): Promise<{ state: string; kind: string | null; method: string | null; places: number }[]> {
   const list = rows<{ state: string; kind: string | null; method: string | null; places: number | string }>(

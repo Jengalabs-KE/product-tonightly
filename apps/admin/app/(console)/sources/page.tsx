@@ -292,11 +292,11 @@ export default async function Sources() {
             </div>
             <div className="field">
               <label htmlFor="ot-item">Place or event ID</label>
-              <input id="ot-item" name="itemId" required pattern="[0-9a-fA-F-]{36}" />
+              <input id="ot-item" name="itemId" required pattern="[0-9a-fA-F\-]{36}" />
             </div>
             <div className="field">
               <label htmlFor="ot-req">Takedown request ID (if one asked for this)</label>
-              <input id="ot-req" name="requestId" pattern="[0-9a-fA-F-]{36}" />
+              <input id="ot-req" name="requestId" pattern="[0-9a-fA-F\-]{36}" />
             </div>
             <div className="field">
               <label htmlFor="ot-reason">Why</label>
@@ -332,7 +332,7 @@ export default async function Sources() {
               </div>
               <div className="field">
                 <label htmlFor="pg-req">Takedown request ID (if one asked for this)</label>
-                <input id="pg-req" name="requestId" pattern="[0-9a-fA-F-]{36}" />
+                <input id="pg-req" name="requestId" pattern="[0-9a-fA-F\-]{36}" />
               </div>
               <div className="field">
                 <label htmlFor="pg-reason">Why</label>
@@ -383,7 +383,7 @@ export default async function Sources() {
             </div>
             <div className="field">
               <label htmlFor="o-req">Takedown request ID (optional)</label>
-              <input id="o-req" name="requestId" pattern="[0-9a-fA-F-]{36}" />
+              <input id="o-req" name="requestId" pattern="[0-9a-fA-F\-]{36}" />
             </div>
             <div className="field">
               <label htmlFor="o-reason">Why</label>

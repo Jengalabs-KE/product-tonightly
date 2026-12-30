@@ -215,6 +215,12 @@ export const FIELD_NAME: Words = {
   price_tiers: "ticket prices", listing_status: "listing", label: "label", price_currency: "currency",
 };
 
+/** The eleven categories a place may have. */
+export const CATEGORY: Words = {
+  food: "Food", drinks: "Drinks", nightlife: "Nightlife", events: "Events", hospitality: "Stays", business: "Business", family: "Family",
+  culture: "Culture", wellness: "Wellness", getaways: "Getaways", other: "Everyday",
+};
+
 /** What a venue change says happened. */
 export const VENUE_CHANGE: Words = {
   closure_permanent: "Closed for good", closure_temporary: "Closed for now", opening_soon: "Opening soon", opening: "Opened",

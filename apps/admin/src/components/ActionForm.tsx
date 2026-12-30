@@ -3,12 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import type { AdminActionName } from "../contract/admin.ts";
+import { savedHours } from "../lib/hours.ts";
+import { FIELD_NAME, inWords } from "../lib/words.ts";
 import { runAdminAction } from "../server/actions.ts";
 
 interface ConfirmWhen { field: string; is: string; ask: string }
 
 /** The question to ask before this input is sent, or null. */
-export const needsYes = (w: ConfirmWhen | undefined, input: Record<string, unknown>): string | null => (w && input[w.field] === w.is ? w.ask : null);
+export const needsYes = (w: ConfirmWhen | undefined, input: Record<string, unknown>): string | null =>
+  w && w.field.split(".").reduce<unknown>((at, k) => (at as Record<string, unknown> | undefined)?.[k], input) === w.is ? w.ask : null;
 
 /**
  * A form that runs one contract action. Field names become input keys ("changes.phone" →
@@ -86,16 +89,18 @@ export function readForm(form: HTMLFormElement, fixed: Record<string, unknown>):
     }
     const raw = f.value.trim();
     if (raw === "") continue;
-    setPath(input, f.name, convert(raw, f.dataset.type, f.name));
+    setPath(input, f.name, f.dataset.type === "hours" ? savedHours(raw, f.dataset.now ? JSON.parse(f.dataset.now) : null) : convert(raw, f.dataset.type, f.name));
   }
   return input;
 }
 
 export function convert(raw: string, type: string | undefined, name: string): unknown {
+  const words = inWords(FIELD_NAME, name.slice(name.lastIndexOf(".") + 1));
+  const label = words.charAt(0).toUpperCase() + words.slice(1);
   switch (type) {
     case "number": {
       const n = Number(raw.replace(/[, ]/g, ""));
-      if (!Number.isFinite(n)) throw new Error(`${name} must be a number.`);
+      if (!Number.isFinite(n)) throw new Error(`${label}: give a number.`);
       return n;
     }
     case "bool":
@@ -104,13 +109,13 @@ export function convert(raw: string, type: string | undefined, name: string): un
       try {
         return JSON.parse(raw);
       } catch {
-        throw new Error(`${name} must be valid JSON.`);
+        throw new Error(`${label}: this could not be read. Choose again.`);
       }
     case "datetime": {
       // Typed in Nairobi time (UTC+3 all year).
       const local = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? `${raw}:00+03:00` : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(raw) ? `${raw}+03:00` : raw;
       const d = new Date(local);
-      if (Number.isNaN(d.getTime())) throw new Error(`${name} must be a date and time.`);
+      if (Number.isNaN(d.getTime())) throw new Error(`${label}: give a date and a time.`);
       return d.toISOString();
     }
     case "usd": {
@@ -122,7 +127,7 @@ export function convert(raw: string, type: string | undefined, name: string): un
     case "minor": {
       // Shillings typed by a person → minor units.
       const n = Number(raw.replace(/[, ]/g, ""));
-      if (!Number.isFinite(n)) throw new Error(`${name} must be an amount.`);
+      if (!Number.isFinite(n)) throw new Error(`${label}: give an amount, such as 1500.`);
       return Math.round(n * 100);
     }
     default:

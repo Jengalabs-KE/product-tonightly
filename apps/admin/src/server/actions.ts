@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { adminActions, type AdminActionName, type AdminResponse } from "../contract/admin.ts";
+import { whatToFix } from "../lib/fieldcheck.ts";
+import { stillToSort } from "./data.ts";
 import { landingFor } from "../lib/roles.ts";
 import { runAction } from "./api/index.ts";
 import { env } from "./env.ts";
@@ -86,7 +88,7 @@ export async function verifySecondFactor(_prev: FormState, form: FormData): Prom
   const factors = await client.auth.mfa.listFactors();
   if (isUnanswered(factors.error)) return { ok: false, message: OUTAGE_MESSAGE };
   const totp = factors.data?.totp?.find((f) => f.status === "verified");
-  if (!totp) return { ok: false, message: "No authenticator app is set up for this account. Ask the founder to enrol one." };
+  if (!totp) return { ok: false, message: "No authenticator app is set up for this account, and this console cannot set one up. The founder adds it with the sign-in service's own tools. If you are the founder, do that there, then sign in again." };
   const v = await client.auth.mfa.challengeAndVerify({ factorId: totp.id, code });
   if (isUnanswered(v.error)) return { ok: false, message: OUTAGE_MESSAGE };
   if (v.error || !v.data) return { ok: false, message: "That code is wrong. Try the next one." };
@@ -111,6 +113,13 @@ export async function signOut(): Promise<void> {
 export async function runAdminAction(name: string, input: unknown): Promise<AdminResponse> {
   const staff = await requireStaff();
   if (!Object.hasOwn(adminActions, name)) return { ok: false, error: { code: "invalid", message: "Unknown action." } };
+  const wrong = whatToFix(name, input);
+  if (wrong) return { ok: false, error: { code: "invalid", message: wrong } };
+  // Looked at just before the save: the second of two people is told, not heard over the first.
+  if (name === "placeKind.set" && !(await stillToSort(staff, (input as { placeId?: unknown })?.placeId))) {
+    revalidatePath("/categories");
+    return { ok: false, error: { code: "conflict", message: "Someone else has sorted this place already. Reload the page to see the list as it is now." } };
+  }
   const result = await runAction(staff, name as AdminActionName, input);
   if (result.ok) revalidatePath("/", "layout");
   return result;

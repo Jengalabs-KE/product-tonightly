@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, PRICE_FIELDS, TIME_FIELDS, changedEdits, editText, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
 import { formatTime, money, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
+import { LOADING_EVENT } from "./Loading.tsx";
 import { BOOKING_METHOD, EVENT_STATUS, FIELD_NAME, PLACE_STATUS, QUEUE_DECISION, QUEUE_KIND, SCORE_PART, SOURCE_TYPE, VENUE_CHANGE, inWords } from "@/src/lib/words.ts";
 
 export interface BenchItem {
@@ -26,6 +27,9 @@ export interface BenchItem {
   match_score: number | null;
   match: Record<string, unknown> | null;
   assigned_to: string | null;
+  /** The person who has it, when that is not you. */
+  taker?: string | null;
+  taken_at?: string | null;
   fetched_at: string | null;
   source: { name: string | null; type: string | null; url: string | null; risk_tier: number | null; reliability: number | null; human_only: boolean | null; stopped: boolean | null };
   stats: Record<string, unknown> | null;
@@ -91,7 +95,13 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
   const setEdit = (k: string) => (text: string) => setEdits((x) => ({ ...x, [k]: text }));
   const alwaysHuman = item.reason_codes.filter((r) => ALWAYS_HUMAN.has(r));
 
-  const go = useCallback((id: string | null) => router.push(id ? `/queue/${id}` : "/queue"), [router]);
+  const go = useCallback(
+    (id: string | null) => {
+      window.dispatchEvent(new Event(LOADING_EVENT));
+      router.push(id ? `/queue/${id}` : "/queue");
+    },
+    [router],
+  );
 
   const decide = useCallback(
     (decision: "publish" | "edit_publish" | "merge" | "reject" | "hold") => {
@@ -130,6 +140,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     });
   }, [item.id, router]);
 
+  const startEdit = useCallback(() => {
+    setMode("edit");
+    setTimeout(() => rootRef.current?.querySelector<HTMLInputElement>("table.fields input")?.focus(), 0);
+  }, []);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
@@ -167,7 +182,10 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
       else if (e.key === "k" && props.prevId) go(props.prevId);
       if (decided) return;
       if (e.key === "a") decide("publish");
-      else if (e.key === "e") setMode("edit");
+      else if (e.key === "e") {
+        e.preventDefault(); // or the letter would land in the box
+        startEdit();
+      }
       else if (e.key === "m") setMode("merge");
       else if (e.key === "h") {
         setMode("hold");
@@ -182,7 +200,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     // Marks the keys as live (the page is interactive); tests and staff scripts wait for it.
     rootRef.current?.setAttribute("data-ready", "1");
     return () => window.removeEventListener("keydown", onKey);
-  }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
+  }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, startEdit, take]);
 
   const warnings = item.evidence.notes.filter(isTakedownNote);
   const otherNotes = item.evidence.notes.filter((n) => !isTakedownNote(n));
@@ -196,6 +214,12 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
           <h1>{title}</h1>
           <div className="row small">
             <span className="badge">{inWords(QUEUE_KIND, item.kind)}</span>
+            {item.taker && !decided ? (
+              <span className="badge warn" data-testid="taken">
+                Taken by {item.taker}
+                {item.taken_at ? `, ${formatTime(item.taken_at)}` : ""}
+              </span>
+            ) : null}
             {isUrgent(item) ? (
               <span className="badge bad" data-testid="urgent">Starts {relative(item.starts_at)}</span>
             ) : null}
@@ -349,7 +373,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
             </p>
           ) : null}
           {item.confidence_parts && Object.keys(item.confidence_parts).length ? (
-            <p className="small muted">Score parts: {Object.entries(item.confidence_parts).map(([k, v]) => `${inWords(SCORE_PART, k)} ${show(v)}`).join(" · ")}</p>
+            <p className="small muted">What the confidence is made of: {Object.entries(item.confidence_parts).map(([k, v]) => `${inWords(SCORE_PART, k)} ${show(v)}`).join(" · ")}</p>
           ) : null}
         </section>
       </div>
@@ -367,7 +391,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
               <button className="primary" onClick={() => decide("publish")} disabled={pending} data-testid="approve">
                 Approve <kbd>a</kbd>
               </button>
-              <button onClick={() => setMode("edit")} disabled={pending}>
+              <button onClick={startEdit} disabled={pending}>
                 Edit <kbd>e</kbd>
               </button>
               <button onClick={() => setMode("merge")} disabled={pending}>

@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: form entries are kept as long as the privacy page says, and no longer (pxpriv2)
+
+One database step: 20261224090600. Each night the entries of the website's own forms lose their words and their contact when their time is over; what is still open, or belongs to a listing that shows, stays. No screen changes. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxpriv2-fix1.md`.
+
 ## 30 Dec 2026: the open web page of a party guest (pxparty2)
 
 Parties stay switched off. The page of a guest and of a host says what is so in every state that the server can give, held by a table of 9,872 states, and the address shows only to those who may see it. Web app only: no server code, no database step. Before parties are switched on, the rows marked so in docs/OPEN-ITEMS.md must be done. See `.handover/pxparty2-fix2.md`.

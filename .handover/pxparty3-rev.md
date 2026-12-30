@@ -8,7 +8,7 @@ Reviewed: 9bb9297c1 against 55539472e and main at 62f5eddc1. The report is `.rev
 
 ## Result
 
-- May it land: yes. Blockers 0, majors 1, minors 1. Both are older than this change, and main has them too.
+- May it land: yes. Blockers 0, majors 1, minors 1. Both are older than this change. The minor is on main too. The major is not: it came with 55539472e, the starting point.
 - The major: more people can be let in than the host's limit, when places that stopped counting for a while count again. It must be fixed before parties are switched on.
 
 ## What changed
@@ -38,5 +38,5 @@ Reviewed: 9bb9297c1 against 55539472e and main at 62f5eddc1. The report is `.rev
 
 ## What is left
 
-- Land pxparty3. 55539472e is 6 commits ahead of main, so those come along.
+- Land pxparty3. 55539472e is 6 commits ahead of main, so those come along, and the major with them. Parties are off.
 - Add the two rows, and plan the fix of the major.

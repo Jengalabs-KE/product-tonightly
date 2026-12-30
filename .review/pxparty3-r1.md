@@ -3,10 +3,10 @@
 Round: 1 of 2
 Reviewed commit: 9bb9297c1e173fea8819b80f6c5c113914431cb7, against 55539472e and against main at 62f5eddc1
 Blockers: 0
-Majors: 1 (older than this change; main has it too)
+Majors: 1 (older than this change: it is in the starting point 55539472e; main at 62f5eddc1 does not have it)
 Minors: 1 (older than this change; main has it too)
 Tests: pass
-Verdict: may it land: **yes**. Every sentence was so in every case tried, and no pair of answers at the same moment gave out too many places. The major is not made or made worse by this work. It must be fixed before parties are switched on.
+Verdict: may it land: **yes**. Every sentence was so in every case tried, and no pair of answers at the same moment gave out too many places. The major is not made or made worse by this work, but it reaches main with the work this branch stands on (see "For landing"). It must be fixed before parties are switched on.
 
 The reviewer did not write this change. Report only: no code was changed. Made-up people only. Parties stay switched off. "Tried" means: tried in a copy that was thrown away.
 
@@ -14,12 +14,13 @@ The reviewer did not write this change. Report only: no code was changed. Made-u
 
 ### Major
 
-1. [major, main too, not from this change] `apps/api/src/modules/parties/routes.ts:100` (`goingExcept`, the count behind the limit); `apps/api/src/modules/privacy/routes.ts:197`. **More places can be given than there are.**
+1. [major, not from this change; in the starting point, not on main] `apps/api/src/modules/parties/routes.ts:100` (`goingExcept`, the count behind the limit); `apps/api/src/modules/privacy/routes.ts:197`. **More places can be given than there are.**
    - Trigger, in general words: a guest's places stop counting for a while, others take them, and then the first guest's places count again. Nothing looks at the limit at that moment.
-   - Seen: a party for 2 had 4 people let in. Each of them was told they are on the list. The old code gave the same result.
+   - Seen: a party for 2 had 4 people let in. Each of them was told they are on the list. The starting point gave the same result (tried). Main does not: its `goingExcept` has no line that leaves those places out, so they stay taken (read in the code, not run). The line came with 55539472e.
    - Later answers are right again: a new guest is told the party is full, and it is.
    - Smallest fix: at the moment the places come back, behind the party's lock, compare with the limit. If there is no room, the guest waits for the host again (`accepted = false`). About ten lines.
    - Tried: the party for 2 then had 2 people let in, and the party tests (79) and the privacy tests (13) stay green. Not tried: a notice to the guest and the host. The words are for the owner.
+   - Another way: keep counting the places until they are gone for good, as main does. Then the count and the host's list must say the same again. Not tried.
 
 ### Minor
 
@@ -132,9 +133,9 @@ Lint of the changed files: passed in all three. Types of the API: no error in th
 ## For landing
 
 - It merges with main without a conflict.
-- `.handover/pxparty3.md` says that main has moved one commit past the starting point. It is the other way round: 55539472e is 6 commits ahead of main (62f5eddc1). Landing this branch brings those 6 too.
+- `.handover/pxparty3.md` says that main has moved one commit past the starting point. It is the other way round: 55539472e is 6 commits ahead of main (62f5eddc1). Landing this branch brings those 6 too, and finding 1 with them. Parties are off, so nobody meets it.
 
 ## Ready rows for docs/OPEN-ITEMS.md
 
-| pxparty3-r1, 30 Dec 2026 (main too) | `.review/pxparty3-r1.md`, finding 1; apps/api/src/modules/parties/routes.ts (`goingExcept`); apps/api/src/modules/privacy/routes.ts | A guest's places that stopped counting for a while can count again after others took them, so more people are let in than the host's limit. Look at the limit at that moment, behind the party's lock; with no room, the guest waits for the host. Older than pxparty3. **Must be fixed before parties are switched on.** | major |
+| pxparty3-r1, 30 Dec 2026 | `.review/pxparty3-r1.md`, finding 1; apps/api/src/modules/parties/routes.ts (`goingExcept`); apps/api/src/modules/privacy/routes.ts | A guest's places that stopped counting for a while can count again after others took them, so more people are let in than the host's limit. Look at the limit at that moment, behind the party's lock; with no room, the guest waits for the host. Came with 55539472e, before pxparty3. **Must be fixed before parties are switched on.** | major |
 | pxparty3-r1, 30 Dec 2026 (main too) | `.review/pxparty3-r1.md`, finding 2; apps/api/src/modules/parties/routes.ts (`rsvpParty`) | A guest who was waiting when the host switched approval off, with too little room, goes on waiting when there is room, while a new guest can walk in. Treat their next answer as a first answer. | minor |

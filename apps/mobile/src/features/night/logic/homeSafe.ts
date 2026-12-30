@@ -87,6 +87,9 @@ export function alertTimes(s: HomeSafeSettings): number[] {
   return s.snoozedAt < s.at ? [...new Set([again, ...checks])].sort((a, b) => a - b) : [again];
 }
 
+/** Those of them that are still to come. */
+export const comingTimes = (s: HomeSafeSettings, now: number): number[] => alertTimes(s).filter((t) => t > now);
+
 /** The text for a trusted contact: where and when, and when it should end. No live location. */
 export function sharePlanMessage(card: NightCard, from: string | null): string {
   const t = cardTimes(card);

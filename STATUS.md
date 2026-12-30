@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: Home safe on the phone says what the phone will do (pxwalk11)
+
+Home safe speaks of a coming ask only while it is still to come, and names its time. The alerts are set when the page opens and when notifications are turned on from it. When the phone has not set them, the page says so, also after it is closed and opened. "I'm home" goes out at once, whatever the phone does with its alerts. No server code, no database step, no new package. It lands after pxU2. See `.handover/pxwalk11-fix2.md`.
+
 ## 30 Dec 2026: the phone's night lasts until 6am (pxU2-fix1)
 
 A night is on from its start until 6am, as on the website. The plan leads to the night, the night page has "We're here" and "I'm home safe" at the top, and Home safe has "I'm home" all night and after it. The emergency numbers never move. A place that has no "Book" can be called or messaged. A friend is not offered a booking. A plan that ends in the day is spoken of in the past from its planned end. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2-fix1.md`.

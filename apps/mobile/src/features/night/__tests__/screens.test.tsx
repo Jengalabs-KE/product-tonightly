@@ -794,7 +794,8 @@ describe("home safe", () => {
   const notYetAt = async (now: { at: number }, at: number) => {
     now.at = at;
     fireEvent.click(await find("not-yet"));
-    expect((await find("home-note")).textContent).toBe("We'll ask again in 30 minutes.");
+    const ask = new Date(at + 30 * MIN + 3 * H).toISOString().slice(11, 16).split(":").map(Number) as [number, number];
+    expect((await find("home-note")).textContent).toBe(`We'll ask again at ${ask[0] % 12 || 12}${ask[1] ? `:${String(ask[1]).padStart(2, "0")}` : ""}${ask[0] < 12 ? "am" : "pm"}.`);
   };
 
   it("'Not yet' before the first check keeps that check's alerts, twice over, until 'I'm home' clears them all (pxwalk11)", async () => {
@@ -2113,7 +2114,7 @@ describe.each(["ios", "android"] as const)("spoken by the screen reader on %s", 
     await find("contact-form");
     expect(said()).toEqual([]);
     fireEvent.click(await tappable("not-yet"));
-    await waitFor(() => expect(said().at(-1)).toBe("We'll ask again in 30 minutes."));
+    await waitFor(() => expect(said().at(-1)).toMatch(/^We'll ask again at \d{1,2}(:\d\d)?[ap]m\.$/));
   });
 
   it("home safe: that the crew can see it", async () => {

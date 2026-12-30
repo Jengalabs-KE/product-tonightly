@@ -1,0 +1,86 @@
+/**
+ * The phone's alerts for the home safe check. The phone may answer late or never, and the person taps on: the last
+ * change always wins. Kept outside the pages, because the night page and the home safe page both change them.
+ *
+ * Every change goes to the phone at once, also while an older one is still out: "I'm home" waits for nothing. When an
+ * older one ends after a newer one was made, the newest is given to the phone again, so nothing of the old one stays.
+ */
+import { forgetWithPerson } from "@/src/shell/personMemory";
+import type { NightDevice } from "./device";
+
+/** After this long without an answer the page says that the phone has not set the alerts. A later answer still counts. */
+export const PHONE_WAIT_MS = 5_000;
+
+export interface AlertChange {
+  planId: string;
+  /** When to alert. None: every alert of this plan goes. */
+  times: readonly number[];
+  /** What the phone keeps must be written first: a sign-out finds the alerts to cancel by it. */
+  saved: Promise<unknown>;
+  /** The same alerts once more, not a change: what is on the phone may stay if it won't take them. */
+  again: boolean;
+  /** False once this account has left the phone: no alert may come up for the next person. */
+  here(): boolean;
+  /** Whether the alerts are set. Told only while this is the newest change; again when a late answer says otherwise. */
+  told(on: boolean): void;
+}
+
+interface Newest {
+  change: AlertChange | null;
+  /** How many real changes were made. */
+  changes: number;
+  /** Who waits to hear whether the newest alerts are set. */
+  waiting: Array<(on: boolean) => void>;
+}
+// By device, so nothing is shared between two of them. A plan's id says which plans the person has.
+let byDevice = new WeakMap<object, Map<string, Newest>>();
+forgetWithPerson(() => { byDevice = new WeakMap(); });
+
+function newestOf(device: NightDevice, planId: string): Newest {
+  let plans = byDevice.get(device);
+  if (!plans) byDevice.set(device, (plans = new Map()));
+  let n = plans.get(planId);
+  if (!n) plans.set(planId, (n = { change: null, changes: 0, waiting: [] }));
+  return n;
+}
+
+/** Goes up with every change: whoever reads the phone's storage first can see whether a tap came in between. */
+export const changesMade = (device: NightDevice, planId: string): number => newestOf(device, planId).changes;
+
+function tell(newest: Newest, change: AlertChange, on: boolean): void {
+  change.told(on);
+  newest.waiting.splice(0).forEach((fn) => fn(on));
+}
+
+async function give(device: NightDevice, newest: Newest, change: AlertChange): Promise<void> {
+  const { planId, times } = change;
+  const off = () => device.cancelAlerts(planId).catch(() => undefined);
+  let on = false;
+  if (times.length && change.here()) {
+    on = await device.scheduleAlerts(planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url: `tonightly://plan/${planId}/home-safe` }).catch(() => false);
+    // Signed out meanwhile: an alert must not come up for the next person.
+    if (!change.here()) on = false;
+    // Nor one for a time that no longer holds.
+    if (!change.here() || (!on && !change.again)) await off();
+  } else await off();
+  if (newest.change === change) tell(newest, change, on);
+  else if (newest.change) await give(device, newest, newest.change);
+}
+
+/** Gives one change to the phone. Resolves with the first word on the newest alerts: set, or not (also when no answer comes in time). */
+export function changeAlerts(device: NightDevice, asked: AlertChange): Promise<boolean> {
+  const newest = newestOf(device, asked.planId);
+  const change: AlertChange = {
+    ...asked,
+    told: (on) => {
+      clearTimeout(late);
+      asked.told(on);
+    },
+  };
+  const late = setTimeout(() => { if (newest.change === change) tell(newest, change, false); }, PHONE_WAIT_MS);
+  newest.change = change;
+  if (!asked.again) newest.changes++;
+  const word = new Promise<boolean>((r) => newest.waiting.push(r));
+  void change.saved.catch(() => undefined).then(() => (newest.change === change ? give(device, newest, change) : undefined));
+  return word;
+}

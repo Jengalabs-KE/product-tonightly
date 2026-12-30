@@ -8,7 +8,7 @@ import { Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightl
 import { Button, HALF, PAIR } from "../../plan/ui/Button";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
@@ -16,12 +16,12 @@ import { Appear, Settle } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { cardTimes, isOn, isOver, phaseOf, type NightCard } from "../logic/card";
-import { CHECK_OFFSETS, HOME_SAFE_OFF, SECOND_CHECK_MIN, checkState, checkTime, crewAskedMe, homeSafeText, sharePlanMessage, type CheckState, type TrustedContact } from "../logic/homeSafe";
+import { CHECK_OFFSETS, HOME_SAFE_OFF, checkState, checkTime, comingTimes, crewAskedMe, homeSafeText, sharePlanMessage, type CheckState, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
 import { loadContact, saveContact } from "../data/store";
-import { useHomeSafe } from "../data/useHomeSafe";
+import { HERE_ONLY, useHomeSafe } from "../data/useHomeSafe";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
@@ -39,13 +39,18 @@ export function HomeSafeScreen() {
   );
 }
 
-/** When the first check is, or was: said as past once it is. */
-function firstCheckLine(at: number, state: CheckState, now: number, card: NightCard): string {
+/** When the first check is, or was, and every ask still to come after it. `alertsOn`: whether the phone has the alerts, null while it has not answered. */
+function firstCheckLine(s: HomeSafeSettings & { at: number }, state: CheckState, now: number, card: NightCard, alertsOn: boolean | null): string {
   const time = (t: number) => whenText(t, card.planDate, card.tz);
-  if (at > now) return `First check at ${time(at)}.`;
+  const { at } = s;
+  const coming = comingTimes(s, now);
+  const here = alertsOn === false ? HERE_ONLY : "";
+  const setting = alertsOn === null && coming.length ? " Setting the alert on your phone…" : "";
+  if (at > now) return `First check at ${time(at)}${here}.${setting}`;
   // "Now" only for the first two minutes: after that the time is named.
-  if (state === "due") return `The first check ${now - at < 2 * 60_000 ? "is now" : `was at ${time(at)}`}. We ask once more at ${time(at + SECOND_CHECK_MIN * 60_000)}.`;
-  return `The first check was at ${time(at)}.`;
+  const first = `The first check ${state === "due" && now - at < 2 * 60_000 ? "is now" : `was at ${time(at)}`}.`;
+  if (!coming.length) return first;
+  return `${first} We ask ${coming.length === 1 ? "once more" : "again"} at ${coming.map(time).join(" and ")}${here}.${setting}`;
 }
 
 /**
@@ -79,8 +84,18 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneErr, setPhoneErr] = useState<string | null>(null);
-  const { s, busy, note, alertsOn, store, imHome, tellAgain, notYet, reload, doneLine, again } = useHomeSafe(card, now);
+  const { s, busy, note, alertsOn, store, setAgain, imHome, tellAgain, notYet, reload, doneLine, again } = useHomeSafe(card, now);
   useEffect(() => reload(), [reload]);
+  // The page opens, or the person comes back from the phone's settings: the alerts are set again, or the page says that they are not.
+  useEffect(() => {
+    void setAgain();
+    const sub = AppState.addEventListener("change", (x) => {
+      if (x !== "active") return;
+      setNow(nowFn());
+      void setAgain();
+    });
+    return () => sub.remove();
+  }, [setAgain, nowFn]);
 
   useEffect(() => {
     let live = true;
@@ -91,6 +106,16 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
       clearInterval(id);
     };
   }, [kv, card.myId, card.planId, nowFn]);
+
+  // The words change the moment an ask comes, not at the next redraw.
+  const coming = s ? comingTimes(s, now) : [];
+  const next = coming[0] ?? null;
+  useEffect(() => {
+    const wait = next === null ? Infinity : next - nowFn();
+    if (wait > 60_000) return;
+    const id = setTimeout(() => setNow(nowFn()), Math.max(0, wait));
+    return () => clearTimeout(id);
+  }, [next, now, nowFn]);
 
   const me = card.people.find((p) => p.me);
   const myName = me?.name ?? null;
@@ -180,18 +205,18 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
               disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
             {s?.on && s.at !== null ? (
               <View style={{ gap: 8, marginTop: 6 }} testID="check-times">
-                <Text variant="caption" color="muted">{firstCheckLine(s.at, state, now, card)}</Text>
+                <Text variant="caption" color="muted">{firstCheckLine({ ...s, at: s.at }, state, now, card, alertsOn)}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {CHECK_OFFSETS.map((o) => {
                     const at = checkTime(card, o);
                     // A time already gone is not offered (the one already chosen stays, so it can be seen).
                     return at === null || (at <= now && s.at !== at) ? null : (
-                      <Chip key={o} selectedLook="soft" selected={s.at === at} onPress={() => { if (s.at !== at) void turnOn(o); }}>{`${o === 0 ? "When it ends" : `${o / 60} h later`} (${whenText(at, card.planDate, card.tz)})`}</Chip>
+                      <Chip key={o} selectedLook="soft" selected={s.at === at} onPress={() => void (s.at !== at ? turnOn(o) : alertsOn === false ? setAgain() : undefined)}>{`${o === 0 ? "When it ends" : `${o / 60} h later`} (${whenText(at, card.planDate, card.tz)})`}</Chip>
                     );
                   })}
                 </View>
-                {alertsOn === false ? <Notice tone="plain">Notifications are off on this phone, so the check waits here in Plansy. Turn on plan updates to get it on your lock screen.</Notice> : null}
-                <NotifyAsk surface="home_safe" />
+                {alertsOn === false && coming.length ? <Notice tone="plain">Your phone didn't set the alerts, so the check waits here in Plansy. To get it on your lock screen, turn on notifications for Plansy.</Notice> : null}
+                <NotifyAsk surface="home_safe" onAllowed={setAgain} />
               </View>
             ) : null}
             <Text variant="caption" color="muted" style={{ marginTop: 8 }}>

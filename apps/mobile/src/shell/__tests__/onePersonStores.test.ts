@@ -82,6 +82,7 @@ const KEPT: Record<string, string> = {
   "src/features/me/data/names.ts: version": COUNT,
   "src/features/me/data/tapped.ts: people": GOES,
   "src/features/me/data/tapped.ts: takes": GOES,
+  "src/features/night/data/homeAlerts.ts: byDevice": GOES,
   "src/features/night/data/homeSafeTell.ts: inFlight": GOES,
   "src/features/night/data/homeSafeTell.ts: refused": GOES,
   "src/features/night/data/homeSafeTell.ts: tells": GOES,

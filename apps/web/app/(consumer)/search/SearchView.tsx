@@ -2,7 +2,7 @@
 // chips, then the results as a list or on the map. Chips are links and the filters a plain
 // GET form, so it all works before (or without) JavaScript.
 import Link from "next/link";
-import { THING_KINDS } from "@tonightly/contracts";
+import { isMadeUpVenueName, MADE_UP_VENUE, THING_KINDS } from "@tonightly/contracts";
 import { Button, EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { FindControls } from "@/src/consumer/components/FindControls";
@@ -41,7 +41,8 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
       <div data-testid="search-count" role="status">
         <Text variant="caption" color="muted" as="p">{countLine(s, data)}</Text>
       </div>
-      {s.rightNow ? <div data-testid="right-now-note"><Text variant="caption" color="muted" as="p">Open now by the hours we hold, near {s.area ?? "the city centre"}. Call ahead for big groups.</Text></div> : null}
+      {/* Not over an error: then nothing is said to be open. */}
+      {s.rightNow && data.status === "ready" ? <div data-testid="right-now-note"><Text variant="caption" color="muted" as="p">Open now where we hold the hours, near {s.area ?? "the city centre"}. Call ahead for big groups.</Text></div> : null}
       {data.status === "ready" && data.understood.length ? <div data-testid="understood"><Text variant="caption" color="muted" as="p">Read as: {data.understood.join(", ")}</Text></div> : null}
     </div>
   );
@@ -256,7 +257,7 @@ function ThingFilters({ s }: { s: SearchState }) {
 /** The map view: the same results as the list, as pins; anything with no exact spot is listed under it. */
 export function ResultsMap({ s, cards }: { s: SearchState; cards: Card[] }) {
   const { pinned, offMap } = splitForMap(cards);
-  const pins = pinned.map((c) => ({ id: c.id, name: c.title, href: c.href, meta: c.meta, lat: c.lat, lng: c.lng, kind: c.kind === "event" ? ("event" as const) : ("place" as const), note: joinMeta([c.status, ...c.flags]) || null, art: c.art, artVariant: artVariant(c.id) }));
+  const pins = pinned.map((c) => ({ id: c.id, name: c.title, href: c.href, meta: c.meta, lat: c.lat, lng: c.lng, kind: c.kind === "event" ? ("event" as const) : ("place" as const), note: joinMeta([c.status, ...c.flags, c.kind === "place" && isMadeUpVenueName(c.title) && MADE_UP_VENUE]) || null, art: c.art, artVariant: artVariant(c.id) }));
   return (
     <div data-testid="results-map">
       <ExploreMapLoader pins={pins} centre={centreFor(s)} />

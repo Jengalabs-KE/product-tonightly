@@ -101,11 +101,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const r = ratings.ratings;
   const rated = ratings.failed || !!r?.friends || !!r?.tonightly.count || !!r?.outside || !!r?.removedForRules || !!ratingsLink(r);
   // What is known about this page and where it is from, with its date. Nothing about what is not known.
-  const trust = joinMeta([
-    place.isClaimed ? "Claimed by the venue" : null,
-    placeChecked(place, now).text,
-    place.credits.length ? `${place.credits.length > 1 ? "Sources" : "Source"}: ${place.credits.map((c) => c.attribution ?? c.source).join(", ")}` : null,
-  ]);
+  const check = placeChecked(place, now);
+  const source = place.credits.length ? `${place.credits.length > 1 ? "Sources" : "Source"}: ${place.credits.map((c) => c.attribution ?? c.source).join(", ")}` : "";
 
   const callAhead = place.bookingNote ? "" : " Call ahead.";
 
@@ -149,7 +146,12 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           {!call && !website && !place.instagram ? <Text variant="body" color="muted">Hidden in this test.</Text> : null}
         </div>
       </section>}
-      <div data-testid="place-trust"><Text variant="caption" color="muted" as="p">{trust}</Text></div>
+      <div data-testid="place-trust">
+        {/* An old check, or none, is a warning here as on the event page. */}
+        <Text variant="caption" color={check.stale ? "warning" : "muted"} as="p">
+          {place.isClaimed ? "Claimed by the venue · " : ""}{check.text}{check.stale ? <span className="tn-sr"> (may be out of date)</span> : null}{source ? ` · ${source}` : ""}
+        </Text>
+      </div>
     </div>
   );
 
@@ -240,6 +242,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               },
             ]}
           />
+
+          {/* The Takes tab opens with scripts only: without them its way to write one is here. */}
+          <noscript><ButtonLink href={`/takes/new?placeId=${place.id}`} variant="secondary" size="sm" icon="pencil-simple-line">Write a take</ButtonLink></noscript>
 
           <div className="c-stack" style={{ gap: 4, alignItems: "flex-start" }}>
             <ReportProblem name={place.name} target={{ kind: "place", id: place.id }} />

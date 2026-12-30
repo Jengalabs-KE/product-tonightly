@@ -58,6 +58,8 @@ export type EventCardProps = {
   when: string;
   name: string;
   where: string;
+  /** What to know before you go, under the place: a line of its own, never cut. */
+  note?: ReactNode;
   /** Left out when there is nothing to buy: sold out or called off. */
   price?: string;
   art: ArtKind;
@@ -73,7 +75,7 @@ export type EventCardProps = {
   href?: string;
 };
 
-export function EventCard({ when, name, where, price, art, artVariant, badges, checked, stale, saved, onSave, width = 240, onPress, href }: EventCardProps) {
+export function EventCard({ when, name, where, note, price, art, artVariant, badges, checked, stale, saved, onSave, width = 240, onPress, href }: EventCardProps) {
   return (
     <article className="tn-card" style={{ width, position: "relative" }}>
       <Illustration kind={art} variant={artVariant} style={{ height: 136 }} topLeft={badges} />
@@ -81,6 +83,7 @@ export function EventCard({ when, name, where, price, art, artVariant, badges, c
           <Text variant="overline" color="text-2" as="p" style={{ marginBottom: 4 }}>{when}</Text>
           <Text variant="title-3" as="h3" truncate><Title onPress={onPress} href={href}>{name}</Title></Text>
           <Text variant="caption" color="muted" as="p" truncate style={{ marginTop: 2 }}>{where}</Text>
+          {note ? <div style={{ marginTop: 6 }}>{note}</div> : null}
           <div className="tn-row" style={{ justifyContent: "space-between", marginTop: 10 }}>
             {price ? <Text variant="label">{price}</Text> : null}
             {checked ? <Freshness stale={stale}>{checked}</Freshness> : null}

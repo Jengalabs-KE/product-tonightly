@@ -1,6 +1,6 @@
 // F3: dots that would touch are one circle with a number, so every mark on the map can be tapped.
 import { describe, expect, it } from "vitest";
-import { TAP, groupSpots, onOneSpot } from "../lib/mapGroups";
+import { TAP, groupSpots, neverParts } from "../lib/mapGroups";
 
 const spot = (id: string, x: number, y = 0) => ({ id, x, y });
 
@@ -27,8 +27,12 @@ describe("dots on the map", () => {
   });
 
   it("knows places that zooming can not part, so their names are shown instead", () => {
-    const here = { lat: -1.2641, lng: 36.8032 };
-    expect(onOneSpot([here, { ...here }])).toBe(true);
-    expect(onOneSpot([here, { lat: -1.2651, lng: 36.8032 }])).toBe(false);
+    // Drawn six steps out: at the closest the map goes they are 64 times wider.
+    expect(neverParts([spot("a", 0), spot("b", 0)], 64)).toBe(true);
+    expect(neverParts([spot("a", 0), spot("b", 0.5)], 64)).toBe(true);
+    expect(neverParts([spot("a", 0), spot("b", 1)], 64)).toBe(false);
+    // Three in a row in one building: the middle holds them together. One far off parts them.
+    expect(neverParts([spot("a", 0), spot("b", 0.5), spot("c", 0.8)], 64)).toBe(true);
+    expect(neverParts([spot("a", 0), spot("b", 0.5), spot("c", 3)], 64)).toBe(false);
   });
 });

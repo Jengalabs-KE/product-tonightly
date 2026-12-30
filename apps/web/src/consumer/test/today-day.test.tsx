@@ -14,7 +14,7 @@ const data = (chip: string, rows: unknown[]) => ({
   at: NOW.toISOString(), chip, rows, advisories: [], usedPosition: false, personal: false,
   chips: [{ key: "tonight", label: "Tonight" }, { key: "tomorrow", label: "Tomorrow" }],
 }) as unknown as TodayData;
-const names = (d: TodayData) => forTheDay(d, NOW).rows.map((r) => r.cards.map((c) => c.name));
+const names = (d: TodayData) => forTheDay(d).rows.map((r) => r.cards.map((c) => c.name));
 
 const TONIGHT = event(1, "2026-12-10T17:00:00Z");
 const TOMORROW = event(2, "2026-12-11T17:00:00Z");
@@ -41,6 +41,82 @@ describe("the chosen day", () => {
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data("tomorrow", [row("picks", [TOMORROW]), row("whats_on", [TONIGHT])])} />);
     expect(html).toContain('id="today-picks');
     expect(html).not.toContain('id="today-whats_on');
+  });
+});
+
+/**
+ * What the server lists for a chip: `tomorrowNoon` and the feeds in apps/api and the database (`ranking.weekend`,
+ * `ranking.tonight_end`). Its day turns at midnight, its night ends at 5am.
+ */
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+function serverWindow(chip: string, at: number): [number, number] {
+  const local = at + 3 * HOUR;
+  const day = Math.floor(local / DAY) * DAY - 3 * HOUR;
+  const nightEnd = (t: number, midnight: number) => midnight + 5 * HOUR + (t - midnight < 5 * HOUR ? 0 : DAY);
+  if (chip === "tomorrow") return [day + DAY + 12 * HOUR, nightEnd(day + DAY + 12 * HOUR, day + DAY)];
+  if (chip === "weekend") {
+    const isodow = ((new Date(local).getUTCDay() + 6) % 7) + 1;
+    return [Math.max(at, day + (5 - isodow) * DAY + 17 * HOUR), day + (8 - isodow) * DAY];
+  }
+  return [at, nightEnd(at, day)];
+}
+
+describe("around midnight, the server's day decides", () => {
+  // Fri 11, Sat 12, Sun 13 and Mon 14 Dec 2026, in Nairobi.
+  const times = ["Fri 11", "Sat 12", "Sun 13", "Mon 14"].flatMap((d) => ["23:59", "00:01", "01:30", "04:59", "05:01"].map((t) => ({ d, t, at: `2026-12-${d.slice(4)}T${t}:00+03:00` })));
+  // One event each half hour for ten days, half a minute before it.
+  const all = Array.from({ length: 480 }, (_, i) => event(1, new Date(Date.parse("2026-12-10T21:00:00Z") + (i + 1) * HOUR / 2 - 30_000).toISOString(), { id: `e${i}` }));
+  for (const chip of ["late", "tonight", "tomorrow", "weekend"]) {
+    it.each(times)(`${chip}, $d at $t: every event the server lists is drawn`, ({ at }) => {
+      const [from, to] = serverWindow(chip, Date.parse(at));
+      const sent = all.filter((e) => Date.parse(e.startsAt) > from && Date.parse(e.startsAt) < to);
+      expect(sent.length).toBeGreaterThan(0);
+      const reply = { ...data(chip, [row("whats_on", sent)]), at: new Date(at).toISOString() } as TodayData;
+      expect(forTheDay(reply).rows[0]!.cards).toHaveLength(sent.length);
+      const html = renderToStaticMarkup(<TodayRows now={new Date(at)} data={reply} />);
+      expect(html).toContain('id="today-whats_on');
+      expect(html).not.toContain("Quiet around here");
+    });
+  }
+
+  it("a row with every day in it still keeps to the chosen one", () => {
+    const kept = (chip: string, at: string) => {
+      const c = forTheDay({ ...data(chip, [row("picks", all)]), at: new Date(at).toISOString() } as TodayData).rows[0]!.cards.map((x) => new Date(Date.parse(x.startsAt!) + 3 * HOUR).toISOString().slice(5, 16));
+      return [c[0], c.at(-1)];
+    };
+    // 1:30am on Saturday: tomorrow is Sunday, from its first minute to the end of its night.
+    expect(kept("tomorrow", "2026-12-12T01:30:00+03:00")).toEqual(["12-13T00:29", "12-14T04:59"]);
+    expect(kept("tomorrow", "2026-12-11T23:59:00+03:00")).toEqual(["12-12T05:29", "12-13T04:59"]);
+    // 1am on Monday: the coming weekend. 1:30am on Saturday: the one that is on, from now.
+    expect(kept("weekend", "2026-12-14T01:00:00+03:00")).toEqual(["12-18T17:29", "12-20T23:59"]);
+    expect(kept("weekend", "2026-12-12T01:30:00+03:00")).toEqual(["12-12T01:59", "12-14T04:59"]);
+  });
+
+  it("the hour the server answered at counts, not the hour the page was drawn at", () => {
+    const reply = { ...data("tomorrow", [row("whats_on", [event(1, "2026-12-12T17:00:00Z")])]), at: "2026-12-11T20:59:59Z" } as TodayData;
+    expect(renderToStaticMarkup(<TodayRows now={new Date("2026-12-11T21:00:05Z")} data={reply} />)).toContain("Test Night 1");
+  });
+});
+
+describe("nothing left to draw", () => {
+  const draw = (rows: unknown[]) => renderToStaticMarkup(<TodayRows now={NOW} data={data("tomorrow", rows)} />);
+  it("is called quiet only when nothing was sent", () => {
+    expect(draw([row("picks", [])])).toContain("Quiet around here tomorrow.");
+    const html = draw([row("picks", [TONIGHT])]);
+    expect(html).not.toContain("Quiet");
+    expect(html).toContain("Nothing listed for tomorrow.");
+    expect(html).toContain("There are events on other days. Pick another day or ask Tilly.");
+  });
+
+  it("an event with no time listed is not lost", () => {
+    expect(draw([row("picks", [event(1, "", { startsAt: null })])])).toContain("Time not listed");
+  });
+
+  it("each row that did not load is named", () => {
+    const down = (key: string, title: string) => ({ ...row(key, []), title, empty: null, failed: true });
+    const html = draw([row("whats_on", [TOMORROW]), down("picks", "Our picks"), down("reliable", "Reliable"), down("trending_near", "Trending near you")]);
+    expect(html).toContain("Our picks, Reliable and Trending near you didn&#x27;t load. What you see is from 6pm.");
   });
 });
 

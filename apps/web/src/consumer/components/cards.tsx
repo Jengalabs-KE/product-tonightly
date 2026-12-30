@@ -1,7 +1,8 @@
 // Place and event cards from the API's card shapes, drawn with the kit's cards.
 // One tag at most, only for something to know before you go; an event also says when it was last checked.
+import { Fragment } from "react";
 import { isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, type ResponseOf } from "@tonightly/contracts";
-import { Badge, EventCard, Freshness, PlaceCard, Text, type BadgeTone } from "@tonightly/ui-web";
+import { Badge, EventCard, PlaceCard, type BadgeTone } from "@tonightly/ui-web";
 import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel, money, placeHref, priceLine, whenLabel } from "../lib/format";
 
 export type PlaceCardData = ResponseOf<"searchPlaces">["places"][number];
@@ -23,9 +24,10 @@ const TAGS: ReadonlyArray<[flag: string, tone: BadgeTone, words: string]> = [
   ["opening_soon", "new", "Opening soon"],
   ["made_up", "new", MADE_UP_VENUE],
 ];
-const wordsOf = (flag: string): string => TAGS.find(([f]) => f === flag)?.[2] ?? flag;
+/** What the one tag left over, each still a tag, on a line of its own that wraps: never cut, never fainter. */
+const restTags = (rest: readonly string[]) => rest.length ? <span className="c-wrap-row" style={{ gap: 6 }}>{rest.map((f) => <Fragment key={f}>{oneTag([f]).tag ?? f}</Fragment>)}</span> : null;
 
-/** The card's one tag, and the flags it leaves over: those are said in words under it, so no warning is lost. */
+/** The card's one tag, and the flags it leaves over: those go under it, so no warning is lost. */
 export function oneTag(flags: readonly (string | null | undefined | false)[]): { tag: React.ReactNode; rest: string[] } {
   const on = [...new Set(flags.filter((f): f is string => !!f))];
   const top = TAGS.find(([f]) => on.includes(f));
@@ -39,7 +41,7 @@ export const noPrice = (flags: readonly string[]): boolean => ["sold_out", "canc
 export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceTileData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
   const price = priceLine(place);
   const { tag, rest } = oneTag([place.status === "open" ? null : place.status === "unverified" ? "unconfirmed" : place.status, isMadeUpVenueName(place.name) && "made_up"]);
-  const more = rest.map(wordsOf).join(" · ");
+  const more = restTags(rest);
   return (
     <PlaceCard
       name={place.name}
@@ -50,7 +52,7 @@ export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { p
       width={width}
       why={why}
       badges={tag}
-      footer={more || footerExtra ? <span className="c-wrap-row" style={{ justifyContent: "space-between" }}>{more ? <Text variant="caption" color="muted">{more}</Text> : null}{footerExtra}</span> : null}
+      footer={more || footerExtra ? <span className="c-wrap-row" style={{ justifyContent: "space-between" }}>{more}{footerExtra}</span> : null}
     />
   );
 }
@@ -63,7 +65,8 @@ export function EventTile({ event, now, where, width = "auto" }: { event: EventT
     <EventCard
       when={whenLabel(event.startsAt, now)}
       name={event.title}
-      where={joinMeta([where ?? event.venueText ?? kindLabel(event.category, null), ...rest.map(wordsOf)])}
+      where={where ?? event.venueText ?? kindLabel(event.category, null)}
+      note={restTags(rest)}
       price={noPrice([event.status]) ? undefined : price}
       art={artFor(event.category, null)}
       artVariant={artVariant(event.id)}
@@ -74,11 +77,6 @@ export function EventTile({ event, now, where, width = "auto" }: { event: EventT
       badges={tag}
     />
   );
-}
-
-export function FreshLine({ at, kind, now }: { at: string | null; kind: "place" | "event"; now: Date }) {
-  const f = freshness(at, kind, now);
-  return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
 }
 
 /** "5 Dec 2026": the calendar date of an instant in the city's time zone. */
@@ -99,9 +97,4 @@ export function placeChecked(
   if (p.lastVerified) return { text: `Checked ${dateIn(p.lastVerified, timeZone)}`, stale: isPlaceStale(p.lastVerified, now) };
   if (p.lastSeen) return { text: `Not checked yet · seen in a source ${dateIn(p.lastSeen, timeZone)}`, stale: true };
   return { text: "Not checked yet", stale: true };
-}
-
-export function PlaceCheckedLine({ place, now, timeZone }: { place: { lastVerified: string | null; lastSeen: string | null }; now: Date; timeZone?: string }) {
-  const f = placeChecked(place, now, timeZone);
-  return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
 }

@@ -83,7 +83,7 @@ function TrendLine({ trends, rowKey }: { trends: TodayTrendsState; rowKey: Today
 }
 
 export function TodayRows({ data: sent, now, base = "/", areaId, areaName, areaPick }: { data: TodayData; now: Date; base?: string; areaId?: string; areaName?: string | null; /** The button that opens the areas: it leads the row of days. */ areaPick?: ReactNode }) {
-  const data = forTheDay(sent, now);
+  const data = forTheDay(sent);
   const area = areaId ? `&area=${areaId}` : "";
   const here = `${base}?chip=${data.chip}${area}`;
   const states = buildTodayStates({ data, now, areaName: areaId ? areaName : null });
@@ -93,7 +93,7 @@ export function TodayRows({ data: sent, now, base = "/", areaId, areaName, areaP
   const rows = states.rows.filter((r) => r.cards.length > 0);
   const none = !rows.length && !failed && trends.state !== "paused";
   const quiet = none ? null : states.quiet;
-  const empty = quietWords(data.chip);
+  const empty = quietWords(data.chip, sent.rows.some((r) => r.cards.length > 0));
   const paused = (key: string) => trends.state === "paused" && trends.rowKey === key;
   // The first row drawn sits closer to the days above it.
   const first = data.rows.find((r) => paused(r.key) || rows.includes(r))?.key;

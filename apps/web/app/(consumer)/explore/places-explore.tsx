@@ -8,8 +8,9 @@ import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { FindControls } from "@/src/consumer/components/FindControls";
 import { LoadError } from "@/src/consumer/components/LoadError";
 import { MapList } from "@/src/consumer/components/MapList";
+import { ShowMore } from "@/src/consumer/components/ShowMore";
 import { ButtonLink, ChipLink } from "@/src/consumer/components/links";
-import { VIBE_TAGS } from "@tonightly/contracts";
+import { isMadeUpVenueName, MADE_UP_VENUE, VIBE_TAGS } from "@tonightly/contracts";
 import { anyChip, chipCount, chipFields, chipQuery, fromRanked, NO_CHIPS, parseChips, QUICK_CHIPS, toggled, type ChipPlace } from "./chips";
 import { areaByName, areaNameAt, launchAreas } from "@/src/consumer/lib/areas";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
@@ -102,7 +103,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
   // A full answer means there are more, also when a closed place was then left off the list.
   const full = value.places.length >= MOST;
   const withArea = places.map((p) => ({ p, area: areaNameAt(p.location) }));
-  const pins = withArea.map(({ p, area: a }) => ({ id: p.id, name: p.name, href: placeHref(p), meta: joinMeta([kindLabel(p.category, p.subcategory), a, priceLine(p)]), lat: p.location.lat, lng: p.location.lng, note: pinNote(p.status), art: artFor(p.category, p.subcategory), artVariant: artVariant(p.id) }));
+  const pins = withArea.map(({ p, area: a }) => ({ id: p.id, name: p.name, href: placeHref(p), meta: joinMeta([kindLabel(p.category, p.subcategory), a, priceLine(p)]), lat: p.location.lat, lng: p.location.lng, note: joinMeta([pinNote(p.status), isMadeUpVenueName(p.name) && MADE_UP_VENUE]) || null, art: artFor(p.category, p.subcategory), artVariant: artVariant(p.id) }));
   const shown = shownOf(sp.n);
   const count = chipped
     ? `${places.length}${full ? "+ places match" : places.length === 1 ? " place matches" : " places match"}, best first`
@@ -177,12 +178,9 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
         ) : (
           <>
             <div className="c-grid c-places">{withArea.slice(0, shown).map(({ p, area: a }) => <PlaceTile key={p.id} place={p} area={a} />)}</div>
-            {shown < places.length ? (
-              <div className="c-more-row">
-                <ButtonLink href={href(sp, { n: String(shown + STEP) })} variant="secondary" size="sm" scroll={false} prefetch={false}>Show more</ButtonLink>
-              </div>
-            ) : full ? (
-              <Text variant="caption" color="muted" as="p" style={{ marginTop: "1rem" }}>These are the first {places.length}. Pick an area or a kind of place to see others.</Text>
+            {places.length > STEP ? <ShowMore href={shown < places.length ? href(sp, { n: String(shown + STEP) }) : null} shown={Math.min(shown, places.length)} of={`${places.length}${full ? "+" : ""}`} /> : null}
+            {shown >= places.length && full ? (
+              <Text variant="caption" color="muted" as="p" style={{ marginTop: "1rem" }}>These are the first {places.length}. Pick {area && category ? "another area or kind of place" : area ? "a kind of place" : category ? "an area" : "an area or a kind of place"} to see others.</Text>
             ) : null}
           </>
         )}

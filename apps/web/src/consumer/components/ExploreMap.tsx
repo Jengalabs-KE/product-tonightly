@@ -1,11 +1,11 @@
 "use client";
 // The results as dots on open map tiles (MapLibre, OpenFreeMap, no key). Dots that would touch join into a circle with
-// their number, and a tap on it zooms in. A tap on one dot picks it: its name and facts show in a card at the bottom,
+// their number, and a tap on it zooms in, or shows their names when no zoom can part them. A tap on one dot picks it: its name and facts show in a card at the bottom,
 // and only "Open" leaves the map. All of it works by finger, mouse and keyboard, and without the street picture.
 // MapLibre is large, so it loads only when someone opens the map view.
 import { useEffect, useRef, useState } from "react";
-import { Illustration, Notice, type ArtKind } from "@tonightly/ui-web";
-import { groupSpots, onOneSpot } from "../lib/mapGroups";
+import { Icon, Illustration, Notice, type ArtKind } from "@tonightly/ui-web";
+import { groupSpots, neverParts } from "../lib/mapGroups";
 import { ButtonLink } from "./links";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -69,7 +69,10 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
           // The keyboard stays with the dot it was on, or with the circle that now holds it.
           const held = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.first : undefined;
           for (const x of marks) x.remove();
-          marks = groupSpots(pins.map((p) => ({ id: p.id, ...pointOf(m.project([p.lng, p.lat])) }))).map((g) => {
+          const spots = new Map(pins.map((p) => [p.id, { id: p.id, ...pointOf(m.project([p.lng, p.lat])) }]));
+          const closest = 2 ** (MAX_ZOOM - drawnAt);
+          marks = groupSpots([...spots.values()]).map((g) => {
+            const names = neverParts(g.ids.map((i) => spots.get(i)!), closest);
             const list = g.ids.map((i) => byId.get(i)!);
             const one = list.length === 1 ? list[0]! : null;
             const b = document.createElement("button");
@@ -82,19 +85,23 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
               b.title = one.name;
             } else {
               b.textContent = String(list.length);
-              b.setAttribute("aria-label", onOneSpot(list) ? `${list.length} at one spot. Show their names` : `${list.length} close together. Zoom in`);
+              b.setAttribute("aria-label", names ? `${list.length} at one spot. Show their names` : `${list.length} close together. Zoom in`);
             }
             b.addEventListener("click", (e) => {
               // The map under it would take the same tap as "nothing picked".
               e.stopPropagation();
               const keyboard = e.detail === 0;
-              if (one || onOneSpot(list)) {
+              if (one || names) {
                 from.current = keyboard ? g.ids[0]! : null;
                 setPicked(g.ids);
                 return;
               }
               setPicked([]);
-              m.fitBounds(boundsOf(list), { padding: 72, maxZoom: MAX_ZOOM, duration: still() ? 0 : 240 });
+              const how = { padding: 72, maxZoom: MAX_ZOOM, duration: still() ? 0 : 240 };
+              const to = m.cameraForBounds(boundsOf(list), how);
+              // A wide circle on a small screen may fit no closer than now: every tap still goes one step in.
+              if (to?.zoom !== undefined && to.zoom < m.getZoom() + 1) m.easeTo({ ...to, zoom: Math.min(MAX_ZOOM, m.getZoom() + 1), duration: how.duration });
+              else m.fitBounds(boundsOf(list), how);
             });
             return new ml.Marker({ element: b }).setLngLat(one ? [one.lng, one.lat] : m.unproject([g.x, g.y])).addTo(m);
           });
@@ -151,7 +158,7 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
         <div ref={el} className="c-map" role="region" aria-label="Map of these results. Pick a dot to see its name. The same results are in a list after the map." />
         {/* Always there, so a screen reader hears the name when a dot is picked. */}
         <div role="status" className={shown.length ? "c-mapcard" : undefined} data-testid="map-card">
-          {shown.map((p) => (
+          {shown.map((p, i) => (
             <div key={p.id} className="c-mapcard-row">
               {p.art ? <Illustration kind={p.art} variant={p.artVariant} className="c-mapcard-art" /> : null}
               <div className="c-mapcard-words">
@@ -159,7 +166,10 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
                 <p className="tn-text tn-t-caption tn-c-muted">{p.meta}</p>
                 {p.note ? <p className="tn-text tn-t-caption">{p.note}</p> : null}
               </div>
-              <ButtonLink href={p.href} size="sm" aria-label={`Open ${p.name}`}>Open</ButtonLink>
+              <div className="c-mapcard-end">
+                {i ? null : <button type="button" className="tn-ibtn" aria-label="Close" onClick={shut}><Icon name="x" size={18} /></button>}
+                <ButtonLink href={p.href} size="sm" aria-label={`Open ${p.name}`}>Open</ButtonLink>
+              </div>
             </div>
           ))}
         </div>

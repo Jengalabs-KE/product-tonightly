@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExploreMap, type Pin } from "../components/ExploreMap";
 
 // The map itself needs a graphics card: this stand-in keeps the marks and answers where a spot is on the screen.
-const seen = vi.hoisted(() => ({ zoom: 12, on: {} as Record<string, () => void>, fit: 0 }));
+const seen = vi.hoisted(() => ({ zoom: 12, on: {} as Record<string, () => void>, fit: 0, ease: [] as number[], fits: undefined as number | undefined }));
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 vi.mock("maplibre-gl", () => {
   class Bounds { extend() { return this; } }
@@ -15,13 +15,15 @@ vi.mock("maplibre-gl", () => {
     constructor(o: { container: HTMLElement }) { this.el = o.container; }
     addControl() {}
     fitBounds() { seen.fit++; }
+    cameraForBounds() { return seen.fits === undefined ? undefined : { zoom: seen.fits }; }
+    easeTo(o: { zoom: number }) { seen.ease.push(o.zoom); }
     getZoom() { return seen.zoom; }
     project([lng, lat]: [number, number]) { return { x: lng * 100 * 2 ** (seen.zoom - 12), y: lat * 100 * 2 ** (seen.zoom - 12) }; }
     unproject() { return [0, 0]; }
     on(name: string, f: () => void) { seen.on[name] = f; }
     once() {}
     isStyleLoaded() { return false; }
-    remove() {}
+    remove() { this.el.replaceChildren(); }
   }
   class Marker {
     el: HTMLElement;
@@ -44,7 +46,7 @@ let box: HTMLElement;
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   window.matchMedia = (() => ({ matches: false })) as never;
-  Object.assign(seen, { zoom: 12, fit: 0 });
+  Object.assign(seen, { zoom: 12, fit: 0, ease: [], fits: undefined });
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
   await act(async () => root.render(<ExploreMap pins={PINS} centre={{ lat: 0, lng: 0 }} />));
@@ -100,7 +102,61 @@ describe("the map's dots", () => {
     expect(document.activeElement).toBe(mark("c"));
   });
 
+  it("the card has a close button, which goes back to the dot", async () => {
+    await pick("c", 0);
+    const x = card().querySelector<HTMLElement>('button[aria-label="Close"]')!;
+    await act(async () => x.click());
+    expect(card().textContent).toBe("");
+    expect(document.activeElement).toBe(mark("c"));
+  });
+
+  it("a wide circle that fits no closer than now still goes one step in", async () => {
+    seen.fits = 11.5;
+    const before = seen.fit;
+    await pick("a b");
+    expect([seen.fit, seen.ease]).toEqual([before, [13]]);
+    // Room to go closer: the whole circle is brought into view.
+    seen.fits = 15;
+    await pick("a b");
+    expect(seen.fit).toBe(before + 1);
+  });
+
   it("a dot says its name, facts and warning before it is picked", () => {
     expect(mark("c").getAttribute("aria-label")).toBe("Test Bar c. Drinks · Karen. Usually open now");
+  });
+});
+
+describe("a few places in one building, some metres apart", () => {
+  // At the closest zoom (18) this stand-in draws them 13 apart: less than a tap, so no zoom parts them.
+  const TIGHT = [pin("g", 12), pin("h", 12.002), pin("i", 12.004), pin("far", 20)];
+  beforeEach(async () => {
+    await act(async () => root.render(<ExploreMap pins={TIGHT} centre={{ lat: 0, lng: 0 }} />));
+    await vi.waitFor(() => expect(mark("g h i")).toBeTruthy());
+  });
+  const names = ["Test Bar g", "Test Bar h", "Test Bar i"];
+
+  for (const zoom of [12, 15, 18]) for (const [by, detail] of [["finger or mouse", 1], ["keyboard", 0]] as const) {
+    it(`at zoom ${zoom} the circle says that it lists its names, and does, by ${by}`, async () => {
+      seen.zoom = zoom;
+      await act(async () => seen.on.zoomend!());
+      const at = seen.fit;
+      expect(mark("g h i").getAttribute("aria-label")).toBe("3 at one spot. Show their names");
+      mark("g h i").focus();
+      await pick("g h i", detail);
+      for (const n of names) expect(card().textContent).toContain(n);
+      expect([...card().querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/places/g", "/places/h", "/places/i"]);
+      expect([seen.fit, seen.ease]).toEqual([at, []]);
+      if (!detail) {
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Open Test Bar g");
+        await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+        expect(document.activeElement).toBe(mark("g h i"));
+      }
+    });
+  }
+
+  it("no circle at the closest zoom ever says to zoom in", async () => {
+    seen.zoom = 18;
+    await act(async () => seen.on.zoomend!());
+    for (const m of marks()) expect(m.getAttribute("aria-label")).not.toContain("Zoom in");
   });
 });

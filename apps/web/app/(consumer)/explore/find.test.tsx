@@ -42,6 +42,18 @@ describe("Explore's first screen (F9)", () => {
     expect(last).toContain("These are the first 48. Pick an area or a kind of place to see others.");
   });
 
+  it("offers only what is not picked yet as the way to others", async () => {
+    const last = async (raw: Record<string, string>) => (await page({ n: "48", ...raw })).match(/These are the first 48\.[^<]*/)?.[0];
+    expect(await last({ category: "food" })).toBe("These are the first 48. Pick an area to see others.");
+    expect(await last({ area: "Westlands" })).toBe("These are the first 48. Pick a kind of place to see others.");
+    expect(await last({ category: "food", area: "Westlands" })).toBe("These are the first 48. Pick another area or kind of place to see others.");
+  });
+
+  it("says how many of them are drawn", async () => {
+    expect(await page()).toContain('role="status">12 of 48+ places shown');
+    expect(await page({ n: "48" })).toContain('role="status">48 of 48+ places shown');
+  });
+
   it("reads the number in whole steps, whatever the address says", () => {
     expect(["", "x", "-5", "12", "13", "24", "9999"].map((n) => shownOf(n))).toEqual([12, 12, 12, 12, 24, 24, 48]);
   });

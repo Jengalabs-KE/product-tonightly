@@ -30,9 +30,9 @@ export function groupSpots(spots: readonly Spot[], reach = TAP): Group[] {
   }
 }
 
-/** True when zooming in can not part them: an event at its own place, or two places in one building. */
-export function onOneSpot(points: ReadonlyArray<{ lat: number; lng: number }>): boolean {
-  const spread = (of: (p: { lat: number; lng: number }) => number) => Math.max(...points.map(of)) - Math.min(...points.map(of));
-  // About 10 m: less than a tap's width at the closest the map goes.
-  return points.length > 0 && spread((p) => p.lat) < 0.0001 && spread((p) => p.lng) < 0.0001;
-}
+/**
+ * True when zooming in can not part them: at the closest the map goes they are still one circle, so their names are shown
+ * instead. `closest`: how many times wider the map is drawn there than where these points were taken.
+ */
+export const neverParts = (spots: readonly Spot[], closest: number): boolean =>
+  groupSpots(spots.map((s) => ({ id: s.id, x: s.x * closest, y: s.y * closest }))).length === 1;

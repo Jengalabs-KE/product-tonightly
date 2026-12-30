@@ -148,10 +148,11 @@ describe("search page on GET /search", () => {
     expect(rooftop.calls[0]).toMatchObject({ categories: "food", tags: "rooftop" });
   });
 
-  it("Right Now narrows to open places nearby and says there is no live space info", async () => {
+  it("Right Now narrows to open places nearby and says how far that is known", async () => {
     const r = await page(s({ rightNow: true }));
     expect(ids(r.html, "data-result").sort()).toEqual([id(1), id(2)]);
     expect(r.html).toContain('data-testid="right-now-note"');
+    expect(r.html).toContain("Open now where we hold the hours, near the city centre. Call ahead for big groups.");
     expect(r.calls[0]).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: 30 });
   });
 

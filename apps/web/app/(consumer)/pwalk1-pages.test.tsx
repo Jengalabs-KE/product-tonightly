@@ -130,7 +130,8 @@ describe("a place photo that cannot be read (m8)", () => {
 
 describe("what the place page says about trust (F8, F10)", () => {
   const text = (html: string) => html.replace(/<script.*?<\/script>/gs, "").replace(/<[^>]+>/g, "|");
-  const line = (html: string) => html.match(/data-testid="place-trust"><p[^>]*>([^<]*)</)?.[1];
+  const line = (html: string) => html.match(/data-testid="place-trust"><p[^>]*>(.*?)<\/p>/)?.[1]!.replace(/<span class="tn-sr">.*?<\/span>/, "");
+  const trust = (html: string) => html.match(/data-testid="place-trust">(<p.*?<\/p>)/)![1]!;
 
   it("says what is known once, with its date and source, and leaves out what is not", async () => {
     api.place = place({ isClaimed: true, lastVerified: "2026-11-02T09:00:00Z", credits: [{ source: "test_source", attribution: "A test source" }] });
@@ -139,6 +140,23 @@ describe("what the place page says about trust (F8, F10)", () => {
     const html = await placeHtml();
     expect(line(html)).toBe("Checked 1 Jan 2020");
     for (const gone of ["Not claimed", "Verified", "Found", "not known yet", "No contact details", "Ratings by source", "Illustrations"]) expect(text(html), gone).not.toContain(gone);
+  });
+
+  it("an old check, or none, is a warning, seen and read out; a fresh one is not", async () => {
+    for (const lastVerified of ["2020-01-01T09:00:00Z", new Date(Date.now() - 8 * 86_400_000).toISOString(), null]) {
+      api.place = place({ lastVerified, credits: [{ source: "test_source", attribution: "A test source" }] });
+      const t = trust(await placeHtml());
+      expect(t).toContain("tn-c-warning");
+      expect(t).toMatch(/hecked[^<]*<span class="tn-sr"> \(may be out of date\)<\/span> · Source: A test source/);
+    }
+    api.place = place({ lastVerified: new Date(Date.now() - 86_400_000).toISOString() });
+    const fresh = trust(await placeHtml());
+    expect(fresh).toContain("tn-c-muted");
+    expect(fresh).not.toContain("out of date");
+  });
+
+  it("without scripts there is still a way to write a take", async () => {
+    expect((await placeHtml()).match(/<noscript>.*?<\/noscript>/s)?.[0]).toContain(`href="/takes/new?placeId=${ID}"`);
   });
 
   it("keeps Unconfirmed, a place never checked and Call ahead", async () => {
@@ -158,7 +176,8 @@ describe("what the place page says about trust (F8, F10)", () => {
   });
 
   it("writes a take from the Takes tab only", async () => {
-    const html = await placeHtml();
+    // The one without scripts is left out: nobody sees both.
+    const html = (await placeHtml()).replace(/<noscript>.*?<\/noscript>/s, "");
     expect(html.match(/Write a take/g)).toHaveLength(1);
     expect(html.indexOf("Write a take")).toBeGreaterThan(html.indexOf('role="tablist"'));
   });

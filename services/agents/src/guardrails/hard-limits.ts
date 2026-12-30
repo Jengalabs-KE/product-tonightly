@@ -117,6 +117,19 @@ export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): Limit
   return { ok: reasons.length === 0, reasons, cautions };
 }
 
+const NO_LIMITS_BUT_AGE: HardLimits = { diet: [], allergies: [], noAlcohol: false, ageYears: 17 };
+/** Is it for grown-ups only? The same rule that closes it to somebody of 17. */
+export function forGrownUps(x: { place: Place } | { event: TonightEvent; venue?: Place }): boolean {
+  const { reasons } = 'place' in x ? checkPlace(x.place, NO_LIMITS_BUT_AGE) : checkEvent(x.event, NO_LIMITS_BUT_AGE, x.venue);
+  return reasons.some((r) => /^\d+\+/.test(r));
+}
+
+const EATS = /\b(?:food|restaurants?|caf[eé]s?|coffee|bistro|grill|eatery|diner|bakery|pizza\w*|burgers?|brunch|lunch|dinner|breakfast|nyama|choma|sushi|seafood|biryani|buffet|steak\w*|street food|dessert|ice cream|supper)\b/i;
+/** Do people eat there: by its category, or by its kind, name or tags ("hotel restaurant", a bar with nyama choma)? */
+export function isForEating(category: string | undefined, words: readonly (string | undefined)[]): boolean {
+  return category === 'food' || EATS.test([category, ...words].filter(Boolean).join(' ').replace(/[_-]+/g, ' '));
+}
+
 export function hasLimits(l: HardLimits): boolean {
   return l.diet.length > 0 || l.allergies.length > 0 || l.noAlcohol || l.ageYears !== undefined || l.budgetMaxKes !== undefined || (l.cantTravelAreaIds ?? []).length > 0;
 }

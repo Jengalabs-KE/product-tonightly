@@ -154,6 +154,7 @@ export {
 export { ruleParse, withTypedLimits, DEFAULT_TAGS, DEFAULT_VOCABULARY, type RuleVocabulary, type TagWord } from './finder/rules.js';
 export type { StructuredQuery } from './finder/query.js';
 export { COPY } from './guardrails/topic.js';
+export { GOOD_TO_KNOW, asksInSwahili, goodToKnow, withGoodToKnow } from './guardrails/good-to-know.js';
 export { redactPII, scrubNames } from './guardrails/pii.js';
 export { sanitiseUntrusted } from './guardrails/untrusted.js';
 export { extractFromText, type ExtractResult, type ExtractedItem } from './finder/extract.js';

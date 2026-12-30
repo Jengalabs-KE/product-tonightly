@@ -246,6 +246,8 @@ export const GuestAskResult = z.strictObject({
       cautions: z.array(z.string()),
     }),
   ),
+  /** The quiet lines under the picks: 18 and over with a ride home, and an allergy. Shown whole. */
+  goodToKnow: z.array(z.string()).optional(),
 });
 export type GuestAskResult = z.infer<typeof GuestAskResult>;
 

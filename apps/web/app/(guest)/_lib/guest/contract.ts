@@ -116,7 +116,7 @@ export type Suggest = "open" | "used" | "out" | "full" | "organiser" | "closed";
 export type Spot = { placeId: string; name: string; meta: string | null };
 export type PitchTarget = { placeId: string } | { eventId: string };
 export type AskPick = { kind: "place" | "event"; refId: string; name: string; meta: string | null; cautions: string[] };
-export type AskAnswer = { kind: "picks" | "nothing" | "unsure" | "refused"; message: string; picks: AskPick[] };
+export type AskAnswer = { kind: "picks" | "nothing" | "unsure" | "refused"; message: string; picks: AskPick[]; /** Quiet lines under the picks. */ goodToKnow?: string[] };
 
 export type JoinResult = { token: string; card: GuestCard };
 
@@ -206,7 +206,7 @@ const pickOk = (v: unknown): boolean =>
 
 export const isAskAnswer = (v: unknown): v is AskAnswer =>
   isObj(v) && ["picks", "nothing", "unsure", "refused"].includes(v.kind as string) && isStr(v.message) &&
-  Array.isArray(v.picks) && v.picks.every(pickOk);
+  Array.isArray(v.picks) && v.picks.every(pickOk) && (v.goodToKnow === undefined || (Array.isArray(v.goodToKnow) && v.goodToKnow.every(isStr)));
 
 /** Link codes are 6 to 16 letters, digits, dash or underscore (same as the share link's). */
 export const LINK_CODE = /^[A-Za-z0-9_-]{6,16}$/;

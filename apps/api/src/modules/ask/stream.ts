@@ -23,7 +23,7 @@ import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { guardAnswer } from "../../lib/venue-guard";
 import { latestConsent, readConsent } from "../consents/switch";
-import { COPY, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { COPY, GOOD_TO_KNOW, MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { heldFrom, type Held } from "../../../../../services/agents/src/guardrails/said";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
@@ -77,6 +77,12 @@ export async function askerOf(deps: Deps, auth: AuthInfo | null, ip: string, dev
 /** The IDs of the options that come from our records (a live find has no record). */
 const recordIds = (opts: FinderOption[]) => opts.filter((o) => o.origin === "database" && /^[0-9a-f-]{36}$/i.test(o.refId)).map((o) => o.refId);
 
+/** The lines under a list that still speak of something in it. */
+function stillApplies(lines: string[] | undefined, options: FinderOption[]): string[] {
+  const about = [...(options.some((o) => o.grownUps) ? Object.values(GOOD_TO_KNOW.grownUps) : []), ...(options.some((o) => o.eats) ? Object.values(GOOD_TO_KNOW.eats) : [])] as string[];
+  return (lines ?? []).filter((l) => about.includes(l));
+}
+
 /**
  * The early "options" events go out before the answer, so they are checked here too: Tilly draws no
  * everyday place (shops, offices, clinics). The search and the finder leave them out; this is the last
@@ -89,7 +95,10 @@ export async function showableEvent(deps: Deps, e: FinderEvent): Promise<FinderE
   const rows = await deps.db.service(null, (tx) => tx<{ id: string }[]>`
     select id from public.places where id = any(${ids}::uuid[]) and not private.is_going_out(category, subcategory)`);
   const everyday = new Set(rows.map((r) => r.id));
-  return everyday.size ? { ...e, options: e.options.filter((o) => !everyday.has(o.refId)) } : e;
+  if (!everyday.size) return e;
+  const options = e.options.filter((o) => !everyday.has(o.refId));
+  // A line about a kind that is no longer in the list goes with it.
+  return { ...e, options, goodToKnow: stillApplies(e.goodToKnow, options) };
 }
 
 /**
@@ -137,10 +146,10 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
   if (a.kind === "no_results") {
     // Each card stays in the list it came in: what fits, or what is to be checked with the place.
     const toCheck = new Set((a.toCheck ?? []).map((o) => o.refId));
-    return { ...a, closest: keep.filter((o) => !toCheck.has(o.refId)), ...(a.toCheck ? { toCheck: keep.filter((o) => toCheck.has(o.refId)) } : {}) };
+    return { ...a, goodToKnow: stillApplies(a.goodToKnow, keep), closest: keep.filter((o) => !toCheck.has(o.refId)), ...(a.toCheck ? { toCheck: keep.filter((o) => toCheck.has(o.refId)) } : {}) };
   }
   if (keep.length === opts.length) return { ...a, options: keep };
-  if (keep.length) return { ...a, options: keep };
+  if (keep.length) return { ...a, options: keep, goodToKnow: stillApplies(a.goodToKnow, keep) };
   return {
     requestId: a.requestId, cost: a.cost, levelReached: a.levelReached, cached: a.cached, intent: a.intent, meta: a.meta,
     kind: "no_results", message: "What I found earlier isn't listed any more. Try again in a moment.", closest: [], notes: a.notes,

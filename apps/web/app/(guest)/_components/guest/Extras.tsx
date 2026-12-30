@@ -145,6 +145,9 @@ export function AskPanel({ card, view, busy, onQuestion, onAsk, onPick }: {
               ))}
             </ul>
           ) : null}
+          {view.answer.picks.length > 0 && view.answer.goodToKnow?.length ? (
+            <div data-testid="good-to-know">{view.answer.goodToKnow.map((l) => <p key={l} className="pg-fn">{l}</p>)}</div>
+          ) : null}
         </div>
       ) : null}
       {view.error ? <p className="pg-error" role="alert">{view.error}</p> : null}

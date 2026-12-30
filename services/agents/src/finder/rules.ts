@@ -162,7 +162,7 @@ export function noAlcoholFromText(text: string): boolean {
  */
 function withoutLimitPhrases(text: string, onlyApplied = false): string {
   const all = withoutAllergyWords(text);
-  return (kidsStayHome(all) ? all.replace(KIDS_AT_HOME, ' ') : all)
+  return (kidsStayHome(all) ? all.replace(KIDS_AT_HOME, ' ') : NOT_KIDS.test(all) ? all.replace(NOT_KIDS, ' ') : all)
     .replace(NO_ALCOHOL, ' ')
     .replace(/\b(sili|sikuli|hatuli|no|without|bila)\s+(nyama|meat|samaki|fish|pork|beef)\b/gi, (whole) =>
       !onlyApplied || dietsFromText(whole).length > 0 || allergiesFromText(whole).length > 0 ? ' ' : whole,
@@ -288,15 +288,30 @@ export function partySizeFromText(text: string): number | undefined {
 // ---------- Explore words: kids, outdoors, free, date idea, things to do ----------
 
 const KIDS = /\b(kids?|children|child|toddlers?|little ones|watoto|mtoto|watoi|mtoi|kid[ -]friendly|child[ -]friendly|family[ -]friendly)\b/i;
-const NOT_KIDS = /\b(?:no|without|bila|hakuna|sitaki)\s+(?:kids?|children|watoto|watoi)\b|\badults?[ -]only\b|\b(?:kid|child)[ -]free\b/i;
+const NOT_KIDS =
+  /\b(?:no|without|minus|bila|hakuna|sitaki)\s+(?:(?:the|my|our|any|ya)\s+)*(?:kids?|children|little ones|watoto|watoi)\b|\badults?[ -]only\b|\b(?:kid|child)[ -]free\b|\b(?:kids|children|little ones)\s+(?:are|will|is|were)?\s*(?:not|n't|aren'?t|won'?t|never)\s+(?:be\s+)?(?:coming|joining|there|around|invited|with (?:me|us))\b|\b(?:kids|children)\s+(?:are|is)\s+(?:all\s+|now\s+)*(?:grown|adults?|over 18|(?:at|in) (?:uni\w*|campus|college))\b|\b(?:grown[ -]?up|adult|grown)\s+(?:kids|children)\b|\b(?:watoto|watoi)\s+(?:\w+\s+)?(?:hawaji|hawakuji|hawatakuja|hawako nasi|hawako nami)\b/i;
 
-/** "My kids are at home", "watoto wako nyumbani": they do not come along. */
-const KIDS_AT_HOME = /\b(?:(?:the |my |our |his |her )?(?:kids?|children|child|toddlers?|little ones|son|daughter|baby|watoto|mtoto|watoi|mtoi)(?: (?:wangu|wetu|yangu))?\s+(?:(?:is|are|will be|stay(?:s|ing)?|staying|wako|yuko|ako|wamebaki|amebaki|wanabaki|remain|sleep\w*|asleep|wamelala|amelala)\s*)+(?:at |back |back at |with |na |kwa )*(?:home|nyumbani|asleep|in bed|the nanny|(?:the |my |their |a )*(?:nanny|babysitter|sitter|grandma|grandparents|gran|mum|mom|dad|aunt\w*|sister|shosho|nyanya|yaya|cucu)|school)?|(?:left|leaving|leave|got|have|with) (?:the |my |our )?(?:kids|children|baby|little ones) (?:at |with |back )+\w+(?: \w+)?|(?:away|break|night off|escape|free|rest) from (?:the |my |our )?(?:kids|children|little ones)|(?:have|got|with) (?:a |the )?(?:babysitter|sitter|nanny)|nime(?:acha|wacha) watoto(?: nyumbani| na \w+)?)/gi;
+/** Who a child stays with: a named sitter or relative, never "me" or "us". */
+const MINDER = String.raw`(?:nann(?:y|ies)|baby ?sitters?|sitter|child ?minder|grand(?:ma|mother|parents|pa|father|dad)|gran|granny|nana|mums?|moms?|mother|dad|father|parents|aunt\w*|uncle|sister|brother|cousins?|in[ -]laws|neighbou?rs?|husband|wife|ex|shosho|shosh|cucu|guka|nyanya|babu|bibi|mama|baba|yaya|dada|shangazi|househelp|house help)`;
+/** Where a child stays behind. */
+const AT_HOME = String.raw`(?:(?:back |still |safe |safely )*(?:at |in |back at |kwa )?(?:home|nyumbani|school|shuleni|shule|bed|daycare|boarding school)|(?:at |with |na |kwa )(?:the |my |our |their |his |her |a )*${MINDER}(?:'s)?)`;
+/**
+ * "My kids are at home", "watoto wako nyumbani", "I left the kids with their gran": they do not come along.
+ * It needs the home, the school or somebody who minds them: "the kids are with us" and "with my kids at 6" come along.
+ */
+const KIDS_AT_HOME = new RegExp(
+  String.raw`\b(?:(?:the |my |our |his |her )?(?:kids?|children|child|toddlers?|little ones|son|daughter|baby|watoto|mtoto|watoi|mtoi)(?: (?:wangu|wetu|yangu))?\s+(?:(?:(?:is|are|will be|stay(?:s|ing)?|wako|yuko|ako|wamebaki|amebaki|wanabaki|remain|sleep\w*)\s+)+${AT_HOME}|(?:(?:is|are|will be|wako|yuko)\s+)*(?:asleep|sleeping|in bed|wamelala|amelala)(?!\s+(?:in the car|here|next to|over|with|on (?:me|us))))|` +
+    String.raw`(?:left|leaving|leave|leaves|dropped|dropping|got|have|with) (?:the |my |our )?(?:kids|children|baby|little ones) (?:behind|(?:off )?${AT_HOME})|(?:left|leaving|leave|dropped) (?:the |my |our )?(?:kids|children|baby|little ones) with (?!me\b|us\b|you\b)\w+|` +
+    String.raw`(?:away|break|night off|escape|free|rest) from (?:the |my |our )?(?:kids|children|little ones)|(?:have|got|with) (?:a |the )?(?:babysitter|sitter|nanny)(?: (?:for|with) (?:the |my |our )?(?:kids|children|baby|little ones))?|nime(?:acha|wacha) watoto(?: nyumbani| na \w+)?)(?![a-z])`,
+  'gi',
+);
+/** "... and they are coming too": then they do. */
+const THEY_COME = /\b(?:they(?:'re| are| will|'ll)?|wote|all of us) (?:all |also |both )?(?:coming|come|joining|join|wanakuja)\b|\b(?:but|and|then|lakini) (?:are |will be |wanakuja )?(?:coming|joining|wanakuja)\b/i;
 
 /** Do the words say the children stay behind, and name no others who come along? */
 export function kidsStayHome(text: string): boolean {
   const rest = text.replace(KIDS_AT_HOME, ' ');
-  return rest !== text && !(KIDS.test(rest) && !NOT_KIDS.test(rest));
+  return rest !== text && !THEY_COME.test(rest) && !(KIDS.test(rest) && !NOT_KIDS.test(rest));
 }
 
 const OUTDOOR = /\b(outdoors?|outside|open[ -]air|al ?fresco|fresh air|nje|hewa safi)\b/i;

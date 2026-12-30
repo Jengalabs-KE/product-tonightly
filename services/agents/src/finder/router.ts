@@ -14,10 +14,11 @@ import { AuditLog } from '../audit/log.js';
 import { areaWithNeighbours } from '../fixtures/areas.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { GroundingLedger } from '../guardrails/grounding.js';
-import { AREA_NOT_CONFIRMED, allergyCaution, checkEvent, checkPlace, foodName, isAlcoholTag, servesAllergen } from '../guardrails/hard-limits.js';
+import { AREA_NOT_CONFIRMED, allergyCaution, checkEvent, checkPlace, foodName, forGrownUps, isAlcoholTag, isForEating, servesAllergen } from '../guardrails/hard-limits.js';
 import { redactPII } from '../guardrails/pii.js';
+import { asksInSwahili, goodToKnow, withGoodToKnow } from '../guardrails/good-to-know.js';
 import { ageSaid, allergySaid, besidesTheRide, goingHomeSaid, heldFrom, stillHeld, type Held } from '../guardrails/said.js';
-import { COPY, ageOrPeople, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
+import { COPY, ageOrPeople, inDanger, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
 import { NO_LIMITS, isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
@@ -258,9 +259,10 @@ export class Finder {
     const stats: ReqStats = { leftOut: 0, pagesRead: 0 };
     let parsedBy: RunMeta['parsedBy'] = 'none';
     let parsed: StructuredQuery | undefined;
+    const notes = new NoteList();
     const emit = (e: FinderEvent) => {
       try {
-        opts.onEvent?.(e);
+        opts.onEvent?.(e.type === 'options' ? { ...e, goodToKnow: goodToKnow(e.options, notes.list(), asksInSwahili(text, parsed?.language)) } : e);
       } catch {
         // A listener's problem never stops the answer.
       }
@@ -269,10 +271,12 @@ export class Finder {
     let rideToo = false;
     const done = (a: FinderAnswer) =>
       // A ride home was asked for beside the place: with no places to show, the ways home are still said.
-      this.finish(user, rideToo && a.kind !== 'options' && a.kind !== 'no_results' ? { ...a, kind: 'off_topic', message: COPY.goingHome } : a, { parsedBy, query: parsed, ledger, t0 });
+      this.finish(user, rideToo && a.kind !== 'options' && a.kind !== 'no_results' ? { ...a, kind: 'off_topic', message: COPY.goingHome } : a, { parsedBy, query: parsed, ledger, t0, text });
 
     audit.write({ subjectId: requestId, userId: user.userId, actor: 'user', action: 'finder.request', detail: { text: redactPII(text), channel: user.channel } });
 
+    // Hurt, unwell or not safe: the number to call, before anything else.
+    if (inDanger(text)) return done({ ...base(0), kind: 'off_topic', message: asksInSwahili(text) ? COPY.dangerSw : COPY.danger });
     // Somebody who has been drinking, or asks for the way home, gets the ways home and no list of places.
     // Before the cap and before any reader: it costs nothing, and no reader can miss it.
     // A drink said in the question just before still counts in this one.
@@ -292,7 +296,6 @@ export class Finder {
     // Unsafe backstop, before any spend.
     if (looksUnsafe(text)) return done({ ...base(0), kind: 'refused', message: COPY.unsafe });
 
-    const notes = new NoteList();
     if (rideToo) notes.add(COPY.goingHome);
     /**
      * A limit of this person's own, or their going away, left a step out: the answer is theirs alone,
@@ -385,7 +388,7 @@ export class Finder {
     query = withHeld(query, held);
     // Said only for an age in the words: one saved in a profile is never spoken of.
     const age = ageSaid(text, localParts(clock.now(), this.tz).year);
-    const ageNote = age.unsure ? ageOrPeople(age.years!) : query.ageYears !== undefined && query.ageYears < 18 ? COPY.under18 : undefined;
+    const ageNote = age.child ? (wantsNightlife(query) ? COPY.childAlong : undefined) : age.unsure ? ageOrPeople(age.years!) : query.ageYears !== undefined && query.ageYears < 18 ? COPY.under18 : undefined;
     if (ageNote) notes.add(ageNote);
     // A plan for drinks or a night out asks for bars and clubs, whatever the words say.
     if (opts.planId && !wantsNightlife(query) && (await this.d.tools.places.planAsksNightlife?.(opts.planId))) query = { ...query, planNight: true } as PlanQuery;
@@ -902,6 +905,8 @@ export class Finder {
       // A thing's date is when its source file or import listed it: nobody checked it.
       freshness: seenFreshness(checkedAt),
       sources: [],
+      ...((ageMin ?? 0) >= 18 || card.flags.includes(ALCOHOL_FLAG) ? { grownUps: true as const } : {}),
+      ...(isForEating(card.category, [card.title, card.subtitle]) ? { eats: true as const } : {}),
       cautions,
       actions,
       level: 1,
@@ -1167,6 +1172,8 @@ export class Finder {
       confidence: p.confidence,
       freshness: p.verifiedAt === null ? seenFreshness(p.checkedAt) : { checkedAt: p.verifiedAt ?? p.checkedAt, label: freshnessLabel(p.verifiedAt ?? p.checkedAt, now) },
       sources: p.sources,
+      ...(forGrownUps({ place: p }) ? { grownUps: true as const } : {}),
+      ...(isForEating(p.category, [p.subcategory, p.name, ...p.tags]) ? { eats: true as const } : {}),
       cautions: check.cautions,
       actions: this.placeActions(p, q),
       level,
@@ -1218,6 +1225,8 @@ export class Finder {
       confidence: e.confidence,
       freshness: e.verifiedAt === null ? seenFreshness(e.checkedAt) : { checkedAt: e.verifiedAt ?? e.checkedAt, label: freshnessLabel(e.verifiedAt ?? e.checkedAt, now) },
       sources: e.sources,
+      ...(forGrownUps({ event: e, venue }) ? { grownUps: true as const } : {}),
+      ...(isForEating(e.category, [e.title, ...e.tags]) || venue?.category === 'food' ? { eats: true as const } : {}),
       cautions: check.cautions,
       actions,
       level,
@@ -1295,6 +1304,8 @@ export class Finder {
       confidence: conf,
       freshness: { checkedAt: seenAt, label: freshnessLabel(seenAt, now) },
       sources,
+      ...((it.ageMin ?? 0) >= 18 || drinksy || venue?.alcoholFocus || nightKindOf(it.name, it.tags) ? { grownUps: true as const } : {}),
+      ...(isForEating(venue?.category, [it.name, ...it.tags]) || (it.kind === 'place' && q.categories.includes('food')) ? { eats: true as const } : {}),
       cautions,
       actions,
       level: f.level,
@@ -1427,7 +1438,7 @@ export class Finder {
   private async finish(
     user: UserContext,
     a: FinderAnswer,
-    run: { parsedBy: RunMeta['parsedBy']; query?: StructuredQuery; ledger: CostLedger; t0: number },
+    run: { parsedBy: RunMeta['parsedBy']; query?: StructuredQuery; ledger: CostLedger; t0: number; text: string },
   ): Promise<FinderAnswer> {
     // Each paid step already booked and settled its spend against the person's month (paidStep).
     const total = a.cost.totalUsd;
@@ -1451,7 +1462,7 @@ export class Finder {
       detail: { kind: a.kind, level: a.levelReached, options: a.kind === 'options' ? a.options.length : 0, cached: a.cached, parsedBy: run.parsedBy },
       costUsd: total,
     });
-    return a;
+    return withGoodToKnow(a, run.text);
   }
 }
 

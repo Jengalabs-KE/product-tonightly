@@ -1,7 +1,7 @@
 # pxpriv2-fix1: repair of round 1, keep times of form entries
 
 Status: finished
-Ran as: opus, effort medium, as the brief says. No helpers.
+Ran as: the model named in the brief, effort medium. No helpers.
 Base: `ec1d5e675` with origin/main `e3e7d0d6f` merged in. Made-up data only, on local throwaway databases. No real database was touched.
 
 ## What changed
@@ -40,6 +40,7 @@ The step now writes that day into old closed requests. It still deletes nothing 
 | What | Count |
 | --- | --- |
 | database from zero | 171 steps, last `20261224090600` |
+| put in over a filled database of the step before, twice (170 steps, 400 made-up requests, 200 closed) | goes in both times; 400 kept, 200 got a closing day, no last change moved |
 | all SQL tests, on four copies side by side | `files 81 tests 6051 failed 0` |
 | the new SQL test in it (was 54) | 90 of 90 |
 | the new SQL test on round 1's version of the step | 17 checks red, then it stops at the column that is not there |

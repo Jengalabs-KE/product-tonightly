@@ -1,7 +1,7 @@
 # pxparty1: a host lets a guest in, and guests are told
 
 Status: finished
-Ran as: opus, effort medium. Branch `claude/product-tonightly-build-2d1hfk`, from main 00cdd2d45. Parties stay switched off; the tests switch them on for themselves.
+Ran as: opus, effort medium. On the branch this session was assigned, from main 00cdd2d45. Parties stay switched off; the tests switch them on for themselves.
 
 B1 and M2 are closed on the phone and the server. M1 is closed on the server. **Parties must stay off: the web still lacks its part (below).** No database step was needed.
 

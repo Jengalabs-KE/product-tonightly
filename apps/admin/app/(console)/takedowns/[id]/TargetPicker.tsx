@@ -19,6 +19,10 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
   const has = (p: Pick) => chosen.some((c) => c.table === p.table && c.id === p.id);
   // Records merged into one are one listing: they go on and off together.
   const same = sameListing(props.merges ?? []);
+  // Ticks do nothing until they are saved, and the decision beside them acts on what was saved. Listings
+  // are compared, not records: one tick is saved as every record of its listing.
+  const within = (a: Pick[], b: Pick[]) => a.every((x) => b.some((y) => y.table === x.table && same(x.id, y.id)));
+  const unsaved = !within(chosen, props.current) || !within(props.current, chosen);
   const toggle = (p: Pick) => {
     const together = props.current.filter((c) => c.table === p.table && c.id !== p.id && same(c.id, p.id));
     const group = [p, ...together];
@@ -44,7 +48,7 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
     <div data-testid="target-picker">
       {all.length === 0 ? <p className="muted small">Search for the listing this request means, then tick it.</p> : null}
       {all.map((p) => (
-        <label key={`${p.table}:${p.id}`} className="row" style={{ color: "inherit", fontSize: 14 }}>
+        <label key={`${p.table}:${p.id}`} className="row" style={{ color: "inherit", fontSize: 14, flexWrap: "nowrap", alignItems: "flex-start" }}>
           <input type="checkbox" checked={has(p)} onChange={() => toggle(p)} disabled={props.closed} aria-label={`Covers ${p.label}`} />
           <span>
             {p.label} <span className="badge">{p.table === "places" ? "place" : p.table === "events" ? "event" : p.table === "plan_album_photos" ? "album photo" : "thing to do"}</span>
@@ -54,6 +58,11 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
       {props.hidden && !props.closed ? (
         props.current.length === 0 ? <p className="small">This request hides nothing now. Tick the right listing and save: it is hidden at once.</p> :
         <p className="small muted">Wrong listing? Untick it, tick the right one and save. The wrong one is shown again, the right one is hidden, and the request stays open.</p>
+      ) : null}
+      {unsaved && !props.closed ? (
+        <p className="small" role="status" data-testid="unsaved-ticks">
+          Not saved yet. Press “Save the listings this covers” before you act: a decision takes only what is saved.
+        </p>
       ) : null}
       {!props.closed ? (
         <button onClick={save} disabled={pending} style={{ marginTop: 8 }} data-testid="save-targets">

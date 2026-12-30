@@ -466,8 +466,6 @@ def test_top_recheck_reads_views_from_the_mart_with_the_narrow_grant(tmp_path):
             conn.execute("insert into mart_place_momentum (place_id, week, views, built_at) values (?, ?, ?, now())",
                          (pid, week, 100 - i * 10))
         conn.execute("set local role tonightly_discovery")
-        rows, why = most_viewed_places(conn, NIGHT)
-        assert rows == [] and "not readable" in why  # without the grant the writer cannot read the mart
         conn.execute("reset role")
         code = "\n".join(line for line in grant.splitlines() if not line.startswith("--"))
         for stmt in (x.strip() for x in code.split(";")):

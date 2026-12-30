@@ -1,5 +1,6 @@
 import { requireStaff } from "@/src/server/session.ts";
 import { readWeekly } from "@/src/server/weekly.ts";
+import { nairobiToday } from "@/src/lib/format.ts";
 
 export const metadata = { title: "Weekly summary" };
 
@@ -8,6 +9,8 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams;
   const read = await readWeekly(staff, sp.week || undefined);
   const week = read.ok ? read.report.summary.week : null;
+  // A week with no plan still holds its splits back, by rule: say there is nothing behind them.
+  const empty = read.ok && read.report.sections.find((s) => s.title === "Plans")?.rows[0]?.[1] === "0";
   return (
     <>
       <h1>Weekly summary</h1>
@@ -30,13 +33,16 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<{
               <strong>
                 {week!.monday} to {week!.sunday}
               </strong>
-              {week!.ended ? "" : " (not ended yet)"}
+              {week!.ended ? "" : week!.monday > nairobiToday() ? " (has not started yet)" : " (not ended yet)"}
             </p>
             {/* A plain link: the file is made again, for a signed-in admin, when it is asked for. */}
             <a href={`/weekly/file?week=${week!.monday}`} download={read.report.file.name} data-testid="weekly-file">
               Download the file
             </a>
           </div>
+          {empty ? (
+            <p data-testid="empty-week">No plan was started in this week, so there is nothing to count. Where a table says “held back”, nothing is behind it.</p>
+          ) : null}
           {read.report.sections.map((section) => (
             <section key={section.title}>
               <h2>{section.title}</h2>

@@ -89,7 +89,9 @@ select set_eq(
         'activity_has_source', 'is_going_out', 'plan_votes_hidden', 'source_quality_extra', 'event_source_live',
         'plan_kept_place', 'take_listed',
         -- pxanyage2: the read rules of places and events ask it whether a kind (casino, strip club) is kept out.
-        'is_kept_out'
+        'is_kept_out',
+        -- pxblock: the read rule of comments on Takes asks it whether a block stands between reader and author.
+        'comment_across_block'
       ],
   'B25 adds nothing the app roles can call in public or private');
 

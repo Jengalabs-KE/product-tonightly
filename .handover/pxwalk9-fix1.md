@@ -80,7 +80,7 @@ No test is still running.
 - Signed out, the sign-in step of the composer has no Back button of its own (a row in `docs/OPEN-ITEMS.md`).
 - A place kept visible only because a plan chose it, and no longer listed, shows the button; the server then refuses with "That place isn't listed."
 - A word made only of Latin letters that have no plain form (such as "ø" alone) counts as not matched on the phone.
-- The session's branch name does not follow the repository's naming rule. Rename it when landing.
+- The session's branch name does not follow the repository's naming rule. Rename it when landing. The automatic message of the merge of main (89365472d) holds that branch name; it was pushed with the first commit and not rewritten.
 
 ## What is left
 

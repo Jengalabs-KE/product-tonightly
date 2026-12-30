@@ -404,11 +404,237 @@ describe("the last word", () => {
     expect(a.noWaits(ME)).toBe(false);
   });
 
+  it("and once more after that one fails too, for as long as it stays open", async () => {
+    const a = await tab();
+    const { api: slow, saves, all } = slowApi();
+    quick();
+    const no = a.recordTilly(slow, ME, body(false), still);
+    no.catch(() => undefined);
+    await wait(2);
+    saves[0]!.lose();
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.lose();
+    await vi.waitFor(() => expect(saves).toHaveLength(3));
+    await all(2);
+    expect(a.noWaits(ME)).toBe(false);
+  });
+
   it("a saved no that is only marked as such is no new no for the other tabs", async () => {
     const a = await tab();
     const one = a.noteFor(ME);
     const told = (oldValue: string | null, newValue: string) => a.saidNoElsewhere({ key: "tn.tilly-off", oldValue, newValue } as StorageEvent, ME);
     expect([told(null, one), told(one, `${one}@${Date.now()}`), told(one, a.noteFor(ME))]).toEqual([true, false, true]);
+  });
+});
+
+/** The API as it is now: a yes that did not know of the account's no is refused. `phone`: an answer from another device. */
+function strictApi() {
+  const bodies: Array<{ granted: boolean; lastKnownAt?: string | null }> = [];
+  let lose = false;
+  const phone = (granted: boolean, at = Date.now()) => { rows = [{ type: "ai_assistant", granted, wordingVersion: "c-ai-1", surface: "ios.ask", at: new Date(at).toISOString() } as never]; };
+  const call = async (name: string, req?: { body: { granted: boolean; surface: string; lastKnownAt?: string | null } }) => {
+    if (name === "listConsents") return { consents: rows };
+    const { lastKnownAt, ...b } = req!.body;
+    bodies.push(req!.body);
+    if (lose) throw new Error("lost");
+    const before = rows[0];
+    if (b.granted && before && !before.granted && lastKnownAt !== undefined && lastKnownAt !== before.at) throw Object.assign(new Error("since"), { status: 409, code: "answered_since" });
+    phone(b.granted, Math.max(Date.now(), Date.parse(before?.at ?? "") + 1 || 0));
+    Object.assign(rows[0]!, b);
+    return { consent: rows[0] };
+  };
+  return { api: { call } as never, bodies, phone, losing: (is: boolean) => { lose = is; } };
+}
+
+describe("two devices at one moment", () => {
+  it("a yes says which answer it rests on, as it was at the tap; refused, nothing is out, and the next yes rests on the no", async () => {
+    const a = await tab();
+    const { api: strict, bodies, phone } = strictApi();
+    phone(true, 1_700_000_000_000);
+    await a.accountAnswer(strict, ME);
+    // The line is held for a moment: the yes is tapped, then the no is said on the phone, and this browser reads it.
+    let go!: () => void;
+    void navigator.locks.request("tn-tilly", () => new Promise<void>((r) => { go = r; }));
+    const yes = a.recordTilly(strict, ME, body(true), still);
+    phone(false, 1_700_000_100_000);
+    expect(await a.accountAnswer(strict, ME)).toBe("no");
+    go();
+    await expect(yes).rejects.toMatchObject({ code: "answered_since" });
+    expect(rows[0]!.granted).toBe(false);
+    expect([a.yesUnsure(ME), await a.accountAnswer(strict, ME)]).toEqual([false, "no"]);
+    await a.recordTilly(strict, ME, body(true), still);
+    expect(bodies.map((b) => b.lastKnownAt)).toEqual(["2023-11-14T22:13:20.000Z", "2023-11-14T22:15:00.000Z"]);
+    expect(await a.accountAnswer(strict, ME)).toBe("yes");
+  });
+
+  it("refused without having read the account before: it is read then, so the person is asked once more and not again", async () => {
+    const a = await tab();
+    const { api: strict, bodies, phone } = strictApi();
+    phone(false);
+    await expect(a.recordTilly(strict, ME, body(true), still)).rejects.toMatchObject({ code: "answered_since" });
+    await a.recordTilly(strict, ME, body(true), still);
+    expect(bodies.map((b) => b.lastKnownAt === null)).toEqual([true, false]);
+  });
+
+  it("a read that was asked for earlier and comes in later does not make this browser forget the newer answer", async () => {
+    const a = await tab();
+    const { api: strict, bodies, phone } = strictApi();
+    phone(true, 1_700_000_000_000);
+    const old = rows;
+    let come!: () => void;
+    const late = a.readAnswers({ call: () => new Promise((r) => { come = () => r({ consents: old }); }) } as never, ME);
+    phone(false, 1_700_000_100_000);
+    await a.accountAnswer(strict, ME);
+    come();
+    await late;
+    await a.recordTilly(strict, ME, body(true), still);
+    expect(bodies[0]!.lastKnownAt).toBe("2023-11-14T22:15:00.000Z");
+  });
+
+  it("says only the API's reason after a refusal: it is known that the yes was not saved", async () => {
+    const a = await tab();
+    const why = () => "the reason";
+    expect(a.notSaved(Object.assign(new Error(), { code: "answered_since" }), why)).toBe("the reason");
+    expect(a.notSaved(new Error(), why)).toBe("We couldn't confirm that your answer was saved. the reason");
+  });
+});
+
+describe("a browser that keeps no new note", () => {
+  const real = Storage.prototype.setItem;
+  /** `both`: the storage of the tab has no room either. `off`: they give nothing at all. */
+  function full(off = false, both = off) {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (both || this === localStorage) throw new Error("QuotaExceededError");
+      real.call(this, k, v);
+    });
+    if (off) for (const name of ["getItem", "removeItem"] as const) vi.spyOn(Storage.prototype, name).mockImplementation(() => { throw new Error("SecurityError"); });
+  }
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => { vi.restoreAllMocks(); looks.splice(0).forEach((t) => clearTimeout(t)); sessionStorage.clear(); });
+
+  it.each([["full", false], ["off", true]])("storage %s: a no in one tab is told to the others at once, before it is saved, and so is its end", async (_name, off) => {
+    const [a, b] = [await tab(), await tab()];
+    full(off, true); // the two tabs of this test have one storage for their tab, unlike in a browser
+    add(true);
+    const { api: slow, saves, all } = slowApi();
+    const told: boolean[] = [];
+    const stop = b.onNoted((e) => told.push(b.saidNoElsewhere(e, ME)));
+    const changed = vi.fn();
+    const end = b.watchNo(ME, changed);
+    const no = a.recordTilly(slow, ME, body(false), still);
+    await vi.waitFor(() => expect(b.noWaits(ME)).toBe(true));
+    expect(told).toContain(true);
+    expect(changed).toHaveBeenCalled();
+    expect(await b.accountAnswer(slow, ME)).toBe("no"); // the account still says yes
+    await all(0);
+    await no;
+    await vi.waitFor(() => expect(b.noWaits(ME)).toBe(false));
+    expect(saves).toHaveLength(1);
+    stop();
+    end();
+  });
+
+  it("a no goes at once, also while a yes is still out: a page load may forget it", async () => {
+    const a = await tab();
+    full();
+    const { api: slow, saves } = slowApi();
+    void a.recordTilly(slow, ME, body(true), still).catch(() => undefined);
+    await wait(2);
+    const no = a.recordTilly(slow, ME, body(false), still);
+    expect(saves.map((s) => s.yes)).toEqual([true, false]);
+    saves[1]!.land();
+    saves[1]!.reply();
+    await no;
+  });
+
+  it("with no reply to it in time the page is told so, and shows how it ends", async () => {
+    const a = await tab();
+    full();
+    const { api: slow, saves } = slowApi();
+    quick();
+    const e = await a.recordTilly(slow, ME, body(false), still).catch((e: unknown) => e as { later: Promise<void> });
+    expect(a.noUnsaved(ME)).toBe(true);
+    saves[0]!.land();
+    saves[0]!.reply();
+    await (e as { later: Promise<void> }).later;
+    expect(a.noWaits(ME)).toBe(false);
+  });
+
+  it("full: a reload of the tab still knows the no, and the note goes when it is saved", async () => {
+    const before = await tab();
+    full();
+    add(true);
+    const { api: slow, saves, all } = slowApi();
+    void before.recordTilly(slow, ME, body(false), still).catch(() => undefined);
+    const after = await tab();
+    expect(await after.accountAnswer(slow, ME)).toBe("no");
+    await all(0);
+    expect(saves).toHaveLength(1);
+    expect(sessionStorage.getItem("tn.tilly-off")).toBeNull();
+    await vi.waitFor(() => expect(after.noWaits(ME)).toBe(false));
+  });
+
+  it("every page looks for such a note as it opens", async () => {
+    const { sendUnsavedNo } = await import("../src/consumer/session/unsavedNo");
+    const a = await tab();
+    sessionStorage.setItem("tn.tilly-off", a.noteFor(ME));
+    add(true);
+    const { api: strict, bodies } = strictApi();
+    await sendUnsavedNo(strict, ME, still);
+    expect(bodies.map((b) => b.granted)).toEqual([false]);
+  });
+
+  it("full: a visitor's no is told too, and their older yes is not there after a reload", async () => {
+    const [a, b] = [await tab(), await tab()];
+    a.keepVisitorAnswer(true);
+    expect(b.visitorAnswer()).toBe("yes");
+    full();
+    a.keepVisitorAnswer(false);
+    await vi.waitFor(() => expect(b.visitorAnswer()).toBe("no"));
+    expect((await tab()).visitorAnswer()).toBeNull();
+  });
+});
+
+describe("a browser whose clock is wrong", () => {
+  afterEach(() => { vi.restoreAllMocks(); looks.splice(0).forEach((t) => clearTimeout(t)); });
+  const HOUR = 3_600_000;
+  it.each([-24 * HOUR, -HOUR, HOUR, 24 * HOUR])("by %i ms: a lost no is sent again over the yes it knew, and not over a newer one from the phone", async (off) => {
+    const now = Date.now();
+    for (const newer of [false, true]) {
+      localStorage.clear();
+      vi.restoreAllMocks();
+      const a = await tab();
+      vi.spyOn(Date, "now").mockImplementation(() => now + off);
+      const { api: strict, bodies, phone, losing } = strictApi();
+      phone(true, now - 60_000);
+      expect(await a.accountAnswer(strict, ME)).toBe("yes");
+      losing(true);
+      await expect(a.recordTilly(strict, ME, body(false), still)).rejects.toThrow("lost");
+      losing(false);
+      if (newer) phone(true, now + 60_000);
+      expect(a.yesSince(ME, rows[0] as never)).toBe(newer);
+      await a.saveNoAgain(strict, ME, still);
+      expect(bodies.map((b) => b.granted)).toEqual(newer ? [false] : [false, false]);
+      expect(rows[0]!.granted).toBe(newer);
+      expect(a.noUnsaved(ME)).toBe(newer);
+      expect(await a.accountAnswer(strict, ME)).toBe("no");
+    }
+  });
+
+  it("by a day: a yes from here that landed late, with its reply lost, is not used until the person says it again", async () => {
+    const now = Date.now();
+    for (const off of [-24 * HOUR, 24 * HOUR]) {
+      localStorage.clear();
+      vi.restoreAllMocks();
+      const a = await tab();
+      vi.spyOn(Date, "now").mockImplementation(() => now + off);
+      const { api: strict, losing } = strictApi();
+      losing(true);
+      await expect(a.recordTilly(strict, ME, body(true), still)).rejects.toThrow("lost");
+      losing(false);
+      rows = [{ type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "web.ask", at: new Date(now).toISOString() } as never];
+      expect(await a.accountAnswer(strict, ME)).toBeNull();
+    }
   });
 });
 

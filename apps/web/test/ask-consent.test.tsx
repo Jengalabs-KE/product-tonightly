@@ -417,6 +417,35 @@ describe("one answer for the person", () => {
 describe("when the answer cannot be saved or read", () => {
   beforeEach(() => signedIn());
 
+  it("a yes that was still on its way when the person said no on the phone: nothing is sent, and the card comes back and says so; the next yes counts", async () => {
+    const SINCE = "You said no to this in the meantime, so that no stands. To change it, answer again.";
+    const no = row(false, "c-ai-1", "2026-12-02T08:00:00.000Z");
+    reply["POST /me/consents"] = (c) => {
+      if (c.body!.lastKnownAt === no.at) return (rows = [row(true, "c-ai-1", "2026-12-02T08:01:00.000Z", "web.ask")], json(201, { consent: rows[0] }));
+      rows = [no];
+      return json(409, { error: { code: "answered_since", message: SINCE } });
+    };
+    await go(`/ask?q=${Q}`);
+    await until(card);
+    await press("Allow and ask");
+    await until(() => box.querySelector('[role="alert"]'));
+    expect(card()!.querySelector('[role="alert"]')!.textContent).toBe(SINCE);
+    expect(asks()).toEqual([]);
+    await press("Allow and ask");
+    await until(() => asks().length);
+    expect(asks()).toHaveLength(1);
+    expect(saved().map((b) => b!.lastKnownAt)).toEqual([null, no.at]);
+  });
+
+  it("an answer outlives the page it was given on", async () => {
+    await go(`/ask?q=${Q}`);
+    await until(card);
+    await press("Not now");
+    await until(() => saved().length);
+    const save = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url).endsWith("/me/consents") && init?.body)!;
+    expect(save[1]!.keepalive).toBe(true);
+  });
+
   it("a yes that is not saved sends nothing: the card says so and stays", async () => {
     reply["POST /me/consents"] = down;
     await go(`/ask?q=${Q}`);
@@ -469,6 +498,29 @@ describe("when the answer cannot be saved or read", () => {
     calls = [];
   }
   const NO = { type: "ai_assistant", granted: false, wordingVersion: "c-ai-1" };
+
+  it("the line about a no that was not saved goes when it is saved by itself, and what still works stays", async () => {
+    await lostNo();
+    expect(box.textContent).toContain("We couldn't confirm that your answer was saved.");
+    await act(async () => window.dispatchEvent(new Event("online")));
+    await until(() => !noWaits(ME));
+    expect(box.querySelector('[data-testid="ask-dropped"]')!.textContent).toBe(C_AI.ifNo);
+  });
+
+  it("the reply to a yes comes after the limit: the line on the card goes, and the card stays", async () => {
+    await go(`/ask?q=${Q}`);
+    await until(card);
+    let land!: () => void;
+    reply["POST /me/consents"] = (c) => new Promise((r) => { land = () => { rows = [row(!!c.body!.granted, "c-ai-1", new Date().toISOString(), "web.ask")]; r(json(201, { consent: rows[0] })); }; });
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 15_000 ? 40 : ms, ...a)) as never);
+    await press("Allow and ask");
+    await until(() => box.querySelector('[role="alert"]'));
+    await act(async () => land());
+    await until(() => !box.querySelector('[role="alert"]'));
+    expect(card()).not.toBeNull();
+    expect(asks()).toEqual([]);
+  });
 
   it("a no that is not saved is tried again when any page opens", async () => {
     await lostNo();

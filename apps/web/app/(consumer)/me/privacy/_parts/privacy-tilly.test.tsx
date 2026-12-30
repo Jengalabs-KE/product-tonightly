@@ -154,6 +154,35 @@ describe("a no that could not be saved", () => {
     expect(host.textContent).not.toContain(LINE);
   });
 
+  it("and so does the line about the tap, beside a switch that is right", async () => {
+    await turnOff();
+    const CONFIRM = "We couldn't confirm that your answer was saved.";
+    expect(host.textContent).toContain(CONFIRM);
+    failing.clear();
+    await savedElsewhere();
+    await settle();
+    expect(host.textContent).not.toContain(CONFIRM);
+  });
+
+  it("a yes given on another device after it: a line of its own, nothing is called unsaved, and an answer here ends it", async () => {
+    await turnOff();
+    failing.clear();
+    rows = [{ ...body(true), surface: "ios.settings", at: "2026-12-03T10:00:00Z" }];
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mount();
+    await settle();
+    const SINCE = "You answered on another device after this. Answer here if you want to change it.";
+    expect(host.textContent).toContain(SINCE);
+    expect(host.textContent).not.toContain(LINE);
+    expect(on()).toBe(false);
+    expect(rows[0]!.granted).toBe(true); // not written over
+    await act(async () => sw().click());
+    await button("Allow and ask");
+    expect(on()).toBe(true);
+    expect(host.textContent).not.toContain(SINCE);
+  });
+
   it("the same when the answers could not be loaded: they are there then", async () => {
     failing.add("listConsents");
     localStorage.setItem("tn.tilly-off", noteFor("u1"));
@@ -299,6 +328,36 @@ describe("a save with no reply in time", () => {
     expect(on()).toBe(false);
     expect(host.textContent).not.toContain("Off, not saved yet.");
   });
+});
+
+it("only the reply to a yes was lost: the switch shows it, and no line says that nobody knows", async () => {
+  await mount();
+  const usual = api.call.getMockImplementation()!;
+  api.call.mockImplementation(async (name: string, o?: never) => {
+    const r = await usual(name, o);
+    if (name === "recordConsent") throw new Error("reply lost");
+    return r;
+  });
+  await act(async () => sw().click());
+  await button("Allow and ask");
+  await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+  expect(on()).toBe(true);
+  expect(host.textContent).not.toContain("We couldn't confirm");
+});
+
+it("a yes that the API refuses, as a no was said on the phone meanwhile: off, with the reason alone", async () => {
+  await mount();
+  const usual = api.call.getMockImplementation()!;
+  api.call.mockImplementation(async (name: string, o?: never) => {
+    if (name !== "recordConsent") return usual(name, o);
+    rows = [{ ...body(false), surface: "ios.settings", at: "2026-12-02T10:00:00Z" }];
+    throw Object.assign(new Error("since"), { status: 409, code: "answered_since" });
+  });
+  await act(async () => sw().click());
+  await button("Allow and ask");
+  await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+  expect(on()).toBe(false);
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe("error"); // errorText's words, here a stand-in
 });
 
 it("only the reply to a no was lost: the page sees it in the account and does not call it unsaved", async () => {

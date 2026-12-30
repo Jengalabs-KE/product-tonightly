@@ -309,7 +309,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
       }),
 
     // ---- The person's own WhatsApp updates -------------------------------------------------------
-    getMyWhatsapp: async ({ deps, user }) => ({ whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) }),
+    getMyWhatsapp: async ({ deps, user }) => ({ whatsapp: await myWhatsapp(deps, user.userId, g) }),
 
     putMyWhatsapp: async ({ deps, user, body }) => {
       await retrying(() => deps.db.service(user.userId, async (tx) => {
@@ -322,7 +322,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
                  (${user.userId}, 'marketing', ${body.marketing}, ${body.noticeVersion}, 'app')`;
         await enqueueWhatsapp(tx, { name: "contact_on", userId: user.userId, marketing: body.marketing, noticeVersion: body.noticeVersion });
       }));
-      return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
+      return { whatsapp: await myWhatsapp(deps, user.userId, g) };
     },
 
     deleteMyWhatsapp: async ({ deps, user }) => {
@@ -334,7 +334,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
                  (${user.userId}, 'marketing', false, 'wa-off-v1', 'app')`;
         await enqueueWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
       }));
-      return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
+      return { whatsapp: await myWhatsapp(deps, user.userId, g) };
     },
 
     // ---- The person's WhatsApp plans (free 1:1 Tilly) -------------------------------------------------
@@ -416,12 +416,31 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
   };
 }
 
-async function myWhatsapp(deps: Deps, userId: string, display: string) {
-  const rows = await deps.db.service(userId, (tx) => tx<{ type: string; granted: boolean }[]>`
-    select distinct on (type) type, granted from public.consents where user_id = ${userId} and type in ('whatsapp_reminders', 'marketing')
-     order by type, seq desc`);
-  const on = (t: string) => rows.find((r) => r.type === t)?.granted ?? false;
-  return { planUpdates: on("whatsapp_reminders"), marketing: on("whatsapp_reminders") && on("marketing"), chatLink: `https://wa.me/${display}` };
+/**
+ * What the app says about WhatsApp for this account. "Off" is true as soon as it is saved: the gateway asks the
+ * same answer before each message (person.ts). Someone who never answered in the app, but said yes in a chat on
+ * WhatsApp before they had an account, does get messages: that says "on", so they can turn it off.
+ */
+async function myWhatsapp(deps: Deps, userId: string, g: WhatsappConfig["gateway"]) {
+  return deps.db.service(userId, async (tx) => {
+    const rows = await tx<{ type: string; granted: boolean }[]>`
+      select distinct on (type) type, granted from public.consents where user_id = ${userId} and type in ('whatsapp_reminders', 'marketing')
+       order by type, seq desc`;
+    const answer = (t: string) => rows.find((r) => r.type === t)?.granted;
+    const planUpdates = answer("whatsapp_reminders") ?? (await yesInChat(tx, userId, g.phoneHashPepper));
+    return { planUpdates, marketing: planUpdates && answer("marketing") === true, chatLink: `https://wa.me/${g.displayNumber}` };
+  });
+}
+
+/** Does the gateway hold a yes to plan updates for this account's own number, and no STOP? */
+async function yesInChat(tx: Tx, userId: string, pepper: string): Promise<boolean> {
+  const [u] = await tx<{ phone: string | null }[]>`select private.wa_user_phone(${userId}) as phone`;
+  if (!u?.phone) return false;
+  const hash = new PhoneHasher(pepper).hash(u.phone);
+  const [r] = await tx<{ granted: boolean }[]>`
+    select l.granted and not exists (select 1 from public.whatsapp_optouts o where o.phone_hash = l.phone_hash) as granted
+      from public.whatsapp_consent_log l where l.phone_hash = ${hash} and l.kind = 'wa_plan_updates' order by l.seq desc limit 1`;
+  return r?.granted ?? false;
 }
 
 /**

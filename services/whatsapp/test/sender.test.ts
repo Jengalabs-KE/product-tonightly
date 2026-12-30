@@ -5,7 +5,7 @@ import { PhoneHasher } from '../src/privacy/hash.js';
 import { OptOutList } from '../src/privacy/optout.js';
 import { EncryptedContactVault } from '../src/privacy/vault.js';
 import { SendRateLimiter } from '../src/send/rate-limit.js';
-import { Sender } from '../src/send/sender.js';
+import { Sender, type SenderDeps } from '../src/send/sender.js';
 import { StatusTracker } from '../src/send/status.js';
 import { FakeGraph } from '../src/send/transport.js';
 import { ServiceWindows } from '../src/send/windows.js';
@@ -13,7 +13,7 @@ import { FakeClock, HOUR } from '../src/util/clock.js';
 import { MemoryLogger } from '../src/util/logger.js';
 import { GUEST } from './helpers.js';
 
-function kit(budget = 5) {
+function kit(budget = 5, personSaysNo?: SenderDeps['personSaysNo']) {
   const clock = new FakeClock('2026-12-04T09:00:00Z');
   const graph = new FakeGraph();
   const hasher = new PhoneHasher('test-pepper-0123456789abcdef');
@@ -25,7 +25,7 @@ function kit(budget = 5) {
   const meter = new CostMeter(budget);
   const logger = new MemoryLogger();
   const limiter = new SendRateLimiter(clock, 80, 1000);
-  const sender = new Sender({ transport: graph, phoneNumberId: '100000000000001', clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, random: () => 0 });
+  const sender = new Sender({ transport: graph, phoneNumberId: '100000000000001', clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, random: () => 0, ...(personSaysNo ? { personSaysNo } : {}) });
   const h = hasher.hash(GUEST);
   vault.put(h, GUEST, clock.now());
   return { clock, graph, vault, consent, optOut, windows, statuses, meter, logger, sender, h };
@@ -34,6 +34,69 @@ function kit(budget = 5) {
 let k: ReturnType<typeof kit>;
 beforeEach(() => {
   k = kit();
+});
+
+describe("the person's own setting, asked before each message", () => {
+  const text = { type: 'text' as const, body: 'hi' };
+  const itsOn = { type: 'template' as const, name: 'its_on' as const, vars: ['Saffron Yard', 'Fri 4 Dec', '8pm'], buttonPayloads: ['v1:out:p1'] };
+  /** A person with an open window and every yes in the gateway, and what their own setting is asked. */
+  function asked(answer: () => boolean | Promise<boolean>) {
+    const calls: [string, boolean][] = [];
+    const x = kit(5, async (_to, kind, plain) => {
+      calls.push([kind, plain]);
+      return answer();
+    });
+    x.windows.opened(x.h, x.clock.now());
+    x.windows.opened(x.h, x.clock.now(), 'venue');
+    for (const kind of ['wa_plan_updates', 'wa_marketing'] as const) x.consent.record({ subject: x.h, kind, granted: true, source: 'app_settings', noticeVersion: 'v', at: x.clock.now() });
+    return { ...x, calls };
+  }
+
+  it('a no stops templates and plain messages, whatever the gateway still holds, and spends nothing', async () => {
+    const x = asked(() => true);
+    expect(await x.sender.send(x.h, itsOn, { purpose: 't' })).toMatchObject({ ok: false, reason: 'no_consent', attempts: 0 });
+    expect(await x.sender.send(x.h, text, { purpose: 't' })).toMatchObject({ ok: false, reason: 'no_consent' });
+    expect(x.calls).toEqual([['wa_plan_updates', false], ['wa_plan_updates', true]]);
+    expect(x.graph.sent).toHaveLength(0);
+    expect(x.meter.report(x.clock.now()).spentUsd).toBe(0);
+  });
+  it('it is asked again before a second try', async () => {
+    let no = false;
+    const x = asked(() => no);
+    x.graph.failNext(1, 503, 131016);
+    const request = x.graph.request.bind(x.graph);
+    x.graph.request = async (r) => {
+      const res = await request(r);
+      no = true;
+      return res;
+    };
+    expect(await x.sender.send(x.h, itsOn, { purpose: 't' })).toMatchObject({ ok: false, reason: 'no_consent', attempts: 1 });
+    expect(x.graph.sent).toHaveLength(0);
+  });
+  it('a STOP that comes in while it is asked counts', async () => {
+    const x = asked(() => {
+      x.optOut.add(x.h, x.clock.now());
+      return false;
+    });
+    expect(await x.sender.send(x.h, text, { purpose: 't' })).toMatchObject({ ok: false, reason: 'opted_out' });
+  });
+  it('it can not be asked: nothing is sent, and the same message can go later', async () => {
+    let away = true;
+    const x = asked(() => {
+      if (away) throw new Error('away');
+      return false;
+    });
+    await expect(x.sender.send(x.h, itsOn, { purpose: 't', idempotencyKey: 'k' })).rejects.toThrow('away');
+    expect(x.graph.sent).toHaveLength(0);
+    away = false;
+    expect(await x.sender.send(x.h, itsOn, { purpose: 't', idempotencyKey: 'k' })).toMatchObject({ ok: true });
+  });
+  it('venue talk and the answer to STOP do not depend on it', async () => {
+    const x = asked(() => true);
+    expect(await x.sender.send(x.h, text, { purpose: 'venue', line: 'venue' })).toMatchObject({ ok: true });
+    expect(await x.sender.send(x.h, text, { purpose: 'stop', allowOptedOut: true })).toMatchObject({ ok: true });
+    expect(x.calls).toEqual([]);
+  });
 });
 
 describe('sender checks', () => {

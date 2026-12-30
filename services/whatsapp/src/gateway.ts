@@ -15,7 +15,7 @@ import { normalisePhone } from './privacy/redact.js';
 import { forgetContact, sweepRetention } from './privacy/retention.js';
 import { EncryptedContactVault } from './privacy/vault.js';
 import { SendRateLimiter } from './send/rate-limit.js';
-import { Sender, type SendKeyStore } from './send/sender.js';
+import { Sender, type SenderDeps, type SendKeyStore } from './send/sender.js';
 import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
 import { type Line, ServiceWindows } from './send/windows.js';
@@ -51,6 +51,8 @@ export interface GatewayDeps {
   sendKeys?: SendKeyStore;
   /** Only these templates may go out (the ones Meta approved). Missing: all catalogue templates. */
   templateApproved?: (name: TemplateName) => boolean;
+  /** A person's own setting in the app, asked before every message to them (send/sender.ts). */
+  personSaysNo?: SenderDeps['personSaysNo'];
   onBudgetAlert?: (level: 'warn' | 'over' | 'hard_stop', report: DailyReport) => void;
   random?: () => number;
 }
@@ -102,6 +104,7 @@ export class Gateway {
       vault,
       optOut,
       consent,
+      ...(deps.personSaysNo ? { personSaysNo: deps.personSaysNo } : {}),
       logger,
       allowedLinkHosts: linkHosts(cfg),
       ...(deps.random ? { random: deps.random } : {}),

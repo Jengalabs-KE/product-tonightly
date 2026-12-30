@@ -28,5 +28,5 @@ export type { Logger } from './util/logger.js';
 export { encodePayload, type Payload } from './flows/payloads.js';
 export { FakeClock } from './util/clock.js';
 export { checkParam } from './templates/catalogue.js';
-export { isRetryableGraphCode, sentMessageId } from './send/sender.js';
+export { isRetryableGraphCode, type PersonKind, sentMessageId } from './send/sender.js';
 export { KES_PER_USD } from './cost/rates.js';

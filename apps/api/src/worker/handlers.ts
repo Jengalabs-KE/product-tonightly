@@ -48,6 +48,14 @@ const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 export const DEADLINE_JOBS: ReadonlySet<string> = new Set(["plan.deadline", "plan.lock_confirm"]);
 
 /**
+ * The commands to the WhatsApp gateway that carry out a person's no. The worker never drops one either: it is
+ * tried until it works, with longer waits and one alarm (worker.ts, `retryOff`).
+ */
+export const OFF_JOB = "whatsapp.command";
+export const OFF_COMMANDS: readonly string[] = ["contact_off", "marketing_off"];
+export const isOff = (job: Pick<Job, "kind" | "payload">): boolean => job.kind === OFF_JOB && OFF_COMMANDS.includes(String(job.payload.name));
+
+/**
  * A Plan's time is up. The timer's version is not compared: "Most people", the "then:" line and a seat
  * taken all raise the Plan's version and leave its deadline alone, and nothing else would ever decide it.
  * The rules read the deadline the Plan has now, so one that was moved ahead stays open.

@@ -1,5 +1,7 @@
 import type { Tx } from "../../lib/db";
 import { lockConsent } from "../consents/switch";
+import { enqueueWhatsapp } from "./enqueue";
+import { accountsBehind, noOf, type Said, saidBefore } from "./person";
 import { type Change, emptySnapshot, type Snapshot, type SnapshotKind } from "./lib";
 
 /**
@@ -109,6 +111,8 @@ export interface WriteContext {
   phoneOf(hash: string): string | undefined;
   /** The number (hash) a venue had when the gateway last loaded or saved it. */
   venueHashBefore(placeId: string): string | undefined;
+  /** The message this unit of work handles, if any: a yes in it may be older than a no in the app. */
+  said?: Said | null;
   /** Rows the gateway keeps that this database refuses (for example a venue id that is not a place). */
   skipped: string[];
 }
@@ -171,20 +175,23 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
         values (${c.key}, ${String(v.subject)}, ${String(v.kind)}, ${Boolean(v.granted)}, ${String(v.source)}, ${String(v.noticeVersion)},
                 ${String(v.at)}, ${(v.recordedBy as string | undefined) ?? null}, ${(v.evidenceRef as string | undefined) ?? null})
         on conflict (id) do nothing returning id`;
-      // A STOP or START on WhatsApp also shows in the account's consents (plan/02 section 4), when
-      // the number is linked to an account. App settings write that row themselves.
+      // A yes or a no on WhatsApp also shows in the account's consents (plan/02 section 4): the account whose
+      // number it is, linked by the app or not, so the app says what is true. App settings write that row themselves.
       const type = v.kind === "wa_plan_updates" ? "whatsapp_reminders" : v.kind === "wa_marketing" ? "marketing" : null;
       if (inserted.length && type && v.source === "whatsapp_reply") {
-        const people = await tx<{ userId: string }[]>`
-          select u.user_id
-            from (select user_id from public.whatsapp_contacts where phone_hash = ${String(v.subject)} and user_id is not null
-                  union
-                  select member_ref::uuid from public.whatsapp_member_links
-                   where phone_hash = ${String(v.subject)} and member_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') u
-           where exists (select 1 from public.users x where x.id = u.user_id and x.deleted_at is null)
-           order by 1`;
+        const hash = String(v.subject);
+        const digits = w.phoneOf(hash);
+        const all = await accountsBehind(tx, hash, digits);
+        // A yes is only the yes of the account whose number it is now; a no counts for everyone it was linked to.
+        const people = v.granted && all.some((a) => a.owner) ? all.filter((a) => a.owner) : all;
+        for (const { userId } of people) await lockConsent(tx, userId, type);
+        const no = v.granted && w.said?.hash === hash ? await noOf(tx, hash, digits, type) : null;
+        if (no && saidBefore(w.said!.at, no)) {
+          // They wrote it before they turned it off in the app: the no stands, and the gateway's yes goes again.
+          await enqueueWhatsapp(tx, { name: type === "marketing" ? "marketing_off" : "contact_off", userId: no.userId, noticeVersion: no.wordingVersion });
+          return;
+        }
         for (const { userId } of people) {
-          await lockConsent(tx, userId, type);
           await tx`insert into public.consents (user_id, type, granted, wording_version, surface)
                    values (${userId}, ${type}, ${Boolean(v.granted)}, ${String(v.noticeVersion)}, 'whatsapp')`;
         }

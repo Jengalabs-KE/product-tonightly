@@ -11,6 +11,7 @@ import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNoti
 import { configFrom, decide, inQuiet, loadFacts, type NotifyConfig, recordWhatsAppOutcome, type Row, typeDef, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
+import { noOf } from "./person";
 import { NotLeader, type WhatsappRuntime } from "./runtime";
 
 /**
@@ -159,19 +160,47 @@ export async function bookingDetails(tx: Tx, bookingId: string): Promise<(Bookin
 const HOW_TO_GATEWAY = { claim_flow: "venue_claim_flow", inbound_message: "whatsapp_reply", recorded_call: "phone_call", recorded_email: "email" } as const;
 
 /**
- * Every ref the gateway may know this account by: the account ID (linked by the app), and "wa:<hash>" for each
- * number of theirs that wrote to us, which has no link. A withdrawal goes to all of them. Read inside the unit.
+ * Every ref the gateway may know this account by: the account ID (linked by the app), "wa:<hash>" for each
+ * number of theirs that wrote to us, which has no link, and for the account's own number, which is in no table with
+ * the account when they came in only by a 1:1 plan. A withdrawal goes to all of them. Read inside the unit.
  */
-async function refsOf(db: Deps["db"], userId: string): Promise<string[]> {
-  const rows = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
-    select phone_hash from public.whatsapp_contacts where user_id = ${userId}`);
-  return [userId, ...rows.map((r) => `wa:${r.phoneHash}`)];
+async function refsOf(db: Deps["db"], gw: Gateway, userId: string): Promise<string[]> {
+  const { rows, phone } = await db.service(null, async (tx) => ({
+    rows: await tx<{ phoneHash: string }[]>`select phone_hash from public.whatsapp_contacts where user_id = ${userId}`,
+    phone: (await tx<{ phone: string | null }[]>`select private.wa_user_phone(${userId}) as phone`)[0]?.phone,
+  }));
+  const hashes = new Set(rows.map((r) => r.phoneHash));
+  const own = phone ? gw.ctx.hasher.hash(phone) : null;
+  // Only a number the gateway has something for: most accounts never came near WhatsApp.
+  if (own && (gw.ctx.vault.get(own) || gw.ctx.consent.history(own).length)) hashes.add(own);
+  return [userId, ...[...hashes].map((h) => `wa:${h}`)];
+}
+
+/** WhatsApp off: every yes the gateway holds for this account goes, and its link. No row is deleted but the link. */
+async function takeOff(db: Deps["db"], gw: Gateway, userId: string, noticeVersion: string): Promise<boolean> {
+  const known = (await refsOf(db, gw, userId)).map((ref) => gw.unregisterContact(ref, noticeVersion));
+  return known.some(Boolean);
+}
+
+/**
+ * Somebody writes to us, and the no they gave in the app has not reached the gateway yet. It does now, before
+ * their message is read: a yes the gateway still held must not let them into a plan without being asked again.
+ */
+async function noFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void> {
+  const digits = gw.ctx.vault.get(hash as never);
+  if (!digits) return; // new to us: nothing is held
+  const { updates, marketing } = await db.service(null, async (tx) => ({
+    updates: await noOf(tx, hash, digits, "whatsapp_reminders"),
+    marketing: await noOf(tx, hash, digits, "marketing"),
+  }));
+  if (updates && (gw.ctx.consent.has(hash as never, "wa_plan_updates") || gw.ctx.consent.has(hash as never, "wa_marketing"))) await takeOff(db, gw, updates.userId, updates.wordingVersion);
+  else if (marketing) await marketingOff(db, gw, marketing.userId, marketing.wordingVersion);
 }
 
 /** Takes back the gateway's marketing yes for this account's numbers, where it holds one. */
 async function marketingOff(db: Deps["db"], gw: Gateway, userId: string, noticeVersion: string): Promise<boolean> {
   let withdrawn = false;
-  for (const memberRef of await refsOf(db, userId)) {
+  for (const memberRef of await refsOf(db, gw, userId)) {
     const who = gw.ctx.contacts.resolve(memberRef);
     if (who && gw.ctx.consent.has(who, "wa_marketing")) withdrawn = gw.recordConsent({ memberRef, kind: "wa_marketing", granted: false, noticeVersion }) || withdrawn;
   }
@@ -263,10 +292,11 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         // at web sign-in, does not link a number that was never linked.
         const { hasher, consent } = gw.ctx;
         const hash = hasher.hash(r.phone!);
-        const [mine] = await db.service(null, (tx) => tx`select 1 from public.whatsapp_contacts where phone_hash = ${hash} and user_id = ${cmd.userId}`);
+        const [contact] = await db.service(null, (tx) => tx<{ userId: string | null }[]>`select user_id from public.whatsapp_contacts where phone_hash = ${hash}`);
         const had = (kind: string) => consent.history(hash).some((c) => c.kind === kind && c.granted && c.source === "app_settings");
-        if (!mine) return { skipped: "the number was not linked before" };
-        if (!had("wa_plan_updates")) {
+        // A number with no account beside it came in by a 1:1 plan: it is this account's own number.
+        if (!contact || (contact.userId && contact.userId !== cmd.userId)) return { skipped: "the number was not linked before" };
+        if (!contact.userId || !had("wa_plan_updates")) {
           // They came in by writing to us: the number gets back only the yes that a no in the app took from it, and no link.
           const back = (["wa_plan_updates", "wa_marketing"] as const).filter((k) => {
             const last = consent.latest(hash, k);
@@ -286,8 +316,7 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         // The answer now, as in contact_on: an old job must not unlink someone who has said yes since.
         const now = await whatsappAnswers(db, cmd.userId);
         if (!now.updates) {
-          const known = (await refsOf(db, cmd.userId)).map((ref) => gw.unregisterContact(ref, cmd.noticeVersion));
-          return { unlinked: known.some(Boolean) };
+          return { unlinked: await takeOff(db, gw, cmd.userId, cmd.noticeVersion) };
         }
         // News and offers may have been turned off with it, and not turned on again.
         if (!now.marketing) await marketingOff(db, gw, cmd.userId, cmd.noticeVersion);
@@ -592,7 +621,8 @@ function intentClass(ev: InboundEvent): string | null {
 /**
  * Puts a job this worker took back in the queue without spending one of its tries. The copy goes in
  * and the original ends in one statement, so a crash leaves one of them, never both. If someone else
- * took the job over meanwhile (this worker was too slow), nothing changes.
+ * took the job over meanwhile (this worker was too slow), nothing changes. An alarm the job raised goes
+ * with the copy, so it is not raised again.
  */
 async function putBack(deps: Deps, job: Job, runAt: Date | null = null): Promise<void> {
   await deps.db.service(null, (tx) => tx`
@@ -600,8 +630,9 @@ async function putBack(deps: Deps, job: Job, runAt: Date | null = null): Promise
       update public.jobs set state = 'done', result = '{"handedBack":true}'::jsonb, finished_at = now(), locked_by = null, updated_at = now()
        where id = ${job.id} and state = 'running' and attempts = ${job.attempts}
       returning kind, payload, run_at, priority, max_attempts)
-    insert into public.jobs (kind, payload, run_at, priority, max_attempts)
-    select kind, payload, coalesce(${runAt}::timestamptz, run_at), priority, max_attempts from taken`);
+    insert into public.jobs (kind, payload, run_at, priority, max_attempts, result)
+    select kind, payload, coalesce(${runAt}::timestamptz, run_at), priority, max_attempts,
+           (select '{"alarm": true}'::jsonb from public.jobs where id = ${job.id} and result ->> 'alarm' = 'true') from taken`);
 }
 
 /**
@@ -689,6 +720,7 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
           const earlier = await earlierFromSender(deps, rt, gw, id, ev);
           const stop = gw.asksToStop(ev);
           if (earlier.length && !stop) return { waitUntil: new Date(Math.max(...earlier.map((x) => x.dueAt.getTime()))) };
+          if (ev.kind === "message") await noFirst(deps.db, gw, gw.ctx.hasher.hash(ev.from));
           return { handled: await gw.handleEvent(ev), overtaken: stop ? earlier.filter((x) => gw.asksToStart(x.ev) && sentNoEarlier(ev.at, x.ev.at)).map((x) => x.id) : [] };
         },
         async (tx, r) => {
@@ -707,6 +739,7 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
                      on conflict (wa_message_id) do nothing`;
           }
         },
+        ev.kind === "message" ? { hash: rt.hashOf(ev.from), at: ev.at } : null,
       );
       if ("waitUntil" in r) {
         await putBack(deps, job, r.waitUntil);

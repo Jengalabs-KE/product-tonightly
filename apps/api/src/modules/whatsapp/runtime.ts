@@ -14,12 +14,14 @@ import {
   Gateway,
   type GraphTransport,
   type Logger as GwLogger,
+  PhoneHasher,
   type Snapshot,
   systemClock,
   TEMPLATES,
   type TemplateName,
   templateSubmission,
 } from "./lib";
+import { personSaysNo, type Said } from "./person";
 import { loadSnapshot, type WriteContext, writeChanges } from "./persist";
 import { DbBookingPort, diffPeople, loadPeople, writePeople } from "./people";
 import { NoSuggestions, PeopleGateway } from "../../../../../services/whatsapp/src/people/index";
@@ -64,7 +66,10 @@ export class WhatsappRuntime {
   private approvedAt = 0;
   /** Staff paused Tilly's plans (console, Agents), as read at the start of this unit of work. */
   private tillyPaused = false;
+  /** What the person wrote that this unit of work handles, if it handles a message. */
+  private said: Said | null = null;
   private readonly clock: Clock;
+  private readonly hasher: PhoneHasher;
 
   constructor(
     readonly deps: Deps,
@@ -74,6 +79,7 @@ export class WhatsappRuntime {
     // A holder id unique to this process: two containers with the same WORKER_ID (or pid 1) must not both hold it.
     this.lease = new Lease(deps.db, opts.holder ?? `${deps.config.workerId}-${randomUUID().slice(0, 8)}`, cfg.leaseSeconds);
     const g = cfg.gateway;
+    this.hasher = new PhoneHasher(g.phoneHashPepper);
     this.transport =
       opts.transport ??
       (cfg.liveTransport ? new FetchTransport(g.graphBaseUrl, g.accessToken) : new FakeGraph(g.venuePhoneNumberId ? [g.phoneNumberId, g.venuePhoneNumberId] : g.phoneNumberId));
@@ -90,11 +96,17 @@ export class WhatsappRuntime {
     return this.gw;
   }
 
+  /** The hash the gateway knows a number by. */
+  hashOf(phone: string): string {
+    return this.hasher.hash(phone);
+  }
+
   /**
    * Runs one unit of work on the gateway and saves what changed. `after` runs in the same
-   * transaction as the save (for example: mark the inbox row handled).
+   * transaction as the save (for example: mark the inbox row handled). `said`: the message it handles, so a
+   * no in the app is weighed against what the person wrote (person.ts).
    */
-  async run<T>(fn: (gw: PeopleGateway) => Promise<T>, after?: (tx: Tx, result: T) => Promise<void>): Promise<T> {
+  async run<T>(fn: (gw: PeopleGateway) => Promise<T>, after?: (tx: Tx, result: T) => Promise<void>, said: Said | null = null): Promise<T> {
     const got = await this.lease.acquire();
     if (!got) {
       this.drop();
@@ -104,12 +116,15 @@ export class WhatsappRuntime {
       if (got === "new" || !this.gw) await this.load();
       await this.refreshTemplates();
       this.tillyPaused = await agentOff(this.deps, "plan_manager", ASK_CITY);
+      this.said = said;
       const result = await fn(this.gw!);
       await this.save(result, after);
       return result;
     } catch (e) {
       this.drop();
       throw e;
+    } finally {
+      this.said = null;
     }
   }
 
@@ -135,6 +150,7 @@ export class WhatsappRuntime {
       media: new DbMediaStore(deps, this.blobs, this.cfg.posterBucket),
       sendKeys: new PgSendKeys(deps.db, this.lease, (tx, id) => this.saveSent(tx, id)),
       ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
+      personSaysNo: (to, kind, plain) => personSaysNo(deps.db, to, access.phoneOf(to), kind, plain ? this.said : null),
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
       // The 1:1 plan flow. Tilly's words are fixed copy and rules; in local and test runs over the
       // in-memory fake the suggestions are the fixture ones. On a real site, and over any transport that can reach a phone,
@@ -172,6 +188,7 @@ export class WhatsappRuntime {
     return {
       phoneOf: (h) => gw.ctx.vault.get(h as never),
       venueHashBefore: (id) => (saved?.venue.get(id) as { phoneHash?: string } | undefined)?.phoneHash,
+      said: this.said,
       skipped,
     };
   }

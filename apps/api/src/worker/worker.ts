@@ -1,5 +1,5 @@
 import type { Deps } from "../deps";
-import { DEADLINE_JOBS, jobHandlers, TIMER_JOBS, type JobHandler } from "./handlers";
+import { DEADLINE_JOBS, isOff, jobHandlers, OFF_COMMANDS, OFF_JOB, TIMER_JOBS, type JobHandler } from "./handlers";
 import { enqueue, type Job } from "./queue";
 
 /** `lost`: the job went to another worker while this one ran it, so nothing was written about it here. */
@@ -17,6 +17,9 @@ const STALE_LOCK = "10 minutes";
 const DEADLINE_RETRY_SECONDS = 300;
 /** After this long the night is over and a deadline job stops, without a second alarm. */
 const DEADLINE_GIVE_UP = "7 days";
+
+/** How long a job waits after its nth try failed: twice as long each time, an hour at most. */
+const waitAfter = (attempts: number) => Math.min(3600, 5 * 2 ** attempts);
 
 /**
  * The worker: recurring schedules, the job_timers sweep and the job queue, all in Postgres.
@@ -76,25 +79,30 @@ export class Worker {
   }
 
   /**
-   * Jobs whose worker died: back in the queue, or failed if out of tries (a deadline job is never out of tries). If a fresh job with the
+   * Jobs whose worker died: back in the queue, or failed if out of tries (a deadline job, or a person's no, is never out of tries). If a fresh job with the
    * same dedupe key is already waiting, the stale one is closed as superseded instead (the waiting
    * one does the same work), so the unique key can never jam the worker.
    */
   async releaseStale(): Promise<void> {
     const keep = [...DEADLINE_JOBS];
-    await this.deps.db.service(null, (tx) => tx`
+    const off = [...OFF_COMMANDS];
+    await this.deps.db.service(null, (tx) => {
+      const ends = tx`(j.attempts >= j.max_attempts and j.kind <> all(${keep})
+                       and not (j.kind = ${OFF_JOB} and coalesce(j.payload ->> 'name', '') = any(${off})))`;
+      return tx`
       update public.jobs j set
-        state = case when j.attempts >= j.max_attempts and j.kind <> all(${keep}) then 'failed'
+        state = case when ${ends} then 'failed'
                      when j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
                                                                 and t.state = 'queued' and t.id <> j.id) then 'cancelled'
                      else 'queued' end,
-        finished_at = case when (j.attempts >= j.max_attempts and j.kind <> all(${keep}))
+        finished_at = case when ${ends}
                              or (j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
                                                                        and t.state = 'queued' and t.id <> j.id)) then now() end,
         last_error = coalesce(j.last_error, 'worker stopped while running'),
         locked_by = null, locked_at = null, updated_at = now()
        where j.id = any(select id from public.jobs where state = 'running' and locked_at < now() - ${STALE_LOCK}::interval
-                         order by id limit 1)`);
+                         order by id limit 1)`;
+    });
   }
 
   async claim(): Promise<Job | null> {
@@ -125,7 +133,8 @@ export class Worker {
    *
    * A deadline job out of tries is not dropped, or its Plan would stay open for good. It raises one
    * alarm (an error in the log and a row in the audit log), and goes back in the queue. The server's
-   * health check counts it as failed until it works, and sends the alert.
+   * health check counts it as failed until it works, and sends the alert. The same goes for a job that
+   * carries out a person's no (`retryOff`).
    */
   async runJob(job: Job): Promise<JobOutcome> {
     const fn = this.handlers[job.kind]!;
@@ -140,7 +149,8 @@ export class Worker {
       const msg = (e instanceof Error ? `${e.name}: ${e.message}` : "unknown error").slice(0, 500);
       const last = job.attempts >= job.maxAttempts;
       if (last && DEADLINE_JOBS.has(job.kind)) return await this.retryDeadline(job, msg);
-      const backoffSeconds = Math.min(3600, 5 * 2 ** job.attempts);
+      if (last && isOff(job)) return await this.retryOff(job, msg);
+      const backoffSeconds = waitAfter(job.attempts);
       // A retry gives way to a fresh job with the same key that is already waiting.
       const mine = await this.deps.db.service(null, (tx) => tx`
         update public.jobs j set
@@ -191,6 +201,36 @@ export class Worker {
       { jobId: job.id, kind: job.kind, attempt: job.attempts, planId, error: msg },
     );
     return r.gaveUp ? "failed" : "retry";
+  }
+
+  /**
+   * A person's no that could not be carried out, out of tries: back in the queue with a longer wait, for as
+   * long as it takes. One alarm per person while any of theirs is waiting.
+   */
+  private async retryOff(job: Job, msg: string): Promise<JobOutcome> {
+    const userId = String(job.payload.userId ?? "");
+    const alarm = await this.deps.db.service(null, async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`off_alarm:${userId || job.id}`}, 0))`;
+      const mine = await tx`
+        update public.jobs set state = 'queued', last_error = ${msg}, locked_by = null, locked_at = null,
+               run_at = now() + make_interval(secs => ${waitAfter(job.attempts)}), updated_at = now()
+         where id = ${job.id} and state = 'running' and attempts = ${job.attempts} returning id`;
+      if (!mine.length) return null;
+      const [told] = await tx`
+        select 1 from public.jobs
+         where kind = ${OFF_JOB} and payload ->> 'name' = any(${[...OFF_COMMANDS]}) and result ->> 'alarm' = 'true'
+           and (id = ${job.id} or (payload ->> 'userId' = ${userId} and state in ('queued', 'running'))) limit 1`;
+      if (told) return false;
+      await tx`update public.jobs set result = '{"alarm": true}'::jsonb where id = ${job.id}`;
+      await tx`select private.log('whatsapp_off_failing', 'users', ${userId || null}, ${tx.json({ jobId: job.id, name: String(job.payload.name) })})`;
+      return true;
+    });
+    if (alarm === null) return await this.notMine(job);
+    this.deps.log[alarm ? "error" : "warn"](
+      alarm ? "a person's \"WhatsApp off\" keeps failing; it is tried again until it works" : "job failed",
+      { jobId: job.id, kind: job.kind, attempt: job.attempts, error: msg },
+    );
+    return "retry";
   }
 
   /** One pass: schedules, timers, then up to `maxJobs` jobs. Tests call this directly. */

@@ -29,6 +29,7 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 | `lease.ts` | The lease with an epoch, and the send keys (claimed before a send, at most once). |
 | `adapters.ts` | `HuddleClient` on the real Plans (a WhatsApp person gets a guest account, or their own account if the number has one), `TillyClient` to the agent outbox, posters to `event_submissions` and Storage, claim codes. |
 | `call.ts` | Calls B09's route handlers in process as a person, so a WhatsApp join or vote follows the app's rules exactly. |
+| `person.ts` | Who is behind a number, and their own setting. The gateway asks it before each message to a person: a no in the app holds from the moment it is saved, whatever becomes of the job. |
 | `jobs.ts` | `whatsapp.inbound`, `whatsapp.command`, `whatsapp.tick` (every minute), `whatsapp.sweep` (hourly); `enqueueWhatsapp` for other modules. |
 | `contract.ts`, `mount.ts`, `routes.ts` | 17 routes in the contract's form, a binder with B09's rules, and the handlers. |
 | `config.ts`, `.env.example` | Settings; staging and production refuse made-up values. |
@@ -88,6 +89,8 @@ database: two runs at once fail each other's tests.
 | `test/review-fixes.test.ts` | Round 3 fixes: a confirmed new booking number replaces the old one and a pause keeps it; STOP then a page "off" (or a change of owner): START does not switch requests back on; a venue's "Stop, we only have space at 9" is not a STOP. Round 2 fixes: a venue that changes hands stops getting requests until the new owner switches them on, and the old number proves nothing; a claim code twice changes rows once; B08's 12-month sweep keeps active people and opted-in venues; a late forget does not wipe someone who wrote again; a profile name with a link is not used; captions stored without numbers. Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
 
 | `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried or delivered later does not lift it, one sent later does; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a stalled worker never closes a job it no longer holds; a number changed on the page is not written back, also when the new number sent STOP; a venue claim never lifts a STOP. |
+
+| `test/off-holds.test.ts` | "WhatsApp off" holds: a job that can not be carried out is tried until it works, with longer waits and one alarm, also after a stop or a hand-over; nothing is sent meanwhile, also on a second try, after the quiet hours or by a second worker; it reaches people who came in only by a 1:1 plan; on again brings back what was there; a START older than the no does not lift it. |
 
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
@@ -179,4 +182,10 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
     A START lifts it only if it was sent in the same second or later (`OptOutList.lift`); an older one delivered late is
     ignored without an answer. A STOP delivered late always stops, also behind a newer START: when in doubt we do not write.
 27. **A job is finished or requeued only by the worker that still holds it** (`worker.ts`: running, and on the same try).
-
+28. **A no in the app is asked for before every message to a person**, and before every new try (`person.ts`), so it does not
+    wait for its job. It covers plain messages inside the 24 hours too. Two things still go: the answer to what the person
+    wrote after their no, and the answer to STOP. If the setting can not be read, nothing is sent. Venue talk has its own opt-in.
+29. **`contact_off` and `marketing_off` are never dropped** (`worker.ts`, `retryOff`): the wait doubles up to an hour, one alarm
+    per person while it lasts (audit log `whatsapp_off_failing`, and the server's health check counts it as failed).
+30. **A yes or a no in a chat shows in the account whose number it is**, linked or not. A yes the person sent before their no
+    in the app is not copied: the no stands, and the gateway's yes is taken back.

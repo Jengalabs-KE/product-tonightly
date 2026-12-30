@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: the phone's night lasts until 6am (pxU2-fix1)
+
+A night is on from its start until 6am, as on the website. The plan leads to the night, the night page has "We're here" and "I'm home safe" at the top, and Home safe has "I'm home" all night and after it. The emergency numbers never move. A place that has no "Book" can be called or messaged. A friend is not offered a booking. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxU2-fix1.md`.
+
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
 The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.

@@ -227,7 +227,7 @@ test('the app notice covers Plansy in a browser', () => {
   assert.match(app, /a cookie says so for up to 60 days/);
   assert.match(app, /When a map loads, it gets your internet address and the part of the map you look at\./);
   assert.match(app, /It never asks your browser for your position/);
-  assert.match(app, /The website does not ask you first\./);
+  assert.match(app, /The website asks you before your first question to Tilly/);
 });
 
 test('the keep times the nightly clean-up holds are all in the table', () => {
@@ -246,7 +246,8 @@ test('the words on AI providers hold with live answers on and off, and everyone 
   assert.match(app, /If you said no, have not answered or are signed out, your question does not go to one\./);
   assert.match(app, /help with writing a review: the words you give for it can go to the same providers, only after you say yes to Tilly\./);
   assert.match(app, /a venue's answer to your table request, the same providers can get that answer and the date, the time and how many people\./);
-  assert.match(app, /Until you say yes, Tilly answers there by fixed rules only, and no AI provider gets your question\./);
+  assert.match(app, /The website asks you before your first question to Tilly, and the question waits for your answer\. Until you say yes, no AI provider gets your question\./);
+  assert.match(app, /If you are not signed in, Tilly answers there by fixed rules only, and no AI provider gets your question\./);
   assert.match(app, /only if we switch on live search, and only after you say yes to Tilly\./);
   assert.match(app, /Only if we switch on live answers, and only after you say yes to Tilly\./);
   assert.match(app, /if we switch on live web search, and only after you say yes to Tilly/);

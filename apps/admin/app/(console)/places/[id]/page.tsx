@@ -6,7 +6,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
 import { BOOKING_METHOD, CATEGORY, FIELD_NAME, LICENCE_CLASS, LISTING_STATUS, LOG_ACTOR, PLACE_STATUS, inWords } from "@/src/lib/words.ts";
-import { weekLines } from "@/src/lib/hours.ts";
+import { specialLines, weekLines } from "@/src/lib/hours.ts";
 import { changeWords, changesOf } from "@/src/lib/history.ts";
 
 export const metadata = { title: "Place" };
@@ -46,7 +46,10 @@ function said(field: string, v: unknown): string {
   const codes = { category: CATEGORY, status: PLACE_STATUS, booking_method: BOOKING_METHOD }[field];
   if (codes && typeof v === "string") return inWords(codes, v);
   if (field === "price_per_head_minor") return money(v as number | string | null);
-  if (field === "hours") return weekLines(v) ?? show(v);
+  if (field === "subcategory") return inWords({}, v);
+  if (field === "hours") return [weekLines(v), specialLines((v as { special?: unknown } | null)?.special)].filter(Boolean).join("\n") || show(v);
+  if (field === "special_days") return specialLines(v) ?? show(v);
+  if (Array.isArray(v) && v.every((x) => typeof x !== "object")) return v.map((x) => inWords({}, x)).join(", ") || "—";
   if (field === "location") return "a point on the map";
   return show(v);
 }
@@ -59,7 +62,8 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
   const [d, names] = await Promise.all([placeDetail(staff, id), staffNames(staff)]);
   if (!d) notFound();
   const p = d.place;
-  const duplicates = dup ? (await placeSearch(staff, dup)).filter((x) => x.id !== id && x.listing_status !== "removed").slice(0, 10) : [];
+  const matches = dup ? (await placeSearch(staff, dup)).filter((x) => x.id !== id && x.listing_status !== "removed") : [];
+  const duplicates = matches.slice(0, 10);
   const who = (uid: unknown) => (typeof uid === "string" ? (names[uid] ?? `staff ${uid.slice(0, 8)}`) : "system");
   const byField = new Map<string, typeof d.values>();
   for (const v of d.values) byField.set(String(v.field), [...(byField.get(String(v.field)) ?? []), v]);
@@ -114,7 +118,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
               {[...byField.entries()].map(([field, vals]) => (
                 <tr key={field}>
                   <td>{inWords(FIELD_NAME, field)}</td>
-                  <td style={{ whiteSpace: "pre-line" }}>{said(field, p[field])}</td>
+                  <td style={{ whiteSpace: "pre-line" }}>{said(field, field === "special_days" ? (p.hours as { special?: unknown } | null)?.special : p[field])}</td>
                   <td>
                     {vals.map((v) => {
                       const src = (Array.isArray(v.sources) ? v.sources[0] : v.sources) as { name?: string; key?: string; paused?: boolean; opted_out?: boolean } | null;
@@ -223,6 +227,7 @@ export default async function PlacePage({ params, searchParams }: { params: Prom
                 </ActionForm>
               </div>
             ))}
+            {matches.length > duplicates.length ? <p className="small muted">These are the first 10. Type more of the name.</p> : null}
             <p className="small muted">Or give its ID:</p>
             <ActionForm action="merge.create" fixed={{ kind: "place", keptId: id }} submit="Merge into this one" confirm="Merge the other place into this one? It will be hidden.">
               <div className="field">

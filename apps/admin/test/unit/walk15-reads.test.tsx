@@ -116,7 +116,7 @@ describe("pxwalk15 round 1, major 3: a search for a whole name", () => {
 
   it("sends the same words from all three searches", async () => {
     const q = "Made-up (Test), 5% _off\\";
-    const pattern = "%Made-up _Test__ 5\\% \\_off\\\\%";
+    const pattern = "%Made-up%_Test__%5\\%%\\_off\\\\%";
     await placeSearch(staff as never, q);
     await eventList(staff as never, { q });
     await listingSearch(staff as never, q);

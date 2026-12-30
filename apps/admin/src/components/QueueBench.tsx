@@ -39,15 +39,30 @@ type Mode = "view" | "edit" | "reject" | "merge" | "hold";
 
 const RISK: Record<number, string> = { 1: "low", 2: "medium", 3: "high", 4: "highest" };
 
-/** One box of the editor. Money and times say which unit they are typed in. */
-export function FieldEditor(props: { field: string; value?: unknown; currency?: unknown; add?: boolean; onText: (text: string) => void }) {
+/** One box of the editor. Money and times say which unit they are typed in; a fact kept as a code is chosen from a list. */
+export function FieldEditor(props: { field: string; value?: unknown; currency?: unknown; add?: boolean; words?: Readonly<Record<string, string>>; onText: (text: string) => void }) {
   const { field } = props;
   const currency = typeof props.currency === "string" && props.currency ? props.currency : "KES";
   const hint = PRICE_FIELDS.includes(field) ? (currency === "KES" ? "In shillings (KSh)" : `In ${currency}`) : TIME_FIELDS.includes(field) ? "Nairobi time" : null;
+  const label = `${props.add ? "Add" : "Edit"} ${inWords(FIELD_NAME, field)}`;
+  if (props.words) {
+    const now = props.add ? "" : editText(field, props.value);
+    return (
+      <select aria-label={label} name={`edit-${field}`} defaultValue={now} onChange={(e) => props.onText(e.target.value)}>
+        {now === "" ? <option value="">—</option> : null}
+        {now !== "" && !Object.hasOwn(props.words, now) ? <option value={now}>{inWords(props.words, now)}</option> : null}
+        {Object.entries(props.words).map(([code, words]) => (
+          <option key={code} value={code}>
+            {words}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
     <>
       <input
-        aria-label={`${props.add ? "Add" : "Edit"} ${inWords(FIELD_NAME, field)}`}
+        aria-label={label}
         aria-describedby={hint ? `hint-${field}` : undefined}
         name={`edit-${field}`}
         defaultValue={props.add ? undefined : editText(field, props.value)}
@@ -86,6 +101,12 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     type: VENUE_CHANGE,
     category: CATEGORY,
     subcategory: {},
+  };
+  /** The words the editor offers as a list. An event may not be "Everyday". */
+  const choices = (k: string) => {
+    const words = CODES[k];
+    if (!words || Object.keys(words).length === 0) return undefined;
+    return k === "category" && item.kind === "event" ? Object.fromEntries(Object.entries(words).filter(([code]) => code !== "other")) : words;
   };
   const showValue = (k: string, v: unknown, currency: unknown = item.fields.currency) =>
     TIME_FIELDS.includes(k) ? formatTime(typeof v === "string" ? v : null)
@@ -142,7 +163,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
 
   const startEdit = useCallback(() => {
     setMode("edit");
-    setTimeout(() => rootRef.current?.querySelector<HTMLInputElement>("table.fields input")?.focus(), 0);
+    setTimeout(() => rootRef.current?.querySelector<HTMLElement>("table.fields input, table.fields select")?.focus(), 0);
   }, []);
 
   useEffect(() => {
@@ -324,7 +345,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                     <td>{inWords(FIELD_NAME, k)}</td>
                     <td>
                       {mode === "edit" && editable.includes(k) ? (
-                        <FieldEditor field={k} value={item.fields[k]} currency={item.fields.currency} onText={setEdit(k)} />
+                        <FieldEditor field={k} value={item.fields[k]} currency={item.fields.currency} words={choices(k)} onText={setEdit(k)} />
                       ) : (
                         <span>{showValue(k, item.fields[k])}</span>
                       )}
@@ -343,7 +364,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                       <tr key={k} className="edited">
                         <td>{inWords(FIELD_NAME, k)} (add)</td>
                         <td>
-                          <FieldEditor field={k} currency={item.fields.currency} add onText={setEdit(k)} />
+                          <FieldEditor field={k} currency={item.fields.currency} add words={choices(k)} onText={setEdit(k)} />
                         </td>
                       </tr>
                     ))

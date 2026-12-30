@@ -44,6 +44,17 @@ export function weekLines(hours: unknown): string | null {
   return KEYS.map((k, i) => `${DAYS[i]} ${week[k]?.length ? week[k]!.map((r) => r.join("-")).join(", ") : "closed"}`).join("\n");
 }
 
+/** Special days as lines, "2027-01-01 closed (New Year)". Null when there are none, or they can not be read. */
+export function specialLines(days: unknown): string | null {
+  if (!Array.isArray(days) || days.length === 0) return null;
+  const lines = days.map((d: { date?: unknown; ranges?: unknown; note?: unknown } | null) => {
+    if (typeof d?.date !== "string" || !Array.isArray(d.ranges)) return null;
+    const open = d.ranges.map((r) => (Array.isArray(r) ? r.join("-") : String(r))).join(", ");
+    return `${d.date} ${open || "closed"}${typeof d.note === "string" && d.note ? ` (${d.note})` : ""}`;
+  });
+  return lines.includes(null) ? null : lines.join("\n");
+}
+
 /** The days the typed lines name. */
 export function typedDays(text: string): Week {
   const out: Week = {};

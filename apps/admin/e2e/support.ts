@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 
 const MAIL = process.env.TONIGHTLY_MAIL_URL ?? "http://127.0.0.1:54424";
@@ -10,6 +11,19 @@ export const STAFF = {
   member: "amani@staff.tonightly.test",
 } as const;
 export type Who = keyof typeof STAFF;
+
+/**
+ * The code a person types. The local email holds only the link, and the link's token is the sign-in service's
+ * hash of the address and the code, so the six digits are found by trying them (about a second).
+ */
+export async function latestCode(email: string, since: number): Promise<string> {
+  const token = await latestToken(email, since);
+  for (let n = 0; n < 1_000_000; n++) {
+    const code = String(n).padStart(6, "0");
+    if (createHash("sha224").update(email + code).digest("hex") === token) return code;
+  }
+  throw new Error("the link's token is not made from a six-digit code");
+}
 
 /** The newest sign-in email for an address that arrived after `since`, from the local inbox. */
 async function latestToken(email: string, since: number): Promise<string> {

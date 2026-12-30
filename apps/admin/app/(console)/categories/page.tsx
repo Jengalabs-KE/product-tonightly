@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { PLACE_KIND_DECISIONS } from "@/src/contract/admin.ts";
 import { formatTime } from "@/src/lib/format.ts";
+import { CATEGORY, inWords } from "@/src/lib/words.ts";
 import { placeKindCounts, placeKindQueue, placeName } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { isKindDecision, KIND_LABELS, kindLabel, kindTotals, sourceCategory } from "./kinds.ts";
@@ -68,7 +69,7 @@ export default async function Categories({ searchParams }: { searchParams?: Prom
               <tr key={r.place_id} data-testid="category-row">
                 <td>
                   <Link href={`/places/${r.place_id}`}>{r.name}</Link>
-                  <div className="small muted">now: {r.category}</div>
+                  <div className="small muted">now: {inWords(CATEGORY, r.category)}</div>
                 </td>
                 <td className="small">{r.area_name ?? "—"}</td>
                 <td className="small">{sourceCategory(r)}</td>

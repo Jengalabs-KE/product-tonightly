@@ -21,7 +21,7 @@ vi.mock("react", async (original) => {
   const real = await original<typeof React>();
   return {
     ...real,
-    // The sign-in form after a code was asked for: the first action's state is what requestCode answered.
+    // The sign-in form after a code was asked for: its one state is what the send answered.
     useActionState: (fn: unknown, init: unknown) => (h.sent && (init as Row).step === "email" ? [h.sent, () => {}, false] : real.useActionState(fn as never, init as never)),
   };
 });
@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
   redirect: () => { throw new Error("REDIRECT"); },
 }));
 vi.mock("next/link", () => ({ default: (p: Row & { children?: React.ReactNode }) => <a href={String(p.href)} aria-current={p["aria-current"] as "page"}>{p.children}</a> }));
-vi.mock("@/src/server/actions.ts", () => ({ runAdminAction: vi.fn(), signOut: vi.fn(), requestCode: vi.fn(), verifyCode: vi.fn() }));
+vi.mock("@/src/server/actions.ts", () => ({ runAdminAction: vi.fn(), signOut: vi.fn(), signInStep: vi.fn() }));
 vi.mock("@/src/server/session.ts", () => ({
   requireStaff: async () => ({ userId: "me", firstName: "Wairimu", roles: h.roles, accessToken: "t" }),
   currentSession: async () => ({ kind: "needs_mfa" }),
@@ -62,7 +62,7 @@ vi.mock("@/src/server/data.ts", () => {
     queueList: read("queueList", []),
     queueItem: read("queueItem"),
     spotChecksOpen: async () => [],
-    placeKindQueue: async () => ({ items: [], total: 0 }),
+    placeKindQueue: async () => h.data.kinds ?? { items: [], total: 0 },
     placeKindCounts: async () => [],
     placeName: async () => "Made-up Cafe",
   };
@@ -129,6 +129,11 @@ describe("signing in", () => {
     expect(page).toContain("Use another email");
   });
 
+  it("says when a new code can be asked for", () => {
+    h.sent = { step: "code", email: "zuri@example.test", ok: true, message: "An email is on its way." };
+    expect(html(<SignInForm />)).toContain("You can ask for a new code a minute after the last one.");
+  });
+
   it("offers a way out of the second step", async () => {
     expect(html(await TwoFactor())).toContain("Sign out, or use another account");
   });
@@ -184,6 +189,29 @@ describe("places", () => {
     expect(h.forms.filter((f) => f.action === "merge.create").map((f) => (f.fixed as Row).mergedId)).toEqual([TWO, undefined]);
   });
 
+  it("says that only the first 10 duplicates are shown", async () => {
+    h.data.placeDetail = placeDetail;
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i}`, name: `Made-up copy ${i}`, listing_status: "live" }));
+    h.data.placeSearch = many(11);
+    expect(html(await Place(at(ID, { dup: "Made-up" })))).toContain("These are the first 10. Type more of the name.");
+    h.data.placeSearch = many(10);
+    expect(html(await Place(at(ID, { dup: "Made-up" })))).not.toContain("These are the first 10.");
+  });
+
+  it("shows a place's kind, its special days and its lists in words", async () => {
+    const special = [{ date: "2027-01-01", ranges: [] }];
+    const value = (field: string, v: unknown) => ({ id: field, field, value: v, licence_class: "venue", is_current: true, sources: { name: "Made-up source" } });
+    h.data.placeDetail = {
+      ...placeDetail,
+      place: { ...PLACE, subcategory: "cocktail_bar", hours: { ...PLACE.hours, special }, tags: ["live_music", "garden"] },
+      values: [value("subcategory", "cocktail_bar"), value("hours", { ...PLACE.hours, special }), value("special_days", special), value("tags", ["live_music", "garden"])],
+    };
+    const page = html(await Place(at(ID)));
+    const table = page.slice(page.indexOf("Fields and where they came from"), page.indexOf("Outside IDs"));
+    for (const words of ["cocktail bar", "Sun closed\n2027-01-01 closed", "special days", "live music, garden"]) expect(table).toContain(words);
+    for (const code of ["cocktail_bar", "live_music", "special_days", "{", "["]) expect(table).not.toContain(code);
+  });
+
   it("checks the ID boxes with patterns the browser accepts", async () => {
     h.data.placeDetail = placeDetail;
     h.data.eventDetail = eventDetail;
@@ -226,6 +254,13 @@ describe("an event", () => {
 describe("sorting, picks and collections", () => {
   it("says that a choice was saved", async () => {
     expect(html(await Categories({ searchParams: Promise.resolve({ saved: ID }) }))).toContain("Saved: Made-up Cafe is sorted.");
+  });
+
+  it("names the category a place has now in words", async () => {
+    h.data.kinds = { total: 1, items: [{ place_id: ID, name: "Made-up Cafe", category: "hospitality", subcategory: null, source_words: [], suggested: null, confidence: null, why: null, queued_at: "2027-03-01T10:00:00Z", area_name: null }] };
+    const page = html(await Categories({}));
+    expect(page).toContain("now: Stays");
+    expect(page).not.toContain("hospitality");
   });
 
   it("says at the top of a live month which pick is in trouble", async () => {

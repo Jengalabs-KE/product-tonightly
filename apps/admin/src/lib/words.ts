@@ -209,7 +209,7 @@ export const FIELD_NAME: Words = {
   place_id: "venue's place ID", organiser_name: "organiser", price_from_minor: "price from", currency: "currency", ticket_url: "ticket link",
   age_limit: "age limit", dress_code: "dress code", performers: "performers", description: "description", status: "status",
   series_id: "series", last_checked: "last checked", address: "address", lat: "latitude", lng: "longitude", location: "point on the map",
-  phone: "phone", whatsapp: "WhatsApp", website: "website", instagram: "Instagram", hours: "opening hours", opens_on: "opens on",
+  phone: "phone", whatsapp: "WhatsApp", website: "website", instagram: "Instagram", hours: "opening hours", special_days: "special days", opens_on: "opens on",
   price_band: "price band", price_per_head_minor: "price per person", booking_method: "how to book", type: "kind of change",
   effective_date: "takes effect", terms: "terms", days: "days", valid_from: "from", valid_to: "until", email: "email",
   price_tiers: "ticket prices", listing_status: "listing", label: "label", price_currency: "currency",

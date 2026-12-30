@@ -4,18 +4,18 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ sent: [] as [string, unknown][], waiting: true }));
+const h = vi.hoisted(() => ({ sent: [] as [string, unknown][], waiting: true, byOther: true, refreshed: [] as string[] }));
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => { h.refreshed.push(path); } }));
 vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("REDIRECT"); } }));
 vi.mock("../../src/server/session.ts", () => ({ requireStaff: async () => ({ userId: "me", roles: ["founder"], accessToken: "t" }), currentSession: async () => ({ kind: "none" }) }));
 vi.mock("../../src/server/api/index.ts", () => ({ runAction: async (_s: unknown, name: string, input: unknown) => { h.sent.push([name, input]); return { ok: true, result: {} }; } }));
-vi.mock("../../src/server/data.ts", () => ({ stillToSort: async () => h.waiting }));
+vi.mock("../../src/server/data.ts", () => ({ stillToSort: async () => h.waiting, sortedByOther: async () => h.byOther }));
 
 const { runAdminAction } = await import("../../src/server/actions.ts");
 const { coerceEdit } = await import("../../src/lib/queue.ts");
-const { savedHours, weekLines } = await import("../../src/lib/hours.ts");
+const { savedHours, specialLines, weekLines } = await import("../../src/lib/hours.ts");
 const { changesOf, changeWords } = await import("../../src/lib/history.ts");
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -27,6 +27,8 @@ const said = async (name: string, input: unknown) => {
 beforeEach(() => {
   h.sent = [];
   h.waiting = true;
+  h.byOther = true;
+  h.refreshed = [];
 });
 
 describe("a save that cannot be right is not sent, and says what to fix", () => {
@@ -77,6 +79,22 @@ describe("a save that cannot be right is not sent, and says what to fix", () => 
 });
 
 describe("a place two people sort at once", () => {
+  it("does not refresh the page of the second one, as that takes the row and the message away", async () => {
+    h.waiting = false;
+    await said("placeKind.set", { placeId: ID, kind: "club" });
+    expect(h.refreshed).toEqual([]);
+    h.waiting = true;
+    await said("placeKind.set", { placeId: ID, kind: "club" });
+    expect(h.refreshed).toEqual(["/"]);
+  });
+
+  it("says only that the place is no longer waiting when nobody else sorted it", async () => {
+    h.waiting = false;
+    h.byOther = false;
+    expect(await said("placeKind.set", { placeId: ID, kind: "club" })).toBe("This place is no longer waiting. Reload the page to see the list as it is now.");
+    expect(h.sent).toEqual([]);
+  });
+
   it("tells the second one, and keeps the first choice", async () => {
     h.waiting = false;
     expect(await said("placeKind.set", { placeId: ID, kind: "club" })).toBe("Someone else has sorted this place already. Reload the page to see the list as it is now.");
@@ -102,6 +120,13 @@ describe("opening hours typed as lines", () => {
     expect(weekLines({ "0": ["9:00-17:00"] })).toContain("Mon 9:00-17:00\nTue closed");
   });
 
+  it("reads special days as lines, in both shapes they are kept in", () => {
+    expect(specialLines([{ date: "2027-01-01", ranges: [] }, { date: "2027-01-02", ranges: [["10:00", "14:00"]] }, { date: "2027-01-03", ranges: ["10:00-14:00"], note: "Made-up fair" }])).toBe(
+      "2027-01-01 closed\n2027-01-02 10:00-14:00\n2027-01-03 10:00-14:00 (Made-up fair)",
+    );
+    for (const none of [undefined, null, [], [{ day: 1 }]]) expect(specialLines(none)).toBeNull();
+  });
+
   it("asks for every day when none are known, and says which line it cannot read", () => {
     expect(() => savedHours("Mon 09:00-17:00", null)).toThrow("give every day");
     expect(() => savedHours("Weekdays 9-5", null)).toThrow("“Weekdays 9-5” is not a day and its hours.");
@@ -124,5 +149,22 @@ describe("the history of a listing", () => {
     );
     expect(changes).toHaveLength(1);
     expect(changeWords(changes[0]!, { status: () => "not verified" })).toBe("Changed: status (was not verified), phone");
+  });
+
+  it("leaves out the oldest edit when only part of it may have been read", () => {
+    // Seven edits of three rows each: the page reads 20 rows, so the first row of the oldest edit, the one with the old address, is not there.
+    const at = (edit: number) => `2027-03-0${edit}T10:00:00Z`;
+    const row = (edit: number, part: number) => version(edit * 3 + part, at(edit), { phone: `+254 700 00000${part === 2 ? edit : edit - 1}`, address: edit === 1 && part === 0 ? "Old road" : "New road" });
+    const all = [7, 6, 5, 4, 3, 2, 1].flatMap((edit) => [2, 1, 0].map((part) => row(edit, part)));
+    const current = { phone: "+254 700 000007", address: "New road" };
+    const read = changesOf(all.slice(0, 20), current);
+    expect(read.map((c) => c.at)).toEqual([7, 6, 5, 4, 3, 2].map(at));
+    expect(read.every((c) => changeWords(c) === "Changed: phone")).toBe(true);
+    expect(changesOf(all.slice(0, 19), current)).toHaveLength(7); // fewer rows than are read: nothing is missing
+  });
+
+  it("still says there was an edit when one edit fills all that is read", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => version(i + 1, "2027-03-01T10:00:00Z", { phone: i < 10 ? "a" : "b" }));
+    expect(changesOf(rows, { phone: "b" }).map((c) => changeWords(c))).toEqual(["Updated"]);
   });
 });

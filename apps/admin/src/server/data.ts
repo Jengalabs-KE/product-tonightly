@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COLUMNS } from "../lib/columns.ts";
 import { nairobiToday } from "../lib/format.ts";
+import { VERSIONS_READ } from "../lib/history.ts";
 import { canOpen } from "../lib/roles.ts";
 import { isUrgent, sortQueue } from "../lib/queue.ts";
 import type { Staff } from "./session.ts";
@@ -106,7 +107,8 @@ export async function homeCounts(staff: Staff): Promise<HomeCounts> {
 const ANY_ONE = /[(),*'‘’"“”]/g;
 
 /**
- * A typed search as the words themselves. %, _ and \ mean themselves, and many spaces are one. A bracket,
+ * A typed search as the words themselves. %, _ and \ mean themselves. Spaces between words stand
+ * for any signs, as a stored name may hold two where one is seen. A bracket,
  * comma or quote mark stands for any one sign, so a name holding one (straight or curly) is found, unless
  * nothing but such signs and spaces was typed (which would then match nearly everything). PostgREST reads
  * * as %, so it too stands for one sign, and alone it finds nothing.
@@ -115,7 +117,7 @@ export function searchTerm(v: string): string {
   const typed = v.trim().replace(/\s+/g, " ");
   const literal = typed.replace(/[\\%_]/g, "\\$&");
   const words = typed.replace(ANY_ONE, "").trim() !== "";
-  return words ? literal.replace(ANY_ONE, "_") : literal.replace(/\*/g, "\\_");
+  return words ? literal.replace(ANY_ONE, "_").replaceAll(" ", "%") : literal.replace(/\*/g, "\\_");
 }
 
 // X1 Queue ----------------------------------------------------------------------------------------
@@ -233,7 +235,7 @@ export async function placeDetail(staff: Staff, id: string) {
       .eq("place_id", id).order("field").order("is_current", { ascending: false }).order("fetched_at", { ascending: false }).limit(500)
       .then((r) => rows(r, "field values")),
     c.from("places_history").select("history_id, op, row_data, valid_from, valid_to, changed_by, changed_role").eq("row_id", id)
-      .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
+      .order("valid_to", { ascending: false }).limit(VERSIONS_READ).then((r) => rows(r, "history")),
     // Who hid, removed or showed it again, and why (from the activity log; a removal empties places_history).
     c.from("admin_place_trail").select("seq, at, actor, what, reason, via").eq("place_id", id)
       .order("seq", { ascending: false }).limit(50).then((r) => rows(r, "listing decisions")),
@@ -268,7 +270,7 @@ export async function eventDetail(staff: Staff, id: string) {
     c.from("event_sources").select("id, url, first_seen, last_checked, evidence, confidence, sources(key, name)").eq("event_id", id)
       .then((r) => rows(r, "sightings")),
     c.from("events_history").select("history_id, op, row_data, valid_from, valid_to, changed_by").eq("row_id", id)
-      .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
+      .order("valid_to", { ascending: false }).limit(VERSIONS_READ).then((r) => rows(r, "history")),
     placeId ? c.from("places").select(COLUMNS.places_brief).eq("id", placeId).maybeSingle().then((r) => one(r, "venue")) : Promise.resolve(null),
     seriesList(staff),
   ]);
@@ -636,6 +638,12 @@ export async function placeName(staff: Staff, id: string): Promise<string | null
 export async function stillToSort(staff: Staff, placeId: unknown): Promise<boolean> {
   if (typeof placeId !== "string" || !/^[0-9a-f-]{36}$/i.test(placeId)) return true; // the contract says what is wrong
   return one(await db(staff).from("admin_place_kind_queue").select("place_id").eq("place_id", placeId).maybeSingle(), "the categories queue") !== null;
+}
+
+/** Whether another member of staff gave this place its kind. Not so when you did, the job did, or it left the list another way. */
+export async function sortedByOther(staff: Staff, placeId: string): Promise<boolean> {
+  const k = one(await db(staff).from("place_kinds").select("method, decided_by").eq("place_id", placeId).maybeSingle(), "the place's kind");
+  return k?.method === "person" && k.decided_by !== staff.userId;
 }
 
 /** How far sorting has got: places per state (pending, sorted, outside, review), kind and method. */

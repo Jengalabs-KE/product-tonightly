@@ -53,6 +53,13 @@ describe("a name copied from somewhere else", () => {
     expect(await matched("Made-up  Plain \t Room")).toEqual(["Made-up Plain Room"]);
   });
 
+  /** pxwalk14 round 1, minor 6. */
+  it("finds a name stored with two spaces, by its whole name and with one space typed", async () => {
+    all.push("Made-up  Double  Room");
+    for (const typed of ["Made-up  Double  Room", "Made-up Double Room"]) expect(await matched(typed)).toEqual(["Made-up  Double  Room"]);
+    all.pop();
+  });
+
   it("finds nothing for signs that stand for any one, with only spaces between them", async () => {
     for (const signs of ["( )", "( ( (", ", ,", '" "', "\u2019 \u2019", "* *"]) expect(await matched(signs), signs).toEqual([]);
   });

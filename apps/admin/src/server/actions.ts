@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { adminActions, type AdminActionName, type AdminResponse } from "../contract/admin.ts";
 import { whatToFix } from "../lib/fieldcheck.ts";
-import { stillToSort } from "./data.ts";
+import { sortedByOther, stillToSort } from "./data.ts";
 import { landingFor } from "../lib/roles.ts";
 import { runAction } from "./api/index.ts";
 import { env } from "./env.ts";
@@ -71,6 +71,11 @@ export async function verifyCode(_prev: FormState, form: FormData): Promise<Form
   redirect("/refused?why=not-staff");
 }
 
+/** Both steps of the sign-in page in one state, so that the newest answer is the one that shows. A form with a code box checks it; any other asks for a code. */
+export async function signInStep(prev: FormState, form: FormData): Promise<FormState> {
+  return form.has("code") ? verifyCode(prev, form) : requestCode(prev, form);
+}
+
 /** Second factor (TOTP) when ADMIN_REQUIRE_MFA is on: verify a code from the authenticator app. */
 export async function verifySecondFactor(_prev: FormState, form: FormData): Promise<FormState> {
   const s = await currentSession();
@@ -117,8 +122,9 @@ export async function runAdminAction(name: string, input: unknown): Promise<Admi
   if (wrong) return { ok: false, error: { code: "invalid", message: wrong } };
   // Looked at just before the save: the second of two people is told, not heard over the first.
   if (name === "placeKind.set" && !(await stillToSort(staff, (input as { placeId?: unknown })?.placeId))) {
-    revalidatePath("/categories");
-    return { ok: false, error: { code: "conflict", message: "Someone else has sorted this place already. Reload the page to see the list as it is now." } };
+    // The page is not refreshed here: that takes the place's row away, and this message with it.
+    const what = (await sortedByOther(staff, (input as { placeId: string }).placeId)) ? "Someone else has sorted this place already." : "This place is no longer waiting.";
+    return { ok: false, error: { code: "conflict", message: `${what} Reload the page to see the list as it is now.` } };
   }
   const result = await runAction(staff, name as AdminActionName, input);
   if (result.ok) revalidatePath("/", "layout");

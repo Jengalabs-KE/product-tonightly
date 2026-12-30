@@ -190,14 +190,15 @@ test("5b. a wrong listing is swapped while the request stays open; Remove asks f
 });
 
 const EXPECTED: Record<string, string[]> = {
-  curator: ["home", "queue", "places", "events", "claims", "takedowns", "quality", "sources"],
+  curator: ["home", "queue", "trending", "editorial", "categories", "places", "events", "claims", "takedowns", "quality", "sources"],
   moderator: ["home", "moderation"],
-  ops: ["home", "queue", "places", "events", "claims", "takedowns", "agents", "bookings", "quality", "cost", "sources", "activity"],
-  founder: ["home", "queue", "places", "events", "claims", "moderation", "takedowns", "agents", "bookings", "quality", "cost", "sources", "activity", "staff"],
+  ops: ["home", "queue", "trending", "categories", "places", "events", "claims", "takedowns", "agents", "advisories", "bookings", "quality", "cost", "sources", "weekly", "activity"],
+  founder: ["home", "queue", "trending", "editorial", "categories", "places", "events", "claims", "moderation", "takedowns", "agents", "advisories", "bookings", "quality", "cost", "sources", "weekly", "activity", "testers", "staff"],
 };
 const PATHS: Record<string, string> = {
-  queue: "/queue", places: "/places", events: "/events", claims: "/claims", moderation: "/moderation", takedowns: "/takedowns",
-  agents: "/agents", bookings: "/bookings", quality: "/quality", cost: "/cost", sources: "/sources", activity: "/activity", staff: "/staff",
+  queue: "/queue", trending: "/trending", editorial: "/editorial", categories: "/categories", places: "/places", events: "/events",
+  claims: "/claims", moderation: "/moderation", takedowns: "/takedowns", agents: "/agents", advisories: "/advisories", bookings: "/bookings",
+  quality: "/quality", cost: "/cost", sources: "/sources", weekly: "/weekly", activity: "/activity", testers: "/testers", staff: "/staff",
 };
 
 for (const role of ["curator", "moderator", "ops", "founder"] as const) {

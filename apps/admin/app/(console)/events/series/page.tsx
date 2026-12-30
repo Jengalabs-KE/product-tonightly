@@ -22,7 +22,7 @@ export default async function Series() {
             <th>Usual month</th>
             <th>Rule</th>
             <th>Next window</th>
-            <th>Update the window</th>
+            <th>Correct</th>
           </tr>
         </thead>
         <tbody>
@@ -41,14 +41,36 @@ export default async function Series() {
                   {formatDay(s.next_window_start as string | null)} – {formatDay(s.next_window_end as string | null)}
                 </td>
                 <td>
-                  <ActionForm action="series.save" fixed={{ seriesId: s.id }} submit="Save" variant="plain" inline>
-                    <div className="field">
-                      <input type="date" name="fields.next_window_start" aria-label="Window starts" />
-                    </div>
-                    <div className="field">
-                      <input type="date" name="fields.next_window_end" aria-label="Window ends" />
-                    </div>
-                  </ActionForm>
+                  <details>
+                    <summary>Correct this series</summary>
+                    <ActionForm action="series.save" fixed={{ seriesId: s.id }} submit="Save" variant="plain">
+                      <p className="small muted">Fill only what is wrong.</p>
+                      <div className="field">
+                        <label htmlFor={`t-${String(s.id)}`}>Title</label>
+                        <input id={`t-${String(s.id)}`} name="fields.title" placeholder={String(s.title)} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`o-${String(s.id)}`}>Organiser (business name)</label>
+                        <input id={`o-${String(s.id)}`} name="fields.organiser_name" placeholder={show(s.organiser_name)} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`m-${String(s.id)}`}>Usual month (1–12)</label>
+                        <input id={`m-${String(s.id)}`} name="fields.usual_month" data-type="number" placeholder={show(s.usual_month)} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`r-${String(s.id)}`}>Recurrence rule</label>
+                        <input id={`r-${String(s.id)}`} name="fields.recurrence_rule" placeholder={show(s.recurrence_rule)} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`ws-${String(s.id)}`}>Window starts</label>
+                        <input id={`ws-${String(s.id)}`} type="date" name="fields.next_window_start" />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`we-${String(s.id)}`}>Window ends</label>
+                        <input id={`we-${String(s.id)}`} type="date" name="fields.next_window_end" />
+                      </div>
+                    </ActionForm>
+                  </details>
                 </td>
               </tr>
             ))

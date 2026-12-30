@@ -112,7 +112,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ id: stri
             {decisions.map((d, i) => (
               <tr key={i}>
                 <td>{formatTime(d.created_at)}</td>
-                <td>{inWords(CLAIM_DECISION, d.action)}</td>
+                <td>{inWords(CLAIM_DECISION, d.action.replace(/^admin\./, ""))}</td>
                 <td>{d.actor_role ?? "—"}</td>
                 <td>
                   {d.checkedAnotherWay ? "Checked another way: " : ""}

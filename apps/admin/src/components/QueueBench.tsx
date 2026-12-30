@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, PRICE_FIELDS, TIME_FIELDS, changedEdits, editText, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
 import { formatTime, money, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
-import { PLACE_STATUS, QUEUE_DECISION, inWords } from "@/src/lib/words.ts";
+import { LOADING_EVENT } from "./Loading.tsx";
+import { BOOKING_METHOD, CATEGORY, EVENT_STATUS, FIELD_NAME, PLACE_STATUS, QUEUE_DECISION, QUEUE_KIND, SCORE_PART, SOURCE_TYPE, VENUE_CHANGE, inWords } from "@/src/lib/words.ts";
 
 export interface BenchItem {
   id: string;
@@ -26,6 +27,9 @@ export interface BenchItem {
   match_score: number | null;
   match: Record<string, unknown> | null;
   assigned_to: string | null;
+  /** The person who has it, when that is not you. */
+  taker?: string | null;
+  taken_at?: string | null;
   fetched_at: string | null;
   source: { name: string | null; type: string | null; url: string | null; risk_tier: number | null; reliability: number | null; human_only: boolean | null; stopped: boolean | null };
   stats: Record<string, unknown> | null;
@@ -33,15 +37,32 @@ export interface BenchItem {
 
 type Mode = "view" | "edit" | "reject" | "merge" | "hold";
 
-/** One box of the editor. Money and times say which unit they are typed in. */
-export function FieldEditor(props: { field: string; value?: unknown; currency?: unknown; add?: boolean; onText: (text: string) => void }) {
+const RISK: Record<number, string> = { 1: "low", 2: "medium", 3: "high", 4: "highest" };
+
+/** One box of the editor. Money and times say which unit they are typed in; a fact kept as a code is chosen from a list. */
+export function FieldEditor(props: { field: string; value?: unknown; currency?: unknown; add?: boolean; words?: Readonly<Record<string, string>>; onText: (text: string) => void }) {
   const { field } = props;
   const currency = typeof props.currency === "string" && props.currency ? props.currency : "KES";
   const hint = PRICE_FIELDS.includes(field) ? (currency === "KES" ? "In shillings (KSh)" : `In ${currency}`) : TIME_FIELDS.includes(field) ? "Nairobi time" : null;
+  const label = `${props.add ? "Add" : "Edit"} ${inWords(FIELD_NAME, field)}`;
+  if (props.words) {
+    const now = props.add ? "" : editText(field, props.value);
+    return (
+      <select aria-label={label} name={`edit-${field}`} defaultValue={now} onChange={(e) => props.onText(e.target.value)}>
+        {now === "" ? <option value="">—</option> : null}
+        {now !== "" && !Object.hasOwn(props.words, now) ? <option value={now}>{inWords(props.words, now)}</option> : null}
+        {Object.entries(props.words).map(([code, words]) => (
+          <option key={code} value={code}>
+            {words}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
     <>
       <input
-        aria-label={`${props.add ? "Add" : "Edit"} ${field}`}
+        aria-label={label}
         aria-describedby={hint ? `hint-${field}` : undefined}
         name={`edit-${field}`}
         defaultValue={props.add ? undefined : editText(field, props.value)}
@@ -70,21 +91,38 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
   const fields = useMemo(() => orderedFields(item.kind, item.fields), [item.kind, item.fields]);
   const editable = EDITABLE[item.kind ?? ""] ?? [];
   const segments = useMemo(() => (item.evidence.text ? highlightEvidence(item.evidence.text, item.evidence.fields) : []), [item.evidence]);
-  const CHANGE: Record<string, string> = {
-    closure_permanent: "Closed for good", closure_temporary: "Closed for now", opening_soon: "Opening soon", opening: "Opened",
-    moved: "Moved", pop_up: "Pop-up", new_menu: "New menu", chef_move: "Chef moved", renovation: "Renovation",
-  };
   const title = item.kind === "venue_change"
-    ? `${CHANGE[String(item.fields.type)] ?? String(item.fields.type ?? "Venue change")}: ${String(item.match?.name ?? "a place we list")}`
+    ? `${item.fields.type ? inWords(VENUE_CHANGE, item.fields.type) : "Venue change"}: ${String(item.match?.name ?? "a place we list")}`
     : String(item.fields.title ?? item.fields.name ?? "Untitled");
+  /** The facts whose values are codes, by the kind of item. */
+  const CODES: Record<string, Readonly<Record<string, string>>> = {
+    status: item.kind === "event" ? EVENT_STATUS : PLACE_STATUS,
+    booking_method: BOOKING_METHOD,
+    type: VENUE_CHANGE,
+    category: CATEGORY,
+    subcategory: {},
+  };
+  /** The words the editor offers as a list. An event may not be "Everyday". */
+  const choices = (k: string) => {
+    const words = CODES[k];
+    if (!words || Object.keys(words).length === 0) return undefined;
+    return k === "category" && item.kind === "event" ? Object.fromEntries(Object.entries(words).filter(([code]) => code !== "other")) : words;
+  };
   const showValue = (k: string, v: unknown, currency: unknown = item.fields.currency) =>
     TIME_FIELDS.includes(k) ? formatTime(typeof v === "string" ? v : null)
     : PRICE_FIELDS.includes(k) ? money(v as number | string | null, String(currency ?? "KES"))
+    : typeof v === "string" && v && CODES[k] ? inWords(CODES[k], v)
     : show(v);
   const setEdit = (k: string) => (text: string) => setEdits((x) => ({ ...x, [k]: text }));
   const alwaysHuman = item.reason_codes.filter((r) => ALWAYS_HUMAN.has(r));
 
-  const go = useCallback((id: string | null) => router.push(id ? `/queue/${id}` : "/queue"), [router]);
+  const go = useCallback(
+    (id: string | null) => {
+      window.dispatchEvent(new Event(LOADING_EVENT));
+      router.push(id ? `/queue/${id}` : "/queue");
+    },
+    [router],
+  );
 
   const decide = useCallback(
     (decision: "publish" | "edit_publish" | "merge" | "reject" | "hold") => {
@@ -123,6 +161,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     });
   }, [item.id, router]);
 
+  const startEdit = useCallback(() => {
+    setMode("edit");
+    setTimeout(() => rootRef.current?.querySelector<HTMLElement>("table.fields input, table.fields select")?.focus(), 0);
+  }, []);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
@@ -160,7 +203,10 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
       else if (e.key === "k" && props.prevId) go(props.prevId);
       if (decided) return;
       if (e.key === "a") decide("publish");
-      else if (e.key === "e") setMode("edit");
+      else if (e.key === "e") {
+        e.preventDefault(); // or the letter would land in the box
+        startEdit();
+      }
       else if (e.key === "m") setMode("merge");
       else if (e.key === "h") {
         setMode("hold");
@@ -175,7 +221,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     // Marks the keys as live (the page is interactive); tests and staff scripts wait for it.
     rootRef.current?.setAttribute("data-ready", "1");
     return () => window.removeEventListener("keydown", onKey);
-  }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
+  }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, startEdit, take]);
 
   const warnings = item.evidence.notes.filter(isTakedownNote);
   const otherNotes = item.evidence.notes.filter((n) => !isTakedownNote(n));
@@ -188,7 +234,13 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         <div>
           <h1>{title}</h1>
           <div className="row small">
-            <span className="badge">{item.kind}</span>
+            <span className="badge">{inWords(QUEUE_KIND, item.kind)}</span>
+            {item.taker && !decided ? (
+              <span className="badge warn" data-testid="taken">
+                Taken by {item.taker}
+                {item.taken_at ? `, ${formatTime(item.taken_at)}` : ""}
+              </span>
+            ) : null}
             {isUrgent(item) ? (
               <span className="badge bad" data-testid="urgent">Starts {relative(item.starts_at)}</span>
             ) : null}
@@ -232,10 +284,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         <section className="panel" aria-label="Source">
           <h3>Source</h3>
           <p>
-            <strong>{item.source.name ?? "Unknown source"}</strong> <span className="badge">{item.source.type}</span>{" "}
-            <span className="badge">risk tier {item.source.risk_tier ?? "—"}</span>{" "}
+            <strong>{item.source.name ?? "Unknown source"}</strong>{" "}
+            {item.source.type ? <><span className="badge">{inWords(SOURCE_TYPE, item.source.type)}</span>{" "}</> : null}
+            <span className="badge">risk: {RISK[Number(item.source.risk_tier)] ?? "—"}</span>{" "}
             <span className="badge">reliability {item.source.reliability?.toFixed(2) ?? "—"}</span>{" "}
-            {item.source.human_only ? <span className="badge warn">human-only</span> : null}
+            {item.source.human_only ? <span className="badge warn">a person checks everything from it</span> : null}
           </p>
           <p className="small muted">
             Read {formatTime(item.fetched_at)}
@@ -265,7 +318,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
             <div className="source-text" data-testid="source-text">
               {segments.map((s, i) =>
                 s.field ? (
-                  <mark key={i} data-field={s.field} className={active === s.field ? "active" : undefined} title={s.field}>
+                  <mark key={i} data-field={s.field} className={active === s.field ? "active" : undefined} title={inWords(FIELD_NAME, s.field)}>
                     {s.text}
                   </mark>
                 ) : (
@@ -294,10 +347,10 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                 const matchVal = item.match && k !== "lat" && k !== "lng" ? item.match[k] : undefined;
                 return (
                   <tr key={k} className={`${hasEvidence ? "has-evidence" : ""} ${edited ? "edited" : ""}`} onMouseEnter={() => setActive(k)} onMouseLeave={() => setActive(null)} data-field={k}>
-                    <td>{k}</td>
+                    <td>{inWords(FIELD_NAME, k)}</td>
                     <td>
                       {mode === "edit" && editable.includes(k) ? (
-                        <FieldEditor field={k} value={item.fields[k]} currency={item.fields.currency} onText={setEdit(k)} />
+                        <FieldEditor field={k} value={item.fields[k]} currency={item.fields.currency} words={choices(k)} onText={setEdit(k)} />
                       ) : (
                         <span>{showValue(k, item.fields[k])}</span>
                       )}
@@ -314,9 +367,9 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                     .filter((k) => !fields.includes(k))
                     .map((k) => (
                       <tr key={k} className="edited">
-                        <td>{k} (add)</td>
+                        <td>{inWords(FIELD_NAME, k)} (add)</td>
                         <td>
-                          <FieldEditor field={k} currency={item.fields.currency} add onText={setEdit(k)} />
+                          <FieldEditor field={k} currency={item.fields.currency} add words={choices(k)} onText={setEdit(k)} />
                         </td>
                       </tr>
                     ))
@@ -346,7 +399,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
             </p>
           ) : null}
           {item.confidence_parts && Object.keys(item.confidence_parts).length ? (
-            <p className="small muted">Score parts: {Object.entries(item.confidence_parts).map(([k, v]) => `${k} ${show(v)}`).join(" · ")}</p>
+            <p className="small muted">What the confidence is made of: {Object.entries(item.confidence_parts).map(([k, v]) => `${inWords(SCORE_PART, k)} ${show(v)}`).join(" · ")}</p>
           ) : null}
         </section>
       </div>
@@ -364,7 +417,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
               <button className="primary" onClick={() => decide("publish")} disabled={pending} data-testid="approve">
                 Approve <kbd>a</kbd>
               </button>
-              <button onClick={() => setMode("edit")} disabled={pending}>
+              <button onClick={startEdit} disabled={pending}>
                 Edit <kbd>e</kbd>
               </button>
               <button onClick={() => setMode("merge")} disabled={pending}>

@@ -369,15 +369,15 @@ describe("many accounts, in every order", () => {
       }
     }
 
-    interface Held { bookings: Map<string, { name: string | null; note: string | null; mName: string | null; mNote: string | null }>; desk: Map<string, string | null>; approvals: Map<string, { user: string; details: string; over: boolean }> }
+    interface Held { bookings: Map<string, { name: string | null; note: string | null; mName: string | null; mNote: string | null }>; desk: Map<string, { note: string | null; plan: string }>; approvals: Map<string, { user: string; details: string; over: boolean }> }
     async function held(): Promise<Held> {
       const b = await sql()<{ id: string; name: string | null; note: string | null; mName: string | null; mNote: string | null }[]>`
         select id, table_name as name, notes as note, nullif(agent_memory #>> '{details,tableName}', '') as m_name, agent_memory #>> '{details,notes}' as m_note from public.bookings`;
-      const d = await sql()<{ id: string; note: string | null }[]>`select id, note from public.booking_desk_requests`;
+      const d = await sql()<{ id: string; note: string | null; plan: string }[]>`select id, note, plan_id as plan from public.booking_desk_requests`;
       const a = await sql()<{ id: string; user: string; details: string; over: boolean }[]>`
         select id, user_id as "user", details::text as details, used_at is not null or expires_at < now() as over from public.user_approvals`;
       return {
-        bookings: new Map(b.map(({ id, ...x }) => [id, x])), desk: new Map(d.map((x) => [x.id, x.note])), approvals: new Map(a.map(({ id, ...x }) => [id, x])),
+        bookings: new Map(b.map(({ id, ...x }) => [id, x])), desk: new Map(d.map(({ id, ...x }) => [id, x])), approvals: new Map(a.map(({ id, ...x }) => [id, x])),
       };
     }
     const owner = (w: string | null) => (w === null ? undefined : byWord.get(w.toLowerCase()));
@@ -399,7 +399,12 @@ describe("many accounts, in every order", () => {
           if (is?.[k] !== was[k] && was[k] !== null && !asked.has(owner(was[k])!)) early.push([id, k]);
         if (is && (is.name !== is.mName || is.note !== is.mNote)) early.push([id, "the two copies differ"]);
       }
-      for (const [id, was] of before.desk) if (after.desk.get(id) !== was && there.has(owner(was)!.userId)) early.push([id, "desk"]);
+      // A plan with nobody left in it goes whole, with what was asked of the desk for it.
+      const standing = new Set((await sql()<{ id: string }[]>`select id from public.plans`).map((r) => r.id));
+      for (const [id, was] of before.desk) {
+        const is = after.desk.get(id);
+        if (!is ? standing.has(was.plan) : is.note !== was.note && there.has(owner(was.note)!.userId)) early.push([id, "desk"]);
+      }
       for (const [id, was] of before.approvals) {
         const is = after.approvals.get(id);
         if (is?.details !== was.details && (there.has(was.user) || !is!.over)) early.push([id, "approval"]);
@@ -436,6 +441,7 @@ describe("many accounts, in every order", () => {
           if (!who || who.userId === user) continue;
           // Never of somebody who has asked for their account to be deleted, and never where a deletion handed the plan on.
           expect(asked.has(who), "a new approval holds words of a person who is being deleted").toBe(false);
+          if (!older.has(id)) count("approved with words of somebody who left without a deletion");
           older.add(id);
         }
     };

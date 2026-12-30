@@ -21,14 +21,15 @@ export const OVER = ["declined", "expired", "withdrawn", "cancelled_by_user", "c
 /**
  * pxL2: takes the words of an account that is being deleted out of the plan's bookings that are not over: a name of
  * theirs becomes the organiser's, a note of theirs goes, and the organiser is told so before they send
- * (`handoffView`). Words of anybody else stay. What is over keeps them until the account goes: nobody approves it
+ * (`handoffView`). A table somebody booked at the venue themselves has no name until the venue is told the new one
+ * (`confirmNameTold`): it still has the old one. Words of anybody else stay. What is over keeps them until the account goes: nobody approves it
  * again. `goneId` is null when the account is gone already; a request then has no name. Call with the plan locked.
  */
 export async function wordsLeave(tx: Tx, planId: string, goneId: string | null, organiserId: string): Promise<void> {
   const open = tx`b.plan_id = ${planId} and b.state <> all(${OVER}::text[])`;
   // Rows from before `name_by`: by who asked, or by the same first name.
   await tx`
-    update public.bookings b set table_name = o.first_name, state_version = b.state_version + 1, updated_at = now(),
+    update public.bookings b set table_name = case when b.agent_memory is not null then o.first_name end, state_version = b.state_version + 1, updated_at = now(),
            agent_memory = case when b.agent_memory is not null
              then jsonb_set(b.agent_memory, '{details,tableName}', to_jsonb(coalesce(o.first_name, ''))) end
       from public.users o

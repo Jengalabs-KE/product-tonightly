@@ -97,6 +97,20 @@ describe("what a deleted account approved", () => {
     expect(readRepo(file).split(SENTENCE)).toHaveLength(times + 1);
     expect(readRepo(file)).not.toMatch(/even after the booking itself no longer has them/);
   });
+  // pxL2-fix1: "keeps only" is not all of it. Beside it, each place says that the random ID stays.
+  it.each([
+    ["apps/web/app/(consumer)/privacy/page.tsx", 1],
+    ["apps/site/src/pages/privacy/app.astro", 2],
+    ["docs/legal/01-privacy-notice.md", 2],
+    ["docs/legal/08-record-of-processing.md", 1],
+  ])("%s says that the account's random ID stays", (file, times) => {
+    expect(readRepo(file).split(`${SENTENCE} Your account's random ID stays in the record.`)).toHaveLength(times + 1);
+  });
+  it("shows the random ID on both pages of the web app", () => {
+    const words = (page: Parameters<typeof renderToStaticMarkup>[0]) => htmlLines(renderToStaticMarkup(page)).join(" ").replace(/\*\*/g, "");
+    expect(words(<Privacy />)).toContain(`${SENTENCE} Your account's random ID stays in the record.`);
+    expect(words(<DeleteAccount />)).toContain(`Records of what you approved, with your account's random ID: 7 years. ${SENTENCE}`);
+  });
   it("shows on both pages of the web app", () => {
     for (const page of [<DeleteAccount key="d" />, <Privacy key="p" />]) expect(htmlLines(renderToStaticMarkup(page)).join(" ")).toContain(SENTENCE);
   });

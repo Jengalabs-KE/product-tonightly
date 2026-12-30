@@ -192,6 +192,8 @@ test('delete-account words: what is called off, what stays, and the album goes w
   const approvals = 'After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.';
   assert.equal(app.split(approvals).length, 3);
   assert.equal(page.split(approvals).length, 2);
+  // pxL2-fix1: beside it, that the random ID stays.
+  assert.equal(app.split(`${approvals} Your account's random ID stays in the record.`).length, 3);
   assert.ok(!/even after the booking itself no longer has them/.test(app + page), 'a page still says the name and notes stay');
   assert.match(app, /Records of what you approved, as we showed it to you, such as a table booking with its name and notes 7 years/);
   assert.match(read('privacy/app/index.html'), /<a href="\/delete-account\/#what-we-keep"/);

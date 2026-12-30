@@ -203,6 +203,7 @@ describe("download my data", () => {
         tables: {
           "plan_cants.overridden_by": [{ id: "c1", plan_id: "p1", user_id: "u2", reason: theirs, override: "keep", overridden_at: "t" }],
           "bookings.checked_in_by": [{ id: "b1", plan_id: "p1", notes: theirs, code: theirs, arrived_at: "t" }],
+          "bookings.name_by": [{ id: "b2", plan_id: "p1", table_name: "Wanjiru", notes: theirs, code: theirs }],
           "booking_desk_requests.handled_by": [{ id: "d1", note: theirs }],
           "place_photos.removed_by": [{ id: "f1", storage_path: theirs }],
         },
@@ -213,6 +214,7 @@ describe("download my data", () => {
     expect(doc.tables).toEqual({
       "plan_cants.overridden_by": [{ id: "c1", plan_id: "p1", override: "keep", overridden_at: "t" }],
       "bookings.checked_in_by": [{ id: "b1", plan_id: "p1", arrived_at: "t" }],
+      "bookings.name_by": [{ id: "b2", plan_id: "p1", table_name: "Wanjiru" }],
     });
     // A mistyped or renamed section would silently stop filtering.
     const real = await env.admin.sql<{ s: string }[]>`select table_name || '.' || column_name as s from private.user_columns()`;

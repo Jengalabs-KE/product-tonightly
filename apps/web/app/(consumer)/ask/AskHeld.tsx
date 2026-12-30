@@ -71,7 +71,7 @@ export function AskHeld({ linked, empty, after, avatar }: { linked: string; empt
 
   // With no words it was dropped here: that is no loss to speak of.
   if (now && ((!question && at) || now.deleted)) return <>{empty}<Said key={String(now.deleted)} focus={now.deleted}>{now.deleted ? DELETED : LOST}</Said></>;
-  if (now && (!question || question.text.length < 2 || others)) return <>{empty}</>;
+  if (now && (!question || question.text.length < 2)) return <>{empty}</>;
   // Its person's sign-in is over: from that moment the words stand nowhere on the page.
   const hidden = !!question?.owner && (state.status === "signed-out" || !!now?.over);
   const text = now?.dropped || (question?.owner && (hidden || me !== question.owner)) ? undefined : question?.text;

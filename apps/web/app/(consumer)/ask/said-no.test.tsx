@@ -51,3 +51,11 @@ it("another error is said, without the card", async () => {
   expect(box.querySelector('[data-testid="ask-ai_assistant"]')).toBeNull();
   expect(box.innerHTML).not.toContain("/me/privacy");
 });
+
+it("another person's question is not sent for whoever is signed in, whatever the page around it draws", async () => {
+  lines = [{ type: "answer", answer: { runId: "r", kind: "clarify", question: "Which area?", buttons: [] } }];
+  await act(async () => root.render(<AskAnswer text="rooftop" held={{ id: "made-up1", text: "rooftop", owner: "u-someone-else" }} />));
+  await settle();
+  expect(sent).toBe(0);
+  expect(box.textContent).not.toContain("rooftop");
+});

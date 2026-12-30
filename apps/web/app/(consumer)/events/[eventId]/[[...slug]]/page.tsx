@@ -113,7 +113,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
           {e.description ? <Text variant="body-lg" color="text-2" as="p">{e.description}</Text> : null}
           <dl className="c-facts">
             <div><dt>When</dt><dd>{dayLabel(e.startsAt)}, {clock(e.startsAt)}{e.endsAt ? ` – ${clock(e.endsAt)}` : ""}</dd></div>
-            <div><dt>Where</dt><dd>{venue ? <Link href={placeHref(venue)}>{venue.name}</Link> : e.venueText ?? "Nairobi"}</dd></div>
+            <div><dt>Where</dt><dd>{venue ? <Link href={placeHref(venue)} className="c-inline-tap">{venue.name}</Link> : e.venueText ?? "Nairobi"}</dd></div>
             <div><dt>Price</dt><dd>{price}</dd></div>
             {e.ageLimit ? <div><dt>Age</dt><dd>{ageLabel(e.ageLimit)}</dd></div> : null}
             {e.organiserName ? <div><dt>Organiser</dt><dd>{e.organiserName}</dd></div> : null}

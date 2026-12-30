@@ -42,7 +42,6 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
     let map: import("maplibre-gl").Map | null = null;
     let gone = false;
     let slow: ReturnType<typeof setTimeout> | undefined;
-    setPicked([]);
     import("maplibre-gl")
       .then((ml) => {
         if (gone || !el.current) return;
@@ -141,7 +140,6 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
   const shut = () => {
     const back = from.current ?? picked[0];
     from.current = null;
-    setPicked([]);
     if (back) [...(el.current?.querySelectorAll<HTMLElement>("[data-ids]") ?? [])].find((b) => b.dataset.ids!.split(" ").includes(back))?.focus({ preventScroll: true });
   };
   const shown = picked.map((i) => pins.find((p) => p.id === i)).filter((p): p is Pin => !!p);

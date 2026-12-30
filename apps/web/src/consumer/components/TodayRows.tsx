@@ -94,8 +94,9 @@ export function TodayRows({ data: sent, now, base = "/", areaId, areaName, areaP
   const none = !rows.length && !failed && trends.state !== "paused";
   const quiet = none ? null : states.quiet;
   const empty = quietWords(data.chip);
-  let first = true;
-  const lead = () => { const is = first; first = false; return is; };
+  const paused = (key: string) => trends.state === "paused" && trends.rowKey === key;
+  // The first row drawn sits closer to the days above it.
+  const first = data.rows.find((r) => paused(r.key) || rows.includes(r))?.key;
   return (
     <>
       <div className="c-pickrow" style={{ marginTop: "0.75rem" }}>
@@ -113,9 +114,9 @@ export function TodayRows({ data: sent, now, base = "/", areaId, areaName, areaP
       ) : null}
       {data.advisories.map((a) => <Notice key={a.id} tone="warning">{a.message}</Notice>)}
       {data.rows.map((row) => {
-        if (trends.state === "paused" && trends.rowKey === row.key) {
+        if (trends.state === "paused" && paused(row.key)) {
           return (
-            <Section key={row.key} id={`today-${row.key}`} title={row.title} first={lead()}>
+            <Section key={row.key} id={`today-${row.key}`} title={row.title} first={row.key === first}>
               <div className="tn-card" data-state="today-paused" style={{ padding: "1rem" }}>
                 <Text variant="title-3" as="h3">{trends.title}</Text>
                 <Text variant="body" color="text-2" as="p">{trends.body}</Text>
@@ -126,7 +127,7 @@ export function TodayRows({ data: sent, now, base = "/", areaId, areaName, areaP
         }
         if (!rows.includes(row)) return null;
         return (
-          <Section key={row.key} id={`today-${row.key}`} title={row.title} first={lead()}>
+          <Section key={row.key} id={`today-${row.key}`} title={row.title} first={row.key === first}>
             <TrendLine trends={trends} rowKey={row.key} />
             <div className="c-scroller">{row.cards.map((c) => <TodayCardView key={`${c.kind}-${c.id}`} c={c} now={now} />)}</div>
           </Section>

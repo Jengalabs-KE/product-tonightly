@@ -14,25 +14,31 @@ Branch: the one this session was given. Nothing on main, no pull request, no wor
 
 ## The one filled button
 
+Put right by pxU1-fix1 (30 Dec 2026): the rows of the night, the lock and the guest link. A night is on until 6am.
+
 | Page | Who and when | Button |
 |---|---|---|
-| Plan, voting | organiser, votes in, or the time is up | Lock it now |
-| | organiser alone, or no votes yet | Share on WhatsApp |
+| Plan, voting | organiser: somebody else has voted and the plan can be locked, or the time is up | Lock it now |
+| | organiser before that: alone, no votes, too few, or no count yet as they have not voted | Share on WhatsApp |
 | | no place yet, none left, or none that can win (whoever may add one) | Pitch a spot |
 | | a friend, or a guest who joined with an account | none: the vote buttons are in view |
 | | anyone a seat is being kept for | Take the seat |
 | Plan, locked | organiser, the place can be booked | Book the table |
-| | everyone else, before the night | Directions |
-| Plan, booked | before the night | Directions |
-| Plan, on the night | everyone (an organiser who still can book: Book the table) | Open the night |
-| Plan, over | everyone | Square up |
+| | everyone else, before the day | Directions |
+| Plan, booked | before the day | Directions |
+| Plan, its day, before the start | everyone (an organiser who still can book: Book the table) | Open the night |
+| Plan, the night is on, until 6am | everyone | Open the night |
+| Plan, over, from 6am | everyone | Square up |
 | Plan, called off | organiser, before its time | Bring it back |
 | | friends, or once its time is past | none |
 | Plan, ran out of time | everyone | Start a plan |
 | Plan, no winner | organiser | Open voting again |
-| Night, before / started / over | | Directions / I'm home safe, then Ask the crew once you are home / Square up from the next morning |
+| Night, before | | Directions |
+| Night, on, until 6am | until you have said "We're here", before the planned end | We're here |
+| | after that, or from the planned end | I'm home safe, then Ask the crew once you are home |
+| Night, from 6am | | Square up |
 | Square up | | Share the split, grey with its reason until there is a bill |
-| Guest link, voting / called off | | none, the answers are in view / See what's on in Nairobi |
+| Guest link, voting / called off | | I'm coming / See what's on in Nairobi |
 | Plans | with a plan / no plan / did not load | Start a plan / the empty page's own / Try again |
 
 On a wide screen the header's own "Ask" is filled too. That is the shared header: row "pxU1, #2".

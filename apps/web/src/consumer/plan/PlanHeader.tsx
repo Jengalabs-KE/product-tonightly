@@ -51,7 +51,9 @@ export function PlanHeader({ plan, pitchCount, offTag, bookable = true, stage = 
   const coming = comingOf(plan);
   const guests = comingGuests(coming);
   const invited = members.filter((m) => m.state !== "in" && m.state !== "maybe" && m.state !== "out").length;
-  const counts = `${comingText(coming)}${invited ? ` · ${invited} invited` : ""}`;
+  // From 6am nobody is still coming.
+  const people = stage === "over" ? comingText(coming).replace(" coming", " in") : comingText(coming);
+  const counts = `${people}${invited ? ` · ${invited} invited` : ""}`;
   const answered = members.filter((m) => m.answered).length;
   const steps = planSteps(plan, pitchCount, bookable, stage === "over");
   const open = isOpen(plan.status);
@@ -81,7 +83,7 @@ export function PlanHeader({ plan, pitchCount, offTag, bookable = true, stage = 
         <Heading level={1} variant="title-1">{planTitle(plan)}</Heading>
         <Text variant="body" color="on-photo-2" as="p">{windowText(plan)}</Text>
         <div className="plw-hero-people">
-          <AvatarStack people={[...members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" })), ...guests.map((name) => ({ name, out: false }))]} size={30} ring="transparent" label={[comingText(coming), coming.names.map((n) => n.firstName).join(", ")].filter(Boolean).join(": ")} />
+          <AvatarStack people={[...members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" })), ...guests.map((name) => ({ name, out: false }))]} size={30} ring="transparent" label={[people, coming.names.map((n) => n.firstName).join(", ")].filter(Boolean).join(": ")} />
           <Text variant="footnote" color="on-photo">{counts}{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
         </div>
       </div>

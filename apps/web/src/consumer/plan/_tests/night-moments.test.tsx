@@ -70,6 +70,7 @@ describe.each(MOMENTS)("%s", (_name, iso, status, stage) => {
     const kicker = /class="plw-itson-kicker[^"]*">([^<]*)</.exec(html)![1];
     expect(kicker).toBe(over ? "It was on" : "It&#x27;s on");
     expect(t.split("Saturday dinner")[0]).toMatch(over ? /Done\s*$/ : status === "booked" ? /Booked\s*$/ : /It's on\s*$/);
+    expect(t.includes("2 coming")).toBe(!over);
     // No step is the current one: nothing is being asked for.
     expect(tags(html, "li").filter((x) => x.includes('aria-current="step"'))).toEqual([]);
     if (stage === "late" && status === "locked") expect(t).not.toContain("Not yet: Booked");

@@ -188,6 +188,11 @@ describe('300-reply set: loads in the harness', () => {
     }
   });
 
+  it('what the rules read is always right, kind and time (pxagent3-fix3)', () => {
+    const wrong = VENUE_REPLY_SET.map((c) => ({ c, r: readReplyByRules(c.text) })).filter(({ c, r }) => r && (r.kind !== c.truth || r.time !== c.time)).map(({ c }) => c.id);
+    expect(wrong).toEqual([]);
+  });
+
   it('when the rules read a deposit, they read the amount and the till the case says', () => {
     let read = 0;
     for (const c of VENUE_REPLY_SET.filter((x) => x.truth === 'deposit')) {

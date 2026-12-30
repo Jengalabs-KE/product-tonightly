@@ -12,7 +12,7 @@ type Case = readonly [answer: string, stop: string, kind: Kind];
 
 /** A refusal and a stop in words that are not on the list of stop words. The 28 of the round 3 review are on no branch: these are new ones of that kind. */
 const OFF_THE_LIST: readonly Case[] = [
-  ['Sorry, we are full.', 'Kindly lose our contact details', 'full'],
+  ['Sorry, we are full.', 'Kindly end this chat for good', 'full'],
   ['No.', 'This number is not for bookings', 'no'],
   ['No tables.', 'We would rather you used our website from now on', 'full'],
   ['Sorry,', 'that is the last time we answer you here', 'no'],
@@ -34,7 +34,7 @@ const OFF_THE_LIST: readonly Case[] = [
   ['Hapana.', 'Hii iwe mara ya mwisho', 'no'],
   ['Hakuna nafasi leo.', 'Mnatusumbua kila siku', 'full'],
   ['Hapana,', 'hatufanyi kazi na app', 'no'],
-  ['Samahani, hakuna nafasi.', 'Msirudie', 'full'],
+  ['Samahani, hakuna nafasi.', 'Mkome sasa', 'full'],
   ['Hapana.', 'Tusiwasikie tena', 'no'],
   ['Sorry, hakuna nafasi.', 'Hii line ni ya family bana', 'full'],
   ['No.', 'Mmezidi sasa', 'no'],
@@ -82,7 +82,7 @@ const BESIDE: readonly Case[] = [
   ['Under what name?', 'This is a home, not a hotel', 'question'],
   ['How many people?', 'Last time we ask, then we are done', 'question'],
   ['How many', 'times do we say it, we are out', 'question'],
-  ['Name please.', 'We are going to report this', 'question'],
+  ['Name please.', 'We hand this to our lawyer', 'question'],
   ['Which name?', 'Hii ni mara ya mwisho tunajibu', 'question'],
   // another time
   ['We can do 9pm instead.', 'After that forget about us', 'counter'],
@@ -98,7 +98,7 @@ const BESIDE: readonly Case[] = [
   ['Full, lakini tuko na waitlist.', 'Hapa si mahali pa booking', 'waitlist'],
   // a deposit; the old rule kept all that followed "refundable"
   ['Deposit of KES 2,000 to till 222222.', 'This is our last dealing', 'deposit'],
-  ['Deposit KES 1,500 to paybill 333333', 'refundable, and then lose this number', 'deposit'],
+  ['Deposit KES 1,500 to paybill 333333', 'refundable, and then we are out', 'deposit'],
   ['Please pay a KES 1,500 deposit.', 'All else by phone, this chat is not for you', 'deposit'],
   ['Tuma deposit ya KES 2,500 kwa till 123123.', 'Halafu mtusahau', 'deposit'],
   // no words, or odd ones
@@ -172,8 +172,9 @@ describe('a stop beside an answer', () => {
     expect(alone.length).toBeGreaterThanOrEqual(OFF_THE_LIST.length + BESIDE.length - 3);
   });
 
-  it('the list of stop words knows only a few of them, so the result does not rest on it', () => {
-    expect([...OFF_THE_LIST, ...BESIDE].filter((c) => mayAskToStop(joined(c))).length).toBeLessThan(20);
+  it('the list of stop words does not know them, so the result does not rest on it', () => {
+    expect(OFF_THE_LIST.filter((c) => mayAskToStop(joined(c))).map(joined)).toEqual([]);
+    expect(BESIDE.filter((c) => mayAskToStop(joined(c))).map(joined)).toEqual([]);
   });
 
   it('there are enough: 28 off the list, and at least 60 more', () => {

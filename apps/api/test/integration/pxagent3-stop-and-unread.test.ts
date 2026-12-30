@@ -648,7 +648,7 @@ describe("pxagent3-fix3, major 1: the words are off every list of stop words", (
   }) as unknown as Reader;
 
   it.each([
-    ["Fully booked. Kindly lose our contact details", "lose our contact details"],
+    ["Fully booked. This chat ends here", "This chat ends here"],
     ["Hakuna nafasi leo. Tafuteni njia nyingine", "Tafuteni njia nyingine"],
   ])("%j: obeyed, and nothing goes to that venue for another group", async (text, stop) => {
     const { c, id } = await asked();

@@ -4,6 +4,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, show } from "@/src/lib/format.ts";
 import { brandWords } from "@/src/lib/brandWords.ts";
 import { sourceState } from "@/src/lib/sourcequality.ts";
+import { SOURCE_ACTION, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Sources" };
 
@@ -223,7 +224,7 @@ export default async function Sources() {
                   <tr key={String(x.id)}>
                     <td>{formatTime(x.decided_at as string)}</td>
                     <td>{String(d.sources.find((s) => s.id === x.source_id)?.key ?? x.source_id)}</td>
-                    <td>{String(x.action)}</td>
+                    <td>{inWords(SOURCE_ACTION, x.action)}</td>
                     <td>{String(x.reason)}</td>
                   </tr>
                 ))

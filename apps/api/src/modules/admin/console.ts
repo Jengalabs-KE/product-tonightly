@@ -144,7 +144,7 @@ export const consoleActions = {
         optoutPattern: z.string().trim().min(3).max(300).optional(),
         optoutScope: z.enum(OPTOUT_SCOPES).optional(),
       })
-      .refine((v) => !["remove", "reject", "escalate"].includes(v.action) || v.reason !== undefined, { message: "Remove, reject and escalate need a reason.", path: ["reason"] })
+      .refine((v) => !["remove", "correct", "reject", "escalate"].includes(v.action) || v.reason !== undefined, { message: "Give a reason: all but Hide need one.", path: ["reason"] })
       .refine((v) => (v.optoutPattern === undefined) === (v.optoutScope === undefined), {
         message: "Give the opt-out pattern and its scope together.",
         path: ["optoutScope"],
@@ -189,7 +189,7 @@ export const consoleActions = {
   // Cost, sources and switches
   "budget.cap": {
     roles: FOUNDER,
-    input: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), service: z.string().min(1).max(60), capMicroUsd: z.number().int().positive().max(1_000_000_000), reason }),
+    input: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), service: z.string().min(1).max(60), capMicroUsd: z.number().int().positive("Enter an amount above $0.").max(1_000_000_000, "$1,000 is the most for one day."), reason }),
     sql: { fn: "admin_budget_cap", args: ["day:date", "service", "capMicroUsd:bigint", "reason"] },
   },
   "source.update": {

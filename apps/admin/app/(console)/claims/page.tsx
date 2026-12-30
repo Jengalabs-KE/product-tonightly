@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime } from "@/src/lib/format.ts";
 import { claimQueue } from "./data.ts";
+import { CLAIM_STATUS, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Venue claims" };
 
@@ -65,7 +66,7 @@ export default async function Claims() {
               <td>
                 <Link href={`/claims/${c.id}`}>{c.place?.name ?? c.venueName ?? "—"}</Link>
               </td>
-              <td>{c.status}</td>
+              <td>{inWords(CLAIM_STATUS, c.status)}</td>
               <td>{formatTime(c.decidedAt ?? c.createdAt)}</td>
             </tr>
           ))}

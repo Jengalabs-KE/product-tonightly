@@ -27,3 +27,8 @@ export function splitAdvisories(rows: readonly AdvisoryRow[], today: string) {
     lifted: rows.filter((r) => r.lifted_at).sort((a, b) => (b.lifted_at ?? "").localeCompare(a.lifted_at ?? "")).slice(0, 10),
   };
 }
+
+/** Other advisories that are still on or coming for the same area on at least one of this one's days. */
+export function overlapping(row: AdvisoryRow, live: readonly AdvisoryRow[]): AdvisoryRow[] {
+  return live.filter((o) => o.id !== row.id && o.area_id === row.area_id && o.first_day <= row.last_day && o.last_day >= row.first_day);
+}

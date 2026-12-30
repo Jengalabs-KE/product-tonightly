@@ -110,7 +110,7 @@ describe("the votes' colours, and letters", () => {
     }
     for (const s of ['.p2 .tn-hud-maybe[aria-checked="true"]', '.p2 .plw-chip[data-vote="maybe"][aria-pressed="true"]']) expect(rule(s)).toContain("background: var(--plw-maybe-soft)");
     for (const s of ['.p2 .tn-hud-opt[aria-checked="true"]', '.p2 .plw-chip[data-vote="pass"][aria-pressed="true"]']) expect(rule(s)).toContain("background: var(--fill-2)");
-    expect(css.match(/--plw-maybe-soft:/g)).toHaveLength(2); // light and dark
+    expect(css.match(/--plw-maybe-soft:/g)).toHaveLength(4); // light and dark, chosen here or by the device
   });
   it("no capitals and no space between letters, but in the spoken code", () => {
     expect(css).not.toMatch(/text-transform:\s*uppercase/);

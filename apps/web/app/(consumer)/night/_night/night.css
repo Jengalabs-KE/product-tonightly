@@ -45,11 +45,14 @@
 .nt-tight { gap: 0.625rem; }
 
 /* One filled button a page: the rest is grey. What is picked is dark, not blue. Everything is 44 high to tap. */
-.nt-page .tn-btn, .nt-state .tn-btn { min-height: 2.75rem; padding-block: 0.5rem; }
+.nt-page .tn-btn, .nt-state .tn-btn { height: auto; min-height: 2.75rem; padding-block: 0.5rem; white-space: normal; }
 .nt-page .tn-btn:not(.tn-btn-sm, .tn-btn-xs) { min-height: 3.25rem; }
 .nt-page .tn-btn-secondary { background: var(--surface-2); color: var(--text); }
 .nt-page .tn-btn[disabled]:not(.tn-btn-busy) { color: var(--text-2); }
-.nt-page .tn-chip { min-height: 2.75rem; }
+.nt-page .tn-chip { height: auto; min-height: 2.75rem; white-space: normal; }
+/* the shared switch is 31 high: the finger gets 44 */
+.nt-page .tn-toggle { position: relative; }
+.nt-page .tn-toggle::before { content: ""; position: absolute; inset: -7px 0; }
 .nt-page .tn-chip[aria-pressed="true"] { background: var(--text); color: var(--surface); }
 .nt-page .tn-seg-opt { min-height: 2.75rem; }
 .nt-page .tn-text { overflow-wrap: anywhere; }

@@ -139,8 +139,17 @@ html[data-theme="light"] .p2.plw-root {
 .p2.plw-root {
   /* the edge of a control: at least 3:1 on every surface, in both themes */
   --plw-edge: color-mix(in srgb, var(--text) 55%, transparent);
+  /* a chosen Maybe: soft purple. Here for a page that follows the device; the themes above set their own. */
+  --plw-maybe-soft: var(--color-brand-jacaranda-100);
+  --plw-maybe-text: var(--color-brand-jacaranda-700);
   min-height: calc(100dvh - 4rem);
   padding: var(--space-6) 0 var(--space-12);
+}
+@media (prefers-color-scheme: dark) {
+  .p2.plw-root {
+    --plw-maybe-soft: color-mix(in srgb, var(--color-brand-jacaranda-300) 24%, transparent);
+    --plw-maybe-text: var(--color-brand-jacaranda-300);
+  }
 }
 /* One centred column: full width on a phone, about 720 on a desktop (680 narrow, 820 wide). */
 .p2 .plw-page { width: 100%; max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); }
@@ -192,9 +201,12 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-rowlink { color: var(--text); text-decoration: none; min-height: 60px; }
 .p2 .plw-rowlink > .grow { min-width: 0; overflow-wrap: anywhere; }
 .p2 .plw-rowlink:hover .plw-row-title { text-decoration: underline; text-underline-offset: 3px; }
+/* the list cuts what is outside it: the ring goes inside */
+.p2 .plw-rowlink:focus-visible { outline-offset: -3px; border-radius: var(--radius-md); }
 /* line 1: the name, one tag at the right */
-.p2 .plw-row-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.p2 .plw-row-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .p2 .plw-row-top > :last-child { flex: none; }
+.p2 .plw-row-title { flex: 1 1 6rem; min-width: 0; }
 /* It's on, Booked: green */
 .p2 .plw-tag-on > .tag { background: var(--success-soft); color: var(--success-text); }
 .p2 .plw-wrap { flex-wrap: wrap; }
@@ -295,8 +307,9 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-hero > h1 { margin-top: var(--space-1); overflow-wrap: anywhere; }
 /* when voting closes, drawn as the kit's glass tag */
 .p2 .plw-closes { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--photo-glass); color: var(--on-photo); font: 600 0.75rem/1rem var(--font-family-body); }
-.p2 .plw-steps { list-style: none; display: flex; margin: 0; padding: 0 var(--gutter); }
-.p2 .plw-steps > li { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--text-muted); }
+/* five in a row; with very large letters they take a second row, so no two words touch */
+.p2 .plw-steps { list-style: none; display: flex; flex-wrap: wrap; row-gap: var(--space-2); overflow: hidden; margin: 0; padding: 0 var(--gutter); }
+.p2 .plw-steps > li { flex: 1 0 3.5rem; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--text-muted); }
 .p2 .plw-steps > li + li::after { content: ""; position: absolute; top: 11px; right: 50%; width: 100%; height: 2px; background: var(--fill-2); }
 .p2 .plw-steps > li.plw-done + li::after { background: var(--success); }
 .p2 .plw-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--plw-edge); }
@@ -307,7 +320,7 @@ html[data-theme="light"] .p2.plw-root {
 
 /* ---------- invite ---------- */
 .p2 .plw-share { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.p2 .plw-share > code { flex: 1; min-width: 12rem; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--fill); color: var(--text); font: 400 0.8125rem/1.125rem var(--font-family-mono); letter-spacing: 0; overflow-wrap: anywhere; }
+.p2 .plw-share > code { flex: 1; min-width: min(12rem, 100%); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--fill); color: var(--text); font: 400 0.8125rem/1.125rem var(--font-family-mono); letter-spacing: 0; overflow-wrap: anywhere; }
 /* .c-keycode keeps its name (the end-to-end test reads it); consumer.css styles it with the old kit. */
 .p2 .c-keycode { color: var(--text); font: 700 1.125rem/1.375rem var(--font-family-mono); letter-spacing: 0.2em; }
 
@@ -338,7 +351,8 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-hits { max-height: 45vh; overflow-y: auto; }
 
 /* the old kit's vote buttons (HuddleVote): capsules, in the votes' own colours when chosen */
-.p2 .tn-hud { display: flex; gap: var(--space-2); }
+/* three in a row; with very large letters, one under another */
+.p2 .tn-hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.6rem), 1fr)); gap: var(--space-2); }
 .p2 .tn-hud-opt {
   flex: 1; min-height: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; transform: none;
   border-radius: var(--radius-pill); background: var(--fill); box-shadow: none; color: var(--text);
@@ -348,7 +362,7 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .tn-hud-in[aria-checked="true"] { background: var(--color-vote-in); box-shadow: none; color: var(--color-neutral-white); }
 .p2 .tn-hud-maybe[aria-checked="true"] { background: var(--plw-maybe-soft); box-shadow: none; color: var(--plw-maybe-text); }
 /* a tick in place of the kit's heart: the answer is read without its colour too */
-.p2 .tn-hud-in[aria-checked="true"] svg { display: none; }
+.p2 .tn-hud-in[aria-checked="true"] > * { display: none; }
 .p2 .tn-hud-in[aria-checked="true"]::before { content: ""; width: 7px; height: 12px; margin: -3px 3px 0 2px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 
 /* the old kit's swipe card and its round buttons */
@@ -428,7 +442,7 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-fold > summary::-webkit-details-marker { display: none; }
 .p2 .plw-fold > summary > .p2-icon { flex: none; transform: rotate(90deg); color: var(--text-muted); }
 .p2 .plw-fold[open] > summary > .p2-icon { transform: rotate(-90deg); }
-.p2 .plw-fold-in { padding-bottom: var(--space-4); }
+.p2 .plw-fold-in { padding: var(--space-2) 0 var(--space-4); }
 /* boxes inside it are parts of one box */
 .p2 .plw-fold-in > .plw-card { margin: 0; padding: var(--space-4) 0; border-radius: 0; background: none; }
 .p2 .plw-fold-in > .plw-card + .plw-card { border-top: 0.5px solid var(--hair); }
@@ -441,3 +455,7 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-page .btn[disabled] { color: var(--text-2); }
 /* The words on small buttons stay small; the finger gets 44. */
 .p2 .plw-page .btn.sm { height: auto; min-height: 44px; }
+/* Very large letters: a button grows and its words wrap; nothing runs out of it. */
+.p2 .plw-page .btn { height: auto; min-height: 50px; max-width: 100%; padding-block: 6px; white-space: normal; text-align: center; }
+.p2 .plw-page .btn:is(.sm, .plain) { min-height: 44px; }
+.p2 .plw-page .plw-chip { white-space: normal; padding-block: 6px; }

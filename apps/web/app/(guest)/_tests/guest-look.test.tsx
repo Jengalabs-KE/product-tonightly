@@ -38,6 +38,9 @@ describe("the invited guest's page", () => {
     expect(css).not.toContain("uppercase");
     expect(renderToStaticMarkup(<Avatar name="wambui" />)).toContain(">W<");
   });
+  it("letters follow the size a person has set", () => {
+    expect(css.match(/font(?:-size)?:[^;]*\d(?:px|pt)/g) ?? []).toEqual([]);
+  });
   it("a page that did not load says so, and what is safe", () => {
     expect(renderToStaticMarkup(<Message kind="unavailable" code="abc" />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain("We couldn&#x27;t load this plan Your votes and plans are safe. Try again");
   });

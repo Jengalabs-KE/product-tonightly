@@ -106,7 +106,7 @@ describe("/explore with chips", () => {
     const html = await page({});
     expect(api.calls.map((c) => c.name)).not.toContain("search");
     expect(html).toContain('data-testid="quick-chips"');
-    expect(html).not.toMatch(/data-selected="true" href="[^"]*">(Open now|Within 2 km|Under KSh 2,500|Rated 4\+|Date night|Chill|With friends|Quick bite)</);
+    expect(html).not.toMatch(/data-selected="true" href="[^"]*">(Open now|Within 2 km of the centre|Under KSh 2,500|Rated 4\+|Date night|Chill|With friends|Quick bite)</);
     expect(html).not.toContain("Clear filter");
   });
 

@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: room under the size limit on Activity and Plans (pxsize2)
+
+The pages Activity and Plans of the website load about 42 KB less at the start, and so do the pages that share their code. Rules that check a kept plan are light and held to the full ones by a test. No server code, no database step, no new package. Three small findings have their rows in docs/OPEN-ITEMS.md. See `.handover/pxsize2.md`.
+
 ## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
 
 Every list with a filter goes to its true end, page by page, and the words say only what is known. Pictures and areas read right. No server code, no database step. The search function itself still looks only at the nearest places before it filters; that is mended in its own piece before the test site is filled. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk1-fix2.md`.

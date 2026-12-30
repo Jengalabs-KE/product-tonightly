@@ -3,7 +3,7 @@
 // Nothing is asked about a link that stopped working.
 import { useEffect, useState } from "react";
 import { guestClient, GuestCallError } from "../../../app/(guest)/_lib/guest/client";
-import { heroTitle } from "../../../app/(guest)/_lib/guest/present";
+import { heroTitle } from "../../../app/(guest)/_lib/guest/cardLines";
 import { markLinkPlanGone, updateLinkPlan, type LinkPlan } from "../../../app/(guest)/_lib/linkPlans";
 import { cardLine, failedLine, LINK_CHECKS_MAX } from "./linkState";
 

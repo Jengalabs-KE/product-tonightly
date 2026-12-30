@@ -5,11 +5,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { keptPlanPassed, keptPlanTitle, type KeptPlan } from "@tonightly/contracts";
+import { ApiCallError, type KeptPlan } from "@tonightly/contracts";
 import { EmptyState, ListGroup, Text } from "@tonightly/ui-web/v2";
 import { removeLinkPlan, type LinkPlan } from "../../../app/(guest)/_lib/linkPlans";
 import { guestClient } from "../../../app/(guest)/_lib/guest/client";
 import { moveBrowserPlans, removeKeptPlan } from "../kept/browserPlans";
+import { keptPlanPassed, keptPlanTitle } from "../kept/lightKept";
 import { useLinkLines } from "../activity/useLinkLines";
 import { PruneKeptPlans } from "../kept/pruneKept";
 import { useKeptPlans, useLinkPlans } from "../kept/useKept";
@@ -135,6 +136,8 @@ export function NoAccountPlans() {
   );
 }
 
+const NOT_ADDED = "That plan couldn't be added. It's still in this browser. Try again in a moment.";
+
 /** /plans with an account: anything still kept here from before. `onUnsure` reloads the plan list. */
 export function StillInBrowser({ onUnsure }: { onUnsure?: () => void } = {}) {
   const { api } = useSession();
@@ -148,8 +151,16 @@ export function StillInBrowser({ onUnsure }: { onUnsure?: () => void } = {}) {
   const add = async (p: KeptPlan, again = false) => {
     setAdding(p.id);
     setError(null);
-    const { moved, already, unsure, left } = await moveBrowserPlans(api, browserStore(), p.id, new Date(), again);
-    setAdding(null);
+    let r: Awaited<ReturnType<typeof moveBrowserPlans>>;
+    try {
+      r = await moveBrowserPlans(api, browserStore(), p.id, new Date(), again);
+    } catch (e) {
+      // The code for it did not arrive, so nothing was sent. "gone": Plansy was updated, and only a reload helps.
+      return setError(e instanceof ApiCallError && e.code === "gone" ? e.message : NOT_ADDED);
+    } finally {
+      setAdding(null);
+    }
+    const { moved, already, unsure, left } = r;
     const done = moved[0];
     if (done) return router.push(`/plans/${done.planId}`);
     if (already.length) return setAsk(p);
@@ -158,7 +169,7 @@ export function StillInBrowser({ onUnsure }: { onUnsure?: () => void } = {}) {
       return setError("We couldn't tell if that plan was added. Check your plans first.");
     }
     // Nothing left: another tab has added or removed it.
-    if (left.length) setError("That plan couldn't be added. It's still in this browser. Try again in a moment.");
+    if (left.length) setError(NOT_ADDED);
   };
   if (kept.length + links.length === 0) return null;
   return (

@@ -2,7 +2,7 @@
 
 Status: finished
 
-Ran as: opus, effort medium. Started from `ca4d723d9`, joined with `origin/main` at `f6747b1`.
+Ran as the brief set it. Started from `ca4d723d9`, joined with `origin/main` at `f6747b1`.
 
 ## Founder said
 

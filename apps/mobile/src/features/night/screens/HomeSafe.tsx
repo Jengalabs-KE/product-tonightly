@@ -117,7 +117,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
 
   // A friend asked "Home safe?" (T42): the notification lands here, so "I'm home" is one tap away.
   const crewAsked = crewAskedMe(marks.view);
-  const asking = state === "due" || state === "second" || state === "missed" || (phase === "after" && state === "off") || (crewAsked && state !== "done");
+  const asking = state === "due" || state === "second" || state === "missed" || ((phase === "after" || phase === "ended") && state === "off") || (crewAsked && state !== "done");
   // Said already on another phone or on the website.
   const saidElsewhere = state === "off" && !!marks.view?.me.homeSafeAt;
   const done = state === "done" || saidElsewhere;

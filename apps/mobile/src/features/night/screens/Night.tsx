@@ -90,6 +90,8 @@ function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: numb
     }
     case "on":
       return { text: "It's on now. Have a good one.", icon: "moon-stars" };
+    case "ended":
+      return { text: "The planned end has passed. Get home safe.", icon: "moon-stars" };
     case "after":
       return { text: card.endKnown ? "The planned end has passed. Get home safe." : "It's on now. Have a good one.", icon: "moon-stars" };
     case "morning":
@@ -100,10 +102,10 @@ function phaseLine(card: NightCard, phase: NightPhase, now: number, travel: numb
   }
 }
 
-function overline(card: NightCard, now: number): string {
+function overline(card: NightCard, now: number, past: boolean): string {
   if (!card.planDate) return card.title;
   // The time is on the next line; this says which day, and whether it's booked.
-  const label = overlineDay(card.planDate, new Date(now), card.tz);
+  const label = past ? dayText(card.planDate) : overlineDay(card.planDate, new Date(now), card.tz);
   return card.booking?.confirmed ? `${label} · Booked` : label;
 }
 
@@ -142,7 +144,9 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   // The night is on until 6am; only then is it over. `late`: from its planned end on.
   const on = isOn(phase);
   const over = isOver(phase);
-  const late = phase === "after" || over;
+  const late = phase === "after" || phase === "ended" || over;
+  /** Words speak of a plan that was: from 6am, or from the planned end of one that ends in the day. */
+  const past = phase === "ended" || over;
   const start = cardTimes(card)?.start ?? null;
   /** The night is on and this table, or this start, is still to come: somebody is there already. */
   const early = phase === "on" && start !== null && now < start;
@@ -222,7 +226,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
           {as === "quiet" ? hereTail : null}
         </View>
       ) : (as === "main" && !homeSaid) || phase === "soon" || unknownHour ? (
-        <Button full variant={as === "main" && phase !== "after" ? "primary" : "secondary"} haptic="none" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
+        <Button full variant={as === "main" && !late ? "primary" : "secondary"} haptic="none" onPress={() => void sayHere()} testID="were-here">{marks.hereError ? "Try again: We're here" : "We're here"}</Button>
       ) : null}
       {as === "quiet" && !here ? hereTail : null}
     </>
@@ -279,7 +283,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   return (
     <Screen testID="night">
       <PlanHeader title={card.title} sub={card.planDate ? dayText(card.planDate) : null} onBack={goBack}
-        right={decided && !calledOff && !over && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
+        right={decided && !calledOff && !past && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
       {decided && on ? (
         <Settle testID="night-now" what={`${phase}|${here}|${homeSaid}|${homeSafe === null}|${home.again}|${askable}|${ask.kind}`} style={{ gap: 8, marginBottom: 14 }}>
           {hereBlock("main")}
@@ -289,7 +293,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               {hs === "done" && home.again ? <Button full variant="secondary" onPress={() => void home.tellAgain()} testID={`night-${home.again}`}>{home.again === "check-again" ? "Check again" : "Try again now"}</Button> : null}
             </View>
           ) : homeSafe === null ? <Skeleton height={52} radius={radius.pill} />
-            : <Button full variant={here || phase === "after" ? "primary" : "secondary"} loading={home.busy} onPress={() => void home.imHome()} testID="night-im-home">I'm home safe</Button>}
+            : <Button full variant={here || late ? "primary" : "secondary"} loading={home.busy} onPress={() => void home.imHome()} testID="night-im-home">I'm home safe</Button>}
           {hereTail}
           {homeSaid && home.note?.tone === "error" ? <View testID="night-home-note"><Notice tone="error">{home.note.text}</Notice></View> : null}
           {homeSaid ? askBlock("primary") : null}
@@ -318,12 +322,12 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
             <Card style={{ padding: 18 }}>
               <View testID="night-card" style={{ gap: 6 }}>
-                <Text variant="caption" color="muted" weight={700}>{overline(card, now)}</Text>
+                <Text variant="caption" color="muted" weight={700}>{overline(card, now, past)}</Text>
                 <Text variant="title-1" heading testID="night-venue">{v?.name ?? "Place to be confirmed"}</Text>
                 <Text variant="body" color="text-2" testID="night-when">
                   {[
                     card.startMin !== null ? `${card.timeFrom === "window" ? "From " : ""}${formatClock(card.startMin)}` : null,
-                    b?.confirmed ? `Table for ${b.partySize}` : whoLine(card),
+                    b?.confirmed ? `Table for ${b.partySize}` : whoLine(card, past),
                   ].filter(Boolean).join(" · ")}
                 </Text>
                 {changed && !calledOff ? <View testID="event-changed" style={{ marginTop: 8 }}><Notice tone="warning">{`${changed}. The event page says so now. Check before you go.`}</Notice></View> : null}
@@ -446,10 +450,10 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               </>
             ) : null}
 
-            <SectionLabel>{`Who's coming · ${whoLine(card)}`}</SectionLabel>
+            <SectionLabel>{`${past ? "Who was in" : "Who's coming"} · ${whoLine(card, past)}`}</SectionLabel>
             {card.people.filter((p) => p.state !== "invited").map((p) => (
               <Row key={p.id} title={`${p.name}${p.me ? " (you)" : ""}`}
-                detail={p.state === "in" ? (p.organiser ? "Coming · organiser" : "Coming") : p.state === "maybe" ? "Maybe" : "Can't make it"}
+                detail={p.state === "in" ? `${past ? "In" : "Coming"}${p.organiser ? " · organiser" : ""}` : p.state === "maybe" ? "Maybe" : past ? "Couldn't make it" : "Can't make it"}
                 detailTone={p.state === "in" ? "success" : p.state === "out" ? "warning" : "muted"} testID={`person-${p.id}`} />
             ))}
 

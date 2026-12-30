@@ -184,3 +184,38 @@ describe("a narrow phone, or large letters", () => {
     expect(screen.queryByTestId("tag-under") !== null).toBe(under);
   });
 });
+
+describe("a plan that ends in the day: past words from its planned end, and the way to the night until 6am", () => {
+  const NOT_PAST = /tonight|\bon now\b|It's on|Who's coming|See you there|You're booked/i;
+  const lunch = async (status: string, book = false) => {
+    const p = await decided({ status, book });
+    p.row.proposedWindow = { start: isoAt(DAY, 12 * 60 + 30), end: isoAt(DAY, 14 * 60) };
+    p.row.agreedWindow = null;
+    return p;
+  };
+  it.each([[14, "locked", false], [15, "happened", false], [19, "booked", true], [25, "locked", false], [29.75, "happened", false]] as const)("%s o'clock, %s", async (hour, status, book) => {
+    const { show } = await lunch(status, book);
+    show(hour, <PlanScreen />);
+    await screen.findByTestId("go-result");
+    expect(filled()).toEqual(["open-night"]);
+    expect(document.body.textContent).toContain("Who was in");
+    expect(document.body.textContent).not.toMatch(NOT_PAST);
+    show(hour, <PlanResultScreen />);
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toBe("It was on."));
+    expect(screen.getAllByTestId("open-night")).toHaveLength(1);
+    expect(screen.queryByTestId("cant-make-it")).toBeNull();
+    expect(document.body.textContent).not.toMatch(NOT_PAST);
+    if (!book) return;
+    show(hour, <PlanBookingScreen />);
+    expect((await screen.findByTestId("booked")).textContent).toBe("You had a table.");
+    expect(document.body.textContent).not.toMatch(NOT_PAST);
+  });
+  it.each([[13, "on"], [30, "over"]] as const)("%s o'clock: %s", async (hour, stage) => {
+    const { show } = await lunch("happened");
+    show(hour, <PlanResultScreen />);
+    await waitFor(() => expect(screen.getByTestId("headline").textContent).toBe(stage === "on" ? "It's on." : "That's a wrap."));
+    show(hour, <PlanScreen />);
+    await screen.findByTestId("go-result");
+    expect(filled()).toEqual([stage === "on" ? "open-night" : "go-result"]);
+  });
+});

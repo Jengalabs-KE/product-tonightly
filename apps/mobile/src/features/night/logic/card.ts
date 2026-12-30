@@ -329,11 +329,11 @@ export function cardTimes(card: Pick<NightCard, "planDate" | "startMin" | "endMi
  * - `not_decided`: still voting; `called_off`: cancelled or expired. `no_time`: no day is known.
  * - `ahead`: a day or more away; `today`: later today; `soon`: within 2 hours of the start.
  * - `on`: from the start, or the first "We're here", to the planned end; `after`: from the planned end until 6am.
- *   The night is on in both.
+ *   The night is on in both. `ended`: the same for a plan that ends in the day; its words are past, its ways home stay.
  * - `morning`: the morning after (6am to midnight), when the Take prompt and Square up lead.
  * - `past`: later than that.
  */
-export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "morning" | "past";
+export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "ended" | "morning" | "past";
 
 export function phaseOf(card: NightCard, now: number): NightPhase {
   if (card.status === "cancelled" || card.status === "expired") return "called_off";
@@ -341,12 +341,13 @@ export function phaseOf(card: NightCard, now: number): NightPhase {
   const t = cardTimes(card);
   const there = card.status === "happened";
   if (!card.planDate && !there) return "no_time";
-  const from = t && card.planDate && card.openMin != null ? { ...t, start: Math.min(t.start, Date.parse(isoAt(card.planDate, card.openMin, card.tz))) } : t;
+  const from = t && { ...t, endKnown: card.endKnown, start: card.planDate && card.openMin != null ? Math.min(t.start, Date.parse(isoAt(card.planDate, card.openMin, card.tz))) : t.start };
   switch (stageOf({ there, planDate: card.planDate, times: from, tz: card.tz }, now)) {
     case "before": return "ahead";
     case "day": return from && from.start - now <= SOON_MS ? "soon" : "today";
     case "on": return "on";
     case "late": return "after";
+    case "ended": return "ended";
     case "over": {
       const end = t ? morningAfter(t.end, card.tz).morningEnd : card.planDate ? Date.parse(isoAt(card.planDate, 2 * 1440, card.tz)) : 0;
       return now < end ? "morning" : "past";
@@ -354,8 +355,8 @@ export function phaseOf(card: NightCard, now: number): NightPhase {
   }
 }
 
-/** The night is on: it has started, or somebody is there, and it is not 6am yet. */
-export const isOn = (p: NightPhase): boolean => p === "on" || p === "after";
+/** It has started, or somebody is there, and it is not 6am yet: people may be out or on their way home, whatever the planned end. */
+export const isOn = (p: NightPhase): boolean => p === "on" || p === "after" || p === "ended";
 /** From 6am on. */
 export const isOver = (p: NightPhase): boolean => p === "morning" || p === "past";
 
@@ -366,12 +367,12 @@ export function peopleCount(card: Pick<NightCard, "people">): { in: number; mayb
 }
 
 /** "4 going, with Akinyi and Baraka · 1 maybe": never more than names the group already sees. The names are guests with no app, who are not in `people`. */
-export function whoLine(card: Pick<NightCard, "people" | "coming">): string {
+export function whoLine(card: Pick<NightCard, "people" | "coming">, past = false): string {
   const n = peopleCount(card);
   const { count, maybe, guests } = card.coming ?? { count: n.in, maybe: n.maybe, guests: [] };
-  const parts = [`${count} going${withGuests(guests)}`];
+  const parts = [`${count} ${past ? "in" : "going"}${withGuests(guests)}`];
   if (maybe) parts.push(`${maybe} maybe`);
-  if (n.out) parts.push(`${n.out} can't make it`);
+  if (n.out) parts.push(`${n.out} ${past ? "couldn't" : "can't"} make it`);
   return parts.join(" · ");
 }
 

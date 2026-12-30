@@ -22,7 +22,7 @@ import type { Needs, PlanMessage } from "../logic/types";
 import { currentBooking, REPLAN } from "../data/booking";
 import { useBooking } from "../data/bookingPort";
 import { useNightStage } from "../data/useNightStage";
-import { nightIsOn } from "../../night/logic/stage";
+import { isPast, stillOut } from "../../night/logic/stage";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, NoteLine, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
@@ -64,6 +64,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   // Once people are there the plan no longer says if there was a table: the booking does. It also says when an ask is open.
   const table = useBooking(decided ? plan.id : null);
   const stage = useNightStage(d);
+  const past = isPast(stage);
   const ask = decided && plan.status !== "booked" ? currentBooking(table, d.result?.lockedAt) : null;
   const askOpen = !!ask && ask.state !== "confirmed" && !REPLAN.includes(ask.state);
   const steps = planSteps(plan, pitchCount, table?.state === "confirmed" || table?.on === "no_show");
@@ -140,10 +141,10 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   ) : decided ? (
     <View style={PAIR}>
       {/* While the night is on the filled button opens it: who is here, "I'm home safe", the way home. */}
-      {nightIsOn(stage) ? night("primary") : null}
+      {stillOut(stage) ? night("primary") : null}
       {askOpen
-        ? <Button variant={nightIsOn(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="go-booking">See the booking</Button>
-        : <Button variant={nightIsOn(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>}
+        ? <Button variant={stillOut(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="go-booking">See the booking</Button>
+        : <Button variant={stillOut(stage) ? "secondary" : "primary"} style={HALF} onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>}
       {stage === "day" || stage === "over" ? night("secondary") : null}
     </View>
   ) : undefined;
@@ -213,13 +214,13 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
         </>
       ) : null}
 
-      <SectionLabel>Who's coming</SectionLabel>
-      <Pressable role="button" aria-label={`Who's coming: ${comingLine}, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
+      <SectionLabel>{past ? "Who was in" : "Who's coming"}</SectionLabel>
+      <Pressable role="button" aria-label={past ? `Who was in: ${comingLine}` : `Who's coming: ${comingLine}, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
         <Card flat style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
           <AvatarStack people={[...plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe")).map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={30} max={5} />
           <View style={{ flex: 1 }}>
-            <Text variant="label">{`${comingLine}${invited ? ` · ${invited} invited` : ""}`}</Text>
-            <Text variant="caption" color="muted">{open ? "Invite more or see answers" : "See who's coming"}</Text>
+            <Text variant="label">{`${comingLine}${invited && !past ? ` · ${invited} invited` : ""}`}</Text>
+            <Text variant="caption" color="muted">{open ? "Invite more or see answers" : past ? "See who was in" : "See who's coming"}</Text>
           </View>
           <Icon name="caret-right" size={18} color={c["text-muted"]} />
         </Card>
@@ -230,7 +231,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <SectionLabel>Chat</SectionLabel>
       <Chat q={q} d={d} />
 
-      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      {past ? null : <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />}
       {iOrganise && (open || (decided && plan.status !== "happened")) ? (
         <Pressable role="button" feedback="dim" haptic="warning" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
           <Text variant="label" color="error">Call the plan off</Text>

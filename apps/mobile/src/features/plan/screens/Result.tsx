@@ -27,7 +27,7 @@ import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking } from "../data/bookingPort";
 import { currentBooking, planMovedOn } from "../data/booking";
 import { useNightStage } from "../data/useNightStage";
-import { nightIsOn } from "../../night/logic/stage";
+import { isPast, stillOut } from "../../night/logic/stage";
 import { ResultSkeleton } from "../ui/skeletons";
 import { everyoneWhoVoted } from "../ui/deck";
 import { CantMakeIt, NoteLine, PlanFrame, SECTION, nameOf, useBack } from "../ui/parts";
@@ -92,10 +92,10 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const insets = useSafeAreaInsets();
   const back = useBack(`/plan/${d.plan.id}`);
   const plan = d.plan;
-  // From 6am the next morning the page speaks of a night that was.
+  // From 6am the next morning, or the planned end of a plan that ends in the day, the page speaks of what was.
   const stage = useNightStage(d);
-  const on = nightIsOn(stage);
-  const over = stage === "over";
+  const on = stillOut(stage);
+  const over = isPast(stage);
   // The answer to a tap here, until the plan was read after it (`from`: the first read did not bring a result, a later one may).
   const [tapped, setTapped] = useState<{ result: Result | null; from: number | null } | null>(null);
   const changed = tapped && !(tapped.from !== null && d.result && d.at > tapped.from) ? tapped.result : null;
@@ -254,7 +254,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     <>
           <View style={{ marginTop: 4 }}><Mark size={150} dark label={null} /></View>
           <Text variant="caption" weight={600} color="inherit" style={{ ...SECTION, color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
-          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? (over && h.title === "It's on." ? "That's a wrap." : h.title)}</Text>
+          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{offTitle ?? (over && h.title === "It's on." ? (stage === "over" ? "That's a wrap." : "It was on.") : h.title)}</Text>
           {everyonePicked && !offTitle ? <Text variant="body" color="inherit" style={[white, { marginTop: 4 }]} testID="all-picked">{everyoneWhoVoted(winner?.target?.name ?? "one place")}</Text> : null}
 
           {eventNews ? <View style={{ alignSelf: "stretch", marginTop: 16 }} testID="event-changed"><Notice tone="warning">{`${eventNews}. The event page says so now. Check before you go.`}</Notice></View> : null}
@@ -386,7 +386,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : null}
             </View>
           ) : null}
-          {stage === "day" || over ? <View style={{ alignSelf: "stretch", marginTop: 8 }}><Button variant="secondary" full onPress={() => router.push(`/plan/${plan.id}/directions` as never)} testID="open-night">Open the night</Button></View> : null}
+          {stage === "day" || stage === "over" ? <View style={{ alignSelf: "stretch", marginTop: 8 }}><Button variant="secondary" full onPress={() => router.push(`/plan/${plan.id}/directions` as never)} testID="open-night">Open the night</Button></View> : null}
           {over ? null : <CantMakeIt plan={plan} light onChanged={() => void q.refresh()} />}
     </>
   );

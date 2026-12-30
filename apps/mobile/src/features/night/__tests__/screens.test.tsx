@@ -2212,3 +2212,48 @@ describe("the night page, smaller things", () => {
     for (const t of ["travel", "address", "go-home-safe", "go-square-up", "night-now"]) expect(screen.queryByTestId(t), t).toBeNull();
   });
 });
+
+describe("a plan that ends in the day", () => {
+  /** Lunch, 12:30 to 2pm, with no table saved. */
+  const lunch = async (hour: number, status: string, o: { friend?: boolean } = {}) => {
+    const { h, planId, day } = await decidedPlan({ book: false });
+    const p = h.api.plans.get(planId)!;
+    p.proposedWindow = { start: isoAt(day, 12 * 60 + 30), end: isoAt(day, 14 * 60) };
+    p.agreedWindow = null;
+    p.status = status as never;
+    if (o.friend) h.api.asFriendOf(planId, WANJIRU);
+    env.params = { planId };
+    return { h, now: () => Date.parse(isoAt(day, hour * 60)) };
+  };
+  const NOT_PAST = /tonight|\bon now\b|It's on|Who's coming|\d going|Coming/i;
+
+  it.each([[14, "locked", false], [15, "happened", false], [19, "locked", true], [25, "happened", true], [29.75, "happened", false]] as const)("%s o'clock, %s: past words, and every way home", async (hour, status, friend) => {
+    const { h, now } = await lunch(hour, status, { friend });
+    render(withPorts(h, { device: fakeDevice(), now })(<PlanDirectionsScreen />));
+    await find("night-im-home");
+    expect(id("phase-line").textContent).toBe("The planned end has passed. Get home safe.");
+    expect(document.body.textContent).toContain("Who was in");
+    expect(document.body.textContent).not.toMatch(NOT_PAST);
+    expect(getComputedStyle(id("night-im-home")).backgroundColor).toBe("rgb(36, 87, 245)");
+    for (const way of ["were-here", "act-call", "act-ride", "going-home", "share-trip", "go-home-safe"]) expect(id(way), way).toBeTruthy();
+    // These wait for 6am, as for every plan.
+    for (const later of ["go-square-up", "take-prompt"]) expect(screen.queryByTestId(later), later).toBeNull();
+    cleanup();
+    render(withPorts(h, { device: fakeDevice(), now })(<HomeSafeScreen />));
+    expect((await find("im-home")).getAttribute("aria-disabled")).not.toBe("true");
+    expect(id("call-999") && id("call-112")).toBeTruthy();
+  });
+
+  it("before its planned end it is on; from 6am it is a wrap", async () => {
+    const a = await lunch(13.9, "happened");
+    render(withPorts(a.h, { device: fakeDevice(), now: a.now })(<PlanDirectionsScreen />));
+    await find("night-im-home");
+    expect(id("phase-line").textContent).toBe("It's on now. Have a good one.");
+    cleanup();
+    forgetPlanMemory();
+    const b = await lunch(30, "happened");
+    render(withPorts(b.h, { device: fakeDevice(), now: b.now })(<PlanDirectionsScreen />));
+    await waitFor(() => expect(id("phase-line").textContent).toBe("That's a wrap."));
+    expect(id("go-square-up")).toBeTruthy();
+  });
+});

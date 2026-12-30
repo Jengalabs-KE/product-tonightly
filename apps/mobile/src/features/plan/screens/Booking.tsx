@@ -30,7 +30,7 @@ import { bookingError } from "../data/bookingError";
 import { clearJustBooked, isJustBooked } from "../data/justBooked";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { useNightStage } from "../data/useNightStage";
-import { nightIsOn } from "../../night/logic/stage";
+import { isPast, nightIsOn } from "../../night/logic/stage";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { BeforeIBook } from "../booking/PlanForm";
 import { bookingWay, noFormLine } from "../booking/takes";
@@ -84,7 +84,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const [selfMode, setSelfMode] = useState(self);
   const plan = d.plan;
   const stage = useNightStage(d);
-  const gone = stage === "over";
+  const gone = isPast(stage);
   const over = gone || OVER.includes(plan.status);
   // A form for another try is for a booking that ended. Once one is open or booked, the page is about that one.
   const running = !!booking && !REPLAN.includes(booking.state);
@@ -189,8 +189,8 @@ function Tracker({ q, d, booking, pitch, place, sub, arrived, moved, preview, on
   const venue = det.venue;
   const tilly = contextFor("tracker", { name: venue, id: plan.id });
   const iOrganise = plan.myRole === "organiser";
-  // From 6am the next morning the page speaks of a night that was.
-  const gone = useNightStage(d) === "over";
+  // From 6am the next morning, or the planned end of a plan that ends in the day, the page speaks of what was.
+  const gone = isPast(useNightStage(d));
   const over = gone || OVER.includes(plan.status);
   const canCancel = iOrganise && booking.canCancel !== false;
   // No button here can take Tilly's request back: say who can.

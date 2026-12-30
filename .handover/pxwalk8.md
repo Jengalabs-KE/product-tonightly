@@ -68,7 +68,7 @@ Not run: database and API tests, web and other packages (no file of theirs chang
 
 - The table and the counts are here: done.
 - Every finding is closed or has its row: done.
-- Pushed: done, on `claude/pxwalk8-build-sw8wuz`.
+- Pushed: done, on the branch assigned to this piece.
 - No test still runs: done.
 
 ## Known limits
@@ -81,4 +81,4 @@ Not run: database and API tests, web and other packages (no file of theirs chang
 ## What is left
 
 - The one row in `docs/OPEN-ITEMS.md`: the brand's display face.
-- To land: the orchestrator's work. No file here is one a held branch changes, apart from `docs/OPEN-ITEMS.md`.
+- To land: the orchestrator's work (the merge message should not quote this branch's name, decision 146). No file here is one a held branch changes, apart from `docs/OPEN-ITEMS.md`.

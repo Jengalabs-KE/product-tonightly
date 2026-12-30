@@ -91,9 +91,9 @@ database: two runs at once fail each other's tests.
 | `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried or delivered later does not lift it, one sent later does; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a stalled worker never closes a job it no longer holds; a number changed on the page is not written back, also when the new number sent STOP; a venue claim never lifts a STOP. |
 
 | `test/off-holds.test.ts` | "WhatsApp off" holds: a job that can not be carried out is tried until it works, with longer waits and one alarm, also after a stop or a hand-over; nothing is sent meanwhile, also on a second try, after the quiet hours or by a second worker; it reaches people who came in only by a 1:1 plan; on again brings back what was there; a START older than the no does not lift it. |
-| `test/no-table.test.ts` | Every way to say no, by how the person came in, by what fails (also WhatsApp itself, and a save), by what happens next (also START, two noes at one moment, on again for a venue), and two venues on one number: 673 lines, none wrong. `NO_TABLE_OUT=<file>` writes the table. |
+| `test/no-table.test.ts` | Every way to say no, by how the person came in, by what fails (also WhatsApp itself, and a save), by what happens next (also START, two noes at one moment, on again for a venue), and two venues on one number (also START, before and after the page's off): 701 lines, none wrong. `NO_TABLE_OUT=<file>` writes the table. |
 | `test/no-by-other-ways.test.ts` | A no given by STOP or by deleting the account: never dropped, one alarm that names nobody, kept when the deletion is taken back, and what the app says. |
-| `test/two-venues.test.ts` | Two venues on one number: nothing goes while one's off still waits, the other's request goes after it, once, also after a restart; its open booking goes on; a venue that moved to another number. |
+| `test/two-venues.test.ts` | Two venues on one number: nothing goes while one's off still waits, the other's request goes after it, once, also after a restart; its open booking goes on; a venue that moved to another number. A page's off holds against a START or STOP that still waits; a STOP marks both venues; a venue keeps the number that is its owner's own when that account goes. |
 | `test/forgotten.test.ts` | A number is forgotten: whose yes ends and what the proof says (account gone, 12 silent months, an account that stays); a START sent before it is not acted on, a STOP is; a deletion asked for twice. |
 | `test/jobs-while-off.test.ts` | Every job that can be left for this worker, with WhatsApp never on and switched off after it was on: 27 lines. None is counted by the server's health check (its own SQL is read from the script), none is lost, every no holds on the day WhatsApp comes on. `JOBS_TABLE_OUT=<file>` writes the table. |
 | `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. `RANDOM_SEED=<n>` tries another order. |
@@ -210,10 +210,12 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 35. **With WhatsApp off, nothing waits where the health check looks** (`enqueue.ts`, `rest.ts`). Where nobody was ever on
     WhatsApp, a no in the app leaves no job: the saved answer is what counts. Where somebody was, the job stays, and the
     API puts it to rest (due in the year 2100, tries given back), at its start and once a minute while `WA_ENABLED` is not 1.
-    This worker wakes them, oldest first. A job at rest is still a no that waits, so it holds.
+    This worker wakes them, oldest first, and so does the API while `WA_ENABLED` is 1. A job at rest is still a no that waits, so it holds.
 36. **Two venues can share a number.** A page's off is that venue's alone; a STOP is the number's. While the off of one
     still waits, the sender answers `later` for the number: a request goes back in the queue, other words wait with the
     booking, and both go after it. When all venues on the number are off, nothing goes.
+37. **A page's off comes before what the venue wrote** (`jobs.ts`, `pageOffFirst`): before a message from a number is read,
+    every page's off (or change of owner) for a venue on it is carried out. A START never clears a page's off, in the table either.
 37. **A yes ends with the number only if no account that stays has it.** 12 silent months are no answer: the account keeps its
     yes and its link. The proof says why a yes ended: `account-deleted-v1`, `silent-12-months-v1` or `number-removed-v1`.
 38. **What was sent before a number was forgotten is not acted on,** but for a STOP, which counts and gets no answer. Each

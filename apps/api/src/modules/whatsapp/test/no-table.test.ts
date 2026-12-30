@@ -315,6 +315,11 @@ async function oneVenue(way: (typeof VENUE_WAYS)[number], fail: Fail, next: (typ
     await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.command", { name: "venue_optin", placeId: other.placeId }, { maxAttempts: 6 }));
   }
   await e.drain();
+  if (other && STARTS.includes(next)) {
+    // The venue that will say no is the one the number speaks for: the last one the gateway heard of.
+    await e.deps.db.service(null, (tx) => enqueue(tx, "whatsapp.command", { name: "venue_optin", placeId: v.placeId }, { maxAttempts: 6 }));
+    await e.drain();
+  }
   await e.say(v.digits, "hello", { venueLine: true });
   const start0 = reached(v.digits);
   await probe(hash, true);

@@ -145,8 +145,8 @@ describe("a venue's off on its page, and a message of its own that still waits",
     for (const when of ["before", "after"] as const)
       it(`START sent ${when} the off, ${venues === 1 ? "one venue" : "two venues"} on the number: the off stays`, async () => {
         const digits = waNumber();
-        const a = await venueOn(digits);
         const b = venues === 2 ? await venueOn(digits) : null;
+        const a = await venueOn(digits); // the last one speaks for the number
         if (when === "before") await comesIn(digits, "START", { at: new Date(Date.now() - 2000) });
         await off(a);
         await late();

@@ -55,10 +55,13 @@ New tests on the old code (red first):
 
 ```
 agents, venue-told:            Tests  269 failed | 3 passed (272)
-API, pxagent3-venue-told:      Tests  32 failed | 2 passed (34)
+API, pxagent3-venue-told:      Tests  35 failed | 2 passed (37)
 ```
 
-The two names the old machine lacks were added as stand-ins for that run. The rows where the agent runs are red there only because the old code keeps no record of the note; the others are red on the words or the missing note. Three API tests were added after that run. Two of them (the desk has the booking) were shown red by taking their change out; the third is a row where the agent runs or has no message left for the same case.
+The two names the old machine lacks were added as stand-ins for that run. The rows where the agent runs are red there only because the old code keeps no record of the note; the others are red on the words or the missing note.
+
+The 5 that pass on the old code are guards for what already worked: a cancelled table with all messages used (one in each file), a person who says they told the venue, a booking written before this change, and the cancel tap that is used up.
+
 Taken out one at a time, each of these made a test red: the check for a table wanted again, the retry on a plan that moved, the desk's timer, the desk's failed status.
 
 After the change:
@@ -70,7 +73,7 @@ API pxagent3-venue-told, bookings-self:                         Test Files  2 pa
 API pxagent-plan-moved, plans-cancel, plans-handover:           Test Files  3 passed (3)    Tests  95 passed (95)
 API pwfix-pause-booking, pb5-tilly-booking, venue-guard, pxneworg: Test Files  4 passed (4) Tests  120 passed (120)
 API pf25-booking-handoffs, ps34-booking-trust, bookings-self-checkin, bookings-told-time, plans-restore: Test Files  5 passed (5)  Tests  83 passed (83)
-API bookings-self and one more file:                            Test Files  2 passed (2)    Tests  50 passed (50)
+API bookings-self, plans-lifecycle:                             Test Files  2 passed (2)    Tests  50 passed (50)
 ```
 
 One red run, cause shown: `bookings-self` had 1 failure ("This account has been deleted") when four runs went side by side. They shared one counter file for made-up phone numbers, so a number was used twice. With its own counter (`TEST_DB_NAME`) the same code passed 62 of 62.
@@ -87,7 +90,7 @@ Type check and lint are clean for agents and the API's booking files. Not run: t
 | One rule: told only when sent; sent after the lift if it matters; else said | Yes |
 | Quiet hours, STOP, number of messages as they are | Yes, with the choice named above |
 | Switch off, pretend host only | Yes |
-| Each new test red without its change; older tests none weaker | Yes, with the note under "Tests run". One case was added to `state-machine.test.ts` for row T84; no older line changed |
+| Each new test red without its change; older tests none weaker | Yes, but for the 5 guards named under "Tests run". One case was added to `state-machine.test.ts` for row T84; no older line changed |
 | Counts, changed words, pushed | Yes |
 
 ## Known limits and what is left

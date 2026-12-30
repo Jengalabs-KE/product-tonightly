@@ -2,6 +2,7 @@ import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { costOverview } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatDay, nairobiToday, show, usd } from "@/src/lib/format.ts";
+import { BREAKER_STATE, SERVICE, inWords, spendService } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Cost" };
 
@@ -46,17 +47,17 @@ export default async function Cost() {
           ) : (
             todays.map((b) => (
               <tr key={String(b.service)}>
-                <td>{String(b.service)}</td>
+                <td>{inWords(SERVICE, b.service)}</td>
                 <td className="num">{usd(b.spend_micro_usd as number)}</td>
                 <td className="num">{usd(b.cap_micro_usd as number)}</td>
                 <td>
-                  <span className={`badge ${b.breaker_state === "ok" ? "ok" : b.breaker_state === "tripped" ? "bad" : "warn"}`}>{String(b.breaker_state)}</span>
+                  <span className={`badge ${b.breaker_state === "ok" ? "ok" : b.breaker_state === "tripped" ? "bad" : "warn"}`}>{inWords(BREAKER_STATE, b.breaker_state)}</span>
                 </td>
                 {isFounder ? (
                   <td>
                     <ActionForm action="budget.cap" fixed={{ day: today, service: b.service }} submit="Set cap" variant="plain" inline>
                       <div className="field">
-                        <input name="capMicroUsd" data-type="usd" placeholder="New cap in dollars, e.g. 15" aria-label="New cap in dollars" required />
+                        <input name="capMicroUsd" data-type="usd" placeholder="New cap in dollars, up to 1,000" aria-label="New cap in dollars" required />
                       </div>
                       <div className="field">
                         <input name="reason" placeholder="Why (required)" aria-label="Why" required minLength={3} />
@@ -95,7 +96,7 @@ export default async function Cost() {
             spend.map((s, i) => (
               <tr key={i}>
                 <td>{formatDay(String(s.day))}</td>
-                <td>{String(s.service)}</td>
+                <td>{spendService(s.service)}</td>
                 <td className="num">{show(s.runs)}</td>
                 <td className="num">{show(s.failed)}</td>
                 <td className="num">{usd(s.cost_micro_usd as number)}</td>
@@ -112,8 +113,8 @@ export default async function Cost() {
             .map((b, i) => (
               <tr key={i}>
                 <td>{formatDay(String(b.day))}</td>
-                <td>{String(b.service)}</td>
-                <td>{String(b.breaker_state)}</td>
+                <td>{inWords(SERVICE, b.service)}</td>
+                <td>{inWords(BREAKER_STATE, b.breaker_state)}</td>
                 <td className="num">
                   {usd(b.spend_micro_usd as number)} of {usd(b.cap_micro_usd as number)}
                 </td>

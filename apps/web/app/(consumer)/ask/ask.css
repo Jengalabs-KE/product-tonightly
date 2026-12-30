@@ -1,0 +1,5 @@
+/* The 44 px tap height of a source link comes from this variable, which v2.css gives inside .p2 only. Without it
+   the link is drawn over the source line. */
+.c-ask-sources { --space-cell-min: 44px; }
+/* The words after "Open source" are for a screen reader. v2.css hides them inside .p2 only, and this page has none. */
+.c-ask-sources .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -1,7 +1,8 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
-import { bookingEvents, bookingReplies, handoffOf, stuckBookings } from "@/src/server/data.ts";
+import { bookingEvents, bookingReplies, handoffOf, staffNames, stuckBookings } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, relative, show } from "@/src/lib/format.ts";
+import { BOOKING_CAUSE, BOOKING_STATE, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Bookings desk" };
 
@@ -35,7 +36,9 @@ export default async function Bookings() {
   const staff = await requireStaff("bookings");
   const list = await stuckBookings(staff);
   const ids = list.map((b) => String(b.id));
-  const [events, replies] = await Promise.all([bookingEvents(staff, ids), bookingReplies(staff, ids)]);
+  // Names are read only when a colleague holds one of them.
+  const held = list.some((b) => ![undefined, null, staff.userId].includes(handoffOf(b)?.holder));
+  const [events, replies, names] = await Promise.all([bookingEvents(staff, ids), bookingReplies(staff, ids), held ? staffNames(staff) : ({} as Record<string, string>)]);
   const byBooking = new Map<string, typeof events>();
   for (const e of events) byBooking.set(String(e.booking_id), [...(byBooking.get(String(e.booking_id)) ?? []), e]);
   return (
@@ -62,11 +65,11 @@ export default async function Bookings() {
                 <div>
                   <strong>{place?.name ?? "Venue"}</strong> · table for {show(b.party_size)}{b.table_name ? ` under ${String(b.table_name)}` : ""} · {formatTime(b.requested_slot as string)} <span className="badge">{show(b.code)}</span>
                 </div>
-                <span className={`badge ${b.state === "human_review" ? "bad" : "warn"}`}>{show(b.state)}</span>
+                <span className={`badge ${b.state === "human_review" ? "bad" : "warn"}`}>{inWords(BOOKING_STATE, b.state)}</span>
               </div>
               {handoff?.holder ? (
                 <p className="small" data-testid="desk-holder">
-                  {mine ? "You have this booking" : "Someone else on the desk has this booking"}
+                  {mine ? "You have this booking" : `${names[handoff.holder] ?? "Someone else on the desk"} has this booking`}
                   {handoff.taken_at ? ` since ${formatTime(handoff.taken_at)}` : ""}.
                 </p>
               ) : handoff?.with_desk ? (
@@ -91,8 +94,13 @@ export default async function Bookings() {
                 <p className="small muted">
                   {hist
                     .slice(0, 6)
-                    .map((e) => `${show(e.from_state)} → ${show(e.to_state)} (${show(e.cause)}, ${formatTime(e.created_at as string)})`)
+                    .map((e) => `${inWords(BOOKING_STATE, e.from_state)} → ${inWords(BOOKING_STATE, e.to_state)} (${inWords(BOOKING_CAUSE, e.cause)}, ${formatTime(e.created_at as string)})`)
                     .join(" · ")}
+                </p>
+              ) : null}
+              {!b.demo && !handoff?.holder ? (
+                <p className="small muted" data-testid="no-take-over">
+                  No “Take over” here: only bookings at demo venues can be taken over today. Resolve this one below.
                 </p>
               ) : null}
               <div className="row">

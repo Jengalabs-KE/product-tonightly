@@ -36,5 +36,15 @@ select results_eq($$select t.name, e.title, e.price_from_minor, e.starts_at, e.e
                   'what was corrected is saved, and a moved start still takes the end with it');
 select is((select count(*)::int from public.audit_log where action = 'admin.event.edit' and target_id in (select id::text from t)), 4, 'who corrected what is in the log');
 
+-- The step again, from what the database has on record (this folder does not hold the file) ----------------
+create temp table was as select pg_get_functiondef(p.oid) as f, p.proacl::text as rights, p.proowner as owner,
+       (select md5(string_agg(e::text, '|' order by e.id)) from public.events e) as events
+  from pg_proc p where p.oid = 'private.admin_event_edit(uuid, uuid, jsonb, text)'::regprocedure;
+select ok((select cardinality(statements) > 0 from supabase_migrations.schema_migrations where version = '20261224090900'), 'the step''s statements are on record');
+select unnest(statements) from supabase_migrations.schema_migrations where version = '20261224090900' \gexec
+select results_eq($$select pg_get_functiondef(p.oid), p.proacl::text, p.proowner, (select md5(string_agg(e::text, '|' order by e.id)) from public.events e)
+                      from pg_proc p where p.oid = 'private.admin_event_edit(uuid, uuid, jsonb, text)'::regprocedure$$,
+                  'select f, rights, owner, events from was', 'the step can run twice: the same function, rights, owner and events');
+
 select * from finish();
 rollback;

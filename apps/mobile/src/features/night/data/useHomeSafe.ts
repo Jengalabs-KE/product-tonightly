@@ -41,9 +41,9 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
     };
   }, [kv, myId, planId]);
 
-  const store = async (next: HomeSafeSettings) => {
-    setS(next);
-    await saveHomeSafe(kv, myId, planId, next).catch(() => undefined);
+  // One change to the phone's alerts at a time, in the order of the taps: a slow one must not set an alert after "I'm home".
+  const alerting = useRef<Promise<unknown>>(Promise.resolve());
+  const setAlerts = async (next: HomeSafeSettings) => {
     const times = alertTimes(next);
     // Asked of the account, which is gone as soon as a sign-out starts.
     const here = () => session.accountId() === myId;
@@ -54,6 +54,15 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
       // Signed out meanwhile: an alert must not come up for the next person.
       if (!here()) await off();
     } else await off();
+  };
+  const store = async (next: HomeSafeSettings) => {
+    // What was said about asking again no longer holds.
+    setNote(null);
+    setS(next);
+    const saved = saveHomeSafe(kv, myId, planId, next).catch(() => undefined);
+    const job = alerting.current.then(() => saved).then(() => setAlerts(next));
+    alerting.current = job.catch(() => undefined);
+    await job;
   };
 
   // False once the person has left this screen.
@@ -117,9 +126,10 @@ export function useHomeSafe(card: Pick<NightCard, "myId" | "planId">, now: numbe
     }
   };
 
-  const notYet = async () => {
+  /** `t`: the time of the tap, not of the last redraw: before or after the first check decides which alerts stay. */
+  const notYet = async (t: number) => {
     const base = s ?? HOME_SAFE_OFF;
-    await store({ ...base, on: true, at: base.at ?? now, snoozedAt: now });
+    await store({ ...base, on: true, at: base.at ?? t, snoozedAt: t });
     setNote({ text: "We'll ask again in 30 minutes.", tone: "plain" });
   };
 

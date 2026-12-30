@@ -223,11 +223,17 @@ export function ActivityScreen() {
           ))}
         </View>
       ) : null}
-      {notices.error && !notices.data ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
+      {notices.error && !notices.data ? (
+        <View style={{ marginTop: space[3], gap: space[2] }}>
+          <Notice tone="error">{notices.error}</Notice>
+          {/* When the list failed too, its own "Try again" below reads both. */}
+          {feed.error && !feed.data ? null : <Button variant="secondary" size="sm" style={{ alignSelf: "flex-start" }} onPress={() => void notices.reload()} testID="notices-retry">Try again</Button>}
+        </View>
+      ) : null}
 
       <View style={{ marginTop: space[4] }}>
         {feed.error && feed.data ? <Notice tone="dusk">{STALE}</Notice> : null}
-        {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error && !feed.data ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> :
+        {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error && !feed.data ? <LoadError message={feed.error} onRetry={() => { void feed.reload(); void notices.reload(); }} /> :
           items.length === 0 ? (
             <EmptyState kind="no-plans" title="Nothing needs you" body="Invites, votes and plan updates show up here." action="Start a plan" onAction={() => router.push("/plans")} />
           ) : null}

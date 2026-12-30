@@ -63,6 +63,8 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
   const [pick, ...rest] = view?.cards ?? [];
   const check = view?.check ?? [];
   const needsUsed = result?.status === "answer" && result.answer.kind === "no_results" && !!result.answer.savedNeeds;
+  // Today's asks are used: the panel says so once, in place of Tilly's line, and nothing about matches.
+  const limited = result?.status === "answer" && result.answer.kind === "rate_limited";
   return (
     <>
       <div className="c-narrow" role="status" style={{ marginTop: "1rem" }}>
@@ -75,15 +77,13 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
             </Notice>
           </div>
         ) : null}
-        {view ? <Bubble avatar={avatar}>{view.words}</Bubble> : null}
+        {view && !limited ? <Bubble avatar={avatar}>{view.words}</Bubble> : null}
+        {/* pb2b: the limit, and Plus offered here only. */}
+        {limited ? <TillyLimitPanel member={who === "member" && !ended} guest={who === "guest" || ended} /> : null}
         {needsUsed ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }} data-testid="change-food-needs">Change your food needs</Link> : null}
         {result?.status === "failed" ? <Notice tone={result.saidNo ? "dusk" : "warning"}>{result.message}</Notice> : null}
         {result?.status === "failed" && result.saidNo ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }}>Privacy and consents</Link> : null}
       </div>
-      {/* pb2b: Tilly says today's asks are used: the limit, and Plus offered here only. */}
-      {result?.status === "answer" && result.answer.kind === "rate_limited" ? (
-        <div className="c-narrow" style={{ marginTop: "1rem" }}><TillyLimitPanel member={who === "member" && !ended} guest={who === "guest" || ended} /></div>
-      ) : null}
       {view?.notes.map((n) => <div key={n} style={{ marginTop: "0.75rem" }}><Notice tone="dusk">{n}</Notice></div>)}
 
       {check.length ? (
@@ -120,7 +120,7 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         </div>
       ) : null}
 
-      {view && !pick && !check.length && !needsUsed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
+      {view && !limited && !pick && !check.length && !needsUsed ? <EmptyState kind="no-results" body="Try fewer words, another area, or explore by kind of place." /> : null}
     </>
   );
 }

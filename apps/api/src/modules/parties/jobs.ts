@@ -57,6 +57,17 @@ export async function notifyAll(tx: Tx, userIds: string[], type: string, payload
            select u, ${type}, ${tx.json(payload as never)} from unnest(${userIds}::uuid[]) as u`;
 }
 
+/**
+ * A new decision about a guest: an earlier "You're in" or "Not this time" for this party that has not gone out yet,
+ * or that is only a line in their Activity, no longer holds. What was sent stays as it was.
+ */
+export async function dropOldDecision(tx: Tx, planId: string, userId: string): Promise<void> {
+  await tx`update public.notifications
+              set state = 'suppressed', suppression_reason = 'stale', channel = null, content = null, last_error = 'a newer decision', updated_at = now()
+            where user_id = ${userId} and type in ('party_accepted', 'party_declined') and payload ->> 'planId' = ${planId}
+              and (state = 'queued' or (state = 'suppressed' and channel = 'in_app'))`;
+}
+
 export const partyJobHandlers: Record<string, JobHandler> = {
   "party.reminder": (deps: Deps, job) =>
     // PARTIES off: a reminder would lead to a page that is not there.

@@ -62,9 +62,11 @@ added to an open report moves it up, and earlier words stay in the note, harassm
   `party_cancelled`, `party_reminder` (guests). Payloads hold IDs only.
   A new type needs its row in `services/notify/src/catalogue.ts`; `services/notify/test/api-written-types.test.ts` is red without it.
 - **One way to call it off: `cancelParty`.** The plan route for calling off, and the host leaving, answer 409 for a
-  party (`CALL_OFF_ON_ITS_PAGE` in `off.ts`), because they would tell no guest. A party that is off stays off.
+  party (`CALL_OFF_ON_ITS_PAGE` in `off.ts`; for the host leaving, inside `removeMember`, after who asks is known), because they would tell no guest. A party that is off stays off.
 - **Deciding on a guest:** `was` is how the guest stood on the host's screen. If they stand differently now, the answer
-  is 409 with what happened, and nothing changes. The same answer twice tells the guest once.
+  is 409 with what happened, and nothing changes. The same answer twice tells the guest once. A new decision drops
+  the guest's earlier "You're in" or "Not this time" if it has not gone out yet (`dropOldDecision`). A no to somebody
+  who had been let in carries `wasLetIn`, so it stays a line in their Activity also when they turned the notice off.
 - **The guest list** leaves out deleted accounts and anybody across a block with the host.
 - **Reminders:** `party.reminder` jobs, queued for the day before and 3 hours before, to the host and
   every accepted guest who is coming. A new time bumps `plans.state_version`, so old reminders do

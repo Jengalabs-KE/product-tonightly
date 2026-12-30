@@ -51,31 +51,50 @@ export function inOrder(guests: readonly Guest[], order: readonly string[]): str
 const names = (list: string[]): string =>
   list.length > 4 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : (list[0] ?? "");
 
-/** The guests who hear that the party is off: they said going or maybe, and were not told no. */
-const hears = (guests: readonly Guest[]) => guests.filter((g) => g.answer !== "cant" && !g.declined);
+/**
+ * What a host reads about notices. A guest may have turned them off, never said yes to them, have no app, have had
+ * three that day, or be in quiet hours. The host is never told which: so the words promise no more than is true for
+ * all of them, and ask the host to check.
+ */
+export const GET_A_NOTICE = "Guests with the app get a notice, unless they turned notices off.";
+const CHECK = "Check with anyone who doesn't answer you.";
+/** An open page may still show it: on the web until it is loaded again, on a phone until it is back in touch. */
+const ADDRESS_GOES = "The address goes from a guest's page when it loads again, and they may have seen it already.";
+
+/** Guests who answered on the web have no app to get a notice in. They are named, and the host tells them. */
+export function webWords(web: readonly Guest[]): string {
+  const many = web.length > 1;
+  return `${names(web.map(guestName))} answered on the web and ${many ? "get" : "gets"} no notice. Tell ${many ? "them" : "this guest"} yourself.`;
+}
+const onWeb = (g: Guest) => g.kind === "guest";
+
+/** Those a call-off is for: they said going or maybe, and were not told no. */
+const concerns = (guests: readonly Guest[]) => guests.filter((g) => g.answer !== "cant" && !g.declined);
+
+/** Who gets a notice of a call-off, and who does not. The same before it and after it. */
+function whoIsTold(guests: readonly Guest[] | null): string {
+  const to = guests && concerns(guests);
+  // "Your list": somebody across a block is not on it, and nothing here says so.
+  if (to && !to.length) return "Nobody on your guest list said Going or Maybe, so there is nobody for you to tell.";
+  const app = `${GET_A_NOTICE} It goes to those who said Going or Maybe, and can come later or show only in Activity. ${CHECK}`;
+  if (!to) return `${app} Anyone who answered on the web gets no notice. Tell them yourself.`;
+  const web = to.filter(onWeb);
+  return [web.length < to.length ? app : "", web.length ? webWords(web) : ""].filter(Boolean).join(" ");
+}
 
 /** Before the host calls it off. */
-export function beforeCallOff(guests: readonly Guest[] | null): string {
-  const who = guests && hears(guests).length === 0
-    ? "Nobody has said Going or Maybe, so there is nobody to tell."
-    : "Guests with the app who said Going or Maybe get a notice, also those still waiting for you.";
-  return `${who} The address goes from every guest's page. You can't undo this.`;
+export const beforeCallOff = (guests: readonly Guest[] | null): string => `${whoIsTold(guests)} ${ADDRESS_GOES} You can't undo this.`;
+/** After it. */
+export const afterCallOff = (guests: readonly Guest[] | null): string => `You called this party off. ${whoIsTold(guests)}`;
+
+/** Before a guest who was let in is taken off the list. Somebody who can't come gets no notice, and needs none. */
+export function beforeTakeOff(g: Guest): string {
+  const told = g.answer === "cant" ? "" : onWeb(g) ? `${webWords([g])} ` : `${GET_A_NOTICE} It can come later or show only in Activity. ${CHECK} `;
+  return `${told}${ADDRESS_GOES}`;
 }
 
-/**
- * After it. Somebody who answered on the web has no app to get a notice in, so "everyone was told" would not be
- * true: they are named, and the host tells them.
- */
-export function afterCallOff(guests: readonly Guest[] | null): string {
-  const off = "You called this party off.";
-  if (!guests) return `${off} Guests with the app who said Going or Maybe get a notice. Anyone who answered on the web does not: tell them yourself.`;
-  const to = hears(guests);
-  if (!to.length) return `${off} Nobody had said Going or Maybe, so there was nobody to tell.`;
-  const web = to.filter((g) => g.kind === "guest");
-  if (!web.length) return `${off} Everyone who said Going or Maybe gets a notice.`;
-  const them = `${names(web.map(guestName))} answered on the web and ${web.length > 1 ? "get" : "gets"} no notice. Tell ${web.length > 1 ? "them" : "this guest"} yourself.`;
-  return web.length === to.length ? `${off} ${them}` : `${off} The guests with the app get a notice. ${them}`;
-}
+/** The word that stays under a guest who was just told no: only for one who gets no notice of it. */
+export const afterNo = (g: Guest): string | null => (g.answer !== "cant" && onWeb(g) ? webWords([g]) : null);
 
 /** What the server says now about a guest whose tap did not stand, or whose row changed under it. */
 export function changedText(before: Guest, now: Guest): string | null {

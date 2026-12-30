@@ -185,7 +185,7 @@ export function PartyScreen({ pollMs = POLL_MS }: { pollMs?: number }) {
           <Icon name="map-pin" size={20} color={c["text-muted"]} />
           <View style={{ flex: 1 }}>
             <Text variant="label">{address ?? state.view.venue?.name ?? p.areaName ?? (isHost ? "No address yet" : state.view.rsvp?.declined || p.status === "cancelled" ? "No address for this one" : "Shown once the host lets you in")}</Text>
-            {isHost && address ? <Text variant="caption" color="muted">Only guests you let in see this.</Text> : null}
+            {isHost && address && p.status !== "cancelled" ? <Text variant="caption" color="muted">Shown only to guests you let in.</Text> : null}
           </View>
         </Card></View>
 
@@ -194,7 +194,8 @@ export function PartyScreen({ pollMs = POLL_MS }: { pollMs?: number }) {
             <Text variant="label" color="error">Call the party off</Text>
           </Pressable>
         ) : null}
-        <Sheet open={callOff.open} title="Call the party off?" onClose={() => setCallOff({ open: false, busy: callOff.busy, error: null })}>
+        {/* Gone once the page reads that the party is off, also when the answer to this very tap was lost. */}
+        <Sheet open={callOff.open && p.status === "open"} title="Call the party off?" onClose={() => setCallOff({ open: false, busy: callOff.busy, error: null })}>
           <View style={{ gap: 12 }}>
             <Text variant="body" color="text-2">{beforeCallOff(list.guests)}</Text>
             {callOff.error ? <Notice tone="warning">{callOff.error}</Notice> : null}

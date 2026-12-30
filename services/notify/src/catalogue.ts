@@ -76,6 +76,12 @@ export interface TypeDef {
    * across a block with the host, does not get it.
    */
   partyGuest?: "answered" | "let_in" | "refused";
+  /**
+   * Turned off, it is still a line in Activity (never on the lock screen), because somebody could travel for nothing:
+   * "always", or "was_let_in" when the guest had been let in before (payload.wasLetIn). What no longer fits, or is
+   * across a block, is not kept.
+   */
+  keepsLine?: "always" | "was_let_in";
   /** Pushed at once: quiet hours do not hold it (T25, table lost). */
   ignoresQuiet?: boolean;
 }
@@ -121,10 +127,10 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "party_join_request", label: "Someone wants to come to your party", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside" }),
   T({ type: "party_rsvp", label: "A guest answers your party", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside" }),
   T({ type: "party_accepted", label: "You're let in to a party", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside", partyGuest: "let_in" }),
-  T({ type: "party_declined", label: "A host can't fit you in", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside", partyGuest: "refused" }),
+  T({ type: "party_declined", label: "A host can't fit you in", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false, planCap: "outside", partyGuest: "refused", keepsLine: "was_let_in" }),
   T({ type: "party_updated", label: "A party changes", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "answered" }),
   T({ type: "party_message", label: "A host writes to the guests", group: "plans", base: "plan", planBound: true, liveStates: PARTY_ON, whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "let_in" }),
-  T({ type: "party_cancelled", label: "A party is called off", group: "plans", base: "plan", planBound: true, liveStates: ["cancelled"], whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "answered" }),
+  T({ type: "party_cancelled", label: "A party is called off", group: "plans", base: "plan", planBound: true, liveStates: ["cancelled"], whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside", partyGuest: "answered", keepsLine: "always" }),
 
   // Reminders (made here, docs/product/03 E2 and 09) --------------------------------------------
   // The one reminder counts for a friend and for the organiser (plan/G3-PARTS.md table).

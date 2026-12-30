@@ -30,6 +30,7 @@ export function fakePartyApi() {
   const calls: Array<{ method: string; path: string; body: unknown; query: string }> = [];
   /** Set to hold the next writes until `release` is called; `lose` takes the write and loses the answer. */
   let gate: Promise<void> | null = null;
+  let gateFor = "";
   let lose = false;
   let noList = false;
   let failWith: { status: number; code: string; message: string } | "offline" | null = null;
@@ -107,7 +108,7 @@ export function fakePartyApi() {
         if (!r) return err(404, "not_found", "That person isn't on the guest list any more.");
         const standing = r.accepted ? "let_in" : r.declined ? "refused" : "waiting";
         if (standing === (body!.accept ? "let_in" : "refused")) return json(200, row(seg[3]!, r));
-        if (body!.was && body!.was !== standing) return err(409, "conflict", standing === "let_in" ? "They were already let in from another phone." : "They were already told no from another phone.");
+        if (body!.was && body!.was !== standing) return err(409, "conflict", standing === "let_in" ? "They were already let in from another phone." : "Not this time was already chosen on another phone.");
         if (body!.accept && r.answer === "cant") return err(409, "conflict", "They can't come any more, so there is nobody to let in.");
         r.accepted = !!body!.accept;
         r.declined = !body!.accept;
@@ -131,8 +132,9 @@ export function fakePartyApi() {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, body, query: u.search });
-    if (gate && method === "POST") await gate;
-    if (lose && method === "POST") {
+    const held = method === "POST" && path.includes(gateFor);
+    if (gate && held) await gate;
+    if (lose && method === "POST" && !(gateFor && held)) {
       lose = false;
       handle(method, path, body, ME, u.searchParams);
       throw new TypeError("Network request failed");
@@ -145,10 +147,11 @@ export function fakePartyApi() {
     fetch: fetchImpl,
     calls,
     parties,
-    /** Holds every write until the function it returns is called. */
-    hold() {
+    /** Holds every write (or only those about this guest) until the function it returns is called. */
+    hold(only = "") {
+      gateFor = only;
       let go = () => {};
-      gate = new Promise((r) => { go = () => { gate = null; r(); }; });
+      gate = new Promise((r) => { go = () => { gate = null; gateFor = ""; r(); }; });
       return go;
     },
     /** The guest list alone can't be read. */

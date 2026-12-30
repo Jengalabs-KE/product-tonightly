@@ -9,8 +9,9 @@ import { memoryKv } from "@/src/shell/kv.web";
 import { makePrefs } from "@/src/shell/prefs";
 import { SessionStore } from "@/src/shell/session";
 import { ShellProvider } from "@/src/shell/Shell";
+import * as sayer from "../../plan/ui/say";
 import { PartyScreen } from "../screens/Party";
-import { afterCallOff, beforeCallOff, choices, countsOf, inOrder, type Guest } from "../logic/guests";
+import { afterCallOff, afterNo, beforeCallOff, beforeTakeOff, choices, countsOf, inOrder, type Guest } from "../logic/guests";
 import { fakePartyApi, ME, type Rsvp } from "./fakePartyApi";
 
 const env = vi.hoisted(() => ({ params: {} as Record<string, string> }));
@@ -26,6 +27,12 @@ vi.setConfig({ testTimeout: 20_000 });
 
 const STREET = "House 14, Test Lane (made up)";
 const Q = "Any food allergies?";
+// The host's words, whole.
+const APP = "Guests with the app get a notice, unless they turned notices off. It goes to those who said Going or Maybe, and can come later or show only in Activity. Check with anyone who doesn't answer you.";
+const APP_ONE = "Guests with the app get a notice, unless they turned notices off. It can come later or show only in Activity. Check with anyone who doesn't answer you.";
+const WEB = (name: string) => `${name} answered on the web and gets no notice. Tell this guest yourself.`;
+const ADDRESS = "The address goes from a guest's page when it loads again, and they may have seen it already.";
+const NOBODY = "Nobody on your guest list said Going or Maybe, so there is nobody for you to tell.";
 const id = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
 const [OTIENO, GRACE, HALIMA, JUMA] = [id(1), id(2), id(3), id(4)] as const;
 const rsvp = (name: string, o: Partial<Rsvp> = {}): Rsvp => ({ name, answer: "going", accepted: false, plusOnes: 0, at: "2030-01-01T10:00:00.000Z", ...o });
@@ -147,7 +154,7 @@ describe("Let in and Not this time", () => {
     fireEvent.click(notNow(OTIENO)!);
     expect(decisions(api)).toEqual([]);
     expect(await screen.findByText("Take Otieno off the list?")).toBeTruthy();
-    expect(screen.getByText("They're told you can't fit them in. The address goes from their page, but they may have seen it already.")).toBeTruthy();
+    expect(screen.getByText(`${APP_ONE} ${ADDRESS}`)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByTestId("party-take-off")); });
     await waitFor(() => expect(decisions(api)).toEqual([{ accept: false, was: "let_in" }]));
     expect(row(OTIENO).textContent).toContain("You said not this time");
@@ -192,6 +199,65 @@ describe("Let in and Not this time", () => {
     expect(letIn(GRACE)).toBeNull();
   });
 
+  it("two at once and one answer lost: read again when the last is back, so no failure stands that was none", async () => {
+    const { api } = await open({ [OTIENO]: rsvp("Otieno"), [GRACE]: rsvp("Grace") });
+    api.loseNextAnswer();
+    const release = api.hold(GRACE);
+    fireEvent.click(letIn(GRACE)!);
+    await act(async () => { fireEvent.click(letIn(OTIENO)!); });
+    // The list can't be read yet: Grace's tap is still on its way.
+    expect((await screen.findByTestId(`party-guest-note-${OTIENO}`)).textContent).toContain("That didn't go through");
+    await act(async () => release());
+    await waitFor(() => expect(row(OTIENO).textContent).toContain("On the list"));
+    expect(screen.queryByTestId(`party-guest-note-${OTIENO}`)).toBeNull();
+    expect(row(GRACE).textContent).toContain("On the list");
+  });
+
+  it("two at once and one really failed: its word stands", async () => {
+    const { api, p } = await open({ [OTIENO]: rsvp("Otieno"), [GRACE]: rsvp("Grace") });
+    const release = api.hold(GRACE);
+    fireEvent.click(letIn(GRACE)!);
+    p.rsvps.get(OTIENO)!.answer = "cant";
+    await act(async () => { fireEvent.click(letIn(OTIENO)!); });
+    await act(async () => release());
+    await waitFor(() => expect(row(OTIENO).textContent).toContain("Can't go"));
+    expect(screen.getByTestId(`party-guest-note-${OTIENO}`).textContent).toBe("Otieno: They can't come any more, so there is nobody to let in.");
+  });
+
+  it("no to a guest who answered on the web: the host reads that they get no notice, waiting or let in", async () => {
+    await open({ [GRACE]: rsvp("Grace", { kind: "guest" }), [HALIMA]: rsvp("Halima", { kind: "guest", accepted: true }), [OTIENO]: rsvp("Otieno") });
+    await act(async () => { fireEvent.click(notNow(GRACE)!); });
+    expect((await screen.findByTestId(`party-guest-note-${GRACE}`)).textContent).toBe(WEB("Grace"));
+    fireEvent.click(notNow(HALIMA)!);
+    expect(await screen.findByText(`${WEB("Halima")} ${ADDRESS}`)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByTestId("party-take-off")); });
+    expect((await screen.findByTestId(`party-guest-note-${HALIMA}`)).textContent).toBe(WEB("Halima"));
+    // With the app there is no such word.
+    await act(async () => { fireEvent.click(notNow(OTIENO)!); });
+    expect(row(OTIENO).textContent).toContain("You said not this time");
+    expect(screen.queryByTestId(`party-guest-note-${OTIENO}`)).toBeNull();
+  });
+
+  it("no to a web guest whose answer was lost on the way: the word is there all the same", async () => {
+    const { api } = await open({ [GRACE]: rsvp("Grace", { kind: "guest" }) });
+    api.loseNextAnswer();
+    await act(async () => { fireEvent.click(notNow(GRACE)!); });
+    await waitFor(() => expect(row(GRACE).textContent).toContain("You said not this time"));
+    expect(screen.getByTestId(`party-guest-note-${GRACE}`).textContent).toBe(WEB("Grace"));
+  });
+
+  it("said aloud after a no: what the host did, never that the guest was told", async () => {
+    const aloud = vi.spyOn(sayer, "say").mockImplementation(() => {});
+    await open({ [OTIENO]: rsvp("Otieno"), [GRACE]: rsvp("Grace", { kind: "guest" }) });
+    await act(async () => { fireEvent.click(notNow(OTIENO)!); });
+    await act(async () => { fireEvent.click(notNow(GRACE)!); });
+    await waitFor(() => expect(aloud.mock.calls.map((c) => c[0])).toEqual([
+      "You said not this time to Otieno. Guests with the app get a notice, unless they turned notices off.",
+      `You said not this time to Grace. ${WEB("Grace")}`,
+    ]));
+    aloud.mockRestore();
+  });
+
   it("a guest who left: the row goes, and a line says so", async () => {
     const { p } = await open({ [OTIENO]: rsvp("Otieno"), [GRACE]: rsvp("Grace") });
     p.rsvps.delete(OTIENO);
@@ -206,13 +272,31 @@ describe("calling it off", () => {
   it("asks first, calls cancelParty once, says who is not told, and offers no Undo", async () => {
     const { api } = await open({ [OTIENO]: rsvp("Otieno", { accepted: true }), [GRACE]: rsvp("Grace", { kind: "guest" }) });
     fireEvent.click(screen.getByTestId("party-call-off"));
-    expect(await screen.findByText("Guests with the app who said Going or Maybe get a notice, also those still waiting for you. The address goes from every guest's page. You can't undo this.")).toBeTruthy();
+    expect(await screen.findByText(`${APP} ${WEB("Grace")} ${ADDRESS} You can't undo this.`)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByTestId("party-call-off-confirm")); });
     const ended = await screen.findByTestId("party-ended");
-    expect(ended.textContent).toBe("You called this party off. The guests with the app get a notice. Grace answered on the web and gets no notice. Tell this guest yourself. The link no longer takes RSVPs.");
+    expect(ended.textContent).toBe(`You called this party off. ${APP} ${WEB("Grace")} The link no longer takes RSVPs.`);
     expect(api.calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual([expect.stringMatching(/^\/parties\/[^/]+\/cancel$/)]);
     expect(document.body.textContent).not.toMatch(/undo it|Bring it back|Everyone in it was told/i);
     expect(letIn(GRACE)).toBeNull();
+  });
+
+  it("the answer was lost but the server took it: the question goes, and the page says it is off", async () => {
+    const { api } = await open({ [OTIENO]: rsvp("Otieno") });
+    api.loseNextAnswer();
+    fireEvent.click(screen.getByTestId("party-call-off"));
+    await act(async () => { fireEvent.click(await screen.findByTestId("party-call-off-confirm")); });
+    await screen.findByTestId("party-ended");
+    await waitFor(() => expect(screen.queryByTestId("party-call-off-confirm")).toBeNull());
+    expect(document.body.textContent).not.toContain("We can't reach Plansy");
+  });
+
+  it("called off on another phone while the question is open: the question goes", async () => {
+    const { p } = await open({ [OTIENO]: rsvp("Otieno") }, { pollMs: 30 });
+    fireEvent.click(screen.getByTestId("party-call-off"));
+    await screen.findByTestId("party-call-off-confirm");
+    p.status = "cancelled";
+    await waitFor(() => expect(screen.queryByTestId("party-call-off-confirm")).toBeNull());
   });
 
   it("offline: the party stays on and the sheet says so", async () => {
@@ -223,6 +307,13 @@ describe("calling it off", () => {
     expect(await screen.findByText(/We can't reach Plansy right now/)).toBeTruthy();
     expect(screen.queryByTestId("party-ended")).toBeNull();
   });
+});
+
+it("under the address: who is shown it while the party is on, and nothing once it is off", async () => {
+  const { p } = await open({}, { pollMs: 30 });
+  expect(screen.getByTestId("party-where").textContent).toBe(`${STREET}Shown only to guests you let in.`);
+  p.status = "cancelled";
+  await waitFor(() => expect(screen.getByTestId("party-where").textContent).toBe(STREET));
 });
 
 describe("a guest's open page", () => {
@@ -273,10 +364,50 @@ describe("the rules in words and numbers", () => {
     expect(choices(g("a", { answer: "cant", accepted: true }))).toEqual({ letIn: false, notThisTime: true });
   });
   it("everyone was told is said only when it is so", () => {
-    expect(afterCallOff([])).toBe("You called this party off. Nobody had said Going or Maybe, so there was nobody to tell.");
-    expect(afterCallOff([g("a"), g("b", { answer: "cant", kind: "guest" }), g("c", { declined: true, kind: "guest" })])).toBe("You called this party off. Everyone who said Going or Maybe gets a notice.");
+    expect(afterCallOff([])).toBe(`You called this party off. ${NOBODY}`);
+    expect(afterCallOff([g("a"), g("b", { answer: "cant", kind: "guest" }), g("c", { declined: true, kind: "guest" })])).toBe(`You called this party off. ${APP}`);
     expect(afterCallOff(["a", "b", "c", "d", "e"].map((x) => g(x, { kind: "guest" })))).toBe("You called this party off. a, b, c and 2 more answered on the web and get no notice. Tell them yourself.");
-    expect(afterCallOff(null)).toContain("Anyone who answered on the web does not: tell them yourself.");
-    expect(beforeCallOff([])).toContain("there is nobody to tell");
+    expect(afterCallOff(null)).toBe(`You called this party off. ${APP} Anyone who answered on the web gets no notice. Tell them yourself.`);
+    expect(beforeCallOff([])).toBe(`${NOBODY} ${ADDRESS} You can't undo this.`);
+    expect(beforeCallOff(null)).toContain("Anyone who answered on the web gets no notice. Tell them yourself.");
+  });
+
+  // What each kind of guest gets is tried in services/notify/test/db/parties.test.ts. The phone knows only who
+  // answered on the web; for all the others the words must leave room for no notice, a late one, or a line in Activity.
+  const all = (x: Guest) => [beforeCallOff([x]), afterCallOff([x]), beforeTakeOff({ ...x, accepted: true })];
+  const PROMISE = /\btold\b|everyone|every guest|gets a notice|will get|goes from every/i;
+  it.each([
+    ["the app and notices on", "Guests with the app get a notice"],
+    ["this notice off, or all of them", "unless they turned notices off"],
+    ["an account but no app, or no yes to notices", "Check with anyone who doesn't answer you."],
+    ["three plan notices that day", "show only in Activity"],
+    ["quiet hours", "can come later"],
+  ])("true for a guest with %s", (_kind, words) => {
+    for (const said of all(g("Otieno"))) {
+      expect(said).toContain(words);
+      expect(said).not.toMatch(PROMISE);
+      // Never who.
+      expect(said).not.toContain("Otieno");
+    }
+  });
+  it("true for a guest who answered on the web: named, and no notice promised", () => {
+    for (const said of all(g("Grace", { kind: "guest" }))) {
+      expect(said).toContain(WEB("Grace"));
+      expect(said).not.toMatch(/get a notice|told/);
+    }
+    expect(afterNo(g("Grace", { kind: "guest" }))).toBe(WEB("Grace"));
+    expect(afterNo(g("Otieno"))).toBeNull();
+    // Can't come: the server sends nothing, and nothing is to be told.
+    expect(afterNo(g("Grace", { kind: "guest", answer: "cant" }))).toBeNull();
+    expect(beforeTakeOff(g("Grace", { kind: "guest", answer: "cant", accepted: true }))).toBe(ADDRESS);
+  });
+  it("true with somebody across a block, who is not on the list: only the list is spoken of", () => {
+    for (const said of [beforeCallOff([]), afterCallOff([])]) {
+      expect(said).toContain("on your guest list");
+      expect(said).not.toMatch(/block|nobody gets/i);
+    }
+  });
+  it("true for a web page that is still open: the address goes when it loads again", () => {
+    for (const said of [beforeCallOff([g("Grace", { kind: "guest" })]), beforeTakeOff(g("Grace", { kind: "guest", accepted: true }))]) expect(said).toContain(ADDRESS);
   });
 });

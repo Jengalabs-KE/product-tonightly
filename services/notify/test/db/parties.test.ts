@@ -4,7 +4,7 @@ import { MockPush, MockWhatsApp } from "../../src/channels/mock";
 import { DEFAULT_CONFIG } from "../../src/config";
 import { Notifier } from "../../src/service";
 import { zoned } from "../../src/time";
-import { closeAll, owner, person, plan, rows, service, type Person } from "./world";
+import { closeAll, owner, pastSend, person, plan, rows, service, type Person, type PersonOptions } from "./world";
 
 // Party notices on the real tables: a guest is a row in party_rsvps, never a plan member.
 const at = (hhmm: string, date = "2027-02-05") => zoned(date, hhmm, "Africa/Nairobi");
@@ -98,5 +98,79 @@ describe("party notices reach the people they are for", () => {
     await queue(host, "party_join_request", { planId: p.id, userId: guest.id });
     expect((await drained(guest)).sent).toEqual([]);
     expect((await drained(host)).sent).toEqual([]);
+  });
+});
+
+// pxparty1-fix1: what each kind of guest gets, for a call-off and for a no after they were let in. The host's words
+// on the phone rest on this table (.handover/pxparty1-fix1.md).
+type Kind = { o?: PersonOptions; off?: string; busy?: boolean; block?: boolean };
+const KINDS: [string, Kind, { sent: number; line: number }][] = [
+  ["the app and notices on", {}, { sent: 1, line: 1 }],
+  ["this notice off", { off: "own" }, { sent: 0, line: 1 }],
+  ["all notices off", { off: "all" }, { sent: 0, line: 1 }],
+  ["an account, no app", { o: { devices: 0 } }, { sent: 0, line: 1 }],
+  ["an app, never a yes to notices", { o: { notifications: null } }, { sent: 0, line: 1 }],
+  ["three plan notices that day already", { busy: true }, { sent: 0, line: 1 }],
+  ["answered on the web", { o: { kind: "guest", devices: 0, notifications: null } }, { sent: 0, line: 1 }],
+  ["across a block with the host", { block: true }, { sent: 0, line: 0 }],
+];
+const NEWS = [["party_cancelled", "cancelled", "let_in", {}], ["party_declined", "gathering", "refused", { wasLetIn: true }]] as const;
+const turnOff = (p: Person, type: string) => owner()`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${p.id}, ${type}, false, false)`;
+const linesOf = async (p: Person, now = at("15:00")) => (await listActivity(service(), p.id, { limit: 30, now })).items.map((i) => i.type).filter((t) => t.startsWith("party_"));
+
+describe.each(NEWS)("%s, for each kind of guest", (type, status, standing, extra) => {
+  it.each(KINDS)("%s", async (_name, k, want) => {
+    const host = await person("Zawadi");
+    const guest = await person("Otieno", k.o);
+    const p = await party(host, status);
+    await answer(p.id, guest, "going", standing);
+    if (k.off) await turnOff(guest, k.off === "own" ? type : "all");
+    if (k.busy) for (const t of ["09:30", "10:30", "11:30"]) await pastSend(guest.id, "plan_locked", "plan", at(t));
+    if (k.block) await owner()`insert into public.blocks (blocker_id, blocked_id) values (${guest.id}, ${host.id})`;
+    await queue(guest, type, { planId: p.id, ...extra });
+    expect((await drained(guest)).sent).toHaveLength(want.sent);
+    expect(await linesOf(guest)).toEqual(want.line ? [type] : []);
+  });
+
+  it("quiet hours: nothing at night, the notice in the morning", async () => {
+    const guest = await person("Otieno");
+    const p = await party(await person("Zawadi"), status);
+    await answer(p.id, guest, "going", standing);
+    await owner()`insert into public.notifications (user_id, type, payload, created_at) values (${guest.id}, ${type}, ${owner().json({ planId: p.id, ...extra })}, ${at("23:30")})`;
+    const push = new MockPush();
+    const run = (now: Date) => new Notifier({ db: service(), push, whatsapp: new MockWhatsApp(), clock: () => now, config: DEFAULT_CONFIG }).drain(100, { userId: guest.id });
+    await run(at("23:31"));
+    expect([push.sent.length, await linesOf(guest, at("23:32"))]).toEqual([0, []]);
+    await run(at("09:05", "2027-02-06"));
+    expect([push.sent.length, await linesOf(guest, at("09:06", "2027-02-06"))]).toEqual([1, [type]]);
+  });
+});
+
+describe("a line that stays though the notice is off", () => {
+  it("is not kept for a no to somebody who was never let in, or for any other party notice", async () => {
+    const host = await person("Zawadi");
+    for (const [type, standing] of [["party_declined", "refused"], ["party_accepted", "let_in"], ["party_updated", "let_in"], ["party_message", "let_in"]] as const) {
+      const guest = await person("Otieno");
+      const p = await party(host);
+      await answer(p.id, guest, "going", standing);
+      await turnOff(guest, type);
+      await queue(guest, type, { planId: p.id });
+      await drained(guest);
+      expect(await linesOf(guest), type).toEqual([]);
+    }
+  });
+
+  it.each(["host", "guest"])("goes when the %s blocks the other later", async (by) => {
+    const host = await person("Zawadi");
+    const guest = await person("Otieno");
+    const p = await party(host, "cancelled");
+    await answer(p.id, guest, "going", "let_in");
+    await turnOff(guest, "all");
+    await queue(guest, "party_cancelled", { planId: p.id });
+    await drained(guest);
+    expect(await linesOf(guest)).toEqual(["party_cancelled"]);
+    const [a, b] = by === "host" ? [host, guest] : [guest, host];
+    await owner()`insert into public.blocks (blocker_id, blocked_id) values (${a.id}, ${b.id})`;
+    expect(await linesOf(guest)).toEqual([]);
   });
 });

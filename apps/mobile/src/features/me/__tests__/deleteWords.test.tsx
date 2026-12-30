@@ -13,7 +13,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted, and those coming are told.";
+const PARTY = "A party you host that others have joined or answered stays for them. If it is still to come, it is called off when your account is deleted. Guests with the app get a notice, unless they turned notices off. Tell the others yourself before then.";
 const CALLED_OFF = "If none of the others can take it over, it is called off when your account is deleted.";
 const TYPED = "Things you typed for others, such as a note on a suggestion or a friend's name, can stay in their plans.";
 const KEPT = "We also keep some records, such as booking and payment records, proof of your consents, and reports of abuse.";

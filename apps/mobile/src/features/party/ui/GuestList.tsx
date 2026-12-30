@@ -6,12 +6,14 @@ import { Button, Card, Notice, Sheet, Text } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { liveOnWeb } from "../../plan/ui/say";
-import { answerText, choices, guestName, standingOf, standingText, type Guest } from "../logic/guests";
+import { answerText, beforeTakeOff, choices, guestName, standingOf, standingText, type Guest } from "../logic/guests";
 import type { Guests } from "../logic/useGuests";
 
 /** `open`: the party is still to come, so a guest can be decided on. */
 export function GuestList({ q, questions, open }: { q: Guests; questions: readonly string[]; open: boolean }) {
-  const [off, setOff] = useState<Guest | null>(null);
+  const [asked, setOff] = useState<Guest | null>(null);
+  // The guest as the list has them now: the question may have been open for a while.
+  const off = asked && (q.guests?.find((x) => x.userId === asked.userId) ?? asked);
   if (!q.guests) {
     return q.failed ? (
       <View testID="party-guests-error" style={{ gap: 8 }}>
@@ -30,9 +32,8 @@ export function GuestList({ q, questions, open }: { q: Guests; questions: readon
       ))}
       <Sheet open={!!off} title={off ? `Take ${guestName(off)} off the list?` : ""} onClose={() => setOff(null)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">{`${off?.answer === "cant" ? "" : "They're told you can't fit them in. "}The address goes from their page, but they may have seen it already.`}</Text>
+          <Text variant="body" color="text-2">{off ? beforeTakeOff(off) : ""}</Text>
           <Button variant="danger" full testID="party-take-off" onPress={() => {
-            // The guest as the list has them now: the sheet may have been open for a while.
             const now = q.guests?.find((x) => x.userId === off?.userId);
             setOff(null);
             if (now) void q.decide(now, false);

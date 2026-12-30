@@ -106,7 +106,7 @@ describe("letting a guest in, or not", () => {
     expect(await decide(co, p.planId, g.userId, false, "let_in")).toMatchObject({ accepted: false, declined: true });
     expect(await address(g, p.planId)).toBeNull();
     const f = await expectApiError(decide(p.h, p.planId, g.userId, true, "waiting"), 409, "conflict");
-    expect(f.message).toBe("They were already told no from another phone.");
+    expect(f.message).toBe("Not this time was already chosen on another phone.");
     expect(await decide(p.h, p.planId, g.userId, true, "refused")).toMatchObject({ accepted: true, declined: false });
     expect(await address(g, p.planId)).toBe(ADDRESS);
     expect(await notes(g.userId)).toEqual(["party_accepted", "party_declined", "party_accepted"]);
@@ -216,9 +216,98 @@ describe("everyone who should hear is told", () => {
     // No undo is promised for a party.
     const back = await expectApiError(p.h.client.call("restorePlan", { params: { planId: p.planId } }), 409, "conflict");
     expect(back.message).toBe("A party that was called off stays off. Start a new one.");
+    // The words do not say that the guests are told: that depends on the guest.
+    expect(e.message).toBe("This is a party. Call it off on the party's own page. It says who gets a notice.");
     // An ordinary plan can still be left by its organiser.
     const { plan } = await p.h.client.call("createPlan", { body: { occasion: "dinner", planDate: when().planDate, proposedWindow: when().window } });
     expect((await p.h.raw("DELETE", `/plans/${plan.id}/members/${p.h.userId}`)).status).toBeLessThan(300);
+  });
+});
+
+describe("a decision turned round before the notice went out", () => {
+  const waiting = async (userId: string) => (await env.admin.sql<{ type: string }[]>`
+    select type from public.notifications where user_id = ${userId} and state = 'queued' order by created_at, id`).map((r) => r.type);
+
+  it("in, no, in: one You're in waits, not two; another party's and another guest's stay", async () => {
+    const p = await party();
+    const other = await party();
+    const g = await guest(p, "Otieno");
+    const h = await guest(p, "Grace");
+    await g.client.call("rsvpParty", { params: { planId: other.planId }, body: { linkCode: other.code, answer: "going", plusOnes: 0, answers: {} } });
+    await decide(other.h, other.planId, g.userId, true);
+    await decide(p.h, p.planId, h.userId, true);
+    await decide(p.h, p.planId, g.userId, true);
+    await decide(p.h, p.planId, g.userId, false);
+    expect(await waiting(g.userId)).toEqual(["party_accepted", "party_declined"]);
+    await decide(p.h, p.planId, g.userId, true);
+    expect(await waiting(g.userId)).toEqual(["party_accepted", "party_accepted"]);
+    expect(await waiting(h.userId)).toEqual(["party_accepted"]);
+    const { rows } = await delivered([g]);
+    expect(rows.filter((r) => r.content).map((r) => r.type)).toEqual(["party_accepted", "party_accepted"]);
+  });
+
+  it("what was sent already stays as it was", async () => {
+    const p = await party();
+    const g = await guest(p, "Otieno");
+    await decide(p.h, p.planId, g.userId, true);
+    await env.admin.sql`update public.notifications set state = 'sent', channel = 'push', sent_at = now(), content = '{"title":"t","body":"b","url":"u"}' where user_id = ${g.userId}`;
+    await decide(p.h, p.planId, g.userId, false);
+    expect(await env.admin.sql`select type, state from public.notifications where user_id = ${g.userId} order by created_at, id`)
+      .toEqual([{ type: "party_accepted", state: "sent" }, { type: "party_declined", state: "queued" }]);
+  });
+});
+
+describe("a guest who turned notices off", () => {
+  const activity = async (g: Who) => (await g.client.call("listActivity", { query: {} })).items.map((i) => i.type).filter((t) => t.startsWith("party_"));
+  const off = (g: Who) => env.admin.sql`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${g.userId}, 'all', false, false)`;
+
+  it("still finds the call-off, and a no after they were let in, in Activity; a no before that is not there", async () => {
+    const p = await party();
+    const [stays, out, never] = [await guest(p, "Otieno"), await guest(p, "Grace"), await guest(p, "Halima")];
+    for (const g of [stays, out, never]) await off(g);
+    await decide(p.h, p.planId, stays.userId, true);
+    await decide(p.h, p.planId, out.userId, true);
+    await decide(p.h, p.planId, out.userId, false);
+    await decide(p.h, p.planId, never.userId, false);
+    await delivered([out, never]);
+    expect([await activity(out), await activity(never)]).toEqual([["party_declined"], []]);
+    await p.h.client.call("cancelParty", { params: { planId: p.planId } });
+    const { pushed } = await delivered([stays]);
+    expect(await activity(stays)).toEqual(["party_cancelled"]);
+    expect(pushed).not.toContain("called off");
+  });
+
+  it("let in after all: the old Not this time goes from Activity", async () => {
+    const p = await party();
+    const g = await guest(p, "Otieno");
+    await off(g);
+    await decide(p.h, p.planId, g.userId, true);
+    await decide(p.h, p.planId, g.userId, false);
+    await delivered([g]);
+    expect(await activity(g)).toEqual(["party_declined"]);
+    await decide(p.h, p.planId, g.userId, true);
+    expect(await activity(g)).toEqual([]);
+  });
+});
+
+describe("a host who leaves the party as a plan", () => {
+  it("is refused; anybody else reads what they read for a plan that does not exist", async () => {
+    const p = await party();
+    const letIn = await guest(p, "Otieno");
+    await decide(p.h, p.planId, letIn.userId, true);
+    const gone = randomUUID();
+    for (const who of [letIn, await signIn(env), caller(env)]) {
+      const c = who as { raw: Who["raw"] };
+      const [real, none] = [await c.raw("DELETE", `/plans/${p.planId}/members/${p.h.userId}`), await c.raw("DELETE", `/plans/${gone}/members/${p.h.userId}`)];
+      const said = async (r: Response) => [r.status, ((await r.json()) as { error: { code: string; message: string } }).error].map((x) => (typeof x === "object" ? [x.code, x.message] : x));
+      expect(await said(real)).toEqual(await said(none));
+    }
+    // A sign-in that is not valid, too.
+    const bad = { authorization: "Bearer not-a-token" };
+    const status = async (id: string) => (await env.app.request(`/plans/${id}/members/${p.h.userId}`, { method: "DELETE", headers: bad })).status;
+    expect(await status(p.planId)).toBe(await status(gone));
+    await expectApiError(p.h.client.call("removeMember", { params: { planId: p.planId, userId: p.h.userId } }), 409, "conflict");
+    expect(await env.admin.sql`select status from public.plans where id = ${p.planId}`).toEqual([{ status: "gathering" }]);
   });
 });
 

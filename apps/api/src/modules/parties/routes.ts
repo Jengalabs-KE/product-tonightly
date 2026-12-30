@@ -14,7 +14,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
 import { hasLines, joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
-import { notifyAll, partyAudience, scheduleReminders } from "./jobs";
+import { dropOldDecision, notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
   approvalNeeded,
   blockedWithHost,
@@ -373,17 +373,21 @@ export const partyHandlers: Handlers = {
       if (standing === (body.accept ? "let_in" : "refused")) return g;
       // Decided from another phone since this page was drawn: that answer stands until somebody has seen it.
       if (body.was && body.was !== standing)
-        throw new ApiError(409, "conflict", standing === "let_in" ? "They were already let in from another phone." : standing === "refused" ? "They were already told no from another phone." : "They answered again. Have another look.");
+        throw new ApiError(409, "conflict", standing === "let_in" ? "They were already let in from another phone." : standing === "refused" ? "Not this time was already chosen on another phone." : "They answered again. Have another look.");
+      const wasLetIn = r.accepted;
       if (body.accept) {
         if (r.answer === "cant") throw new ApiError(409, "conflict", "They can't come any more, so there is nobody to let in.");
         if (r.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, r.userId)) + 1 + r.plusOnes > p.maxGuests)
           throw new ApiError(409, "plan_full", "The party is full.");
         await tx`update public.party_rsvps set accepted = true, declined = false, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
+        await dropOldDecision(tx, p.id, r.userId);
         await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });
       } else {
         await tx`update public.party_rsvps set accepted = false, declined = true, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
-        // Somebody who already said they can't come has nothing to be told.
-        if (r.answer !== "cant") await notifyAll(tx, [r.userId], "party_declined", { planId: p.id });
+        await dropOldDecision(tx, p.id, r.userId);
+        // Somebody who already said they can't come has nothing to be told. `wasLetIn`: they may still plan to come,
+        // so the line stays in their Activity whatever they turned off.
+        if (r.answer !== "cant") await notifyAll(tx, [r.userId], "party_declined", { planId: p.id, ...(wasLetIn ? { wasLetIn } : {}) });
       }
       return guestRow(tx, p, user.userId, r.userId);
     })),

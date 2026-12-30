@@ -7,7 +7,7 @@ import type { ApiCallError } from "@tonightly/contracts";
 import { isNetworkError, messageFor } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
 import { say } from "../../plan/ui/say";
-import { changedText, guestName, inOrder, standingOf, type Guest, type Standing } from "./guests";
+import { afterNo, changedText, GET_A_NOTICE, guestName, inOrder, standingOf, type Guest, type Standing } from "./guests";
 
 export interface Guests {
   /** Null until the first answer. */
@@ -33,6 +33,8 @@ export function useGuests(planId: string | null, onDecided: () => void): Guests 
   const [gone, setGone] = useState<string | null>(null);
   const order = useRef<string[]>([]);
   const pending = useRef(new Set<string>());
+  /** Taps that failed and are not settled: only the next list says whether the server took them. */
+  const lost = useRef(new Map<string, { name: string; words: string; accept: boolean; unanswered: boolean; said: boolean }>());
   /** Goes up with every tap and every read, so an older read is dropped. */
   const turn = useRef(0);
   const alive = useRef(true);
@@ -43,6 +45,27 @@ export function useGuests(planId: string | null, onDecided: () => void): Guests 
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+
+  const note = useCallback((id: string, text: string | null) => setNotes(({ [id]: _old, ...rest }) => (text ? { ...rest, [id]: text } : rest)), []);
+
+  /** What became of the taps that failed, by the list just read. A word of failure only if the server did not take it. */
+  const settle = useCallback((list: readonly Guest[]) => {
+    for (const [id, l] of lost.current) {
+      const now = list.find((x) => x.userId === id);
+      if (!now) {
+        const left = `${l.name} is no longer on the guest list.`;
+        note(id, null);
+        setGone(left);
+        say(left);
+        continue;
+      }
+      const took = l.unanswered && standingOf(now) === (l.accept ? "let_in" : "refused");
+      const words = took ? (l.accept ? null : afterNo(now)) : l.words;
+      note(id, words);
+      if (words && (took || !l.said)) say(words);
+    }
+    lost.current.clear();
+  }, [note]);
 
   const load = useCallback(async (): Promise<Guest[] | null> => {
     if (!planId || pending.current.size) return null;
@@ -58,14 +81,14 @@ export function useGuests(planId: string | null, onDecided: () => void): Guests 
       const list = order.current.map((id) => at.get(id)!);
       setGuests(list);
       setFailed(null);
+      settle(list);
       return list;
     } catch (e) {
       if (alive.current && mine === turn.current) setFailed(messageFor(e));
       return null;
     }
-  }, [api, planId]);
+  }, [api, planId, settle]);
 
-  const note = (id: string, text: string | null) => setNotes(({ [id]: _old, ...rest }) => (text ? { ...rest, [id]: text } : rest));
   const put = (g: Guest) => setGuests((l) => l && l.map((x) => (x.userId === g.userId ? g : x)));
 
   const decide = async (g: Guest, accept: boolean) => {
@@ -79,6 +102,7 @@ export function useGuests(planId: string | null, onDecided: () => void): Guests 
     };
     turn.current++;
     mark(true);
+    lost.current.delete(id);
     note(id, null);
     setGone(null);
     put({ ...g, accepted: accept, declined: !accept });
@@ -88,28 +112,28 @@ export function useGuests(planId: string | null, onDecided: () => void): Guests 
       mark(false);
       put(now);
       const changed = changedText(g, now);
-      note(id, changed);
-      say(changed ?? (accept ? `${name} is on the list.` : g.answer === "cant" ? `${name} is off the list.` : `${name} is told not this time.`));
+      const no = accept || now.answer === "cant" ? null : (afterNo(now) ?? GET_A_NOTICE);
+      note(id, [changed, accept ? null : afterNo(now)].filter(Boolean).join(" ") || null);
+      say([changed ?? (accept ? `${name} is on the list.` : now.answer === "cant" ? `${name} is off the list.` : `You said not this time to ${name}.`), no].filter(Boolean).join(" "));
       onDecided();
+      // Another tap failed while this one was on its way: now the list can say what became of it.
+      if (lost.current.size) void load();
     } catch (e) {
       if (!alive.current) return;
       mark(false);
       put(g);
-      // No answer is not a no: the server may have taken it. Read the list, and speak only if it did not.
-      const words = isNetworkError(e) ? `That didn't go through for ${name}. ${messageFor(e)}` : `${name}: ${messageFor(e)}`;
+      // No answer is not a no: the server may have taken it. Read the list, and speak only if it did not. While
+      // another tap is on its way there is no reading: the last one back does it.
+      const unanswered = isNetworkError(e);
+      const words = unanswered ? `That didn't go through for ${name}. ${messageFor(e)}` : `${name}: ${messageFor(e)}`;
       note(id, words);
+      lost.current.set(id, { name, words, accept, unanswered, said: false });
       const list = await load();
       if (!alive.current) return;
-      const now = list?.find((x) => x.userId === id);
-      if (list && !now) {
-        note(id, null);
-        const left = `${name} is no longer on the guest list.`;
-        setGone(left);
-        say(left);
-      } else {
-        const took = now && isNetworkError(e) && standingOf(now) === (accept ? "let_in" : "refused");
-        note(id, took ? null : words);
-        if (!took) say(words);
+      const open = pending.current.size ? undefined : lost.current.get(id);
+      if (open && !open.said) {
+        open.said = true;
+        say(words);
       }
       if ((e as ApiCallError).status === 409 || list) onDecided();
     }

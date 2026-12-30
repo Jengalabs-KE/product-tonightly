@@ -20,12 +20,17 @@ export interface VenueWord {
 /** The number a place is written to: digits only, without the 00 of an international call. */
 const digits = (tx: Tx, col: ReturnType<Tx>) => tx`regexp_replace(regexp_replace(coalesce(${col}, ''), '\\D', '', 'g'), '^00', '')`;
 
-/** The place, and every place written to on the same number. "0712..." and "+254712..." are one number. */
+/**
+ * The place, and every place written to on the same number that matters here: it wrote a stop or something unread, or it
+ * has an opt-in row. "0712..." and "+254712..." are one number.
+ */
 function sameVenue(tx: Tx, placeId: string) {
-  const places = tx`select id, ${digits(tx, tx`coalesce(nullif(whatsapp, ''), phone)`)} as n from public.places`;
+  const places = tx`select id, ${digits(tx, tx`coalesce(nullif(whatsapp, ''), phone)`)} as n from public.places
+    where id = ${placeId} or id in (select b.place_id from public.booking_messages m join public.bookings b on b.id = m.booking_id
+      where m.direction = 'inbound' and coalesce(m.parsed_answer, 'stop') = 'stop')`;
   const optins = tx`select place_id as id, ${digits(tx, tx`whatsapp_number`)} as n from public.venue_messaging_optins`;
   return tx`
-    mine as (select n from (${places} where id = ${placeId} union ${optins} where place_id = ${placeId}) x where length(n) >= 7),
+    mine as (select n from (${places} union all ${optins}) x where id = ${placeId} and length(n) >= 7),
     same as (select ${placeId}::uuid as id
              union select x.id from (${places} union all ${optins}) x join mine on x.n = mine.n
                 or (length(x.n) >= 9 and (left(x.n, 1) = '0' or left(mine.n, 1) = '0') and right(x.n, 9) = right(mine.n, 9)))`;

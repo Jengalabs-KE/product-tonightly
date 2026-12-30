@@ -102,19 +102,11 @@ async function asked(): Promise<{ c: Night; id: string }> {
   const c = await night();
   return { c, id: await ask(c) };
 }
-async function booked(): Promise<{ c: Night; id: string }> {
-  const c = await night("confirms");
-  const id = await ask(c);
-  await until(id, "confirmed");
-  return { c, id };
-}
 async function takeOver(id: string): Promise<void> {
   const s = await signIn(env);
   await env.admin.sql`insert into public.staff_roles (user_id, role) values (${s.userId}, 'ops')`;
   await env.admin.sql`select private.admin_booking_take_over(${s.userId}, ${id}, (select state_version from public.bookings where id = ${id}))`;
 }
-const cancelTable = async (c: Night, id: string) =>
-  ok(c.org, "POST", `${base(c)}/${id}/cancel`, { approvalId: await tap(c, "booking_cancel", id, (await get(c)).approvalDetails.booking_cancel) });
 
 /** A stop in words the fixed rules do not know: only the reader sees that it is one. */
 const PLEASE_STOP = "Kindly do not write to this place any more, thank you";
@@ -150,7 +142,9 @@ async function anotherGroup(venueId: string): Promise<{ c: Night; id: string }> 
   const c = { ...(await night()), venueId };
   return { c, id: await ask(c) };
 }
-const number = (placeId: string, n: string) => env.admin.sql`update public.places set phone = ${n} where id = ${placeId}`;
+/** The number a venue agreed to be written to. (A made-up venue may have none of its own: the stand-in sender refuses it.) */
+const number = (placeId: string, n: string) => env.admin.sql`insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, how, evidence_ref)
+  values (${placeId}, ${n}, now() - interval '2 days', 'inbound_message', 'test')`;
 const madeUpNumber = () => `7${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 describe("major 1: a stop holds for the venue", () => {
@@ -196,9 +190,11 @@ describe("major 1: a stop holds for the venue", () => {
     expect(await own(id)).toMatch(NEVER);
   });
 
-  it("places with no number, or another number, do not share a stop", async () => {
+  it("places with another number do not share a stop", async () => {
     const { c, id } = await asked();
     const other = await anotherGroup(await demoVenue("silent"));
+    await number(c.venueId, `+254 ${madeUpNumber()}`);
+    await number(other.c.venueId, `0${madeUpNumber()}`);
     await says(other.id, "STOP");
     await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
     expect(await notes(id)).toBe(1);
@@ -332,7 +328,6 @@ describe("minors", () => {
     const { c, id } = await asked();
     await pause(env, "all");
     await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
-    vi.useRealTimers(); // the desk's 15 minutes are the database's clock
     await ok(c.org, "POST", `/plans/${c.planId}/desk-requests`, { kind: "hold", placeId: c.venueId, slot: c.slot, partySize: 4 }, 201);
     await lift(env);
     await fireNext(id, "closing_note");
@@ -342,6 +337,7 @@ describe("minors", () => {
 
   it("2: a note is owed on a request with no answer: the desk is told, and the hard stop sends it after a take-over", async () => {
     const { c, id } = await unanswered();
+    await env.admin.sql`delete from public.booking_handoffs where booking_id = ${id}`; // no answer came outside the desk's hours
     await pause(env, "all");
     await self(c, c.elsewhere);
     expect(await asked2desk(id)).toBe(true);

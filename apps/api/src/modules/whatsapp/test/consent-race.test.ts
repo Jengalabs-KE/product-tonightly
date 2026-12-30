@@ -16,9 +16,10 @@ afterAll(async () => e.close());
 
 const ON = { planUpdates: true, marketing: true, noticeVersion: "app-wa-v1" };
 
-/** The waiting "on" jobs run last, as they do when their first try failed. */
-const onJobsLast = () => e.admin.sql`
-  update public.jobs set priority = 9 where kind = 'whatsapp.command' and state = 'queued' and payload ->> 'name' = 'contact_on'`;
+/** This person's waiting "on" jobs run last, as they do when their first try failed. Theirs only: a used database holds others. */
+const onJobsLast = (userId: string) => e.admin.sql`
+  update public.jobs set priority = 9 where kind = 'whatsapp.command' and state = 'queued' and payload ->> 'name' = 'contact_on'
+    and payload ->> 'userId' = ${userId}`;
 
 async function latest(userId: string, type: string): Promise<boolean> {
   const [r] = await e.admin.sql<{ granted: boolean }[]>`
@@ -43,7 +44,7 @@ describe("a withdrawal and the job that links the number", () => {
     const m = await signIn(e);
     expect((await api(m, "PUT", "/me/whatsapp", ON)).status).toBe(200);
     expect((await api(m, "DELETE", "/me/whatsapp")).status).toBe(200);
-    expect(await onJobsLast()).toHaveProperty("count", 1);
+    expect(await onJobsLast(m.userId)).toHaveProperty("count", 1);
     await e.drain();
     expect(e.rt.gateway!.ctx.contacts.resolve(m.userId)).toBeUndefined();
     expect(await e.admin.sql`select 1 from public.whatsapp_contacts where user_id = ${m.userId}`).toHaveLength(0);
@@ -68,7 +69,7 @@ describe("a withdrawal and the job that links the number", () => {
       for (let round = 0; round < 10; round++) {
         await Promise.all([api(m, "PUT", "/me/whatsapp", ON), api(m, "DELETE", "/me/whatsapp")]);
         // Half the rounds in the order they came, half with the "on" job late.
-        if (round % 2) await onJobsLast();
+        if (round % 2) await onJobsLast(m.userId);
         await e.drain();
         if (await latest(m.userId, "whatsapp_reminders")) continue;
         withdrawn++;

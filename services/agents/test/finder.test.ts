@@ -4,7 +4,7 @@ import { CASES, EVAL_NOW } from '../eval/cases.js';
 import { AuditLog } from '../src/audit/log.js';
 import { PLACES } from '../src/fixtures/places.js';
 import { classifyKey } from '../src/finder/classify.js';
-import { BudgetBreaker, MVP_LIMITS, UserQuota } from '../src/finder/limits.js';
+import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, totalUsd, UserQuota, V1_LIMITS } from '../src/finder/limits.js';
 import { COPY } from '../src/guardrails/topic.js';
 import { resolveWindow } from '../src/finder/query.js';
 import { Finder, placeOpenIn } from '../src/finder/router.js';
@@ -138,6 +138,60 @@ describe('finder routing and guardrails', () => {
       expect(await finder.ask(user('u2'), text)).toMatchObject({ kind: 'no_results', cached: false, levelReached: 2 });
       // A whole "nothing found" is still kept for the next one.
       expect(await finder.ask(user('u3'), text)).toMatchObject({ cached: true, levelReached: 2 });
+    });
+
+    const nothing = 'bowling in Nairobi';
+    const bowling = () => ({ [classifyKey(nothing)]: { reply: { topic: 'going_out', intent: 'venue', tags: ['bowling'] } }, 'finder.extract:https://strike-zone-bowling.example/': { reply: { items: [] } } });
+
+    it.each<[string, string, (f: Finder) => Promise<unknown>]>([
+      ["today's web searches used up", COPY.liveLimitReached, (f) => f.quota.take('u1', 'live_asks', MVP_LIMITS.liveWebPerDay, MVP_LIMITS.liveWebPerDay)],
+      [
+        'the last web search taken by their other question',
+        COPY.liveLimitReached,
+        async (f) => {
+          const take = f.quota.take.bind(f.quota);
+          f.quota.take = async (id, meter, cap, n) => (id === 'u1' && meter === 'live_asks' ? false : take(id, meter, cap, n));
+        },
+      ],
+      // Room for reading the question, none for the web search.
+      ['the month used up', COPY.monthlyLimitReached, (f) => f.quota.reserveSpend('u1', 'asks', MVP_LIMITS.monthlySpendUsd - totalUsd(STEP_ESTIMATE.classify) - 1e-6, MVP_LIMITS.monthlySpendUsd)],
+    ])("made after one person's own limit: %s", async (_what, line, use) => {
+      for (const text of [ASK, nothing]) {
+        const { finder } = setup(bowling());
+        await use(finder);
+        const short = await finder.ask(user('u1'), text);
+        expect(short).toMatchObject({ levelReached: 1, notes: expect.arrayContaining([line]) });
+        const full = await finder.ask(user('u2'), text);
+        expect(full).toMatchObject({ cached: false, levelReached: 2 });
+        expect((full as { notes: string[] }).notes).not.toContain(line);
+      }
+    });
+
+    /** The deep search on, as it will be: a person who may use it, and a question nothing answers. */
+    function deep() {
+      const base = setup(bowling());
+      const finder = new Finder({ model: base.model, tools: base.tools, clock: base.clock, ids: base.ids, audit: base.audit, limits: V1_LIMITS });
+      return { ...base, finder };
+    }
+    const verified = (id: string) => user(id, { phoneVerified: true });
+
+    it('one that skipped the deep search because the person left', async () => {
+      const { finder } = deep();
+      const gone = new AbortController();
+      // They leave just as the web search starts.
+      const stopWeb = async () => (gone.abort(), false);
+      expect(await finder.ask(verified('u1'), nothing, { signal: gone.signal, stopWeb })).toMatchObject({ levelReached: 2 });
+      expect(await finder.ask(verified('u2'), nothing)).toMatchObject({ cached: false, levelReached: 3 });
+      expect(await finder.ask(verified('u3'), nothing)).toMatchObject({ cached: true, levelReached: 3 });
+    });
+
+    it("the deep search looks at the person's no first", async () => {
+      const { finder } = deep();
+      // Yes before the web search, no before the deep one.
+      let looks = 0;
+      expect(await finder.ask(verified('u1'), nothing, { stopWeb: async () => ++looks > 1 })).toMatchObject({ levelReached: 2 });
+      expect(looks).toBeGreaterThan(1);
+      expect(await finder.ask(verified('u2'), nothing)).toMatchObject({ cached: false, levelReached: 3 });
     });
 
     it('and with a no meanwhile, what was missing is not counted either', async () => {

@@ -1,8 +1,12 @@
 # Status
 
+## 30 Dec 2026: small open rows and test repairs (pxrows4), built, not merged
+
+A search answer cut short by one person's own daily or monthly limit, or by them leaving before the deep search (still off), is not kept for others. Tests only for the rest: eight phone taps wait for the button to take a tap, and the WhatsApp tests are green on a used database. Rows closed already and taken out: the two of `plans-late-close` (dinner at a set hour, one reading of the clock), the night screens one (it waits for the trip line), and B3, M2 and M4 of the staff console (built 23 and 24 Dec, their tests green). New rows: the small findings of its check. No app words changed, no database step. See `.handover/pxrows4.md`.
+
 ## 29 Dec 2026: a phone test that was red now and then (pxjoin4-test)
 
-The cause was the test: it tapped a button the moment it was drawn as free, which on a busy machine can be just before it takes a tap. Five second taps of this kind are mended. With them, from the check of pxjoin4: the phone's loading page no longer stays after a very rare sign-out and sign-in, and one missing test. Whole phone app: 0 failed. Not merged.
+The cause was the test: it tapped a button the moment it was drawn as free, which on a busy machine can be just before it takes a tap. Six second taps of this kind are mended. With them, from the check of pxjoin4: the phone's loading page no longer stays after a very rare sign-out and sign-in, and one missing test. Whole phone app: 0 failed. Not merged.
 
 ## 29 Dec 2026: the terms question and the small rows, joined (pxjoin4)
 

@@ -10,11 +10,12 @@
   --accent: var(--color-brand-dusk);
   --accent-ink: var(--color-neutral-white);
   --mark: #ffe38a;
-  --ok: var(--color-status-success);
+  /* The 700 shades: small text on its own pale tint passes 4.5 to 1. */
+  --ok: var(--color-status-success-700);
   --ok-bg: var(--color-status-success-100);
-  --warn: var(--color-status-warning);
+  --warn: var(--color-status-warning-700);
   --warn-bg: var(--color-status-warning-100);
-  --bad: var(--color-status-error);
+  --bad: var(--color-status-error-700);
   --bad-bg: var(--color-status-error-100);
   --radius: 10px;
 }

@@ -25,6 +25,7 @@ const BADGE: Record<string, string> = {
   "human-only": "warn",
   on: "ok",
   never: "warn",
+  "no time recorded": "warn",
   fresh: "ok",
   stale: "bad",
   "no limit": "",
@@ -62,6 +63,8 @@ function FreshnessCell({ r }: { r: SourceQualityRow }) {
         ? `fresh: ${ageText(f.ageHours)} old, limit ${limitText(f.limitHours)}`
         : f.status === "never"
           ? `never: nothing stored yet${f.limitHours !== null ? `, limit ${limitText(f.limitHours)}` : ""}`
+          : f.status === "no time recorded"
+            ? "rows are stored, but none says when it was fetched, so its age is not known"
           : f.status === "paused" || f.status === "opted out"
             ? `${f.status}: not judged`
             : f.status === "no limit"
@@ -115,7 +118,7 @@ function SourceTable({ rows, isFounder, testId }: { rows: SourceQualityRow[]; is
                     <div className="small muted">{ageText(r.freshness.ageHours)} ago</div>
                   </>
                 ) : (
-                  <span className="muted">never</span>
+                  <span className="muted">{r.storedRows > 0 ? "no time recorded" : "never"}</span>
                 )}
               </td>
               <td data-cell="last-run">

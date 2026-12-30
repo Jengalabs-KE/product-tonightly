@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: tests that were red at some hours or on a busy machine (pxrows5)
+
+Tests only, no app code. The WhatsApp tests set their hours on the city's own clock, with new cases for the night: a message waits for 09:00 and goes once. The Takes tests wait for the button before they tap. Three new rows from its check. See `.handover/pxrows5.md`.
+
 ## 30 Dec 2026: small open rows and test repairs (pxrows4), built, not merged
 
 A search answer cut short by one person's own daily or monthly limit, or by them leaving before the deep search (still off), is not kept for others. Tests only for the rest: eight phone taps wait for the button to take a tap, and the WhatsApp tests are green on a used database. Rows closed already and taken out: the two of `plans-late-close` (dinner at a set hour, one reading of the clock), the night screens one (it waits for the trip line), and B3, M2 and M4 of the staff console (built 23 and 24 Dec, their tests green). New rows: the small findings of its check. No app words changed, no database step. See `.handover/pxrows4.md`.

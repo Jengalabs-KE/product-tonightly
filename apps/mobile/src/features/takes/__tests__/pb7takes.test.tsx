@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { AccessibilityInfo } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { wired } from "@/src/shell/__tests__/wired";
 import { Composer } from "../Composer";
 import { TakesFeed, UNDO_MS, undoOpen, vibesIn } from "../Feed";
 import { MY_TAKE, PLACE, TAKE, take } from "../../me/__tests__/b17Fake";
@@ -31,6 +32,14 @@ afterEach(() => {
 
 const press = (el: HTMLElement) => fireEvent.click(el);
 const tid = (id: string) => screen.getByTestId(id);
+/** Taps what a wait has found, once it can take the tap. */
+const tap = async (found: Promise<HTMLElement>) => {
+  const el = await found;
+  wired();
+  press(el);
+};
+/** Your own Take's menu, by its whole name: the card is drawn before the place's name is read. */
+const openMenu = () => tap(screen.findByLabelText("More for your Take at Saffron Yard"));
 
 describe("rules", () => {
   it("Undo is open for 10 seconds after posting", () => {
@@ -164,11 +173,11 @@ describe("Friends pages on, and your own Takes have a menu", () => {
     const h = await b17Harness();
     h.world.failing.add("DELETE /takes/:id");
     render(h.wrap(<TakesFeed />));
-    press(await screen.findByText("Yours"));
+    await tap(screen.findByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
-    press(screen.getByLabelText("More for your Take at Saffron Yard"));
-    press(await screen.findByTestId("your-take-delete"));
-    press(await screen.findByTestId("your-take-delete-confirm"));
+    await openMenu();
+    await tap(screen.findByTestId("your-take-delete"));
+    await tap(screen.findByTestId("your-take-delete-confirm"));
     expect(await screen.findByText(/went wrong|try again|couldn/i)).toBeTruthy();
     expect(screen.getByTestId(`takes-card-${MY_TAKE}`)).toBeTruthy();
     expect(h.world.takes.has(MY_TAKE)).toBe(true);
@@ -177,14 +186,14 @@ describe("Friends pages on, and your own Takes have a menu", () => {
   it("Yours: the … menu edits, or deletes after asking", async () => {
     const h = await b17Harness();
     render(h.wrap(<TakesFeed />));
-    press(await screen.findByText("Yours"));
+    await tap(screen.findByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
-    press(screen.getByLabelText("More for your Take at Saffron Yard"));
-    press(await screen.findByText("Edit"));
+    await openMenu();
+    await tap(screen.findByText("Edit"));
     expect(router.push).toHaveBeenCalledWith(expect.stringContaining(`edit=${MY_TAKE}`));
-    press(screen.getByLabelText("More for your Take at Saffron Yard"));
-    press(await screen.findByTestId("your-take-delete"));
-    press(await screen.findByTestId("your-take-delete-confirm"));
+    await openMenu();
+    await tap(screen.findByTestId("your-take-delete"));
+    await tap(screen.findByTestId("your-take-delete-confirm"));
     await waitFor(() => expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeNull());
     expect(h.world.calls.some((c) => c.method === "DELETE" && c.path === `/takes/${MY_TAKE}`)).toBe(true);
   });

@@ -7,10 +7,9 @@
 import { lift, pause } from "../../../../test/pause";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tomorrowEvening } from "../../../../test/helpers";
 import { enqueueWhatsapp } from "../jobs";
 import { encodePayload } from "../lib";
-import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
+import { api, cityZone, signIn, tomorrowIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 import { VENUE_TERMS, VENUE_TERMS_VERSION } from "@tonightly/contracts";
 
 // The claim flows as they run once the venue terms are final (venue-terms.test.ts holds them closed).
@@ -34,7 +33,9 @@ describe("a whole Plan on WhatsApp", () => {
     const mercato = await venueWithNumber(e);
     const org = await signIn(e);
     await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
-    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    // A set hour on the city's own clock, when the places (open from 10:00) are open.
+    const evening = tomorrowIn(await cityZone(e), "19:30", "22:00");
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...evening } });
     const x = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: saffron.placeId } });
     const y = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: mercato.placeId } });
 
@@ -109,8 +110,8 @@ describe("a whole Plan on WhatsApp", () => {
     expect(opt!.evidenceRef).toContain(claim.json.claim.id);
 
     // --- A booking: nothing goes out until the organiser taps Send request. ---------------------
-    const slot = new Date(Date.parse(tomorrowEvening().proposedWindow.start) + 30 * 60_000);
-    const w = tomorrowEvening().proposedWindow;
+    const w = evening.proposedWindow;
+    const slot = new Date(Date.parse(w.start) + 30 * 60_000);
     const [b] = await e.admin.sql<{ id: string }[]>`
       insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, acceptable_window, party_size, table_name, code)
       values (${plan.id}, ${saffron.placeId}, ${org.userId}, 1, 'whatsapp', 'draft', ${slot}, tstzrange(${w.start}::timestamptz, ${w.end}::timestamptz, '[)'),
@@ -202,5 +203,26 @@ describe("a whole Plan on WhatsApp", () => {
     // --- Nothing the WhatsApp worker queued failed. -----------------------------------------------
     const [failed] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind like 'whatsapp.%' and state = 'failed' and created_at >= ${t0}`;
     expect(failed!.n).toBe(0);
+  });
+
+  // The hour this test was red at: its time of day fell before the places open. No winner is right then.
+  it("a Plan for 08:30, before the places open, locks with no winner and nothing says It's on", async () => {
+    const saffron = await venueWithNumber(e);
+    const org = await signIn(e);
+    const early = tomorrowIn(await cityZone(e), "08:30", "09:30");
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...early } });
+    const x = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: saffron.placeId } });
+    const amani = waNumber();
+    await e.say(amani, `JOIN ${plan.linkCode}`, { name: "Amani Demo" });
+    await e.tap(amani, encodePayload({ action: "vote", planId: plan.id, pitchId: x.pitch.id, vote: "in" }));
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "love" } });
+    await e.worker.tick();
+
+    const { result } = await org.client.call("getResult", { params: { planId: plan.id } });
+    expect(result.lockedHow).toBe("all_voted");
+    expect(result.winningPitchId).toBeNull();
+    await queue({ name: "its_on", planId: plan.id });
+    await e.drain();
+    expect(e.graph.to(amani).filter((m) => (m.body as { template?: { name: string } }).template?.name === "its_on")).toHaveLength(0);
   });
 });

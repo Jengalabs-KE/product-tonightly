@@ -6,6 +6,7 @@ import { loadWhatsappConfig, type WhatsappConfig } from "../config";
 import { mountWhatsapp } from "../index";
 import { whatsappJobHandlers } from "../jobs";
 import { FakeClock, FakeGraph, InboundBuilder } from "../lib";
+import { addDays, localParts, zoned } from "../notify-lib";
 import { WhatsappRuntime } from "../runtime";
 
 export const VENUE_NUMBER_ID = "100000000000009";
@@ -120,6 +121,26 @@ export async function api(c: ReturnType<typeof caller>, method: string, path: st
   const r = await c.raw(method, path, body);
   const text = await r.text();
   return { status: r.status, json: text ? JSON.parse(text) : null };
+}
+
+/** The time zone of the city the made-up places are in, as the database holds it. */
+export async function cityZone(env: TestEnv): Promise<string> {
+  const [c] = await env.admin.sql<{ timeZone: string }[]>`select time_zone from public.cities where slug = 'nairobi'`;
+  return c!.timeZone;
+}
+
+/**
+ * A set hour in the city, `days` after the city's date of an hour ago: a message queued just now is
+ * then never more than 11 hours older than noon.
+ */
+export function cityAt(tz: string, time: string, days = 0): Date {
+  return zoned(addDays(localParts(new Date(Date.now() - 3_600_000), tz).date, days), time, tz);
+}
+
+/** A Plan for tomorrow, between two times of the city's own clock. */
+export function tomorrowIn(tz: string, from: string, to: string): { planDate: string; proposedWindow: { start: string; end: string } } {
+  const planDate = addDays(localParts(new Date(), tz).date, 1);
+  return { planDate, proposedWindow: { start: zoned(planDate, from, tz).toISOString(), end: zoned(planDate, to, tz).toISOString() } };
 }
 
 export { caller, fakePhone, seedPlaces, signIn };

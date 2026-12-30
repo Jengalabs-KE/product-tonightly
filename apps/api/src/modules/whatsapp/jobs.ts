@@ -297,7 +297,8 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
           await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
           return { refused: "the venue sent STOP" };
         }
-        const same = known && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
+        // Without the number (the row was read at the worker's start, before this ran), it is not on for the gateway yet.
+        const same = known && gw.ctx.vault.get(hash as never) !== undefined && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
         if (!same) {
           try {
             gw.registerVenueOptIn({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });

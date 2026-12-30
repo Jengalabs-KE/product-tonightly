@@ -69,7 +69,7 @@ export const SCREENS = [
 export const FORBIDDEN_TEXT = [
   /coming soon/i, /comes soon/i, /\bopens? soon\b/i, /\bopening soon\b/i, /photos coming/i,
   /\bloading\b/i, /\bsearching\b/i, /something went wrong/i, /you.re offline/i, /couldn.t load/i, /can.t answer right now/i,
-  /nothing on tonight/i, /your feed is quiet/i, /nothing matches/i, /blank slate/i, /nothing found/i, /no table yet/i, /card declined/i,
+  /nothing on tonight/i, /nothing planned/i, /your feed is quiet/i, /nothing matches/i, /blank slate/i, /nothing found/i, /no table yet/i, /card declined/i,
   /lorem ipsum/i, /\btodo\b/i, /\bfixture\b/i, /made-up/i,
 ];
 

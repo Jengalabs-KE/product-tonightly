@@ -108,6 +108,13 @@ async function deliver(id: string, delivery: Record<string, unknown>): Promise<v
     where payload ->> 'planId' = ${id} and kind = 'booking.demo_delivery' and last_error is not null`;
   expect(left!.n).toBe(0);
 }
+const WROTE = "We wrote to the venue that you no longer need the table.";
+/** The host says that the note arrived. Until then nothing says that the venue was told. */
+async function noteArrives(id: string): Promise<void> {
+  const [m] = await env.admin.sql<{ k: string }[]>`select dedupe_key as k from public.booking_messages
+    where booking_id = ${id} and direction = 'outbound' and split_part(dedupe_key, ':', 2) = 'closing'`;
+  await deliver(id, { kind: "status", key: m!.k, status: "delivered" });
+}
 const venueSays = (id: string, text: string) => deliver(id, { kind: "reply", messageId: `test:${randomUUID()}`, text });
 
 /** Asked, no answer in 45 minutes: the plan is free to change. */
@@ -562,6 +569,8 @@ describe("a group-loop plan: a request always ends by itself, and the venue is t
     expect((await row(id)).state).toBe("withdrawn");
     expect((await outbound(id)).filter((k) => k === "closing")).toHaveLength(1);
     expect(await planStatus(env, c.planId)).toBe("cancelled");
+    expect((await get(c.org, c.planId)).status.detail).toBe(WROTE);
+    await noteArrives(id);
     expect((await get(c.org, c.planId)).status.detail).toMatch(/venue was told/);
     // A later yes books nothing, and the note is not sent twice.
     await venueSays(id, YES);
@@ -728,6 +737,8 @@ describe("the venue is always told, once", () => {
       expect((await r.json() as { withdrewBookingId: string }).withdrewBookingId).toBe(id);
       expect((await row(id)).state).toBe("withdrawn");
       expect(await notes(id)).toBe(1);
+      expect((await get(c.org, c.planId)).status.detail).toBe(WROTE);
+      await noteArrives(id);
       expect((await get(c.org, c.planId)).status.detail).toMatch(/venue was told/);
       expect(await planStatus(env, c.planId)).toBe("booked");
       await venueSays(id, YES);
@@ -751,6 +762,8 @@ describe("the venue is always told, once", () => {
       const { c, id } = await unanswered();
       expect((await self(c, c.placeId)).status).toBe(201);
       expect(await notes(id)).toBe(1);
+      expect((await get(c.org, c.planId)).status.detail).toContain(WROTE);
+      await noteArrives(id);
       expect((await get(c.org, c.planId)).status.detail).toMatch(/We told them you don’t need the table/);
       await ends(id);
     });
@@ -810,9 +823,13 @@ describe("pxagent3-fix1: the plan's line says whether the venue was told that th
   const elsewhere = (c: Night) =>
     ok(c.org, "POST", `/plans/${c.planId}/bookings/self`, { route: "call", placeId: c.placeId, slot: c.slot, partySize: 4, saidYes: true }, 201);
 
-  it("told; and once the note comes back as failed, no longer told", async () => {
+  it("told once it arrived; and once the note comes back as failed, no longer told", async () => {
     const { c, id } = await unanswered();
     await elsewhere(c);
+    const before = (await get(c.org, c.planId)).status.detail;
+    expect(before.endsWith(WROTE)).toBe(true);
+    expect(before).not.toMatch(/told/);
+    await noteArrives(id);
     expect((await get(c.org, c.planId)).status.detail).toMatch(/We told them you don’t need the table\.$/);
     const [m] = await env.admin.sql<{ k: string }[]>`select dedupe_key as k from public.booking_messages
       where booking_id = ${id} and split_part(dedupe_key, ':', 2) = 'closing'`;
@@ -822,7 +839,7 @@ describe("pxagent3-fix1: the plan's line says whether the venue was told that th
     expect(line).not.toMatch(/We told/);
   });
 
-  it("during a pause: not told yet, and after the lift: told", async () => {
+  it("during a pause: not told yet, after the lift: we wrote, and told once it arrived", async () => {
     const { c, id } = await unanswered();
     await pause(env, "all");
     try {
@@ -832,6 +849,8 @@ describe("pxagent3-fix1: the plan's line says whether the venue was told that th
       await lift(env);
     }
     await fireNext(id, "closing_note");
+    expect((await get(c.org, c.planId)).status.detail.endsWith(WROTE)).toBe(true);
+    await noteArrives(id);
     expect((await get(c.org, c.planId)).status.detail).toMatch(/We told them you don’t need the table\.$/);
   });
 });

@@ -153,7 +153,10 @@ describe.each(ENDS.map((e) => [e.how, e] as const))("%s", (_how, { start, end, s
     expect((await memory(id)).m.closingNote).toMatchObject({ state: "sent" });
     expect(await notes(id)).toBe(1);
     expect(await sentActions(id)).toBe(1);
-    await drain(id); // a cancel is said to be told once it is delivered
+    // Handed over, and the host has not said that it arrived: nothing says "told".
+    if (state === "withdrawn" || state === "cancelled_by_user") expect(await own(id)).toBe("We wrote to the venue that you no longer need the table.");
+    expect(await words(c, id)).not.toMatch(/told/);
+    await drain(id); // the host says that it arrived
     if (state === "withdrawn" || state === "cancelled_by_user") expect(await own(id)).toMatch(/^The venue was told/);
     expect(await words(c, id)).not.toMatch(/not been told/);
     while (await fireNext(id, "hard_stop"));

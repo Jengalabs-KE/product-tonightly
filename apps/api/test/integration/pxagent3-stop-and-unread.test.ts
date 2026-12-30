@@ -6,7 +6,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tillyBooking as TB } from "../../src/modules/ask/agents";
-import { setReplyModelForTests } from "../../src/modules/bookings/agent/store";
+import { deliverDemo, storeReply } from "../../src/modules/bookings/agent/jobs";
+import { loadAgentBooking, runAgentEvent, setReplyModelForTests } from "../../src/modules/bookings/agent/store";
 import { Worker } from "../../src/worker/worker";
 import { nairobi, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { lift, pause } from "../pause";
@@ -361,5 +362,272 @@ describe("minors", () => {
     expect((await memory(id)).state).toBe("withdrawn");
     expect(await notes(id)).toBe(0);
     expect(await own(id)).not.toMatch(/was told/);
+  });
+});
+
+const WROTE = "We wrote to the venue that you no longer need the table.";
+const TOLD = "The venue was told you no longer need the table.";
+const YET = /not been told yet\. We tell them as soon as we can/;
+/** `Date` is moved back, so timers can be due already by the database's clock: these wait until a test fires them. */
+const still = (...ids: string[]) => env.admin.sql`update public.job_timers set due_at = now() + interval '1 day' where target_id = any(${ids}::uuid[]) and fired_at is null`;
+const handoffs = async (id: string) => (await env.admin.sql<{ h: string }[]>`select payload ->> 'handoff' as h from public.notifications
+  where payload ->> 'bookingId' = ${id} order by created_at, id`).map((r) => r.h);
+/** No host may read booking replies: the real chain, with nobody on its list. No call leaves the server. */
+function noHost(): void {
+  setReplyModelForTests(null);
+  for (const [k, v] of Object.entries({ TILLY_BOOKING_READER: "live", TILLY_MODEL_PROVIDER: "openai-compat", TILLY_MODEL_CHAIN: "groq", GROQ_API_KEY: "made-up-key", TILLY_GROQ_MODEL: "made-up-model", TILLY_BOOKING_HOSTS: "" }))
+    vi.stubEnv(k, v);
+}
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("pxagent3-fix2, major 1: a stop that is still being read counts as unread", () => {
+  it("another group's note waits while the reader reads, and does not go after it", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    let done = (): void => {};
+    let started = (): void => {};
+    const reading = new Promise<void>((r) => { started = r; });
+    const gate = new Promise<void>((r) => { done = r; });
+    const inner = reader(() => true)!;
+    let calls = 0;
+    setReplyModelForTests({ ...inner, complete: async (r: never) => { calls += 1; if (calls === 1) { started(); await gate; } return inner.complete(r); } } as unknown as Reader);
+    const said = says(other.id, PLEASE_STOP);
+    await reading;
+    try {
+      expect(await answers(other.id)).toEqual([null]);
+      await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+      expect(await notes(id)).toBe(0);
+      expect(await own(id)).toMatch(YET);
+      const third = { ...(await night()), venueId: c.venueId };
+      await expect(ask(third)).rejects.toThrow();
+    } finally {
+      done();
+      await said;
+    }
+    expect(await answers(other.id)).toEqual(["stop"]);
+    expect((await memory(other.id)).state).toBe("venue_opted_out");
+    await fireNext(id, "closing_note");
+    expect(await notes(id)).toBe(0);
+    expect(await own(id)).toMatch(NEVER);
+  });
+
+  /** A reply that is due, and no worker has run yet. */
+  async function due(id: string, text: string, messageId = `test:${randomUUID()}`): Promise<string> {
+    const [t] = await env.admin.sql<{ id: string }[]>`insert into public.job_timers (kind, target_id, due_at, fired_at, payload)
+      values ('demo_venue_delivery', ${id}, now(), now(), ${env.admin.sql.json({ delivery: { kind: "reply", messageId, text, at: new Date().toISOString() } })}) returning id`;
+    return t!.id;
+  }
+  const step = <T>(f: (tx: Parameters<typeof deliverDemo>[0]) => Promise<T>) => env.deps.db.service(null, f);
+
+  it("the worker dies after the reply was stored, and another group reads it first: the next run still acts on it, once", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    setReplyModelForTests(reader(() => true));
+    const t = await due(id, PLEASE_STOP);
+    await step((tx) => storeReply(tx, id, t));
+    expect(await answers(id)).toEqual([null]);
+    await fireNext(other.id, "reply_window"); // reads every kept word of the venue
+    expect(await answers(id)).toEqual(["stop"]);
+    expect((await memory(id)).state).not.toBe("venue_opted_out");
+    await step((tx) => storeReply(tx, id, t));
+    await step((tx) => deliverDemo(tx, id, t));
+    expect((await memory(id)).state).toBe("venue_opted_out");
+    expect(await step((tx) => deliverDemo(tx, id, t))).toEqual({ action: "repeat" });
+    expect(await answers(id)).toHaveLength(1);
+  });
+
+  it("the same message twice is stored and acted on once", async () => {
+    const { id } = await asked();
+    const messageId = `test:${randomUUID()}`;
+    const [one, two] = [await due(id, "Under what name?", messageId), await due(id, "Under what name?", messageId)];
+    await step((tx) => storeReply(tx, id, one));
+    await step((tx) => storeReply(tx, id, two));
+    expect(await step((tx) => deliverDemo(tx, id, two))).toEqual({ action: "repeat" });
+    await step((tx) => deliverDemo(tx, id, one));
+    expect(await answers(id)).toHaveLength(1);
+    expect(await outbound(id)).toBe(2); // the request, and one answer
+  });
+});
+
+describe("pxagent3-fix2, major 2: a stop beside another answer", () => {
+  it.each([
+    ["a refusal", "Sorry, we can't. Please don't message us again"],
+    ["fully booked", "We are fully booked, please stop sending these"],
+    ["a question", "What name is this? Please do not contact us again"],
+    ["Swahili", "Hakuna nafasi, na msitusumbue tena"],
+    ["words the cleaner takes out", "Do not send a message again"],
+  ])("with %s: obeyed at once, no answer goes back, and another group's note does not go", async (_what, text) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    setReplyModelForTests(reader(() => true));
+    await still(id, other.id);
+    const before = await outbound(other.id);
+    await says(other.id, text);
+    expect((await memory(other.id)).state).toBe("venue_opted_out");
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    expect(await outbound(other.id)).toBe(before);
+    expect(await own(id)).toMatch(NEVER);
+  });
+});
+
+describe("pxagent3-fix2, major 3: no host may read the words", () => {
+  it("they stay unread: no question goes back, the desk is asked, and other groups wait", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const before = await outbound(other.id);
+    noHost();
+    await says(other.id, PLEASE_STOP);
+    expect(await answers(other.id)).toEqual([null]);
+    expect(await outbound(other.id)).toBe(before);
+    expect(await asked2desk(other.id)).toBe(true);
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    expect(await own(id)).toMatch(YET);
+    const third = { ...(await night()), venueId: c.venueId };
+    await expect(ask(third)).rejects.toThrow();
+    // A host may read again: the stop is found, and obeyed.
+    vi.unstubAllEnvs();
+    setReplyModelForTests(reader(() => true));
+    await readAgain(other.id);
+    expect((await memory(other.id)).state).toBe("venue_opted_out");
+    await fireNext(id, "closing_note");
+    expect(await notes(id)).toBe(0);
+  });
+});
+
+describe("pxagent3-fix2, major 4: the first reply after a check-in", () => {
+  it.each(["STOP", PLEASE_STOP])("%j is stored and holds for another group", async (text) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    // As the check-in route writes it: the row moves, the agent does not know yet.
+    await env.admin.sql`update public.bookings set state = 'completed', arrived_at = now(), state_version = state_version + 1 where id = ${other.id}`;
+    setReplyModelForTests(reader(() => true));
+    await says(other.id, text);
+    expect(await answers(other.id)).toEqual(["stop"]);
+    expect((await memory(other.id)).state).not.toBe("sent"); // the old state is not written back
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    expect(await own(id)).toMatch(NEVER);
+  });
+});
+
+describe("pxagent3-fix2, major 5 and minor 1: the plan is called off", () => {
+  it("while the note waits: it still goes once after the lift, and is told once it arrived", async () => {
+    const { c, id } = await asked();
+    await pause(env, "all");
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
+    expect(await own(id)).toMatch(YET);
+    const live = await env.admin.sql<{ k: string }[]>`select payload ->> 'kind' as k from public.job_timers where target_id = ${id} and fired_at is null`;
+    expect(live.map((t) => t.k)).toEqual(["closing_note"]);
+    await lift(env);
+    expect(await fireNext(id, "closing_note")).toBe(true);
+    expect(await notes(id)).toBe(1);
+    expect(await own(id)).toBe(WROTE);
+    await drain(id);
+    expect(await notes(id)).toBe(1);
+    expect(await own(id)).toBe(TOLD);
+  });
+
+  it("just after the note went: word that it arrived still counts, and nothing else runs on", async () => {
+    const { c, id } = await asked();
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await own(id)).toBe(WROTE);
+    await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
+    const live = await env.admin.sql<{ s: string }[]>`select payload #>> '{delivery,status}' as s from public.job_timers where target_id = ${id} and fired_at is null order by due_at`;
+    expect(live.map((t) => t.s)).toEqual(["delivered", "read"]);
+    expect(await own(id)).toBe(WROTE);
+    await drain(id);
+    expect(await own(id)).toBe(TOLD);
+    expect(await notes(id)).toBe(1);
+  });
+});
+
+describe("pxagent3-fix2, the other minors", () => {
+  it("2: a nudge failed for a moment, then the venue stops in another group's request: nothing says that it was nudged", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    await fireNext(id, "reply_window");
+    // The stand-in sender never fails: give the machine the answer a real one could.
+    const key = (await memory(id)).m.pendingSends.find((p) => p.action.step === "followup")!.action.key;
+    await env.admin.sql`delete from public.booking_messages where dedupe_key = ${key}`;
+    await env.admin.sql`update public.job_timers set fired_at = now() where target_id = ${id} and kind = 'demo_venue_delivery' and fired_at is null`;
+    await env.deps.db.service(null, async (tx) => runAgentEvent(tx, await loadAgentBooking(tx, c.planId, id, true), { type: "send_failed_temp", key }, { cause: "agent", by: null }));
+    await still(id);
+    await says(other.id, "STOP");
+    const before = await outbound(id);
+    await fireNext(id, "send_retry");
+    expect(await outbound(id)).toBe(before);
+    const s = TB.bookingStatus((await memory(id)).m);
+    expect(`${s.headline} ${s.detail}`).not.toMatch(/nudge|reminder/i);
+    expect((await refusals(id)).at(-1)).toMatch(/^venue_opted_out: followup/);
+  });
+
+  it("3: a request that waited for 9 and then for unread words: the organiser hears it once, and the screen says why", async () => {
+    const c = await night();
+    const noon = new Date();
+    const at = (h: number) => vi.setSystemTime(new Date(noon.getTime() + (h - 12) * 3600_000));
+    at(7);
+    const id = await ask(c);
+    expect((await memory(id)).state).toBe("approved");
+    await still(id);
+    vi.setSystemTime(noon);
+    const other = await anotherGroup(c.venueId);
+    setReplyModelForTests(reader(() => false));
+    await says(other.id, PLEASE_STOP);
+    for (let i = 0; i < 2; i++) await fireNext(id, "queued_send");
+    expect(await outbound(id)).toBe(0);
+    expect(await handoffs(id)).toEqual(["not_sent_yet"]);
+    const b = (await ok(c.org, "GET", base(c))).booking;
+    expect(b.status.headline).toBe("Your request has not gone out yet");
+    expect(b.status.detail).toMatch(/can't message this venue for now.*If it is back on in time, your request goes then\.$/);
+    expect(b.status.detail).not.toMatch(/9am/);
+  });
+
+  it("4: the desk has a yes, time runs out and the note cannot go: Activity does not say that the table was let go", async () => {
+    const { id } = await asked();
+    await takeOver(id);
+    await says(id, "Yes, booked!");
+    await pause(env, "all");
+    await fireNext(id, "hard_stop");
+    expect((await memory(id)).state).toBe("expired");
+    expect(await notes(id)).toBe(0);
+    expect((await handoffs(id)).at(-1)).toBe("desk_expired_yes_not_told");
+  });
+
+  it.each([
+    ["the country code and (0)", (n: string) => `+254 (0)${n}`, (n: string) => `+254${n}`],
+    ["the country code and (0), against 07", (n: string) => `00254 (0) ${n}`, (n: string) => `0${n}`],
+    ["the country code and a bare 0", (n: string) => `+254 0${n}`, (n: string) => `+254${n}`],
+    ["neither", (n: string) => n, (n: string) => `+254 ${n}`],
+    ["neither, against 07", (n: string) => n, (n: string) => `0${n}`],
+    ["neither, against (0)", (n: string) => n, (n: string) => `+254 (0)${n}`],
+  ])("5: one number written with %s: the stop holds for both places, either way round", async (_what, one, two) => {
+    for (const [mine, theirs] of [[one, two], [two, one]] as const) {
+      const { c, id } = await asked();
+      const n = madeUpNumber();
+      const other = await anotherGroup(await demoVenue("silent"));
+      await number(c.venueId, mine(n));
+      await number(other.c.venueId, theirs(n));
+      await says(other.id, "STOP");
+      await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+      expect(await notes(id)).toBe(0);
+    }
+  });
+
+  it("5: another number does not match, however it is written", async () => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(await demoVenue("silent"));
+    await number(c.venueId, madeUpNumber());
+    await number(other.c.venueId, `+254 (0)${madeUpNumber()}`);
+    await says(other.id, "STOP");
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(1);
   });
 });

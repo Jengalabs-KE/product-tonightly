@@ -457,5 +457,5 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-page .btn.sm { height: auto; min-height: 44px; }
 /* Very large letters: a button grows and its words wrap; nothing runs out of it. */
 .p2 .plw-page .btn { height: auto; min-height: 50px; max-width: 100%; padding-block: 6px; white-space: normal; text-align: center; }
-.p2 .plw-page .btn:is(.sm, .plain) { min-height: 44px; }
+.p2 .plw-page .btn.sm, .p2 .plw-page .btn.plain { min-height: 44px; }
 .p2 .plw-page .plw-chip { white-space: normal; padding-block: 6px; }

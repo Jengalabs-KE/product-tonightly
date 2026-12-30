@@ -87,7 +87,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             </tbody>
           </table>
           <p className="small muted" data-testid="checked-note">
-            Last checked is the time when the facts shown here were read. Approving a find or merging one from the queue does not set it to now. Saving a correction on this page does.
+            Last checked is the time when the facts shown here were read. Approving a find, merging one from the queue or saving a correction on this page does not set it to now.
           </p>
           <h2>History</h2>
           <table className="small">

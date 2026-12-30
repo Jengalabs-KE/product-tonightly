@@ -144,7 +144,7 @@ export function pwfixStaffaddMigrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
-/** pxread1: "last checked" stays the time of the read after a click. Redefines B21's publish and merge of a find, so it goes after B21; safe to run again. */
+/** pxread1: "last checked" stays the time of the read after a click. Redefines B21's publish and merge of a find and pwfix-history's event edit, so it goes after both; safe to run again. */
 export function pxread1Migrations(): string[] {
   return readdirSync(MIGRATIONS)
     .filter((f) => /_pxread1_.*\.sql$/.test(f))

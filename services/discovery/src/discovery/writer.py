@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import uuid as uuidlib
 from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta, timezone
@@ -162,6 +163,14 @@ def _describe(e: Exception) -> str:
     diag = getattr(e, "diag", None)
     where = f" ({diag.context.splitlines()[0]})" if diag is not None and diag.context else ""
     return f"{type(e).__name__}: {str(e).splitlines()[0]}{where}"
+
+
+def _name_shown(name: str | None) -> str:
+    """A name for "is it still the same one?". `norm_name` keeps Latin letters and digits only, so when it would drop a
+    letter, or leaves nothing, the name counts as it is written."""
+    whole = " ".join(unicodedata.normalize("NFKD", name or "").casefold().split())
+    short = norm_name(name)
+    return whole if not short or any(c.isalpha() and not c.isascii() for c in whole) else short
 
 
 def _uuid(v: str | None) -> str | None:
@@ -848,15 +857,15 @@ class LiveWriter:
         if row is None or row["price_from_minor"] != cols["price_from_minor"] or _dt(row["starts_at"]) != _dt(cols["starts_at"]):
             return False
         same_venue = (str(row["place_id"]) == str(cols["place_id"]) if row["place_id"] and cols["place_id"]
-                      else norm_name(row["venue_text"]) == norm_name(cols["venue_text"]))
+                      else _name_shown(row["venue_text"]) == _name_shown(cols["venue_text"]))
         return (
             similarity(row["title"], cols["title"]) >= MERGE_TITLE  # a curator may tidy a title
             and same_venue
             and (row["price_from_minor"] in (None, 0) or row["currency"] == cols["currency"])
             and (not row["ends_at"] or _dt(row["ends_at"]) == _dt(cols["ends_at"]))
             and (not row["ticket_url"] or norm_url(row["ticket_url"]) == norm_url(cols["ticket_url"]))
-            and (not row["organiser_name"] or norm_name(row["organiser_name"]) == norm_name(cols["organiser_name"]))
-            and (not row["performers"] or {norm_name(p) for p in row["performers"]} == {norm_name(p) for p in cols["performers"]})
+            and (not row["organiser_name"] or _name_shown(row["organiser_name"]) == _name_shown(cols["organiser_name"]))
+            and (not row["performers"] or {_name_shown(p) for p in row["performers"]} == {_name_shown(p) for p in cols["performers"]})
             and (row["age_limit"] is None or row["age_limit"] == cols["age_limit"]))
 
     def _may_touch(self, r: Any, table: str, lid: str) -> tuple[bool, Any]:
@@ -921,7 +930,11 @@ class LiveWriter:
                 self.db.execute("update discovery_items set listing_hidden_by_discovery = false, listing_hidden_at = null where id = ?",
                                 (item.id,))
             else:
-                self.db.execute("update events set last_seen = greatest(last_seen, ?) where id = ?", (_iso(item.last_checked or now), lid))
+                # Somebody else's listing: its date moves on, as on the first night, only when it shows what was read.
+                read = _iso(item.last_checked or now)
+                self.db.execute("""update events set last_seen = greatest(last_seen, ?),
+                                      last_checked = case when ? then greatest(last_checked, ?) else last_checked end where id = ?""",
+                                (read, self._shows_what_was_read(lid, self._event_cols(item, bool(r["human_resolved"]))), read, lid))
             rep.updated += 1
         elif table == "places" and isinstance(item, Place):
             ok, row = self._may_touch(r, "places", lid)

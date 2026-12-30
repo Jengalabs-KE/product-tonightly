@@ -408,8 +408,8 @@ class Way:
         self.sync()
 
     def approved(self):
-        """A person approves it. A listing that is in the app gets the time of the click, as a correction on its page still
-        does. One that waits keeps its time: the console's own buttons leave it (pxread1_01, pressed in round 3's tests)."""
+        """A person approves it. A listing that is in the app gets the time of the click, as the console gave it
+        before pxread1_01: rows from then are still there. One that waits keeps its time: the console's own buttons leave it (pxread1_01, pressed in round 3's tests)."""
         i = self.main()
         if i and i["listing_id"] and not i["human_resolved"]:
             self.store.resolve(i["id"], "approved", "staff", self.at)
@@ -525,7 +525,8 @@ def test_any_fact_that_was_not_read_tonight_holds_the_date(way, fact, value):
 
 @pg
 def test_the_time_of_a_click_is_no_time_of_a_read(way):
-    """A correction on the event page of the console dates the listing by the moment of the click. The next run puts that right."""
+    """A correction on the event page of the console dated the listing by the moment of the click until pxread1_02, and such
+    rows are still there. The next run puts that right."""
     way.nightly()
     way.at += DAY
     way.store.resolve(way.main()["id"], "edited", "staff", way.at)

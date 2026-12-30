@@ -73,7 +73,7 @@ describe("the tag on an event at a venue that was taken down", () => {
   it("says what last checked means, and what moves it (pxread1)", async () => {
     const html = renderToStaticMarkup(await EventPage({ params: Promise.resolve({ id: PLAIN }) }));
     expect(html).toContain("Last checked is the time when the facts shown here were read.");
-    expect(html).toContain("Saving a correction on this page does.");
+    expect(html).toContain("Approving a find, merging one from the queue or saving a correction on this page does not set it to now.");
   });
 
   it("is on the list, and the list can show only those", async () => {

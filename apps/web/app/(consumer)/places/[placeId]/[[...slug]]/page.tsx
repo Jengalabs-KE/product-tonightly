@@ -171,7 +171,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         <Illustration kind="music" variant={(v + 1) % 3} />
       </PlaceGallery>
 
-      <div className="c-two">
+      <div className="c-two" style={gone ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
         <div className="c-stack-lg">
           {place.status === "closed_permanently" ? (
             <Notice tone="warning"><b>Closed for good.</b> We keep this page so links still work. <Link href={`/explore?category=${place.category}`}>Find somewhere like it</Link>.</Notice>

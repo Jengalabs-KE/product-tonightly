@@ -156,7 +156,7 @@ describe("screenfuls the server has shortened (round 1, major 1)", () => {
       for (const page of [1, 3]) {
         const empty = await screen(raw, page, 0, true);
         expect(empty.count).toBe(`Page ${page}: nothing to show`);
-        expect(empty.html).toContain("Nothing to show on this page. There are more results.");
+        expect(empty.html).toContain("Nothing to show on this page. There may be more on the next one.");
         expect(empty.more).toBe(empty.at(page + 1));
         expect(empty.earlier).toBe(page > 1 ? empty.at(page - 1) : undefined);
         expect(empty.html).not.toContain(OVER);
@@ -174,15 +174,16 @@ describe("screenfuls the server has shortened (round 1, major 1)", () => {
       expect(past.more).toBeUndefined();
       expect(past.earlier).toBeUndefined();
 
-      for (const x of [full, short, last]) expect(x.html).not.toMatch(/Results \d+ to|There are more results|goes no further/);
+      for (const x of [full, short, last]) expect(x.html).not.toMatch(/Results \d+ to|There are more results|There may be more|goes no further/);
     });
 
     it(`with ${name}: the last page the server can be asked for does not say the list is over`, async () => {
       for (const rows of [48, 12, 0]) {
         const cut = await screen(raw, MAX_PAGE, rows, true);
-        expect(cut.html).toContain("The list goes no further than this page. Narrow your search to see the rest.");
+        expect(cut.html).toContain("The list goes no further than this page. Narrow your search to see if there is more.");
         expect(cut.html).not.toContain(OVER);
         expect(cut.html).not.toContain("There are more results");
+        expect(cut.html).not.toContain("There may be more on the next one");
         expect(cut.more).toBeUndefined();
         expect(cut.earlier).toBe(cut.at(MAX_PAGE - 1));
       }
@@ -222,5 +223,70 @@ describe("how a count and a price are written (m5)", () => {
     const html = draw(s({ kind: "activity" }), ready({ cards: [] }));
     expect(html).toContain(">KSh 500<");
     expect(html).not.toContain("KES ");
+  });
+});
+
+// The stand-in answers as the server does: with a filter only places have it leaves events out and
+// skips the earlier rows itself; asked for places and events together, the server then skips again.
+describe("a filter only places have (round 2, major A)", () => {
+  const TOTAL = 151;
+  const places = Array.from({ length: TOTAL }, (_, i) =>
+    ({ kind: "place", id: id(i + 1), score: 1, relevance: null, parts: {}, flags: [], display: { name: `Test Place ${i + 1}` } }) as never);
+  const server: Pick<Client, "call"> = {
+    call: (async (name: string, req: { query: Record<string, unknown> }) => {
+      if (name === "listActivities") return { activities: [] };
+      const q = SearchQuery.parse(req.query);
+      const skip = q.offset ?? 0;
+      const limit = q.limit ?? 20;
+      let rows = places.slice(skip, skip + limit + 1);
+      if (String(req.query.kinds ?? "place,event") !== "place") rows = rows.slice(skip, skip + limit + 1);
+      return { results: rows.slice(0, limit), understood: undefined, hasMore: rows.length > limit, tookMs: 1 };
+    }) as unknown as Client["call"],
+  };
+  const filters: Array<[string, Record<string, string>]> = [
+    ["can book", { book: "1" }],
+    ["a price", { price: "2" }],
+    ["a rating", { rating: "4" }],
+    ["a tag", { tags: "outdoor" }],
+  ];
+
+  for (const [name, raw] of filters) {
+    it(`with ${name}: every place once, and the end said only at the end`, async () => {
+      const seen: string[] = [];
+      let next: string | undefined = `/search?${new URLSearchParams(raw)}`;
+      for (let page = 1; next && page <= MAX_PAGE; page++) {
+        const state = parse(Object.fromEntries(new URL(next, "http://site.test").searchParams));
+        const html = draw(state, await loadSearch(server, state));
+        seen.push(...[...html.matchAll(/data-result="([^"]+)"/g)].map((m) => m[1]!));
+        next = linkTo(html, "Show more results");
+        expect(html).not.toContain("There are no more results.");
+        if (next) expect(seen.length).toBe(page * 48);
+      }
+      expect(next).toBeUndefined();
+      expect(seen).toHaveLength(TOTAL);
+      expect(new Set(seen).size).toBe(TOTAL);
+    });
+  }
+});
+
+describe("things to do cut at 48 (round 2, minor D)", () => {
+  const thing = (n: number) =>
+    ({ id: id(1000 + n), title: "Test Walk", kindName: "Outdoors", placeName: null, areaName: null, priceMinMinor: null, priceMaxMinor: null, currency: null, checkedAt: null, location: null });
+  const counted = async (raw: Record<string, string>, things: number, rows: number) => {
+    const state = parse(raw);
+    const api: Pick<Client, "call"> = {
+      call: (async (name: string) =>
+        name === "listActivities"
+          ? { activities: Array.from({ length: things }, (_, i) => thing(i)) }
+          : { results: Array.from({ length: rows }, (_, i) => eventRow(null, i + 1)), understood: undefined, hasMore: false, tookMs: 1 }) as unknown as Client["call"],
+    };
+    return draw(state, await loadSearch(api, state)).match(/data-testid="search-count" role="status"><p[^>]*>([^<]*)</)?.[1];
+  };
+
+  it("does not give a cut sum as a whole number, beside places and events or alone", async () => {
+    expect(await counted({ q: "walk" }, 48, 15)).toBe("63+ results");
+    expect(await counted({ q: "walk" }, 47, 15)).toBe("62 results");
+    expect(await counted({ kind: "activity" }, 48, 0)).toBe("48+ results");
+    expect(await counted({ kind: "activity" }, 47, 0)).toBe("47 results");
   });
 });

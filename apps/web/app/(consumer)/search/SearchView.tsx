@@ -15,7 +15,7 @@ import {
 
 export type Loaded =
   | { status: "blank" }
-  | { status: "ready"; cards: Card[]; things: Card[]; hasMore: boolean; understood: string[]; wordsNotMatched: boolean }
+  | { status: "ready"; cards: Card[]; things: Card[]; hasMore: boolean; thingsCut?: boolean; understood: string[]; wordsNotMatched: boolean }
   | { status: "failed" };
 
 /** The map with nothing picked: every place (see the map page). */
@@ -137,7 +137,9 @@ function countLine(s: SearchState, data: Loaded): string {
   const n = data.cards.length + data.things.length;
   if (!n) return s.page > 1 || data.hasMore ? `Page ${s.page}: nothing to show` : "";
   if (s.page > 1) return `Page ${s.page}: ${n} ${n === 1 ? "result" : "results"}`;
-  return `${n}${data.hasMore ? "+" : ""} ${n === 1 && !data.hasMore ? "result" : "results"}`;
+  // Things to do come one screenful at most: a full one may have been cut, so the sum is not whole.
+  const more = data.hasMore || data.thingsCut;
+  return `${n}${more ? "+" : ""} ${n === 1 && !more ? "result" : "results"}`;
 }
 
 /** The way to the rest of a long list, and back. */
@@ -151,7 +153,7 @@ function Pages({ s, data, to }: { s: SearchState; data: Loaded; to: (page: numbe
   if (!more && !earlier && !cut) return null;
   return (
     <>
-      {cut ? <div data-testid="search-cut" style={{ marginTop: "1rem" }}><Text variant="caption" color="muted" as="p">The list goes no further than this page. Narrow your search to see the rest.</Text></div> : null}
+      {cut ? <div data-testid="search-cut" style={{ marginTop: "1rem" }}><Text variant="caption" color="muted" as="p">The list goes no further than this page. Narrow your search to see if there is more.</Text></div> : null}
       {more || earlier ? (
         <nav aria-label="More results" data-testid="search-pages" style={{ display: "flex", gap: "1.5rem", marginTop: "1rem" }}>
           {earlier ? <Link href={to(s.page - 1)} style={TAP}>Show earlier results</Link> : null}
@@ -175,7 +177,7 @@ function Results({ s, data, base, seeAll, first }: { s: SearchState; data: Loade
   if (!data.cards.length && !data.things.length) {
     // Nothing left on this screenful, but the server has more: say so; the links below lead on.
     if (data.hasMore) {
-      return <div data-testid="search-page-empty"><Notice tone="plain">Nothing to show on this page.{s.page < MAX_PAGE ? " There are more results." : ""}</Notice></div>;
+      return <div data-testid="search-page-empty"><Notice tone="plain">Nothing to show on this page.{s.page < MAX_PAGE ? " There may be more on the next one." : ""}</Notice></div>;
     }
     // An address past the end of the list: not "nothing matches".
     if (s.page > 1) return <div data-testid="search-past-end"><Notice tone="plain">There are no more results.</Notice><p><Link href={first}>Back to the first results</Link></p></div>;

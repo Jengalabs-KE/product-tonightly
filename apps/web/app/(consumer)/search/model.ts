@@ -172,7 +172,10 @@ export type SearchQueryIn = NonNullable<RequestOf<"search">["query"]>;
 /** The query for GET /search. Every chip and filter that is on adds a condition; none removes one. */
 export function toQuery(s: SearchState): SearchQueryIn {
   const area = s.area ? areaByName(s.area) : null;
-  const kind: Kind | null = s.rightNow ? "place" : s.kind;
+  // With a filter only places have, places are asked for alone: asked for with events, the server skips
+  // the earlier rows twice and later pages lose most places.
+  const placesOnly = s.rightNow || (!s.kind && (s.bookable || s.maxPriceBand > 0 || s.minRating > 0 || s.tags.length > 0));
+  const kind: Kind | null = placesOnly ? "place" : s.kind;
   const out: Record<string, unknown> = {
     city: DEFAULT_CITY.slug,
     q: s.q || undefined,

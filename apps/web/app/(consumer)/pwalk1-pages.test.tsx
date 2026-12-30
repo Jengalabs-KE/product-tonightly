@@ -169,6 +169,13 @@ describe("a place closed for good, round 1 (minors 5 and 6)", () => {
     for (const words of ["Go with friends", "Not taking plans", "Your crew votes", "Book on their site", "c-aside"]) expect(gone).not.toContain(words);
   });
 
+  it("uses one column, where a place with a box about going keeps two (round 2, minor E)", async () => {
+    const columns = /class="c-two" style="grid-template-columns:minmax\(0, ?1fr\)"/;
+    expect(await placeHtml()).not.toMatch(columns);
+    api.place = place({ status: "closed_permanently" });
+    expect(await placeHtml()).toMatch(columns);
+  });
+
   it("gives search engines no phone number, which an open place keeps", async () => {
     expect(jsonLd(await placeHtml()).telephone).toBe("+254 700 000000");
     api.place = place({ status: "closed_permanently" });

@@ -1,6 +1,7 @@
 /** The Takes feed's older pages: coming back to the screen, and a reaction given while more load. Made-up Takes only. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { wired } from "@/src/shell/__tests__/wired";
 import { b17Harness } from "../../me/__tests__/harness";
 import { MY_TAKE } from "../../me/__tests__/b17Fake";
 import { STALE, TakesFeed } from "../Feed";
@@ -39,6 +40,15 @@ const comeBack = () => act(async () => {
   for (const f of [...onFocus]) f();
   await new Promise((r) => setTimeout(r, 100));
 });
+
+/** Taps what a wait has found, once it can take the tap. */
+const tap = async (found: Promise<HTMLElement>) => {
+  const el = await found;
+  wired();
+  fireEvent.click(el);
+};
+/** Your own Take's menu, by its whole name: the card is drawn before the place's name is read. */
+const openMenu = () => tap(screen.findByLabelText("More for your Take at Saffron Yard"));
 
 /** Three pages of one Take each. `hold` keeps the next answer for a page, or for a reaction, waiting until let go. */
 async function setup() {
@@ -145,6 +155,7 @@ describe("reading the feed again", () => {
 
   it("starts at the first page after another tab", async () => {
     await two();
+    wired();
     fireEvent.click(screen.getByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
     fireEvent.click(screen.getByText("Friends"));
@@ -171,11 +182,12 @@ describe("a delete that fails", () => {
   it("does not leave its question open for the next person to sign in", async () => {
     const { h } = await setup();
     h.world.failing.add("DELETE /takes/:id");
+    wired();
     fireEvent.click(screen.getByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
-    fireEvent.click(screen.getByLabelText("More for your Take at Saffron Yard"));
-    fireEvent.click(await screen.findByTestId("your-take-delete"));
-    fireEvent.click(await screen.findByTestId("your-take-delete-confirm"));
+    await openMenu();
+    await tap(screen.findByTestId("your-take-delete"));
+    await tap(screen.findByTestId("your-take-delete-confirm"));
     await screen.findByText(/went wrong|try again|couldn/i);
     const { session } = h.deps;
     await act(async () => session.signOut());
@@ -192,11 +204,12 @@ describe("a delete that fails", () => {
   it("says so in the sheet that asked, where the person is looking, and the next try can work", async () => {
     const { h } = await setup();
     h.world.failing.add("DELETE /takes/:id");
+    wired();
     fireEvent.click(screen.getByText("Yours"));
     await screen.findByTestId(`takes-card-${MY_TAKE}`);
     const ask = async () => {
-      fireEvent.click(screen.getByLabelText("More for your Take at Saffron Yard"));
-      fireEvent.click(await screen.findByTestId("your-take-delete"));
+      await openMenu();
+      await tap(screen.findByTestId("your-take-delete"));
       return screen.findByTestId("your-take-delete-confirm");
     };
     fireEvent.click(await ask());

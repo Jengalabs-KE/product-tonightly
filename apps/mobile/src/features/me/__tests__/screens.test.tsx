@@ -159,6 +159,7 @@ describe("Take composer", () => {
     await waitFor(() => expect(h.media.here).toHaveBeenCalledTimes(1));
     expect(h.media.locationPermission).toHaveBeenCalledTimes(1);
     expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string }).type)).toEqual(["location"]);
+    wired();
     expect(screen.queryByTestId("ask-location")).toBeNull();
   });
 

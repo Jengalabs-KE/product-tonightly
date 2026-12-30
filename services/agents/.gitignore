@@ -2,3 +2,5 @@ node_modules/
 dist/
 coverage/
 recordings.local.json
+# A pretend run of the 50 questions is no score: its sheet stays on the machine.
+eval/reports/ask50-*-pretend*

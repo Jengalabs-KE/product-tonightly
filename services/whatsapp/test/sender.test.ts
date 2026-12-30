@@ -13,7 +13,7 @@ import { FakeClock, HOUR } from '../src/util/clock.js';
 import { MemoryLogger } from '../src/util/logger.js';
 import { GUEST } from './helpers.js';
 
-function kit(budget = 5, personSaysNo?: SenderDeps['personSaysNo']) {
+function kit(budget = 5, personSaysNo?: SenderDeps['personSaysNo'], noWaits?: SenderDeps['noWaits']) {
   const clock = new FakeClock('2026-12-04T09:00:00Z');
   const graph = new FakeGraph();
   const hasher = new PhoneHasher('test-pepper-0123456789abcdef');
@@ -25,7 +25,7 @@ function kit(budget = 5, personSaysNo?: SenderDeps['personSaysNo']) {
   const meter = new CostMeter(budget);
   const logger = new MemoryLogger();
   const limiter = new SendRateLimiter(clock, 80, 1000);
-  const sender = new Sender({ transport: graph, phoneNumberId: '100000000000001', clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, random: () => 0, ...(personSaysNo ? { personSaysNo } : {}) });
+  const sender = new Sender({ transport: graph, phoneNumberId: '100000000000001', clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, random: () => 0, ...(personSaysNo ? { personSaysNo } : {}), ...(noWaits ? { noWaits } : {}) });
   const h = hasher.hash(GUEST);
   vault.put(h, GUEST, clock.now());
   return { clock, graph, vault, consent, optOut, windows, statuses, meter, logger, sender, h };
@@ -34,6 +34,44 @@ function kit(budget = 5, personSaysNo?: SenderDeps['personSaysNo']) {
 let k: ReturnType<typeof kit>;
 beforeEach(() => {
   k = kit();
+});
+
+describe('a no that is given and not carried out yet', () => {
+  const text = { type: 'text' as const, body: 'hi' };
+  it('is asked before every try, on both lines, and holds everything but the one answer to STOP', async () => {
+    const calls: [string, boolean][] = [];
+    let no = true;
+    const x = kit(5, undefined, async (_to, line, plain) => {
+      calls.push([line, plain]);
+      return no;
+    });
+    x.windows.opened(x.h, x.clock.now());
+    x.windows.opened(x.h, x.clock.now(), 'venue');
+    expect(await x.sender.send(x.h, text, { purpose: 't' })).toMatchObject({ ok: false, reason: 'opted_out', attempts: 0 });
+    expect(await x.sender.send(x.h, text, { purpose: 't', line: 'venue' })).toMatchObject({ ok: false, reason: 'opted_out' });
+    expect(calls).toEqual([['people', true], ['venue', true]]);
+    expect(x.graph.sent).toHaveLength(0);
+    expect(await x.sender.send(x.h, text, { purpose: 't', allowOptedOut: true })).toMatchObject({ ok: true });
+    no = false;
+    // It comes in while the message waits for its second try.
+    x.graph.failNext(1, 500, 131000);
+    const { graph } = x;
+    const request = graph.request.bind(graph);
+    graph.request = async (r) => {
+      no = true;
+      return request(r);
+    };
+    expect(await x.sender.send(x.h, text, { purpose: 't' })).toMatchObject({ ok: false, reason: 'opted_out', attempts: 1 });
+  });
+
+  it('can not be asked: nothing is sent', async () => {
+    const x = kit(5, undefined, async () => {
+      throw new Error('away');
+    });
+    x.windows.opened(x.h, x.clock.now());
+    await expect(x.sender.send(x.h, text, { purpose: 't' })).rejects.toThrow('away');
+    expect(x.graph.sent).toHaveLength(0);
+  });
 });
 
 describe("the person's own setting, asked before each message", () => {

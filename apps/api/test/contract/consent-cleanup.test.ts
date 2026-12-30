@@ -167,6 +167,20 @@ describe("the clean-up of older withdrawals", () => {
     expect(await sql`select 1 from public.whatsapp_contacts where phone_hash like 'ph_00000%'`).toHaveLength(4);
   });
 
+  it("counts them too when their account is to be deleted", async () => {
+    const { sql } = env.admin;
+    const hashPhone = (phone: string) => `ph_${phone.replace(/\D/g, "").padStart(32, "1")}`;
+    const p = await signIn(env);
+    const count = async () => (await consentCleanup(env.deps.db, { delete: false, hashPhone })).lines.find((l) => l.what === "WhatsApp numbers still on")!.rows;
+    const before = await count();
+    const hash = hashPhone(p.phone!);
+    await sql`insert into public.whatsapp_consent_log (id, phone_hash, kind, granted, source, notice_version, at)
+              values (gen_random_uuid(), ${hash}, 'wa_plan_updates', true, 'whatsapp_reply', 'c-wac-v1', now())`;
+    await sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${p.userId}, 'whatsapp_reminders', false, 'v1', 'test')`;
+    await sql`update public.users set deleted_at = now() + interval '7 days' where id = ${p.userId}`;
+    expect(await count()).toBe(before + 1);
+  });
+
   it("clears a taste list whose profile is already gone", async () => {
     const p = await signIn(env);
     await answered(p, false);

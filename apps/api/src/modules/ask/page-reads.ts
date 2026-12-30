@@ -11,11 +11,12 @@ export class DbPageReads implements PageReadRows {
   constructor(private readonly deps: Deps) {}
 
   async take(key: string, now: Date, until: Date, reason: string, path?: string): Promise<{ until: Date } | null> {
+    // Marks that ran out go, a few at a time; one that somebody is taking right now is left to them. In a step of its
+    // own, so nobody waits for these rows while we wait for theirs; if it fails, the next reader tidies up.
+    await this.deps.db.service(null, (tx) => tx`
+      delete from public.discovery_host_blocks where host in (
+        select host from public.discovery_host_blocks where host like 'page:%' and until <= ${now} limit 200 for update skip locked)`).catch(() => undefined);
     return this.deps.db.service(null, async (tx) => {
-      // Marks that ran out go, a few at a time; one that somebody is taking right now is left to them.
-      await tx`
-        delete from public.discovery_host_blocks where host in (
-          select host from public.discovery_host_blocks where host like 'page:%' and until <= ${now} limit 200 for update skip locked)`;
       // The path's row is held from the start, so a pasted link claimed in the same moment waits for this one.
       if (path) await tx`
         insert into public.discovery_host_blocks (host, until, reason, created_at, updated_at) values (${path}, ${now}, ${reason}, ${now}, ${now})

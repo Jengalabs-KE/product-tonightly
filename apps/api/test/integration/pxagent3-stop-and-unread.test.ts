@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tillyBooking as TB } from "../../src/modules/ask/agents";
 import { deliverDemo, storeReply } from "../../src/modules/bookings/agent/jobs";
+import { keepReading, venueWord } from "../../src/modules/bookings/agent/venue-word";
 import { loadAgentBooking, runAgentEvent, setReplyModelForTests } from "../../src/modules/bookings/agent/store";
 import { Worker } from "../../src/worker/worker";
 import { nairobi, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
@@ -308,8 +309,11 @@ describe("major 2: a kept reply is read before anything goes to that venue", () 
 
   it("the plan is called off while the words wait: they are still read, so the venue is not shut for good", async () => {
     const { c, id } = await asked();
+    await still(id); // the same at every hour: no timer of the request runs by itself
     await pause(env, "all");
     await says(id, PLEASE_STOP);
+    // An open request keeps the plan from being called off.
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
     await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
     setReplyModelForTests(reader(() => true));
     await lift(env);
@@ -401,8 +405,9 @@ describe("pxagent3-fix2, major 1: a stop that is still being read counts as unre
       await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
       expect(await notes(id)).toBe(0);
       expect(await own(id)).toMatch(YET);
+      // Another group's new request: the same tap works in a minute (pxagent3-fix3, minor 2).
       const third = { ...(await night()), venueId: c.venueId };
-      await expect(ask(third)).rejects.toThrow();
+      await expect(ask(third)).rejects.toThrow(/just now\. Try again in a minute/);
     } finally {
       done();
       await said;
@@ -488,8 +493,9 @@ describe("pxagent3-fix2, major 3: no host may read the words", () => {
     await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
     expect(await notes(id)).toBe(0);
     expect(await own(id)).toMatch(YET);
+    // Nobody is reading them now, so "in a minute" would not be true.
     const third = { ...(await night()), venueId: c.venueId };
-    await expect(ask(third)).rejects.toThrow();
+    await expect(ask(third)).rejects.toThrow(/can't message this venue for now/);
     // A host may read again: the stop is found, and obeyed.
     vi.unstubAllEnvs();
     setReplyModelForTests(reader(() => true));
@@ -630,5 +636,125 @@ describe("pxagent3-fix2, the other minors", () => {
     await says(other.id, "STOP");
     await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
     expect(await notes(id)).toBe(1);
+  });
+});
+
+describe("pxagent3-fix3, major 1: the words are off every list of stop words", () => {
+  /** An honest reader: a stop only when it is shown the words that ask for it. */
+  const seesIt = (stop: string): Reader => ({
+    name: "made-up reader",
+    complete: async (r: { prompt: string }) =>
+      ({ text: JSON.stringify({ kind: r.prompt.includes(stop) ? "stop" : "full", confidence: 0.95 }), usage: { inputTokens: 0, outputTokens: 0 }, model: "made-up", tier: "small", costUsd: 0 }),
+  }) as unknown as Reader;
+
+  it.each([
+    ["Fully booked. Kindly lose our contact details", "lose our contact details"],
+    ["Hakuna nafasi leo. Tafuteni njia nyingine", "Tafuteni njia nyingine"],
+  ])("%j: obeyed, and nothing goes to that venue for another group", async (text, stop) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    setReplyModelForTests(seesIt(stop));
+    await says(other.id, text);
+    expect(await answers(other.id)).toEqual(["stop"]);
+    expect((await memory(other.id)).state).toBe("venue_opted_out");
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+  });
+
+  it.each([
+    ["a line taken out that may be a stop", "We are full.\nYou people send a message every day, we have had it"],
+    ["a yes that wants a message and no call", "Yes, confirmed. Please don't call, send a message"],
+  ])("%s: unread, the desk is asked, nothing goes back, and the venue is not marked as stopped", async (_what, text) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    const before = await outbound(other.id);
+    setReplyModelForTests(seesIt("no such words"));
+    await says(other.id, text);
+    expect(await answers(other.id)).toEqual([null]);
+    expect((await memory(other.id)).state).not.toBe("venue_opted_out");
+    expect(await asked2desk(other.id)).toBe(true);
+    expect(await outbound(other.id)).toBe(before);
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    expect(await own(id)).toMatch(YET);
+  });
+});
+
+describe("pxagent3-fix3, major 2: a stop that was read is never written over", () => {
+  type Reading = Parameters<typeof keepReading>[2];
+  const reading = (messageId: string, answer: "STOP" | "NO" | "YES"): Reading => ({ type: "venue_reply", messageId, answer, confidence: 0.95 });
+  const service = <T>(f: (tx: Parameters<typeof keepReading>[0]) => Promise<T>) => env.deps.db.service(null, f);
+  async function stored(): Promise<{ c: Night; id: string; messageId: string }> {
+    const x = await asked();
+    await still(x.id);
+    const messageId = `test:${randomUUID()}`;
+    await env.admin.sql`insert into public.booking_messages (booking_id, direction, wa_message_id, body) values (${x.id}, 'inbound', ${messageId}, 'made-up words')`;
+    return { ...x, messageId };
+  }
+
+  it.each([["STOP", "NO"], ["NO", "STOP"], ["STOP", "YES"], ["YES", "STOP"]] as const)("one after the other, %s then %s: the stop stands", async (one, two) => {
+    const { c, id, messageId } = await stored();
+    await service((tx) => keepReading(tx, messageId, reading(messageId, one)));
+    expect((await service((tx) => keepReading(tx, messageId, reading(messageId, two)))).answer).toBe("STOP");
+    expect(await answers(id)).toEqual(["stop"]);
+    expect((await service((tx) => venueWord(tx, c.venueId))).stopped).toBe(true);
+  });
+
+  it.each([["STOP", "NO"], ["NO", "STOP"]] as const)("at the same moment, %s first and %s while it is not yet saved: the stop stands", async (one, two) => {
+    const { c, id, messageId } = await stored();
+    let go = (): void => {};
+    let wrote = (): void => {};
+    const gate = new Promise<void>((r) => { go = r; });
+    const written = new Promise<void>((r) => { wrote = r; });
+    const first = service(async (tx) => { await keepReading(tx, messageId, reading(messageId, one)); wrote(); await gate; });
+    await written;
+    const second = service((tx) => keepReading(tx, messageId, reading(messageId, two)));
+    // The second one really waits for the first.
+    for (let i = 0; i < 100; i++) {
+      const [w] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%parsed_answer%'`;
+      if (w!.n > 0) break;
+      await new Promise((r) => setTimeout(r, 20));
+      if (i === 99) throw new Error("the second reading did not wait");
+    }
+    go();
+    await first;
+    expect((await second).answer).toBe("STOP");
+    expect(await answers(id)).toEqual(["stop"]);
+    expect((await service((tx) => venueWord(tx, c.venueId))).stopped).toBe(true);
+  });
+
+  it.each([["stop", "no"], ["no", "stop"]] as const)("two jobs read one reply, the other group's reads %s and its own reads %s: after both, no nudge, no note, no new request", async (theirs, its) => {
+    const { c, id } = await asked();
+    const other = await anotherGroup(c.venueId);
+    await still(id, other.id);
+    let calls = 0;
+    let started = (): void => {};
+    let done = (): void => {};
+    const reads = new Promise<void>((r) => { started = r; });
+    const gate = new Promise<void>((r) => { done = r; });
+    const said = (kind: string) => ({ text: JSON.stringify({ kind, confidence: 0.95 }), usage: { inputTokens: 0, outputTokens: 0 }, model: "made-up", tier: "small", costUsd: 0 });
+    // The first to ask is the job of the reply itself: it is held until the other group's job has read the same words.
+    setReplyModelForTests({ name: "made-up reader", complete: async () => { calls += 1; if (calls > 1) return said(theirs); started(); await gate; return said(its); } } as unknown as Reader);
+    const own = says(other.id, PLEASE_STOP);
+    await reads;
+    try {
+      await fireNext(id, "reply_window");
+      expect(await answers(other.id)).toEqual([theirs]);
+    } finally {
+      done();
+      await own;
+    }
+    expect(calls).toBeGreaterThanOrEqual(2);
+    expect(await answers(other.id)).toEqual(["stop"]);
+    expect((await memory(other.id)).state).toBe("venue_opted_out");
+    const before = await outbound(id);
+    await fireNext(id);
+    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    expect(await notes(id)).toBe(0);
+    expect(await outbound(id)).toBe(before);
+    const third = { ...(await night()), venueId: c.venueId };
+    await expect(ask(third)).rejects.toThrow();
   });
 });

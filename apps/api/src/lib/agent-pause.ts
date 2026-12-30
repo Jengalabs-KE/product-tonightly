@@ -39,6 +39,7 @@ export const OFF = {
   picks: "Tilly is off for now. Pick a place yourself, or try again later.",
   booking: "Booking with Tilly is off for now. Message or call the venue yourself.",
   bookingVenue: "Tilly can't message this venue for now. Message or call them yourself.",
+  bookingReading: "Tilly can't message this venue just now. Try again in a minute.",
   bookingCity: "Booking with Tilly is off in this city for now. Message or call the venue yourself.",
   chatPlan: "Tilly is off for now, so nothing in your plan has changed. Try again later. You can still call it off.",
   takeDraft: "Help with writing is off for now. You can still write and post your Take yourself.",

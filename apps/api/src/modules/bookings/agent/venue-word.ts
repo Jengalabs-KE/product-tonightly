@@ -10,11 +10,15 @@ import type { Tx } from "../../../lib/db";
 import { tillyBooking as TB, type ModelProvider } from "../../ask/agents";
 import { askDeskFor } from "../handoff";
 
+type Reading = Extract<TB.BookingEvent, { type: "venue_reply" }>;
+
 export interface VenueWord {
   stopped: boolean;
   /** It said stop once and switched messages on again after it. */
   freed: boolean;
   unread: boolean;
+  /** Unread, but only words that came in the last minute and that no one has given up on: a reader has them now. */
+  reading: boolean;
 }
 
 /** The number a place is written to: digits only, without the 00 of an international call or the 0 that follows a country code. */
@@ -40,36 +44,43 @@ function sameVenue(tx: Tx, placeId: string) {
 }
 
 export async function venueWord(tx: Tx, placeId: string): Promise<VenueWord> {
-  const [w] = await tx<VenueWord[]>`
+  const [w] = await tx<(VenueWord & { waits: boolean })[]>`
     with ${sameVenue(tx, placeId)},
     optin as (select o.opted_in_at, o.opted_out_at is not null
                      or exists (select 1 from public.whatsapp_optouts x where x.phone_hash = o.phone_hash) as off
                 from public.venue_messaging_optins o where o.place_id in (select id from same)),
-    word as (select m.parsed_answer, exists (select 1 from optin where not off and opted_in_at > m.created_at) as lifted
+    word as (select m.parsed_answer, m.created_at < now() - interval '1 minute' or exists (select 1 from public.job_timers t
+                      where t.target_id = m.booking_id and t.payload -> 'held' = 'true' and t.payload -> 'delivery' ->> 'messageId' = m.wa_message_id) as waits, exists (select 1 from optin where not off and opted_in_at > m.created_at) as lifted
                from public.booking_messages m join public.bookings b on b.id = m.booking_id
               where b.place_id in (select id from same) and m.direction = 'inbound' and coalesce(m.parsed_answer, 'stop') = 'stop')
     select exists (select 1 from optin where off) or exists (select 1 from word where parsed_answer = 'stop' and not lifted) as stopped,
            exists (select 1 from word where parsed_answer = 'stop' and lifted) as freed,
-           exists (select 1 from word where parsed_answer is null and not lifted) as unread`;
-  return { stopped: w!.stopped, freed: w!.freed && !w!.stopped, unread: w!.unread };
+           exists (select 1 from word where parsed_answer is null and not lifted) as unread,
+           exists (select 1 from word where parsed_answer is null and not lifted and waits) as waits`;
+  return { stopped: w!.stopped, freed: w!.freed && !w!.stopped, unread: w!.unread, reading: w!.unread && !w!.waits };
 }
 
 /**
- * Reads a venue's words. Null: the reader is down or no host may read them, so nobody knows what they say.
+ * Reads a venue's words. Null: the reader is down, no host may read them or it can not see them all, so nobody knows what they say.
  */
 export async function readWords(model: ModelProvider, m: TB.Booking, messageId: string, text: string, at: Date) {
   try {
     const read = await TB.readVenueReply(model, m, messageId, text, at);
-    return read.noHost ? null : read;
+    return read.unread ? null : read;
   } catch {
     // Only the reader can fail here. Whatever the reason, the words are unread, and nothing goes until they are read.
     return null;
   }
 }
 
-export async function keepReading(tx: Tx, messageId: string, event: { answer: string; confidence: number }): Promise<void> {
-  await tx`update public.booking_messages set parsed_answer = ${event.answer.toLowerCase()}, parse_confidence = ${event.confidence},
-            updated_at = now() where wa_message_id = ${messageId}`;
+/**
+ * Keeps a reading. Two jobs may read one reply and differ: a stop that was found is never replaced, whichever came first.
+ * Returns the reading that stands.
+ */
+export async function keepReading(tx: Tx, messageId: string, event: Reading): Promise<Reading> {
+  const kept = await tx`update public.booking_messages set parsed_answer = ${event.answer.toLowerCase()}, parse_confidence = ${event.confidence},
+            updated_at = now() where wa_message_id = ${messageId} and parsed_answer is distinct from 'stop' returning id`;
+  return kept.length ? event : { type: "venue_reply", messageId, answer: "STOP", confidence: 1 };
 }
 
 /**

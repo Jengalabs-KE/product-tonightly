@@ -69,7 +69,7 @@ const STOPS: readonly [text: string, beside: string][] = [
   ['How many people?\nStop. Do not forward a message to us', 'emptied'],
 ];
 
-/** Replies that are no stop. `rules`: the fixed rules still read it by themselves, as before. */
+/** Replies that are no stop. `rules`: the fixed rules read it by themselves. Six more did so before pxagent3-fix3: something stands beside the answer. */
 const NO_STOPS: readonly [text: string, kind: Kind, rules?: 'rules'][] = [
   ['Yes', 'yes', 'rules'],
   ['Yes, booked!', 'yes', 'rules'],
@@ -92,11 +92,11 @@ const NO_STOPS: readonly [text: string, kind: Kind, rules?: 'rules'][] = [
   ['We only have 6:30pm, is that ok?', 'counter', 'rules'],
   ['You are on the waiting list', 'waitlist', 'rules'],
   ['Deposit of KES 2,000 to till 777777', 'deposit', 'rules'],
-  ['Stop by at 8pm, we can do that', 'counter', 'rules'],
-  ['The kitchen stops at 10pm, we can do 7pm', 'counter', 'rules'],
-  ['We stop serving at 10pm, how about 7pm?', 'counter', 'rules'],
-  ['Sorry, we stop taking bookings at 6pm', 'no', 'rules'],
-  ['Sorry, the band and the non-stop music are only on Friday', 'no', 'rules'],
+  ['Stop by at 8pm, we can do that', 'counter'],
+  ['The kitchen stops at 10pm, we can do 7pm', 'counter'],
+  ['We stop serving at 10pm, how about 7pm?', 'counter'],
+  ['Sorry, we stop taking bookings at 6pm', 'no'],
+  ['Sorry, the band and the non-stop music are only on Friday', 'no'],
   ['Thanks', 'unclear'],
   ['Asante sana', 'unclear'],
   ['Thank you, we will get back to you', 'unclear'],
@@ -117,7 +117,7 @@ const NO_STOPS: readonly [text: string, kind: Kind, rules?: 'rules'][] = [
   ['We can’t stop the rain, but yes we have a table inside', 'yes'],
   ['Don’t text the old number, use this one. Table is fine', 'yes'],
   ['A deposit of 1,000 inatosha', 'deposit'],
-  ['No need to email, what name?', 'question', 'rules'],
+  ['No need to email, what name?', 'question'],
 ];
 
 const norm = (s: string) => s.replace(/’/g, "'");

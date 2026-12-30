@@ -278,8 +278,8 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
     await keepReply(tx, row, d.messageId, "venue_reply_unread", timerRowId, payload);
     return { action: "reply_unread" };
   }
-  const { event, by } = read;
-  await keepReading(tx, d.messageId, event);
+  const { by } = read;
+  const event = await keepReading(tx, d.messageId, read.event);
   // The desk may have taken the booking while this waited: it has the words already.
   if (withDesk && payload.held === true && event.answer !== "STOP") return { action: "with_desk" };
   // The desk decides what the venue said. An opt-out is not theirs to decide: it applies at once.

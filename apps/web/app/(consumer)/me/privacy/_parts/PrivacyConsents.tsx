@@ -8,7 +8,8 @@ import { Button, Chip, Notice, Text } from "@tonightly/ui-web";
 import { IconTile, ListGroup, ListRow } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { C_SEN, foodChanges, foodFacts, foodForm, toggle, type FoodChip } from "@/src/consumer/session/onboarding";
-import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, TILLY_UNANSWERED, latestConsents, onAnswer, tapConsent, withdrawalBody, type AskKind, type ConsentKind } from "@/src/consumer/me/consentFlow";
+import { ASK, CONSENT_ROWS, OFF, OPENS_SOON, SURFACE, TILLY_UNANSWERED, TILLY_UNSAVED, latestConsents, onAnswer, tapConsent, withdrawalBody, type AskKind, type ConsentKind } from "@/src/consumer/me/consentFlow";
+import { notSaved, type GaveUp } from "@/src/consumer/me/tillyAnswer";
 import type { Answers } from "./useAnswers";
 
 type Panel = { mode: "off"; type: ConsentKind } | { mode: "ask"; type: AskKind } | { mode: "food" } | null;
@@ -57,7 +58,8 @@ export function AnswersFailed({ answers }: { answers: Answers }) {
 
 export function PrivacyConsents({ answers }: { answers: Answers }) {
   const { api } = useSession();
-  const { status, rows, reload, record } = answers;
+  const { status, rows, no, unsure, reload, record } = answers;
+  const unsaved = no === "unsaved";
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "success" | "error" | "dusk"; text: string } | null>(null);
@@ -68,7 +70,12 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
   const [tick, setTick] = useState(false);
 
   const latest = latestConsents(rows);
-  const isOn = (t: ConsentKind) => latest.get(t)?.granted === true;
+  const isOn = (t: ConsentKind) => latest.get(t)?.granted === true && !(t === "ai_assistant" && no);
+  const lineOf = (r: (typeof CONSENT_ROWS)[number]) => {
+    if (OPENS_SOON[r.type]) return OPENS_SOON[r.type]!;
+    if (r.type !== "ai_assistant" || status !== "ready") return r.line;
+    return unsaved ? `${r.line} ${TILLY_UNSAVED}` : latest.has(r.type) || unsure ? r.line : `${r.line} ${TILLY_UNANSWERED}`;
+  };
 
   const tap = (t: ConsentKind) => {
     setNote(null);
@@ -79,7 +86,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
   };
 
   /** Runs one change; whatever happens, reloads the real state so a retry never records twice. */
-  const run = async (fn: () => Promise<string | null>) => {
+  const run = async (t: ConsentKind, fn: () => Promise<string | null>) => {
     if (busy) return;
     setBusy(true);
     try {
@@ -88,14 +95,18 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       if (done) setNote({ tone: "success", text: done });
     } catch (e) {
       setPanel(null);
-      setNote({ tone: "error", text: errorText(e) });
+      const said = { tone: "error" as const, text: t === "ai_assistant" ? notSaved(e, errorText) : errorText(e) };
+      setNote(said);
+      // The reply comes after all: the switch shows the answer by then, and the line is not so any more.
+      const end = (next: typeof said | null) => setNote((n) => n === said ? next : n);
+      void (e as GaveUp).later?.then(() => end(null), (e: unknown) => end({ ...said, text: notSaved(e, errorText) }));
     } finally {
       await reload();
       setBusy(false);
     }
   };
 
-  const turnOff = (t: ConsentKind) => run(async () => {
+  const turnOff = (t: ConsentKind) => run(t, async () => {
     await record(withdrawalBody(t, latest));
     return OFF[t].done;
   });
@@ -106,7 +117,7 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
       setNote({ tone: "dusk", text: ASK[t].ifNo });
       return;
     }
-    void run(async () => {
+    void run(t, async () => {
       await record(body);
       return yes ? null : ASK[t].ifNo;
     });
@@ -159,10 +170,15 @@ export function PrivacyConsents({ answers }: { answers: Answers }) {
 
   return (
     <section id="consents" className="c-stack" aria-label="Privacy and consents" data-testid="privacy-consents">
-      {status === "failed" ? <AnswersFailed answers={answers} /> : (
+      {status === "failed" ? (
+        <>
+          <AnswersFailed answers={answers} />
+          {unsaved ? <Notice>{`Tilly, the AI helper: ${TILLY_UNSAVED}`}</Notice> : null}
+        </>
+      ) : (
         <ListGroup header="Privacy and consents" footer="Turn any of these off in one tap. Saying no never stops the rest of Plansy working." lead>
           {CONSENT_ROWS.map((r) => (
-            <ListRow key={r.type} title={r.title} subtitle={OPENS_SOON[r.type] ?? (r.type === "ai_assistant" && status === "ready" && !latest.has(r.type) ? `${r.line} ${TILLY_UNANSWERED}` : r.line)} lead={<IconTile icon={TILE[r.type]} />}
+            <ListRow key={r.type} title={r.title} subtitle={lineOf(r)} lead={<IconTile icon={TILE[r.type]} />}
               toggle={status === "ready" ? { checked: isOn(r.type), onChange: () => tap(r.type), disabled: busy || (!!OPENS_SOON[r.type] && !isOn(r.type)) } : undefined} />
           ))}
           {status === "ready" && healthOn ? <ListRow title="Food needs" subtitle="Add or change what you saved" accessory="chevron" onClick={openFood} /> : null}

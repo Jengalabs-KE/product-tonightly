@@ -2,19 +2,27 @@
 // Tilly's answer on the Ask page. The Ask is sent from the browser, because only the browser holds the
 // sign-in: a signed-in person is asked for as themselves (their own daily limit, their saved diet and
 // allergies), and a visitor by this browser's device number.
-// If a sign-in ends while the page is open, sign-in opens and nothing more is asked. Back here without signing in,
-// Tilly answers as for a visitor, and the page says on the answer that the saved allergies and diet were not used,
-// with "Sign in again" beside it. It must never leave that out.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// Before it is sent, the person's own answer about Tilly is read, every time (src/consumer/me/tillyAnswer.ts). Without a
+// yes the question waits at the card: a yes sends it once, a no drops it. The phone does the same
+// (apps/mobile/src/features/ask/useAiGate.tsx). The API holds a no as well; when it refuses, the card comes back.
+// If a sign-in ends while the page is open, sign-in opens and nothing more is asked. Back here without signing in, their
+// question waits for them, unseen (AskHeld.tsx), or is deleted. A question asked after that waits until the person signs
+// in again or chooses to ask as a visitor. Then the page says on the answer that the saved allergies and diet were not
+// used, with "Sign in again" beside it. It must never leave that out.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { FAILED, askTilly, type AskAnswer as Answer, type TillyResult } from "@/src/consumer/lib/ask";
 import { API_URL } from "@/src/consumer/lib/config";
 import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
+import { dropQuestion, holdQuestion, type HeldQuestion } from "@/src/consumer/lib/askHold";
+import { onAnswer } from "@/src/consumer/me/consentFlow";
+import { accountAnswer, forgetUnkeptAnswer, keepVisitorAnswer, noWaits, notSaved, recordTilly, saidNoElsewhere, saveNoAgain, visitorAnswer, visitorSaidSince, type TillyAnswer } from "@/src/consumer/me/tillyAnswer";
 import { keepSignInEnded, signInEnded } from "@/src/consumer/session/ended";
-import { deviceId as browserId, useSession } from "@/src/consumer/session/SessionProvider";
+import { deviceId as browserId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { AskCard } from "./AskCard";
+import { CARD_BELOW, Dropped, OFFLINE_WAITS, SignedOutCard, TillyCard, Waiting, mayFocus, useTyping } from "./TillyCard";
 import { toCards } from "./model";
 
 /** Tilly's words above the cards, and the cards (best first) that go with them. */
@@ -79,8 +87,7 @@ export function AskAnswerView({ result, now, who, ended = false, avatar, onSignI
         ) : null}
         {view ? <Bubble avatar={avatar}>{view.words}</Bubble> : null}
         {needsUsed ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }} data-testid="change-food-needs">Change your food needs</Link> : null}
-        {result?.status === "failed" ? <Notice tone={result.saidNo ? "dusk" : "warning"}>{result.message}</Notice> : null}
-        {result?.status === "failed" && result.saidNo ? <Link href="/me/privacy#consents" className="tn-btn" style={{ marginTop: "0.75rem", textDecoration: "none" }}>Privacy and consents</Link> : null}
+        {result?.status === "failed" ? <Notice tone="warning">{result.message}</Notice> : null}
       </div>
       {/* pb2b: Tilly says today's asks are used: what still works, and Plus offered here only. */}
       {limited ? (
@@ -133,36 +140,133 @@ type Got = { key: string; result: TillyResult; now: Date; ended: boolean };
 // Never kept for a signed-in person: they may have changed their allergies in between. A chosen sign-out
 // gives the browser a new device number, so an answer from before it is not shown after it.
 const KEEP_MS = 5 * 60_000;
-let visitorAnswer: { got: Got; device?: string } | null = null;
+let lastAnswer: { got: Got; device?: string } | null = null;
 export function forgetVisitorAnswer() {
-  visitorAnswer = null;
+  lastAnswer = null;
 }
 
-export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }) {
-  const { state, getToken, signOut } = useSession();
+/** Why the question has not gone out: no yes yet, a sign-in that is over, no connection, or a "Not now". */
+type Wait = { key: string; at: "ask" | "signed-out" | "offline" | "dropped"; busy?: boolean; problem?: string };
+
+const codeOf = (e: unknown) => (e as { code?: string } | null)?.code;
+
+/** `held`: where the question is kept in this tab. `onOwner`: whose it is from now on. `onOver`: their sign-in is no longer
+ * taken. `onDelete`: they deleted it. `onDrop`: a "Not now". */
+export function AskAnswer({ text, held, avatar, onOwner, onOver, onDelete, onDrop }: { text: string; held?: HeldQuestion; avatar?: ReactNode; onOwner?: (userId: string) => void; onOver?: () => void; onDelete?: () => void; onDrop?: () => void }) {
+  const { state, api, getToken, accountId, signOut } = useSession();
   const router = useRouter();
   const [got, setGot] = useState<Got | null>(null);
+  const [wait, setWait] = useState<Wait | null>(null);
+  /** Whose question is on its way: only then is Tilly said to be looking. */
+  const [sending, setSending] = useState<string | null>(null);
+  const [turn, setTurn] = useState(0);
   const wasSignedIn = useRef(false);
   const leaving = useRef(false);
+  const dropped = useRef(false);
+  const visitorChosen = useRef(false);
+  /** The account that asked this. Without its sign-in the question waits for a choice. */
+  const owner = useRef(held?.owner ?? null);
+  const [ofVisitor, setOfVisitor] = useState(!held?.owner);
+  /** Just said yes for this person and question: used for one send. */
+  const allowed = useRef<string | null>(null);
+  const typing = useTyping();
+  /** A card came while the person was typing, so it is read out instead of taking the focus. */
+  const [aside, setAside] = useState(false);
+  const onAside = useCallback(() => setAside(true), []);
+  /** Where Tilly's line and her answer stand. After a tap on a card it takes the focus the button had. */
+  const place = useRef<HTMLDivElement>(null);
+  const tapped = useRef(false);
+  /** How often another tab said no meanwhile. */
+  const noes = useRef(0);
   const { status } = state;
   const over = state.status === "signed-out" && !!state.over;
   const who: AskWho = state.status !== "signed-in" ? "visitor" : state.me.kind === "member" ? "member" : "guest";
   const userId = state.status === "signed-in" ? state.me.id : null;
   const key = `${userId ?? "visitor"}|${text}`;
+  const keyNow = useRef(key);
+  const id = held?.id;
 
   useEffect(() => {
-    if (status === "loading" || leaving.current) return;
+    keyNow.current = key;
+    if (status === "loading" || leaving.current || dropped.current) return;
     // The sign-in ended while this page was open: sign-in is opening (SignInOver.tsx), and nobody would see an answer.
     if (over && wasSignedIn.current) return;
     const signedIn = status === "signed-in";
-    if (signedIn) {
+    if (userId) {
+      // Another person's: never sent for this one (AskHeld.tsx takes it off the page).
+      if (owner.current && owner.current !== userId) return;
+      if (!owner.current) {
+        if (id) holdQuestion(text, id, userId);
+        owner.current = userId;
+        setOfVisitor(false);
+        onOwner?.(userId);
+      }
       wasSignedIn.current = true;
+      visitorChosen.current = false;
       forgetVisitorAnswer();
+      forgetUnkeptAnswer();
     }
     const stop = new AbortController();
+    let settled = false;
+    const waitAt = (at: Wait["at"]) => {
+      settled = true;
+      setSending(null);
+      setWait({ key, at });
+      if (at === "signed-out" && owner.current) onOver?.();
+    };
+    // Tilly was turned off in another tab: it holds from the tap, also for a question on its way.
+    const onStorage = (e: StorageEvent) => {
+      if (!saidNoElsewhere(e, userId)) return;
+      noes.current++;
+      allowed.current = null;
+      if (settled || stop.signal.aborted) return;
+      stop.abort();
+      waitAt("ask");
+    };
+    window.addEventListener("storage", onStorage);
+
+    /** May the question go out? When not, it waits, and the page says why. */
+    const mayGo = async (): Promise<boolean> => {
+      if (allowed.current === key) {
+        allowed.current = null;
+        return true;
+      }
+      if (!userId) {
+        // A visitor's question only if a visitor asks it. After a sign-in that ended, that is the person's to choose.
+        if (!visitorChosen.current && (owner.current || (signInEnded() && !visitorSaidSince()))) waitAt("signed-out");
+        else if (visitorAnswer() === "yes") return true;
+        else waitAt("ask");
+        return false;
+      }
+      const token = await getToken();
+      if (stop.signal.aborted || !token) return false; // over: the next run says so
+      // A no from here that the API does not have yet: tried again. Meanwhile it holds (accountAnswer), so the card comes.
+      if (noWaits(userId)) void saveNoAgain(api, userId, () => accountId() === userId);
+      let said: TillyAnswer = null;
+      let unread = false;
+      try {
+        said = await accountAnswer(api, userId).catch(async (e: unknown) => {
+          if (codeOf(e) !== "session_ended") throw e;
+          // Refused: renew once and read once more. Over by then: the next run says so.
+          const renewed = await getToken(token);
+          if (!renewed) return stop.abort(), null;
+          if (renewed === token) throw new Error("Not renewed.");
+          return accountAnswer(api, userId);
+        });
+      } catch (e) {
+        if (stop.signal.aborted) return false;
+        if (codeOf(e) === "session_ended") return waitAt("signed-out"), false;
+        unread = true;
+      }
+      if (stop.signal.aborted) return false;
+      if (said === "yes") return true;
+      waitAt(unread && !navigator.onLine ? "offline" : "ask");
+      return false;
+    };
+
     const send = (who: { token?: string; deviceId?: string }) =>
       askTilly(text, { baseUrl: API_URL, fetch: (input, init) => fetch(input, init), conversationId: crypto.randomUUID(), signal: stop.signal, ...who });
-    /** `null` when the page has moved on (signed out, or someone else signed in): the next run asks. */
+    /** `null` when the question waits again, or the page has moved on (signed out, or someone else signed in): the next run asks. */
     const ask = async (): Promise<Got | null> => {
       const done = (result: TillyResult, ended = false): Got => ({ key, result, now: new Date(), ended });
       const deviceId = browserId();
@@ -177,24 +281,74 @@ export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }
           result = renewed === token ? { status: "failed", message: FAILED } : await send({ token: renewed, deviceId });
         }
         if (stop.signal.aborted) return null;
-        if (result.status !== "signed_out") return done(result);
-        return done(await send({ deviceId }), true);
+        // Never on as a visitor's by itself: the person's own no would not be seen.
+        if (result.status === "signed_out") return waitAt("signed-out"), null;
+        if (result.status === "failed" && result.saidNo) return waitAt("ask"), null;
+        return done(result);
       }
       const ended = wasSignedIn.current || signInEnded();
-      const kept = visitorAnswer;
+      const kept = lastAnswer;
       if (kept?.got.key === key && kept.device === deviceId && Date.now() - kept.got.now.getTime() < KEEP_MS) return { ...kept.got, ended };
       const next = done(await send({ deviceId }), ended);
-      if (next.result.status === "answer" && next.result.answer.kind !== "rate_limited") visitorAnswer = { got: next, device: deviceId };
+      if (stop.signal.aborted) return null;
+      if (next.result.status === "answer" && next.result.answer.kind !== "rate_limited") lastAnswer = { got: next, device: deviceId };
       return next;
     };
     // The wait lets a run that is cancelled at once (React mounts twice in development) send nothing.
     void Promise.resolve().then(async () => {
-      if (stop.signal.aborted) return;
+      if (stop.signal.aborted || !(await mayGo()) || stop.signal.aborted) return;
+      setWait(null);
+      setSending(key);
       const next = await ask();
-      if (next && !stop.signal.aborted) setGot(next);
+      if (!next || stop.signal.aborted) return;
+      settled = true;
+      setGot(next);
     });
-    return () => stop.abort();
-  }, [status, over, key, text, getToken]);
+    return () => {
+      stop.abort();
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [status, over, key, text, userId, id, turn, api, getToken, accountId, onOwner, onOver]);
+
+  useEffect(() => {
+    if (!tapped.current || sending !== key) return;
+    tapped.current = false;
+    if (mayFocus(typing)) place.current?.focus();
+  }, [sending, key, typing]);
+
+  // Back online: read again, and the question goes on by itself after a yes.
+  const offline = wait?.key === key && wait.at === "offline";
+  useEffect(() => {
+    if (!offline) return;
+    const again = () => setTurn((t) => t + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [offline]);
+
+  const answer = async (yes: boolean) => {
+    if (yes) setWait({ key, at: "ask", busy: true });
+    else {
+      // Gone from here on, whatever becomes of the save.
+      dropped.current = true;
+      if (id) dropQuestion(id);
+      onDrop?.();
+      setWait({ key, at: "dropped" });
+    }
+    const before = noes.current;
+    try {
+      if (userId) await recordTilly(api, userId, { ...onAnswer("ai_assistant", yes)!, surface: "web.ask" }, () => accountId() === userId);
+      else keepVisitorAnswer(yes);
+    } catch (e) {
+      const problem = notSaved(e, errorText);
+      return setWait((w) => (w?.key === key ? { key, at: w.at, problem } : w));
+    }
+    // Somebody else is here by now, or it was said in another tab since the tap: that stands.
+    if (!yes || keyNow.current !== key) return;
+    if (noes.current !== before || (userId && noWaits(userId))) return setWait({ key, at: "ask" });
+    allowed.current = key;
+    tapped.current = true;
+    setTurn((t) => t + 1);
+  };
 
   const signInAgain = async () => {
     leaving.current = true; // signing out below must not send one more Ask
@@ -202,9 +356,35 @@ export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }
     if (status === "signed-in") await signOut();
     // Not a chosen sign-out: if they come back without signing in, the answer must still say so.
     keepSignInEnded();
-    router.push(`/sign-in?next=${encodeURIComponent(`/ask?q=${encodeURIComponent(text)}`)}`);
+    router.push(`/sign-in?next=${encodeURIComponent(holdQuestion(text, id, owner.current))}`);
+  };
+  const askAsVisitor = () => {
+    visitorChosen.current = true;
+    tapped.current = true;
+    forgetUnkeptAnswer();
+    setTurn((t) => t + 1);
+  };
+  const deleteIt = () => {
+    dropped.current = true;
+    if (id) dropQuestion(id);
+    onDelete?.();
   };
 
   const shown = got?.key === key ? got : null;
-  return <AskAnswerView result={shown?.result ?? null} now={shown?.now ?? new Date(0)} who={who} ended={shown?.ended} avatar={avatar} onSignIn={() => void signInAgain()} />;
+  const waits = wait?.key === key ? wait : null;
+  if (!shown && (waits || sending !== key)) {
+    return (
+      <div className="c-narrow" style={{ marginTop: "1rem" }}>
+        <div role="status">{!waits ? <Waiting /> : waits.at === "offline" ? <Notice tone="warning">{OFFLINE_WAITS}</Notice> : aside && waits.at !== "dropped" ? <span className="tn-sr">{CARD_BELOW}</span> : null}</div>
+        {waits?.at === "ask" ? <TillyCard typing={typing} onAside={onAside} busy={waits.busy} problem={waits.problem} onAnswer={(yes) => void answer(yes)} /> : null}
+        {waits?.at === "signed-out" ? <SignedOutCard mine={ofVisitor} typing={typing} onAside={onAside} busy={waits.busy} onSignIn={() => void signInAgain()} onGoOn={ofVisitor ? askAsVisitor : deleteIt} /> : null}
+        {waits?.at === "dropped" ? <Dropped problem={waits.problem} /> : null}
+      </div>
+    );
+  }
+  return (
+    <div ref={place} tabIndex={-1} style={{ outline: "none" }}>
+      <AskAnswerView result={shown?.result ?? null} now={shown?.now ?? new Date(0)} who={who} ended={shown?.ended} avatar={avatar} onSignIn={() => void signInAgain()} />
+    </div>
+  );
 }

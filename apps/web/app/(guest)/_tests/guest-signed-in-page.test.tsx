@@ -15,6 +15,7 @@ await import("../_components/guest/AsSelf");
 const { GuestApp } = await import("../_components/guest/GuestApp");
 const { IDecideGuest } = await import("../_components/guest/IDecideGuest");
 const { SessionProvider } = await import("../../../src/consumer/session/SessionProvider");
+const { noteFor } = await import("../../../src/consumer/me/tillyAnswer");
 const { PlansList } = await import("../../../src/consumer/plan/PlansList");
 type Card = Parameters<typeof GuestApp>[0]["initial"];
 type AskCard = Parameters<typeof IDecideGuest>[0]["initial"];
@@ -100,6 +101,21 @@ describe("the guest page, signed in, with no guest here", () => {
 describe("the guest page, signed in, on a browser that holds a guest's place", () => {
   beforeEach(() => signIn());
   const amani = () => card({ ...asAmani, options: [option("p1", "Mlima Rooftop", "in"), option("p2", "Pepper Court")] });
+
+  // The two privacy notices say so (/privacy and /privacy/app): this page has no card, and it asks as the guest.
+  it("a question to Tilly goes out as this browser's guest, with no card first, whatever the person said about Tilly", async () => {
+    localStorage.setItem("tn.tilly-off", noteFor("u-made-up"));
+    await mount(<GuestApp code={CODE} initial={card({ ...asAmani, suggest: "open" })} />);
+    const field = box.querySelector<HTMLInputElement>('[aria-label="Your question for Tilly"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "a rooftop");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => field.form!.requestSubmit());
+    await waitFor(() => expect(guestCalls()).toEqual([`POST /guest-api/${CODE}/ask`]));
+    expect(calls.map((c) => c.key).filter((k) => k.endsWith("/ask"))).toHaveLength(1);
+    expect(box.querySelector('[data-testid="ask-ai_assistant"]')).toBeNull();
+  });
 
   it("does not claim the answer is theirs; it says whose place it is and offers to move it", async () => {
     await mount(<GuestApp code={CODE} initial={amani()} />);

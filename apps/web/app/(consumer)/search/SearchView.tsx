@@ -7,8 +7,9 @@ import { Button, EmptyState, Notice, Text, TextField } from "@tonightly/ui-web";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { ChipLink } from "@/src/consumer/components/links";
 import { launchAreas } from "@/src/consumer/lib/areas";
+import { money } from "@/src/consumer/lib/format";
 import {
-  CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
+  CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, LIMIT, MAX_PAGE, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
   type Card, type SearchState,
 } from "./model";
 
@@ -22,8 +23,9 @@ const ALL_ON_MAP = "/map?all=1";
 
 export function SearchView({ s, data, base = "/search" }: { s: SearchState; data: Loaded; base?: "/search" | "/map" }) {
   // A bare /map turns Right Now on, so a link that means "nothing picked" says so in the address.
+  // Any change of words, chips or filters starts again at the first screenful.
   const go = (change: Partial<SearchState>) => {
-    const to = href(s, change, base);
+    const to = href(s, { page: 1, ...change }, base);
     return to === "/map" ? ALL_ON_MAP : to;
   };
   const count = filterCount(s);
@@ -31,7 +33,7 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
   return (
     <div className="c-wrap" data-testid="search-page">
       <div className="c-toolbar">
-        <Text variant="title-1" as="h1">{base === "/map" ? "Map" : s.q ? `"${s.q}"` : "Search"}</Text>
+        <Text variant="title-1" as="h1" style={{ overflowWrap: "anywhere" }}>{base === "/map" ? "Map" : s.q ? `"${s.q}"` : "Search"}</Text>
         <form action={base} method="get" className="c-searchrow" role="search">
           <TextField label="Search places, events and things to do" hideLabel icon="magnifying-glass" name="q" defaultValue={s.q} placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} />
           <Hidden s={s} skip={["q"]} base={base} />
@@ -108,7 +110,7 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
 
         <div className="c-row-between">
           <div data-testid="search-count">
-            <Text variant="caption" color="muted" as="p">{data.status === "ready" && data.cards.length + data.things.length ? `${data.cards.length + data.things.length}${data.hasMore ? "+" : ""} results` : ""}</Text>
+            <Text variant="caption" color="muted" as="p">{countLine(s, data)}</Text>
           </div>
           <nav className="c-view" aria-label="View">
             <Link href={href(s, { view: "list" }, "/search")} aria-current={s.view === "list" ? "page" : undefined}>List</Link>
@@ -119,13 +121,37 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
 
       <div style={{ marginTop: "1rem" }}>
         <h2 className="tn-sr">Results</h2>
-        <Results s={s} data={data} base={base} seeAll={go({ rightNow: false })} />
+        <Results s={s} data={data} base={base} seeAll={go({ rightNow: false })} first={go({ page: 1 })} />
+        <Pages s={s} data={data} to={(page) => go({ page })} />
       </div>
     </div>
   );
 }
 
-function Results({ s, data, base, seeAll }: { s: SearchState; data: Loaded; base: "/search" | "/map"; seeAll: string }) {
+function countLine(s: SearchState, data: Loaded): string {
+  if (data.status !== "ready") return "";
+  const n = data.cards.length + data.things.length;
+  if (!n) return "";
+  const before = (s.page - 1) * LIMIT;
+  if (before) return `Results ${before + 1} to ${before + n}`;
+  return `${n}${data.hasMore ? "+" : ""} ${n === 1 && !data.hasMore ? "result" : "results"}`;
+}
+
+/** The way to the rest of a long list, and back. */
+function Pages({ s, data, to }: { s: SearchState; data: Loaded; to: (page: number) => string }) {
+  if (data.status !== "ready") return null;
+  const more = data.hasMore && data.cards.length > 0 && s.page < MAX_PAGE;
+  const earlier = s.page > 1 && data.cards.length > 0;
+  if (!more && !earlier) return null;
+  return (
+    <nav aria-label="More results" data-testid="search-pages" style={{ display: "flex", gap: "1.5rem", marginTop: "1rem" }}>
+      {earlier ? <Link href={to(s.page - 1)}>Show earlier results</Link> : null}
+      {more ? <Link href={to(s.page + 1)}>Show more results</Link> : null}
+    </nav>
+  );
+}
+
+function Results({ s, data, base, seeAll, first }: { s: SearchState; data: Loaded; base: "/search" | "/map"; seeAll: string; first: string }) {
   if (data.status === "blank") {
     return <EmptyState kind="quiet-feed" title="What are you after?" body="Type a place, a dish or a vibe, or pick Right Now or a chip." />;
   }
@@ -133,6 +159,8 @@ function Results({ s, data, base, seeAll }: { s: SearchState; data: Loaded; base
     return <div data-testid="search-error"><Notice tone="warning">We can&apos;t reach search right now. Try again in a moment.</Notice><p><Link href={href(s, {}, base)}>Try again</Link></p></div>;
   }
   if (!data.cards.length && !data.things.length) {
+    // An address past the end of the list: not "nothing matches".
+    if (s.page > 1) return <div data-testid="search-past-end"><Notice tone="plain">There are no more results.</Notice><p><Link href={first}>Back to the first results</Link></p></div>;
     // Late in the day nothing may be open. With only Right Now on, the map stays and says so.
     const onlyRightNow = s.rightNow && !s.q && !s.categories.length && !s.tags.length && !s.openNow && !s.maxPriceBand && !s.minRating && !s.bookable;
     if (base === "/map" && onlyRightNow) {
@@ -181,7 +209,7 @@ function ThingFilters({ s }: { s: SearchState }) {
       <label>Most a head{" "}
         <select name="head" defaultValue={s.maxHead ? String(s.maxHead) : ""}>
           <option value="">Any</option>
-          {HEAD_PRICES.map((p) => <option key={p} value={p}>KES {p.toLocaleString("en-KE")}</option>)}
+          {HEAD_PRICES.map((p) => <option key={p} value={p}>{money(p * 100, "KES")}</option>)}
         </select>
       </label>
       <label>How many of you{" "}

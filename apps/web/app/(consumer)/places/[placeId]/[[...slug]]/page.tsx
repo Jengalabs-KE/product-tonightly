@@ -22,6 +22,7 @@ import { placeDishes, placeRatings, placeTakes } from "../../../_lib/takes";
 import { PopularHere, RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 import { PlaceVibes } from "../../../_lib/Vibes";
 import { placePhotoHref } from "../../_lib/photo";
+import { PlaceGallery } from "../../_lib/PlaceGallery";
 
 type Params = { placeId: string; slug?: string[] };
 
@@ -35,7 +36,9 @@ async function load(placeId: string) {
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { placeId } = await params;
-  const place = await load(placeId).catch(() => null);
+  // Undefined: we could not ask. The tab must not say it is gone.
+  const place = await load(placeId).catch(() => undefined);
+  if (place === undefined) return { title: "Place" };
   if (!place) return { title: "Place not found", robots: { index: false } };
   const area = areaNameAt(place.location);
   const description = joinMeta([kindLabel(place.category, place.subcategory), area, priceLine(place)]) + (place.description ? `. ${place.description}` : "");
@@ -89,6 +92,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const takesPlans = place.status === "open" || place.status === "unverified" || place.status === "opening_soon";
   const askOn = iDecideOn(process.env); // plan/25
   const bookable = place.status === "open" || place.status === "unverified";
+  // Closed for good: nothing about hours, calling ahead or booking.
+  const gone = place.status === "closed_permanently";
+  const call = gone ? null : telHref;
 
   const callAhead = place.bookingNote ? "" : " Call ahead.";
 
@@ -98,12 +104,12 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
       <dl className="c-facts">
         <div><dt>Kind</dt><dd>{kindLabel(place.category, place.subcategory)}</dd></div>
         {price ? <div><dt>Price</dt><dd>{price}</dd></div> : null}
-        {place.bookingMethod ? <div><dt>Booking</dt><dd>{BOOKING[place.bookingMethod] ?? place.bookingMethod}</dd></div> : null}
+        {place.bookingMethod && !gone ? <div><dt>Booking</dt><dd>{BOOKING[place.bookingMethod] ?? place.bookingMethod}</dd></div> : null}
         {place.groupCapacity ? <div><dt>Groups</dt><dd>Up to {place.groupCapacity} people</dd></div> : null}
         {place.ageLimit ? <div><dt>Age</dt><dd>{ageLabel(place.ageLimit)}</dd></div> : null}
         {place.address ? <div><dt>Address</dt><dd>{place.address}</dd></div> : null}
       </dl>
-      <section aria-labelledby="hours-h">
+      {gone ? null : <section aria-labelledby="hours-h">
         <Text variant="title-3" as="h2" id="hours-h">{place.status === "closed_temporarily" || (week && !hoursChecked) ? "Usual hours" : "Opening hours"}</Text>
         {week ? (
           <table className="c-hours" style={{ marginTop: "0.5rem" }}>
@@ -122,16 +128,16 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         {week && !hoursChecked ? (
           <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{place.lastVerified ? `Last ${placeChecked(place, now).text.replace("Checked", "checked")}. They may have changed${place.bookingNote ? "." : ": call ahead."}` : `We haven't checked these hours.${callAhead}`}</Text>
         ) : null}
-      </section>
-      <section aria-labelledby="contact-h">
+      </section>}
+      {gone && !website && !place.instagram ? null : <section aria-labelledby="contact-h">
         <Text variant="title-3" as="h2" id="contact-h">Contact</Text>
         <div className="c-mini-actions" style={{ marginTop: "0.5rem" }}>
-          {telHref ? <ButtonLink href={telHref} variant="ghost" size="sm" icon="device-mobile">Call</ButtonLink> : null}
+          {call ? <ButtonLink href={call} variant="ghost" size="sm" icon="device-mobile">Call</ButtonLink> : null}
           {website ? <ButtonLink href={website} variant="ghost" size="sm" icon="link" external>Website</ButtonLink> : null}
           {place.instagram ? <ButtonLink href={`https://www.instagram.com/${encodeURIComponent(place.instagram.replace(/^@/, ""))}/`} variant="ghost" size="sm" icon="link" external>Instagram</ButtonLink> : null}
-          {!telHref && !website && !place.instagram ? <Text variant="body" color="muted">{place.bookingNote ? "Hidden in this test." : "No contact details yet."}</Text> : null}
+          {!call && !website && !place.instagram ? <Text variant="body" color="muted">{place.bookingNote ? "Hidden in this test." : "No contact details yet."}</Text> : null}
         </div>
-      </section>
+      </section>}
     </div>
   );
 
@@ -155,21 +161,15 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
       </div>
 
       {/* ps204: the first free photo (venue, venue website, Take), credited; art fills the rest. */}
-      <div className="c-gallery" aria-hidden={hero ? undefined : true}>
-        {hero ? (
-          // A plain img from this site's own photo route (the content policy allows our images only), sized by the grid.
-          <img src={placePhotoHref(place.id, hero.id)} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
-        ) : (
-          <Illustration kind={art} variant={v} />
-        )}
+      <PlaceGallery
+        photo={hero ? { src: placePhotoHref(place.id, hero.id), alt: `Photo of ${place.name}. Photo: ${hero.credit}`, credit: hero.credit } : null}
+        lead={<Illustration kind={art} variant={v} />}
+      >
         <Illustration kind={art} variant={(v + 1) % 3} />
         <Illustration kind={art} variant={(v + 2) % 3} />
         <Illustration kind={artFor(place.category === "food" ? "drinks" : "food")} variant={v} />
         <Illustration kind="music" variant={(v + 1) % 3} />
-      </div>
-      <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>
-        {hero ? `Photo: ${hero.credit}. Illustrations fill the rest.` : "Illustrations stand in until the venue adds photos."}
-      </Text>
+      </PlaceGallery>
 
       <div className="c-two">
         <div className="c-stack-lg">
@@ -243,7 +243,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         <aside className="c-aside" aria-labelledby="book-h">
           <div className="c-panel" style={{ padding: "1.375rem" }}>
             <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
-            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? (place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet")}</Text>
+            {gone ? null : <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? (place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet")}</Text>}
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
               {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" full>Ask the group</ButtonLink> : null}
@@ -253,13 +253,13 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               {bookable && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
                 <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
               ) : null}
-              {place.bookingMethod === "partner" && website ? (
+              {place.bookingMethod === "partner" && website && !gone ? (
                 <ButtonLink href={website} variant="secondary" icon="link" full external>Book on their site</ButtonLink>
               ) : null}
             </div>
-            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
+            {gone ? null : <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
               Your crew votes on the web, no app needed.{place.bookingNote ? "" : " Book with the venue directly; Plansy never charges you."}
-            </Text>
+            </Text>}
           </div>
         </aside>
       </div>

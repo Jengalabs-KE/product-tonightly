@@ -81,6 +81,8 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
   // The server leaves everyday places out unless Everyday is picked, so the page only hides closed-for-good places.
   const places = value.places.filter((p) => p.status !== "closed_permanently" || q.length >= 2);
   const noChips = href(sp, chipFields(NO_CHIPS));
+  // A full answer means there are more, also when a closed place was then left off the list.
+  const full = value.places.length >= 48;
   const withArea = places.map((p) => ({ p, area: areaNameAt(p.location) }));
   const pins = withArea.map(({ p, area: a }) => ({ id: p.id, name: p.name, href: placeHref(p), meta: joinMeta([kindLabel(p.category, p.subcategory), a, priceLine(p)]), lat: p.location.lat, lng: p.location.lng }));
   const title = joinMeta([category ? categoryName(category) : "Everything", area ? `in ${area.name}` : "in Nairobi"]).replace(" · in", " in");
@@ -88,7 +90,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
   return (
     <div className="c-wrap">
       <div className="c-toolbar">
-        <Text variant="title-1" as="h1">{q ? `"${q}"` : title}</Text>
+        <Text variant="title-1" as="h1" style={{ overflowWrap: "anywhere" }}>{q ? `"${q}"` : title}</Text>
         <form action="/explore" method="get" className="c-searchrow" role="search">
           <TextField label="Search places by name" hideLabel icon="magnifying-glass" name="q" defaultValue={q} placeholder="Search places by name" maxLength={80} />
           {category ? <input type="hidden" name="category" value={category} /> : null}
@@ -97,7 +99,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
           <Button type="submit" size="sm" style={{ minHeight: 52 }}>Search</Button>
         </form>
         <nav className="tn-chips tn-chips-scroll" aria-label="Quick filters" data-testid="quick-chips">
-          {QUICK_CHIPS.map((c) => <ChipLink key={c.key} href={href(sp, chipFields(toggled(chips, c.key)))} selected={chips[c.key]} size="sm">{c.label}</ChipLink>)}
+          {QUICK_CHIPS.map((c) => <ChipLink key={c.key} href={href(sp, chipFields(toggled(chips, c.key)))} selected={chips[c.key]} size="sm">{c.key === "near" ? `${c.label} of ${area ? area.name : "the centre"}` : c.label}</ChipLink>)}
           {VIBE_TAGS.map((v) => <ChipLink key={v.slug} href={href(sp, chipFields(toggled(chips, { vibe: v.slug })))} selected={chips.vibes.includes(v.slug)} size="sm" variant="soft">{v.label}</ChipLink>)}
           {chipped ? <ChipLink href={noChips} size="sm" icon="x">{`Clear ${chipCount(chips) === 1 ? "filter" : "filters"}`}</ChipLink> : null}
         </nav>
@@ -112,8 +114,8 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
         </nav>
         <div className="c-row-between">
           <Text variant="caption" color="muted" as="p">{!places.length ? "" : chipped
-            ? `${places.length}${places.length >= 48 ? "+ places match" : places.length === 1 ? " place matches" : " places match"}, best first`
-            : `${places.length}${places.length >= 48 ? "+" : ""} places, nearest ${area ? `to ${area.name}` : "to the centre"} first`}</Text>
+            ? `${places.length}${full ? "+ places match" : places.length === 1 ? " place matches" : " places match"}, best first`
+            : `${places.length}${full ? "+" : ""} ${places.length === 1 && !full ? "place" : "places"}, nearest ${area ? `to ${area.name}` : "to the centre"} first`}</Text>
           <nav className="c-view" aria-label="View">
             <Link href={href(sp, { view: undefined })} aria-current={view === "list" ? "page" : undefined}>List</Link>
             <Link href={href(sp, { view: "map" })} aria-current={view === "map" ? "page" : undefined}>Map</Link>
@@ -143,7 +145,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
         ) : view === "map" ? (
           <ExploreMapLoader pins={pins} centre={centre} />
         ) : (
-          <div className="c-grid">{withArea.map(({ p, area: a }) => <PlaceTile key={p.id} place={p} area={a} />)}</div>
+          <div className="c-grid c-places">{withArea.map(({ p, area: a }) => <PlaceTile key={p.id} place={p} area={a} />)}</div>
         )}
       </div>
     </div>

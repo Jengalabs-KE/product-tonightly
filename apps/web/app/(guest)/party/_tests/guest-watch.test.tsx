@@ -812,3 +812,23 @@ it("what a failed reading means", () => {
   expect([e(403), e(400), new WrongPartyError()].map(meaningOf)).toEqual(["refused", "refused", "refused"]);
   expect([e(0), e(408), e(409), e(429), e(500), e(503), new TypeError("x"), new Error("x")].map(meaningOf)).toEqual(Array(8).fill("no-answer"));
 });
+
+describe("too few places left", () => {
+  it.each([
+    ["by the link", view(), "Only 2 places are left."],
+    ["on a second answer", isIn(), "Only 1 more place is left."],
+  ] as const)("%s: the page says what the server says, and the form stays", async (_, first, words) => {
+    saveSession(session());
+    await open(ok(first));
+    if (first.rsvp) await click("Change my answer");
+    else await click("Going");
+    await click("Me + 1");
+    onRsvp = no(409, "plan_full", words);
+    await click("Send RSVP");
+    await until(() => box.querySelector('[role="alert"]') !== null);
+    expect(sentRsvps).toHaveLength(1);
+    expect(box.querySelector('[role="alert"]')!.textContent).toBe(words);
+    expect(text()).not.toContain("is full");
+    expect(button("Send RSVP")).toBeTruthy();
+  });
+});

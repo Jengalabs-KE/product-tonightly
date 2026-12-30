@@ -106,6 +106,9 @@ async function goingExcept(tx: Tx, planId: string, userId: string): Promise<numb
   return r!.n;
 }
 
+/** How many places are left, in words: "Only 1 place is left", "Only 2 more places are left". Never at none. */
+const onlyLeft = (n: number, more = false) => `Only ${n} ${more ? "more " : ""}${n === 1 ? "place is" : "places are"} left`;
+
 /**
  * The guests as a host may see them, first answered first; `only` for one of them. Somebody who shares a block
  * with the host or with the co-host who asks is not among them, and neither is a deleted account.
@@ -334,8 +337,14 @@ export const partyHandlers: Handlers = {
       if (coming && (p.adultsOnly || (await isAdultTarget(tx, { placeId: p.placeId }))) && (await saidUnder18(tx, user.userId)))
         throw forbidden("This party is 18+, and you told us you're under 18.");
       const accepted = before?.accepted ?? !approvalNeeded(p);
-      if (accepted && body.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, user.userId)) + 1 + plusOnes > p.maxGuests)
-        throw new ApiError(409, "plan_full", "This party is full.");
+      // The places they have are theirs to keep or give up, also when the host has set the limit lower since.
+      const held = before?.accepted && before.answer === "going" ? 1 + before.plusOnes : 0;
+      if (accepted && body.answer === "going" && p.maxGuests !== null && 1 + plusOnes > held) {
+        // Behind the party's lock, so two answers at once are counted one after the other.
+        const left = p.maxGuests - (await goingExcept(tx, p.id, user.userId)) - held;
+        if (1 + plusOnes - held > left)
+          throw new ApiError(409, "plan_full", left > 0 ? `${onlyLeft(left, held > 0)}.` : "This party is full.");
+      }
       await tx`insert into public.party_rsvps (plan_id, user_id, answer, accepted, answers, plus_ones, confirmed_18_plus_at)
                values (${p.id}, ${user.userId}, ${body.answer}, ${accepted}, ${tx.json(body.answers)}, ${plusOnes},
                        ${p.adultsOnly && coming && body.confirmed18Plus ? tx`now()` : null})
@@ -380,8 +389,11 @@ export const partyHandlers: Handlers = {
       const wasLetIn = r.accepted;
       if (body.accept) {
         if (r.answer === "cant") throw new ApiError(409, "conflict", "They can't come any more, so there is nobody to let in.");
-        if (r.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, r.userId)) + 1 + r.plusOnes > p.maxGuests)
-          throw new ApiError(409, "plan_full", "The party is full.");
+        if (r.answer === "going" && p.maxGuests !== null) {
+          const left = p.maxGuests - (await goingExcept(tx, p.id, r.userId));
+          if (1 + r.plusOnes > left)
+            throw new ApiError(409, "plan_full", left > 0 ? `${onlyLeft(left)}, and they need ${1 + r.plusOnes}.` : "The party is full.");
+        }
         await tx`update public.party_rsvps set accepted = true, declined = false, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
         await dropOldDecision(tx, p.id, r.userId);
         await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });

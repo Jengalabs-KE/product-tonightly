@@ -192,6 +192,74 @@ describe("the link and RSVP", () => {
     expect((await a.client.call("getMyParty", { params: { planId } })).address).toBe(ADDRESS);
   });
 
+  it("with places left but too few, the guest hears how many; full only at none left", async () => {
+    const { planId, code } = await host({ maxGuests: 4, plusOnesAllowed: 2 });
+    const [a, b, c] = [await signIn(env, { guest: "Akinyi" }), await signIn(env, { guest: "Baraka" }), await signIn(env, { guest: "Chebet" })];
+    const going = (who: typeof a, plusOnes: number) => who.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes } });
+    const refused = async (who: typeof a, plusOnes: number) => (await expectApiError(going(who, plusOnes), 409, "plan_full")).message;
+    await going(a, 1);
+    expect(await refused(b, 2)).toBe("Only 2 places are left.");
+    // Nothing of a refused answer is kept.
+    await expectApiError(b.client.call("getMyParty", { params: { planId } }), 404);
+    await going(b, 0);
+    expect(await refused(c, 1)).toBe("Only 1 place is left.");
+    await going(c, 0);
+    const d = await signIn(env, { guest: "Dalmas" });
+    expect(await refused(d, 0)).toBe("This party is full.");
+    expect(await refused(d, 2)).toBe("This party is full.");
+  });
+
+  it("a second answer keeps the places the guest has, and counts only the ones it adds", async () => {
+    for (const approvalNeeded of [false, true]) {
+      const { h, planId, code } = await host({ maxGuests: 5, plusOnesAllowed: 2, approvalNeeded });
+      const [a, b] = [await signIn(env, { guest: "Akinyi" }), await signIn(env, { guest: "Baraka" })];
+      const say = (who: typeof a, answer: "going" | "maybe", plusOnes: number) =>
+        who.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer, plusOnes } });
+      const letIn = (who: typeof a) => approvalNeeded ? h.client.call("decidePartyGuest", { params: { planId, userId: who.userId }, body: { accept: true } }) : null;
+      await say(a, "going", 0);
+      await letIn(a);
+      await say(b, "going", 2);
+      await letIn(b);
+      // A has 1, B has 3: one more is free.
+      expect((await expectApiError(say(a, "going", 2), 409, "plan_full")).message).toBe("Only 1 more place is left.");
+      expect((await a.client.call("getMyParty", { params: { planId } })).rsvp).toMatchObject({ answer: "going", plusOnes: 0, accepted: true });
+      expect((await say(a, "going", 1)).party.goingCount).toBe(5);
+      expect((await expectApiError(say(a, "going", 2), 409, "plan_full")).message).toBe("This party is full.");
+      // The host sets the limit below who is coming: the same or fewer is still taken.
+      await h.client.call("updateParty", { params: { planId }, body: { maxGuests: 3 } });
+      expect((await say(b, "going", 2)).rsvp).toMatchObject({ plusOnes: 2 });
+      expect((await say(a, "going", 0)).rsvp).toMatchObject({ plusOnes: 0 });
+      expect((await expectApiError(say(a, "going", 1), 409, "plan_full")).message).toBe("This party is full.");
+      // A Maybe holds no place.
+      await h.client.call("updateParty", { params: { planId }, body: { maxGuests: 5 } });
+      await say(a, "maybe", 0);
+      expect((await expectApiError(say(a, "going", 2), 409, "plan_full")).message).toBe("Only 2 places are left.");
+    }
+  });
+
+  it("two answers at the same moment for the last places: one gets them, the other hears what is left", async () => {
+    for (let round = 0; round < 3; round++) {
+      const { planId, code } = await host({ maxGuests: 3, plusOnesAllowed: 1 });
+      const two = [await signIn(env, { guest: "Akinyi" }), await signIn(env, { guest: "Baraka" })];
+      const done = await Promise.allSettled(two.map((g) =>
+        g.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes: 1 } })));
+      expect(done.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(done.find((r) => r.status === "rejected")).toMatchObject({ reason: { status: 409, code: "plan_full", message: "Only 1 place is left." } });
+      expect((await caller(env).client.call("partyPreview", { params: { linkCode: code } })).goingCount).toBe(2);
+    }
+  });
+
+  it("a host who lets in a guest with too many for the room hears how many places are left", async () => {
+    const { h, planId, code } = await host({ maxGuests: 3, plusOnesAllowed: 2, approvalNeeded: true });
+    const [a, b] = [await signIn(env, { guest: "Akinyi" }), await signIn(env, { guest: "Baraka" })];
+    for (const [who, plusOnes] of [[a, 1], [b, 2]] as const) await who.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes } });
+    const letIn = (who: typeof a) => h.client.call("decidePartyGuest", { params: { planId, userId: who.userId }, body: { accept: true } });
+    await letIn(a);
+    expect((await expectApiError(letIn(b), 409, "plan_full")).message).toBe("Only 1 place is left, and they need 3.");
+    await h.client.call("updateParty", { params: { planId }, body: { maxGuests: 2 } });
+    expect((await expectApiError(letIn(b), 409, "plan_full")).message).toBe("The party is full.");
+  });
+
   it("link off: new guests get nothing, guests who answered keep their place; blocked people see an expired link", async () => {
     const { h, planId, code } = await host();
     const a = await signIn(env, { guest: "Chebet" });

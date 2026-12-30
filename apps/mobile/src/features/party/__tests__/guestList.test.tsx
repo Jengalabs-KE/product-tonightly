@@ -179,6 +179,14 @@ describe("Let in and Not this time", () => {
     expect(screen.queryByTestId(`party-guest-note-${OTIENO}`)).toBeNull();
   });
 
+  it("too few places for a guest: the host reads how many are left, as the server says it", async () => {
+    const { api } = await open({ [OTIENO]: rsvp("Otieno", { plusOnes: 2 }) });
+    api.fail({ status: 409, code: "plan_full", message: "Only 1 place is left, and they need 3." });
+    await act(async () => { fireEvent.click(letIn(OTIENO)!); });
+    expect((await screen.findByTestId(`party-guest-note-${OTIENO}`)).textContent).toBe("Otieno: Only 1 place is left, and they need 3.");
+    expect(row(OTIENO).textContent).toContain("Waiting for you");
+  });
+
   it("another phone let them in meanwhile: this No does not turn it round, and says why", async () => {
     const { p } = await open({ [OTIENO]: rsvp("Otieno") });
     p.rsvps.get(OTIENO)!.accepted = true;

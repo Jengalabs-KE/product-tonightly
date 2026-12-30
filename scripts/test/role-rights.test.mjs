@@ -10,6 +10,9 @@
 //
 // What it cannot see: whether a visitor's read through `asCaller` leaves out what only a member may read; a table or function name the code puts together while it runs (`from ${table}`), and
 // which columns a `select` names. The tests of each job cover those on a real database.
+// Nor does it look at the reads that go through the platform's own API, `.from("...")`: the console's screens read as the
+// signed-in member of staff, the map and the site's forms as a visitor. supabase/tests/001_coverage_test.sql and
+// 007_site_forms_test.sql hold the map and the forms.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -39,10 +42,7 @@ export const JOBS = {
 const PATH = { tonightly_warehouse: [] };
 
 /** Known and written down in docs/OPEN-ITEMS.md. Take the line out when it is mended: the test asks for that. */
-const OPEN = {
-  "tonightly_discovery: select public.mart_place_momentum":
-    "the views for the weekly re-check; services/discovery/sql/002_top_recheck_views.sql is not a migration yet",
-};
+const OPEN = {};
 
 const psql = (db, sql) => execFileSync("docker", ["exec", "-i", CONTAINER, "psql", "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db],
   { input: sql, encoding: "utf8", maxBuffer: 1 << 28 }).trim();

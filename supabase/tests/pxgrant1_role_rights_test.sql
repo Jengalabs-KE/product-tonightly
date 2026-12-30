@@ -4,16 +4,21 @@
 -- a trigger rule was added with a function its role could not run.
 --
 -- In the role's own name run: the WHEN rule of a trigger, a trigger function without "security definer",
--- a check, a default, an index expression, a row-level policy, and a function inside a view. What those call
+-- a check, a default, a computed column, an index expression, a row-level policy, and a function inside a view. What those call
 -- counts too. A security-definer function runs as its owner, so the search stops there.
 --
 -- It reads the rights as they are, so no list has to be kept. The other half, "does each role have the rights
 -- its own code asks for", is scripts/test/role-rights.test.mjs, which also runs this file.
 begin;
-select plan(11);
+select plan(16);
 
 create temp table roles as select rolname::text as role from pg_roles
  where rolname in ('anon', 'authenticated', 'service_role', 'tonightly_discovery', 'tonightly_warehouse');
+
+-- A made-up table with a computed column, for check 1: the collector may change its word and may not add a row.
+create table public.fx_pxgrant1_computed (word text, kept_out boolean generated always as (private.is_kept_out(word)) stored);
+revoke all on public.fx_pxgrant1_computed from anon, authenticated, service_role;
+grant update (word) on public.fx_pxgrant1_computed to tonightly_discovery;
 
 -- Our own functions and tables. What an extension or the platform brings is not ours to grant.
 create temp table fn as
@@ -48,8 +53,11 @@ select distinct m.role, d.refobjid, 'check ' || c.conname || ' on ' || m.rel::re
   from may m join pg_constraint c on c.conrelid = m.rel and c.contype = 'c' and m.verb in ('INSERT', 'UPDATE')
   join pg_depend d on d.classid = 'pg_constraint'::regclass and d.objid = c.oid and d.refclassid = 'pg_proc'::regclass
 union
-select distinct m.role, d.refobjid, 'default on ' || m.rel::regclass
-  from may m join pg_attrdef a on a.adrelid = m.rel and m.verb = 'INSERT'
+-- (a computed column is worked out again when a row is changed, a plain default is not)
+select distinct m.role, d.refobjid, case when c.attgenerated <> '' then 'computed column on ' else 'default on ' end || m.rel::regclass
+  from may m join pg_attrdef a on a.adrelid = m.rel
+  join pg_attribute c on c.attrelid = a.adrelid and c.attnum = a.adnum
+   and (m.verb = 'INSERT' or (m.verb = 'UPDATE' and c.attgenerated <> ''))
   join pg_depend d on d.classid = 'pg_attrdef'::regclass and d.objid = a.oid and d.refclassid = 'pg_proc'::regclass
 union
 select distinct m.role, d.refobjid, 'index ' || i.indexrelid::regclass || ' on ' || m.rel::regclass
@@ -98,8 +106,10 @@ select ok(exists (select 1 from behind b join fn on fn.oid = b.fn where b.role =
           and exists (select 1 from behind b join fn on fn.oid = b.fn where b.role = 'tonightly_discovery' and fn.name = 'public.is_category')
           and exists (select 1 from behind b join fn on fn.oid = b.fn where b.role = 'tonightly_discovery' and fn.name = 'ranking.norm')
           and exists (select 1 from behind b join fn on fn.oid = b.fn where b.role = 'authenticated' and fn.name = 'private.is_staff')
-          and exists (select 1 from behind b join fn on fn.oid = b.fn where b.role = 'tonightly_warehouse' and fn.name = 'wh_export.place_facts'),
-  'the search finds trigger rules, checks, indexes, policies and views');
+          and exists (select 1 from behind b join fn on fn.oid = b.fn where b.role = 'tonightly_warehouse' and fn.name = 'wh_export.place_facts')
+          and exists (select 1 from behind b join fn on fn.oid = b.fn where b.role = 'tonightly_discovery' and fn.name = 'private.is_kept_out'
+                       and b.why = 'computed column on fx_pxgrant1_computed'),
+  'the search finds trigger rules, checks, computed columns, indexes, policies and views');
 
 -- 2. Every one may be run. A trigger function itself needs no right to fire, only what it calls does.
 select is(
@@ -173,6 +183,29 @@ select is(pg_temp.as_role('tonightly_discovery', $$ update public.sources set pa
   '42501', 'it may not lift that pause');
 select is(pg_temp.as_role('service_role', $$ update public.sources set paused = false where key = 'ig:trends' $$),
   'ok 1', 'the console may');
+
+-- A login of its own that is a member of the collector's role is held by the same rule.
+create role fx_pxgrant1_member in role tonightly_discovery;
+grant fx_pxgrant1_member to current_user;
+select is(pg_temp.as_role('fx_pxgrant1_member', $$ update public.sources set paused = true where key = 'fx:other' $$),
+  '42501', 'a member login may not pause another source');
+select is(pg_temp.as_role('fx_pxgrant1_member', $$ update public.sources set paused = true where key = 'ig:trends' $$)
+  || ' ' || pg_temp.as_role('fx_pxgrant1_member', $$ update public.sources set paused = false where key = 'ig:trends' $$),
+  'ok 1 42501', 'it may pause the trends source and may not lift that pause');
+select is(pg_temp.as_role('service_role', $$ update public.sources set paused = false where key = 'ig:trends' $$),
+  'ok 1', 'the console may lift that one too');
+
+-- Exactly these columns, so that one more is noticed.
+select is(
+  (select string_agg(attname, ', ' order by attname) from pg_attribute
+    where attrelid = 'public.sources'::regclass and attnum > 0 and not attisdropped
+      and has_column_privilege('tonightly_discovery', attrelid, attnum, 'UPDATE')),
+  'name, paused, reliability, schedule, updated_at, url_or_handle', 'the collector may change these columns of the sources and no other');
+select is(
+  (select string_agg(attname, ', ' order by attname) from pg_attribute
+    where attrelid = 'public.mart_place_momentum'::regclass and attnum > 0 and not attisdropped
+      and has_column_privilege('tonightly_discovery', attrelid, attnum, 'SELECT')),
+  'place_id, views, week', 'of the weekly views it may read place, week and views and no other column');
 
 select * from finish();
 rollback;

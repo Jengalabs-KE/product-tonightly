@@ -1,4 +1,4 @@
--- pxgrant1: three rights that a job's code needs and its role did not have.
+-- pxgrant1: four rights that a job's code needs and its role did not have.
 -- Found by supabase/tests/pxgrant1_role_rights_test.sql and scripts/test/role-rights.test.mjs, which keep watch.
 -- Nothing for public, anon or authenticated. Safe to run again.
 
@@ -16,6 +16,8 @@ grant execute on function private.place_field_columns() to tonightly_discovery, 
 -- (discovery/trends/store.py, pause_source). The role could not write that column, so the job stopped but
 -- its source was never marked as paused. It gets the column, and the rule below leaves it one use: pause `ig:trends`. It can not pause another source,
 -- and it can not lift a pause: that is staff's, in the console.
+-- The rule holds a login that is a member of the role too, not only the role by name. The owner and the service key
+-- are members as well (they may change to the role), so they are named: the console lifts a pause with the service key.
 create or replace function private.pxgrant1_collector_pause_only() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -25,7 +27,17 @@ end $$;
 revoke all on function private.pxgrant1_collector_pause_only() from public, anon, authenticated;
 drop trigger if exists sources_pxgrant1_collector_pause on public.sources;
 create trigger sources_pxgrant1_collector_pause before update of paused on public.sources
-  for each row when (current_user = 'tonightly_discovery' and new.paused is distinct from old.paused
+  for each row when (pg_has_role(current_user, 'tonightly_discovery', 'MEMBER')
+                     and current_user not in ('postgres', 'service_role', 'supabase_admin')
+                     and new.paused is distinct from old.paused
                      and not (new.paused and old.key = 'ig:trends' and new.key = 'ig:trends'))
   execute function private.pxgrant1_collector_pause_only();
 grant update (paused) on public.sources to tonightly_discovery;
+
+-- 4. The weekly re-check of the most-viewed places (discovery/toprecheck.py) reads how often each place was viewed.
+-- Three columns of the weekly mart: which place, which week, how many views. Nothing about who viewed.
+-- The mart has row-level security for staff only, so the role gets a read policy of its own.
+grant select (place_id, week, views) on public.mart_place_momentum to tonightly_discovery;
+drop policy if exists mart_place_momentum_discovery_views on public.mart_place_momentum;
+create policy mart_place_momentum_discovery_views on public.mart_place_momentum for select to tonightly_discovery
+  using (true);

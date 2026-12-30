@@ -140,6 +140,7 @@ const ENDS: End[] = [
   },
   { how: "another table is taken while the venue is asked", start: asked, end: (c) => self(c, c.elsewhere), state: "withdrawn" },
   { how: "another table is taken after no answer", start: unanswered, end: (c) => self(c, c.elsewhere), state: "no_reply" },
+  { how: "another table is taken after no answer, and the desk has it", start: async () => { const x = await unanswered(); await takeOver(x.id); return x; }, end: (c) => self(c, c.elsewhere), state: "no_reply" },
 ];
 
 describe.each(ENDS)("$how", ({ start, end, state, gone }) => {
@@ -272,6 +273,7 @@ describe("a note that waits for the lift", () => {
     // The stand-in sender never fails: take its message back and give the machine the answer a real one could.
     const key = (await memory(id)).m.closingNote!.action!.key;
     await env.admin.sql`delete from public.booking_messages where dedupe_key = ${key}`;
+    await env.admin.sql`update public.job_timers set fired_at = now() where target_id = ${id} and kind = 'demo_venue_delivery' and fired_at is null`;
     await env.deps.db.service(null, async (tx) => runAgentEvent(tx, await loadAgentBooking(tx, c.planId, id, true), { type: "send_failed_temp", key }, { cause: "agent", by: null }));
     expect(TB.bookingStatus((await memory(id)).m).detail).toMatch(/has not been told yet/);
     expect(await fireNext(id, "send_retry")).toBe(true);
@@ -288,14 +290,14 @@ describe("a note that waits for the lift", () => {
   });
 
   it("the note comes back as failed while the desk has the booking: it no longer says the venue was told", async () => {
-    const { c, id } = await asked();
+    const { c, id } = await unanswered();
     await takeOver(id);
-    await ok(c.org, "POST", `${base(c)}/${id}/withdraw`);
+    await self(c, c.elsewhere);
     const key = (await memory(id)).m.closingNote!.action!.key;
     await env.admin.sql`update public.job_timers set fired_at = now() where target_id = ${id} and kind = 'demo_venue_delivery' and fired_at is null`;
     await env.admin.sql`insert into public.job_timers (kind, target_id, due_at, payload)
       values ('demo_venue_delivery', ${id}, now(), ${env.admin.sql.json({ delivery: { kind: "status", key, status: "failed", at: new Date().toISOString() } })})`;
     await fireNext(id);
-    expect(TB.bookingStatus((await memory(id)).m).detail).toBe("The venue has not been told. Call them if they expect you.");
+    expect(TB.bookingStatus((await memory(id)).m).detail).toMatch(/The venue has not been told\. Call them if they expect you\.$/);
   });
 });

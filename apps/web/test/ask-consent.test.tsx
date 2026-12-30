@@ -18,6 +18,7 @@ vi.mock("@/src/consumer/components/PlaceActions", () => ({ SaveButton: () => nul
 const { SessionProvider, useSession } = await import("../src/consumer/session/SessionProvider");
 const { SignInOver } = await import("../src/consumer/session/SignInOver");
 const { TopBar } = await import("../src/consumer/components/Nav");
+const { AskForm } = await import("../src/consumer/components/AskForm");
 const { useAnswers } = await import("../app/(consumer)/me/privacy/_parts/useAnswers");
 const { default: AskPage } = await import("../app/(consumer)/ask/page");
 const { forgetVisitorAnswer } = await import("../app/(consumer)/ask/AskAnswer");
@@ -78,7 +79,7 @@ function Site() {
     };
     void load();
   }, []);
-  return <SessionProvider><SignInOver /><TopBar />{page}</SessionProvider>;
+  return <SessionProvider><SignInOver /><TopBar ask={<AskForm id="top-ask" />} />{page}</SessionProvider>;
 }
 async function draw(strict = false) {
   root = createRoot(box);

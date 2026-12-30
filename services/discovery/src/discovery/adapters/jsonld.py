@@ -330,8 +330,9 @@ class JsonLdAdapter(BaseAdapter):
             from ..fetch import Response
             from ..pages import main_text
 
-            if not extract_jsonld(html) and browser.needs_browser(url, Response(url=url, status=200, text=html, final_url=url), main_text(html)):
-                return self.parse_page(url, browser.render(url, fetcher=self.ctx.fetcher), rendered=True, seed=seed)
+            first = Response(url=url, status=200, text=html, content_type="text/html", final_url=url)
+            if not extract_jsonld(html) and browser.needs_browser(url, first, main_text(html)):
+                return self.parse_page(url, browser.render(url, fetcher=self.ctx.fetcher, first=first), rendered=True, seed=seed)
         links = venue_links(url, html) if seed is not None and seed.kind != "page" else {}
         for node in extract_jsonld(html):
             types = types_of(node)

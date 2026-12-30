@@ -350,10 +350,14 @@ def test_two_runs_in_one_hour_do_not_double_a_count(tmp_path):
     rec = Recorder()
     second = run(city(), s, rec, state=state, now=NOW + timedelta(minutes=30))
     assert first.stored == 3 and second.status == "already" and rec.asked == []
-    forced = run(city(), s, Recorder(), state=state, now=NOW + timedelta(minutes=31), force=True)
+    # `--force` skips our own note of the hour, not the limit of one read an hour (pxread1, round 1)
+    rec = Recorder()
+    forced = run(city(), s, rec, state=state, now=NOW + timedelta(minutes=31), force=True)
+    assert forced.status == "already" and "read 31 min ago" in forced.message and rec.asked == ["https://trends.google.com/robots.txt"]
+    forced = run(city(), s, Recorder(), state=state, now=NOW + timedelta(minutes=31), force=True, clock=lambda: NOW + timedelta(hours=1))
     assert forced.status == "ok" and forced.stored == 0
     assert len(st.rows(s.db, SID)) == 3
-    nxt = run(city(), s, Recorder(), state=state, now=NOW + timedelta(hours=1))
+    nxt = run(city(), s, Recorder(), state=state, now=NOW + timedelta(hours=1), clock=lambda: NOW + timedelta(hours=2))
     assert nxt.stored == 3 and len(st.rows(s.db, SID)) == 6  # a new hour is a new observation
 
 

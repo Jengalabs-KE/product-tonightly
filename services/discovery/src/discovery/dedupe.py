@@ -180,6 +180,9 @@ PLACE_FIELDS = [
     "instagram", "hours", "price_level", "google_place_id", "rating", "review_count",
     "rating_distribution", "review_excerpts", "change_type", "change_date",
 ]
+# What a person goes by. "Last checked" of a merged record is the oldest read among the records that gave these.
+CHECKED_FIELDS = ("title", "name", "start", "end", "venue_name", "address", "price_min", "price_max", "is_free",
+                  "ticket_url", "performers", "age_limit", "hours", "price_level", "phone")
 # Signals that must survive a merge whichever record wins.
 STICKY_FLAGS = {
     "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",
@@ -190,8 +193,22 @@ STICKY_FLAGS = {
 }
 
 
+def _by_rank(members: list[Item]) -> list[Item]:
+    return sorted(members, key=lambda m: (_best_rank(m), m.id))
+
+
+def facts_read_at(members: list[Item], again: Iterable[str] = (), at: datetime | None = None) -> datetime | None:
+    """When the facts of the item made of these records were read: the oldest read among the records that gave them.
+    `again`: the records whose page was seen again, unchanged, at `at`."""
+    ordered, again = _by_rank(members), set(again)
+    gave = []
+    for name in CHECKED_FIELDS:
+        gave += [m for m in ordered if getattr(m, name, None) not in (None, "", [], {})][:1]
+    return min((at if at and m.id in again else m.last_checked for m in gave or ordered if m.last_checked), default=None)
+
+
 def merge_items(members: list[Item], canonical_id: str, now: datetime, score: float, reasons: list[str]) -> Cluster:
-    ordered = sorted(members, key=lambda m: (_best_rank(m), m.id))
+    ordered = _by_rank(members)
     base = ordered[0]
     names = EVENT_FIELDS if isinstance(base, Event) else PLACE_FIELDS
     winners: dict[str, str] = {}
@@ -233,7 +250,8 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
         flags=flags,
         evidence=evidence,
         first_seen=min((m.first_seen for m in ordered if m.first_seen), default=None),
-        last_checked=max((m.last_checked for m in ordered if m.last_checked), default=None),
+        # A record of an earlier night keeps its own time: another source's read tonight says nothing about its price.
+        last_checked=facts_read_at(ordered),
         **values,
     )
     if isinstance(merged, Event):

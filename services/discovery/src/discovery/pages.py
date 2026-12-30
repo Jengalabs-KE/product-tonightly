@@ -10,11 +10,20 @@ For each page we remember what it looked like and what we read from it:
 
 When the body was fetched (a 200), the page is always parsed again: rules cost nothing, and a model
 reading of the same text is reused from the model queue, never asked for twice. When nothing was
-fetched (a 304, or a sitemap date that did not move), feeds are parsed again from the body we kept
-(their dates and repeat rules depend on today), and other pages replay the items read last time, as
-long as the parser has not changed since.
+fetched (a 304, or a sitemap date that did not move), the items read last time are replayed, as long
+as the parser has not changed since.
 
-What is remembered is facts after the privacy rules: no page text, no organiser that may be a person.
+A feed (iCal, RSS, Atom) is read in full every night. Its dates and repeat rules depend on today, and
+the safety rules read its descriptions, which we do not keep. So nothing of it is kept but its facts and
+links, and it is never asked "has this changed?" (no ETag, no Last-Modified).
+
+Every remembered item carries the time when it was read from the page (`fetched_at`), and is replayed with
+that time. A 304 is an answer of the page itself, so it moves the time on. Nothing else does: not another
+job's read, not a read that failed, not a sitemap date. A re-check moves it only when the page is
+the very page the facts came from (`read_again`). An address that forwards is always read in full.
+
+What is remembered is facts after the privacy rules: no page text, no description, no picture, no
+organiser that may be a person.
 A source that names private people in its text (Luma) is remembered by its hash and dates only: no text,
 no items, and no conditional request, so each run reads the real feed and checks today's opt-outs.
 It goes when the source is purged and when a takedown reaches the page (migration b26_01, store.py).
@@ -30,8 +39,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from .fetch import Response
-from .models import ItemKind, RawItem, SourceType
+from .fetch import FetchError, ReadRecently, Response, _address
+from .models import Item, ItemKind, RawItem, SourceType
 from urllib.parse import urlsplit, urlunsplit
 
 with warnings.catch_warnings():
@@ -70,6 +79,38 @@ def content_hash(resp: Response) -> str:
         blocks = [re.sub(r"\s+", "", b) for b in _LD.findall(body)]
         basis = main_text(body) + "\n" + "\n".join(sorted(blocks))
     return hashlib.sha256(basis.encode()).hexdigest()
+
+
+_NOT_SEEN = re.compile(r"<!--.*?-->|<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", re.S | re.I)
+
+
+def page_mark(resp: Response) -> str:
+    """The mark of all a person can read on a page, plus its structured data. `content_hash` leaves out side columns
+    and everything after the first 12,000 characters; a price may stand there, so it cannot confirm facts."""
+    body = resp.text or ""
+    blocks = [re.sub(r"\s+", " ", b) for b in _LD.findall(body)]
+    return hashlib.sha256("\n".join([" ".join(_NOT_SEEN.sub(" ", body).split()), *blocks]).encode()).hexdigest()
+
+
+def _validators(resp: Response, url: str) -> tuple[str | None, str | None]:
+    """(ETag, Last-Modified) to keep. Those of a page behind a forward belong to another address: none."""
+    if resp.final_url and _address(resp.final_url) != _address(url):
+        return None, None
+    return resp.headers.get("etag"), resp.headers.get("last-modified")
+
+
+def read_time(resp: Response | None, now: datetime) -> datetime:
+    """When this answer really came from the site. A run keeps its answers (fetch.py), so one may be older than
+    `now`; it is never newer than the run says it is."""
+    at = resp.read_at if resp is not None else None
+    return now if at is None or at >= now else at.astimezone(now.tzinfo)
+
+
+def dated(items: list[RawItem], at: datetime) -> list[RawItem]:
+    """Items just read from a page, dated by the page's answer."""
+    for i in items:
+        i.fetched_at = at
+    return items
 
 
 def _as_dt(v) -> datetime:
@@ -125,7 +166,8 @@ _RSS_TEXT = re.compile(r"(<(title|description|content:encoded|summary|content)\b
 
 
 def clean_feed_body(body: str) -> str:
-    """The feed as kept for tomorrow's re-read, read the same way as the fresh one.
+    """A feed's text after the privacy rules, read the same way as the fresh one. The service no longer keeps any
+    feed's text; the tests use this to show that the rules hold on the text and on the facts alike.
 
     iCal: lines are unfolded first (RFC 5545); attendees and contacts go; an organiser is kept only when
     its name looks like a business (its email never); phone numbers and emails are removed from free text
@@ -155,6 +197,11 @@ def clean_feed_body(body: str) -> str:
     return _RSS_TEXT.sub(lambda m: m.group(1) + (privacy.scrub(m.group(3)) or "") + m.group(4), out)
 
 
+#: never remembered of a page or a feed: its words and its pictures (facts and links only)
+NEVER_KEPT = frozenset({"_text", "_title", "description", "summary", "image", "images", "image_url", "photo", "photos",
+                        "poster", "poster_url", "thumbnail", "logo"})
+
+
 def cache_form(raw: RawItem, city) -> RawItem:
     """The item as remembered: what the rules derived from the page text is written into the fields, the
     text itself is dropped, and an organiser that may be a person is withheld (the same rule the run uses)."""
@@ -162,7 +209,7 @@ def cache_form(raw: RawItem, city) -> RawItem:
 
     f = dict(raw.fields)
     flags = set(raw.flags)
-    if raw.kind == ItemKind.EVENT:
+    if raw.kind == ItemKind.EVENT and city is not None:
         try:
             ev = normalise(raw, city)
         except Exception:  # noqa: BLE001 (an item the normaliser cannot read is not remembered)
@@ -173,10 +220,7 @@ def cache_form(raw: RawItem, city) -> RawItem:
                   "title": ev.title, "venue_name": ev.venue_name, "address": ev.address, "ticket_url": ev.ticket_url,
                   "performers": list(ev.performers)})
         flags |= ev.flags
-    f.pop("_text", None)
-    f.pop("_title", None)
-    f.pop("description", None)
-    f = {k: _scrub_value(k, v) for k, v in f.items()}
+    f = {k: _scrub_value(k, v) for k, v in f.items() if k not in NEVER_KEPT}
     return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, f, dict(raw.evidence),
                    flags, raw.external_id)
 
@@ -191,17 +235,19 @@ def _raw_to_json(r: RawItem) -> dict[str, Any]:
 
     return {"source": r.source, "source_type": str(r.source_type), "url": r.url, "licence": r.licence,
             "kind": str(r.kind), "fields": {k: plain(v) for k, v in r.fields.items()}, "evidence": r.evidence,
-            "flags": sorted(r.flags), "external_id": r.external_id}
+            "flags": sorted(r.flags), "external_id": r.external_id, "fetched_at": r.fetched_at.isoformat()}
 
 
-def _raw_from_json(d: dict[str, Any], now: datetime) -> RawItem:
+def _raw_from_json(d: dict[str, Any], now: datetime, unknown: datetime | None = None) -> RawItem:
+    """`unknown`: the time for an item remembered before each one carried its own."""
     def back(v):
         if isinstance(v, dict) and set(v) == {"$dt"}:
             return datetime.fromisoformat(v["$dt"])
         return v
 
+    at = _as_dt(d["fetched_at"]) if d.get("fetched_at") else (unknown or now)
     return RawItem(source=d["source"], source_type=SourceType(d["source_type"]), url=d["url"], licence=d["licence"],
-                   fetched_at=now, kind=ItemKind(d["kind"]), fields={k: back(v) for k, v in d["fields"].items()},
+                   fetched_at=at if at < now else now, kind=ItemKind(d["kind"]), fields={k: back(v) for k, v in d["fields"].items()},
                    evidence=dict(d.get("evidence") or {}), flags=set(d.get("flags") or []), external_id=d.get("external_id"))
 
 
@@ -217,21 +263,41 @@ class PageState:
     parser_version: str | None = None
     body: str | None = None
     state_key: str | None = None  # the key its row is stored under, when it is not the URL itself
+    changed_at: datetime | None = None  # when the row was first read, or last seen to differ
 
     def replay(self, now: datetime) -> list[RawItem]:
-        return [_raw_from_json(d, now) for d in self.items]
+        """The items, each with the time when it was read (never later than `now`). One remembered before items
+        carried their own time gets `changed_at`: a read that surely happened, so it is never called newer."""
+        return [_raw_from_json(d, now, self.changed_at) for d in self.items]
+
+    def confirm(self, at: datetime) -> None:
+        """The page itself said that nothing has changed (a 304)."""
+        for d in self.items:
+            d["fetched_at"] = at.isoformat()
+
+    def oldest(self, now: datetime) -> datetime:
+        return min((i.fetched_at for i in self.replay(now)), default=now)
+
+
+#: How long a sitemap date that has not moved may stand in for a look at the page. Longer, and we ask the page
+#: itself again (a 304 costs little): facts keep their own time, and an event counts as old after 48 hours.
+SITEMAP_TRUST = timedelta(hours=36)
 
 
 class PageStates:
     """The remembered pages, in the store's database (SQLite or Postgres)."""
 
-    COUNTERS = ("fetched", "not_modified", "same_text", "lastmod_skip", "changed")
+    COUNTERS = ("fetched", "not_modified", "same_text", "lastmod_skip", "changed", "read_recently")
 
     def __init__(self, store, write: bool = True, extractor=None):
         self.db = store.db
         self.write = write
         self.extractor = extractor  # pages waiting for a model reading are read again next time
         self.counts: dict[str, dict[str, int]] = {}
+        if write:  # the text of feeds, kept by an earlier version (links read from a listing stay: see `links`)
+            self.db.execute("""update discovery_page_state set body = null, etag = null, last_modified = null,
+                                 sitemap_lastmod = null
+                                where body is not null and coalesce(parser_version, '') <> ?""", (LINKS_PARSER,))
 
     def count(self, source_id: str, what: str) -> None:
         c = self.counts.setdefault(source_id, {k: 0 for k in self.COUNTERS})
@@ -239,16 +305,17 @@ class PageStates:
 
     def get(self, url: str, state_key: str | None = None) -> PageState | None:
         r = self.db.execute(
-            """select url, source_id, etag, last_modified, sitemap_lastmod, content_hash, items, parser_version, body
+            """select url, source_id, etag, last_modified, sitemap_lastmod, content_hash, items, parser_version, body, changed_at
                  from discovery_page_state where url_hash = ?""", (url_key(state_key or url),)).fetchone()
         if not r:
             return None
         items = r["items"]
         return PageState(r["url"], r["source_id"], r["etag"], r["last_modified"], r["sitemap_lastmod"],
                          r["content_hash"], json.loads(items) if isinstance(items, str) else (items or []),
-                         r["parser_version"], r["body"], state_key)
+                         r["parser_version"], r["body"], state_key, _as_dt(r["changed_at"]) if r["changed_at"] else None)
 
-    def save(self, st: PageState, now: datetime, changed: bool) -> None:
+    def save(self, st: PageState, now: datetime, changed: bool, asked: bool = True) -> None:
+        """`asked=False`: the page itself was not asked, so its place in the queue (`checked_at`) stays."""
         if not self.write:
             return
         iso = now.isoformat()
@@ -259,11 +326,12 @@ class PageStates:
                on conflict (url_hash) do update set url = excluded.url, source_id = excluded.source_id,
                  etag = excluded.etag, last_modified = excluded.last_modified, sitemap_lastmod = excluded.sitemap_lastmod,
                  content_hash = excluded.content_hash, items = excluded.items, parser_version = excluded.parser_version,
-                 body = excluded.body, checked_at = excluded.checked_at,
+                 body = excluded.body,
+                 checked_at = case when ? then excluded.checked_at else discovery_page_state.checked_at end,
                  changed_at = case when ? then excluded.changed_at else discovery_page_state.changed_at end,
                  updated_at = excluded.updated_at""",
             (url_key(st.state_key or st.url), st.url, st.source_id, st.etag, st.last_modified, st.sitemap_lastmod, st.content_hash,
-             json.dumps(st.items), st.parser_version, st.body, iso, iso, iso, iso, changed))
+             json.dumps(st.items), st.parser_version, st.body, iso, iso, iso, iso, asked, changed))
 
     def check(self, fetcher, source_id: str, url: str, now: datetime) -> tuple[str, Response | None]:
         """A re-check's change check (top-300 places): has the page changed since this job last saw it?
@@ -286,12 +354,33 @@ class PageStates:
             self.count(source_id, "not_modified")
             self.save(st, now, changed=False)
             return "not_modified", None
+        if not (resp.text or "").strip():
+            raise FetchError(f"{url}: a page with nothing on it", status=resp.status)  # no answer: nothing was checked
         h = content_hash(resp)
         same = st is not None and st.content_hash == h
         self.count(source_id, "same_text" if same else "changed")
-        self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), None, h, [],
-                            RECHECK_PARSER, None, key), now, changed=not same)
+        self.save(PageState(url, source_id, *_validators(resp, url), None, h, [],
+                            RECHECK_PARSER, None, key), read_time(resp, now), changed=not same)
         return ("same_text" if same else "changed"), resp
+
+    def read_again(self, members: list[Item], url: str, resp: Response | None) -> set[str]:
+        """Whose facts a re-check has just seen again: the records that were read from this page, when the page is
+        still the one they were read from. `resp` None: a 304 to our own question (`check`), so the page is the one
+        we asked about. Nothing kept to compare with: nobody's."""
+        st = self.get(url)
+        if st is None:
+            return set()
+        if resp is not None:
+            mark = page_mark(resp)
+            seen = [d for d in st.items if d.get("page") == mark]
+        else:
+            asked = self.get(url, state_key=recheck_key(url))
+            tag = "etag" if asked is not None and (asked.etag or st.etag) else "last_modified"
+            same = asked is not None and getattr(asked, tag) and getattr(asked, tag) == getattr(st, tag)
+            seen = st.items if same else []
+        read = {(d["source"], d["url"], d.get("external_id"), _as_dt(d["fetched_at"])) for d in seen if d.get("fetched_at")}
+        return {m.id for m in members if m.sources
+                and (m.sources[0].source, m.sources[0].url, m.sources[0].external_id, m.sources[0].fetched_at) in read}
 
     def remember_links(self, source_id: str, listing: str, links: list[str], now: datetime) -> None:
         """The event links last read from a listing page (URLs on that site only, no page text)."""
@@ -333,7 +422,7 @@ class PageStates:
 
         `keep=False`: remember nothing that was read, only that it was (its hash and dates)."""
         from .budget import BudgetSpent
-        from .fetch import Blocked, FetchError, HostResting, PageRefused, SourceBlocked
+        from .fetch import Blocked, HostResting, PageRefused, SourceBlocked
 
         if not keep and self.write:  # text kept by an earlier version goes first, even when tonight's read fails
             self.db.execute("""update discovery_page_state set body = null, items = '[]', etag = null, last_modified = null,
@@ -360,52 +449,58 @@ class PageStates:
         usable = keep and st is not None and st.content_hash and st.parser_version == parser_version
 
         def from_memory() -> list[RawItem]:
-            if st.body:  # a feed: read it again, today
-                return parse(Response(url=url, status=200, text=st.body, final_url=url))
-            return st.replay(now)
-
-        if usable and lastmod and st.sitemap_lastmod == lastmod:
-            self.count(source_id, "lastmod_skip")
-            items = from_memory()
+            """The kept answer, each item dated when we read it, whoever has looked at the page since."""
+            items = st.replay(now)
             if self.leave_out(st, city, now):
-                self.save(st, now, changed=False)
+                self.save(st, now, changed=False, asked=False)
             return items
+
+        if usable and lastmod and st.sitemap_lastmod == lastmod and now - st.oldest(now) < SITEMAP_TRUST:
+            self.count(source_id, "lastmod_skip")
+            return from_memory()
         headers = {}
         if usable:
             if st.etag:
                 headers["If-None-Match"] = st.etag
             if st.last_modified:
                 headers["If-Modified-Since"] = st.last_modified
-        resp = fetcher.get(url, headers=headers) if headers else fetcher.get(url)
+        try:
+            resp = fetcher.get(url, headers=headers) if headers else fetcher.get(url)
+        except ReadRecently as e:
+            if not (usable and e.last.answered):
+                raise  # nothing kept to answer with, or the last read failed
+            self.count(source_id, "read_recently")
+            return from_memory()
         self.count(source_id, "fetched")
         if usable and resp.not_modified:
             self.count(source_id, "not_modified")
             st.sitemap_lastmod = lastmod or st.sitemap_lastmod
-            items = from_memory()
+            st.confirm(now)
+            items = st.replay(now)
             self.leave_out(st, city, now)
             self.save(st, now, changed=False)
             return items
-        h = content_hash(resp)
+        h, at = content_hash(resp), read_time(resp, now)
         items = parse(resp)  # rules are free; a model reading of the same text comes from the model queue
+        dated(items, at)
         self.count(source_id, "same_text" if st is not None and st.content_hash == h else "changed")
         if not keep:
-            self.save(PageState(url, source_id, content_hash=h, parser_version=parser_version), now,
+            self.save(PageState(url, source_id, content_hash=h, parser_version=parser_version), at,
                       changed=st is None or st.content_hash != h)
             return items
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
-        body = clean_feed_body(resp.text) if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.
-        new = PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
-                        None if waiting else h,
-                        [_raw_to_json(cache_form(i, city) if city is not None else i) for i in items],
-                        parser_version, body)
+        feed = _is_feed(resp.text or "")  # read in full every night, so nothing to ask "has this changed?" with
+        etag, modified = (None, None) if feed else _validators(resp, url)
+        mark = {} if feed else {"page": page_mark(resp)}  # which page gave these facts, for the re-check
+        new = PageState(url, source_id, etag, modified, None if feed else lastmod, None if waiting else h,
+                        [{**_raw_to_json(cache_form(i, city)), **mark} for i in items], parser_version)
         self.leave_out(new, city, now)
-        self.save(new, now, changed=st is None or st.content_hash != h)
+        self.save(new, at, changed=st is None or st.content_hash != h)
         return items
 
     def leave_out(self, st: PageState, city, now: datetime) -> bool:
-        """Takes what is taken down out of a page before it is remembered. A feed's own text cannot be cut safely,
-        so it is not kept, and the feed is read in full next time. True when something was left out."""
+        """Takes what is taken down out of a page before it is remembered. True when something was left out."""
         if city is None or not st.items:
             return False
         from .normalise import normalise
@@ -428,6 +523,4 @@ class PageStates:
         if not gone:
             return False
         st.items = [d for d, i in zip(st.items, ids, strict=True) if i not in gone]
-        if st.body:
-            st.body = st.etag = st.last_modified = st.sitemap_lastmod = None
         return True

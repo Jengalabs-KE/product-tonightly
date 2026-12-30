@@ -360,7 +360,7 @@ class FakeRenderer:
     def __init__(self, html):
         self.html, self.calls = html, []
 
-    def render(self, url, fetcher=None):
+    def render(self, url, fetcher=None, first=None):
         self.calls.append((url, fetcher))
         return self.html
 

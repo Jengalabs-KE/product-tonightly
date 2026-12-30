@@ -107,7 +107,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
           <>
             <ErrorState kind={error instanceof ApiCallError && error.code === "network" ? "network" : "broke"} what="this plan" onAction={() => void reload()} />
             {/* The night page opens from the copy this browser keeps. */}
-            {readSavedCard(meId, planId, Date.now()) ? <div className="plw-row plw-center"><LinkButton href={`/night/${planId}`} kind="tinted">Open the saved copy of the night</LinkButton></div> : null}
+            {readSavedCard(meId, planId) ? <div className="plw-row plw-center"><LinkButton href={`/night/${planId}`} kind="tinted">Open the saved copy of the night</LinkButton></div> : null}
           </>
         )}
       </div>

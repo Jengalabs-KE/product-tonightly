@@ -25,7 +25,7 @@ export function saveCard(card: NightCard, now: number, store: Store | null = saf
   }
 }
 
-export function readSavedCard(myId: string, planId: string, now: number, store: Store | null = safeStore()): SavedCard | null {
+export function readSavedCard(myId: string, planId: string, now: number = Date.now(), store: Store | null = safeStore()): SavedCard | null {
   if (!store) return null;
   const s = readAll(store)[`${myId}:${planId}`];
   if (!s || !s.card || s.card.planId !== planId || s.card.myId !== myId || typeof s.savedAt !== "number" || now - s.savedAt > KEEP_MS) return null;

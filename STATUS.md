@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: a venue's no on WhatsApp also ends a request that is already open (pxwaoff2)
+
+A venue can move to another number while a request is open at the old one. Its no now ends that request, and nothing more goes for it, to no number. Three small findings beside it are mended; the part that needs a database step has its row in docs/OPEN-ITEMS.md. WhatsApp is off and stays off. See `.handover/pxwaoff2-fix5.md`.
+
 ## 30 Dec 2026: the small findings of the phone sign-up (pxwalk8)
 
 The phone's sign-up reads and works better in many small places, and its last page says what is still on this phone. A code that was refused too often is not offered as just sent. No limit on codes or tries changed. No server code, no database step, no new package. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk8-fix1.md`.

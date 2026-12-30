@@ -96,6 +96,7 @@ database: two runs at once fail each other's tests.
 | `test/two-venues.test.ts` | Two venues on one number: nothing goes while one's off still waits, the other's request goes after it, once, also after a restart; its open booking goes on; a venue that moved to another number. A page's off holds against a START or STOP that still waits; a STOP marks both venues; a venue keeps the number that is its owner's own when that account goes. |
 | `test/forgotten.test.ts` | A number is forgotten: whose yes ends and what the proof says (account gone, 12 silent months, an account that stays); a START sent before it is not acted on, a STOP is; a deletion asked for twice. |
 | `test/jobs-while-off.test.ts` | Every job that can be left for this worker, with WhatsApp never on and switched off after it was on: 27 lines. None is counted by the server's health check (its own SQL is read from the script), none is lost, every no holds on the day WhatsApp comes on. `JOBS_TABLE_OUT=<file>` writes the table. |
+| `test/moved-open.test.ts` | A request that is open at a number the venue has left, against every no: while it waits and after it, also after a restart. Then the same in random orders, at noon and at the true time (`MOVED_SEEDS=1-42` runs 84 of them). A new owner after the old one's account went, an "on" while the off is being saved, the off beside staff's step. |
 | `test/every-on.test.ts` | Every place that can turn a venue on or change why it is off, with the page's off before, in the middle and after (the list below); a page's yes against a STOP, whenever its job runs and the worker starts anew. |
 | `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. The same for venues, one or two on a number and on a person's own, from three starts, each with the clock at noon and with the true time. `RANDOM_SEED=<n>` tries another order. |
 
@@ -226,9 +227,19 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 41. **The save has the last look** (`persist.ts`, `venue`). An off by the page or a change of owner that is in the row when the
     gateway saves stands, also one it never heard of: no yes and no STOP is written over it. Only a code that still says yes
     undoes it. A page's off takes the yes from every code of the venue (`whatsapp_claim_codes.booking_optin`), also of a venue
-    that has no row yet. Everybody locks the codes first, then the claim, then the row (`waits.ts`, `holdCodes`).
-42. **A number kept for a venue after its account went is forgotten when the last venue on it goes off** (`jobs.ts`,
+    that has no row yet. The page's off and the save lock the codes first, then the claim, then the row (`waits.ts`,
+    `holdCodes`). Staff's step for a claim takes the row before the codes, so the database may end one of the two when they
+    meet: the page's off is then tried again by itself. A page's "on" that was said while its off is being saved stays, too.
+42. **A number kept for a venue after its account went is forgotten when the last venue on it goes off on its page** (`jobs.ts`,
     `forgetVenueNumber`), unless an account has it, or somebody has written by it since and said yes.
+    After a STOP the number stays, like any number that wrote to us itself.
+43. **A venue's no ends its open requests, whatever number they were sent to** (`services/whatsapp/src/flows/venue.ts`,
+    `closeOpen`). A venue may have moved to another number since. No reminder and no closing words go any more, nor what was
+    held back, also after a START. A STOP from a number the venue has left ends what is open there; the venue stays on at its
+    new number. While a no still waits, nothing goes to the old number either (`runtime.ts`, `venuesOn`; `waits.ts`,
+    `stopWaitsElsewhere`). Without a no, an open request goes on at the number it was sent to.
+44. **A new owner is a change of owner also when the old owner's account is gone** (`adapters.ts`, `verifyClaim`): it counts
+    that somebody else had the venue before. The console's own step in SQL does not do this yet (row in `docs/OPEN-ITEMS.md`).
 
 ## Every place that can turn a venue on, or change why it is off
 

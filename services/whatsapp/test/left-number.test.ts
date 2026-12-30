@@ -62,6 +62,16 @@ describe('a request that is open at a number the venue has left', () => {
       expect(await later()).toBe(0);
     });
 
+  for (const [phone, how] of [[NEW, 'STOP from the new number to our venue number'], [OLD, 'STOP from the old number to our venue number']] as const)
+    it(`closing words that were held back are not sent after it and a START: ${how}`, async () => {
+      const msg = { type: 'template' as const, name: 'venue_booking_closed' as const, vars: ['6', 'Fri 4 Dec', '8pm'] };
+      Object.assign(d.gw.ctx.bookings.get('bk_1')!, { state: 'no_reply', later: [{ msg, purpose: 'booking_closed_no_reply', closing: true }] });
+      await NOES[how]!();
+      d.clock.advance(MINUTE);
+      await say(phone, 'START');
+      expect([d.gw.ctx.venues.get(ID)!.optedIn, await later()]).toEqual([true, 0]);
+    });
+
   it('the old number is not the venue\'s any more: its STOP does not turn the venue off at the new one', async () => {
     await say(OLD, 'STOP');
     expect(d.gw.ctx.venues.get(ID)).toMatchObject({ optedIn: true, phoneHash: d.hash(NEW) });

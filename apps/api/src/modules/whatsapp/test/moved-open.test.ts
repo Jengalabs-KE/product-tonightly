@@ -258,15 +258,31 @@ function dice(seed: number): <T>(of: readonly T[]) => T {
     return of[Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * of.length)]!;
   };
 }
-/** `no`: said since the last yes. `asks`: its requests, and whether a STOP ended them for good. */
-interface Room extends Venue { no: boolean; asks: { id: string; at: string; ended: boolean; seen: number }[] }
+/**
+ * `digits`: the number in its row. `next`: the one it is moving to, while the code from there is not handled: a STOP from
+ * that one is the venue's from the moment it has the number. `no`: said since the last yes. `asks`: its requests, and
+ * whether a STOP ended them for good.
+ */
+interface Room extends Venue { next: string | null; no: boolean; asks: { id: string; at: string; ended: boolean; seen: number }[] }
 interface Line { rooms: Room[]; numbers: string[]; stopped: Set<string>; story: string[] }
 const WORDS = ["moves", "moves", "moves", "moves back", "page off", "page on", "STOP", "STOP", "STOP to the people number", "STOP from an old number", "START", "START from an old number", "an old code", "new owner", "talk", "off, and START, at one moment", "the other time"] as const;
 const WEATHER = ["runs", "runs", "stands still", "dies", "fails", "messages wait", "the pages wait", "WhatsApp is down", "can not save"] as const;
 const STEPS = 7;
 
+/** Which venue has arrived at its new number? One that had sent STOP brings its no along. */
+async function arrivals(l: Line): Promise<void> {
+  for (const r of l.rooms) {
+    const [o] = await e.admin.sql<{ number: string }[]>`select whatsapp_number as number from public.venue_messaging_optins where place_id = ${r.placeId}`;
+    r.digits = o!.number.slice(1);
+    if (r.next !== r.digits) continue;
+    r.next = null;
+    if (l.stopped.has(r.digits)) r.no = true;
+  }
+}
+
 async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: ReturnType<typeof dice>): Promise<boolean> {
-  const olds = l.numbers.filter((n) => l.rooms.every((x) => x.digits !== n));
+  const olds = l.numbers.filter((n) => l.rooms.every((x) => x.digits !== n && x.next !== n));
+  const mine = r.next ?? r.digits;
   /** This number said stop: every venue on it is off, and what is open there or of those venues is over. */
   const stops = async (digits: string, people = false) => {
     await comesIn(digits, "STOP", people);
@@ -276,6 +292,15 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
       for (const a of x.asks) if (a.at === digits || x.digits === digits) a.ended = true;
     }
   };
+  /** It undoes a STOP, never a page's off. Which venue of two it turns on is not asked here: none is held to a no it may have undone. */
+  const starts = () => {
+    if (l.stopped.delete(mine)) for (const x of l.rooms) if ((x.next ?? x.digits) === mine) x.no = false;
+  };
+  /** A code that has not been handled yet is worth nothing after this no: the venue stays at its number. */
+  const leaves = async (x: Room) => {
+    await arrivals(l);
+    x.next = null;
+  };
   switch (word) {
     case "moves":
     case "moves back": {
@@ -284,34 +309,34 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
       if (!l.numbers.includes(to)) l.numbers.push(to);
       const { state: now, confirm } = await put(r, to);
       if (confirm) await comesIn(to, `CLAIM ${confirm.code}`);
-      expect(confirm !== null || now === "on" || now === "paused").toBe(true);
-      r.digits = to;
-      r.no = l.stopped.has(to);
+      else expect(["on", "stopped"]).toContain(now); // it had confirmed this number before; a STOP from it may still wait
+      r.next = to;
+      if (!l.stopped.has(to)) r.no = false;
       return true;
     }
     case "page off":
       await off(r);
+      await leaves(r);
       r.no = true;
       return true;
     case "page on": {
-      if (l.stopped.has(r.digits)) return false;
-      const { confirm } = await put(r, r.digits);
-      if (confirm) await comesIn(r.digits, `CLAIM ${confirm.code}`);
+      if (l.stopped.has(mine)) return false;
+      const { confirm } = await put(r, mine);
+      if (confirm) await comesIn(mine, `CLAIM ${confirm.code}`);
       r.no = false;
       return true;
     }
     case "STOP":
     case "STOP to the people number":
-      await stops(r.digits, word !== "STOP");
+      await stops(mine, word !== "STOP");
       return true;
     case "STOP from an old number":
       if (!olds.length) return false;
       await stops(roll(olds), roll([true, false]));
       return true;
     case "START":
-      await comesIn(r.digits, "START");
-      // It undoes a STOP, never a page's off. Which venue of two it turns on is not asked here: none is held to a no it may have undone.
-      if (l.stopped.delete(r.digits)) for (const x of l.rooms) if (x.digits === r.digits) x.no = false;
+      await comesIn(mine, "START");
+      starts();
       return true;
     case "START from an old number": {
       if (!olds.length) return false;
@@ -322,20 +347,22 @@ async function speaks(l: Line, r: Room, word: (typeof WORDS)[number], roll: Retu
     }
     case "an old code": {
       const c = roll(r.codes);
-      if (c.digits !== r.digits || l.stopped.has(c.digits)) return false;
+      if (c.digits !== mine || l.stopped.has(c.digits)) return false;
       await comesIn(c.digits, `CLAIM ${c.code}`);
       return true;
     }
     case "new owner":
       await newOwner(r);
+      await leaves(r);
       r.no = true;
       return true;
     case "talk":
-      await comesIn(r.digits, "good evening");
+      await comesIn(mine, "good evening");
       return true;
     case "off, and START, at one moment":
-      await Promise.all([off(r), comesIn(r.digits, "START")]);
-      l.stopped.delete(r.digits);
+      await Promise.all([off(r), comesIn(mine, "START")]);
+      starts();
+      await leaves(r);
       r.no = true;
       return true;
     case "the other time": {
@@ -356,7 +383,7 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
     const lines: Line[] = [];
     for (const rooms of [1, 1, 2]) {
       const l: Line = { rooms: [], numbers: [], stopped: new Set(), story: [] };
-      for (let i = 0; i < rooms; i++) l.rooms.push({ ...(await on()), no: false, asks: [] });
+      for (let i = 0; i < rooms; i++) l.rooms.push({ ...(await on()), next: null, no: false, asks: [] });
       if (rooms === 2) {
         await moves(l.rooms[1]!, l.rooms[0]!.digits); // two on one number
         await e.drain();
@@ -370,10 +397,11 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
       const { id } = await request(r);
       const seen = about(id);
       if (seen && r.no) wrong.push(`a new request after a no: ${l.story.join(" > ")}`);
-      if (seen) r.asks.push({ id, at: r.digits, ended: false, seen });
+      if (!seen) return;
+      const hash = await e.rt.run(async (gw) => gw.ctx.bookings.get(id)!.venueHash as string);
+      r.asks.push({ id, at: l.numbers.find((n) => e.rt.hashOf(n) === hash)!, ended: false, seen });
     };
-    const check = async (when: string) => {
-      await goesBy(roll([1, 16, 31]));
+    const look = (when: string) => {
       for (const l of lines) for (const r of l.rooms) for (const a of r.asks) {
         const more = about(a.id) - a.seen;
         a.seen += more;
@@ -381,6 +409,12 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
         if (more && (a.ended || r.no)) wrong.push(`${went.filter((m) => m.bookingId === a.id).at(-1)!.purpose} after a no, ${when}: ${l.story.join(" > ")}`);
         else if (more && a.at !== r.digits) afterMove++;
       }
+    };
+    const check = async (when: string) => {
+      look(`${when}, by what the worker did`); // before a venue arrives at a number whose STOP it brings along
+      for (const l of lines) await arrivals(l);
+      await goesBy(roll([1, 16, 31]));
+      look(when);
     };
     const ticks = async (w: Worker, times: number) => {
       for (let i = 0; i < times; i++) {
@@ -413,6 +447,7 @@ for (let seed = from; seed <= to; seed++) for (const clock of ["noon", "the true
       setClock();
       const weather = roll(WEATHER);
       for (const l of lines) {
+        await arrivals(l);
         for (const r of l.rooms) await ask(l, r); // open before the word is said
         let [r, word] = [roll(l.rooms), roll(WORDS)];
         while (!(await speaks(l, r, word, roll))) [r, word] = [roll(l.rooms), roll(WORDS)];

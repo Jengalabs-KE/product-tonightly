@@ -644,8 +644,9 @@ function laterStop(venue: VenueRecord, at: Date): Date {
   return venue.revokedBy === 'stop' && venue.revokedAt && venue.revokedAt > at ? venue.revokedAt : at;
 }
 
-/** Ends the open requests a no is about: no reminder and no closing words go for them any more. */
+/** Ends the open requests a no is about: no reminder and no closing words go for them any more, nor what was held back, also after a START. */
 function closeOpen(ctx: FlowContext, about: (b: BookingRequest) => boolean): BookingRequest[] {
+  for (const b of ctx.bookings.all().filter(about)) delete b.later;
   const closed = ctx.bookings.open().filter(about);
   for (const b of closed) {
     b.state = 'closed';

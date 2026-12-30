@@ -8,8 +8,7 @@
 //   from then on, or from the planned end, "I'm home safe". Then "Ask the crew" while somebody isn't home, else
 //   "Square up" once the planned end has passed;
 // - from the morning on: "Square up", with home safe right under it.
-// These buttons keep their places: what a slow line brings later fills room that was kept, and never moves one
-// under a finger.
+// Each has its own place in "On the night", kept from the start: .nt-first and .nt-room in night.css.
 import { eventStatusWord, placeShutNotice, type NightView as Marks } from "@tonightly/contracts";
 import type { ReactNode } from "react";
 import Link from "next/link";

@@ -1,8 +1,9 @@
-// The night page in a real browser: what is in the first view, how large the buttons are, and that nothing that loads
-// later moves them or takes their place. Every answer is made up (made-up-api.ts).
+// The night page in a real browser: what is in the first view, how large the buttons are, and their places before
+// and after the marks are read. Then large letters, on this page and its neighbours. Every answer is made up (made-up-api.ts).
 import { expect, test, type Page } from "@playwright/test";
 import type { Client } from "@tonightly/contracts";
 import { END, ME, OTIENO, PLAN, START, WANJIRU, makeWorld } from "../../../../app/(consumer)/night/_tests/world";
+import { makeData, makePlace, makePlan, makeResult } from "../../plan/_tests/world";
 import { madeUpApi } from "../made-up-api";
 import { API } from "../support";
 
@@ -55,7 +56,7 @@ for (const size of SIZES) {
       ["nobody there", { at: START + HOUR }], ["you are there", { at: START + HOUR, here: [ME] }], ["a friend is there", { at: START + HOUR, here: [WANJIRU] }],
       ["you are home", { at: START + HOUR, here: [ME], home: [ME] }], ["everybody else is home", { at: END + HOUR, here: [ME], home: [WANJIRU, OTIENO] }],
     ] as Array<[string, Moment]>) {
-      test(`a slow line, ${name}: no button moves, and none takes the place of another`, async ({ page }) => {
+      test(`${name}: the places are the same before and after the marks are read`, async ({ page }) => {
         let go!: () => void;
         await open(page, m, size, new Promise<void>((r) => { go = r; }));
         await page.waitForTimeout(300); // the page's own fade and fonts
@@ -72,5 +73,20 @@ for (const size of SIZES) {
         }
       });
     }
+  });
+}
+
+for (const [name, path, at] of [["Square up", `/night/${PLAN}/square-up`, END + HOUR], ["the night", `/night/${PLAN}`, START + HOUR], ["a decided plan", `/plans/${PLAN}`, START - 30 * HOUR]] as const) {
+  test(`letters at twice the size, 320 wide: ${name} stays inside the page`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    const api = makeWorld({ now: () => at, status: "locked" }).api(ME);
+    const plan = makeData({ planOver: { status: "locked", deadline: null, agreedWindow: makePlan().proposedWindow } });
+    const own: Record<string, unknown> = path.startsWith("/plans") ? { getPlan: { plan: plan.plan }, listPitches: { pitches: plan.pitches }, myVotes: { votes: [] }, planTotals: { totals: plan.totals }, getResult: { result: makeResult() }, getPlace: { place: makePlace() } } : {};
+    await madeUpApi(page, { api: API, userId: ME, now: at, answers: async (n, req) => own[n] ?? api.call(n as never, req as never) });
+    await page.goto(path);
+    await expect(page.getByText("Saffron Yard").or(page.getByText("Custom")).first()).toBeVisible();
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    const width = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, buttons: [...document.querySelectorAll("main a, main button")].map((b) => Math.round(b.getBoundingClientRect().right)).filter((r) => r > innerWidth) }));
+    expect(width).toEqual({ page: 320, buttons: [] });
   });
 }

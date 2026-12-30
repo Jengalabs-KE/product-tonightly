@@ -190,9 +190,9 @@ export function Decided({ data, main: here = true, onChange, initial, settle }: 
   const over = stage === "over";
   const tonight = nightIsOn(stage);
   const bookingLink = !canBook ? null : booked ? "See the booking" : shut || over || stage === "late" ? "Booked it? Save it here" : "Book the table";
-  // One filled button here. While the night is on, until 6am, it is the way into the night for everybody: that is
-  // where "I'm home safe" is. Before that "Book the table" when it shows, else on the day the night page, else the
-  // way there. "Square up" only from 6am. An event or a place that is off has none.
+  // One filled button here. While the night is on, until 6am: "Open the night", for everybody. Before that "Book the
+  // table" when it shows, else on the day the night page, else the way there. From 6am "Square up". An event or a
+  // place that is off has none.
   const bookIsMain = bookingLink === "Book the table";
   const main = !here ? null : tonight ? "night" : bookIsMain ? "book" : over ? "square" : stage === "day" ? "night" : off ? null : "way";
 
@@ -240,7 +240,6 @@ export function Decided({ data, main: here = true, onChange, initial, settle }: 
           <div><dt>Who</dt><dd>{whoIsIn(coming.map((m) => m.firstName ?? "Guest"), going)}{maybe ? ` · ${maybe} maybe` : ""}</dd></div>
         </dl>
         <div className="plw-row plw-gap-top">
-          {/* First, so that nothing that loads later moves it. */}
           {tonight || stage === "day" ? <LinkButton href={`/night/${plan.id}`} kind={main === "night" ? "filled" : "tinted"} size="sm">Open the night</LinkButton> : null}
           {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind={main === "way" ? "filled" : "tinted"} size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
           <LinkButton href={`/night/${plan.id}/square-up`} kind={main === "square" ? "filled" : "tinted"} size="sm">Square up</LinkButton>

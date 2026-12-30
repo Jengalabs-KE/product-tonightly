@@ -414,10 +414,11 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-reasons > li { display: flex; align-items: flex-start; gap: 6px; }
 .p2 .plw-reasons .p2-icon { margin-top: 2px; color: var(--success); }
 .p2 .plw-facts { margin: 0; display: grid; }
-.p2 .plw-facts > div { display: flex; gap: var(--space-3); padding: var(--space-3) 0; }
+.p2 .plw-facts > div { display: flex; flex-wrap: wrap; column-gap: var(--space-3); padding: var(--space-3) 0; }
 .p2 .plw-facts > div + div { border-top: 0.5px solid var(--hair); }
 .p2 .plw-facts dt { flex: none; width: 4.5rem; color: var(--text-muted); }
-.p2 .plw-facts dd { flex: 1; min-width: 0; margin: 0; }
+/* with large letters the words take a row of their own, and stay inside the page */
+.p2 .plw-facts dd { flex: 1 1 8rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .p2 .plw-facts a { color: var(--primary-text); }
 .p2 .plw-plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 

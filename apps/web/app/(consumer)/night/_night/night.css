@@ -59,7 +59,7 @@
 .nt-page .tn-seg { flex-wrap: wrap; border-radius: 1.625rem; }
 .nt-page .tn-text { overflow-wrap: anywhere; }
 
-/* "On the night": every place is as high before the line is read as after, so no button moves under a finger. */
+/* "On the night": each place is as high before the marks are read as after. */
 .nt-first { display: flex; flex-direction: column; justify-content: center; min-height: 3.25rem; }
 /* the lines that say a tap went need two rows here */
 @media (max-width: 374px) { .nt-first { min-height: 3.75rem; } }

@@ -89,6 +89,10 @@ describe("a step is ticked only when it is so", () => {
 });
 
 describe("small words", () => {
+  it("the closed row of private needs says when something is saved, and only then", () => {
+    expect(text(inner(draw("plan-organiser-unvoted")))).toContain("Your private needs Saved. Only you see these");
+    expect(text(inner(draw("plan-voting")))).toContain("Your private needs Only you see these");
+  });
   const now = Date.parse("2026-12-04T15:00:00+03:00");
   it("when voting closes reads as a sentence", () => {
     expect(closesText("2026-12-05T12:00:00+03:00", now)).toBe("Closes tomorrow at 12pm");
@@ -121,6 +125,18 @@ describe("the votes' colours, and letters", () => {
     for (const s of ['.p2 .tn-hud-maybe[aria-checked="true"]', '.p2 .plw-chip[data-vote="maybe"][aria-pressed="true"]']) expect(rule(s)).toContain("background: var(--plw-maybe-soft)");
     for (const s of ['.p2 .tn-hud-opt[aria-checked="true"]', '.p2 .plw-chip[data-vote="pass"][aria-pressed="true"]']) expect(rule(s)).toContain("background: var(--fill-2)");
     expect(css.match(/--plw-maybe-soft:/g)).toHaveLength(4); // light and dark, chosen here or by the device
+  });
+  it("a chosen Maybe reads at 4.5 to 1 or better on every dark surface", () => {
+    const kit = readFileSync(resolve(import.meta.dirname, "../../../../../../packages/tokens/src/tokens.css"), "utf8");
+    const rgb = (name: string) => { const hex = new RegExp(`--color-${name}:\\s*#([0-9A-Fa-f]{6})`).exec(kit)![1]!; return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)); };
+    const light = (c: number[]) => c.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((sum, x, i) => sum + x * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const words = rgb("brand-jacaranda-300");
+    const fills = [...css.matchAll(/--plw-maybe-soft: color-mix\(in srgb, var\(--color-brand-jacaranda-300\) (\d+)%, transparent\)/g)].map((m) => Number(m[1]) / 100);
+    expect(fills).toHaveLength(2);
+    for (const part of fills) for (const under of ["neutral-grey-950", "neutral-grey-900", "neutral-grey-800"]) {
+      const fill = rgb(under).map((x, i) => words[i]! * part + x * (1 - part));
+      expect((light(words) + 0.05) / (light(fill) + 0.05), under).toBeGreaterThanOrEqual(4.5);
+    }
   });
   it("no capitals and no space between letters, but in the spoken code", () => {
     expect(css).not.toMatch(/text-transform:\s*uppercase/);

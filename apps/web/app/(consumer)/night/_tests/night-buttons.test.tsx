@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The buttons of the night page: their order, which one is filled, that they keep their places while the rest
-// loads, and where the keyboard goes after a tap. The page itself, on a made-up plan. Sizes: e2e/specs/night-view.
+// The buttons of the night page: their order, which one is filled, their places before and after the marks are
+// read, and where the keyboard goes after a tap. The page itself, on a made-up plan. Sizes: e2e/specs/night-view.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act } from "react";
@@ -116,7 +116,7 @@ describe("until 6am, the venue and the way home come before \"Afterwards\"", () 
   });
 });
 
-describe("a slow line: nothing that loads later takes the place of a button", () => {
+describe("the places are the same before and after the marks are read", () => {
   const cases: Array<[string, number, Parameters<typeof open>[1]]> = [
     ["nobody there yet", START + HOUR, {}],
     ["you are there", START + HOUR, { here: [ME] }],

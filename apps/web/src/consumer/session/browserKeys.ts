@@ -3,7 +3,7 @@
 // This is on every page: keep it small.
 
 /** Stays: about the browser and not a person, or another sign-in with its own Sign out (the venue pages). */
-const STAYS = /^(tn\.(theme|low-data|had\.v1|device\.v1|viewas\.v1|venue\..+|guest\.(session|device)\.v1)|plansy\.reloaded)$/;
+const STAYS = /^(tn\.(theme|low-data|tilly-off|had\.v1|device\.v1|viewas\.v1|venue\..+|guest\.(session|device)\.v1)|plansy\.reloaded)$/;
 /** The sign-in made on a plan link (app/(guest)/_lib/store.ts), and that page's ID for the API's limits. */
 const LINK = ["tn.guest.session.v1", "tn.guest.device.v1"] as const;
 

@@ -9,7 +9,7 @@ import { TIERS, type MyPlan, type TierSettings } from "@tonightly/contracts";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/" }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({
-  useSession: () => ({ state: { status: "signed-in" }, api: { call: vi.fn() } }),
+  useSession: () => ({ state: { status: "signed-in", me: { kind: "member" } }, api: { call: vi.fn() } }),
   errorText: () => "Something went wrong.",
 }));
 

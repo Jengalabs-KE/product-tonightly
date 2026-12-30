@@ -14,8 +14,10 @@ import { api, signIn, venueWithNumber, waEnv, VENUE_NUMBER_ID, type WaEnv } from
 
 let e: WaEnv;
 let jobsBefore = 0;
+const STARTED = new Date();
 beforeAll(async () => {
-  e = await waEnv();
+  // Every message here counts, so the day's budget must not be what stops one.
+  e = await waEnv({ WA_DAILY_BUDGET_USD: "1000" });
   jobsBefore = Number((await e.admin.sql<{ id: number }[]>`select coalesce(max(id), 0) as id from public.jobs`)[0]!.id);
   // Every message in the table gets its answer: the hourly limits of one plan or one person are not what is asked.
   e.clock.set(new Date());
@@ -24,6 +26,8 @@ afterAll(async () => {
   // The plans made here leave work for the other worker, which the next files' plans would wait behind.
   await e.admin.sql`delete from public.jobs where id > ${jobsBefore}`;
   await e.admin.sql`delete from public.rate_limits`;
+  // And what these messages cost is not the next files' spend of the day.
+  await e.admin.sql`update public.whatsapp_messages set charge_day = null where created_at >= ${STARTED}`;
   await e.close();
 });
 

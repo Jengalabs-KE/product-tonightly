@@ -20,6 +20,7 @@ import { CodeScreen } from "../screens/Code";
 import { recordTerms } from "../terms";
 import { NameScreen } from "../screens/Name";
 import { harness } from "./harness";
+import { wired } from "@/src/shell/__tests__/wired";
 
 vi.setConfig({ testTimeout: 30_000 });
 type H = Awaited<ReturnType<typeof harness>>;
@@ -82,6 +83,8 @@ describe("major 2: a kept plan does not become two", () => {
     expect(await screen.findByText("We couldn't tell if that plan was added. Check your plans first.")).toBeTruthy();
     // The list they are told to check is read again.
     expect(vi.mocked(h.deps.api.call).mock.calls.filter((c) => c[0] === "listPlans").length).toBeGreaterThanOrEqual(2);
+    // The button was off while the plan was sent: let it take a tap again.
+    wired();
     fireEvent.click(screen.getByTestId("kept-add-k-1111"));
     expect(await screen.findByText("It may already be in your plans")).toBeTruthy();
     expect(plans).toHaveLength(1);
@@ -155,7 +158,10 @@ describe("fix 2: the name step after a restart, and Back from the taste pick", (
     fireEvent.click(await screen.findByTestId("terms-agree"));
     fireEvent.click(screen.getByTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId("moved-count").textContent).toBe("1");
+    await waitFor(() => expect(screen.getByTestId("moved-count").textContent).toBe("1"));
+    // Next is busy until the first tap is done with.
+    await waitFor(() => expect(screen.getByTestId("next").getAttribute("aria-disabled")).not.toBe("true"));
+    wired();
     fireEvent.click(screen.getByTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("moved-count").textContent).toBe("1");

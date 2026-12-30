@@ -466,7 +466,7 @@
 .p2 .gf-pill { height: 34px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); white-space: nowrap; }
 .p2 .gf-chip.on .gf-pill { background: var(--text); color: var(--bg); }
 .p2 .gf-sheet { display: grid; justify-items: center; gap: 20px; padding: 16px var(--gutter) 0; }
-.p2 .gf-stp { display: inline-flex; align-items: center; height: 36px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill); }
+.p2 .gf-stp { display: inline-flex; align-items: center; height: 36px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill); box-shadow: inset 0 0 0 1px var(--control-edge); }
 .p2 .gf-step { flex: none; width: var(--space-cell-min); height: var(--space-cell-min); margin: -6px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--text); }
 .p2 .gf-step[aria-disabled="true"] { color: var(--text-muted); cursor: default; }
 .p2 .gf-step:focus-visible { outline-offset: -6px; }
@@ -655,10 +655,10 @@
 /* ---------- Explore card (row pui03): one card for a place, an event or a thing to do ----------
    Every class here starts .xc- and uses kit variables only. Cobalt and neutral roles; no Jacaranda.
    Buttons are at least 44 by 44 (--space-cell-min) and show the kit's focus ring. */
-.p2 .xc-card { display: block; min-width: 0; }
+.p2 .xc-card { min-width: 0; }
 .p2 .xc-main { display: block; width: 100%; min-width: var(--space-cell-min); min-height: var(--space-cell-min); border-radius: var(--radius-lg); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .p2 .xc-pho { aspect-ratio: 4 / 3; }
-.p2 .xc-tag { position: absolute; top: var(--space-3); right: var(--space-3); z-index: 2; display: inline-flex; border-radius: var(--radius-pill); background: var(--photo-glass); }
+.p2 .xc-tag { position: absolute; top: var(--space-3); right: var(--space-3); display: inline-flex; border-radius: var(--radius-pill); background: var(--photo-glass); }
 .p2 .xc-title { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-2); min-width: 0; }
 .p2 .xc-title > :first-child { min-width: 0; }
 .p2 .xc-seal { display: inline-flex; flex: none; color: var(--primary-text); }

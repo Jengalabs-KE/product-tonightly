@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { wired } from "@/src/shell/__tests__/wired";
 import { Gate } from "@/src/shell/Gate";
 import { SessionStore } from "@/src/shell/session";
 import { ShellProvider } from "@/src/shell/Shell";
@@ -87,6 +88,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     press(tid("voice"));
     expect(await screen.findByText(/Voice notes open soon/)).toBeTruthy();
     expect(screen.queryByTestId("ask-microphone")).toBeNull();
@@ -101,6 +103,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     let t = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(await screen.findByTestId("voice")));
@@ -132,6 +135,8 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(h.api.calls.filter((c) => c.path === "/me/consents" && c.method === "GET").length).toBeGreaterThan(0));
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     let t = 2_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(tid("voice")));
@@ -148,11 +153,13 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("check-here"))).toBe(false));
+    wired();
     press(tid("check-here"));
     press(await screen.findByTestId("ask-location-yes"));
     await waitFor(() => expect(h.media.here).toHaveBeenCalledTimes(1));
     expect(h.media.locationPermission).toHaveBeenCalledTimes(1);
     expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string }).type)).toEqual(["location"]);
+    wired();
     expect(screen.queryByTestId("ask-location")).toBeNull();
   });
 
@@ -162,6 +169,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     press(tid("voice"));
     expect(await screen.findByText(/Your phone said no/)).toBeTruthy();
     expect(h.media.micPermission).toHaveBeenCalledTimes(1);
@@ -173,6 +181,7 @@ describe("Take composer", () => {
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     await waitFor(() => expect(disabled(tid("check-here"))).toBe(false));
+    wired();
     press(tid("check-here"));
     press(await screen.findByTestId("ask-location-yes"));
     press(tid("ask-location-no"));
@@ -203,6 +212,7 @@ describe("Take composer", () => {
     await screen.findByText("How was Saffron Yard?");
     fireEvent.change(tid("take-text"), { target: { value: "Great lamb." } });
     await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    wired();
     let t = 3_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(tid("voice")));
@@ -708,7 +718,7 @@ describe("Settings and privacy", () => {
     press(tid("food-delete"));
     press(await screen.findByTestId("food-delete-confirm"));
     await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string; granted: boolean }))).toEqual([expect.objectContaining({ type: "sensitive_profile", granted: false })]));
-    expect(await screen.findAllByText("None saved")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("None saved")).toHaveLength(2));
   });
 
   it("Spending and travel shows what the account holds, and saves a change with no question about food", async () => {
@@ -870,7 +880,9 @@ describe("Settings and privacy", () => {
     h.world.profilePrivacy.takes = "friends";
     render(h.wrap(<SettingsScreen page="delete" />));
     expect(await screen.findByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
-    expect(screen.getByText(/for friends only/)).toBeTruthy();
+    // The button reads the same while the Takes setting is still on its way; the line under it comes with the setting.
+    expect(await screen.findByText(/for friends only/)).toBeTruthy();
+    expect(screen.getByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
     expect(screen.queryByLabelText("Keep my Takes public")).toBeNull();
   });
 

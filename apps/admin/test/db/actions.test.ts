@@ -203,7 +203,7 @@ describe("takedowns (X6)", () => {
     expect(row.hidden_at).not.toBeNull();
     expect(row.decided_by).toBe(db.world.users.curator);
     expect(await db.q(`select scope from public.source_optouts where pattern = 'tickets.example.test'`)).toEqual([{ scope: "domain" }]);
-    expect(codeOf(await db.act("curator", "takedown.act", { requestId: t, action: "correct" }))).toBe("conflict");
+    expect(codeOf(await db.act("curator", "takedown.act", { requestId: t, action: "correct", reason: "Already closed" }))).toBe("conflict");
     expectOk(await db.act("curator", "takedown.replySent", { requestId: t }));
     expect(codeOf(await db.act("curator", "takedown.replySent", { requestId: t }))).toBe("conflict");
     const log = await db.audit("admin.takedown.remove", t);

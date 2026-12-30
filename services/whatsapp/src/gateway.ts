@@ -368,6 +368,10 @@ export class Gateway {
   notifyMember(memberRef: string, notice: notify.MemberNotice) {
     return notify.notifyMember(this.ctx, memberRef, notice);
   }
+  /** The send key of that message, or null for somebody who is not on WhatsApp. */
+  noticeKey(memberRef: string, notice: notify.MemberNotice): string | null {
+    return notify.noticeKey(this.ctx, memberRef, notice);
+  }
   requestBooking(input: BookingRequestInput) {
     return requestBooking(this.ctx, input);
   }

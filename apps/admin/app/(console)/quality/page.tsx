@@ -97,6 +97,7 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
   const run = hc.run;
   const runShares = Array.isArray(run?.shares) ? (run.shares as Row[]) : [];
   const runShortAreas = runShares.filter((s) => n(s.quota) < Math.floor(n(run?.target) / Math.max(1, runShares.length))).map((s) => String(s.area_name));
+  const isFounder = staff.roles.includes("founder");
 
   return (
     <>
@@ -287,7 +288,10 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
         <p className="small">
           A new draw takes {preview.drawn} live going-out places
           {preview.short ? ` (fewer than ${preview.target}: there are only ${preview.drawn} in all)` : ""}, about {preview.equalShare} per area.
-          {preview.shortAreas.length ? ` Too few in ${preview.shortAreas.join(", ")}: their share goes to the other areas.` : ""} Earlier draws and their answers are kept.
+          {preview.shortAreas.length
+            ? ` Too few in ${preview.shortAreas.join(", ")}${preview.shortAreas.length < coverage.length ? ": their share goes to the other areas." : ": that is every area, so there is no other to take their share."}`
+            : ""}{" "}
+          Earlier draws and their answers are kept.
         </p>
         <ActionForm
           action="handCheck.draw"
@@ -317,7 +321,9 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
           <p data-testid="hand-check-overall">
             <strong>Overall: {describeTally(t.overall)}.</strong> Drawn {formatTime(String(run.drawn_at))}: {count(run.drawn)} of {count(run.target)} places
             {n(run.drawn) < n(run.target) ? ` (fewer than ${count(run.target)}: that was every live going-out place)` : ""}. Founder&rsquo;s share: {describeTally(founderT)}.
-            {runShortAreas.length ? ` Short areas at the draw: ${runShortAreas.join(", ")}; their share went to the others.` : ""}
+            {runShortAreas.length
+              ? ` Short areas at the draw: ${runShortAreas.join(", ")}${runShortAreas.length < runShares.length ? "; their share went to the others." : "; that was every area."}`
+              : ""}
           </p>
           <div className="table-scroll">
             <table data-testid="hand-check-areas">
@@ -390,6 +396,9 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
                       <td>{yesNo(i.hours_right)}</td>
                       <td data-result={passed}>{passed}</td>
                       <td>
+                        {i.founder_pick && !isFounder ? (
+                          <span className="small muted">The founder checks this one.</span>
+                        ) : (
                         <ActionForm action="handCheck.record" fixed={{ itemId: String(i.id) }} submit={i.checked_at ? "Correct" : "Record"} variant="plain" inline>
                           {(
                             [
@@ -410,6 +419,7 @@ export default async function Quality({ searchParams }: { searchParams?: Promise
                           ))}
                           <input name="note" placeholder="Note (optional)" maxLength={500} />
                         </ActionForm>
+                        )}
                       </td>
                     </tr>
                   );

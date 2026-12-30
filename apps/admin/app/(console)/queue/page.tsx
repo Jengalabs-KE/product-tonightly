@@ -7,6 +7,7 @@ import { brandWords } from "@/src/lib/brandWords.ts";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { canUseCollections } from "@/src/collections/contract.ts";
 import { DiscoveryPanel } from "./DiscoveryPanel.tsx";
+import { QUEUE_KIND, inWords } from "@/src/lib/words.ts";
 
 export const metadata = { title: "Verification queue" };
 
@@ -98,7 +99,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
                   <Link href={`/queue/${q.id}`}>{q.kind === "venue_change" ? `Venue change: ${String(q.fields?.type ?? "").replaceAll("_", " ")}` : String(q.fields?.title ?? q.fields?.name ?? "Untitled")}</Link>
                   {q.assigned_to ? <span className="badge" style={{ marginLeft: 6 }}>{q.assigned_to === staff.userId ? "yours" : "taken"}</span> : null}
                 </td>
-                <td>{q.kind}</td>
+                <td>{inWords(QUEUE_KIND, q.kind)}</td>
                 <td>
                   {q.reason_codes.map((r) => (
                     <span key={r} className="badge" style={{ marginRight: 4 }}>

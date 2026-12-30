@@ -113,6 +113,9 @@ export const NOTES = [
   "Parties are not counted. Walk-ins and bookings never sent are not counted as asked for. Plans removed with a deleted account are gone from the counts.",
 ];
 
+/** A week with no plan still holds its splits back, by rule: say there is nothing behind them. */
+export const EMPTY_WEEK = 'No plan was started in this week, so there is nothing to count. Where a table says "held back", nothing is behind it.';
+
 const title = (s: WeeklySummary) => `Plansy test groups: ${s.week.monday} to ${s.week.sunday}`;
 
 export function fileName(s: WeeklySummary): string {
@@ -127,6 +130,7 @@ export function fileText(s: WeeklySummary, feedback: readonly ScreenFeedback[] =
     "",
     `Made ${s.madeAt}. Weeks run Monday to Sunday, Nairobi time.${s.week.ended ? "" : " This week has not ended."}`,
     "",
+    ...(s.started === 0 ? [EMPTY_WEEK, ""] : []),
     ...sections(s).map(table),
     "## Feedback by screen",
     "",

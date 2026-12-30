@@ -80,6 +80,9 @@ describe("each screen renders in light and dark", () => {
         const h = await b17Harness({ signedIn: s.signedIn, theme });
         const { container } = render(h.wrap(s.element()));
         await s.ready();
+        // Every read is in before the picture, also the list of who you follow. Until that list is in,
+        // or if it is refused, a profile offers "Follow back" for somebody you follow already. The wait
+        // keeps that out of the picture, so this test does not check it (docs/OPEN-ITEMS.md).
         await h.answered();
         // Let the slower calls land, so both themes are read at the same point.
         await waitFor(() => expect(container.querySelector('[role="progressbar"]')).toBeNull());

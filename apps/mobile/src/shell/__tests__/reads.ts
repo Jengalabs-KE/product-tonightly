@@ -23,7 +23,11 @@ export function watchReads(through: typeof fetch, never?: RegExp) {
       open -= 1;
     }
   }) as typeof fetch;
-  /** Until no read is out, and what the last answer drew has not asked for another. */
+  /**
+   * Until no read is out, and what the last answer drew has not asked for another. The first part looks
+   * at the count of reads; the one turn after it looks at nothing, and rests on the order of turns:
+   * React queued what follows the last draw first, in the same queue.
+   */
   const answered = async () => {
     do {
       await waitFor(() => expect(open).toBe(0));

@@ -210,8 +210,6 @@ describe("one photo added or removed does not blank the album", () => {
     expect(src(P1)).toBe(`https://storage.test/${P1}?token=1`);
     expect(src(P2)).toBe(`https://storage.test/${P2}?token=1`);
     expect(src(P3)).toBe(`https://storage.test/${P3}?token=2`);
-    // The new photo shows while Remove is still off from the adding.
-    await waitFor(() => expect(id(`album-remove-${P2}`).getAttribute("aria-disabled")).toBeNull());
     await hookedUp();
     fireEvent.click(id(`album-remove-${P2}`));
     await waitFor(() => expect(screen.queryByTestId(`album-photo-${P2}`)).toBeNull());

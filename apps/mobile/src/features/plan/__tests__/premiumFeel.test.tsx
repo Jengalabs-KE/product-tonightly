@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { HapticsProvider, ReduceMotionProvider } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listening } from "@/src/shell/__tests__/listening";
+import { hookedUp, listening } from "@/src/shell/__tests__/listening";
 import { forgetPerson } from "@/src/shell/personMemory";
 import { localBookings } from "../data/booking";
 import { isJustBooked, markJustBooked } from "../data/justBooked";
@@ -54,7 +54,7 @@ const show = (h: H, ui: ReactNode, reduced = false) =>
 
 const down = (el: Element) => fireEvent.mouseDown(el, { button: 0 });
 const up = (el: Element) => fireEvent.mouseUp(el, { button: 0 });
-const opacity = (el: Element) => (el as HTMLElement).style.opacity;
+const opacity = (el: Element) => (el as HTMLElement).style.opacity || "1";
 const scale = (el: Element) => /scale\(([\d.]+)\)/.exec((el as HTMLElement).style.transform)?.[1];
 
 async function seedPlan(h: H, o: { mode?: "open" | "simple" } = {}) {
@@ -250,8 +250,10 @@ describe("M8-03: the result shows as soon as it is known", () => {
     expect(Date.now() - started).toBeLessThan(1500);
     expect(id("reveal")).toBeTruthy();
     expect(screen.queryByTestId("deciding")).toBeNull();
-    // The tap follows the winner in an effect: wait for it, then give a second one the chance to show.
-    await waitFor(() => expect(felt).toHaveBeenCalledWith("success"));
+    // The tap follows the winner in an effect: one turn for that, no longer, since nothing is held back.
+    // Then give a second tap the chance to show.
+    await hookedUp();
+    expect(felt).toHaveBeenCalledWith("success");
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(felt.mock.calls.filter((c) => c[0] === "success")).toHaveLength(1);
   });

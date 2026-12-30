@@ -60,6 +60,7 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | walk, web first visit (pwalk2), minor 18 | apps/web/src/consumer/session/SignIn.tsx | The last button says "Go to Today" but goes back to the page the person came from. Fix: "Done", or that page's name. | minor |
 | walk, web first visit (pwalk2), minor 19 | apps/web/src/consumer/plan/KeptPlans.tsx; packages/contracts/src/kept-plans.ts | A plan kept in the browser and given its own name does not show its place in the list on the plans page. The place is kept. | minor |
 | walk, web first visit (pwalk2), minor 20 | apps/web/app/(consumer)/privacy/page.tsx | "What we collect and why" does not list the food needs or the likes that sign-up asks for. For pxpriv1, which holds this page. | minor |
+| pxwalk2-fix1, seen on the way | apps/web/src/consumer/me/Me.tsx:147 | A web guest's account page still says "Get the app with the same number". There is no app yet. | minor |
 | walk, web after the decision | `.review/pwalk4-r1.md` | 20 minor findings. | minor |
 | pxcons2 round 1 | apps/api/src/modules/whatsapp/jobs.ts | For a person who joined by WhatsApp, turning WhatsApp off in Settings does not reach the gateway. Task pxwaoff. WhatsApp must not go live before it is on main; do not run the consent clean-up with --delete before then. | major |
 | walk, web plans | `.review/pwalk3-r1.md` | 21 minor findings. | minor |

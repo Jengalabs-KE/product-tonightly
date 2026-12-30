@@ -124,9 +124,11 @@ export const venueOwnHandlers: ExtraHandlers<OwnRoutes> = {
   deleteVenueWhatsapp: async ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
       await requireVenueStaff(tx, params.placeId, user.userId);
+      // The codes first (waits.ts, holdCodes): one that is being handled right now no longer says yes when it is saved.
+      await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
+      await tx`update public.whatsapp_claim_codes set booking_optin = false, updated_at = now() where place_id = ${params.placeId} and booking_optin`;
       const known = await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'page', updated_at = now()
                 where place_id = ${params.placeId} and channel = 'whatsapp'`;
-      await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
       // A venue that never had it on is nothing to the gateway.
       if (known.count) await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
       await audit(tx, "venue_whatsapp.off", "venue_messaging_optins", params.placeId, {});

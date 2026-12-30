@@ -98,8 +98,10 @@ export async function sweepRetention(ctx: FlowContext, idempotency: IdempotencyS
  */
 export async function forgetContact(ctx: FlowContext, hash: PhoneHash, opts: { keepNumber?: boolean; keepLinks?: boolean; at?: Date } = {}): Promise<void> {
   const at = opts.at ?? ctx.clock.now();
-  if (opts.keepNumber) ctx.consent.markForgotten(hash, at);
-  else {
+  if (opts.keepNumber) {
+    ctx.consent.markForgotten(hash, at);
+    if (!opts.keepLinks) ctx.windows.close(hash, 'people'); // kept for the venue's booking talk only
+  } else {
     ctx.vault.delete(hash);
     ctx.consent.markGone(hash, at);
     ctx.statuses.forgetRecipient(hash);

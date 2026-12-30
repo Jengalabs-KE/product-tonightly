@@ -26,6 +26,7 @@ import type {
   VoteResult,
 } from "./lib";
 import { checkParam } from "./lib";
+import { codeSaysYes } from "./waits";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -530,13 +531,14 @@ export class DbClaimClient implements ClaimClient {
          for update of k`;
       if (!c) return { ok: false, reason: "unknown_code" };
       // The same code from the same number again within the hour (a retried unit of work, or the
-      // venue sending it twice): the same answer, nothing changes twice.
+      // venue sending it twice): the same answer, nothing changes twice. Its yes counts only while
+      // nobody switched requests off since: a used code never undoes the page.
       if (c.usedAt) {
         if (c.expectedHash !== input.phoneHash) return { ok: false, reason: "unknown_code" };
         if (c.purpose === "claim" && c.status !== "verified") return { ok: false, reason: "needs_review", venueName: c.venueName };
         if (c.purpose === "optin" && c.status !== "verified") return { ok: false, reason: "unknown_code" };
         if (c.purpose === "optin" && !termsStand(c.termsVersion)) return termsRefusal(c.venueName);
-        return rightCode(c);
+        return rightCode({ ...c, bookingOptin: c.bookingOptin && (await codeSaysYes(tx, c.claimId, c.expectedHash)) });
       }
       if (c.expectedHash !== input.phoneHash) {
         await tx`update public.whatsapp_claim_codes set wrong_tries = wrong_tries + 1, updated_at = now() where id = ${c.id}`;
@@ -572,7 +574,7 @@ const termsRefusal = (venueName: string): ClaimCheck => ({ ok: false, reason: VE
 
 /** The answer to a right code. A claim from before still counts; its booking requests stay off unless its terms stand. */
 function rightCode(c: { purpose: "claim" | "optin"; claimId: string; placeId: string; venueName: string; bookingOptin: boolean; claimAsked: boolean; termsVersion: string }): ClaimCheck {
-  const yes = c.purpose === "optin" || c.bookingOptin;
+  const yes = c.bookingOptin; // a booking-number code always holds one, until the page says off
   const bookingOptIn = yes && termsStand(c.termsVersion);
   // A code made while the terms were a draft holds no yes: the claim says whether requests were asked for.
   const asked = yes || c.claimAsked;

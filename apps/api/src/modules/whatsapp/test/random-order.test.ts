@@ -212,8 +212,7 @@ it(`${PEOPLE} people, ${STEPS} words each, in a random order from a fixed start`
 
 // ---- Venues --------------------------------------------------------------------------------------------------------
 
-/** `again`: it was turned on again on its page. */
-interface Room { placeId: string; owner: Account; off: boolean; again: boolean }
+interface Room { placeId: string; owner: Account; off: boolean }
 /** A number with its venues. `who`: the person whose own number it is, too. */
 interface Line { digits: string; hash: string; stopped: boolean; rooms: Room[]; who: Who | null; story: string[] }
 const VENUE_WORDS = ["page off", "page off", "page on", "STOP", "START", "START", "START to the people number", "talk", "off, and START, at one moment"] as const;
@@ -233,7 +232,7 @@ async function room(digits: string): Promise<Room> {
     values (${placeId}, 'whatsapp', ${`+${digits}`}, now() - interval '1 hour', 'recorded_call', ${`demo:${placeId}`}, ${e.rt.hashOf(digits)}, 'staff:demo')`;
   await e.admin.sql`insert into public.venue_staff (place_id, user_id, role) values (${placeId}, ${owner.userId}, 'owner')`;
   await optin(placeId);
-  return { placeId, owner, off: false, again: false };
+  return { placeId, owner, off: false };
 }
 const pageOff = async (r: Room) => expect((await api(r.owner, "DELETE", `/venues/${r.placeId}/whatsapp`)).status).toBe(200);
 const pageSays = async (r: Room) => (await api(r.owner, "GET", `/venues/${r.placeId}/whatsapp`)).json.whatsapp.state as string;
@@ -251,7 +250,7 @@ async function venueSays(l: Line, r: Room, word: (typeof OWN_WORDS)[number]): Pr
       // What the page writes for a yes (routes.ts, putVenueWhatsapp), with terms that are not final yet.
       await e.admin.sql`update public.venue_messaging_optins set opted_out_at = null, off_reason = null, opted_in_at = now(), evidence_ref = ${`again:${++n}`} where place_id = ${r.placeId}`;
       await optin(r.placeId);
-      Object.assign(r, { off: false, again: true });
+      r.off = false;
       return true;
     case "STOP":
       await toUs(l, "STOP", true);
@@ -281,10 +280,10 @@ async function venueSays(l: Line, r: Room, word: (typeof OWN_WORDS)[number]): Pr
   return true;
 }
 
-/** The organiser asks this venue for a table. How many messages reach its number? */
+/** The organiser asks this venue for a table. How many messages reach its number? At night one that waits for the morning counts too. */
 async function request(l: Line, r: Room): Promise<number> {
   const before = e.graph.to(l.digits).length;
-  await e.rt.run((gw) => {
+  const asked = await e.rt.run((gw) => {
     const now = gw.ctx.clock.now();
     const slot = new Date(now.getTime() + 30 * 3_600_000);
     return gw.requestBooking({
@@ -292,11 +291,12 @@ async function request(l: Line, r: Room): Promise<number> {
       guestFirstName: "Wanjiru", organiserRef: "demo", approvedAt: now,
     });
   });
-  return e.graph.to(l.digits).length - before;
+  return e.graph.to(l.digits).length - before + (asked.route === "queued" && asked.sendAt > e.clock.now() ? 1 : 0);
 }
 
-for (const seed of process.env.RANDOM_SEED ? [SEED] : VENUE_SEEDS)
-  it(`venues, one or two on a number and on a person's own, ${STEPS} words each, in a random order (start ${seed})`, async () => {
+// The gateway's clock at noon: ahead of the database's in the morning, behind it later. And the true time.
+for (const seed of process.env.RANDOM_SEED ? [SEED] : VENUE_SEEDS) for (const clock of ["noon", "the true time"] as const)
+  it(`venues, one or two on a number and on a person's own, ${STEPS} words each, in a random order (start ${seed}, ${clock})`, async () => {
     const roll = dice(seed);
     const lines: Line[] = [];
     for (const [rooms, own] of [[1, false], [1, true], [2, false], [2, false], [2, true]] as const) {
@@ -308,9 +308,8 @@ for (const seed of process.env.RANDOM_SEED ? [SEED] : VENUE_SEEDS)
       for (let i = 0; i < rooms; i++) l.rooms.push(await room(digits));
       lines.push(l);
     }
-    /** Noon: a request may go to a venue. */
-    const noon = () => e.clock.set(new Date(`${new Date().toISOString().slice(0, 10)}T09:00:00Z`));
-    noon();
+    const setClock = () => e.clock.set(clock === "noon" ? new Date(`${new Date().toISOString().slice(0, 10)}T09:00:00Z`) : new Date());
+    setClock();
     await e.drain();
     const wrong: string[] = [];
     let went = 0;
@@ -323,15 +322,14 @@ for (const seed of process.env.RANDOM_SEED ? [SEED] : VENUE_SEEDS)
         if (sent && (l.stopped || r.off)) tell("sent after a no");
         if (sent && says !== "on") tell('a false "off"');
         if (says === "on" && (l.stopped || r.off)) tell('the page says "on" after a no');
-        // On again just before the worker starts anew: the page can say "on" and nothing goes (row in docs/OPEN-ITEMS.md).
-        if (end && says === "on" && !sent && !r.again) tell('the page says "on", and nothing goes');
+        if (end && says === "on" && !sent) tell('the page says "on", and nothing goes');
         if (end && r.off && e.rt.gateway!.venueState(r.placeId)?.optedIn) tell("a no did not arrive");
       }
     };
     for (let step = 0; step < STEPS; step++) {
       await new Promise((r) => setTimeout(r, 1020 - (Date.now() % 1000)));
       await e.admin.sql`delete from public.rate_limits`;
-      noon();
+      setClock();
       const weather = roll(VENUE_WEATHER);
       for (const l of lines) {
         let [r, word] = [roll(l.rooms), roll(OWN_WORDS)];
@@ -344,7 +342,7 @@ for (const seed of process.env.RANDOM_SEED ? [SEED] : VENUE_SEEDS)
     }
     for (let i = 0; i < 3; i++) await turn("runs");
     await e.restart(); // what is not saved is gone
-    noon();
+    setClock();
     await check("in the end", true);
     expect(wrong).toEqual([]);
     expect(went).toBeGreaterThan(5);

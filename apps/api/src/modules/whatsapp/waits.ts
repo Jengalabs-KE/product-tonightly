@@ -88,3 +88,29 @@ export function noWaits(db: Db, hash: string, digits: string | undefined, line: 
     return (await waitingForgets(tx, hash, digits)).some((f) => !(answered && answered > f.at));
   });
 }
+
+/** The claim behind a venue's record that a code from its number made: `venue_claims:<id>:terms:<version>`. */
+export const claimOf = (evidenceRef: unknown): string | null => /^venue_claims:([0-9a-f-]{36}):/.exec(String(evidenceRef ?? ""))?.[1] ?? null;
+
+/**
+ * Holds the claim and its used codes for this number, so that the page's off and a change of owner come wholly before
+ * or wholly after this transaction. Everybody takes the codes first, then the claim, then the venue's row.
+ */
+export async function holdCodes(tx: Tx, claimId: string, hash: string): Promise<void> {
+  await tx`select 1 from public.whatsapp_claim_codes k join public.venue_claims vc on vc.id = k.claim_id
+            where k.claim_id = ${claimId} and k.expected_hash = ${hash} and k.used_at is not null order by k.id for share of k, vc`;
+}
+
+/**
+ * Does a used code from this number still say yes to booking requests? Not after the page switched them off (it takes the
+ * yes from the codes, also of a venue that has no row yet), nor after the venue changed hands. A code says yes once: only
+ * a new one can turn requests on again.
+ */
+export async function codeSaysYes(tx: Tx, claimId: string, hash: string): Promise<boolean> {
+  const rows = await tx`
+    select 1 from public.whatsapp_claim_codes k join public.venue_claims vc on vc.id = k.claim_id
+      left join public.venue_messaging_optins o on o.place_id = k.place_id and o.channel = 'whatsapp'
+     where k.claim_id = ${claimId} and k.expected_hash = ${hash} and k.used_at is not null and k.booking_optin and vc.status = 'verified'
+       and (o.opted_out_at is null or o.off_reason is null or o.off_reason = 'stop' or (o.opted_out_at <= k.used_at and vc.verified_at <= k.used_at)) limit 1`;
+  return rows.length > 0;
+}

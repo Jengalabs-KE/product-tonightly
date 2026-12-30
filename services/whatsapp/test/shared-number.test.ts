@@ -141,6 +141,30 @@ describe('two venues on one number', () => {
   });
 });
 
+describe('a number that is kept for a venue only', () => {
+  it('the person behind it is gone: the 24 hours of our people number end, those of the venue number do not', async () => {
+    for (const stays of [false, true]) {
+      const base = createDemo();
+      const cfg = { ...base.cfg, venuePhoneNumberId: '100000000000009', venueDisplayNumber: '15550100099' };
+      const gw = new Gateway(cfg, { clock: base.clock, transport: base.graph, huddle: base.huddle, tilly: base.tilly, discovery: base.discovery, logger: base.logger, random: () => 0 });
+      gw.registerVenueOptIn({ venueId: ONE, name: 'Saffron Yard', phone: V, method: 'venue_claim_flow', recordedBy: 'demo', evidenceRef: 'demo' });
+      const h = base.hash(V);
+      const now = base.clock.now();
+      for (const line of ['people', 'venue'] as const) gw.ctx.windows.opened(h, now, line);
+      await gw.forgetPerson(`wa:${h}`, { stays });
+      expect([gw.ctx.windows.isOpen(h, now, 'people'), gw.ctx.windows.isOpen(h, now, 'venue')]).toEqual([stays, true]);
+      expect(Object.keys((gw.exportState().contact.get(h) as { windows: object }).windows)).toEqual(stays ? ['people', 'venue'] : ['venue']);
+    }
+  });
+  it('with one number for both there is one window, and it stays', async () => {
+    const d = createDemo();
+    d.gw.registerVenueOptIn({ venueId: ONE, name: 'Saffron Yard', phone: V, method: 'venue_claim_flow', recordedBy: 'demo', evidenceRef: 'demo' });
+    d.gw.ctx.windows.opened(d.hash(V), d.clock.now(), 'venue');
+    await d.gw.forgetPerson(`wa:${d.hash(V)}`);
+    expect(d.gw.ctx.windows.isOpen(d.hash(V), d.clock.now(), 'venue')).toBe(true);
+  });
+});
+
 describe('a number that was forgotten', () => {
   const s = 'ph_demo' as PhoneHash;
   const day = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * DAY);

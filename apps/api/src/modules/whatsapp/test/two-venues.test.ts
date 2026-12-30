@@ -262,6 +262,64 @@ describe("a venue's number that is its owner's own", () => {
       expect(e.rt.gateway!.ctx.consent.has(e.rt.hashOf(digits) as never, "wa_plan_updates")).toBe(false);
     });
 
+  for (const when of ["after the account went", "while the off still waits when the account goes"] as const)
+    it(`the last venue on it switches off, ${when}: the number goes too`, async () => {
+      const m = await signIn(e);
+      const digits = m.phone!.slice(1);
+      const hash = e.rt.hashOf(digits);
+      const kept = async () => [(await e.admin.sql`select 1 from public.whatsapp_contacts where phone_hash = ${hash}`).length, e.rt.gateway!.ctx.vault.get(hash as never) !== undefined];
+      const [a, b] = [await venueOn(digits), await venueOn(digits)];
+      expect((await api(m, "PUT", "/me/whatsapp", { planUpdates: true, marketing: false, noticeVersion: "app-wa-v1" })).status).toBe(200);
+      await e.drain();
+      if (when.startsWith("while")) {
+        await off(a);
+        await off(b);
+        await late();
+      }
+      await goes(m);
+      await e.drain();
+      expect(await kept()).toEqual([1, true]);
+      if (when.startsWith("after")) {
+        await e.restart(); // also when the worker started anew in between
+        await off(a);
+        await e.drain();
+        expect(await kept()).toEqual([1, true]); // the other one still takes requests
+        await off(b);
+      }
+      await due();
+      expect(await kept()).toEqual([0, false]);
+      await e.restart();
+      await tick();
+      expect(await kept()).toEqual([0, false]);
+      // One of them on again on its page: the number comes from its own row.
+      await e.admin.sql`update public.venue_messaging_optins set opted_out_at = null, off_reason = null, opted_in_at = now(), evidence_ref = 'demo-again' where place_id = ${a.placeId}`;
+      await job({ name: "venue_optin", placeId: a.placeId });
+      await e.drain();
+      await book(a);
+      expect(requests(digits)).toBe(1);
+    });
+
+  it("the last venue on it switches off, and somebody new has the number, or a yes on it: it stays", async () => {
+    for (const how of ["a new account", "a yes in a chat"] as const) {
+      const m = await signIn(e);
+      const digits = m.phone!.slice(1);
+      const v = await venueOn(digits);
+      await goes(m);
+      await e.drain();
+      if (how === "a new account") {
+        await e.admin.sql`update public.users set phone_enc = null, phone_hash = null where id = ${m.userId}`;
+        const next = await signIn(e);
+        await e.admin.sql`select private.set_user_phone(${next.userId}, ${m.phone!})`;
+      } else {
+        await comesIn(digits, "START", { at: new Date(Date.now() + 1000), people: true });
+        await e.drain();
+      }
+      await off(v);
+      await e.drain();
+      expect(await e.admin.sql`select 1 from public.whatsapp_contacts where phone_hash = ${e.rt.hashOf(digits)}`).toHaveLength(1);
+    }
+  });
+
   it("no venue takes requests on it any more: the number goes with the account", async () => {
     const m = await signIn(e);
     const digits = m.phone!.slice(1);

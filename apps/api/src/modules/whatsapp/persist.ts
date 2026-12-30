@@ -2,6 +2,7 @@ import type { Tx } from "../../lib/db";
 import { lockConsent } from "../consents/switch";
 import { enqueueWhatsapp } from "./enqueue";
 import { accountsBehind, noOf, type Said, saidBefore } from "./person";
+import { claimOf, codeSaysYes, holdCodes } from "./waits";
 import { type Change, emptySnapshot, type Snapshot, type SnapshotKind } from "./lib";
 
 /**
@@ -227,27 +228,37 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       // The number was changed in the table (venue page or staff) since the gateway last read it, and the
       // command that tells the gateway is still waiting. What the gateway holds is about the old number:
       // the row stays as it is, and the command brings the gateway to it.
-      const [row] = await tx<{ phoneHash: string | null }[]>`
-        select phone_hash from public.venue_messaging_optins where place_id = ${c.key} and channel = 'whatsapp' for update`;
-      if (row?.phoneHash && row.phoneHash !== v.phoneHash && row.phoneHash !== w.venueHashBefore(c.key)) return;
+      const hash = String(v.phoneHash);
+      const claimId = v.revokedBy === "page" ? null : claimOf(v.evidenceRef);
+      if (claimId) await holdCodes(tx, claimId, hash);
+      const [row] = await tx<{ phoneHash: string | null; offAt: Date | null; offReason: string | null }[]>`
+        select phone_hash, opted_out_at as off_at, off_reason from public.venue_messaging_optins where place_id = ${c.key} and channel = 'whatsapp' for update`;
+      if (row?.phoneHash && row.phoneHash !== hash && row.phoneHash !== w.venueHashBefore(c.key)) return;
       const how = HOW_TO_DB[String(v.method)] ?? "claim_flow";
-      const optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
-      const offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
+      let optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
+      let offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
+      let offStands = false;
+      if (row?.offAt) {
+        // Off by the page or a change of owner, perhaps this very moment and unknown to the gateway: neither a yes nor a
+        // STOP is written over it, and its job brings the gateway to it. Only a code that says yes since then undoes it.
+        const byPage = row.offReason === "page" || row.offReason === "handover";
+        const yes = byPage && claimId !== null && (await codeSaysYes(tx, claimId, hash));
+        offStands = byPage ? !yes : v.optedIn === true && new Date(row.offAt).getTime() > Date.parse(String(v.recordedAt));
+      } else if (!row && v.optedIn && claimId && !(await codeSaysYes(tx, claimId, hash))) {
+        // The first yes of a venue, and its page said off while the code was being handled: there was no row to say so in.
+        optedOutAt = new Date().toISOString();
+        offReason = "page";
+        await enqueueWhatsapp(tx, { name: "venue_optin", placeId: c.key });
+      }
       // The number follows the hash: a confirmed new booking number replaces the old one in the row.
-      const digits = w.phoneOf(String(v.phoneHash));
-      // A START never undoes the page. The page may have said off while this START was being handled.
-      const started = v.optedIn === true && v.method === "whatsapp_reply";
+      const digits = w.phoneOf(hash);
       const updated = await tx`
-        update public.venue_messaging_optins set phone_hash = ${String(v.phoneHash)}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
+        update public.venue_messaging_optins set phone_hash = ${hash}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
                whatsapp_number = coalesce(${digits ? `+${digits}` : null}, whatsapp_number),
-               off_reason = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and (opted_out_at > ${String(v.recordedAt)}::timestamptz or (${started} and off_reason in ('page', 'handover')))
-                                 then off_reason when ${offReason}::text = 'page' and off_reason = 'handover' then off_reason else ${offReason}::text end,
-               evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)},
-               -- The pause belongs to ops (the table); the gateway never writes it. An opt-out made on
-               -- the venue page after this record was made is never cleared from memory.
-               opted_out_at = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and (opted_out_at > ${String(v.recordedAt)}::timestamptz or (${started} and off_reason in ('page', 'handover')))
-                                   then opted_out_at else ${optedOutAt}::timestamptz end,
-               updated_at = now()
+               off_reason = case when ${offStands} then off_reason else ${offReason}::text end,
+               opted_out_at = case when ${offStands} then opted_out_at else ${optedOutAt}::timestamptz end,
+               -- The pause belongs to ops (the table); the gateway never writes it.
+               evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)}, updated_at = now()
          where place_id = ${c.key} and channel = 'whatsapp' returning id`;
       if (updated.length) return;
       const number = digits;

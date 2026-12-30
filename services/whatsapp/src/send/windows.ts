@@ -37,6 +37,11 @@ export class ServiceWindows {
     for (const k of [...this.lastInbound.keys()]) if (k.endsWith(`|${hash}`)) this.lastInbound.delete(k);
   }
 
+  /** One line's window ends. With one number there is only the shared one, which stays. */
+  close(hash: PhoneHash, line: Line): void {
+    if (this.twoNumbers) this.lastInbound.delete(this.key(hash, line));
+  }
+
   /** Last inbound time per line for one contact (for storage). */
   entriesFor(hash: PhoneHash): Partial<Record<Line, string>> {
     const out: Partial<Record<Line, string>> = {};

@@ -11,7 +11,7 @@ import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNoti
 import { configFrom, decide, inQuiet, loadFacts, type NotifyConfig, recordWhatsAppOutcome, type Row, typeDef, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
-import { accountStays, noOf } from "./person";
+import { accountsBehind, accountStays, noOf } from "./person";
 import { wakeWhatsappJobs } from "./rest";
 import { NotLeader, type WhatsappRuntime } from "./runtime";
 import { type Forgetting, lastForgotten, waitingForgets } from "./waits";
@@ -206,17 +206,89 @@ async function noFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void>
 }
 
 /**
- * A number writes to us, and a venue on it was switched off on its page (or changed hands) before the gateway heard of
- * it. It hears it now, before the message is read: a START of the venue does not undo its page. The job that waits
- * for this finds it done. A venue counts that has this number now, or that the gateway still has on it.
+ * The gateway follows what the table says about a venue: on, off or paused by its page, staff or a change of owner. Read
+ * inside the unit: a page may have changed since the unit was asked for. What it says while the unit runs, the save sees.
  */
-async function pageOffFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void> {
+async function followPage(db: Deps["db"], gw: Gateway, placeId: string): Promise<Record<string, unknown>> {
+  const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string; phoneHash: string | null; offReason: string | null }[]>`
+    select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name, o.phone_hash, o.off_reason
+      from public.venue_messaging_optins o join public.places p on p.id = o.place_id
+     where o.place_id = ${placeId} and o.channel = 'whatsapp'`);
+  if (!o) return { skipped: "no opt-in row" };
+  const known = gw.venueState(placeId);
+  if (o.optedOutAt) {
+    // Off by the venue page or a change of owner (the venue's own STOP the gateway already knows).
+    if (known && o.offReason !== "stop") await gw.setVenueStatus({ venueId: placeId, optedOut: true });
+    return { venue: "opted_out" };
+  }
+  // The row's hash is the number the venue confirmed; the number column must agree with it.
+  const hash = o.phoneHash ?? gw.ctx.hasher.hash(o.number);
+  if (gw.ctx.hasher.hash(o.number) !== hash) return { refused: "the row's number does not match its confirmed number" };
+  const evidenceRef = o.evidenceRef === "none" ? undefined : o.evidenceRef;
+  const input = { venueId: placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(evidenceRef ? { evidenceRef } : {}) };
+  // A number that sent STOP is never switched back on from a table row: only the venue's own
+  // START does that (in the gateway). A claim or booking-number code does not.
+  if (gw.ctx.optOut.has(hash)) {
+    // The venue moves to the number in the row, as stopped: nothing more goes to a number it has left, and its page
+    // does not say "on" when a START to our people number lifts the STOP.
+    if (known?.phoneHash !== hash || known.optedIn || known.revokedBy !== "stop") gw.registerStoppedVenue(input);
+    await gw.setVenueStatus({ venueId: placeId, paused: o.paused });
+    return { refused: "the venue sent STOP" };
+  }
+  if (!onAlready(gw, placeId, hash, evidenceRef)) {
+    try {
+      gw.registerVenueOptIn(input);
+    } catch (e) {
+      if (e instanceof RefusedError) return { refused: e.message };
+      throw e;
+    }
+  }
+  await gw.setVenueStatus({ venueId: placeId, paused: o.paused });
+  return { venue: o.paused ? "paused" : "opted_in" };
+}
+
+/**
+ * Is this yes of the venue the gateway's own already? After a start it has the row, but perhaps not yet the number, nor the
+ * yes itself: then it was still to be carried out. A STOP since then would have marked the row (`pageFirst`), so it is no
+ * STOP that is undone.
+ */
+function onAlready(gw: Gateway, placeId: string, hash: string, evidenceRef: string | undefined): boolean {
+  const known = gw.venueState(placeId);
+  return known !== undefined && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === evidenceRef
+    && gw.ctx.vault.get(hash as never) !== undefined && gw.ctx.consent.has(hash as never, "venue_booking_requests");
+}
+
+/**
+ * A number writes to us, and the page of a venue on it said something that the gateway has not heard of yet. It hears it
+ * now, before the message is read, so what was said last counts: a START does not undo the page's off (or a change of
+ * owner), and a STOP stops a venue that its page had just switched on. The job that waits for this finds it done. A
+ * venue counts that has this number now, or that the gateway still has on it.
+ */
+async function pageFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void> {
   const here = gw.ctx.venues.all().filter((v) => v.phoneHash === hash).map((v) => v.venueId);
-  const off = await db.service(null, (tx) => tx<{ placeId: string }[]>`
-    select place_id from public.venue_messaging_optins
-     where channel = 'whatsapp' and opted_out_at is not null and off_reason in ('page', 'handover')
-       and (phone_hash = ${hash} or place_id::text = any(${here}::text[])) order by opted_out_at, place_id`);
-  for (const { placeId } of off) await gw.setVenueStatus({ venueId: placeId, optedOut: true });
+  const rows = await db.service(null, (tx) => tx<{ placeId: string; on: boolean; phoneHash: string | null; evidenceRef: string }[]>`
+    select place_id, opted_out_at is null as on, phone_hash, evidence_ref from public.venue_messaging_optins
+     where channel = 'whatsapp' and (opted_out_at is null or off_reason in ('page', 'handover'))
+       and (phone_hash = ${hash} or place_id::text = any(${here}::text[])) order by opted_out_at nulls last, place_id`);
+  for (const r of rows) {
+    // One that is as its page says is left alone: which venue speaks for a shared number stays as it was.
+    const as = r.on ? onAlready(gw, r.placeId, r.phoneHash ?? hash, r.evidenceRef === "none" ? undefined : r.evidenceRef) && !gw.ctx.optOut.has((r.phoneHash ?? hash) as never) : gw.venueState(r.placeId)?.revokedBy === "page";
+    if (!as) await followPage(db, gw, r.placeId);
+  }
+}
+
+/**
+ * A number whose account is gone was kept for a venue only (`forgetNumber`). The last venue on it is off now, no account
+ * has it, and nobody who wrote to us by it since has a yes: it is forgotten. What was sent after we last heard of it
+ * and still waits is not dropped for that.
+ */
+async function forgetVenueNumber(db: Deps["db"], gw: Gateway, hash: string): Promise<void> {
+  const { vault, consent, venues, clock } = gw.ctx;
+  const h = hash as never;
+  const digits = vault.get(h);
+  if (!digits || !consent.forgottenAt(h) || venues.all().some((v) => v.phoneHash === hash && v.optedIn) || consent.has(h, "wa_plan_updates") || consent.has(h, "wa_marketing")) return;
+  if ((await db.service(null, (tx) => accountsBehind(tx, hash, digits))).length) return;
+  await gw.forgetPerson(`wa:${hash}`, { stays: false, at: vault.lastSeen(h) ?? clock.now(), reason: NOTICE_VERSIONS.numberRemoved });
 }
 
 /**
@@ -301,47 +373,13 @@ async function linkNumber(db: Deps["db"], gw: Gateway, userId: string, phone: st
 export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand, since = new Date()): Promise<Record<string, unknown>> {
   const db = deps.db;
   switch (cmd.name) {
-    case "venue_optin": {
-      const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string; phoneHash: string | null; offReason: string | null }[]>`
-        select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name, o.phone_hash, o.off_reason
-          from public.venue_messaging_optins o join public.places p on p.id = o.place_id
-         where o.place_id = ${cmd.placeId} and o.channel = 'whatsapp'`);
-      if (!o) return { skipped: "no opt-in row" };
+    case "venue_optin":
       return rt.run(async (gw) => {
-        const known = gw.venueState(cmd.placeId);
-        if (o.optedOutAt) {
-          // Off by the venue page or a change of owner (the venue's own STOP the gateway already knows).
-          if (known && o.offReason !== "stop") await gw.setVenueStatus({ venueId: cmd.placeId, optedOut: true });
-          return { venue: "opted_out" };
-        }
-        // The row's hash is the number the venue confirmed; the number column must agree with it.
-        const hash = o.phoneHash ?? gw.ctx.hasher.hash(o.number);
-        if (gw.ctx.hasher.hash(o.number) !== hash) return { refused: "the row's number does not match its confirmed number" };
-        // A number that sent STOP is never switched back on from a table row: only the venue's own
-        // START does that (in the gateway). A claim or booking-number code does not.
-        if (gw.ctx.optOut.has(hash)) {
-          // The gateway still holds another number for this venue (or none): it moves to the one in the row,
-          // as stopped, so nothing more goes to a number the venue has left.
-          if (known?.phoneHash !== hash) {
-            gw.registerStoppedVenue({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
-          }
-          await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
-          return { refused: "the venue sent STOP" };
-        }
-        // Without the number (the row was read at the worker's start, before this ran), it is not on for the gateway yet.
-        const same = known && gw.ctx.vault.get(hash as never) !== undefined && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
-        if (!same) {
-          try {
-            gw.registerVenueOptIn({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
-          } catch (e) {
-            if (e instanceof RefusedError) return { refused: e.message };
-            throw e;
-          }
-        }
-        await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
-        return { venue: o.paused ? "paused" : "opted_in" };
+        const had = gw.venueState(cmd.placeId)?.phoneHash;
+        const r = await followPage(db, gw, cmd.placeId);
+        if (had) await forgetVenueNumber(db, gw, had);
+        return r;
       });
-    }
     case "contact_on": {
       const [r] = await db.service(null, (tx) => tx<{ phone: string | null }[]>`select private.wa_user_phone(${cmd.userId}) as phone`);
       if (!r?.phone) return { skipped: "no number on the account" };
@@ -818,7 +856,7 @@ async function handleMessage(deps: Deps, rt: WhatsappRuntime, job: Job, id: numb
         const hash = gw.ctx.hasher.hash(ev.from);
         const digits = ev.from.replace(/\D/g, "");
         done = await forgetFirst(deps.db, gw, hash, digits, ev.at);
-        await pageOffFirst(deps.db, gw, hash);
+        await pageFirst(deps.db, gw, hash);
         if (gw.sentBeforeForgotten(ev, await deps.db.service(null, (tx) => lastForgotten(tx, hash, digits)))) {
           // It is about what is gone. Only a STOP still counts, and it brings no number back, so nobody is answered.
           if (!stop) return { handled: false, overtaken: [] };
@@ -873,7 +911,7 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
         if (!stopped) return { skipped: true };
         // A STOP that waited so long that its words are gone (2 days). It still holds: the job says whose it is.
         await rt.run(async (gw) => {
-          await pageOffFirst(deps.db, gw, stopped);
+          await pageFirst(deps.db, gw, stopped);
           await gw.stopNumber(stopped as never, new Date(stopAt!));
         }, async (tx) => {
           await tx`update public.whatsapp_inbound set handled_at = now(), outcome = 'handled', sealed = null, updated_at = now() where id = ${id}`;

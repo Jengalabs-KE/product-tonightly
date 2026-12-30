@@ -96,7 +96,8 @@ database: two runs at once fail each other's tests.
 | `test/two-venues.test.ts` | Two venues on one number: nothing goes while one's off still waits, the other's request goes after it, once, also after a restart; its open booking goes on; a venue that moved to another number. A page's off holds against a START or STOP that still waits; a STOP marks both venues; a venue keeps the number that is its owner's own when that account goes. |
 | `test/forgotten.test.ts` | A number is forgotten: whose yes ends and what the proof says (account gone, 12 silent months, an account that stays); a START sent before it is not acted on, a STOP is; a deletion asked for twice. |
 | `test/jobs-while-off.test.ts` | Every job that can be left for this worker, with WhatsApp never on and switched off after it was on: 27 lines. None is counted by the server's health check (its own SQL is read from the script), none is lost, every no holds on the day WhatsApp comes on. `JOBS_TABLE_OUT=<file>` writes the table. |
-| `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. The same for venues, one or two on a number and on a person's own, from three starts. `RANDOM_SEED=<n>` tries another order. |
+| `test/every-on.test.ts` | Every place that can turn a venue on or change why it is off, with the page's off before, in the middle and after (the list below); a page's yes against a STOP, whenever its job runs and the worker starts anew. |
+| `test/random-order.test.ts` | 12 people, 7 words each in a random order from a fixed start, while the worker stands still, dies or fails, messages come late, WhatsApp is down or a save fails. The same for venues, one or two on a number and on a person's own, from three starts, each with the clock at noon and with the true time. `RANDOM_SEED=<n>` tries another order. |
 
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
@@ -219,5 +220,39 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 38. **What was sent before a number was forgotten is not acted on,** but for a STOP, which counts and gets no answer. Each
     account that goes has its own forgetting, also when two in a row had the same number.
 39. **Each request to delete the account is a new no.** A START is weighed by the last one.
-40. **A page's off comes before what the venue wrote** (`jobs.ts`, `pageOffFirst`): before a message from a number is read,
-    every page's off (or change of owner) for a venue on it is carried out. A START never clears a page's off, in the table either.
+40. **What a page said comes before what the venue wrote** (`jobs.ts`, `pageFirst`): before a message from a number is read,
+    every page's off, change of owner or page's on for a venue on it is carried out. So a START never undoes the page, and a
+    STOP also stops a venue that its page had just switched on.
+41. **The save has the last look** (`persist.ts`, `venue`). An off by the page or a change of owner that is in the row when the
+    gateway saves stands, also one it never heard of: no yes and no STOP is written over it. Only a code that still says yes
+    undoes it. A page's off takes the yes from every code of the venue (`whatsapp_claim_codes.booking_optin`), also of a venue
+    that has no row yet. Everybody locks the codes first, then the claim, then the row (`waits.ts`, `holdCodes`).
+42. **A number kept for a venue after its account went is forgotten when the last venue on it goes off** (`jobs.ts`,
+    `forgetVenueNumber`), unless an account has it, or somebody has written by it since and said yes.
+
+## Every place that can turn a venue on, or change why it is off
+
+"Off" is the page's off. "Before", "in the middle" (the work is done and not saved yet) and "after" are about when it is
+said. Each line has its tests in `test/every-on.test.ts`, under the number given. The last test there fails when the code
+gets a place that is not in this list.
+
+| No. | Place | What it writes | Off before it | Off in the middle | Off after it | Test |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | A code from the venue's number, the first time: `gateway.ts` `onClaim`, `adapters.ts` `verifyByWhatsapp` | on | A code from before the off is gone. A new code after it is a new yes: on | The off stands, also with no row yet | Off | 1 |
+| 2 | The same code again within the hour, or after a save that failed | on | The code says yes no more: off | Off | Off | 2 |
+| 3 | START after the venue's own STOP: `flows/venue.ts` `handleVenueMessage` | on | The off is carried out first: off | Off | Off | 3 |
+| 4 | The worker carries out the row: job `venue_optin`, `jobs.ts` `followPage` | on | The row is read inside the unit: off | Off | Off | 4 |
+| 5 | The same, because the venue writes before the job has run: `jobs.ts` `pageFirst` | on | Off | Off | Off | 5 |
+| 6 | The page's "on": `routes.ts` `putVenueWhatsapp` | on | A new yes by the owner: on | One row, one after the other: the last one counts | Off | 6 |
+| 7 | Staff write down a yes by phone or email: `routes.ts` `staffRecordVenueOptIn` | on | A new yes by the venue: on. Never after its STOP | As 6 | Off | 6 |
+| 8 | Staff pause and resume: `routes.ts` `staffPauseVenueWhatsapp`, `gateway.ts` `setVenueStatus` | the pause only | Resuming turns nothing on: off | Off | Off | 6 |
+| 9 | STOP to either number, a tap on "Stop", or a STOP whose words are gone: `flows/venue.ts` `venueStop`, `stopVenues` | off, "stop" | The page's word stays | It stays | It takes the place of "stop" | 7 |
+| 10 | A code from a number that sent STOP: `flows/venue.ts` `registerStoppedVenue` | off, "stop" | The code is gone: the page's word stays. A new code after it: "stop", and a START turns it on | It stays | It takes the place of "stop" | 8 |
+| 11 | The page's "on" for a number that sent STOP: `jobs.ts` `followPage` | off, "stop" | It stays | It stays | It takes the place of "stop" | 8 |
+| 12 | The page's off: `routes.ts` `deleteVenueWhatsapp`, `flows/venue.ts` `venueOptOut` | off, "page" | It is the off itself | - | - | all |
+| 13 | A change of owner: `adapters.ts` `verifyClaim` | off, "handover" | "handover", which only the page undoes too | One row, one after the other | "page" | 9 |
+| 14 | The gateway's save, through which 1 to 5 and 8 to 11 go: `persist.ts` `venue` | what they say | Stands | Stands | Stands | 1 to 9 |
+
+A change of owner in the middle of 1, 2, 3, 4 and 9 holds in the same way (tests 7 and 9). These write no venue's state in the
+app: the start of the worker (it reads the rows), the nightly sweep (it deletes rows that were off for 7 years), the stand-alone
+server and demo of `services/whatsapp` (no page, no database), and the made-up data for tests.

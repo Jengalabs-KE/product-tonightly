@@ -1,6 +1,7 @@
 # pxpriv1-run
 
-Status: running
+Status: finished
+Ran as: the model set in the brief (not named here, per the no-naming rule), effort low. No sub-sessions.
 Commit tested: b8ba3f4b87116093e91dae8365e4537c6e66c01f (detached checkout). Node 22.24.0, pnpm 12.23.0, 4 cores.
 
 ## Set-up
@@ -22,3 +23,28 @@ Commit tested: b8ba3f4b87116093e91dae8365e4537c6e66c01f (detached checkout). Nod
 - apps/api Ask tests (module's own config, local database stack, "Built tonightly_b28 from 171 migrations."): "Test Files  20 passed (20)" / "Tests  202 passed (202)"
 - services/agents cost-map.test.ts and cost-map-check-script.test.ts: "Test Files  2 passed (2)" / "Tests  61 passed (61)"
 - Container-only set-up for the database: the Docker network was made by hand (localhost only) because scripts/db-start.sh failed on this Docker version with "Error response from daemon: network supabase_network_tonightly not found". The image registry printed "Data limit exceeded" lines, and the stack still came up healthy.
+
+## Part 4: types and lint
+- apps/web typecheck (tsc --noEmit): exit 0, no errors. lint (eslint .): exit 0, no findings.
+- apps/site typecheck (astro check): exit 0, "0 errors" / "0 warnings" / "0 hints". lint: exit 0, no findings.
+- apps/api typecheck: exit 0, no errors. lint: exit 0, no findings.
+
+## Red tests
+None in any counted run. The only red run was the void web run under Set-up (container set-up fault, not counted).
+
+## What changed
+Only this file. No code changed, nothing repaired.
+
+## Done when
+- Every count line is in this file: yes.
+- Pushed: yes.
+- No test runs any more: yes. The database stack and Docker service started here are stopped.
+
+## Known limits
+- The commit before this one (c2b64ecd5) was not run here.
+- The first screen closest to the 300.0 KB limit measured 299.7 KB.
+- Browser checks used the installed Chromium build, not the one the site pins.
+- apps/api and services/agents tests outside the ones named were not run.
+
+## Left
+Nothing for this run.

@@ -2,7 +2,7 @@
  * The person's own answer about Tilly (C-AI, consent type `ai_assistant`), read here as well as on the phone: after a
  * recorded no their words are not read, listened to or sent to a model.
  *
- * - Only a recorded no refuses. No answer goes through (the website and older builds may never have asked), and the
+ * - Only a recorded no refuses. No answer goes through (older builds may never have asked), and the
  *   version of the words is not compared. Signed out nothing is recorded, so nothing changes.
  * - Only a recorded yes lets words go to an outside provider (`saidYes`). With no answer, and signed out, the rules
  *   answer: no model, no web search and no speech to text.

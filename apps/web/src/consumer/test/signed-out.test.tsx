@@ -211,14 +211,19 @@ describe.each([["ended elsewhere", endedElsewhere], ["waiting for deletion", wai
       return server(path, method);
     };
     await open("/ask?q=rooftop", <AskAnswer text="rooftop" />);
-    const first = asked.length;
     expect(signInOpened()).toHaveLength(1);
-    expect(first).toBe(1);
-    // Back on Ask without signing in, the question is asked, as for a visitor.
+    // The answer about Tilly could not be read any more, so the question had not gone out.
+    expect(asked).toHaveLength(0);
+    // Back on Ask without signing in, it goes out once the person chooses to ask as a visitor, and says yes as one.
     await act(async () => root!.render(<ConsumerLayout><p>sign-in</p></ConsumerLayout>));
     await act(async () => root!.render(<ConsumerLayout><AskAnswer text="rooftop" /></ConsumerLayout>));
     await settle();
-    expect(asked).toHaveLength(first + 1);
+    expect(asked).toHaveLength(0);
+    for (const label of ["Ask without signing in", "Allow and ask"]) {
+      await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
+      await settle();
+    }
+    expect(asked).toHaveLength(1);
   });
 });
 

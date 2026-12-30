@@ -11,7 +11,7 @@ import { askTilly } from "../src/consumer/lib/ask";
 import { API_URL } from "../src/consumer/lib/config";
 import { EVENT_ID, GIG, GRILL, LIVE_FIND, NOW, PLACE2_ID, PLACE_ID, ROOFTOP, RUN_ID, answerOf, ndjson, streamLines, tillyFetch, type Call } from "./ask-fixture";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/src/consumer/session/SessionProvider", () => ({
   useSession: () => ({ state: { status: "loading", me: null }, getToken: async () => null, signOut: async () => undefined }),
   deviceId: () => "web-made-up",
@@ -44,7 +44,7 @@ const answering = (answer: unknown) => install(() => ndjson(streamLines(answer))
 async function ask(q: string | undefined) {
   vi.setSystemTime(NOW);
   const page = renderToStaticMarkup(await AskPage({ searchParams: Promise.resolve(q === undefined ? {} : { q }) }));
-  if (!page.includes("Looking for what fits")) return page; // too short: the page asks nothing
+  if (!page.includes('id="ask-again"')) return page; // too short: the page asks nothing
   const result = await askTilly(q!, { baseUrl: API_URL, fetch: (input, init) => fetch(input, init), conversationId: "conv-1", deviceId: "web-made-up" });
   return page + renderToStaticMarkup(createElement(AskAnswerView, { result, now: NOW, who: "visitor" }));
 }
@@ -226,7 +226,7 @@ describe("no model call and no other network use", () => {
   });
 
   it("holds no model key or model host in the page's files", () => {
-    for (const f of ["../app/(consumer)/ask/page.tsx", "../app/(consumer)/ask/AskAnswer.tsx", "../app/(consumer)/ask/AskCard.tsx", "../app/(consumer)/ask/model.ts", "../src/consumer/lib/ask.ts"]) {
+    for (const f of ["../app/(consumer)/ask/page.tsx", "../app/(consumer)/ask/AskHeld.tsx", "../app/(consumer)/ask/AskAnswer.tsx", "../app/(consumer)/ask/TillyCard.tsx", "../app/(consumer)/ask/AskCard.tsx", "../app/(consumer)/ask/model.ts", "../src/consumer/lib/ask.ts"]) {
       const text = readFileSync(new URL(f, import.meta.url), "utf8");
       expect(text, f).not.toMatch(/TILLY_MODEL|API_KEY|chat\/completions|api\.openai|api\.anthropic/i);
     }

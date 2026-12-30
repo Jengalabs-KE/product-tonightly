@@ -34,8 +34,9 @@ const toStored = ({ sessionId: _id, isNewAccount: _new, askTerms: _ask, ...s }: 
 
 const msLeft = (s: Stored) => Date.parse(s.expiresAt) - Date.now();
 
-/** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved. */
-function endSession(userId?: string) {
+/** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved.
+ * `left`: it ended by itself, and the person did not sign out. */
+function endSession(userId?: string, left?: boolean) {
   write(null);
   // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
   for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
@@ -44,7 +45,7 @@ function endSession(userId?: string) {
   clearLinkPlans();
   put("tonightly.web.answers", null); // the usual spend and areas given at sign-up (SignIn.tsx)
   // Nor stay signed in on a plan link. Loaded only then: this file is on every page.
-  const link = clearBrowser(userId);
+  const link = clearBrowser(userId, left);
   if (link) void import("../../../app/(guest)/_lib/api").then((m) => m.endLinkSession(link)).catch(() => {});
 }
 
@@ -56,7 +57,7 @@ function read(): Stored | null {
     if (!s.refreshToken || !s.user?.id) return null;
     put(HAD_KEY, "1");
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
-      endSession(s.user.id);
+      endSession(s.user.id, true);
       return null;
     }
     return s;
@@ -188,7 +189,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Only our API's own refusal ends the session (the phone's rule, shell/session.ts): 401 session_ended, or 400
         // bad_request for a malformed token. A proxy's 401, 403 or 404 keeps it, to try again later, whatever its body.
         if (!(e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request")))) return now;
-        endSession(latest.user.id);
+        endSession(latest.user.id, true);
         over.current = true;
         return null;
       }
@@ -208,7 +209,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!s?.user.deleteAt || s.accessToken === token || window.location.pathname === "/me/privacy") return s;
     // Already ended by another refused call, or somebody signed in since.
     if (current.current?.accessToken !== s.accessToken) return current.current;
-    endSession(s.user.id);
+    endSession(s.user.id, true);
     over.current = true;
     adopt(null);
     return null;

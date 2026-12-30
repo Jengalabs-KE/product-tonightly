@@ -33,8 +33,8 @@ describe("/privacy", () => {
       [/a cookie says so for up to 60 days/, /a cookie says so for up to 60 days/],
       [/a cookie knows you there for up to 30 days/, /a cookie for up to 30 days/],
       [/OpenFreeMap, which sees your connection address and the part of the map/, /OpenFreeMap\. When a map loads, it gets your internet address and the part of the map/],
-      [/On the web, Tilly answers before you have said yes or no/, /ask Tilly a question there before you have said yes or no/],
-      [/by the fixed rules only/, /Until you say yes, Tilly answers there by fixed rules only/],
+      [/On the web, we ask you before your first question to Tilly, and the question waits for your answer/, /The website asks you before your first question to Tilly, and the question waits for your answer/],
+      [/If you are not signed in, Tilly answers by the fixed rules only/, /If you are not signed in, Tilly answers there by fixed rules only/],
       [/After a no, Tilly does not answer you/, /After a no, Tilly does not answer you/],
       [/your question, or the words you want help with for a review, can go to an AI provider in the USA \(Groq, Cerebras or Google\), and search words to Brave Search, but only if you are signed in and only after you say yes to Tilly/, /your question can go to an outside AI model, but only after you say yes to Tilly\. You must be signed in/],
       [/Your first name if you add it, your answer, your votes, and what you add to the plan/, /the first name you type and what you then do on that plan: whether you are in, your votes/],
@@ -48,7 +48,8 @@ describe("/privacy", () => {
       expect(t).toMatch(mine);
       expect(notice).toMatch(full);
     }
-    for (const same of ["Tilly works by fixed rules on our own servers", "If you're under 18, use it with a parent's or guardian's permission."]) {
+    const link = "On a plan link it is different: a guest who is not signed in can ask Tilly there without being asked first. So can you while you are signed in, if this browser is a guest on that plan, also after a no to Tilly. Our own fixed rules answer there, and no AI provider gets the question.";
+    for (const same of [link, "Tilly works by fixed rules on our own servers", "If you're under 18, use it with a parent's or guardian's permission."]) {
       expect(t).toContain(same);
       expect(notice).toContain(same);
     }

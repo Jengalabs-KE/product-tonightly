@@ -60,15 +60,17 @@ select pg_temp.book('older, plan they left', 'fran', 'Test Carol', null);
 update public.bookings set plan_id = '00000000-0000-4000-8000-000000000a77' where id = (select id from b where n = 'older, other plan');
 update public.bookings set plan_id = '00000000-0000-4000-8000-000000000a78' where id = (select id from b where n = 'older, plan they left');
 update public.bookings set name_by = null where id in (select id from b where n like 'older%');
+select private.name_older_bookings();
 insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at)
 select pg_temp.uid('carol'), 'booking_send', 'bookings', id, '{"partySize": 2}', '', now() + interval '5 minutes' from b where n = 'older, plan they left';
 select private.delete_account(pg_temp.uid('carol'));
-select is(pg_temp.row_of('older, carol'), '- | Made-up note of dave | -', 'an older row: the same plan and the same first name');
-select is(pg_temp.row_of('older, spaces'), '- | - | -', '...also with spaces around it');
-select is(pg_temp.row_of('older, asked'), '- | - | -', '...and whatever they typed themselves');
-select is(pg_temp.row_of('older, plan they left'), '- | - | -', '...and in a plan they left, where they approved the booking');
-select is(pg_temp.row_of('older, somebody else'), 'Test Caroline | Made-up note of dave | -', 'a longer name is somebody else''s');
-select is(pg_temp.row_of('older, other plan'), 'Test Carol | - | -', 'a plan they had no part in keeps its name');
+select is(pg_temp.row_of('older, asked'), '- | - | -', 'an older row: whatever they typed themselves goes');
+-- Until this round the first name decided here. Whose it is comes from the record now: dave and fran typed these.
+select is(pg_temp.row_of('older, carol'), 'Test Carol | Made-up note of dave | Test Dave', 'the same first name, typed by somebody who stays: it stays');
+select is(pg_temp.row_of('older, spaces'), ' Test Carol  | - | Test Dave', '...also with spaces around it');
+select is(pg_temp.row_of('older, plan they left'), 'Test Carol | - | Test Fran', '...and in a plan they left');
+select is(pg_temp.row_of('older, somebody else'), 'Test Caroline | Made-up note of dave | Test Dave', '...and a longer name');
+select is(pg_temp.row_of('older, other plan'), 'Test Carol | - | Test Fran', '...and in a plan they had no part in');
 
 -- The one who asked goes, the new organiser's name stays.
 select private.delete_account(pg_temp.uid('alice'));

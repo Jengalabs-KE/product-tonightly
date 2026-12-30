@@ -80,8 +80,8 @@ export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: 
     select h.holder, coalesce(h.with_desk, false) as with_desk, h.question, coalesce(h.name_change_due, false) as name_change_due,
            b.state, b.agent_memory is not null as agent, pl.name as place_name, b.party_size, b.code,
            coalesce(b.confirmed_slot, b.requested_slot) as slot, c.time_zone, u.first_name,
-           -- Until it goes out, or this organiser has tapped send themselves.
-           b.name_taken_over and b.agent_memory is not null and b.state in ('draft', 'approved') and b.message_count = 0
+           -- Until it goes out, or this organiser has tapped send themselves. Not over a first name they had before.
+           b.name_taken_over and b.table_name = u.first_name and b.agent_memory is not null and b.state in ('draft', 'approved') and b.message_count = 0
              and not exists (select 1 from public.user_approvals a where a.target_table = 'bookings' and a.target_id = b.id
                               and a.action = 'booking_send' and a.user_id = p.organiser_id and a.used_at is not null) as new_name
       from public.bookings b

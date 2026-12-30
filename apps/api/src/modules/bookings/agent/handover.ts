@@ -27,8 +27,8 @@ export const OVER = ["declined", "expired", "withdrawn", "cancelled_by_user", "c
  */
 export async function wordsLeave(tx: Tx, planId: string, goneId: string | null, organiserId: string): Promise<void> {
   const open = tx`b.plan_id = ${planId} and b.state <> all(${OVER}::text[])`;
-  // A row from before `name_by` goes by who asked or by the same first name, but never when it can as well be the
-  // name of somebody who stays (`private.older_name_stays`). Only what changed here is marked for the line.
+  // Where nothing on record tells whose name it is (`name_could_be`), it stays for anybody of those who stays. Only
+  // what changed here is marked for the line.
   await tx`
     update public.bookings b set table_name = case when b.agent_memory is not null then o.first_name end, state_version = b.state_version + 1, updated_at = now(),
            name_taken_over = true,
@@ -38,8 +38,7 @@ export async function wordsLeave(tx: Tx, planId: string, goneId: string | null, 
      where o.id = ${organiserId} and ${open}
        and case when b.table_name is null then b.agent_memory is not null
                 when b.name_by is not null then b.name_by = ${goneId}::uuid
-                else b.id in (select private.older_names_of(${goneId}::uuid))
-                  and cardinality(private.older_name_stays(b.id, ${goneId}::uuid, false)) = 0 end`;
+                else not exists (select 1 from public.users u where u.id = any(b.name_could_be) and u.deleted_at is null) end`;
   await tx`
     update public.bookings b set name_taken_over = true, notes = null, updated_at = now()
      where ${open} and b.requested_by = ${goneId}::uuid and b.notes is not null`;
@@ -66,7 +65,7 @@ export async function bookingsChangeHands(
   const unsent = tx`((state in ('draft', 'send_failed') or (state = 'approved' and message_count = 0))
     and not exists (select 1 from public.booking_handoffs d where d.booking_id = bookings.id and d.with_desk))`;
   await tx`update public.bookings set table_name = ${who.firstName}, state_version = state_version + 1,
-             name_taken_over = name_taken_over or (${deleted !== null} and table_name is distinct from ${who.firstName}),
+             name_taken_over = name_taken_over or (${deleted !== null} and table_name is distinct from ${who.firstName} and name_by is distinct from ${organiserId}),
              agent_memory = jsonb_set(agent_memory, '{details,tableName}', to_jsonb(${who.firstName}::text))
             where plan_id = ${planId} and agent_memory is not null and ${unsent}`;
   if (who.closed) return false;

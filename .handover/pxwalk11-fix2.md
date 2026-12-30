@@ -119,4 +119,4 @@ Older tests: two lines in `screens.test.tsx` now ask for the new words, with the
 
 ## What is left
 
-Nothing in this piece. The branch name is the one the session was given; it does not follow the repository's naming rule, so land the commits under another name.
+Nothing in this piece. `main` went on by two commits during this work (to `16cf127c3`). They are not in this branch, and the tests ran without them. A trial merge clashes only at the top of `STATUS.md`: keep every entry. The branch name is the one the session was given; it does not follow the repository's naming rule, so land the commits under another name.

@@ -25,7 +25,7 @@ Ran as: opus, effort medium (as the brief sets it). Started from `origin/claude/
 6. **Found by the job table, on `main` too:** a venue whose row was there before the WhatsApp worker started was "on" for the gateway, but without its number. Nothing could be sent to it. Repaired (`jobs.ts`, `venue_optin`).
 7. **Found by the random orders, new with fix1:** two accounts go one after the other on the same number while the first forgetting still waits. The second got no forgetting of its own, and a START sent between the two could bring the number back. Repaired (`worker/handlers.ts`).
 
-No older test was changed or taken out. Nothing is deleted that was not deleted before. No number, name or text is in an alarm or a log.
+No older test was taken out or made weaker. `no-table.test.ts` and `sender.test.ts` got new cases. Nothing is deleted that was not deleted before. No number, name or text is in an alarm or a log.
 
 ## Table 1: jobs left for the WhatsApp worker
 
@@ -79,7 +79,7 @@ Made by `no-table.test.ts`: 673 lines, none wrong. New in it: WhatsApp itself fa
 | a venue's STOP on WhatsApp | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 35 |
 | one of two venues on the number, on its page | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 5 | 0 of 35 |
 
-On the old code the two venues on one number were wrong in 11 of 35 lines. The other new cases were right there already.
+On the old code the two venues on one number were wrong in 11 of 35 lines. The venue's own STOP was right in all 35. The people's part of the longer table was not run on the old code.
 
 **Random orders** (`random-order.test.ts`): 12 people, 7 words each, from a fixed start, about 25 seconds. The worker runs, stands still, dies, fails ten times, handles messages late, WhatsApp is down, or a save fails. Red on the old code. Besides the fixed start, eight more starts ran on the final code, all right.
 

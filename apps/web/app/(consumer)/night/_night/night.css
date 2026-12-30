@@ -63,6 +63,20 @@
 .nt-first { display: flex; flex-direction: column; justify-content: center; min-height: 3.25rem; }
 /* the lines that say a tap went need two rows here */
 @media (max-width: 374px) { .nt-first { min-height: 3.75rem; } }
+/* with no connection the words stand in the room of the two buttons */
+.nt-both { min-height: 7.125rem; }
+@media (max-width: 374px) { .nt-both { min-height: 8.125rem; } }
+/* the room of the venue's two numbers: under each other on a phone, else side by side */
+.nt-actions > .nt-late { display: flex; flex-direction: column; justify-content: center; min-height: 2.75rem; text-align: left; flex-grow: 2; }
+@media (max-width: 415px) { .nt-actions > .nt-late { min-height: 6rem; flex-basis: 100%; } }
+/* the way back, and beside it what a saved copy is: the row is as high without it */
+.nt-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 2.75rem; }
+.nt-top > .nt-back { flex: none; align-self: center; }
+.nt-copy { display: flex; align-items: center; gap: 0.375rem; color: var(--text-2); min-width: 0; }
+.nt-copy > svg { flex: none; }
+/* steady.ts: it has just come to stand where another button was, and takes no press for a moment */
+.nt-steady { display: contents; }
+.nt-page .tn-btn[data-hold] { opacity: 0.45; cursor: progress; box-shadow: inset 0 0 0 2px var(--text-muted); }
 .nt-room { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .nt-room > * { grid-area: 1 / 1; }
 /* a long name of a plan leaves "I'm home safe" its place in a phone's first view */

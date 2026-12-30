@@ -315,7 +315,10 @@ function Night({ data, plan, view, host, stage, initial }: { data: PlanData; pla
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const past = isPast(stage);
-  const table = past ? `Hi ${name}, we had a plan with you on ${when}.` : `Hi ${name}, could we book a table for ${Math.max(1, view.inCount)}, ${when}? Thank you.`;
+  // From its start no table can be asked for: that time has passed, whoever is there already.
+  const alone = nightStage({ ...plan, status: "locked", agreedWindow: { start: view.start, end: view.end } });
+  const started = alone !== "before" && alone !== "day";
+  const table = started ? `Hi ${name}, we ${past ? "had" : "have"} a plan with you on ${when}.` : `Hi ${name}, could we book a table for ${Math.max(1, view.inCount)}, ${when}? Thank you.`;
   return (
     <Card id="night" title="On the day">
       <div className="plw-stack plw-card-body">
@@ -323,13 +326,13 @@ function Night({ data, plan, view, host, stage, initial }: { data: PlanData; pla
         <div className="plw-row">
           {/* First, so that nothing that loads later moves it. */}
           {stage === "day" || stillOut(stage) ? <LinkButton href={`/night/${plan.id}`} kind={stillOut(stage) ? "filled" : "tinted"} size="sm">Open the night</LinkButton> : null}
-          {host && wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(table)}`} kind="tinted" size="sm" icon="chat-circle-text" external>{past ? "Message the venue" : "Ask for a table on WhatsApp"}</LinkButton> : null}
+          {host && wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(table)}`} kind="tinted" size="sm" icon="chat-circle-text" external>{started ? "Message the venue" : "Ask for a table on WhatsApp"}</LinkButton> : null}
           {host && tel ? <LinkButton href={tel} kind="tinted" size="sm">Call the venue</LinkButton> : null}
           <LinkButton href={`/night/${plan.id}/square-up`} kind="tinted" size="sm">Square up</LinkButton>
         </div>
         {isMadeUpVenueName(name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
         {host && place?.bookingNote ? <Notice tone="dusk">{place.bookingNote}</Notice> : null}
-        {host && !past && (wa || tel) ? <Text variant="footnote" color="muted" as="p">No table is booked yet unless you booked one yourself.</Text> : null}
+        {host && !started && (wa || tel) ? <Text variant="footnote" color="muted" as="p">No table is booked yet unless you booked one yourself.</Text> : null}
       </div>
     </Card>
   );

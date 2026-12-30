@@ -129,12 +129,12 @@ describe("until 6am, the venue and the way home come before \"Afterwards\"", () 
   it("the same with no connection, from the saved copy", async () => {
     await open(START + HOUR);
     await offline();
-    expect(places().map(label).slice(0, 2)).toEqual(["Connect to tell your crew.", "Call the venueMessage the venue"]);
+    expect(places().map(label).slice(0, 2)).toEqual(["No connection. This is the copy saved on this browser. Saved 1 min ago. Connect to tell your crew.", "Call the venueMessage the venueDirections"]);
     expect(isBefore(find("Message the venue"), heading("Going home"))).toBe(true);
   });
   it("one still on the way while a friend is there: the way there stands by the venue's numbers", async () => {
     await open(START - HOUR / 2, { world: { status: "happened" } });
-    expect(places().map(label).slice(2, 4)).toEqual(["Call the venueMessage the venue", "Leave now: directions"]);
+    expect([...places()[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue", "Leave now: directions"]);
     expect(all().filter((b) => /directions/i.test(label(b)))).toHaveLength(1);
   });
   it("at 6am Square up is first", async () => {
@@ -158,7 +158,7 @@ describe("the places are the same before and after the marks are read", () => {
     await open(at, { ...o, slow: true });
     const early = places().map((x) => x.className);
     expect(label(places()[1]!)).toBe("I'm home safe");
-    expect([...places()[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue"]);
+    expect([...places()[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue", "Directions"]);
     // The room for "Ask the crew" is kept: out of sight, not read out, and not to be tapped.
     const room = places()[3]!;
     expect(room.className).toBe("nt-room");
@@ -171,7 +171,7 @@ describe("the places are the same before and after the marks are read", () => {
     await open(at, o);
     const late = places();
     expect(late).toHaveLength(early.length);
-    expect([...late[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue"]);
+    expect([...late[2]!.children].map(label)).toEqual(["Call the venue", "Message the venue", "Directions"]);
     expect(late[3]!.className).toBe("nt-room");
     expect(late[3]!.querySelectorAll("button")).toHaveLength(1); // seen or kept, the same room
     // In the second place: "I'm home safe", or the line that says it went. Never another button.
@@ -268,7 +268,7 @@ describe("opened with no connection", () => {
     l.error = new ApiCallError(503, "unavailable", "x");
     await later(ways[2]![1]);
     expect(find("Call the venue")).toBeDefined();
-    expect(host.textContent).toContain("This is the copy saved on this browser.");
+    expect(host.querySelector('[data-testid="saved-copy"]')!.textContent).toBe("A copy from this browser. Saved 1 min ago.");
   });
   it.each(NIGHT)("%s: no button is filled, and \"Square up\" is there", async (_n, at) => {
     await open(at);
@@ -328,7 +328,7 @@ describe("words", () => {
   it("no connection: the box says why it has no buttons", async () => {
     await open(START + HOUR);
     await offline();
-    expect(label(places()[0]!)).toBe("Connect to tell your crew.");
+    expect(label(places()[0]!)).toBe("No connection. This is the copy saved on this browser. Saved 1 min ago. Connect to tell your crew.");
     expect(places().flatMap((x) => [...x.querySelectorAll("button")]).filter(shown)).toEqual([]);
   });
   it("\"Share my plan\" does not say where you will be once the night is over", async () => {

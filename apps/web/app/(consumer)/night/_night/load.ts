@@ -25,10 +25,24 @@ const isNoAccess = (e: unknown): boolean => e instanceof ApiCallError && (e.stat
 
 export type NightLoad =
   /** The card. `decided` is false while the crew is still voting (nothing to show but a note). */
-  | { kind: "ready"; card: NightCard }
+  | { kind: "ready"; card: NightCard; /** The place's answer, when it was too slow to wait for. */ place?: Promise<PlaceAnswer> }
   /** Not in this plan, or no such plan. Carries nothing about the plan. */
   | { kind: "no_access" }
   | { kind: "error"; offline: boolean; message: string };
+
+/** The place, "gone" when there is none to ask for, or null when the answer did not come. */
+export type PlaceAnswer = Place | "gone" | null;
+
+/** How long the page waits for what only adds to it: the place's address and numbers. */
+export const PLACE_WAIT_MS = 4000;
+const LATE = Symbol("late");
+const atMost = <T>(p: Promise<T>): Promise<T | typeof LATE> => {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<typeof LATE>((r) => { t = setTimeout(() => r(LATE), PLACE_WAIT_MS); })]).finally(() => clearTimeout(t));
+};
+
+export const loadPlace = (api: Client, placeId: string): Promise<PlaceAnswer> =>
+  api.call("getPlace", { params: { placeId } }).then((r) => r.place, (e) => (isNoAccess(e) ? "gone" : null));
 
 /**
  * The plan for the night: the Plan, and (once it is decided) the winning pitch and the place. A person
@@ -42,16 +56,15 @@ export async function loadNight(api: Client, planId: string, myId: string): Prom
     if (!isDecidedStatus(plan.status)) return { kind: "ready", card: buildCard({ plan, winner: null, place: null, myId }) };
     const [{ pitches }, { result }] = await Promise.all([api.call("listPitches", { params: { planId } }), api.call("getResult", { params: { planId } })]);
     const winner = winningPitch(result, pitches);
-    let place: Place | null = null;
-    if (winner?.placeId) {
-      // The place page only adds the address, pin and the venue's own numbers: the card works without it.
-      place = await api.call("getPlace", { params: { placeId: winner.placeId } }).then((r) => r.place, () => null);
-    }
+    // The place page only adds the address, pin and the venue's own numbers: the card works without it, and says that it is late.
+    const asked = winner?.placeId ? loadPlace(api, winner.placeId) : null;
+    const answer = asked ? await atMost(asked) : "gone";
+    const place = answer === LATE || answer === "gone" ? null : answer;
     // An event has no place page here: ask it only whether it can be booked (pt4).
     const bookingNote = !winner?.placeId && winner?.eventId
-      ? await api.call("getEvent", { params: { eventId: winner.eventId } }).then((r) => r.event.bookingNote ?? null, () => null)
+      ? await atMost(api.call("getEvent", { params: { eventId: winner.eventId } }).then((r) => r.event.bookingNote ?? null, () => null)).then((n) => (n === LATE ? null : n))
       : place?.bookingNote ?? null;
-    return { kind: "ready", card: buildCard({ plan, winner, place, bookingNote, myId }) };
+    return { kind: "ready", card: buildCard({ plan, winner, place, placeLate: answer === LATE || answer === null, bookingNote, myId }), ...(answer === LATE && asked ? { place: asked } : {}) };
   } catch (e) {
     if (isNoAccess(e)) return { kind: "no_access" };
     return { kind: "error", offline: isOffline(e), message: plainError(e) };
@@ -136,7 +149,7 @@ export function askNote(r: NightAskResult, tz: string): string {
 
 // Saved copy, for when there is no connection: savedCard.ts -----------------------------------------
 
-export { readSavedCard, saveCard, type SavedCard } from "./savedCard";
+export { dropCard, readSavedCard, saveCard, type SavedCard } from "./savedCard";
 
 /** "Saved 2 h ago". */
 export function savedAgo(savedAt: number, now: number): string {

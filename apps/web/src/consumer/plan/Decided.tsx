@@ -186,12 +186,12 @@ export function Decided({ data, main: here = true, onChange, initial, settle }: 
   const canBook = organiser && !!winner.placeId && (booked || (plan.status === "locked" && !noBooking));
   // A place we know is shut takes no table; one booked by hand can still be saved.
   const shut = isShut(place) || !!closed;
-  // Nor does one whose planned end has passed.
+  // Nor does one whose start has passed: a plan that is still "locked" is on from its start only.
   const stage = nightStage({ ...plan, startsAt: winner.target?.startsAt });
   const over = stage === "over";
   const past = isPast(stage);
   const tonight = stillOut(stage);
-  const bookingLink = !canBook ? null : booked ? "See the booking" : shut || past || stage === "late" ? "Booked it? Save it here" : "Book the table";
+  const bookingLink = !canBook ? null : booked ? "See the booking" : shut || past || tonight ? "Booked it? Save it here" : "Book the table";
   // One filled button here. While the night is on, until 6am: "Open the night", for everybody. Before that "Book the
   // table" when it shows, else on the day the night page, else the way there. From 6am "Square up". An event or a
   // place that is off has none.

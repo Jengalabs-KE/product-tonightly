@@ -72,6 +72,8 @@ export interface NightCard {
   myRole: Plan["myRole"];
   organiserName: string | null;
   organiserId: string | null;
+  /** The place was not read this time: its address and numbers are those of an earlier look, or missing. It is asked for again. */
+  placeLate?: true;
 }
 
 export const isDecidedStatus = (s: Plan["status"]) => s === "locked" || s === "booking" || s === "booked" || s === "happened";
@@ -95,7 +97,34 @@ function comingCard(plan: Plan): NonNullable<NightCard["coming"]> {
   return { count: c.count, maybe: c.maybe, guests: comingGuests(c) };
 }
 
-export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; bookingNote?: string | null; myId: string }): NightCard {
+/** What the place's own page adds to the card. */
+const placeFacts = (place: Place | null) => ({
+  address: place?.address ?? null,
+  lat: place?.location.lat ?? null,
+  lng: place?.location.lng ?? null,
+  phone: place?.phone ?? null,
+  whatsapp: place?.whatsapp ?? null,
+  credits: (place?.credits ?? []).map((c) => c.attribution ?? c.source).filter((c, i, a) => !!c && a.indexOf(c) === i),
+});
+
+/** The place could not be read: what an earlier look at the same place said stays. Never another place's numbers. */
+export function keepVenue(card: NightCard, was: NightCard | null): NightCard {
+  const [v, old] = [card.venue, was?.venue];
+  if (!card.placeLate || !v?.placeId || old?.placeId !== v.placeId) return card;
+  return { ...card, placeStatus: card.placeStatus ?? was?.placeStatus ?? null, venue: { ...old, name: v.name, eventId: v.eventId } };
+}
+
+/** The place has come after all. */
+export function withPlace(card: NightCard, place: Place): NightCard {
+  if (!card.venue || card.venue.placeId !== place.id) return card;
+  const { placeId, eventId, name } = card.venue;
+  return {
+    ...card, placeLate: undefined, placeStatus: card.placeStatus ?? place.status ?? null,
+    venue: { name, placeId, eventId, ...placeFacts(place), ...(place.bookingNote ? { bookingNote: place.bookingNote } : {}) },
+  };
+}
+
+export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Place | null; placeLate?: boolean; bookingNote?: string | null; myId: string }): NightCard {
   const { plan, winner, place, bookingNote, myId } = input;
   const window = plan.agreedWindow ?? plan.proposedWindow;
   const startsAt = winner?.target?.startsAt ?? null;
@@ -106,13 +135,8 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
         name: winner.target?.name ?? "The place you picked",
         placeId: winner.placeId,
         eventId: winner.eventId,
-        address: place?.address ?? null,
-        lat: place?.location.lat ?? null,
-        lng: place?.location.lng ?? null,
-        phone: place?.phone ?? null,
-        whatsapp: place?.whatsapp ?? null,
+        ...placeFacts(place),
         ...(bookingNote ? { bookingNote } : {}),
-        credits: (place?.credits ?? []).map((c) => c.attribution ?? c.source).filter((c, i, a) => !!c && a.indexOf(c) === i),
       }
     : null;
   const organiser = plan.members.find((m) => m.role === "organiser");
@@ -136,6 +160,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     organiserId: plan.organiserId ?? organiser?.userId ?? null,
     eventStatus: winner?.eventId ? winner.target?.eventStatus ?? null : null,
     placeStatus: winner?.placeId ? winner.target?.placeStatus ?? place?.status ?? null : null,
+    ...(input.placeLate ? { placeLate: true as const } : {}),
   };
 }
 

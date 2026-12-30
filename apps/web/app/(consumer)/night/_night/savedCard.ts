@@ -32,6 +32,19 @@ export function readSavedCard(myId: string, planId: string, now: number = Date.n
   return s;
 }
 
+/** This person is not in the plan any more: the copy goes too. */
+export function dropCard(myId: string, planId: string, store: Store | null = safeStore()): void {
+  if (!store) return;
+  try {
+    const all = readAll(store);
+    if (!(`${myId}:${planId}` in all)) return;
+    delete all[`${myId}:${planId}`];
+    store.setItem(COPY_KEY, JSON.stringify(all));
+  } catch {
+    // Storage off: there is no copy either.
+  }
+}
+
 function readAll(store: Store): Record<string, SavedCard> {
   try {
     const raw = store.getItem(COPY_KEY);

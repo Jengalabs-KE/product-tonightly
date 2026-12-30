@@ -1,6 +1,6 @@
 // The box where one writes to Tilly (open rows pui05 round 1): one table of texts, and what is reported for each.
 // A "paste" is one change that brings more than one letter; "typing" is one change per letter.
-import { act, useState } from "react";
+import { act, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TillySheet, type TillySheetProps } from "../src/v2";
@@ -28,12 +28,15 @@ const insert = (at: number, more: string) => {
 };
 const send = () => fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-type App = { clear: () => void };
-/** A screen that owns the text, as the phone app does. `clear` is the app emptying the field itself. */
-function Owner({ app, ...props }: Partial<TillySheetProps> & { app?: App }) {
+/** A handle the screen fills, so a test can empty the field the way an app does. */
+type App = { current: () => void };
+/** A screen that owns the text, as the phone app does. `clearRef` is the app emptying the field itself. */
+function Owner({ clearRef, ...props }: Partial<TillySheetProps> & { clearRef?: App }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(true);
-  if (app) app.clear = () => setText("");
+  useEffect(() => {
+    if (clearRef) clearRef.current = () => setText("");
+  }, [clearRef]);
   return (
     <>
       <button type="button" onClick={() => setOpen((o) => !o)}>toggle</button>
@@ -85,17 +88,17 @@ const TABLE: Row[] = [
   ["taken out by hand and put back", () => { set(A); set(""); set(A); }, [A, A]],
   ["rubbed out letter by letter and pasted again", () => { set(A); erase(A.length, A.length); set(A); }, [A, A]],
   ["one of two taken out and put back", () => { set(`${A} or ${B}`); set(`${A} or `); set(`${A} or ${B}`); }, [A, B, B]],
-  ["taken out by the app and pasted again", (app) => { set(A); act(() => app.clear()); set(A); }, [A, A]],
+  ["taken out by the app and pasted again", (app) => { set(A); act(() => app.current()); set(A); }, [A, A]],
   ["a keyboard suggestion that ends with a space", () => { type("https://www.lantern"); set("https://www.lanternhouse "); }, ["https://www.lanternhouse"]],
-  ["sent, the app empties the field, pasted again", (app) => { set(A); send(); act(() => app.clear()); set(A); }, [A, A]],
+  ["sent, the app empties the field, pasted again", (app) => { set(A); send(); act(() => app.current()); set(A); }, [A, A]],
   ["the sheet closed and opened, the text kept", () => { set(A); toggle(); toggle(); type(" x "); send(); }, [A]],
 ];
 
 describe("links and texts: what is reported for each", () => {
   it.each(TABLE)("%s", (_name, steps, reported) => {
     const got: string[] = [];
-    const app: App = { clear: noop };
-    render(<Owner app={app} onPasteLink={(url) => { got.push(url); }} />);
+    const app: App = { current: noop };
+    render(<Owner clearRef={app} onPasteLink={(url) => { got.push(url); }} />);
     steps(app);
     expect(got).toEqual(reported);
   });

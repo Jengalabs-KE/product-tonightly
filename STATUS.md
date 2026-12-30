@@ -1,5 +1,9 @@
 # Status
 
+## 30 Dec 2026: a filtered search is whole, also in a big city (pxsearch1), ready to land
+
+Search now applies every filter first and cuts the list only after that. In a made-up city of thousands of places a list shows every match, or says that there is more. One database step: `20261224090700`. It must be in before any site is filled with real places. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxsearch1.md`.
+
 ## 30 Dec 2026: the small findings of finding places on the web (pxwalk1)
 
 Every list with a filter goes to its true end, page by page, and the words say only what is known. Pictures and areas read right. No server code, no database step. The search function itself still looks only at the nearest places before it filters; that is mended in its own piece before the test site is filled. What is left has its rows in docs/OPEN-ITEMS.md. See `.handover/pxwalk1-fix2.md`.

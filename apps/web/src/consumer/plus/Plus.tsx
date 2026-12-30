@@ -230,16 +230,19 @@ export function MePlan() {
  * tilly-limit on the web: shown when Tilly says today's asks are used. No number is shown unless the
  * caller passes the one the server keeps. Plus is offered to members only, a new account to visitors only;
  * a signed-in web guest (`guest`) has the full daily asks already, so they are offered neither.
+ * `said`: Tilly's line above the panel already says the asks are used, so the panel does not.
  */
-export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = false }: { t?: TierSettings; perDay?: number | null; member?: boolean; guest?: boolean }) {
+export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = false, said = false }: { t?: TierSettings; perDay?: number | null; member?: boolean; guest?: boolean; said?: boolean }) {
   const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
-    <section className="c-panel-flat c-stack" aria-labelledby="tilly-limit-h" data-testid="tilly-limit">
-      <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
-        <Text variant="title-3" as="h2" id="tilly-limit-h">{known ? `You've used today's ${perDay} asks` : "You've used today's asks"}</Text>
-        {known ? <ExampleTag t={t} /> : null}
-      </div>
-      <Text variant="body" as="p">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don&apos;t use asks.</Text>
+    <section className="c-panel-flat c-stack" aria-labelledby={said ? undefined : "tilly-limit-h"} aria-label={said ? "What still works" : undefined} data-testid="tilly-limit">
+      {said ? null : (
+        <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
+          <Text variant="title-3" as="h2" id="tilly-limit-h">{known ? `You've used today's ${perDay} asks` : "You've used today's asks"}</Text>
+          {known ? <ExampleTag t={t} /> : null}
+        </div>
+      )}
+      <Text variant="body" as="p">{said ? "" : "Tilly answers again from midnight. "}Your plans keep working: voting, deciding, inviting and Book by tap don&apos;t use asks.</Text>
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
         {member
           ? t.plusOnSale ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link> : null

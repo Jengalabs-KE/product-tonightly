@@ -9,11 +9,13 @@ const { AskAnswerView } = await import("./AskAnswer");
 const LINE = "You’ve used today’s 20 Asks. Come back tomorrow, or browse what’s on tonight.";
 const limited = { status: "answer", answer: { kind: "rate_limited", message: LINE, notes: [] } } as unknown as TillyResult;
 
-it.each(["visitor", "member"] as const)("%s: the limit once, inside what is read out, and no talk of matches", (who) => {
+it.each(["visitor", "member"] as const)("%s: the limit once, in Tilly's words, and no talk of matches", (who) => {
   const html = renderToStaticMarkup(<AskAnswerView result={limited} now={new Date(0)} who={who} />);
   expect(html.match(/used today/g)).toHaveLength(1);
+  expect(html).toContain("You’ve used today’s 20 Asks.");
+  expect(html).not.toContain("answers again from midnight");
+  expect(html).toContain("Your plans keep working");
   expect(html).not.toContain("Nothing matches");
   expect(html).not.toContain("Try fewer words");
-  expect(html.indexOf('data-testid="tilly-limit"')).toBeGreaterThan(html.indexOf('role="status"'));
   expect(html.includes("Back to my plan")).toBe(who === "member");
 });

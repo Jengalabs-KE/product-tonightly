@@ -81,3 +81,4 @@ Only tests new in this repair went red. No older test was changed or removed. No
 - The two rows for findings 5 and 7, and the two Night card rows from before.
 - The branch is the one the session was assigned. Its name does not follow the repository's branch naming rule, so land the commits under another name.
 - `STATUS.md` was not changed: it is outside this work's files.
+- `origin/main` moved to `d9959bbac` during this work. It changes nothing in the phone app or the shared packages, and a trial merge shows no clash.

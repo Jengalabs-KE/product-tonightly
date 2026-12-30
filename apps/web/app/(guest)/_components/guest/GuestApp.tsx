@@ -405,7 +405,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         <NewOrganiser card={card} />
         {changed ? <p className="pg-note" role="alert" data-testid="event-changed" style={{ marginBottom: 12 }}>{changed}. The event page says so now. Check with {card.organiser ?? "the organiser"} before you go.</p> : null}
         {w ? (
-          <div className="pg-opt" style={{ gridTemplateColumns: "auto 1fr" }}>
+          <div className="pg-opt pg-opt--vote">
             <Thumb url={w.photoUrl} />
             <div className="pg-opt-body">
               <p className="pg-opt-name">{w.name}</p>

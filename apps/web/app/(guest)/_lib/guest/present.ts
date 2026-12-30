@@ -1,5 +1,5 @@
 /** Words for the guest page: titles, lines and names, in the plan's city time (Nairobi). */
-import { formatDeadline, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
+import { deadlineAt, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
 import { isDecidedStatus, isOpenStatus, type GuestCard, type GuestOption } from "./contract";
 import { ALL_GONE_LINE } from "@tonightly/contracts";
 
@@ -33,9 +33,9 @@ export function heroMeta(c: Pick<GuestCard, "area" | "inCount">): string {
   return [c.area, n === 0 ? "Be the first in" : `${n} in so far`].filter(Boolean).join(" · ");
 }
 
-/** "Picks close 6pm" (or "tomorrow 6pm"). Null when there is no cutoff, or it has passed. */
+/** "Picks close at 6pm" (or "tomorrow at 6pm"). Null when there is no cutoff, or it has passed. */
 export function closesLine(c: Pick<GuestCard, "cutoff">, now: number = Date.now()): string | null {
-  return c.cutoff && Date.parse(c.cutoff) > now ? `Picks close ${formatDeadline(c.cutoff, now)}` : null;
+  return c.cutoff && Date.parse(c.cutoff) > now ? `Picks close ${deadlineAt(c.cutoff, now)}` : null;
 }
 
 export const TIME_UP_LINE = "Voting time is up, no place can win yet.";

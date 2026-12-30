@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
+import { wired } from "@/src/shell/__tests__/wired";
 import { localBookings } from "../../plan/data/booking";
 import { forgetPlanMemory } from "../../plan/data/usePlan";
 import { addDays, dayOf, isoAt } from "../../plan/logic/time";
@@ -18,7 +19,7 @@ import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
 import { retryHomeSafe, stopHomeSafeRetries } from "../data/homeSafeTell";
 import { getNotTold, keepNotTold, loadNotTold, notToldText } from "../data/notTold";
-import { saveHomeSafe } from "../data/store";
+import { nightKeys, saveHomeSafe } from "../data/store";
 import { memoryKv } from "@/src/shell/kv.web";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
@@ -56,6 +57,16 @@ vi.setConfig({ testTimeout: 20_000 });
 const id = (t: string) => screen.getByTestId(t);
 const find = (t: string) => screen.findByTestId(t);
 const H = 3600_000;
+/** Taps a drawn button once it can take the tap. */
+const tap = (el: HTMLElement) => {
+  wired();
+  fireEvent.click(el);
+};
+/** The venue's own place is read after the card is drawn: until then there is no number to call, and maps are asked by name. */
+const placeRead = () => waitFor(() => expect(id("act-call").getAttribute("aria-disabled")).not.toBe("true"));
+/** The card is on the phone: it is written once the booking and the place have both answered. */
+const cardSaved = (h: { kv: { get(k: string): Promise<string | null> } }, planId: string) =>
+  waitFor(async () => expect(await h.kv.get(nightKeys.card(ME, planId))).toContain("PLS-"));
 const me = ME;
 
 /** A decided plan a week ahead (8pm booked, Tilly's route), with the crew of three. */
@@ -141,13 +152,14 @@ describe("the night: plan card", () => {
     expect(screen.queryByTestId("reminder-leave_now")).toBeNull(); // one reminder per plan (U22)
     expect(id("parking").textContent).toContain("Parking: not known yet");
 
-    fireEvent.click(id("act-directions"));
-    fireEvent.click(await find("maps-google"));
+    await placeRead();
+    tap(id("act-directions"));
+    tap(await find("maps-google"));
     await waitFor(() => expect(device.opened.at(-1)).toBe("https://www.google.com/maps/dir/?api=1&destination=-1.26%2C36.8"));
-    fireEvent.click(id("act-ride"));
-    fireEvent.click(await find("ride-uber"));
+    tap(id("act-ride"));
+    tap(await find("ride-uber"));
     await waitFor(() => expect(device.opened.at(-1)).toContain("dropoff[latitude]=-1.26"));
-    fireEvent.click(id("act-calendar"));
+    tap(id("act-calendar"));
     await waitFor(() => expect(device.files).toHaveLength(1));
     expect(device.files[0]!.ics).toContain(`SUMMARY:Dinner at ${venue}`);
     fireEvent.click(id("act-call"));
@@ -172,7 +184,7 @@ describe("the night: plan card", () => {
     render(wrap(<PlanDirectionsScreen />));
     await waitFor(() => expect(id("booking-code").textContent).toMatch(/^PLS-/));
     const code = id("booking-code").textContent;
-    await new Promise((r) => setTimeout(r, 50)); // the save
+    await cardSaved(h, planId);
     cleanup();
 
     // The app restarts with no network: nothing in memory, every call fails.
@@ -726,7 +738,7 @@ describe("the night card from the routes", () => {
     render(wrap(<PlanDirectionsScreen />));
     await waitFor(() => expect(id("booking-code").textContent).toMatch(/^PLS-/));
     const code = id("booking-code").textContent;
-    await new Promise((r) => setTimeout(r, 50));
+    await cardSaved(h, planId);
     cleanup();
     forgetPlanMemory();
     h.api.setOffline(true);
@@ -775,8 +787,9 @@ describe("leave now, from the trip time", () => {
   it("at the leave time it says Leave now and the button opens directions to the venue's place", async () => {
     const { device, h } = await openAt(44);
     expect((await find("phase-line")).textContent).toBe("Leave now. Starts in 44 min.");
-    fireEvent.click(id("leave-now-go"));
-    fireEvent.click(await find("maps-google"));
+    await placeRead();
+    tap(id("leave-now-go"));
+    tap(await find("maps-google"));
     await waitFor(() => expect(device.opened.at(-1)).toBe("https://www.google.com/maps/dir/?api=1&destination=-1.26%2C36.8"));
     await h.analytics.flush();
     expect(h.transport.sent.map((e) => e.name)).toContain("leave_now_tapped");
@@ -821,13 +834,15 @@ describe("directions and ride links", () => {
     const device = fakeDevice();
     env.params = { planId };
     render(withPorts(h, { device, now: () => start - 90 * MIN })(<PlanDirectionsScreen />));
-    fireEvent.click(await find("act-directions"));
-    fireEvent.click(await find("maps-google"));
-    fireEvent.click(id("maps-apple"));
-    fireEvent.click(id("act-ride"));
-    fireEvent.click(await find("ride-uber"));
-    fireEvent.click(id("ride-bolt"));
-    fireEvent.click(id("ride-little"));
+    await find("act-directions");
+    await placeRead();
+    tap(id("act-directions"));
+    tap(await find("maps-google"));
+    tap(id("maps-apple"));
+    tap(id("act-ride"));
+    tap(await find("ride-uber"));
+    tap(id("ride-bolt"));
+    tap(id("ride-little"));
     await waitFor(() => expect(device.opened).toHaveLength(5));
     const [google, apple, uber, bolt, little] = device.opened;
     expect(google).toBe("https://www.google.com/maps/dir/?api=1&destination=-1.26%2C36.8");
@@ -1029,17 +1044,17 @@ describe("Square up on the routes", () => {
     expect(id("pay-amount").textContent).toBe("KSh 3,000");
     expect(id("pay-to-number").textContent).toBe("+254 000 000 222");
     expect(id("pay-organiser").textContent).toContain("never touches the money and never asks for your PIN");
-    fireEvent.click(id("copy-number"));
+    tap(id("copy-number"));
     await waitFor(() => expect(device.copied).toEqual(["0000000222"]));
-    fireEvent.click(id("copy-amount"));
+    tap(id("copy-amount"));
     await waitFor(() => expect(device.copied).toEqual(["0000000222", "3000"]));
-    expect(id("copy-amount").textContent).toBe("Copied");
+    await waitFor(() => expect(id("copy-amount").textContent).toBe("Copied"));
 
-    fireEvent.click(id("ive-paid"));
+    tap(id("ive-paid"));
     const sure = await find("confirm-paid");
     expect(sure.textContent).toContain("Only tap this after M-Pesa confirms");
     const yes = id("ive-paid-confirm");
-    fireEvent.click(yes);
+    tap(yes);
     fireEvent.click(yes);
     await waitFor(() => expect(id("pay-over").textContent).toBe("Waiting for Wanjiru"));
     const paid = night.callsTo("squareUpShare");
@@ -1150,12 +1165,12 @@ describe("Square up on the routes", () => {
     night.failNext("squareUpShare");
     env.params = { planId };
     render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
-    fireEvent.click(await find("ive-paid"));
-    fireEvent.click(await find("ive-paid-confirm"));
+    tap(await find("ive-paid"));
+    tap(await find("ive-paid-confirm"));
     await waitFor(() => expect(id("confirm-paid").textContent).toContain("Try again in a moment"));
     expect(id("ive-paid-confirm").textContent).toBe("Try again");
     expect(night.squareUpNow()!.shares.find((s) => s.memberId === ME)!.state).toBe("owed");
-    fireEvent.click(id("ive-paid-confirm"));
+    tap(id("ive-paid-confirm"));
     await waitFor(() => expect(id("pay-over").textContent).toBe("Waiting for Wanjiru"));
     expect(night.callsTo("squareUpShare")).toHaveLength(2);
   });
@@ -1224,18 +1239,18 @@ describe("Square up on the routes", () => {
     bill(550_200);
     env.params = { planId };
     render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
-    fireEvent.click(await find("ive-paid"));
+    tap(await find("ive-paid"));
     expect((await find("confirm-paid")).textContent).toContain("KSh 2,751");
     night.as(WANJIRU).call("discardSquareUp", { params: { planId } });
     bill(1_000_000);
-    fireEvent.click(id("ive-paid-confirm"));
+    tap(id("ive-paid-confirm"));
     await waitFor(() => expect(id("pay-box").textContent).toContain("The bill changed. Your part is now KSh 5,000. Have a look, then answer."));
     expect(screen.queryByTestId("ive-paid-confirm")).toBeNull();
     const mine = () => night.squareUpNow()!.shares.find((s) => s.memberId === ME)!.state;
     expect(mine()).toBe("owed");
-    fireEvent.click(id("ive-paid"));
+    tap(id("ive-paid"));
     expect((await find("confirm-paid")).textContent).not.toContain("The bill changed");
-    fireEvent.click(id("ive-paid-confirm"));
+    tap(id("ive-paid-confirm"));
     await waitFor(() => expect(mine()).toBe("marked_paid"));
   });
 
@@ -1546,7 +1561,10 @@ const release = (el: HTMLElement) => fireEvent.mouseUp(el, { button: 0 });
 const dim = (el: HTMLElement) => Number(el.style.opacity || "1");
 const shrink = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? "1");
 /** A row just found may not be listening yet: a press made then is dropped. */
-const settled = () => act(async () => {});
+const settled = async () => {
+  await act(async () => {});
+  wired();
+};
 /** Pressed: dimmed, and shrunk unless it is a full-width row. Let go: back. */
 async function answersTouch(el: HTMLElement, scales = true) {
   await settled();

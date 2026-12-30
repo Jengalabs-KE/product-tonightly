@@ -718,7 +718,7 @@ describe("Settings and privacy", () => {
     press(tid("food-delete"));
     press(await screen.findByTestId("food-delete-confirm"));
     await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string; granted: boolean }))).toEqual([expect.objectContaining({ type: "sensitive_profile", granted: false })]));
-    expect(await screen.findAllByText("None saved")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("None saved")).toHaveLength(2));
   });
 
   it("Spending and travel shows what the account holds, and saves a change with no question about food", async () => {
@@ -880,7 +880,9 @@ describe("Settings and privacy", () => {
     h.world.profilePrivacy.takes = "friends";
     render(h.wrap(<SettingsScreen page="delete" />));
     expect(await screen.findByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
-    expect(screen.getByText(/for friends only/)).toBeTruthy();
+    // The button reads the same while the Takes setting is still on its way; the line under it comes with the setting.
+    expect(await screen.findByText(/for friends only/)).toBeTruthy();
+    expect(screen.getByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
     expect(screen.queryByLabelText("Keep my Takes public")).toBeNull();
   });
 

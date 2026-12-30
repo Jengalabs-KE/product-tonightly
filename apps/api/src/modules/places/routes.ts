@@ -8,6 +8,7 @@ import { gateWhere, viewerSwitches } from "../consents/switch";
 import { buzzForDetail } from "../buzz/read";
 import { adviseEvents } from "../advisory/apply";
 import { eventWindow } from "../freshness/rules";
+import { eventSources } from "./event-source";
 import { placePhotoHandlers, placePhotos } from "./photos";
 import { NON_PUBLIC_SOURCE } from "./public-sources";
 import { trendingHandlers } from "./trending";
@@ -186,7 +187,8 @@ export const placeHandlers: Handlers = {
     const adult = young ? await deps.db.service(null, (tx) => adultIds(tx, rows.map((r) => r.id))) : new Set<string>();
     // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
     const a = await adviseEvents(deps, "events", rows.filter((r) => !adult.has(r.id)).map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
-    return { events: a.events, advisories: a.advisories };
+    const sources = await eventSources(deps, a.events.map((e) => e.id));
+    return { events: a.events.map((e) => ({ ...e, source: sources.get(e.id) })), advisories: a.advisories };
   }),
 
   getEvent: handler("getEvent", async ({ deps, auth, params, c }) => {
@@ -205,6 +207,7 @@ export const placeHandlers: Handlers = {
     e.ageLimit = limit?.ageLimit ?? e.ageLimit;
     if (isAdult(e.ageLimit) && (await leaveOut18(deps, auth?.userId, c))) throw notFound("That event is 18+, and you told us you're under 18.");
     const buzz = await buzzForDetail(deps, "event", e.id, eventFlags(e, new Date())); // pui41: the same for everyone
-    return { event: { ...eventCard(e), buzz } as never };
+    const source = (await eventSources(deps, [e.id])).get(e.id);
+    return { event: { ...eventCard(e), buzz, source } as never };
   }),
 };

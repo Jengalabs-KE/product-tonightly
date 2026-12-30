@@ -72,6 +72,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
   const asks = iDecideOn(process.env) && !past && e.status !== "cancelled" && (Date.parse(e.startsAt) > now.getTime() || (!!e.endsAt && Date.parse(e.endsAt) - Date.parse(e.startsAt) > 18 * 3600_000));
   const target = { kind: "event" as const, eventId: e.id };
   const tickets = webLink(e.ticketUrl);
+  const sourceUrl = e.source?.url?.startsWith("https://") ? webLink(e.source.url) : null;
 
   return (
     <div className="c-wrap">
@@ -102,6 +103,16 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {isMadeUpVenueName(venue?.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
             {e.ageLimit ? <Badge tone="dusk">{ageLabel(e.ageLimit)}</Badge> : null}
           </div>
+          {/* Where we found it. The only line about the source: with it, the words at the end say nothing about one. */}
+          {e.source ? (
+            <Text variant="body" color="text-2" as="p" style={{ margin: 0, overflowWrap: "anywhere" }}>
+              {sourceUrl ? (
+                <a href={sourceUrl} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", padding: "0.75rem 0", color: "var(--primary-text)", textDecoration: "underline", textUnderlineOffset: 3 }}>
+                  via {e.source.name}<span className="tn-sr"> (opens in a new tab)</span>
+                </a>
+              ) : <>via {e.source.name}</>}
+            </Text>
+          ) : null}
           <div className="c-mini-actions">
             {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink> : null}
             {asks ? <ButtonLink href={`/plans/ask?eventId=${e.id}`} prefetch={false} variant="secondary" size="sm" className="c-phone-only">Ask the group</ButtonLink> : null}
@@ -121,9 +132,11 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {e.performers.length ? <div><dt>Line-up</dt><dd>{e.performers.join(", ")}</dd></div> : null}
             {e.dressCode ? <div><dt>Dress code</dt><dd>{e.dressCode}</dd></div> : null}
           </dl>
-          <Text variant="caption" color="muted" as="p">
-            {e.label === "verified" ? "Listed by two sources, or checked by our team." : e.label === "found" ? "Found on a public page. Check details before you buy." : "Not confirmed by the organiser yet. Check before you go."}
-          </Text>
+          {e.source && e.label === "verified" ? null : (
+            <Text variant="caption" color="muted" as="p">
+              {e.label === "verified" ? "Listed by two sources, or checked by our team." : e.label === "found" ? (e.source ? "Check details before you buy." : "Found on a public page. Check details before you buy.") : "Not confirmed by the organiser yet. Check before you go."}
+            </Text>
+          )}
           <div style={{ display: "flex", justifyContent: "flex-start" }}>
             <ReportProblem name={e.title} target={{ kind: "event", id: e.id }} />
           </div>

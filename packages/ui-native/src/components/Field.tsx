@@ -35,7 +35,7 @@ export function TextField({ label, hideLabel, hint, error, icon, outline, traili
           allowFontScaling
           onFocus={(e) => { setFocus(true); onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); onBlur?.(e); }}
-          style={[fontFor(theme, "body", 500), { flex: 1, minWidth: 0, color: c.text, fontSize: 15, paddingVertical: 14 }]}
+          style={[fontFor(theme, "body", 500), { flex: 1, minWidth: 0, color: c.text, fontSize: 15, paddingVertical: 14, outlineWidth: 0, outlineStyle: "solid" }]}
           {...rest}
         />
         {trailing}

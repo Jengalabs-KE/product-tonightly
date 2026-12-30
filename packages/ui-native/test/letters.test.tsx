@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { HuddleVote, ThemeProvider, tokens as v1 } from "../src";
 import { makeTheme, typeStyle } from "../src/theme";
-import { themeColors, tokens as v2 } from "../src/v2";
+import { PlanCard, ThemeProvider as V2Theme, themeColors, tokens as v2 } from "../src/v2";
 import { makeTheme as makeV2, typeStyle as typeV2 } from "../src/v2/theme";
 
 afterEach(cleanup);
@@ -60,5 +60,15 @@ describe("votes (F25)", () => {
     expect(contrast("#1A7F46", "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
     expect(drawn("maybe", "Maybe")).toBe("rgb(245, 234, 252)");
     expect(drawn("pass", "Pass")).toBe("rgb(71, 74, 81)");
+  });
+});
+
+describe("large letters", () => {
+  it("the plan card may grow past its height, so its own name is never cut", () => {
+    render(<V2Theme><PlanCard plan={{ title: "Board dinner", context: "Tomorrow", count: "5 in this plan", people: [] }} height={280} action="Open" /></V2Theme>);
+    let el: HTMLElement | null = screen.getByRole("heading", { name: "Board dinner" });
+    while (el && getComputedStyle(el).overflow !== "hidden" && !el.style.minHeight) el = el.parentElement;
+    expect(el!.style.minHeight).toBe("280px");
+    expect(el!.style.height).toBe("auto");
   });
 });

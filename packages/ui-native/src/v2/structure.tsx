@@ -72,7 +72,8 @@ function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean;
           <Icon name={t.icon} size={25} color={col} fill={on} />
         )}
         {dot ? <View aria-hidden style={{ position: "absolute", top: 0, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
-        <Text variant="caption" color="inherit" style={{ color: col, fontSize: 12, lineHeight: 14, fontWeight: "600" }}>{t.label}</Text>
+        {/* Five names share the width: past 1.2 times they would run into each other. */}
+        <Text variant="caption" color="inherit" maxScale={1.2} style={{ color: col, fontSize: 12, lineHeight: 14, fontWeight: "600" }}>{t.label}</Text>
       </View>
     </Pressable>
   );

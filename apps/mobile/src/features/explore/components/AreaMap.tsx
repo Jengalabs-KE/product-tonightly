@@ -163,14 +163,14 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
             style={{ position: "absolute", left: g.x - TAP / 2, top: g.y - TAP / 2, width: TAP, height: TAP, alignItems: "center", justifyContent: "center", zIndex: on ? 2 : 1 }}>
             <PinSize size={size}>
               <View style={{ minWidth: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bg, borderWidth: 2, borderColor: one || on ? edge : c.primary }}>
-                {one ? <Icon name={ev ? "ticket" : "map-pin"} size={on ? 18 : 14} fill color={fg} /> : <Text variant="footnote" weight={600} color="inherit" style={{ color: fg }}>{String(g.keys.length)}</Text>}
+                {one ? <Icon name={ev ? "ticket" : "map-pin"} size={on ? 18 : 14} fill color={fg} /> : <Text variant="footnote" maxScale={1.2} weight={600} color="inherit" style={{ color: fg }}>{String(g.keys.length)}</Text>}
               </View>
             </PinSize>
           </Pressable>
         );
       })}
-      {inside ? <View style={{ position: "absolute", right: space[3], top: space[2], zIndex: 3 }}><Button size="sm" kind="tinted" onPress={() => setWithin(null)} testID="map-all">Show all</Button></View> : null}
-      <Text variant="caption" color="text-muted" style={{ position: "absolute", left: space[2], bottom: space[1], maxWidth: width - space[4] }}>{brandWords(AREA_ATTRIBUTION).replace(/;.*$/, "")}</Text>
+      {inside ? <View style={{ position: "absolute", right: space[3], top: space[2], zIndex: 3, backgroundColor: c.surface, borderRadius: radius.pill }}><Button size="sm" kind="tinted" onPress={() => setWithin(null)} testID="map-all">Show all</Button></View> : null}
+      <Text variant="caption" maxScale={1.2} color="text-muted" style={{ position: "absolute", left: space[2], bottom: space[1], maxWidth: width - space[4] }}>{brandWords(AREA_ATTRIBUTION).replace(/;.*$/, "")}</Text>
     </View>
   );
 });

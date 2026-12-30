@@ -8,7 +8,7 @@ import { APP_TABS, routeForTab, tabForRoute } from "./tabs";
 
 /**
  * Tabs whose screens draw their own scroll view and floating buttons in `features/**` (Today: TonightScreen; Explore:
- * ExploreScreen, with the search button, SearchEntry, in its lists or in a row under them). Until their groups apply `useTabBarInset`, their
+ * ExploreScreen). Until their groups apply `useTabBarInset`, their
  * scene stops above the bar, as before, so nothing of theirs sits under it. Remove a route here when its screen does.
  */
 export const OWN_SCROLL_TABS: ReadonlySet<string> = new Set(["tonight", "explore"]);

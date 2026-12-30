@@ -198,7 +198,7 @@ export function Field({ label, hideLabel, hint, error, icon, trailing, onFocus, 
           multiline={multiline}
           onFocus={(e) => { setFocus(true); onFocus?.(e); }}
           onBlur={(e) => { setFocus(false); onBlur?.(e); }}
-          style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, color: c.text, paddingVertical: space[2] + 2 }]}
+          style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, color: c.text, paddingVertical: space[2] + 2, outlineWidth: 0, outlineStyle: "solid" }]}
           {...rest}
         />
         {trailing}

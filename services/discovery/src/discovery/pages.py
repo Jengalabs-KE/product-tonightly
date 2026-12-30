@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
+from .datablocks import data_blocks
 from .fetch import FetchError, ReadRecently, Response, _address
 from .models import Item, ItemKind, RawItem, SourceType
 from urllib.parse import urlsplit, urlunsplit
@@ -62,9 +63,16 @@ def main_text(html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()[:MAIN_TEXT_MAX]
 
 
-_LD = re.compile(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I)
 _ICS_NOISE = re.compile(r"^(DTSTAMP|X-[A-Z-]*TIMESTAMP)[;:].*$", re.M)
 _RSS_NOISE = re.compile(r"<(lastBuildDate|pubDate)>[^<]*</\1>", re.I)
+
+
+def _blocks(body: str) -> list[str]:
+    """The data blocks that our reader takes. A page it cannot take apart counts as one block, so any change is seen."""
+    try:
+        return data_blocks(body)
+    except Exception:  # noqa: BLE001 (whatever the parser chokes on: the mark must still be made)
+        return [body]
 
 
 def content_hash(resp: Response) -> str:
@@ -76,19 +84,19 @@ def content_hash(resp: Response) -> str:
     elif re.match(r"<\?xml|<rss|<feed|<urlset|<sitemapindex", head, re.I):
         basis = _RSS_NOISE.sub("", body) if "<rss" in body[:2000] else body
     else:
-        blocks = [re.sub(r"\s+", "", b) for b in _LD.findall(body)]
+        blocks = [re.sub(r"\s+", "", b) for b in _blocks(body)]
         basis = main_text(body) + "\n" + "\n".join(sorted(blocks))
     return hashlib.sha256(basis.encode()).hexdigest()
 
 
-_NOT_SEEN = re.compile(r"<!--.*?-->|<script\b.*?</script>|<style\b.*?</style>|<[^>]+>", re.S | re.I)
+_NOT_SEEN = re.compile(r"<!--.*?-->|<script\b.*?</script\b[^>]*>|<style\b.*?</style\b[^>]*>|<[^>]+>", re.S | re.I)
 
 
 def page_mark(resp: Response) -> str:
     """The mark of all a person can read on a page, plus its structured data. `content_hash` leaves out side columns
     and everything after the first 12,000 characters; a price may stand there, so it cannot confirm facts."""
     body = resp.text or ""
-    blocks = [re.sub(r"\s+", " ", b) for b in _LD.findall(body)]
+    blocks = [re.sub(r"\s+", " ", b) for b in _blocks(body)]
     return hashlib.sha256("\n".join([" ".join(_NOT_SEEN.sub(" ", body).split()), *blocks]).encode()).hexdigest()
 
 

@@ -182,7 +182,7 @@ PLACE_FIELDS = [
 ]
 # What a person goes by. "Last checked" of a merged record is the oldest read among the records that gave these.
 CHECKED_FIELDS = ("title", "name", "start", "end", "venue_name", "address", "price_min", "price_max", "is_free",
-                  "ticket_url", "performers", "age_limit", "hours", "price_level", "phone")
+                  "ticket_url", "organiser", "performers", "age_limit", "hours", "price_level", "phone")
 # Signals that must survive a merge whichever record wins.
 STICKY_FLAGS = {
     "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",

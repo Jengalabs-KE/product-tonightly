@@ -110,6 +110,29 @@ describe("verification queue: decisions", () => {
     expect((await db.one<{ decision: string }>(`select decision from public.candidates where id = $1`, [candidate])).decision).toBe("merged");
   });
 
+  it("publish and merge never say an event was checked at the moment of the click (pxread1)", async () => {
+    const read = "2026-12-01T08:00:00.000Z";
+    const old = "2026-11-28T08:00:00.000Z";
+    const dates = async (id: unknown) => {
+      const e = await db.one<{ last_checked: Date; last_seen: Date; price_from_minor: string }>(`select last_checked, last_seen, price_from_minor from public.events where id = $1`, [id]);
+      return { checked: e.last_checked.toISOString(), seen: e.last_seen.toISOString(), price: Number(e.price_from_minor) };
+    };
+    const find = async (title: string) => {
+      const q = await db.queueItem({ kind: "event", fields: { ...eventFields(title), ticket_url: `https://tickets.example.test/${title.length}` } });
+      await db.q(`update public.candidates set fetched_at = $2 where id = $1`, [q.candidate, read]);
+      return q.item;
+    };
+    for (const edits of [undefined, { price_from_minor: 5000 }]) {
+      const r = expectOk(await db.act("curator", "queue.decide", { itemId: await find(edits ? "Night one" : "Night eleven"), decision: edits ? "edit_publish" : "publish", ...(edits ? { edits } : {}) }));
+      expect(await dates((r.record as { id: string }).id)).toEqual({ checked: read, seen: read, price: edits ? 5000 : 100_000 });
+    }
+    await db.q(`update public.events set last_checked = $2, last_seen = $2, price_from_minor = 7700 where id = $1`, [db.world.event, old]);
+    expectOk(await db.act("curator", "queue.decide", { itemId: await find("Night twenty-two"), decision: "merge", mergeInto: db.world.event }));
+    expect(await dates(db.world.event)).toEqual({ checked: old, seen: read, price: 7700 });
+    const [s] = await db.q<{ last_checked: Date }>(`select last_checked from public.event_sources where event_id = $1`, [db.world.event]);
+    expect(s!.last_checked.toISOString()).toBe(read);
+  });
+
   it("merge of a place candidate adds that source's values to the place without overriding ours", async () => {
     expectOk(await db.act("curator", "place.edit", { placeId: db.world.place, changes: { website: "https://ours.example.test" } }));
     const { item } = await db.queueItem({

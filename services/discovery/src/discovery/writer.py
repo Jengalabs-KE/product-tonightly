@@ -843,8 +843,8 @@ class LiveWriter:
         that a person approved or edited, or that somebody else made, keeps its own facts. Price and start must be the
         same. Anything else it shows must be what we read; what it does not show is no old fact."""
         row = self.db.execute(
-            """select title, starts_at, ends_at, price_from_minor, currency, place_id, venue_text, ticket_url, performers, age_limit
-                 from events where id = ?""", (event_id,)).fetchone()
+            """select title, starts_at, ends_at, price_from_minor, currency, place_id, venue_text, ticket_url, organiser_name, performers,
+                      age_limit from events where id = ?""", (event_id,)).fetchone()
         if row is None or row["price_from_minor"] != cols["price_from_minor"] or _dt(row["starts_at"]) != _dt(cols["starts_at"]):
             return False
         same_venue = (str(row["place_id"]) == str(cols["place_id"]) if row["place_id"] and cols["place_id"]
@@ -855,6 +855,7 @@ class LiveWriter:
             and (row["price_from_minor"] in (None, 0) or row["currency"] == cols["currency"])
             and (not row["ends_at"] or _dt(row["ends_at"]) == _dt(cols["ends_at"]))
             and (not row["ticket_url"] or norm_url(row["ticket_url"]) == norm_url(cols["ticket_url"]))
+            and (not row["organiser_name"] or norm_name(row["organiser_name"]) == norm_name(cols["organiser_name"]))
             and (not row["performers"] or {norm_name(p) for p in row["performers"]} == {norm_name(p) for p in cols["performers"]})
             and (row["age_limit"] is None or row["age_limit"] == cols["age_limit"]))
 
@@ -1178,6 +1179,8 @@ class LiveWriter:
         parts = json.loads(r["score_parts"]) if isinstance(r["score_parts"], str) else (r["score_parts"] or {})
         codes = reason_codes(reasons)
         fetched = max((s.fetched_at for s in item.sources), default=now)
+        if isinstance(item, Event):  # the console dates the listing it makes with this: the oldest read of its facts
+            fetched = item.last_checked or fetched
         if r["candidate_id"] is None:
             held = self._held_without_new_source(item, now)
             if held:

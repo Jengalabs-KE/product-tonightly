@@ -269,7 +269,7 @@ def test_the_question_is_still_asked_of_a_page_that_answers_itself(tmp_path):
 # ------------------------------------------------------------------ minor 5: every fact a merged event shows
 
 
-@pytest.mark.parametrize("fact", [{"performers": ["Made Up Trio"]}, {"address": "1 Example Lane"}, {"age_limit": "18+"}, {"price_min": 500.0}])
+@pytest.mark.parametrize("fact", [{"performers": ["Made Up Trio"]}, {"organiser": "Made Up Events Ltd"}, {"address": "1 Example Lane"}, {"age_limit": "18+"}, {"price_min": 500.0}])
 def test_an_older_record_that_gave_any_shown_fact_dates_the_merged_event(fact):
     new = Event(id="a", title="Marula Night", start=SATURDAY, end=None, timezone="Africa/Nairobi", category="music", last_checked=NOW,
                 sources=[SourceLink("a", SourceType.PARTNER_FEED, "https://a.example/e", "t", NOW)])
@@ -307,6 +307,8 @@ def pg(test):
 class Way:
     """One made-up web, one clock, one database (rolled back), and the real jobs in between. `true` holds the last time
     that a page we asked really said a fact; what a person typed is as old as the listing was when it was typed."""
+
+    tag = "<script type='application/ld+json'>"  # how the pages write the tag of their data block
 
     def __init__(self, tmp_path, both=True):
         self.at, self.n = START, 0
@@ -372,7 +374,7 @@ class Way:
                 "offers": {"@type": "Offer", "price": p["price"], "priceCurrency": "KES"}, "eventStatus": "https://schema.org/EventScheduled"}
         if p["acts"]:
             node["performer"] = {"@type": "MusicGroup", "name": p["acts"]}
-        text = f"<html><head><script type='application/ld+json'>{json.dumps(node)}</script></head><main><h1>{p['title']}</h1></main></html>"
+        text = f"<html><head>{self.tag}{json.dumps(node)}</script></head><main><h1>{p['title']}</h1></main></html>"
         return Response(url=url, status=200, text=text, content_type="text/html", final_url=url, headers={"last-modified": p["made"].isoformat()})
 
     def fetcher(self):
@@ -406,7 +408,7 @@ class Way:
         self.sync()
 
     def approved(self):
-        """A person approves it in the console, which puts the time of the click on a listing it makes."""
+        """A person approves it, and the listing has the time of the click (as the console did it until pxread1_01)."""
         i = self.main()
         if i and i["listing_id"] and not i["human_resolved"]:
             self.store.resolve(i["id"], "approved", "staff", self.at)
@@ -503,7 +505,7 @@ def test_a_listing_that_a_person_touched_moves_its_date_only_with_its_own_facts(
 
 @pg
 @pytest.mark.parametrize("fact,value", [("price_from_minor", 5000), ("starts_at", SHOW - HOUR), ("ends_at", SHOW + 9 * HOUR), ("venue_text", None),
-                                        ("title", "Baobab Party"), ("performers", ["Somebody Else"]), ("age_limit", 21), ("currency", "USD"),
+                                        ("title", "Baobab Party"), ("performers", ["Somebody Else"]), ("organiser_name", "Other Events Ltd"), ("age_limit", 21), ("currency", "USD"),
                                         ("ticket_url", "https://a.example/events/other")])
 def test_any_fact_that_was_not_read_tonight_holds_the_date(way, fact, value):
     way.nightly()
@@ -522,7 +524,7 @@ def test_any_fact_that_was_not_read_tonight_holds_the_date(way, fact, value):
 
 @pg
 def test_the_time_of_a_click_is_no_time_of_a_read(way):
-    """The console dates a listing it makes by the moment of the click. The next run puts that right."""
+    """A correction on the event page of the console dates the listing by the moment of the click. The next run puts that right."""
     way.nightly()
     way.at += DAY
     way.store.resolve(way.main()["id"], "edited", "staff", way.at)
@@ -603,9 +605,9 @@ def test_a_place_was_last_seen_when_its_page_was_read(way):
 STEPS = [*["nightly"] * 3, *["recheck"] * 6, "approved", "edited", "merged", "other_reader", "change A", "change B", "forward", "down"]
 
 
-def walk(tmp_path, seed: int, done: Counter) -> None:
+def walk(tmp_path, seed: int, done: Counter, way=Way, steps=STEPS) -> None:
     r = random.Random(seed)
-    w = Way(tmp_path, both=seed % 2 == 0)  # one page tells of the night, or two
+    w = way(tmp_path, both=seed % 2 == 0)  # one page tells of the night, or two
     try:
         if seed % 3 == 0:  # somebody else's listing of this night is in the app already, with facts of its own
             w.true.update({("price", 900): START - 5 * DAY, ("starts", SHOW): START - 5 * DAY})
@@ -617,7 +619,7 @@ def walk(tmp_path, seed: int, done: Counter) -> None:
         w.check(trail)
         while len(trail) < 12 and w.at < START + 9 * DAY:
             w.at += r.choice([20 * MINUTE, HOUR, 3 * HOUR, 12 * HOUR, 26 * HOUR])
-            step = r.choice(STEPS)
+            step = r.choice(steps)
             before, kept = w.listing(), w.main()
             if step.startswith("change"):
                 url = {"A": A, "B": B}[step[-1]]

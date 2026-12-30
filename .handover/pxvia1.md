@@ -1,7 +1,7 @@
 # pxvia1: an event says where it comes from
 
 Status: finished
-Model and effort: opus, medium. Branch: `claude/product-tonightly-build-wbcr8c`, from origin/main 08a821019.
+Model and effort: opus, medium. Branch: the one this session was given, from origin/main 08a821019.
 It was not there already: no field on the event, no line on either page.
 
 ## What changed

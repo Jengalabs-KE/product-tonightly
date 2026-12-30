@@ -100,7 +100,8 @@ describe("pf22-fix1: what gets past the contract fits the database", () => {
 });
 
 describe("names that only work inside a network", () => {
-  const inside = ["https://box.lan/x", "https://wiki.corp/x", "https://router.home.arpa/x", "https://home.arpa/x", "https://host.localdomain./x", "https://BOX.LAN/x"];
+  const inside = ["https://box.lan/x", "https://wiki.corp/x", "https://router.home.arpa/x", "https://home.arpa/x", "https://host.localdomain./x", "https://BOX.LAN/x",
+    "https://wiki.intranet/x", "https://nas.home/x", "https://box.private/x", "https://NAS.HOME./x"];
 
   it("are refused, and no ticket button shows for one", () => {
     for (const bad of inside) {
@@ -111,6 +112,6 @@ describe("names that only work inside a network", () => {
       });
       expect(buildEventView(event, ALL_ON, new Date("2026-12-11T13:00:00.000Z"))?.ticketUrl, bad).toBeNull();
     }
-    expect(webLink("https://lan.example.com/x")).toBe("https://lan.example.com/x");
+    for (const good of ["https://lan.example.com/x", "https://home.example.com/x", "https://myhome.example/x"]) expect(webLink(good)).toBe(good);
   });
 });

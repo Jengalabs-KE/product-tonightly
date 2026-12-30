@@ -17,7 +17,17 @@ async function source(type: "partner" | "feed", name: string, reliability = 0.9)
   const [s] = await env.admin.sql<{ id: string }[]>`
     insert into public.sources (key, type, name, url_or_handle, risk_tier, reliability, licence_class)
     values (${key}, ${type}, ${name}, ${`discovery:${key}`}, 1, ${reliability}, ${type === "partner" ? "partner" : "public_page"}) returning id`;
-  return { id: s!.id, host: `${key}.example` };
+  return { id: s!.id, key, host: `${key}.example` };
+}
+/** The source's own find for this event in the reader's store, with the link that source sent. */
+async function find(s: { id: string; key: string; host: string }, eventId: string, link: string) {
+  const { sql } = env.admin;
+  const item = `evt_${randomUUID()}`;
+  await sql`insert into public.discovery_sources (id, adapter, source_type, licence, source_ref) values (${s.key}, 'partner', 'partner_feed', 'partner-agreement', ${s.id}) on conflict (id) do nothing`;
+  await sql`insert into public.discovery_items (id, kind, title, category, status, confidence, decision, visibility, payload, first_seen, last_checked, listing_table, listing_id)
+            values (${item}, 'event', 'Made-up Night', 'events', 'scheduled', 0.9, 'publish', 'live', '{}', now(), now(), 'events', ${eventId})`;
+  await sql`insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
+            values (${item}, ${s.key}, ${item}, ${`https://${s.host}/private/feed.json`}, 'partner-agreement', now(), ${sql.json({ ticket_url: link })})`;
 }
 const found = (eventId: string, sourceId: string, url: string, evidence: Record<string, unknown>) =>
   env.admin.sql`insert into public.event_sources (event_id, source_id, url, evidence) values (${eventId}, ${sourceId}, ${url}, ${env.admin.sql.json(evidence as never)})`;
@@ -39,6 +49,7 @@ async function fromPartner(name = `Made-up Rooftop ${randomUUID().slice(0, 6)}`)
   const link = `https://${s.host}/events/${eventId}`;
   await env.admin.sql`update public.events set ticket_url = ${link} where id = ${eventId}`;
   await found(eventId, s.id, `https://${s.host}/private/feed.json`, { title: "json:name", ticket_url: "json:link", credit: `via ${name}` });
+  await find(s, eventId, link);
   return { ...s, name, eventId, link };
 }
 
@@ -150,11 +161,12 @@ async function staffDoes(name: string, input: unknown): Promise<void> {
   });
   expect(await res.json(), name).toMatchObject({ ok: true });
 }
-/** A partner's feed sends an event that is already listed: the reader adds its sighting and leaves the ticket link. */
-async function joins(eventId: string) {
+/** A partner's feed sends an event that is already listed: the reader adds its sighting and its find, and leaves the ticket link. */
+async function joins(eventId: string, link = `https://rooftop.example/${eventId}`) {
   const s = await source("partner", `Made-up Rooftop ${randomUUID().slice(0, 6)}`, 1);
   const [name] = await env.admin.sql<{ name: string }[]>`select name from public.sources where id = ${s.id}`;
   await found(eventId, s.id, `https://${s.host}/private/feed.json`, { title: "json:name", ticket_url: "json:link" });
+  await find(s, eventId, link);
   return name!.name;
 }
 /** An event another source listed first, with a ticket link on that source's site. */
@@ -199,26 +211,20 @@ describe("a partner's name never stands on another source's link", () => {
     expect((await shown(kept)).source).toEqual({ name: p.name, url: null });
   });
 
-  it("a partner alone keeps its link on another site, until a second source joins", async () => {
+  it("a partner keeps its own link on another site, alone and when a second source joins", async () => {
     const eventId = await event();
     const link = `https://tickets.example/${eventId}`;
     await env.admin.sql`update public.events set ticket_url = ${link} where id = ${eventId}`;
-    const name = await joins(eventId);
+    const name = await joins(eventId, link);
     expect((await shown(eventId)).source).toEqual({ name, url: link });
     const s = await source("feed", "Inner name of a reader");
     await found(eventId, s.id, `https://${s.host}/e/1`, {});
-    expect((await shown(eventId)).source).toEqual({ name, url: null });
+    expect((await shown(eventId)).source).toEqual({ name, url: link });
   });
 
-  it("a partner's own site under another name of the same domain is still its site", async () => {
-    const { eventId } = await otherFirst();
-    const s = await source("partner", "Made-up Terrace", 1);
-    const link = `https://tickets.${s.host}/e/${eventId}`;
-    await env.admin.sql`update public.events set ticket_url = ${link} where id = ${eventId}`;
-    await found(eventId, s.id, `https://feeds.${s.host}/private/feed.json`, { ticket_url: "json:link" });
-    expect((await shown(eventId)).source).toEqual({ name: "Made-up Terrace", url: link });
-    // A name that only holds the feed's domain inside it is another site.
-    await env.admin.sql`update public.events set ticket_url = ${`https://${s.host}.tickets.example/e/${eventId}`} where id = ${eventId}`;
-    expect((await shown(eventId)).source).toEqual({ name: "Made-up Terrace", url: null });
+  it("a link on the partner's own site is not enough: it must be the one the partner sent", async () => {
+    const p = await fromPartner();
+    await env.admin.sql`update public.events set ticket_url = ${`https://tickets.${p.host}/e/${p.eventId}`} where id = ${p.eventId}`;
+    expect((await shown(p.eventId)).source).toEqual({ name: p.name, url: null });
   });
 });

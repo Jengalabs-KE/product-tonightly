@@ -1,5 +1,4 @@
 import { webLink } from "@tonightly/contracts";
-import { getDomain } from "tldts";
 import type { Deps } from "../../deps";
 
 /**
@@ -20,9 +19,10 @@ import type { Deps } from "../../deps";
  * event link the partner sent, which is the event's own ticket link: a partner's value wins there, unless another
  * partner or the venue sent one too. Then nobody can say whose it is, and the name stands without a link.
  *
- * A listing keeps the ticket link it already had when a partner joins it, and staff may have set it. So a partner's
- * link is given only when the partner is the event's only source, or when the link is on the same site as the
- * partner's feed.
+ * A listing keeps the ticket link it already had when a partner joins it, and staff may have set it. The event does not
+ * say whose link it holds; the reader's own store does: it keeps each source's find with the link that source sent. So a
+ * partner's link is given only when it is the very link kept with that partner's own find for this event. No find, or
+ * two finds of one partner that do not agree: the name stands without a link. Never a guess.
  */
 export interface Sighting {
   eventId: string;
@@ -32,6 +32,8 @@ export interface Sighting {
   credit: string | null;
   url: string;
   ticketUrl: string | null;
+  /** The link the reader keeps with this partner's own find for this event; null when there is none, or its finds differ. */
+  sentUrl: string | null;
   /** This sighting is where a ticket link was read. */
   gaveTicket: boolean;
   /** Paused, opted out, or on an opt-out list. */
@@ -48,14 +50,6 @@ export interface EventSource {
 const FEED_FILE = /\.(ics|ical|ifb|rss|atom|xml|json|csv)$/i;
 
 const page = (u: URL) => `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}`.toLowerCase();
-
-/** The whole domain a web address belongs to (shared hosting counts each name on it as its own), or null. */
-const site = (raw: string) => getDomain(raw, { allowPrivateDomains: true });
-
-function sameSite(a: string, b: string): boolean {
-  const domain = site(a);
-  return domain !== null && domain === site(b);
-}
 
 function openLink(raw: string | null, feeds: ReadonlySet<string>): string | null {
   const link = webLink(raw);
@@ -81,9 +75,7 @@ export function pickSource(sightings: readonly Sighting[]): EventSource | null {
       if (!name) return [];
       const partner = s.type === "partner";
       const theirs = s.gaveTicket && !sightings.some((o) => o.key !== s.key && o.gaveTicket && (o.type === "partner" || o.type === "venue"));
-      // Every source counts here, one that is switched off too: the link may be its.
-      const alone = sightings.every((o) => o.key === s.key);
-      const sent = theirs && s.ticketUrl && (alone || sameSite(s.ticketUrl, s.url)) ? s.ticketUrl : null;
+      const sent = theirs && s.ticketUrl === s.sentUrl ? s.sentUrl : null;
       return [{ s, name, partner, url: openLink(partner ? sent : s.url, feeds) }];
     })
     .sort((a, b) =>
@@ -110,10 +102,18 @@ export async function eventSources(deps: Deps, eventIds: readonly string[]): Pro
                                   case when jsonb_typeof(es.evidence -> 'sources') = 'array' and jsonb_array_length(es.evidence -> 'sources') = 1
                                             and jsonb_typeof(es.evidence -> 'where' -> 'credit') = 'string'
                                        then es.evidence -> 'where' ->> 'credit' end) end as credit,
-               coalesce(es.evidence ? 'ticket_url' or es.evidence -> 'where' ? 'ticket_url', false) as gave_ticket
+               coalesce(es.evidence ? 'ticket_url' or es.evidence -> 'where' ? 'ticket_url', false) as gave_ticket,
+               case when s.type = 'partner' then own.link end as sent_url
           from public.event_sources es
           join public.sources s on s.id = es.source_id
           join public.events e on e.id = es.event_id
+          -- The source's own finds for this event, from the reader's store. One link in all of them, or none.
+          left join lateral (
+            select case when count(distinct coalesce(f.facts ->> 'ticket_url', '')) = 1 then min(f.facts ->> 'ticket_url') end as link
+              from public.discovery_items i
+              join public.discovery_item_sources f on f.item_id = i.id and not f.hidden
+              join public.discovery_sources d on d.id = f.source_id
+             where s.type = 'partner' and i.listing_table = 'events' and i.listing_id = es.event_id and d.source_ref = s.id) own on true
          where es.event_id = any(${[...eventIds]}::uuid[])),
       -- Each opt-out and each link is worked out once, into the spelling they are compared in.
       stops as materialized (
@@ -131,7 +131,7 @@ export async function eventSources(deps: Deps, eventIds: readonly string[]): Pro
          where exists (select 1 from stops o
                         where case o.scope when 'domain' then private.optout_key_in_domain(o.k, links.held)
                                            else private.optout_key_covers(o.k, links.held) end))
-      select seen.event_id, seen.key, seen.type, seen.credit, seen.url, seen.ticket_url, seen.gave_ticket, seen.reliability, seen.first_seen,
+      select seen.event_id, seen.key, seen.type, seen.credit, seen.url, seen.ticket_url, seen.sent_url, seen.gave_ticket, seen.reliability, seen.first_seen,
              seen.stopped or (seen.credit is not null and exists (
                select 1 from stopped_links x
                 where x.link = seen.url or (seen.type = 'partner' and seen.gave_ticket and x.link = seen.ticket_url))) as off

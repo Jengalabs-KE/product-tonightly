@@ -5,10 +5,11 @@ import { pickSource, type Sighting } from "../src/modules/places/event-source";
 const at = (day: number) => new Date(Date.UTC(2026, 11, day));
 const listing = (over: Partial<Sighting> = {}): Sighting => ({
   eventId: "e", key: "listing-a", type: "feed", credit: "Made-up Listings", url: "https://listings.example/e/7", ticketUrl: "https://tickets.example/7",
-  gaveTicket: true, off: false, reliability: 0.9, firstSeen: at(2), ...over,
+  sentUrl: null, gaveTicket: true, off: false, reliability: 0.9, firstSeen: at(2), ...over,
 });
+/** A partner's sighting. The event's link is the one the partner sent, unless a test says otherwise. */
 const partner = (over: Partial<Sighting> = {}): Sighting =>
-  listing({ key: "partner:a", type: "partner", credit: "Made-up Rooftop", url: "https://rooftop.example/feed/events", ticketUrl: "https://rooftop.example/events/7", reliability: 1, firstSeen: at(9), ...over });
+  listing({ sentUrl: over.ticketUrl === undefined ? "https://rooftop.example/events/7" : over.ticketUrl, key: "partner:a", type: "partner", credit: "Made-up Rooftop", url: "https://rooftop.example/feed/events", ticketUrl: "https://rooftop.example/events/7", reliability: 1, firstSeen: at(9), ...over });
 
 describe("the source an event is credited to", () => {
   it("is named only when its credit is stored", () => {
@@ -60,26 +61,23 @@ describe("the source an event is credited to", () => {
   });
 });
 
-describe("a partner's link, when the event has another source too", () => {
-  const link = (ticketUrl: string, url = "https://rooftop.example/feed/events") => pickSource([partner({ ticketUrl, url }), listing({ credit: null })])?.url;
+describe("a partner's link is the one kept with that partner's own find", () => {
+  const nameOnly = { name: "Made-up Rooftop", url: null };
 
-  it("is given on the partner's own site only; alone, the partner's link stands", () => {
+  it("is given on any site, alone or with another source", () => {
     const elsewhere = "https://tickets.example/7";
-    expect(pickSource([partner({ ticketUrl: elsewhere })])).toEqual({ name: "Made-up Rooftop", url: elsewhere });
-    for (const other of [listing(), listing({ credit: null }), listing({ off: true })])
-      expect(pickSource([partner({ ticketUrl: elsewhere }), other, partner({ off: true, key: "partner:b", gaveTicket: false })])?.url ?? null, other.credit ?? "no credit").not.toBe(elsewhere);
-    expect(pickSource([partner({ ticketUrl: elsewhere }), listing({ off: true })])).toEqual({ name: "Made-up Rooftop", url: null });
+    for (const others of [[], [listing()], [listing({ credit: null })], [listing({ off: true })]])
+      expect(pickSource([partner({ ticketUrl: elsewhere }), ...others])).toEqual({ name: "Made-up Rooftop", url: elsewhere });
   });
 
-  it("judges a site by its whole domain, never by a part of a name", () => {
-    expect(link("https://tickets.rooftop.example/7", "https://feeds.rooftop.example/events")).toBe("https://tickets.rooftop.example/7");
-    expect(link("https://www.rooftop.co.ke/e/7", "https://feeds.rooftop.co.ke/events")).toBe("https://www.rooftop.co.ke/e/7");
-    for (const [ticket, feed] of [
-      ["https://notrooftop.example/7", "https://rooftop.example/feed"],
-      ["https://rooftop.example.tickets.example/7", "https://rooftop.example/feed"],
-      ["https://rooftop.co.ke/7", "https://hall.co.ke/feed"],
-      ["https://rooftop.github.io/7", "https://hall.github.io/feed"],
-    ] as const)
-      expect(link(ticket, feed), `${ticket} from ${feed}`).toBeNull();
+  it("is not given when the event holds another link, not even alone or on the partner's own site", () => {
+    for (const ticketUrl of ["https://tickets.example/7", "https://rooftop.example/events/8", "https://tickets.rooftop.example/events/7", "https://rooftop.example/events/7?by=staff"])
+      for (const others of [[], [listing({ credit: null })]])
+        expect(pickSource([partner({ ticketUrl, sentUrl: "https://rooftop.example/events/7" }), ...others]), ticketUrl).toEqual(nameOnly);
+  });
+
+  it("is not given when there is no find, or its finds differ", () => {
+    expect(pickSource([partner({ sentUrl: null })])).toEqual(nameOnly);
+    expect(pickSource([partner({ sentUrl: null, ticketUrl: null })])).toEqual(nameOnly);
   });
 });

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { accountName, checkedLabel, classifyLink, closedLinkReader, fixtureLinkReader, hostLabel, linkIn, networkName, wordsWithoutLinks } from "../shared/links";
+import { findWebLink, TILLY_MAX_LETTERS, TILLY_MAX_LINKS } from "../../../../../../../packages/ui-native/src/v2/tilly";
+import { contextFor, askFor } from "../context";
+import { accountName, checkedLabel, classifyLink, closedLinkReader, fixtureLinkReader, hostLabel, LINK_CARDS_MAX, linkIn, networkName, wordsWithoutLinks } from "../shared/links";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -194,7 +196,7 @@ describe("linkIn and wordsWithoutLinks", () => {
   });
 
   it("closing marks are no part of the address, the same ones the kit leaves out", () => {
-    for (const text of ["[L]", "<L>", "{L}", "“L”", "‘L’", "L…", "L's list", "I like L’s.", "(see L)."]) {
+    for (const text of ["[L]", "<L>", "{L}", "“L”", "‘L’", "L…", "(see L)."]) {
       expect(linkIn(text.replace("L", "https://example.com/x")), text).toBe("https://example.com/x");
     }
     expect(linkIn("(see https://example.com/Jazz_(band))")).toBe("https://example.com/Jazz_(band)");
@@ -202,11 +204,67 @@ describe("linkIn and wordsWithoutLinks", () => {
   });
 
   it("the closing marks leave with the address: marks alone are not words to ask", () => {
-    for (const text of ["[L]", "<L>", "“L”", "(L).", "L…", "L's"]) expect(wordsWithoutLinks(text.replace("L", "https://example.com/x")), text).toBeNull();
+    for (const text of ["[L]", "<L>", "“L”", "(L).", "L…"]) expect(wordsWithoutLinks(text.replace("L", "https://example.com/x")), text).toBeNull();
     expect(wordsWithoutLinks("is [https://example.com/x] open?")).toBe("is [ open?");
     expect(wordsWithoutLinks("see https://example.com/x's menu")).toBe("see menu");
     // A later address that was not sent before is still not sent: with its bracket it read as no web page.
     expect(wordsWithoutLinks("https://example.com/a and <https://example.org>")).toBe("and <");
+  });
+});
+
+/* ---------------- one rule in both files ---------------- */
+
+const X = "https://example.com";
+/** Text, and the first address in it. The box (the kit) and the app must both read it so. */
+const SAME: ReadonlyArray<[string, string | null]> = [
+  [`${X}'s`, X],
+  [`${X}’s menu`, X],
+  [`${X}:8443's.`, `${X}:8443`],
+  [`${X}/joe's`, `${X}/joe's`],
+  [`${X}/joe’s.`, `${X}/joe’s`],
+  [`${X}/'s`, `${X}/'s`],
+  [`${X}?q=ann's`, `${X}?q=ann's`],
+  [`看${X}这家好吗`, X],
+  [`${X}/menuこんにちは`, `${X}/menu`],
+  [`${X}ดีไหม`, X],
+  [`${X}/a」很好`, `${X}/a`],
+  [`《${X}》`, X],
+  [`${X}؟`, X],
+  [`${X}، ${X}/b`, X],
+  [`${X}।`, X],
+  [`${X}។`, X],
+  [`${X}(这家)`, X],
+  ["https://例子.中国/a 好", "https://例子.中国/a"],
+  ["https://www.例子.example", "https://www.例子.example"],
+  ["https://😀.example/x", "https://😀.example/x"],
+  [`${X}/Jazz_(band)))))`, `${X}/Jazz_(band)`],
+  ["https://- https://@", null],
+  ["no address", null],
+];
+
+describe("the box and the app read an address the same way", () => {
+  it.each(SAME)("%s", (text, url) => {
+    expect(findWebLink(text)).toBe(url);
+    expect(linkIn(text)).toBe(url);
+  });
+
+  it("with the same number of cards, and the same letters as the Ask", () => {
+    expect(LINK_CARDS_MAX).toBe(TILLY_MAX_LINKS);
+    expect(askFor(contextFor("activity"), "a".repeat(999)).text).toHaveLength(TILLY_MAX_LETTERS);
+  });
+});
+
+describe("scripts without spaces, and addresses with no words", () => {
+  it("the question after an address is asked", () => {
+    expect(wordsWithoutLinks("https://example.com/a这家好吗")).toBe("这家好吗");
+    expect(wordsWithoutLinks("「https://example.com/a」")).toBeNull();
+  });
+
+  it("only addresses: nothing is asked for the ones with a card, the others stay words", () => {
+    expect(wordsWithoutLinks("https://a.example https://b.example")).toBeNull();
+    expect(wordsWithoutLinks("(https://a.example), https://b.example/x.\nhttps://c.example")).toBeNull();
+    expect(wordsWithoutLinks("https://a.example https://b.example https://c.example https://d.example")).toBe("https://d.example");
+    expect(wordsWithoutLinks("see https://a.example https://b.example")).toBe("see https://b.example");
   });
 });
 

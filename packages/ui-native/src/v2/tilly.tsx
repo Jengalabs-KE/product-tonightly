@@ -16,9 +16,9 @@ import { Sheet } from "./structure";
 const R = tokens.radius;
 /** The smallest tap target (44 points). */
 const TAP = tokens.space["cell-min"];
-/** Composer controls and the field are 40 high, as the prototype's composer. */
+/** Composer controls are 40 high and the field at least 40 (it grows with large text), as the prototype's composer. */
 const CONTROL = 40;
-/** The mic sits inside the field (40 high with a 1 point edge). 36 is the smallest control a sheet has. */
+/** The mic sits inside the field (at least 40 high with a 1 point edge). 36 is the smallest control a sheet has. */
 const MIC = 36;
 /** A chip's lowest height: with large text it grows, so every line shows. Half of it is the corner, at any height. */
 const CHIP = 36;
@@ -43,29 +43,89 @@ export function TillyButton({ onPress }: TillyButtonProps) {
 /* ---------------- links: the kit only reports them ---------------- */
 
 const ADDRESS = /\bhttps?:\/\/\S+/gi;
-/** Marks that end a sentence or a quote. At the end of an address they are not part of it. */
-const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？";
+/** Letters of scripts written with no spaces between words (Thai, Lao, Tibetan, Myanmar, Khmer, Japanese, Chinese). */
+const SPACELESS = /(?:[\u0E00-\u0FFF\u1000-\u109F\u1780-\u17FF\u3005-\u3007\u3040-\u30FF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF66-\uFF9F]|[\uD840-\uD87F][\uDC00-\uDFFF])+/g;
+/** Marks that end a sentence or a quote, or open one. At the end of an address they are not part of it. */
+const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？．：；｡､＂＇؟،؛۔।॥።፣፤፥፦፧፨([{<（【「『《〈〔［｛";
 /** A closing bracket at the end belongs to the address only when the address opened it. */
-const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【" };
+const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【", "」": "「", "』": "『", "》": "《", "〉": "〈", "〕": "〔", "］": "［", "｝": "｛" };
+/** An address that is a scheme and a host, then "'s": only there is the "'s" the sentence's. */
+const HOST_WITH_S = /^https?:\/\/[^/?#]+['’]s$/i;
 
+/**
+ * The address ends where a script with no spaces begins: what follows is the person's words. A host name written in
+ * such a script (at the start of the host, or of a part of it after a dot) is part of the address.
+ */
+function beforeWords(run: string): string {
+  const host = run.indexOf("//") + 2;
+  const past = run.slice(host).search(/[/?#]/);
+  const hostEnd = past < 0 ? run.length : host + past;
+  const named = run.slice(host, hostEnd).includes("@");
+  for (const { index } of run.matchAll(SPACELESS)) {
+    if (index < hostEnd && (named || index === host || run[index - 1] === ".")) continue;
+    return run.slice(0, index);
+  }
+  return run;
+}
+
+/** Every run of letters that starts like an address, with where it starts. Two written with no space between are two. */
+function runs(text: string): Array<{ at: number; raw: string }> {
+  const found: Array<{ at: number; raw: string }> = [];
+  const next = new RegExp(ADDRESS);
+  for (let m = next.exec(text); m; m = next.exec(text)) {
+    const raw = beforeWords(m[0]);
+    found.push({ at: m.index, raw });
+    next.lastIndex = m.index + raw.length;
+  }
+  return found;
+}
+
+/** Takes the closing marks off. The brackets are counted once, so a long row of them costs no more than a short one. */
 function trimAddress(raw: string): string {
-  let url = raw;
+  const count: Record<string, number> = {};
+  for (const letter of raw) count[letter] = (count[letter] ?? 0) + 1;
+  let end = raw.length;
   for (;;) {
-    const last = url.slice(-1);
+    const last = raw.charAt(end - 1);
     const open = OPENS[last];
-    if (/['’]s$/i.test(url)) url = url.slice(0, -2);
-    else if (END_MARKS.includes(last) || (open && url.split(last).length > url.split(open).length)) url = url.slice(0, -1);
-    else return url;
+    if ((last === "s" || last === "S") && HOST_WITH_S.test(raw.slice(0, end))) end -= 2;
+    else if (last && (END_MARKS.includes(last) || (open !== undefined && (count[last] ?? 0) > (count[open] ?? 0)))) {
+      count[last] = (count[last] ?? 0) - 1;
+      end -= 1;
+    } else return raw.slice(0, end);
   }
 }
 
-/** One address in a text: where it starts, the run of letters it sits in, the address itself, and whether a space follows. */
+/** One address in a text: where it starts, the run of letters it sits in, the address itself, and whether more follows. */
 type Address = { at: number; raw: string; url: string; spaced: boolean };
 
 function addresses(text: string): Address[] {
-  return [...text.matchAll(ADDRESS)]
-    .map((m) => ({ at: m.index, raw: m[0], url: trimAddress(m[0]), spaced: m.index + m[0].length < text.length }))
+  return runs(text)
+    .map(({ at, raw }) => ({ at, raw, url: trimAddress(raw), spaced: at + raw.length < text.length }))
     .filter((a) => /^https?:\/\/[^\s/?#.@:-]/i.test(a.url));
+}
+
+/** Only the first few addresses of a text are reported; the others stay words. */
+export const TILLY_MAX_LINKS = 3;
+/** The most letters the field takes, as the Ask screen's field. */
+export const TILLY_MAX_LETTERS = 200;
+
+const firstLinks = (all: readonly Address[]) => new Set([...new Set(all.map((a) => a.url))].slice(0, TILLY_MAX_LINKS));
+
+/**
+ * The letters that count against the limit. An address that moves into its card is not asked: the first one always,
+ * and the first few when the field holds nothing else.
+ */
+function letters(text: string): number {
+  const all = addresses(text);
+  if (!all[0]) return text.length;
+  const carded = firstLinks(all);
+  const rest = all.reduceRight((left, a) => (carded.has(a.url) ? left.slice(0, a.at) + left.slice(a.at + a.raw.length) : left), text);
+  const words = [...rest].some((l) => !/\s/.test(l) && !END_MARKS.includes(l) && !(l in OPENS));
+  if (!words) return 0;
+  // Counted as it is asked: the first address out, a space in its place, and the spaces closed up.
+  const { at, raw } = all[0];
+  return `${text.slice(0, at)} ${text.slice(at + raw.length)}`.replace(/\s+/g, " ").trim().length;
 }
 
 /** The first web address (http:// or https://) in the text, or null. It is read from the text only; nothing is fetched. */
@@ -88,7 +148,8 @@ function forget(memory: Memory, held: readonly Address[]) {
  * The addresses one change finished, and whether what was reported before may now be forgotten.
  * An address nobody touched is finished when a space follows it. A changed one is finished when the change brought
  * it whole (a paste) or put the space after it; else it is still being typed or edited. A key press brings one
- * letter. A keyboard suggestion inside an address brings a word with no dot, slash or colon.
+ * letter. An address whose scheme was already written, and that the app has not taken, was begun by hand: whatever
+ * is added to it (a picked word, ".com", two keys at once), it waits for a space or Send.
  */
 function finished(prev: string, next: string, reported: ReadonlySet<string>): { now: Address[]; due: Address[]; settled: boolean } {
   let from = 0;
@@ -102,6 +163,7 @@ function finished(prev: string, next: string, reported: ReadonlySet<string>): { 
   const pasted = (a: Address) => {
     if (inserted.length < 2) return false;
     const old = a.at <= from ? before.find((b) => b.at === a.at) : undefined;
+    if (a.at < from && /^https?:/i.test(prev.slice(a.at)) && !(old && reported.has(old.url))) return false;
     if (!old || /[./:]/.test(inserted)) return true;
     // A whole different address over one already reported.
     return reported.has(old.url) && !a.url.startsWith(old.url) && !old.url.startsWith(a.url);
@@ -145,8 +207,8 @@ export type TillySheetProps = {
   onPhoto?: () => void;
   /**
    * A web address was pasted or typed into the field. Each one is reported once, whole: a paste at once; a typed or
-   * edited address when it is finished (a space after it, or send). Answer false when it was not taken: it is then
-   * offered again. The kit never opens or fetches it.
+   * edited address when it is finished (a space after it, or send). Only the first TILLY_MAX_LINKS addresses of the
+   * text are reported. Answer false when it was not taken: it is then offered again. The kit never opens or fetches it.
    */
   onPasteLink?: (url: string) => unknown;
   /** Render in place instead of in a Modal (gallery, tests), as the kit's Sheet. */
@@ -207,6 +269,9 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   const [focused, setFocused] = useState(false);
   const text = value ?? own;
   const canSend = text.trim().length > 0;
+  /** The text that stayed when a longer one was not taken. */
+  const [keptAt, setKeptAt] = useState<string | null>(null);
+  const limit = keptAt === text ? `Not added: ${TILLY_MAX_LETTERS} letters at most.` : letters(text) >= TILLY_MAX_LETTERS ? `${TILLY_MAX_LETTERS} letters at most.` : null;
   const listening = voice === "listening";
 
   // A field that holds other words than the ones sent may be sent again.
@@ -221,6 +286,9 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   };
 
   const change = (next: string) => {
+    // A change that would pass the limit is not taken at all: nothing is cut, and no half of an address is left.
+    if (next.length > text.length && letters(next) > TILLY_MAX_LETTERS) return setKeptAt(text);
+    setKeptAt(null);
     const memory = memoryRef.current;
     // The app changed the field itself: what it took out is forgotten.
     if (text !== memory.typed) forget(memory, addresses(text));
@@ -230,7 +298,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     onChangeText?.(next);
     const { now, due, settled } = finished(text, next, memory.reported);
     if (settled) forget(memory, now);
-    due.forEach((a) => report(a.url));
+    const first = firstLinks(now);
+    due.forEach((a) => first.has(a.url) && report(a.url));
   };
 
   const send = () => {
@@ -239,7 +308,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     // A second tap with nothing changed since the first sends nothing.
     if (!trimmed || trimmed === memory.sent) return;
     memory.sent = trimmed;
-    addresses(trimmed).forEach((a) => report(a.url));
+    firstLinks(addresses(trimmed)).forEach(report);
     if (onSend?.(trimmed) === false) memory.sent = null;
     else if (value === undefined) setOwn("");
   };
@@ -256,9 +325,12 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
           </View>
         ) : null}
       </View>
+      <View aria-live="polite" testID="tilly-limit">
+        {limit ? <Text variant="footnote" color="text-2" style={{ paddingHorizontal: tokens.space[1], marginBottom: tokens.space[2] }}>{limit}</Text> : null}
+      </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: tokens.space[2] }}>
         <GlassButton icon="camera" label="Send a photo or screenshot" size={CONTROL} onPress={onPhoto} />
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", height: CONTROL, paddingLeft: 14, paddingRight: voice === "unavailable" ? 14 : 2, borderRadius: R.pill, backgroundColor: c.fill, borderWidth: 1, borderColor: focused ? c.primary : "transparent" }}>
+        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", minHeight: CONTROL, paddingLeft: 14, paddingRight: voice === "unavailable" ? 14 : 2, borderRadius: R.pill, backgroundColor: c.fill, borderWidth: 1, borderColor: focused ? c.primary : "transparent" }}>
           <TextInput
             aria-label="Ask Tilly"
             placeholder="Ask Tilly…"
@@ -270,7 +342,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
             returnKeyType="send"
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, height: CONTROL - 2, paddingVertical: 0, color: c.text, outlineWidth: 0 }]}
+            style={[typeStyle(theme, "body-lg"), { flex: 1, minWidth: 0, minHeight: CONTROL - 2, paddingVertical: 0, color: c.text, outlineWidth: 0 }]}
           />
           {voice === "unavailable" ? null : (
             <Pressable role="button" aria-label={listening ? "Stop listening" : "Ask by voice"} onPress={onMic} hitSlop={slop(MIC)} testID="tilly-mic"

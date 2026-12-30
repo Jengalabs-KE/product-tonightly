@@ -4,16 +4,30 @@ import { act, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { TillySheet, type TillySheetProps } from "../src/v2";
-import { findWebLink } from "../src/v2/tilly";
+import { findWebLink, TILLY_MAX_LETTERS } from "../src/v2/tilly";
 
 const A = "https://lanternhouse.example/menu";
 const B = "https://rooftop.example/jazz";
 const BAND = "https://wiki.example/wiki/Jazz_(band)";
 const noop = () => undefined;
+const C = "https://jazz.example/a";
+const D = "https://dance.example/b";
+const HOST = "https://lanternhouse.example";
 
 const field = () => screen.getByRole("textbox", { name: "Ask Tilly" }) as HTMLInputElement;
 /** One change: what a paste (or an edit of the whole field) looks like. */
 const set = (value: string) => fireEvent.change(field(), { target: { value } });
+/** Changes handled before the screen is drawn again: the box's handler runs for each, on the same drawn text. */
+const together = (...values: string[]) => {
+  const node = field() as HTMLInputElement & Record<string, unknown>;
+  const props = node[Object.keys(node).find((k) => k.startsWith("__reactProps"))!] as { onChange: (e: unknown) => void };
+  act(() => {
+    for (const value of values) {
+      node.value = value;
+      props.onChange({ target: node, nativeEvent: {} });
+    }
+  });
+};
 /** One change per letter, at the end of what is there. */
 const type = (more: string) => {
   for (const letter of more) set(field().value + letter);
@@ -65,8 +79,11 @@ const TABLE: Row[] = [
   ["in single curly quotes", () => set(`‘${A}’`), [A]],
   ["with a full stop after it", () => set(`Try ${A}.`), [A]],
   ["with three dots after it", () => set(`Try ${A}…`), [A]],
-  ["with 's after it", () => set(`Is ${A}'s list new?`), [A]],
-  ["with a curly ’s and a full stop", () => set(`I like ${A}’s.`), [A]],
+  ["a path that ends in 's keeps it", () => set(`Is ${A}'s list new?`), [`${A}'s`]],
+  ["a path that ends in a curly ’s, and a full stop", () => set(`I like ${A}’s.`), [`${A}’s`]],
+  ["'s straight after the host is the sentence's", () => set(`Is ${HOST}'s list new?`), [HOST]],
+  ["a curly ’s and a full stop straight after the host", () => set(`I like ${HOST}’s.`), [HOST]],
+  ["'s after the host and a slash is the address's", () => set(`${HOST}/'s`), [`${HOST}/'s`]],
   ["a scheme with no host", () => { set("https://- and https://@ "); type("x"); }, []],
   ["typed letter by letter, then a space", () => type(`${A} `), [A]],
   ["two typed letter by letter", () => type(`${A} or ${B} `), [A, B]],
@@ -77,7 +94,35 @@ const TABLE: Row[] = [
   ["typed with a full stop, then a space", () => type(`${A}. `), [A]],
   ["a keyboard suggestion in the middle of typing", () => { type("https://www.lantern"); set("https://www.lanternhouse"); }, []],
   ["a keyboard suggestion, then typed on", () => { type("https://www.lantern"); set("https://www.lanternhouse"); type(".example "); }, ["https://www.lanternhouse.example"]],
-  ["the scheme typed, the rest pasted", () => { type("https://"); set(A); }, [A]],
+  ["the scheme typed, the rest pasted: it waits", () => { type("https://"); set(A); }, []],
+  ["the scheme typed, the rest pasted, then a space", () => { type("https://"); set(A); type(" "); }, [A]],
+  ["the scheme typed, the rest pasted, then send", () => { type("https://"); set(A); send(); }, [A]],
+  ["a word picked straight after the scheme", () => { type("https://"); set("https://lanternhouse"); }, []],
+  ["\".com\" picked while the address is typed", () => { type("https://lanternhouse"); set("https://lanternhouse.com"); }, []],
+  ["\".com\" picked, the path typed, then a space", () => { type("https://lanternhouse"); set("https://lanternhouse.com"); type("/menu "); }, ["https://lanternhouse.com/menu"]],
+  ["two changes before one redraw, one of them a stop", () => { type("https://lanternhouse"); together("https://lanternhouse.", "https://lanternhouse.c"); }, []],
+  ["two changes before one redraw, straight after the scheme", () => { type("https:/"); together("https://", "https://a.b"); }, []],
+  ["two changes before one redraw, then a space", () => { type("https://lanternhouse"); together("https://lanternhouse.", "https://lanternhouse.c"); type("om "); }, ["https://lanternhouse.com"]],
+  ["a whole address pasted over words that start the same", () => { set("here we go"); set(A); }, [A]],
+  ["Chinese straight after it, pasted", () => set(`看看${A}这家好吗`), [A]],
+  ["Japanese straight after it", () => set(`${A}はいい？`), [A]],
+  ["Thai straight after the host", () => set(`${HOST}ดีไหม`), [HOST]],
+  ["Chinese typed straight after it", () => { type(A); set(`${A}这`); }, [A]],
+  ["closing marks of other scripts", () => set(`「${A}」很好`), [A]],
+  ["in wide brackets with a comma after", () => set(`（${A}），好`), [A]],
+  ["an Arabic question mark after it", () => set(`${A}؟`), [A]],
+  ["an Arabic comma after it", () => set(`${A}، نعم`), [A]],
+  ["a Hindi stop after it", () => set(`${A}। ठीक`), [A]],
+  ["a Chinese stop after it", () => set(`${A}。`), [A]],
+  ["a host written in Chinese is kept", () => set("https://例子.中国/a "), ["https://例子.中国/a"]],
+  ["two addresses with only a Chinese word between", () => set(`${A}和${B}`), [A, B]],
+  ["a text over 200 letters with no link: nothing to report", () => set("table ".repeat(60)), []],
+  ["a long address alone, over 200 letters", () => set(`${A}?${"q".repeat(300)}`), [`${A}?${"q".repeat(300)}`]],
+  ["many links: the first three", () => set(`${A} ${B} ${C} ${D}`), [A, B, C]],
+  ["many links, the same one twice", () => set(`${A} ${A} ${B} ${C} ${D}`), [A, B, C]],
+  ["many links, then send: still three", () => { set(`${A} ${B} ${C} ${D}`); send(); }, [A, B, C]],
+  ["many closing brackets", () => set(`(${BAND}${")".repeat(50)}`), [BAND]],
+  ["links and no words", () => set(`${A}   ${B}`), [A, B]],
   ["pasted over one of the same length", () => { set("https://abc.example"); set("https://xyz.example"); }, ["https://abc.example", "https://xyz.example"]],
   ["pasted over, then the first put back", () => { set(A); set(B); set(A); }, [A, B, A]],
   ["pasted over by a longer one", () => { set(A); set(`${A}/lunch`); }, [A, `${A}/lunch`]],
@@ -104,7 +149,7 @@ describe("links and texts: what is reported for each", () => {
   });
 
   it("findWebLink takes no closing mark with it", () => {
-    for (const text of [`${A}]`, `${A}>`, `${A}”`, `${A}…`, `${A}'s`, `(${A}).`, `${A}’`, `${A}»`]) expect(findWebLink(text), text).toBe(A);
+    for (const text of [`${A}]`, `${A}>`, `${A}”`, `${A}…`, `${HOST}'s`, `(${A}).`, `${A}’`, `${A}»`]) expect(findWebLink(text), text).toBe(text.includes(HOST + "'") ? HOST : A);
     expect(findWebLink(`(see ${BAND})`)).toBe(BAND);
     expect(findWebLink("http://[::1]")).toBe("http://[::1]");
     expect(findWebLink("https://- https://@")).toBeNull();
@@ -183,10 +228,65 @@ describe("the mic", () => {
     render(<TillySheet inline open onClose={noop} voice="available" />);
     const mic = screen.getByTestId("tilly-mic");
     const pill = mic.parentElement!;
-    const inner = parseFloat(pill.style.height) - 2 * parseFloat(pill.style.borderTopWidth);
+    const inner = parseFloat(pill.style.minHeight) - 2 * parseFloat(pill.style.borderTopWidth);
     for (const side of [mic.style.width, mic.style.height]) {
       expect(parseFloat(side)).toBeGreaterThanOrEqual(36);
       expect(parseFloat(side)).toBeLessThanOrEqual(inner);
+    }
+  });
+});
+
+describe("thousands of closing brackets", () => {
+  it("cost no more than a short address", () => {
+    const text = `${A}${")".repeat(40000)}`;
+    const started = performance.now();
+    expect(findWebLink(text)).toBe(A);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("the field's limit, the same as the Ask screen's", () => {
+  const long = "a".repeat(TILLY_MAX_LETTERS);
+  const note = () => screen.getByTestId("tilly-limit").textContent;
+
+  it("says so when it is full, and takes no more", () => {
+    render(<Owner />);
+    set(long.slice(1));
+    expect(note()).toBe("");
+    set(long);
+    expect(note()).toBe("200 letters at most.");
+    set(`${long}b`);
+    expect(field().value).toBe(long);
+    expect(note()).toBe("Not added: 200 letters at most.");
+    set(long.slice(1));
+    expect(note()).toBe("");
+  });
+
+  it("a longer paste is not cut: none of it goes in, and no half of an address is reported", () => {
+    const onPasteLink = vi.fn();
+    render(<Owner onPasteLink={onPasteLink} />);
+    set("Where?");
+    set(`Where? ${long} ${A}`);
+    expect(field().value).toBe("Where?");
+    expect(note()).toBe("Not added: 200 letters at most.");
+    expect(onPasteLink).not.toHaveBeenCalled();
+  });
+
+  it("an address that moves into its card does not count", () => {
+    const got: string[] = [];
+    render(<Owner onPasteLink={(u) => { got.push(u); }} />);
+    const url = `${A}?${"q".repeat(300)}`;
+    set(url);
+    expect(field().value).toBe(url);
+    expect(got).toEqual([url]);
+    expect(note()).toBe("");
+  });
+
+  it("the field and its row have a lowest height, not a fixed one, so large text is not cut", () => {
+    render(<TillySheet inline open onClose={noop} />);
+    for (const el of [field(), field().parentElement!]) {
+      expect(el.style.height).toBe("");
+      expect(parseFloat(el.style.minHeight)).toBeGreaterThanOrEqual(38);
     }
   });
 });

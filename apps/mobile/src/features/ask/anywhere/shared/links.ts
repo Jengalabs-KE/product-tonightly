@@ -107,53 +107,108 @@ export function hostLabel(url: string): string {
 
 const WEB_LINK = /\bhttps?:\/\/\S+/i;
 
-/** The same marks and the same rule as the kit's `findWebLink`, so the address with a card is the one taken out here. */
-const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？";
-const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【" };
+/* The same rule as the kit's `findWebLink`, so the address with a card is the one taken out here. One test runs both. */
+const ADDRESS = /\bhttps?:\/\/\S+/gi;
+/** Letters of scripts written with no spaces between words (Thai, Lao, Tibetan, Myanmar, Khmer, Japanese, Chinese). */
+const SPACELESS = /(?:[\u0E00-\u0FFF\u1000-\u109F\u1780-\u17FF\u3005-\u3007\u3040-\u30FF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF66-\uFF9F]|[\uD840-\uD87F][\uDC00-\uDFFF])+/g;
+/** Marks that end a sentence or a quote, or open one. At the end of an address they are not part of it. */
+const END_MARKS = ".,;:!?'\"`…‘’“”«»‹›。、，！？．：；｡､＂＇؟،؛۔।॥።፣፤፥፦፧፨([{<（【「『《〈〔［｛";
+/** A closing bracket at the end belongs to the address only when the address opened it. */
+const OPENS: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<", "）": "（", "】": "【", "」": "「", "』": "『", "》": "《", "〉": "〈", "〕": "〔", "］": "［", "｝": "｛" };
+/** An address that is a scheme and a host, then "'s": only there is the "'s" the sentence's. */
+const HOST_WITH_S = /^https?:\/\/[^/?#]+['’]s$/i;
 
-function trimAddress(run: string): string {
-  let url = run;
+/**
+ * The address ends where a script with no spaces begins: what follows is the person's words. A host name written in
+ * such a script (at the start of the host, or of a part of it after a dot) is part of the address.
+ */
+function beforeWords(run: string): string {
+  const host = run.indexOf("//") + 2;
+  const past = run.slice(host).search(/[/?#]/);
+  const hostEnd = past < 0 ? run.length : host + past;
+  const named = run.slice(host, hostEnd).includes("@");
+  for (const { index } of run.matchAll(SPACELESS)) {
+    if (index < hostEnd && (named || index === host || run[index - 1] === ".")) continue;
+    return run.slice(0, index);
+  }
+  return run;
+}
+
+/** Every run of letters that starts like an address, with where it starts. Two written with no space between are two. */
+function runs(text: string): Array<{ at: number; raw: string }> {
+  const found: Array<{ at: number; raw: string }> = [];
+  const next = new RegExp(ADDRESS);
+  for (let m = next.exec(text); m; m = next.exec(text)) {
+    const raw = beforeWords(m[0]);
+    found.push({ at: m.index, raw });
+    next.lastIndex = m.index + raw.length;
+  }
+  return found;
+}
+
+/** Takes the closing marks off. The brackets are counted once, so a long row of them costs no more than a short one. */
+function trimAddress(raw: string): string {
+  const count: Record<string, number> = {};
+  for (const letter of raw) count[letter] = (count[letter] ?? 0) + 1;
+  let end = raw.length;
   for (;;) {
-    const last = url.slice(-1);
+    const last = raw.charAt(end - 1);
     const open = OPENS[last];
-    if (/['’]s$/i.test(url)) url = url.slice(0, -2);
-    else if (END_MARKS.includes(last) || (open && url.split(last).length > url.split(open).length)) url = url.slice(0, -1);
-    else return url;
+    if ((last === "s" || last === "S") && HOST_WITH_S.test(raw.slice(0, end))) end -= 2;
+    else if (last && (END_MARKS.includes(last) || (open !== undefined && (count[last] ?? 0) > (count[open] ?? 0)))) {
+      count[last] = (count[last] ?? 0) - 1;
+      end -= 1;
+    } else return raw.slice(0, end);
   }
 }
 
-/** The first address in the text, and the run of letters it sits in (its closing marks with it). */
-function firstAddress(text: string): { url: string; run: string } | null {
-  for (const [run] of text.matchAll(new RegExp(WEB_LINK, "gi"))) {
-    const url = trimAddress(run);
-    if (/^https?:\/\/[^\s/?#.@:-]/i.test(url)) return { url, run };
-  }
-  return null;
+/** How many addresses of one text get a card, as the kit reports them. The others stay words. */
+export const LINK_CARDS_MAX = 3;
+
+/** One run that starts like an address. `url` is null when it has no host. */
+type Run = { at: number; raw: string; url: string | null };
+
+function addressRuns(text: string): Run[] {
+  return runs(text).map(({ at, raw }) => {
+    const url = trimAddress(raw);
+    return { at, raw, url: /^https?:\/\/[^\s/?#.@:-]/i.test(url) ? url : null };
+  });
+}
+
+/** The addresses in the text, in order. */
+export function linksIn(text: string): string[] {
+  return addressRuns(text).flatMap((r) => (r.url ? [r.url] : []));
 }
 
 /** The first http or https address in the text, with closing marks taken off; or null. Text only: nothing is opened. */
 export function linkIn(text: string): string | null {
-  return firstAddress(text)?.url ?? null;
+  return linksIn(text)[0] ?? null;
 }
 
 /** Nothing but spaces, brackets, quotes and stops: what is left of "(see nothing)" once its address is out. */
-const ONLY_MARKS = /^[\s.,;:!?'"`…‘’“”«»‹›。、，！？()[\]{}<>（）【】]*$/;
+const onlyMarks = (words: string) => [...words].every((l) => /\s/.test(l) || END_MARKS.includes(l) || l in OPENS);
+
+/** The text with every address run taken out but the ones to keep. */
+function without(text: string, all: readonly Run[], keep: ReadonlySet<Run>): string {
+  const left = all.reduceRight((rest, r) => (keep.has(r) ? rest : `${rest.slice(0, r.at)} ${rest.slice(r.at + r.raw.length)}`), text);
+  return left.replace(/\s+/g, " ").trim();
+}
 
 /**
  * The words to send to Tilly once a link has its own card: the first address is taken out with its closing marks, and
- * so is any social or refused address after it (those never travel anywhere). Null when no words are left.
+ * so is any social or refused address after it (those never travel anywhere). With no words around them, the addresses
+ * that have a card are not asked either. Null when nothing is left to ask.
  */
 export function wordsWithoutLinks(text: string): string | null {
   // No address in it: the words go as they are typed.
   if (!WEB_LINK.test(text)) return text.trim() || null;
-  const first = firstAddress(text);
-  const rest = (first ? text.replace(first.run, " ") : text).replace(/\bhttps?:\/\/\S+/gi, (found) => {
-    const url = linkIn(found);
-    // Both readings must call it a web page: with the marks still on, and with them off.
-    return url && classifyLink(url) === "web" && classifyLink(found.replace(/[.,;:!?'")]+$/, "")) === "web" ? found : " ";
-  });
-  const words = rest.replace(/\s+/g, " ").trim();
-  return ONLY_MARKS.test(words) ? null : words;
+  const all = addressRuns(text);
+  const first = all.find((r) => r.url);
+  // Both readings must call it a web page: with the marks still on, and with them off.
+  const web = all.filter((r) => r !== first && r.url && classifyLink(r.url) === "web" && classifyLink(r.raw.replace(/[.,;:!?'")]+$/, "")) === "web");
+  if (!onlyMarks(without(text, all, new Set()))) return without(text, all, new Set(web));
+  const carded = new Set([...new Set(linksIn(text))].slice(0, LINK_CARDS_MAX));
+  return web.filter((r) => !carded.has(r.url!)).map((r) => r.raw).join(" ") || null;
 }
 
 /* ---------------- the reader: a port, with a fixture behind it ---------------- */

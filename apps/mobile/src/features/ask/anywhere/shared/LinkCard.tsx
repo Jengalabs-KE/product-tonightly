@@ -19,6 +19,7 @@ export const LINK_WORDS = {
   sendScreenshot: "Send a screenshot",
   openPage: "Open the page",
   answerLead: "I read this page.",
+  again: (host: string) => `The card for ${host} moved to the end.`,
   source: (host: string) => `Source: ${host}`,
   social: (network: string) => `I can't open ${network} links. Send a screenshot instead.`,
 } as const;

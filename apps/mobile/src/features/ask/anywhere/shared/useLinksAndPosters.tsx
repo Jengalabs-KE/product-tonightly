@@ -4,9 +4,9 @@
  * by the person's own paste or tap: nothing is read, fetched or sent before that.
  */
 import { ApiCallError, type Client } from "@tonightly/contracts";
-import { Notice } from "@tonightly/ui-native/v2";
+import { Notice, Text } from "@tonightly/ui-native/v2";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { AccessibilityInfo, Platform, View } from "react-native";
 import { hasRoute } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
 import { isStoreBuild } from "@/src/shell/storeBuild";
@@ -17,9 +17,9 @@ import type { World } from "../../model/fixtureTilly";
 import { pickPoster } from "../../poster/pick";
 import type { PickedImage, PickResult } from "../../poster/pick.types";
 import { fixturePosters, livePosters, type PosterPort } from "../../poster/posterPort";
-import { LinkCard } from "./LinkCard";
+import { LINK_WORDS, LinkCard } from "./LinkCard";
 import { PosterCard, PosterSignIn } from "./PosterCard";
-import { closedLinkReader, fixtureLinkReader, linkIn, wordsWithoutLinks, type LinkReader } from "./links";
+import { closedLinkReader, fixtureLinkReader, hostLabel, linksIn, wordsWithoutLinks, type LinkReader } from "./links";
 
 /** The lines for a photo that cannot be used (the poster flow's own words). */
 export const PHOTO_WORDS = {
@@ -59,7 +59,7 @@ export type LinksAndPosters = {
   onPhoto: () => void;
   /** What is left to ask Tilly once links have their own cards; null when nothing is. */
   askText: (text: string) => string | null;
-  /** The composer's text once `url` has its card: emptied when the link was all that was in it (so the next paste arrives whole), else as it was. */
+  /** The composer's text once `url` has its card: emptied when only addresses with a card were in it (so the next paste arrives whole), else as it was. */
   fieldAfterPaste: (text: string, url: string) => string;
   /** Tilly's turns (each with a stable key) and the cards among them, as one flat keyed list: a card sits where it was made and never changes parent. */
   interleave: (items: Array<{ key: string; node: ReactNode }>) => ReactNode[];
@@ -122,6 +122,10 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
   const now = o.now ?? Date.now;
 
   const [extras, setExtras] = useState<Extra[]>([]);
+  /** The addresses that have a card, known at once, before the next draw. */
+  const carded = useRef(new Set<string>());
+  /** The last link that came again, to be spoken where the screen reader has no announcement of its own. */
+  const [again, setAgain] = useState<{ n: number; line: string }>({ n: 0, line: "" });
   // The latest values, so a paste or a tap never reads a stale one.
   const live = useRef(o);
   useEffect(() => {
@@ -130,8 +134,9 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
 
   const add = useCallback((e: NewExtra) => {
     setExtras((list) => {
-      // One sign-in card, one of each note and one card for each address is enough.
-      if (e.kind === "link" && list.some((x) => x.kind === "link" && x.url === e.url)) return list;
+      // One sign-in card, one of each note and one card for each address is enough. A link that comes again moves to the end.
+      const had = e.kind === "link" ? list.find((x) => x.kind === "link" && x.url === e.url) : undefined;
+      if (had) return [...list.filter((x) => x !== had), { ...had, at: live.current.turns }];
       if (e.kind === "sign-in" && list.some((x) => x.kind === "sign-in")) return list;
       if (e.kind === "note" && list.some((x) => x.kind === "note" && x.text === e.text)) return list;
       return [...list, { ...e, id: uuid(), at: live.current.turns } as Extra];
@@ -140,6 +145,12 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
 
   const onPasteLink = useCallback((url: string): boolean => {
     if (live.current.offline) return false;
+    if (carded.current.has(url)) {
+      const line = LINK_WORDS.again(hostLabel(url));
+      setAgain((a) => ({ n: a.n + 1, line }));
+      if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility?.(line);
+    }
+    carded.current.add(url);
     add({ kind: "link", url });
     return true;
   }, [add]);
@@ -174,11 +185,21 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
   };
   const card = (e: Extra) => <View key={e.id} testID={`card-${e.kind}`}>{draw(e)}</View>;
 
+  // On a phone the announcement above speaks; on the web this line does. It is there before it has words.
+  const spoken = Platform.OS === "web" && extras.length > 0 ? (
+    <View key="link-again" role="status" aria-live="polite" testID="link-again" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 }}>
+      {again.line ? <Text key={again.n}>{again.line}</Text> : null}
+    </View>
+  ) : null;
+
   return {
     onPasteLink,
     onPhoto,
     askText: wordsWithoutLinks,
-    fieldAfterPaste: (text, url) => (linkIn(text) === url && wordsWithoutLinks(text) === null ? "" : text),
+    fieldAfterPaste: (text, url) => {
+      const all = linksIn(text);
+      return all.includes(url) && wordsWithoutLinks(text) === null && all.every((u) => carded.current.has(u)) ? "" : text;
+    },
     interleave: (items) => {
       // One flat, keyed list: a card keeps its place in the tree when a turn is added, so it is never remounted.
       const out: ReactNode[] = [];
@@ -187,9 +208,10 @@ export function useLinksAndPosters(o: LinksAndPostersOptions): LinksAndPosters {
         out.push(<Fragment key={item.key}>{item.node}</Fragment>);
       });
       for (const e of extras) if (e.at >= items.length) out.push(card(e));
+      out.push(spoken);
       return out;
     },
-    tail: extras.filter((e) => e.at >= o.turns).map(card),
+    tail: [...extras.filter((e) => e.at >= o.turns).map(card), spoken],
     any: extras.length > 0,
   };
 }

@@ -230,6 +230,78 @@ describe("the box, seen from the app (open rows pui05)", () => {
   });
 });
 
+describe("a link that comes again, many links, links and no words", () => {
+  const cards = () => screen.queryAllByTestId(/^link-(web|refused)$/);
+  const A = "https://www.lantern-house.example/menu";
+  const start = async () => {
+    const s = await setup({ signedIn: false });
+    render(s.wrap(<TillyHeaderButton context={contextFor("activity")} />));
+    await open();
+    return s;
+  };
+
+  it("its card moves to the end, the same card, and it is spoken", async () => {
+    await start();
+    paste(A);
+    const answer = await screen.findByTestId("link-answer");
+    paste("Rooftops in Westlands");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("turn-done");
+    expect(screen.getByTestId("link-again").textContent).toBe("");
+    paste(A);
+    await waitFor(() => expect(screen.getByTestId("link-again").textContent).toBe("The card for lantern-house.example moved to the end."));
+    expect(screen.getByTestId("link-again").getAttribute("aria-live")).toBe("polite");
+    const order = [...(await answers()).querySelectorAll("[data-testid='link-web'], [data-testid='turn-done']")].map((el) => el.getAttribute("data-testid"));
+    expect(order).toEqual(["turn-done", "link-web"]);
+    expect(screen.getByTestId("link-answer")).toBe(answer);
+  });
+
+  it("cards for the first three links; with no words the fourth stays, and only it is asked", async () => {
+    await start();
+    const four = "https://a.example https://b.example https://c.example https://d.example";
+    paste(four);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(field()).toHaveProperty("value", four);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(hold.ask).toHaveBeenCalledTimes(1));
+    expect(sentTexts()).toEqual(["https://d.example"]);
+    expect(cards()).toHaveLength(3);
+  });
+
+  it("two links and no words: the field empties and nothing is asked", async () => {
+    await start();
+    paste(`${A} https://tickets.example/jazz`);
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    expect(field()).toHaveProperty("value", "");
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    await tick();
+    expect(hold.ask).not.toHaveBeenCalled();
+    expect(net).not.toHaveBeenCalled();
+  });
+
+  it("an address still being typed is not lost when another is pasted before it", async () => {
+    await start();
+    for (const part of ["h", "ht", "htt", "http", "https", "https:", "https:/", "https://", "https://t"]) paste(part);
+    paste(`${A} https://t`);
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(field()).toHaveProperty("value", `${A} https://t`);
+  });
+
+  it("a double tap on a suggested question asks once", async () => {
+    const ask = vi.fn<TillyPort["ask"]>(() => new Promise<never>(() => undefined));
+    hold.port = { ...hold.port!, ask };
+    await start();
+    const prompt = screen.getByRole("button", { name: "What's on now near me" });
+    fireEvent.click(prompt);
+    fireEvent.click(prompt);
+    await tick();
+    expect(ask).toHaveBeenCalledTimes(1);
+    // A different suggestion is still asked.
+    fireEvent.click(screen.getByRole("button", { name: "Date idea under 3,000" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+  });
+});
+
 describe("a photo in the sheet", () => {
   it("signed out: one line and a Sign in button, with no picker and no page change", async () => {
     const s = await setup({ signedIn: false });

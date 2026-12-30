@@ -93,7 +93,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
     threadRef.current = thread;
   }, [ctx, thread]);
   const conversationId = useRef(uuid());
-  const inflight = useRef<{ ctrl: AbortController; id: string } | null>(null);
+  const inflight = useRef<{ ctrl: AbortController; id: string; prompt: string } | null>(null);
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
@@ -127,7 +127,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
     const request = askFor(ctxRef.current, prompt);
     const ctrl = new AbortController();
     const id = uuid();
-    inflight.current = { ctrl, id };
+    inflight.current = { ctrl, id, prompt };
     const prevRun = opts.followUp ? [...threadRef.current.turns].reverse().find((t) => t.runId)?.runId : undefined;
     dispatch({ type: "start", id, text: request.text ?? "", mode: "text" });
     setNotice(null);
@@ -225,7 +225,10 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
         context={ctx ? { label: ctx.label } : null}
         onClearContext={() => setCtx(null)}
         prompts={offline ? [] : promptsFor(ctx)}
-        onPrompt={(p) => void ask(p)}
+        onPrompt={(p) => {
+          // A second tap on a suggestion that is being answered asks nothing: the first one stands.
+          if (inflight.current?.prompt !== p) void ask(p);
+        }}
         value={text}
         onChangeText={setText}
         onSend={(t) => {

@@ -10,3 +10,10 @@ Commit tested: b8ba3f4b87116093e91dae8365e4537c6e66c01f (detached checkout). Nod
 ## Part 1: web (apps/web)
 - vitest run, alone: "Test Files  243 passed (243)" / "Tests  3257 passed (3257)"
 - Build with size check (first-screen-check): "First screens: 67 measured, 0 over 300.0 KB; biggest /plans/00000000-0000-4000-8000-000000000000 at 299.7 KB."
+
+## Part 2: website (apps/site)
+- pnpm test: "# tests 63" / "# pass 63" / "# fail 0" / "# skipped 0"
+- pnpm build, Netlify forms (default): "0 errors" / "0 warnings" / "0 hints" / "15 page(s) built"
+- pnpm build, Supabase forms (made-up address and key): "0 errors" / "0 warnings" / "0 hints" / "15 page(s) built"
+- Browser checks against the dev server (port 5184): forms 12 of 12 "ok", exit 0; accessibility "No WCAG A/AA problems found.", exit 0.
+  Their first try did not start (the pinned browser build is not in this container); they ran with the installed Chromium, linked from outside the repo.

@@ -1,6 +1,7 @@
 import { Gateway, type GatewayDeps } from '../gateway.js';
 import type { GatewayConfig } from '../config.js';
 import { classify } from '../flows/scope-guard.js';
+import type { PhoneHash } from '../privacy/hash.js';
 import { normalisePhone } from '../privacy/redact.js';
 import type { InboundEvent } from '../webhook/parse.js';
 import { type BookingPort, MemoryBookingPort } from './booking.js';
@@ -66,6 +67,11 @@ export class PeopleGateway extends Gateway {
     c.windows.opened(who, ev.at, 'people');
     if (await this.people.handle(ev)) return true;
     return super.handleEvent(ev);
+  }
+
+  override async stopNumber(who: PhoneHash, sentAt: Date): Promise<void> {
+    await super.stopNumber(who, sentAt);
+    await this.people.onStop(who);
   }
 
   /** Run every minute with the gateway's own tick. With the flow off, the plans already open still finish. */

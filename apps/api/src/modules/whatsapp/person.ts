@@ -1,4 +1,5 @@
 import { type Db, isoReq, type Tx } from "../../lib/db";
+import { DELETION_WORDING } from "../consents/deletion";
 import { sentNoEarlier, type PersonKind } from "./lib";
 
 /**
@@ -25,14 +26,18 @@ export interface Answer {
 
 /**
  * The accounts behind a number: the one whose number it is now, else the ones it was linked to. `owner` is set
- * for the first. `digits`: the number itself, from the gateway's vault.
+ * for the first. `digits`: the number itself, from the gateway's vault. An account marked for deletion counts too:
+ * its no holds. `deleting`: when they asked for that.
  */
-export async function accountsBehind(tx: Tx, hash: string, digits: string | undefined): Promise<{ userId: string; owner: boolean }[]> {
-  return tx<{ userId: string; owner: boolean }[]>`
+export async function accountsBehind(tx: Tx, hash: string, digits: string | undefined): Promise<{ userId: string; owner: boolean; deleting: Date | null }[]> {
+  return tx<{ userId: string; owner: boolean; deleting: Date | null }[]>`
     with own as (select private.user_by_phone(${digits ? `+${digits}` : null}) as id)
-    select u.id as user_id, u.id is not distinct from (select id from own) as owner from public.users u
-     where u.deleted_at is null
-       and u.id in (select id from own
+    select u.id as user_id, u.id is not distinct from (select id from own) as owner,
+           case when u.deleted_at is not null then
+             coalesce((select max(r.created_at) from public.data_requests r where r.user_id = u.id and r.type = 'delete'
+                                                                             and r.status in ('received', 'in_progress')), u.updated_at) end as deleting
+      from public.users u
+     where u.id in (select id from own
                     union select user_id from public.whatsapp_contacts where phone_hash = ${hash}
                     union select member_ref::uuid from public.whatsapp_member_links
                      where phone_hash = ${hash} and member_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
@@ -41,7 +46,8 @@ export async function accountsBehind(tx: Tx, hash: string, digits: string | unde
 
 /**
  * The no that counts for this number, or null. The answer of the account whose number it is decides; if there is
- * none, any no of an account the number was linked to. News and offers need both yeses.
+ * none, any no of an account the number was linked to. News and offers need both yeses. An account that is to be
+ * deleted says no, whatever it answered before.
  */
 export async function noOf(tx: Tx, hash: string, digits: string | undefined, setting: Setting): Promise<Answer | null> {
   const accounts = await accountsBehind(tx, hash, digits);
@@ -49,7 +55,10 @@ export async function noOf(tx: Tx, hash: string, digits: string | undefined, set
   const rows = await tx<Answer[]>`
     select distinct on (user_id) user_id, granted, wording_version, surface, at from public.consents
      where user_id = any(${accounts.map((a) => a.userId)}::uuid[]) and type = ${setting} order by user_id, seq desc`;
-  const owner = accounts.find((a) => a.owner)?.userId;
+  const deciding = accounts.find((a) => a.owner);
+  const going = deciding ? (deciding.deleting ? deciding : undefined) : accounts.find((a) => a.deleting);
+  if (going) return { userId: going.userId, granted: false, wordingVersion: DELETION_WORDING, surface: "app", at: new Date(isoReq(going.deleting!)) };
+  const owner = deciding?.userId;
   const own = rows.find((r) => r.userId === owner);
   const no = own ? (own.granted ? undefined : own) : rows.find((r) => !r.granted);
   return no ? { ...no, at: new Date(isoReq(no.at)) } : null;

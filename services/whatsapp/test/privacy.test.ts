@@ -149,9 +149,14 @@ describe('second review round: returning people keep their consent proof', () =>
     await d.say(A, `JOIN ${PLAN.code}`);
     await d.gw.forgetPerson(d.ref(A));
     d.clock.advance(100 * DAY);
+    // Writing to us again brings no old yes back: the account was deleted. Only a new yes counts.
     await d.say(A, `JOIN ${PLAN.code}`);
+    expect(d.gw.ctx.consent.has(d.hash(A), 'wa_plan_updates')).toBe(false);
+    await d.say(A, 'START');
     d.clock.advance(800 * DAY);
     await d.gw.tick();
     expect(d.gw.ctx.consent.has(d.hash(A), 'wa_plan_updates')).toBe(true);
+    // The first yes, its end with the account, and the new yes: all three are kept.
+    expect(d.gw.ctx.consent.history(d.hash(A)).filter((c) => c.kind === 'wa_plan_updates').map((c) => c.granted)).toEqual([true, false, true]);
   });
 });

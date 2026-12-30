@@ -5,6 +5,8 @@ import { conflict } from "../../lib/errors";
 import { loadWhatsappConfig, type WhatsappConfig } from "./config";
 import { whatsappRoutes } from "./contract";
 import { mountExtraRoutes } from "./mount";
+import { knowNumbers } from "./held";
+import { PhoneHasher } from "./lib";
 import { venueOwnHandlers, whatsappHandlers } from "./routes";
 import { mountWhatsappWebhook } from "./webhook";
 
@@ -19,6 +21,7 @@ export { WhatsappRuntime } from "./runtime";
  * before `app.notFound`.
  */
 export function mountWhatsapp(app: Hono, deps: Deps, cfg: WhatsappConfig): void {
+  knowNumbers(deps, new PhoneHasher(cfg.gateway.phoneHashPepper));
   mountWhatsappWebhook(app, deps, cfg);
   mountExtraRoutes(app, deps, whatsappRoutes, whatsappHandlers(cfg));
 }

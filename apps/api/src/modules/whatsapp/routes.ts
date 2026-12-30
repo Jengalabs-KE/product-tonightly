@@ -5,11 +5,13 @@ import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { toE164 } from "../../lib/phone";
 import { retrying } from "../consents/retry";
-import { lockConsent } from "../consents/switch";
+import { latestRow, lockConsent } from "../consents/switch";
 import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./adapters";
 import type { WhatsappConfig } from "./config";
 import type { whatsappRoutes } from "./contract";
+import { whatsappAnswer } from "./held";
 import { enqueueWhatsapp } from "./jobs";
+import { stopWaits } from "./waits";
 import { PEOPLE_KIND } from "./people";
 import { summarySession, type Session } from "../../../../../services/whatsapp/src/people/index";
 import { PhoneHasher, TEMPLATES, type TemplateName, templateSubmission } from "./lib";
@@ -71,11 +73,13 @@ async function venueWhatsapp(tx: Tx, placeId: string) {
     select o.phone_hash, o.whatsapp_number as number, o.opted_in_at, o.opted_out_at, o.paused, o.how,
            exists (select 1 from public.whatsapp_optouts x where x.phone_hash = o.phone_hash) as stopped
       from public.venue_messaging_optins o where o.place_id = ${placeId} and o.channel = 'whatsapp'`;
+  // A STOP counts from the moment it came in, also while it is still to be handled.
+  const stopped = o && (o.stopped || (o.phoneHash !== null && (await stopWaits(tx, o.phoneHash)) !== null));
   const [pending] = await tx<{ n: number }[]>`
     select count(*)::int as n from public.whatsapp_claim_codes where place_id = ${placeId} and purpose = 'optin' and used_at is null and expires_at > now()`;
   const state: "off" | "pending" | "on" | "paused" | "stopped" = !o
     ? pending!.n > 0 ? "pending" : "off"
-    : o.stopped ? "stopped" : o.optedOutAt ? (pending!.n > 0 ? "pending" : "off") : o.paused ? "paused" : "on";
+    : stopped ? "stopped" : o.optedOutAt ? (pending!.n > 0 ? "pending" : "off") : o.paused ? "paused" : "on";
   return {
     state,
     numberEndsWith: o ? endsWith(o.number.replace(/\D/g, "")) : null,
@@ -418,29 +422,14 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
 
 /**
  * What the app says about WhatsApp for this account. "Off" is true as soon as it is saved: the gateway asks the
- * same answer before each message (person.ts). Someone who never answered in the app, but said yes in a chat on
- * WhatsApp before they had an account, does get messages: that says "on", so they can turn it off.
+ * same answer before each message (person.ts). The same rules as the list of consents (held.ts).
  */
 async function myWhatsapp(deps: Deps, userId: string, g: WhatsappConfig["gateway"]) {
   return deps.db.service(userId, async (tx) => {
-    const rows = await tx<{ type: string; granted: boolean }[]>`
-      select distinct on (type) type, granted from public.consents where user_id = ${userId} and type in ('whatsapp_reminders', 'marketing')
-       order by type, seq desc`;
-    const answer = (t: string) => rows.find((r) => r.type === t)?.granted;
-    const planUpdates = answer("whatsapp_reminders") ?? (await yesInChat(tx, userId, g.phoneHashPepper));
-    return { planUpdates, marketing: planUpdates && answer("marketing") === true, chatLink: `https://wa.me/${g.displayNumber}` };
+    const planUpdates = (await whatsappAnswer(tx, deps, userId, await latestRow(tx, userId, "whatsapp_reminders")))?.granted === true;
+    const marketing = planUpdates && (await latestRow(tx, userId, "marketing"))?.granted === true;
+    return { planUpdates, marketing, chatLink: `https://wa.me/${g.displayNumber}` };
   });
-}
-
-/** Does the gateway hold a yes to plan updates for this account's own number, and no STOP? */
-async function yesInChat(tx: Tx, userId: string, pepper: string): Promise<boolean> {
-  const [u] = await tx<{ phone: string | null }[]>`select private.wa_user_phone(${userId}) as phone`;
-  if (!u?.phone) return false;
-  const hash = new PhoneHasher(pepper).hash(u.phone);
-  const [r] = await tx<{ granted: boolean }[]>`
-    select l.granted and not exists (select 1 from public.whatsapp_optouts o where o.phone_hash = l.phone_hash) as granted
-      from public.whatsapp_consent_log l where l.phone_hash = ${hash} and l.kind = 'wa_plan_updates' order by l.seq desc limit 1`;
-  return r?.granted ?? false;
 }
 
 /**

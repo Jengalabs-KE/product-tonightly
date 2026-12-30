@@ -19,7 +19,7 @@ import { Sender, type SenderDeps, type SendKeyStore } from './send/sender.js';
 import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
 import { type Line, ServiceWindows } from './send/windows.js';
-import { classify, classifyText } from './flows/scope-guard.js';
+import { asksToStop, classify, classifyText } from './flows/scope-guard.js';
 import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
 import { type Change, cloneSnapshot, diffSnapshots, emptySnapshot, type Snapshot } from './store/snapshot.js';
@@ -53,6 +53,8 @@ export interface GatewayDeps {
   templateApproved?: (name: TemplateName) => boolean;
   /** A person's own setting in the app, asked before every message to them (send/sender.ts). */
   personSaysNo?: SenderDeps['personSaysNo'];
+  /** A no that was given and is not carried out yet (Sender). The host reads its queue. */
+  noWaits?: SenderDeps['noWaits'];
   onBudgetAlert?: (level: 'warn' | 'over' | 'hard_stop', report: DailyReport) => void;
   random?: () => number;
 }
@@ -105,6 +107,7 @@ export class Gateway {
       optOut,
       consent,
       ...(deps.personSaysNo ? { personSaysNo: deps.personSaysNo } : {}),
+      ...(deps.noWaits ? { noWaits: deps.noWaits } : {}),
       logger,
       allowedLinkHosts: linkHosts(cfg),
       ...(deps.random ? { random: deps.random } : {}),
@@ -206,9 +209,19 @@ export class Gateway {
     const line = this.lineOf(ev.phoneNumberId);
     if (!line) return false;
     const asVenue = (line === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from));
-    if (asVenue) return ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop';
-    const intent = classify(ev.content);
-    return intent.kind === 'stop' || (intent.kind === 'tap' && intent.payload.action === 'stop');
+    return asksToStop(ev.content, Boolean(asVenue));
+  }
+
+  /**
+   * A STOP whose words are gone before it could be handled (the host keeps a message for a short time only): it still
+   * holds, for this number and for the venue behind it. No answer goes out, there is nothing left to answer.
+   */
+  async stopNumber(who: PhoneHash, sentAt: Date): Promise<void> {
+    const c = this.ctx;
+    c.optOut.add(who, sentAt);
+    c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, c.clock.now());
+    const venue = c.venues.byPhone(who);
+    if (venue) await venueOptOut(c, venue, 'whatsapp_stop', sentAt);
   }
 
   /** Would this message lift a STOP? Only START does. */
@@ -389,11 +402,15 @@ export class Gateway {
     return notify.sendTakePrompt(this.ctx, input.memberRef, input.placeName, input.takeLink);
   }
 
-  /** Data subject deletion request (account deleted in the app). */
+  /**
+   * Data subject deletion request (account deleted in the app). Their yes goes first, so that a number that writes
+   * again later starts with none. A venue that takes booking requests on this number keeps it for those.
+   */
   async forgetPerson(memberRef: string): Promise<boolean> {
     const h = this.ctx.contacts.resolve(memberRef);
     if (!h) return false;
-    await forgetContact(this.ctx, h);
+    this.withdraw(h, 'account-deleted-v1');
+    await forgetContact(this.ctx, h, this.ctx.venues.byPhone(h)?.optedIn === true);
     return true;
   }
 
@@ -489,11 +506,15 @@ export class Gateway {
     const c = this.ctx;
     const h = c.contacts.resolve(memberRef);
     if (!h) return false;
-    const now = c.clock.now();
-    for (const kind of ['wa_plan_updates', 'wa_marketing'] as ConsentKind[]) {
-      if (c.consent.has(h, kind)) c.consent.record({ subject: h, kind, granted: false, source: 'app_settings', noticeVersion, at: now });
-    }
+    this.withdraw(h, noticeVersion);
     if (!memberRef.startsWith('wa:')) c.contacts.unlink(memberRef);
     return true;
+  }
+
+  private withdraw(h: PhoneHash, noticeVersion: string): void {
+    const { consent, clock } = this.ctx;
+    for (const kind of ['wa_plan_updates', 'wa_marketing'] as ConsentKind[]) {
+      if (consent.has(h, kind)) consent.record({ subject: h, kind, granted: false, source: 'app_settings', noticeVersion, at: clock.now() });
+    }
   }
 }

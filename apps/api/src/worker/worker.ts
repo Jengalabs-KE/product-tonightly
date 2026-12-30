@@ -1,5 +1,6 @@
 import type { Deps } from "../deps";
-import { DEADLINE_JOBS, isOff, jobHandlers, OFF_COMMANDS, OFF_JOB, TIMER_JOBS, type JobHandler } from "./handlers";
+import { DEADLINE_JOBS, isOff, jobHandlers, OFF_COMMANDS, OFF_JOB, STOP_JOB, TIMER_JOBS, type JobHandler } from "./handlers";
+import type { Tx } from "../lib/db";
 import { enqueue, type Job } from "./queue";
 
 /** `lost`: the job went to another worker while this one ran it, so nothing was written about it here. */
@@ -20,6 +21,31 @@ const DEADLINE_GIVE_UP = "7 days";
 
 /** How long a job waits after its nth try failed: twice as long each time, an hour at most. */
 const waitAfter = (attempts: number) => Math.min(3600, 5 * 2 ** attempts);
+
+/** Is this job a no that must be carried out? The same rule as `isOff`, for the table `j`. */
+const isNo = (tx: Tx) => tx`((j.kind = ${OFF_JOB} and coalesce(j.payload ->> 'name', '') = any(${[...OFF_COMMANDS]})) or (j.kind = ${STOP_JOB} and j.payload ? 'stop'))`;
+
+/**
+ * Whose no is it? One alarm for each. A gone account has no name any more, so all of those are one.
+ * `whoseSql` is the same for the table `j`.
+ */
+function whose(job: Pick<Job, "id" | "payload">): { key: string; table: string; id: string | null; words: string } {
+  const p = job.payload as Record<string, string | undefined>;
+  if (p.stop) return { key: `stop:${p.stop}`, table: "whatsapp_inbound", id: null, words: 'a "stop" on WhatsApp' };
+  if (p.name?.startsWith("forget")) return { key: "forget", table: "users", id: null, words: "forgetting a gone account on WhatsApp" };
+  if (p.name === "venue_optin") return { key: `venue:${p.placeId}`, table: "places", id: p.placeId ?? null, words: "a venue's WhatsApp setting" };
+  return { key: `user:${p.userId ?? job.id}`, table: "users", id: p.userId ?? null, words: 'a person\'s "WhatsApp off"' };
+}
+const whoseSql = (tx: Tx) => tx`case when j.payload ? 'stop' then 'stop:' || (j.payload ->> 'stop')
+  when j.payload ->> 'name' like 'forget%' then 'forget'
+  when j.payload ->> 'name' = 'venue_optin' then 'venue:' || (j.payload ->> 'placeId')
+  else 'user:' || coalesce(j.payload ->> 'userId', j.id::text) end`;
+
+/** What failed, for the job's row and the log. A database error can name a value: no number stays in it. */
+function errorText(job: Job, e: unknown): string {
+  const msg = e instanceof Error ? `${e.name}: ${e.message}` : "unknown error";
+  return (job.kind.startsWith("whatsapp.") ? msg.replace(/\+?\d(?:[\s().-]?\d){6,}/g, "[number]") : msg).slice(0, 500);
+}
 
 /**
  * The worker: recurring schedules, the job_timers sweep and the job queue, all in Postgres.
@@ -79,16 +105,15 @@ export class Worker {
   }
 
   /**
-   * Jobs whose worker died: back in the queue, or failed if out of tries (a deadline job, or a person's no, is never out of tries). If a fresh job with the
+   * Jobs whose worker died: back in the queue, or failed if out of tries (a deadline job, or a no, is never out of tries). If a fresh job with the
    * same dedupe key is already waiting, the stale one is closed as superseded instead (the waiting
    * one does the same work), so the unique key can never jam the worker.
    */
   async releaseStale(): Promise<void> {
     const keep = [...DEADLINE_JOBS];
-    const off = [...OFF_COMMANDS];
     await this.deps.db.service(null, (tx) => {
       const ends = tx`(j.attempts >= j.max_attempts and j.kind <> all(${keep})
-                       and not (j.kind = ${OFF_JOB} and coalesce(j.payload ->> 'name', '') = any(${off})))`;
+                       and not ${isNo(tx)})`;
       return tx`
       update public.jobs j set
         state = case when ${ends} then 'failed'
@@ -146,7 +171,7 @@ export class Worker {
          where id = ${job.id} and state = 'running' and attempts = ${job.attempts} returning id`);
       return mine.length ? "done" : await this.notMine(job);
     } catch (e) {
-      const msg = (e instanceof Error ? `${e.name}: ${e.message}` : "unknown error").slice(0, 500);
+      const msg = errorText(job, e);
       const last = job.attempts >= job.maxAttempts;
       if (last && DEADLINE_JOBS.has(job.kind)) return await this.retryDeadline(job, msg);
       if (last && isOff(job)) return await this.retryOff(job, msg);
@@ -204,30 +229,30 @@ export class Worker {
   }
 
   /**
-   * A person's no that could not be carried out, out of tries: back in the queue with a longer wait, for as
-   * long as it takes. One alarm per person while any of theirs is waiting.
+   * A no that could not be carried out, out of tries: back in the queue with a longer wait, for as long as it
+   * takes. One alarm for each person or venue while any of theirs is waiting. The alarm holds no number.
    */
   private async retryOff(job: Job, msg: string): Promise<JobOutcome> {
-    const userId = String(job.payload.userId ?? "");
+    const who = whose(job);
     const alarm = await this.deps.db.service(null, async (tx) => {
-      await tx`select pg_advisory_xact_lock(hashtextextended(${`off_alarm:${userId || job.id}`}, 0))`;
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`off_alarm:${who.key}`}, 0))`;
       const mine = await tx`
         update public.jobs set state = 'queued', last_error = ${msg}, locked_by = null, locked_at = null,
                run_at = now() + make_interval(secs => ${waitAfter(job.attempts)}), updated_at = now()
          where id = ${job.id} and state = 'running' and attempts = ${job.attempts} returning id`;
       if (!mine.length) return null;
       const [told] = await tx`
-        select 1 from public.jobs
-         where kind = ${OFF_JOB} and payload ->> 'name' = any(${[...OFF_COMMANDS]}) and result ->> 'alarm' = 'true'
-           and (id = ${job.id} or (payload ->> 'userId' = ${userId} and state in ('queued', 'running'))) limit 1`;
+        select 1 from public.jobs j
+         where ${isNo(tx)} and j.result ->> 'alarm' = 'true'
+           and (j.id = ${job.id} or (${whoseSql(tx)} = ${who.key} and j.state in ('queued', 'running'))) limit 1`;
       if (told) return false;
       await tx`update public.jobs set result = '{"alarm": true}'::jsonb where id = ${job.id}`;
-      await tx`select private.log('whatsapp_off_failing', 'users', ${userId || null}, ${tx.json({ jobId: job.id, name: String(job.payload.name) })})`;
+      await tx`select private.log('whatsapp_off_failing', ${who.table}, ${who.id}, ${tx.json({ jobId: job.id, name: String(job.payload.name ?? "stop") })})`;
       return true;
     });
     if (alarm === null) return await this.notMine(job);
     this.deps.log[alarm ? "error" : "warn"](
-      alarm ? "a person's \"WhatsApp off\" keeps failing; it is tried again until it works" : "job failed",
+      alarm ? `${who.words} keeps failing; it is tried again until it works` : "job failed",
       { jobId: job.id, kind: job.kind, attempt: job.attempts, error: msg },
     );
     return "retry";

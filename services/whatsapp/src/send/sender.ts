@@ -153,6 +153,12 @@ export interface SenderDeps {
    * something they just wrote. When it can not be asked, it throws and nothing is sent. Missing: `consent` decides alone.
    */
   personSaysNo?: (to: PhoneHash, kind: PersonKind, plain: boolean) => Promise<boolean>;
+  /**
+   * Is there a no that was given but not carried out yet: a STOP that came in and is still to be handled, an account
+   * that is gone, a venue that switched off on its page? Asked before every try of every message, on both lines, but
+   * for the one answer to STOP. `plain`: as above. When it can not be asked, it throws and nothing is sent.
+   */
+  noWaits?: (to: PhoneHash, line: Line, plain: boolean) => Promise<boolean>;
   logger: Logger;
   maxAttempts?: number;
   baseBackoffMs?: number;
@@ -164,7 +170,7 @@ export interface SenderDeps {
 /**
  * The only way a message leaves this service. Before every send it checks, in order:
  * opt-out, contact, message shape, 24-hour window (free-form) or consent (templates),
- * daily budget, rate limits, and the person's own setting (`personSaysNo`). Then it sends with retry on temporary errors and tracks status.
+ * daily budget, rate limits, a no that still waits (`noWaits`) and the person's own setting (`personSaysNo`). Then it sends with retry on temporary errors and tracks status.
  */
 export class Sender {
   private readonly maxAttempts: number;
@@ -333,8 +339,10 @@ export class Sender {
   }
 
   private async refusedNow(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendFailure | null> {
+    const plain = message.type !== 'template';
+    if (!opts.allowOptedOut && this.d.noWaits && (await this.d.noWaits(to, opts.line ?? 'people', plain))) return 'opted_out';
     const kind = this.personKind(message, opts);
-    if (kind && this.d.personSaysNo && (await this.d.personSaysNo(to, kind, message.type !== 'template'))) return 'no_consent';
+    if (kind && this.d.personSaysNo && (await this.d.personSaysNo(to, kind, plain))) return 'no_consent';
     // After the wait for that answer, so nothing that came in meanwhile is missed.
     if (this.d.optOut.has(to) && !opts.allowOptedOut) return 'opted_out';
     if (message.type === 'template' && !this.d.consent.has(to, TEMPLATES[message.name].needs)) return 'no_consent';

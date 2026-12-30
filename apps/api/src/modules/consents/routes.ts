@@ -4,6 +4,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { enqueueWhatsapp } from "../whatsapp/enqueue";
+import { knowsNumbers, whatsappAnswer } from "../whatsapp/held";
 import { clearAfterNo } from "./clear";
 import { retrying } from "./retry";
 import { latestConsent, lockConsent, personalisationCopy, readConsent, syncPersonalisationCopy, toConsent, type Row } from "./switch";
@@ -22,11 +23,18 @@ export async function requireConsent(tx: Tx, userId: string, type: z.infer<typeo
 }
 
 export const consentHandlers: Handlers = {
+  /**
+   * The latest answer for each consent. The line for WhatsApp says what happens: a STOP on WhatsApp is a no, and a
+   * yes given in a chat there, before any answer in the app, is a yes (whatsapp/held.ts).
+   */
   listConsents: handler("listConsents", async ({ deps, user }) => {
     const rows = await deps.db.asUser(user.userId, (tx) => tx<Row[]>`
       select distinct on (type) type, granted, wording_version, surface, at from public.consents
        where user_id = ${user.userId} order by type, seq desc`);
-    return { consents: rows.map(toConsent) };
+    if (!knowsNumbers(deps)) return { consents: rows.map(toConsent) };
+    const stored = rows.find((r) => r.type === "whatsapp_reminders") ?? null;
+    const now = await deps.db.service(user.userId, (tx) => whatsappAnswer(tx, deps, user.userId, stored));
+    return { consents: [...rows.filter((r) => r !== stored), ...(now ? [now] : [])].map(toConsent) };
   }),
 
   /**

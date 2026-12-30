@@ -91,12 +91,13 @@ export interface CleanupReport {
   done: { cleared: number; newerYes: number; failed: number } | null;
 }
 
-/** The own numbers of everyone whose latest answer to WhatsApp, or to news and offers, is a no. */
+/** The own numbers of everyone whose latest answer to WhatsApp, or to news and offers, is a no. Also of accounts that are to be deleted. */
 async function ownNumbers(tx: Tx, hashPhone: (phone: string) => string): Promise<OwnNumbers> {
   const rows = await tx<{ userId: string; phone: string | null }[]>`
-    select user_id, private.wa_user_phone(user_id) as phone
-      from (select distinct user_id from (select distinct on (user_id, type) user_id, granted from public.consents
-              where type in ('whatsapp_reminders', 'marketing') order by user_id, type, seq desc) a where not granted) n`;
+    select u.id as user_id, private.decrypt_contact(u.phone_enc) as phone
+      from public.users u join (select distinct user_id from (select distinct on (user_id, type) user_id, granted from public.consents
+              where type in ('whatsapp_reminders', 'marketing') order by user_id, type, seq desc) a where not granted) n on n.user_id = u.id
+     where u.phone_enc is not null`;
   const known = rows.filter((r) => r.phone);
   return { userIds: known.map((r) => r.userId), hashes: known.map((r) => hashPhone(r.phone!)) };
 }

@@ -9,7 +9,7 @@ export type { BookingRequestInput, BookingRequestResult, VenueOptInInput } from 
 export { RefusedError } from './flows/venue.js';
 export type { MemberNotice, NotifyResult } from './flows/notify.js';
 export type { Vote } from './flows/payloads.js';
-export { classify } from './flows/scope-guard.js';
+export { asksToStop, classify } from './flows/scope-guard.js';
 export type { ConsentKind } from './privacy/consent.js';
 export { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 export { sentNoEarlier } from './privacy/optout.js';

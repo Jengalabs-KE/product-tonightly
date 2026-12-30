@@ -91,16 +91,19 @@ export async function sweepRetention(ctx: FlowContext, idempotency: IdempotencyS
 /**
  * Deletes what this service holds about one person: number, plan threads, pending posters,
  * delivery rows, window, contact links, poster counters and the poster images they sent. The opt-out hash stays (so we never message them),
- * and consent rows stay as proof of consent until their own retention ends.
+ * and consent rows stay as proof of consent until their own retention ends. `keepNumber`: the number is also a
+ * venue's that takes booking requests. Only what is about the person goes.
  */
-export async function forgetContact(ctx: FlowContext, hash: PhoneHash): Promise<void> {
-  ctx.vault.delete(hash);
-  ctx.consent.markGone(hash, ctx.clock.now());
+export async function forgetContact(ctx: FlowContext, hash: PhoneHash, keepNumber = false): Promise<void> {
+  if (!keepNumber) {
+    ctx.vault.delete(hash);
+    ctx.consent.markGone(hash, ctx.clock.now());
+    ctx.statuses.forgetRecipient(hash);
+    ctx.windows.forget(hash);
+  }
   for (const key of ctx.posterCounts.keys()) if (key.startsWith(`${hash}:`)) ctx.posterCounts.delete(key);
   for (const m of await ctx.media.list()) if (m.owner === hash) await ctx.media.delete(m.key);
   ctx.threads.forget(hash);
   ctx.pendingPosters.take(hash);
-  ctx.statuses.forgetRecipient(hash);
-  ctx.windows.forget(hash);
   ctx.contacts.forget(hash);
 }

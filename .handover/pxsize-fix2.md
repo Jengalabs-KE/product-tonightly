@@ -79,7 +79,8 @@ it 3,500 and 4,500 to 4,300 and 5,000). No other older test is changed.
   second look at it then waits for the rest of its time, as on `main`.
 - The 4.5 seconds was not measured again on a slow line here. The check report tried it.
 - `STATUS.md` and `docs/OPEN-ITEMS.md` are not changed: not in this task.
-- The assigned branch's name does not follow the repository's rule for branch names.
+- The assigned branch's name does not follow the repository's rule for branch names. The automatic message of the
+  joining commit `f7f686c9c` repeats that name. It was pushed already, and history is not rewritten.
 
 ## What is left
 

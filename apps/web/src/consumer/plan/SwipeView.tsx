@@ -1,6 +1,6 @@
 "use client";
 // The full vote's swipe view: one card at a time. Drawn only after "Swipe" is picked.
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { TABLE_STATUS_TEXT } from "./lightContract";
 import { Tag, Text } from "@tonightly/ui-web/v2";
 import { artFor, artVariant } from "../lib/format";
@@ -18,9 +18,15 @@ export function SwipeView({ top, left, onVote, toCardRef }: { top: Pitch | undef
     // A browser that does not focus a tapped button leaves the keyboard on the page itself.
     if (document.activeElement === tab || document.activeElement === document.body) box.current?.querySelector<HTMLElement>(".tn-swipe-top")?.focus();
   }, [toCardRef]);
+  // Each pitch is a card of its own, so the keyboard would fall back to the page when the card changes. It goes on to
+  // the new card when it was on the old one. React sends no blur for a card it takes away, so this stays true then.
+  const onCard = useRef(false);
+  useLayoutEffect(() => {
+    if (onCard.current && document.activeElement === document.body) box.current?.querySelector<HTMLElement>(".tn-swipe-top")?.focus({ preventScroll: true });
+  }, [top?.id]);
   if (!top) return <Notice tone="success">You&apos;ve voted on every pitch. Switch to List to change a vote.</Notice>;
   return (
-    <div className="plw-swipe" ref={box}>
+    <div className="plw-swipe" ref={box} onFocus={(e) => (onCard.current = e.target.classList.contains("tn-swipe-top"))} onBlur={() => (onCard.current = false)}>
       <SwipeCard
         key={top.id}
         name={top.target?.name ?? "A pitch"}

@@ -229,12 +229,12 @@ describe("no clear answer is neither a yes nor a no", () => {
 describe("how long the answer is waited for", () => {
   afterEach(() => void vi.useRealTimers());
 
-  it("is 3 seconds on a plan or party link and 4 on the pages of a signed-in person", () => {
-    expect([TERMS_CHECK_MS, TERMS_PAGE_CHECK_MS]).toEqual([3000, 4000]);
+  it("is 3 seconds on a plan or party link and 4.5 on the pages of a signed-in person", () => {
+    expect([TERMS_CHECK_MS, TERMS_PAGE_CHECK_MS]).toEqual([3000, 4500]);
   });
 
   // On a slow line the API client and its schemas come first, so the answer can take more than 3 seconds.
-  it.each([[3500, true], [4500, false]])("an answer after %i ms is in time for the terms step on this page: %s", async (after, inTime) => {
+  it.each([[4300, true], [5000, false]])("an answer after %i ms is in time for the terms step on this page: %s", async (after, inTime) => {
     vi.useFakeTimers();
     _resetTermsChecks();
     const api = { call: () => new Promise((done) => setTimeout(() => done({ agreed: false, version: null }), after)) };
@@ -247,6 +247,18 @@ describe("how long the answer is waited for", () => {
     await vi.advanceTimersByTimeAsync(after);
     expect(noted()).toEqual(ASK);
     expect(mustAskTerms(ID)).toBe(inTime);
+  });
+
+  it("is the caller's own, where the caller gives one", async () => {
+    vi.useFakeTimers();
+    _resetTermsChecks();
+    const api = { call: () => new Promise(() => undefined) };
+    let wentOn = false;
+    void checkTerms(api as never, ID, () => true, TERMS_CHECK_MS).then(() => (wentOn = true));
+    await vi.advanceTimersByTimeAsync(TERMS_CHECK_MS - 1);
+    expect(wentOn).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(wentOn).toBe(true);
   });
 });
 

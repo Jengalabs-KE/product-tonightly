@@ -187,8 +187,12 @@ test('delete-account words: what is called off, what stays, and the album goes w
   const page = text(read('delete-account/index.html')).replace(/ ([.,:])/g, '$1');
   assert.match(app, /If nobody else in it can run it, it is called off when your account is deleted\./);
   assert.match(app, /We also keep some records, such as proof of your consents/);
-  assert.match(app, /records of what you approved, as we showed it to you, and of what Plansy did for you \(7 years\)/);
-  assert.match(app, /What you approved for a table booking can include the name and notes you gave, even after the booking itself no longer has them\./);
+  assert.match(app, /records of what you approved and of what Plansy did for you \(7 years\)/);
+  // pxL2: what is left of an approval, once in the table of keep times, once where deletion is told, and on the delete-account page.
+  const approvals = 'After your account is deleted, a record of what you approved keeps only that you approved it, for what and when: our nightly clean-up removes the name and notes you typed, once the approval is used or has run out.';
+  assert.equal(app.split(approvals).length, 3);
+  assert.equal(page.split(approvals).length, 2);
+  assert.ok(!/even after the booking itself no longer has them/.test(app + page), 'a page still says the name and notes stay');
   assert.match(app, /Records of what you approved, as we showed it to you, such as a table booking with its name and notes 7 years/);
   assert.match(read('privacy/app/index.html'), /<a href="\/delete-account\/#what-we-keep"/);
   assert.match(app, /Things you typed for others, such as a plan's title, a crew's name, a note on a suggestion or a friend's name, can stay in their plans and crews\./);

@@ -3,14 +3,14 @@
 Status: finished.
 
 - Model: the one set in the task brief (not named in this public file). Effort: medium.
-- Start: `origin/main` at `31dbdfcc9`. `main` has moved by one commit since (web app only; nothing under `apps/mobile`).
+- Start: `origin/main` at `31dbdfcc9`. `main` has moved by one commit since (web app, and a line in `docs/OPEN-ITEMS.md`; nothing under `apps/mobile`). When landing, keep both changes in that file.
 - Tests only. No source file and no saved picture changed.
 
 ## The two known reds: cause shown, then mended
 
 Each was made to happen on purpose with a temporary delay (two throw-away files, deleted, not committed).
 
-1. **"a person to add is a row that answers and ticks"** (`plan/__tests__/premiumFeel.test.tsx`). Delay: React's next turn made 100 ms late. Red every time, with four others in the same file: the press was sent before the row listened. Now the test waits until the row listens.
+1. **"a person to add is a row that answers and ticks"** (`plan/__tests__/premiumFeel.test.tsx`). Delay: React's next turn made 100 ms late. Red, with three other press tests in the same file (and the winner test, which read the success tap before it was sent): the press was sent before the row listened. Now the test waits until the row listens.
    Not a fault of the page: the gap is between drawing and React's next turn, under one frame with no delay, which a person cannot press inside.
 2. **The saved picture of the Event page** (`ui/__tests__/screens.test.tsx`). Delay: one reply 400 ms late, each in turn. Red on the venue's reply, as reported. Now the test waits until every read has been answered.
 
@@ -20,7 +20,7 @@ No row for a fault of the page was needed: every lost press found was inside tha
 
 - **Late reply, on the files with saved pictures:** red on many more than the Event page (Today, Explore, Explore feed, Place, Me and Plus pages, Takes, Activity, Seen and others). One wait mends them all.
 - **Explore's saved picture** is of its rows still loading. It was so only by luck of timing. The test now holds the rows' replies back on purpose and waits for the rest, so the saved picture is unchanged.
-- **React made late, whole phone app:** 19 test files' worth of presses and steps went red over two passes. All are mended except those in files left alone (below).
+- **React made late, whole phone app:** the first pass turned 53 tests red (most of them saved pictures); after the first mends, 19 in 14 files; after the rest, 5 in the held files. The 2 in `search/premium` came on top once its change was taken back. All are mended except those in files left alone (below).
 
 ## Left alone (held or running branches change these files or their pages)
 

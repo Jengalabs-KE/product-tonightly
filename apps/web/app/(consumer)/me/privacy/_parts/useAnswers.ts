@@ -5,10 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { RequestOf } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import type { ConsentRow } from "@/src/consumer/me/consentFlow";
+import { noWaits, recordTilly, saveNoAgain, watchNo } from "@/src/consumer/me/tillyAnswer";
 
 export type Answers = {
   status: "loading" | "failed" | "ready";
   rows: ConsentRow[];
+  /** A no to Tilly that this browser could not save yet. It holds here, whatever the rows say. */
+  unsaved: boolean;
   /** Asks the server again. The switches stay as they are meanwhile; if it fails, they go. */
   reload: () => Promise<void>;
   /** After a failed load: shows loading, then asks again. */
@@ -18,41 +21,74 @@ export type Answers = {
 };
 
 export function useAnswers(): Answers {
-  const { api } = useSession();
+  const { api, state, accountId } = useSession();
+  const me = state.me?.id;
   const [status, setStatus] = useState<Answers["status"]>("loading");
   const [rows, setRows] = useState<ConsentRow[]>([]);
+  const [unsaved, setUnsaved] = useState(false);
   // Only the newest load counts, and none that started before an answer was recorded.
   const turn = useRef(0);
+  /** How many answers are being saved here now: each shows itself when it is done. */
+  const recording = useRef(0);
 
-  const reload = useCallback(() => {
+  const reload = useCallback((): Promise<void> => {
     const mine = ++turn.current;
-    return api.call("listConsents").then(
+    const waited = !!me && noWaits(me);
+    // Saved while this was read: the rows may be older than that, so they are read once more.
+    const read = async () => {
+      const first = await api.call("listConsents");
+      return waited && !noWaits(me) && mine === turn.current ? api.call("listConsents") : first;
+    };
+    return read().then(
       (r) => {
         if (mine !== turn.current) return;
+        setUnsaved(!!me && noWaits(me));
         setRows(r.consents);
         setStatus("ready");
       },
       () => {
-        if (mine === turn.current) setStatus("failed");
+        if (mine !== turn.current) return;
+        setUnsaved(!!me && noWaits(me));
+        setStatus("failed");
       },
     );
-  }, [api]);
-  useEffect(() => {
+  }, [api, me]);
+  // A no that waited is saved (also by another page's part, or in another tab), or one came to wait: shown as it stands.
+  useEffect(() => me ? watchNo(me, () => {
+    if (recording.current) return;
+    setUnsaved(noWaits(me));
     void reload();
+  }) : undefined, [me, reload]);
+  /** Loads the answers. A no that waits here is tried again. */
+  const load = useCallback(() => {
+    void reload();
+    if (me) void saveNoAgain(api, me, () => accountId() === me);
+  }, [api, me, accountId, reload]);
+  useEffect(() => {
+    load();
     const t = turn;
     return () => { t.current++; };
-  }, [reload]);
+  }, [load]);
 
   const retry = () => {
     setStatus("loading");
-    void reload();
+    load();
   };
   const record: Answers["record"] = async (body) => {
-    await api.call("recordConsent", { body });
+    recording.current++;
+    try {
+      // Tilly's counts from the tap, in every open tab.
+      if (body.type === "ai_assistant" && me) await recordTilly(api, me, body, () => accountId() === me);
+      else await api.call("recordConsent", { body });
+    } finally {
+      recording.current--;
+    }
     // A load still on its way started before this answer, so it must not win.
     turn.current++;
+    // Said no in another tab meanwhile: that stands.
+    setUnsaved(!!me && noWaits(me));
     setRows((old) => [...old.filter((r) => r.type !== body.type), { type: body.type, granted: body.granted, wordingVersion: body.wordingVersion, at: new Date().toISOString() }]);
     if (status !== "ready") void reload();
   };
-  return { status, rows, reload, retry, record };
+  return { status, rows, unsaved, reload, retry, record };
 }

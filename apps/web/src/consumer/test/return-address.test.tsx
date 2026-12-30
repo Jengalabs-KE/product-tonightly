@@ -17,6 +17,7 @@ vi.mock("../session/SessionProvider", () => ({ useSession: () => ({ state: { sta
 const { RequireSignIn } = await import("../session/RequireSignIn");
 const { NewPlanSignedOut } = await import("../plan/NewPlanSignedOut");
 const { TopBar } = await import("../components/Nav");
+const { AskForm } = await import("../components/AskForm");
 const { safeNext } = await import("../session/SignIn");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,7 +84,7 @@ describe.each(ASKS)("the account ask on %s", (_name, ask) => {
 describe("the top bar's Sign in", () => {
   it.each(PAGES)("keeps %s", async (_what, address) => {
     at(address, "/explore");
-    await show(<TopBar />);
+    await show(<TopBar ask={<AskForm id="top-ask" />} />);
     expect(returns(".c-top-end")).toEqual([["sign-in", address]]);
   });
 });

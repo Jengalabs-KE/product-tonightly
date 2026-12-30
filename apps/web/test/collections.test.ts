@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OCCASIONS } from "../src/consumer/lib/collections";
 import CollectionPage from "../app/(consumer)/collections/[id]/page";
 import HomePage from "../app/(consumer)/page";
+import { ASK_EXAMPLES } from "../src/consumer/lib/ask";
 
 /**
  * The home page's collection tiles and the page each one opens, with and without published
@@ -61,6 +62,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const home = async () => renderToStaticMarkup(await HomePage());
 const open = async (id: string) => renderToStaticMarkup(await CollectionPage({ params: Promise.resolve({ id }) }));
+
+it("the examples for Tilly on the first page carry a number, never their words", async () => {
+  const to = [...(await home()).matchAll(/href="(\/ask\?[^"]*)"/g)].map((m) => m[1]);
+  expect(to).toEqual(ASK_EXAMPLES.map((_, i) => `/ask?eg=${i}`));
+});
 const tiles = (html: string) => [...html.matchAll(/<a[^>]*class="c-collection"[^>]*>.*?<span class="c-collection-label">([^<]+)<\/span>/gs)].map((m) => m[1]);
 const hrefs = (html: string) => [...html.matchAll(/<a[^>]*href="(\/collections\/[^"]+)"/g)].map((m) => m[1]!);
 

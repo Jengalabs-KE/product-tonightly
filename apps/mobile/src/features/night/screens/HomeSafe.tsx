@@ -15,7 +15,7 @@ import { Appear, useHaptics } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { phaseOf, type NightCard } from "../logic/card";
-import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, crewAskedMe, homeSafeText, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { CHECK_OFFSETS, HOME_SAFE_OFF, SECOND_CHECK_MIN, alertTimes, checkState, checkTime, crewAskedMe, homeSafeText, sharePlanMessage, type CheckState, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
@@ -37,6 +37,14 @@ export function HomeSafeScreen() {
       {(card) => <HomeSafe card={card} n={n} />}
     </NightFrame>
   );
+}
+
+/** When the first check is, or was: said as past once it is. */
+function firstCheckLine(at: number, state: CheckState, now: number, card: NightCard): string {
+  const time = (t: number) => whenText(t, card.planDate, card.tz);
+  if (at > now) return `First check at ${time(at)}.`;
+  if (state === "due") return `The first check is now. We ask once more at ${time(at + SECOND_CHECK_MIN * 60_000)}.`;
+  return `The first check was at ${time(at)}.`;
 }
 
 /** The emergency numbers. They need no plan and nothing from the phone's storage, so they never wait. */
@@ -110,9 +118,12 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   };
 
   const turnOn = async (offset: number) => {
-    const at = checkTime(card, offset);
-    if (at === null) return;
-    await store({ ...HOME_SAFE_OFF, on: true, at });
+    const chosen = checkTime(card, offset);
+    if (chosen === null) return;
+    // Switched on after that time: the first check is now, never at a time already gone (and never "you didn't answer").
+    const t = nowFn();
+    setNow(t);
+    await store({ ...HOME_SAFE_OFF, on: true, at: Math.max(chosen, t) });
   };
 
   // False once the person has left this screen.
@@ -276,11 +287,12 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
               disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
             {s?.on && s.at !== null ? (
               <View style={{ gap: 8, marginTop: 6 }} testID="check-times">
-                <Text variant="caption" color="muted">{`First check at ${whenText(s.at, card.planDate, card.tz)}.`}</Text>
+                <Text variant="caption" color="muted">{firstCheckLine(s.at, state, now, card)}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {CHECK_OFFSETS.map((o) => {
                     const at = checkTime(card, o);
-                    return at === null ? null : (
+                    // A time already gone is not offered (the one already chosen stays, so it can be seen).
+                    return at === null || (at <= now && s.at !== at) ? null : (
                       <Chip key={o} selected={s.at === at} onPress={() => void turnOn(o)}>{o === 0 ? `When it ends (${whenText(at, card.planDate, card.tz)})` : `${o / 60} h later`}</Chip>
                     );
                   })}

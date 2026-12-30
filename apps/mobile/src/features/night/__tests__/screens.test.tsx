@@ -198,6 +198,21 @@ describe("the night: plan card", () => {
     expect(id("saved-copy").textContent).toContain("You're offline");
   });
 
+  it("a plan not saved on this phone says Plansy can't be reached, not that our side broke, and Try again reads it (pxwalk11)", async () => {
+    const { h, planId, venue } = await decidedPlan();
+    env.params = { planId };
+    forgetPlanMemory();
+    h.api.setOffline(true);
+    // The phone itself says it has internet; only Plansy doesn't answer.
+    render(withPorts(h, { device: fakeDevice(), now: Date.now })(<PlanDirectionsScreen />));
+    expect((await find("night-unreached")).textContent).toContain("We can't reach Plansy right now, and this plan wasn't saved on this phone yet.");
+    expect(document.body.textContent).not.toContain("That didn't work on our side");
+    expect(document.body.textContent).not.toContain("You're offline");
+    h.api.setOffline(false);
+    fireEvent.click(id("night-unreached-retry"));
+    expect((await find("night-venue")).textContent).toBe(venue);
+  });
+
   it("shares my plan with a trusted contact from my own WhatsApp", async () => {
     const { h, planId, start, venue } = await decidedPlan();
     await h.kv.set(`tonightly.night.contact.${ME}`, JSON.stringify({ name: "Mum", phone: "+254000345678" }));
@@ -689,6 +704,33 @@ describe("home safe", () => {
     expect(device.alerts.has(planId)).toBe(false);
     await h.analytics.flush();
     expect(h.transport.sent.map((e) => e.name)).toContain("home_safe_confirmed");
+  });
+
+  it("switched on after the night has ended: the first check is now, no time already gone, and no 'you didn't answer' (pxwalk11)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const device = fakeDevice();
+    env.params = { planId };
+    // Two hours ahead of the start is when the night ends (10pm); this is an hour and a half after that.
+    const late = start + 3.5 * H;
+    render(withPorts(h, { device, now: () => late })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    await waitFor(() => expect(device.alerts.get(planId)).toEqual([late, late + 0.5 * H]));
+    expect((await find("check-times")).textContent).toMatch(/The first check is now\. We ask once more at ([A-Z][a-z]{2} )?12am\./);
+    expect(id("check-times").textContent).not.toContain("First check at");
+    // The times already gone are not offered.
+    expect(id("check-times").textContent).not.toContain("When it ends");
+    expect(id("check-times").textContent).not.toContain("1 h later");
+    expect(id("check-times").textContent).toContain("2 h later");
+    expect(id("home-check").textContent).not.toContain("You didn't answer the check");
+  });
+
+  it("once the first check has passed it is said as past, and the chosen time stays in view (pxwalk11)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    await saveHomeSafe(h.deps.kv, ME, planId, { on: true, at: start + 2 * H, homeAt: null, snoozedAt: null, told: false });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 3.25 * H })(<HomeSafeScreen />));
+    expect((await find("check-times")).textContent).toContain("The first check was at 10pm");
+    expect(id("check-times").textContent).toContain("When it ends (10pm)");
   });
 
   it("keeps a trusted contact on this phone only and checks the number", async () => {

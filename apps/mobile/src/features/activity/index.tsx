@@ -227,7 +227,7 @@ export function ActivityScreen() {
 
       <View style={{ marginTop: space[4] }}>
         {feed.error && feed.data ? <Notice tone="dusk">{STALE}</Notice> : null}
-        {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error && !feed.data ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> :
+        {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error && !feed.data ? <LoadError message={feed.error} onRetry={() => { void feed.reload(); void notices.reload(); }} /> :
           items.length === 0 ? (
             <EmptyState kind="no-plans" title="Nothing needs you" body="Invites, votes and plan updates show up here." action="Start a plan" onAction={() => router.push("/plans")} />
           ) : null}

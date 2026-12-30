@@ -248,8 +248,8 @@ describe("a save with no reply in time", () => {
 
   it("a yes: nobody knows, and the page says no more than that; when the answer is there after all it shows it, without a reload", async () => {
     await tap(true);
-    expect(host.textContent).toContain(CONFIRM);
-    expect(host.textContent).not.toContain("That didn't work");
+    // Without a reason: nobody knows that it failed.
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(`${CONFIRM} Try again in a moment.`);
     expect(host.textContent).not.toContain(UNANSWERED);
     expect(sw().hasAttribute("disabled")).toBe(false);
     await act(async () => end.save());

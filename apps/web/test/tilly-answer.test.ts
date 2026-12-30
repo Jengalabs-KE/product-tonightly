@@ -142,6 +142,7 @@ describe("a save that is given up", () => {
     wake();
     await wait(5);
     expect(sent).toEqual([]);
+    expect(localStorage.getItem("tn.tilly-yes")).toBeNull(); // so it is not looked for either
     await expect(a.recordTilly(fine, ME, body(true), () => false)).rejects.toThrow("Somebody else");
     expect(sent).toEqual([]);
     done();
@@ -167,11 +168,17 @@ function slowApi() {
 /** The limit, and the time until a page looks once more, pass in a moment. */
 const quick = () => {
   const real = globalThis.setTimeout;
-  vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => real(f, ms === 15_000 ? 20 : ms === 30_000 ? 40 : ms, ...a)) as never);
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((f: () => void, ms?: number, ...a: []) => {
+    const t = real(f, ms === 15_000 ? 20 : ms === 30_000 ? 40 : ms, ...a);
+    if (ms === 30_000) looks.push(t);
+    return t;
+  }) as never);
 };
+/** A tab of one test must not look once more in the next one. */
+const looks: Array<ReturnType<typeof setTimeout>> = [];
 
 describe("the last word", () => {
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => { vi.restoreAllMocks(); looks.splice(0).forEach((t) => clearTimeout(t)); });
 
   it("answers in two tabs are saved in the order of the taps", async () => {
     const [a, b] = [await tab(), await tab()];
@@ -318,6 +325,63 @@ describe("the last word", () => {
     expect(a.yesUnsure(ME)).toBe(false);
     expect(await a.accountAnswer(slow, ME)).toBe("yes");
     expect(localStorage.getItem("tn.tilly-yes")).toBeNull();
+  });
+
+  it("a no holds on over a yes that is out, and then the phone says yes: that one is newer, and is not written over", async () => {
+    const a = await tab();
+    const { api: slow, saves, all } = slowApi();
+    const yes = a.recordTilly(slow, ME, body(true), still);
+    yes.catch(() => undefined);
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    saves[0]!.lose();
+    const no = a.recordTilly(slow, ME, body(false), still);
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    await all(1);
+    await no;
+    expect(a.noWaits(ME)).toBe(true);
+    clock = Date.now() + 60_000;
+    add(true);
+    rows = [Object.assign(rows.at(-1)!, { surface: "ios.ask" })];
+    await a.saveNoAgain(slow, ME, still);
+    expect(saves).toHaveLength(2);
+    expect(a.noWaits(ME)).toBe(false);
+  });
+
+  it("a no that waited too long behind a yes is not sent past a newer yes that is being saved in another tab", async () => {
+    const [a, b] = [await tab(), await tab()];
+    const { api: slow, saves, all } = slowApi();
+    quick();
+    await expect(a.recordTilly(slow, ME, body(true), still)).rejects.toThrow("No answer in time.");
+    await expect(a.recordTilly(slow, ME, body(false), still)).rejects.toThrow("No answer in time.");
+    vi.restoreAllMocks();
+    looks.splice(0).forEach((t) => clearTimeout(t));
+    const newer = b.recordTilly(slow, ME, body(true), still);
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    await all(0);
+    await wait(5);
+    expect(saves).toHaveLength(2);
+    await all(1);
+    await newer;
+    await wait(5);
+    expect(saves.map((s) => s.yes)).toEqual([true, true]);
+    expect(await b.accountAnswer(slow, ME)).toBe("yes");
+  });
+
+  it("two of a kind, and their replies come in the other order than they were saved: the one that landed late is asked about", async () => {
+    const [a, b] = [await tab(), await tab()];
+    const { api: slow, saves } = slowApi();
+    quick();
+    await expect(a.recordTilly(slow, ME, body(true), still)).rejects.toThrow("No answer in time.");
+    vi.restoreAllMocks();
+    const second = b.recordTilly(slow, ME, body(true), still);
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.land();
+    saves[0]!.land();
+    saves[0]!.reply();
+    await wait(2);
+    saves[1]!.reply();
+    await second;
+    expect(await b.accountAnswer(slow, ME)).toBe(null);
   });
 
   it("a yes the API refuses is not out: a no after it leaves nothing here", async () => {

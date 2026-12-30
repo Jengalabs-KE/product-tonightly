@@ -13,6 +13,7 @@
  * from the database) when it has one.
  */
 import { NAIROBI_AREAS } from '../fixtures/areas.js';
+import { ageSaid, allergySaid, withoutAllergyWords } from '../guardrails/said.js';
 import type { Category, Diet, ThingKind } from '../types.js';
 import { WEEKDAYS } from '../util/clock.js';
 import { EXPLORE_KINDS, type ExploreKind } from './explore.js';
@@ -78,34 +79,6 @@ const DIET_WORDS: [Diet, RegExp][] = [
   ['kosher', /\bkosher\b/i],
 ];
 
-/** Allergen words to the names the data uses (plan/03 G4). */
-const ALLERGENS: [string, RegExp][] = [
-  ['nuts', /^(nuts?|peanuts?|groundnuts?|cashews?|almonds?|walnuts?|hazelnuts?|pistachios?|macadamias?|njugu|karanga)$/],
-  ['shellfish', /^(shellfish|prawns?|shrimps?|crabs?|lobsters?|crayfish|mussels?|oysters?)$/],
-  ['fish', /^(fish|samaki|tuna|tilapia|omena)$/],
-  ['dairy', /^(dairy|milk|lactose|cheese|maziwa)$/],
-  ['eggs', /^(eggs?|mayai)$/],
-  ['gluten', /^(gluten|wheat|ngano)$/],
-  ['sesame', /^(sesame|simsim)$/],
-  ['soy', /^(soy|soya|soybeans?)$/],
-];
-
-function allergenOf(word: string): string | undefined {
-  const w = word.toLowerCase();
-  return ALLERGENS.find(([, re]) => re.test(w))?.[0];
-}
-
-/** "nut allergy", "allergic to cashews", "no peanuts please", "gluten intolerant", "mzio wa karanga". */
-const ALLERGY_PHRASES: RegExp[] = [
-  /\b([a-z]+)[\s-]*(?:allergy|allergies|allergic|intoleran(?:t|ce)|free)\b/gi,
-  /\ballerg(?:ic|y|ies)\s+(?:to\s+)?(?:any\s+|all\s+)?([a-z]+)/gi,
-  /\b(?:no|without|bila|hakuna)\s+([a-z]+)\b/gi,
-  /\bmzio\s+wa\s+([a-z]+)/gi,
-];
-
-/** A list after a cue: "allergic to nuts and shellfish", "allergies: peanuts, shellfish", "can't eat nuts or dairy". */
-const ALLERGY_LISTS = /\b(?:allerg(?:ic|y|ies)(?:\s+to)?|can'?t\s+(?:eat|have)|cannot\s+(?:eat|have)|mzio\s+wa)\s*:?\s*([a-z ,&/-]{2,80})/gi;
-
 const NO_ALCOHOL = /\b(no[ -]alcohol|zero[ -]alcohol|alcohol[ -]free|non[ -]?alcoholic|(?:without|no|bila|hakuna|zero)\s+(?:alcohol|booze|pombe|drinks?)|sober|teetotal(?:ler)?|dry night|mocktails? only|only mocktails?|(?:i|we) (?:don'?t|do not|never) drink|not drinking|no drinking|none of us drinks?|nobody drinks|no one drinks|non[ -]?drinkers?|sitaki pombe|mbali na pombe|sinywi|sikunywi|hatunywi|sitakunywi|sitakunywa)\b/i;
 
 const NUM = String.raw`(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)(?![\d.,]\d)(?!\d)`;
@@ -116,9 +89,15 @@ const SUFFIX = String.raw`(?:\s*(k|thao|thou|bob|\/=)\b)?`;
  * than 2000"), and cues that are a budget only with a money word ("up to KSh 2,000", "max 1.5k",
  * "1500 max each"): "up to 80" and "max 200 capacity" are not money.
  */
-const BUDGET_SURE = new RegExp(String.raw`\b(?:under|below|less than|budget(?:\s+(?:of|ni|is))?\s*:?|(?:no|not)\s+more\s+than|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}`, 'i');
+const BUDGET_SURE = new RegExp(String.raw`\b(?:under|below|less than|budget(?:\s+(?:of|ni|is|ya|yangu|yetu|yangu ni|yetu ni|ni ya))?\s*:?|(?:no|not)\s+more\s+than|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}`, 'i');
 const BUDGET_CUED = new RegExp(String.raw`\b(?:up to|max(?:imum)?|within|at most|tops)\s*(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}(\s*(?:each|per person|a head|pp|kila mtu))?`, 'i');
 const BUDGET_TRAILING = new RegExp(String.raw`(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}\s*(?:max(?:imum)?|tops|at most)\b${NOT_MONEY}`, 'i');
+
+/** "Niko na 500 bob", "I have 1,000 shillings": what somebody has, with a money word. */
+const BUDGET_HAVE = new RegExp(String.raw`\b(?:niko na|nko na|nina|tuko na|tuna|i have|i've got|i only have|we have)\s+(?:(?:kama|only|just|about)\s+)?(ksh\.?|kes|sh\.?|shilingi)?\s*${NUM}${SUFFIX}(\s*(?:shillings?|shilingi)\b)?${NOT_MONEY}`, 'i');
+const SW_DIGIT: Record<string, number> = { moja: 1, mbili: 2, tatu: 3, nne: 4, tano: 5, sita: 6, saba: 7, nane: 8, tisa: 9, kumi: 10 };
+/** "Mia tano" is 500 and "elfu mbili" 2,000, with nothing that says it is people, metres or "more than". */
+const SW_MONEY = new RegExp(String.raw`(?<!\b(?:watu|wageni|mita|zaidi ya|juu ya|kuanzia)\s)\b(?:(elfu|ngiri|thao)|mia|soo)\s+(${Object.keys(SW_DIGIT).join('|')})\b(?:\s+na\s+(?:mia|soo)\s+(${Object.keys(SW_DIGIT).join('|')})\b)?(?!\s+(?:na|watu|mita)\b)`, 'i');
 
 function money(n: string, suffix: string | undefined): number | undefined {
   let v = Number(n.replace(/[,\s]/g, ''));
@@ -127,14 +106,24 @@ function money(n: string, suffix: string | undefined): number | undefined {
   return Math.round(v);
 }
 
-/** The budget phrase that was read as a budget, and its value; nothing when no phrase gave a budget. */
-function budgetMatch(text: string): { kes: number; phrase: string } | undefined {
+/**
+ * The budget phrase that was read as a budget, and its value; nothing when no phrase gave a budget. `loose`: what
+ * somebody has, or a sum in Swahili words. It limits the picks, and does not make the Ask one the rules read alone.
+ */
+function budgetMatch(text: string): { kes: number; phrase: string; loose?: true } | undefined {
   const found = (m: RegExpExecArray, n: string, suffix: string | undefined) => {
     const kes = money(n, suffix);
     return kes === undefined ? undefined : { kes, phrase: m[0] };
   };
   const sure = BUDGET_SURE.exec(text);
   if (sure) return found(sure, sure[1]!, sure[2]);
+  const have = BUDGET_HAVE.exec(text);
+  if (have && (have[1] || have[3] || have[4])) {
+    const f = found(have, have[2]!, have[3]);
+    return f && { ...f, loose: true };
+  }
+  const sw = SW_MONEY.exec(text);
+  if (sw) return { kes: SW_DIGIT[sw[2]!.toLowerCase()]! * (sw[1] ? 1000 : 100) + (sw[3] ? SW_DIGIT[sw[3].toLowerCase()]! * 100 : 0), phrase: sw[0], loose: true };
   const cued = BUDGET_CUED.exec(text);
   if (cued && (cued[1] || cued[3] || cued[4])) return found(cued, cued[2]!, cued[3]);
   const trailing = BUDGET_TRAILING.exec(text);
@@ -146,14 +135,9 @@ export function budgetFromText(text: string): number | undefined {
   return budgetMatch(text)?.kes;
 }
 
-/** "I'm 17", "we are 16", "nina miaka 17": an age under 18 typed into the Ask. */
+/** An age under 18 the words can mean: "I'm 17", "niko na miaka 16", "one of us is 15" (guardrails/said.ts). */
 export function ageFromText(text: string): number | undefined {
-  const patterns = [
-    /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka|(?:my|our) (?:son|daughter|kid|child|brother|sister|cousin) is|aged?)\s+(1[0-7]|[5-9])\b(?!\s*(?:people|of us|guests|watu|min|minutes|km|k\b))/i,
-    /\b(1[0-7]|[5-9])[ -]?(?:years?[ -]?old|yrs?[ -]?old|y\/o|yo)\b/i,
-  ];
-  const ages = patterns.map((re) => re.exec(text)?.[1]).filter((x): x is string => !!x).map(Number);
-  return ages.length ? Math.min(...ages) : undefined;
+  return ageSaid(text).years;
 }
 
 export function dietsFromText(text: string): Diet[] {
@@ -162,22 +146,9 @@ export function dietsFromText(text: string): Diet[] {
   return DIET_WORDS.filter(([, re]) => re.test(t)).map(([d]) => d);
 }
 
+/** The allergies the words name, in English, Swahili and Sheng (guardrails/said.ts). */
 export function allergiesFromText(text: string): string[] {
-  const out = new Set<string>();
-  for (const m of text.matchAll(ALLERGY_LISTS)) {
-    for (const w of (m[1] ?? '').split(/[\s,&/]+|\band\b|\bor\b|\bna\b/i)) {
-      const a = allergenOf(w.trim());
-      if (a) out.add(a);
-    }
-  }
-  for (const re of ALLERGY_PHRASES) {
-    for (const m of text.matchAll(re)) {
-      const a = allergenOf(m[1] ?? '');
-      // "no fish" is an allergy only when it is a food word we know; "no space" is not.
-      if (a) out.add(a);
-    }
-  }
-  return [...out];
+  return allergySaid(text).allergens;
 }
 
 export function noAlcoholFromText(text: string): boolean {
@@ -190,9 +161,7 @@ export function noAlcoholFromText(text: string): boolean {
  * confident-read check must not count "bila nyama" or "no pork" as understood when no limit came of it.
  */
 function withoutLimitPhrases(text: string, onlyApplied = false): string {
-  let t = text.replace(ALLERGY_LISTS, (whole, list: string) => (list.split(/[\s,&/]+/).some((w) => allergenOf(w)) ? ' ' : whole));
-  for (const re of ALLERGY_PHRASES) t = t.replace(re, (whole, w: string) => (allergenOf(w) ? ' ' : whole));
-  return t
+  return withoutAllergyWords(text)
     .replace(NO_ALCOHOL, ' ')
     .replace(/\b(sili|sikuli|hatuli|no|without|bila)\s+(nyama|meat|samaki|fish|pork|beef)\b/gi, (whole) =>
       !onlyApplied || dietsFromText(whole).length > 0 || allergiesFromText(whole).length > 0 ? ' ' : whole,
@@ -301,9 +270,12 @@ const NUMBER_WORDS: Record<string, number> = {
 };
 const NUMBER_WORD = Object.keys(NUMBER_WORDS).join('|');
 
-function partySizeFromText(text: string): number | undefined {
-  const m = /\b(?:for|group of|table for|we are|tuko|watu)\s+(\d{1,3})\b/i.exec(text) ?? /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i.exec(text);
+export function partySizeFromText(text: string): number | undefined {
+  const m = /\b(?:for|group of|table for|party of|we are|we're|tuko|watu|tukiwa)\s+(\d{1,3})\b/i.exec(text.replace(/[‘’]/g, "'")) ?? /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i.exec(text);
   const n = m ? Number(m[1]) : NaN;
+  // "We are 16" can be an age: then it is held as one, and is not a number of people as well.
+  const age = ageSaid(text);
+  if (age.unsure && age.years === n) return undefined;
   if (Number.isInteger(n) && n > 0 && n <= 500) return n;
   // "four of us", "table for six", "tuko wanne", "sisi watano".
   const w =
@@ -873,7 +845,7 @@ const UNDERSTOOD_PHRASES: RegExp[] = [
 export function unexplainedWords(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): string[] {
   let t = withoutLimitPhrases(text.replace(/[‘’]/g, "'"), true).toLowerCase();
   const budget = budgetMatch(t);
-  if (budget) t = t.replace(budget.phrase, ' ');
+  if (budget && !budget.loose) t = t.replace(budget.phrase, ' ');
   // "outside Westlands", "nje ya Kilimani": not the outdoors and not that area, but anywhere else.
   const areaNames = [...vocab.areas, ...Object.keys(AREA_ALIASES)].map((a) => a.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (areaNames.length) {

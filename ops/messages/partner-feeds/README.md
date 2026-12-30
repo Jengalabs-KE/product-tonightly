@@ -34,7 +34,6 @@ Nothing goes out before each line here is closed. Each line is a promise in the 
 | 2 | "We share click totals once the beta opens" | all seven | Clicks are counted per place or event, not per partner. The sum per partner must exist before 1 March, or this sentence goes | Not built; row in `docs/OPEN-ITEMS.md` |
 | 3 | We read only the facts that the letter lists | all but 04 | The reader keeps more (the two lists under "Rules for every draft") | The founder: add them to the letters, or limit the reader |
 | 4 | A feed as JSON, CSV or iCal; a mall may also send a monthly email | all seven; the email 06 | JSON, CSV and iCal are read. Nothing reads an email: a person types those events in | The founder names who does it, or the words go |
-| 5 | The nightly read runs at all | all but 04 | The discovery role lacks one right in the database (`private.is_kept_out`), so its job fails there | A piece of its own (pxgrant1) |
 
 Also check on the day: `[PLANSY LINK]` opens, the mailbox is read every day, and the beta date and the 300 people are still true.
 
@@ -42,7 +41,7 @@ Closed in the code, each held by a test (made-up pages only, no real site was re
 
 - **At most once an hour, whoever asks.** The listing guide's reader and the venue crawl share the limit too. With no database to share, they do not start.
 - **No descriptions or posters.** The text of a feed (partner, iCal, RSS) is not stored, and what an earlier version stored goes at the next run.
-- **"Last checked" is true.** Kept facts carry their own time of reading, and a page that answers with an error does not count as checked.
+- **"Last checked" is the time when the facts shown were read.** Kept facts carry their own time of reading, and a page that answers with an error does not count as checked. A re-check moves the time on only when the page is still the page the facts came from. A listing that a person approved, edited or joined moves on only when it shows what was read. An event made of two sources is as old as the older read. One way is still open: joining two events by hand in the console sets it to that moment (`docs/OPEN-ITEMS.md`).
 - **A no counts at once**, also during a run, and a site that refuses one of our readers rests for all of them.
 
 ## Placeholders

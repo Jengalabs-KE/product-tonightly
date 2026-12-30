@@ -188,6 +188,92 @@ describe('the finder', () => {
   });
 });
 
+/**
+ * Tilly's leg of the way from a page to a person (the rest: services/discovery/tests/test_page_reads_round2.py). Two
+ * pages tell of one night: one has the start, the other the price. In random orders one of them fails, changes or is
+ * read by another job, so one is often from her memory. No option may show a time newer than the read of a fact in it.
+ */
+describe('an option made of two pages is as old as the oldest of its facts', () => {
+  const FIRST = 'https://first.example/events/axe';
+  const SECOND = 'https://second.example/events/axe';
+  const text = 'axe throwing in Westlands';
+  const day = EVAL_NOW.slice(0, 10);
+
+  async function walk(seed: number) {
+    let x = seed * 2654435761 + 1; // a small random row of numbers, the same at every run
+    const pick = <T,>(of: T[]): T => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return of[(x >>> 8) % of.length]!; };
+    let n = 0;
+    const next = () => { n++; return { start: `21:${String(n % 60).padStart(2, '0')}`, price: 1000 + n }; };
+    const said: Record<string, { start: string; price: number }> = { [FIRST]: next(), [SECOND]: next() };
+    const read = new Map<string | number, number>(); // a fact -> when a page that we read said it
+    const down = new Set<string>();
+    const clock = new ManualClock(`${day}T06:00:00+03:00`);
+    const now = () => clock.now().getTime();
+    const rows = new MemoryPageReads();
+    const reader = (ours: boolean) => new PoliteReader({
+      reads: rows, minIntervalMs: 0, now, sleep: async () => undefined, resolve: async () => ['93.184.216.34'],
+      fetchImpl: (async (input: string | URL) => {
+        const url = String(input);
+        if (url.endsWith('/robots.txt')) return new Response('', { headers: { 'content-type': 'text/plain' } });
+        if (down.has(url)) return new Response('', { status: 500 });
+        const p = said[url]!;
+        if (ours) read.set(url === FIRST ? p.start : p.price, now());
+        const fact = url === FIRST ? `Today at ${p.start}` : `Entry KES ${p.price}`;
+        return new Response(`<title>Axe Throwing Night</title><p>Axe Throwing Night at Made Up Yard, Westlands. ${fact}</p>`, { headers: { 'content-type': 'text/html' } });
+      }) as typeof fetch,
+    });
+    const answers = new FixtureProvider({
+      [classifyKey(text)]: { reply: { topic: 'going_out', intent: 'event', categories: ['events'], tags: ['axe_throwing'], area: 'Westlands', near: true, diet: [], language: 'en' } },
+    });
+    const model = {
+      name: 'made up',
+      complete: (req: Parameters<FixtureProvider['complete']>[0]) => {
+        const start = /Today at (\d\d:\d\d)/.exec(req.prompt)?.[1];
+        const price = /Entry KES (\d+)/.exec(req.prompt)?.[1];
+        if (req.task === 'finder.extract') {
+          answers.add(req.recordKey, { reply: { items: [{
+            kind: 'event', name: 'Axe Throwing Night', area: 'Westlands', venueName: 'Made Up Yard', tags: ['axe_throwing'], evidence: 'Axe Throwing Night',
+            ...(start ? { start: `${day}T${start}:00+03:00` } : {}), ...(price ? { priceMinKes: Number(price) } : {}),
+          }] } });
+        }
+        return answers.complete(req);
+      },
+    };
+    const ids = new CounterIds();
+    const web = new MockWebSearch([{ terms: [], results: [FIRST, SECOND].map((url) => ({ title: 'Axe night', url, snippet: '' })) }]);
+    const finder = new Finder({ model, tools: { ...createMockTools(clock, ids), web, pages: reader(true) }, clock, ids, audit: new AuditLog(clock) });
+    const seen = { two: 0, mixed: 0 };
+    for (let i = 0; i < 8; i++) {
+      const step = pick(['ask', 'ask', 'change', 'down', 'other']);
+      const url = pick([FIRST, SECOND]);
+      if (step === 'change') said[url] = next();
+      if (step === 'down' && !down.delete(url)) down.add(url);
+      if (step === 'other') await ask(reader(false), url);
+      const a = await finder.ask({ userId: 'u1', city: 'Nairobi', channel: 'app', signedIn: true, phoneVerified: false, limits: NO_LIMITS }, text);
+      for (const o of ('options' in a ? a.options : []).filter((o) => o.title === 'Axe Throwing Night')) {
+        const facts = [o.startsAt!.slice(11, 16), ...(o.priceFromKes === undefined ? [] : [o.priceFromKes])];
+        const times = facts.map((f) => read.get(f)!);
+        expect(Date.parse(o.freshness.checkedAt), `${seed}: ${facts}`).toBeLessThanOrEqual(Math.min(...times));
+        if (times.length === 2) seen.two++;
+        if (times.length === 2 && times[0] !== times[1]) seen.mixed++;
+      }
+      clock.advanceMinutes(pick([5, 35, 65, 180]));
+    }
+    return seen;
+  }
+
+  it('in random orders', async () => {
+    const all = { two: 0, mixed: 0 };
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = await walk(seed);
+      all.two += s.two;
+      all.mixed += s.mixed;
+    }
+    expect(all.two).toBeGreaterThan(20);
+    expect(all.mixed).toBeGreaterThan(20); // made of two reads at two times: what the test is about
+  });
+});
+
 describe('the rows shared with discovery', () => {
   it('have the same key, words and hour', () => {
     expect([READ_GAP_MS, PAGE_PREFIX, ASKED, ANSWERED]).toEqual([SHARED.gap_minutes * MIN, SHARED.prefix, SHARED.asked, SHARED.answered]);

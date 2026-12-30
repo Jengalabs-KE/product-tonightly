@@ -46,7 +46,7 @@ if (index < hostEnd && (named || index === host || run[index - 1] === "." || !ru
 if (index > hostEnd && ((index > hostEnd + 1 && /[/=_#+&@~-]/.test(run[index - 1]!)) || /[/=&%]/.test(run.slice(index).split(/https?:\/\//i)[0]!))) return run;
 ```
 
-- Tried: yes. All present tests of the box stay green (98 and 201). It closes the later part of the host, "#", "+", "@", and a letter or digit with more of the address after it. Still cut: such letters at the very end after a Latin letter, a digit or a comma. There nothing tells an address from a question, so that rest is the owner's choice.
+- Tried: yes. All present tests of the box stay green (98 and 201). It closes the later part of the host, "#", "+", "@", and a letter or digit with more of the address after it. Still cut: such letters after a Latin letter, a digit, a comma or a "?" when no "/", "=", "&" or "%" follows (a file ending does not count). There little tells an address from a question, so that rest is the owner's choice.
 
 What was measured, as the share of made-up texts that went wrong (2,000 for each line; it shows the kinds, not how often people write so):
 
@@ -57,7 +57,7 @@ What was measured, as the share of made-up texts that went wrong (2,000 for each
 | Address, host mixed after "www." | 0 | 100% | 100% | 100% | 0 |
 | Address, after "#", "+" or "@" | 0 | 100% | 100% | 100% | 0 |
 | Address, after a digit, more of the path follows | 0 | 100% | 100% | 100% | 0 |
-| Address, after a Latin letter or a comma, at the end | 0 | 100% | 100% | 100% | 100% |
+| Address, after a Latin letter or a comma, at the end or before a file ending | 0 | 100% | 100% | 100% | 100% |
 | Address, after the first slash, a query with no "=" | 0 | 100% | 0 | 100% | 100% |
 | Question after the first slash, with "?" | 100% | 0 | **100%** | 0 | 0 |
 | Question after the first slash, no "?" | 100% | 0 | 0 | 0 | 0 |

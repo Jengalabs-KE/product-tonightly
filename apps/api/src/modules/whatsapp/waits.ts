@@ -17,13 +17,21 @@ export async function stopWaits(tx: Tx, hash: string): Promise<Date | null> {
   return r ? new Date(r.at) : null;
 }
 
+/** A job that is to make the gateway forget a number. */
+export interface Forgetting {
+  id: number;
+  name: string;
+  /** Said by the nightly sweep: the account goes, or the number was silent for 12 months. */
+  why: string | null;
+  at: Date;
+}
 /**
  * The jobs that are still to make the gateway forget this number, because its account is gone. `digits`: the
  * number itself; the job of an account that only knew its own number names it by the account's hash.
  */
-export async function waitingForgets(tx: Tx, hash: string, digits: string | undefined): Promise<{ id: number; name: string; at: Date }[]> {
-  const rows = await tx<{ id: number; name: string; at: string }[]>`
-    select j.id, j.payload ->> 'name' as name, coalesce(j.payload ->> 'at', to_json(j.created_at) #>> '{}') as at from public.jobs j
+export async function waitingForgets(tx: Tx, hash: string, digits: string | undefined): Promise<Forgetting[]> {
+  const rows = await tx<(Omit<Forgetting, "at"> & { at: string })[]>`
+    select j.id, j.payload ->> 'name' as name, j.payload ->> 'why' as why, coalesce(j.payload ->> 'at', to_json(j.created_at) #>> '{}') as at from public.jobs j
      where j.kind = 'whatsapp.command' and j.state in ('queued', 'running')
        and case j.payload ->> 'name'
              when 'forget_hash' then j.payload ->> 'phoneHash' = ${hash}
@@ -34,26 +42,48 @@ export async function waitingForgets(tx: Tx, hash: string, digits: string | unde
   return rows.map((r) => ({ ...r, at: new Date(r.at) }));
 }
 
-/** Since when is every venue on this number off, by its page or a change of owner? Null: one is on, or it is no venue's. */
-async function venueOffSince(tx: Tx, hash: string): Promise<Date | null> {
-  const [r] = await tx<{ off: boolean | null; at: Date | null }[]>`
-    select bool_and(opted_out_at is not null) as off, max(opted_out_at) as at from public.venue_messaging_optins
-     where channel = 'whatsapp' and phone_hash = ${hash}`;
-  return r?.off && r.at ? new Date(r.at) : null;
+/** When the last account or number of this sender's was to be forgotten, by a job that waits or is done (kept 7 days). */
+export async function lastForgotten(tx: Tx, hash: string, digits: string): Promise<Date | null> {
+  const [r] = await tx<{ at: Date | null }[]>`
+    select max((j.payload ->> 'at')::timestamptz) as at from public.jobs j
+     where j.kind = 'whatsapp.command'
+       and case j.payload ->> 'name'
+             when 'forget_hash' then j.payload ->> 'phoneHash' = ${hash}
+             when 'forget_number' then j.payload ->> 'contactHash' = (select private.contact_hash(${`+${digits}`}))
+             else false end`;
+  return r?.at ? new Date(r.at) : null;
+}
+
+/**
+ * The no of a venue on this number, by its page or a change of owner. Every venue on it is off: since when. One is
+ * off, its job still waits and another is on: `shared`. The gateway may still think that both are on, and a message
+ * does not say whose it is, so the number is held until the job has run. Null: no such no, or it is no venue's.
+ * `venues`: the places the gateway still has on this number. One may have moved to another number and switched off since.
+ */
+async function venueOff(tx: Tx, hash: string, venues: string[]): Promise<{ at: Date; shared: boolean } | null> {
+  const [r] = await tx<{ off: boolean | null; at: Date | null; waitsAt: Date | null }[]>`
+    select bool_and(o.opted_out_at is not null) as off, max(o.opted_out_at) as at,
+           max(o.opted_out_at) filter (where exists (
+             select 1 from public.jobs j where j.kind = 'whatsapp.command' and j.state in ('queued', 'running')
+                and j.payload ->> 'name' = 'venue_optin' and j.payload ->> 'placeId' = o.place_id::text)) as waits_at
+      from public.venue_messaging_optins o where o.channel = 'whatsapp' and (o.phone_hash = ${hash} or o.place_id::text = any(${venues}::text[]))`;
+  if (r?.off && r.at) return { at: new Date(r.at), shared: false };
+  return r?.waitsAt ? { at: new Date(r.waitsAt), shared: true } : null;
 }
 
 /**
  * The gateway's question before every message (Sender.noWaits). `said`: what they wrote that is being answered now.
  * What they wrote after their account went is a new start, and a venue that wrote after it switched off is answered.
- * Nobody is answered over a STOP that waits.
+ * Nobody is answered over a STOP that waits. 'later': only another venue's off is in the way, for as long as it waits.
  */
-export function noWaits(db: Db, hash: string, digits: string | undefined, line: "people" | "venue", plain: boolean, said: Said | null): Promise<boolean> {
+export function noWaits(db: Db, hash: string, digits: string | undefined, line: "people" | "venue", plain: boolean, said: Said | null, venues: string[] = []): Promise<boolean | "later"> {
   return db.service(null, async function noWaits(tx) {
     if (await stopWaits(tx, hash)) return true;
     const answered = said && said.hash === hash ? said.at : null;
     if (line === "venue") {
-      const off = await venueOffSince(tx, hash);
-      return off !== null && !(plain && answered && answered > off);
+      const off = await venueOff(tx, hash, venues);
+      if (!off || (plain && answered && answered > off.at)) return false;
+      return off.shared ? "later" : true;
     }
     return (await waitingForgets(tx, hash, digits)).some((f) => !(answered && answered > f.at));
   });

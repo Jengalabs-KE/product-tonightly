@@ -33,6 +33,8 @@ export interface SendOptions {
 }
 
 export type SendFailure =
+  /** Another venue on this number switched off and that is still to be carried out. It may go after that. */
+  | 'later'
   | 'opted_out'
   | 'no_contact'
   | 'window_closed'
@@ -157,8 +159,9 @@ export interface SenderDeps {
    * Is there a no that was given but not carried out yet: a STOP that came in and is still to be handled, an account
    * that is gone, a venue that switched off on its page? Asked before every try of every message, on both lines, but
    * for the one answer to STOP. `plain`: as above. When it can not be asked, it throws and nothing is sent.
+   * 'later': the no is another venue's on this number, so the message is only held until it is carried out.
    */
-  noWaits?: (to: PhoneHash, line: Line, plain: boolean) => Promise<boolean>;
+  noWaits?: (to: PhoneHash, line: Line, plain: boolean) => Promise<boolean | 'later'>;
   logger: Logger;
   maxAttempts?: number;
   baseBackoffMs?: number;
@@ -340,7 +343,8 @@ export class Sender {
 
   private async refusedNow(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendFailure | null> {
     const plain = message.type !== 'template';
-    if (!opts.allowOptedOut && this.d.noWaits && (await this.d.noWaits(to, opts.line ?? 'people', plain))) return 'opted_out';
+    const waits = !opts.allowOptedOut && this.d.noWaits ? await this.d.noWaits(to, opts.line ?? 'people', plain) : false;
+    if (waits) return waits === 'later' ? 'later' : 'opted_out';
     const kind = this.personKind(message, opts);
     if (kind && this.d.personSaysNo && (await this.d.personSaysNo(to, kind, plain))) return 'no_consent';
     // After the wait for that answer, so nothing that came in meanwhile is missed.

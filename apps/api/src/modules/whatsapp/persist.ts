@@ -143,10 +143,13 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       const windows = (v.windows ?? {}) as Record<string, string>;
       // B08's retention reads last_inbound_at (12 months of silence): the last time the number wrote
       // to us, which the 24-hour windows forget after a day. So it is the contact's last-seen time.
+      // A number that was silent for long and writes again belongs to the account that kept its link.
       const last = [String(v.lastSeen), ...Object.values(windows)].sort().at(-1)!;
       await tx`
-        insert into public.whatsapp_contacts (phone_hash, phone_enc, last_seen_at, windows, last_inbound_at, opted_out)
-        values (${c.key}, ${Buffer.from(String(v.sealed), "base64")}, ${String(v.lastSeen)}, ${tx.json(windows)}, ${last},
+        insert into public.whatsapp_contacts (phone_hash, user_id, phone_enc, last_seen_at, windows, last_inbound_at, opted_out)
+        values (${c.key}, (select u.id from public.whatsapp_member_links l join public.users u on u.id::text = l.member_ref
+                            where l.phone_hash = ${c.key} and u.deleted_at is null order by l.updated_at desc limit 1),
+                ${Buffer.from(String(v.sealed), "base64")}, ${String(v.lastSeen)}, ${tx.json(windows)}, ${last},
                 exists (select 1 from public.whatsapp_optouts where phone_hash = ${c.key}))
         on conflict (phone_hash) do update set phone_enc = excluded.phone_enc, last_seen_at = excluded.last_seen_at,
           windows = excluded.windows,

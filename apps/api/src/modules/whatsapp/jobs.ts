@@ -7,13 +7,14 @@ import { mayApprove, useApproval } from "../approvals/gate";
 import { readConsent } from "../consents/switch";
 import { toldWindow } from "../plans/booked-time";
 import { enqueueWhatsapp } from "./enqueue";
-import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId, sentNoEarlier } from "./lib";
+import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, NOTICE_VERSIONS, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId, sentNoEarlier } from "./lib";
 import { configFrom, decide, inQuiet, loadFacts, type NotifyConfig, recordWhatsAppOutcome, type Row, typeDef, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
-import { noOf } from "./person";
+import { accountStays, noOf } from "./person";
+import { wakeWhatsappJobs } from "./rest";
 import { NotLeader, type WhatsappRuntime } from "./runtime";
-import { waitingForgets } from "./waits";
+import { type Forgetting, lastForgotten, waitingForgets } from "./waits";
 
 /**
  * What other modules ask the WhatsApp worker to do. Queue one with `enqueueWhatsapp` inside your
@@ -48,8 +49,8 @@ export type WhatsappCommand =
   | { name: "notify"; notificationId: string }
   /** Account deletion: everything the gateway holds about this person goes (the opt-out hash stays). */
   | { name: "forget"; userId: string }
-  /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. */
-  | { name: "forget_hash"; phoneHash: string; at?: string }
+  /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. `why`: the nightly sweep says it. */
+  | { name: "forget_hash"; phoneHash: string; at?: string; why?: "account" | "silent" }
   /**
    * An account is about to go (`system.retention_sweep`): the gateway forgets the account's own number. Nothing links
    * the two when the person came in only by a 1:1 plan. `contactHash` is users.phone_hash, which is not the gateway's hash.
@@ -205,6 +206,23 @@ async function noFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void>
 }
 
 /**
+ * The gateway forgets a number. The yes it holds ends with it, and the proof says why, but for a number that an
+ * account that stays has: 12 silent months are no answer, and its page still says what the person said.
+ */
+async function forgetNumber(db: Deps["db"], gw: Gateway, hash: string, f: Pick<Forgetting, "name" | "why" | "at">): Promise<boolean> {
+  const { vault, consent, hasher } = gw.ctx;
+  const byAccount = f.name !== "forget_hash" || f.why === "account";
+  // A yes is what this is about; without one no account needs to be looked for beyond what is linked.
+  const yes = consent.has(hash as never, "wa_plan_updates") || consent.has(hash as never, "wa_marketing");
+  const stays = await accountStays(db, hash, vault.get(hash as never), f.at, yes && !byAccount ? (p) => hasher.hash(p) : null);
+  return gw.forgetPerson(`wa:${hash}`, {
+    stays,
+    at: f.at,
+    reason: byAccount ? NOTICE_VERSIONS.accountDeleted : f.why === "silent" ? NOTICE_VERSIONS.silent : NOTICE_VERSIONS.numberRemoved,
+  });
+}
+
+/**
  * A number writes to us, or is given to us, while a job is still to make the gateway forget it: its account is gone.
  * It is forgotten now, first, so nothing of the old account is left for the new start. Returns the jobs that this
  * did, for `forgotten` to close. A message older than the account's end (`at`) closes none: they run after it.
@@ -212,7 +230,7 @@ async function noFirst(db: Deps["db"], gw: Gateway, hash: string): Promise<void>
 async function forgetFirst(db: Deps["db"], gw: Gateway, hash: string, digits: string, at: Date): Promise<number[]> {
   const waiting = await db.service(null, (tx) => waitingForgets(tx, hash, digits));
   if (!waiting.length) return [];
-  await gw.forgetPerson(`wa:${hash}`);
+  for (const f of waiting) await forgetNumber(db, gw, hash, f);
   // `forget` is about an account, which may have had another number too: it still runs, and finds nothing of this one.
   return waiting.filter((f) => f.name !== "forget" && at > f.at).map((f) => f.id);
 }
@@ -248,7 +266,8 @@ async function linkNumber(db: Deps["db"], gw: Gateway, userId: string, phone: st
     on conflict (phone_hash) do update set user_id = excluded.user_id, updated_at = now()`);
 }
 
-export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand): Promise<Record<string, unknown>> {
+/** `since`: when the command was queued. */
+export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand, since = new Date()): Promise<Record<string, unknown>> {
   const db = deps.db;
   switch (cmd.name) {
     case "venue_optin": {
@@ -514,7 +533,7 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         // The number wrote to us again after the row was deleted: it is a new contact, keep it.
         const seen = gw.ctx.vault.lastSeen(cmd.phoneHash as never);
         if (cmd.at && seen && seen.getTime() > new Date(cmd.at).getTime()) return { skipped: "came back" };
-        return { forgotten: await gw.forgetPerson(`wa:${cmd.phoneHash}`) };
+        return { forgotten: await forgetNumber(db, gw, cmd.phoneHash, { name: cmd.name, why: cmd.why ?? null, at: cmd.at ? new Date(cmd.at) : gw.ctx.clock.now() }) };
       });
     case "forget_number":
       return rt.run(async (gw) => {
@@ -525,17 +544,17 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         const hash = rt.hashOf(own.digits) as never;
         const seen = gw.ctx.vault.lastSeen(hash);
         if (seen && seen > new Date(cmd.at)) return { skipped: "came back" };
-        return { forgotten: await gw.forgetPerson(`wa:${hash}`) };
+        return { forgotten: await forgetNumber(db, gw, hash, { name: cmd.name, why: null, at: new Date(cmd.at) }) };
       });
     case "forget": {
       const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
         select phone_hash from public.whatsapp_contacts where user_id = ${cmd.userId}
         union select phone_hash from public.whatsapp_member_links where member_ref = ${cmd.userId}`);
       return rt.run(async (gw) => {
-        let n = 0;
-        if (await gw.forgetPerson(cmd.userId)) n++;
-        for (const h of hashes) if (await gw.forgetPerson(`wa:${h.phoneHash}`)) n++;
-        return { forgotten: n };
+        const linked = gw.ctx.contacts.resolve(cmd.userId);
+        const own = new Set([...(linked ? [linked as string] : []), ...hashes.map((h) => h.phoneHash)]);
+        for (const h of own) await forgetNumber(db, gw, h, { name: cmd.name, why: null, at: since });
+        return { forgotten: own.size };
       });
     }
   }
@@ -721,6 +740,7 @@ export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { t
     try {
       if (await rt.hold()) {
         if (Date.now() - lastTimers >= 60_000) {
+          await wakeWhatsappJobs(deps); // what came in for this worker while WhatsApp was off
           const sweep = Date.now() - lastSweep >= 3600_000;
           await queueTimers(deps, { sweep });
           lastTimers = Date.now();
@@ -746,6 +766,10 @@ export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { t
   };
 }
 
+/** The STARTs still waiting that this STOP ends: sent before it. */
+const overtaken = (gw: Gateway, stop: InboundEvent, earlier: { id: number; ev: InboundEvent | null }[]): number[] =>
+  earlier.filter((x) => x.ev && gw.asksToStart(x.ev) && sentNoEarlier(stop.at, x.ev.at)).map((x) => x.id);
+
 /** One event that came in, handled in its turn. */
 async function handleMessage(deps: Deps, rt: WhatsappRuntime, job: Job, id: number, ev: InboundEvent): Promise<Record<string, unknown>> {
   let done: number[] = [];
@@ -760,10 +784,17 @@ async function handleMessage(deps: Deps, rt: WhatsappRuntime, job: Job, id: numb
       if (earlier.length && !stop) return { waitUntil: new Date(Math.max(...earlier.map((x) => x.dueAt.getTime()))) };
       if (ev.kind === "message" && gw.lineOf(ev.phoneNumberId)) {
         const hash = gw.ctx.hasher.hash(ev.from);
-        done = await forgetFirst(deps.db, gw, hash, ev.from.replace(/\D/g, ""), ev.at);
+        const digits = ev.from.replace(/\D/g, "");
+        done = await forgetFirst(deps.db, gw, hash, digits, ev.at);
+        if (gw.sentBeforeForgotten(ev, await deps.db.service(null, (tx) => lastForgotten(tx, hash, digits)))) {
+          // It is about what is gone. Only a STOP still counts, and it brings no number back, so nobody is answered.
+          if (!stop) return { handled: false, overtaken: [] };
+          await gw.stopNumber(hash, ev.at);
+          return { handled: true, overtaken: overtaken(gw, ev, earlier) };
+        }
         await noFirst(deps.db, gw, hash);
       }
-      return { handled: await gw.handleEvent(ev), overtaken: stop ? earlier.filter((x) => x.ev && gw.asksToStart(x.ev) && sentNoEarlier(ev.at, x.ev.at)).map((x) => x.id) : [] };
+      return { handled: await gw.handleEvent(ev), overtaken: stop ? overtaken(gw, ev, earlier) : [] };
     },
     async (tx, r) => {
       if ("waitUntil" in r) return;
@@ -815,7 +846,10 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
       }
       return await handleMessage(deps, rt, job, id, ev);
     },
-    "whatsapp.command": async (deps: Deps, job: Job) => runCommand(deps, rt, job.payload as unknown as WhatsappCommand),
+    "whatsapp.command": async (deps: Deps, job: Job) => {
+      const [j] = await deps.db.service(null, (tx) => tx<{ createdAt: Date }[]>`select created_at from public.jobs where id = ${job.id}`);
+      return runCommand(deps, rt, job.payload as unknown as WhatsappCommand, j ? new Date(j.createdAt) : undefined);
+    },
     "whatsapp.tick": async () => {
       await rt.run((gw) => gw.tick());
       return { ok: true };

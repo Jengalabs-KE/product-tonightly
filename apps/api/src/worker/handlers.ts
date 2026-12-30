@@ -14,6 +14,7 @@ import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import { moveKeptPhotos } from "../modules/takes/kept-photos";
 import { runTakesNightly } from "../modules/takes/trust-sweep";
+import { anyoneOnWhatsapp } from "../modules/whatsapp/enqueue";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
 
@@ -121,11 +122,16 @@ export const jobHandlers: Record<string, JobHandler> = {
         insert into public.jobs (kind, payload, priority, max_attempts)
         select ${OFF_JOB}, jsonb_build_object('name', 'forget_number', 'contactHash', u.phone_hash, 'at', now()), 4, 6 from public.users u
          where u.deleted_at <= now() and u.phone_hash is not null
-           and (exists (select 1 from public.whatsapp_contacts where phone_enc is not null)
-                or exists (select 1 from public.whatsapp_inbound where handled_at is null))
+           and ${anyoneOnWhatsapp(tx)}
            and not exists (select 1 from public.jobs j where j.kind = ${OFF_JOB} and j.state = 'queued'
                               and j.payload ->> 'name' = 'forget_number' and j.payload ->> 'contactHash' = u.phone_hash)`;
+      const going = await tx<{ phoneHash: string }[]>`
+        select c.phone_hash from public.whatsapp_contacts c join public.users u on u.id = c.user_id where u.deleted_at <= now()`;
       const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;
+      // The numbers that went in this run: with their account, or silent for 12 months. The proof of consent says which.
+      await tx`
+        update public.jobs set payload = payload || jsonb_build_object('why', case when payload ->> 'phoneHash' = any(${going.map((g) => g.phoneHash)}::text[]) then 'account' else 'silent' end)
+         where kind = ${OFF_JOB} and state = 'queued' and payload ->> 'name' = 'forget_hash' and created_at = now() and not payload ? 'why'`;
       // pf37a: Take photos uploaded but on no Take after two days (the composer uploads as you pick).
       const [u] = await tx<{ n: number }[]>`select private.queue_unposted_uploads(null, interval '2 days')::int as n`;
       await enqueue(tx, "system.storage_deletions", {}, { dedupeKey: "system.storage_deletions" });

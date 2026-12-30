@@ -1,5 +1,5 @@
 /** What the API (apps/api/src/modules/whatsapp) uses from the gateway. */
-export { Gateway, type GatewayDeps, type WebhookResult } from './gateway.js';
+export { type Forget, Gateway, type GatewayDeps, type WebhookResult } from './gateway.js';
 export { type GatewayConfig, loadConfig, testConfig } from './config.js';
 export type { ClaimCheck, ClaimClient } from './clients/claims.js';
 export type { DiscoveryQueueClient, PosterCandidate } from './clients/discovery.js';
@@ -19,6 +19,7 @@ export { FakeGraph, FetchTransport, type GraphTransport } from './send/transport
 export type { Line } from './send/windows.js';
 export type { MediaStore } from './store/media.js';
 export { type Change, diffSnapshots, emptySnapshot, SNAPSHOT_KINDS, type Snapshot, type SnapshotKind } from './store/snapshot.js';
+export { NOTICE_VERSIONS } from './templates/copy.js';
 export { TEMPLATES, type TemplateName, templateSubmission } from './templates/catalogue.js';
 export { parseWebhook, PayloadError, type InboundEvent } from './webhook/parse.js';
 export { signBody, verifySignature, verifySubscription } from './webhook/verify.js';

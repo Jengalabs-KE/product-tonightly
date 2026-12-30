@@ -76,7 +76,8 @@ export async function sweepRetention(ctx: FlowContext, idempotency: IdempotencyS
     const isVenue = venueHashes.has(hash) || Boolean(ctx.venues.byPhone(hash)?.optedIn);
     const expired = (stoppedAt && t - stoppedAt.getTime() >= RETENTION.contactAfterStopMs) || (!isVenue && t - lastSeen.getTime() >= RETENTION.contactInactiveMs);
     if (expired) {
-      await forgetContact(ctx, hash);
+      // Silent for long is no answer: the account keeps its link, for the day they write again.
+      await forgetContact(ctx, hash, { keepLinks: !stoppedAt });
       r.contacts++;
     }
   }
@@ -92,12 +93,15 @@ export async function sweepRetention(ctx: FlowContext, idempotency: IdempotencyS
  * Deletes what this service holds about one person: number, plan threads, pending posters,
  * delivery rows, window, contact links, poster counters and the poster images they sent. The opt-out hash stays (so we never message them),
  * and consent rows stay as proof of consent until their own retention ends. `keepNumber`: the number is also a
- * venue's that takes booking requests. Only what is about the person goes.
+ * venue's that takes booking requests. Only what is about the person goes. `keepLinks`: an account that stays has
+ * this number. `at`: since when it is to be forgotten (default now); what was sent until then is not acted on.
  */
-export async function forgetContact(ctx: FlowContext, hash: PhoneHash, keepNumber = false): Promise<void> {
-  if (!keepNumber) {
+export async function forgetContact(ctx: FlowContext, hash: PhoneHash, opts: { keepNumber?: boolean; keepLinks?: boolean; at?: Date } = {}): Promise<void> {
+  const at = opts.at ?? ctx.clock.now();
+  if (opts.keepNumber) ctx.consent.markForgotten(hash, at);
+  else {
     ctx.vault.delete(hash);
-    ctx.consent.markGone(hash, ctx.clock.now());
+    ctx.consent.markGone(hash, at);
     ctx.statuses.forgetRecipient(hash);
     ctx.windows.forget(hash);
   }
@@ -105,5 +109,5 @@ export async function forgetContact(ctx: FlowContext, hash: PhoneHash, keepNumbe
   for (const m of await ctx.media.list()) if (m.owner === hash) await ctx.media.delete(m.key);
   ctx.threads.forget(hash);
   ctx.pendingPosters.take(hash);
-  ctx.contacts.forget(hash);
+  if (!opts.keepLinks) ctx.contacts.forget(hash);
 }

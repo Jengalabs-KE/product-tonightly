@@ -10,6 +10,7 @@ import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./ada
 import type { WhatsappConfig } from "./config";
 import type { whatsappRoutes } from "./contract";
 import { whatsappAnswer } from "./held";
+import { tellWhatsapp } from "./enqueue";
 import { enqueueWhatsapp } from "./jobs";
 import { stopWaits } from "./waits";
 import { PEOPLE_KIND } from "./people";
@@ -123,10 +124,11 @@ export const venueOwnHandlers: ExtraHandlers<OwnRoutes> = {
   deleteVenueWhatsapp: async ({ deps, user, params }) =>
     deps.db.service(user.userId, async (tx) => {
       await requireVenueStaff(tx, params.placeId, user.userId);
-      await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'page', updated_at = now()
+      const known = await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'page', updated_at = now()
                 where place_id = ${params.placeId} and channel = 'whatsapp'`;
       await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
-      await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
+      // A venue that never had it on is nothing to the gateway.
+      if (known.count) await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
       await audit(tx, "venue_whatsapp.off", "venue_messaging_optins", params.placeId, {});
       return { whatsapp: await venueWhatsapp(tx, params.placeId) };
     }),
@@ -336,7 +338,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
                  (${user.userId}, 'whatsapp_reminders', false, 'wa-off-v1', 'app'),
                  (${user.userId}, 'marketing', false, 'wa-off-v1', 'app')`;
-        await enqueueWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
+        await tellWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
       }));
       return { whatsapp: await myWhatsapp(deps, user.userId, g) };
     },

@@ -36,24 +36,40 @@ export interface ConsentRecord {
 
 export class ConsentLog {
   private readonly rows: ConsentRecord[] = [];
-  /** When the person's number was deleted; consent rows are kept a fixed time after that. */
-  private readonly goneAt = new Map<PhoneHash, Date>();
+  /**
+   * When the person's number was forgotten; consent rows are kept a fixed time after that. `back`: they are here
+   * again, so their rows stay. The time stays too: what they sent before it is about what was forgotten.
+   */
+  private readonly goneAt = new Map<PhoneHash, { at: Date; back: boolean }>();
 
   markGone(subject: PhoneHash, at: Date): void {
-    if (!this.goneAt.has(subject)) this.goneAt.set(subject, at);
+    const known = this.goneAt.get(subject)?.at;
+    this.goneAt.set(subject, { at: known && known > at ? known : at, back: false });
+  }
+
+  /** What we held about the person was forgotten, and the number stays (a venue's): nothing of the log ends by this. */
+  markForgotten(subject: PhoneHash, at: Date): void {
+    const known = this.goneAt.get(subject)?.at;
+    this.goneAt.set(subject, { at: known && known > at ? known : at, back: true });
   }
 
   /** The person wrote to us again or was registered again: their consent proof is live again. */
   markBack(subject: PhoneHash): void {
-    this.goneAt.delete(subject);
+    const gone = this.goneAt.get(subject);
+    if (gone) gone.back = true;
+  }
+
+  /** When this number was last forgotten, also if the person is back since. */
+  forgottenAt(subject: PhoneHash): Date | undefined {
+    return this.goneAt.get(subject)?.at;
   }
 
   /** Drops every row of subjects whose number went more than `keepMs` ago. */
   purgeGone(now: Date, keepMs: number): number {
     let removed = 0;
-    for (const [subject, at] of this.goneAt) {
+    for (const [subject, { at, back }] of this.goneAt) {
       if (now.getTime() - at.getTime() < keepMs) continue;
-      for (let i = this.rows.length - 1; i >= 0; i--) {
+      if (!back) for (let i = this.rows.length - 1; i >= 0; i--) {
         if (this.rows[i]!.subject === subject && this.rows[i]!.at <= at) {
           this.rows.splice(i, 1);
           removed++;
@@ -66,7 +82,7 @@ export class ConsentLog {
 
   record(row: ConsentRecord): void {
     this.rows.push({ ...row, id: row.id ?? randomUUID() });
-    if (row.granted) this.goneAt.delete(row.subject); // the person is back
+    if (row.granted) this.markBack(row.subject);
   }
 
   /** Latest decision for this subject and kind wins. No record means no consent. */
@@ -109,7 +125,7 @@ export class ConsentLog {
         compact({ subject: r.subject, kind: r.kind, granted: r.granted, source: r.source, noticeVersion: r.noticeVersion, at: r.at.toISOString(), recordedBy: r.recordedBy, evidenceRef: r.evidenceRef }),
       );
     }
-    for (const [subject, at] of this.goneAt) s.consentGone.set(subject, { at: at.toISOString() });
+    for (const [subject, { at, back }] of this.goneAt) s.consentGone.set(subject, { at: at.toISOString(), ...(back ? { back } : {}) });
   }
 
   importRows(s: Snapshot): void {
@@ -120,7 +136,10 @@ export class ConsentLog {
     // Order matters: the latest row for a subject and kind wins. The rows come in the order they were
     // recorded, and stay in it: by time, a clock that stepped back would bring an older answer back.
     this.rows.push(...rows);
-    for (const [subject, raw] of s.consentGone) this.goneAt.set(subject as PhoneHash, new Date((raw as { at: string }).at));
+    for (const [subject, raw] of s.consentGone) {
+      const r = raw as { at: string; back?: boolean };
+      this.goneAt.set(subject as PhoneHash, { at: new Date(r.at), back: r.back === true });
+    }
   }
 
 }

@@ -59,6 +59,13 @@ export interface GatewayDeps {
   random?: () => number;
 }
 
+/** Why and since when a number is forgotten. `reason` is what the proof of consent says about the yes that ends. */
+export interface Forget {
+  stays?: boolean;
+  reason?: string;
+  at?: Date;
+}
+
 export interface WebhookResult {
   status: number;
   handled: number;
@@ -206,10 +213,22 @@ export class Gateway {
   /** Is this message a STOP, read as `handleEvent` reads it? The host never makes a STOP wait behind other messages. */
   asksToStop(ev: InboundEvent): boolean {
     if (ev.kind !== 'message') return false;
-    const line = this.lineOf(ev.phoneNumberId);
-    if (!line) return false;
-    const asVenue = (line === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from));
-    return asksToStop(ev.content, Boolean(asVenue));
+    return this.lineOf(ev.phoneNumberId) !== null && asksToStop(ev.content, this.asVenue(ev));
+  }
+
+  /** Is this read as a venue's booking talk? */
+  private asVenue(ev: Extract<InboundEvent, { kind: 'message' }>): boolean {
+    return (this.lineOf(ev.phoneNumberId) === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from)) !== undefined;
+  }
+
+  /**
+   * A person sent this before we forgot their number, and it is read only now. It is about what is gone: acted on, a
+   * START or JOIN would start the number again. A STOP still holds (`stopNumber`). A venue's booking talk is its own.
+   * `gone`: when the host knows an account on this number to have gone, of which nothing was held here.
+   */
+  sentBeforeForgotten(ev: InboundEvent, gone: Date | null = null): boolean {
+    if (ev.kind !== 'message' || this.asVenue(ev)) return false;
+    return [this.ctx.consent.forgottenAt(this.ctx.hasher.hash(ev.from)), gone].some((at) => at && ev.at <= at);
   }
 
   /**
@@ -403,14 +422,15 @@ export class Gateway {
   }
 
   /**
-   * Data subject deletion request (account deleted in the app). Their yes goes first, so that a number that writes
-   * again later starts with none. A venue that takes booking requests on this number keeps it for those.
+   * The number is forgotten: its account was deleted in the app, or it was silent for 12 months. Their yes goes first,
+   * so that a number that writes again later starts with none. `stays`: an account that stays has this number, so it
+   * keeps its yes and its link. A venue that takes booking requests on this number keeps it for those.
    */
-  async forgetPerson(memberRef: string): Promise<boolean> {
+  async forgetPerson(memberRef: string, why: Forget = {}): Promise<boolean> {
     const h = this.ctx.contacts.resolve(memberRef);
     if (!h) return false;
-    this.withdraw(h, 'account-deleted-v1');
-    await forgetContact(this.ctx, h, this.ctx.venues.byPhone(h)?.optedIn === true);
+    if (!why.stays) this.withdraw(h, why.reason ?? NOTICE_VERSIONS.accountDeleted);
+    await forgetContact(this.ctx, h, { keepNumber: this.ctx.venues.byPhone(h)?.optedIn === true, keepLinks: why.stays === true, ...(why.at ? { at: why.at } : {}) });
     return true;
   }
 

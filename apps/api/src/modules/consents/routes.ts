@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { enqueueWhatsapp } from "../whatsapp/enqueue";
+import { tellWhatsapp } from "../whatsapp/enqueue";
 import { knowsNumbers, whatsappAnswer } from "../whatsapp/held";
 import { clearAfterNo } from "./clear";
 import { retrying } from "./retry";
@@ -69,7 +69,7 @@ export const consentHandlers: Handlers = {
       }
       // On again after a no: the job links the number, and takes the marketing yes, that were there before.
       if (before?.granted === false) {
-        await enqueueWhatsapp(tx, { name: "contact_again", userId: user.userId, noticeVersion: body.wordingVersion });
+        await tellWhatsapp(tx, { name: "contact_again", userId: user.userId, noticeVersion: body.wordingVersion });
       }
       return r!;
     }));

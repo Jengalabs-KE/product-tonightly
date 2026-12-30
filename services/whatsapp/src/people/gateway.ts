@@ -1,4 +1,4 @@
-import { Gateway, type GatewayDeps } from '../gateway.js';
+import { type Forget, Gateway, type GatewayDeps } from '../gateway.js';
 import type { GatewayConfig } from '../config.js';
 import { classify } from '../flows/scope-guard.js';
 import type { PhoneHash } from '../privacy/hash.js';
@@ -82,9 +82,9 @@ export class PeopleGateway extends Gateway {
   }
 
   /** Account deletion: the person leaves every plan here too (a plan they started ends, and its names go). */
-  override async forgetPerson(memberRef: string): Promise<boolean> {
+  override async forgetPerson(memberRef: string, why: Forget = {}): Promise<boolean> {
     const h = this.ctx.contacts.resolve(memberRef);
     if (h) await this.people.forget(h);
-    return super.forgetPerson(memberRef);
+    return super.forgetPerson(memberRef, why);
   }
 }

@@ -21,7 +21,7 @@ import { serve } from "@hono/node-server";
 import { buildApp } from "./app";
 import { loadConfig } from "./config";
 import { notifyJobHandlers } from "./modules/system/notify";
-import { mountWhatsappFor } from "./modules/whatsapp";
+import { mountWhatsappFor, restWhileOff } from "./modules/whatsapp";
 import { endOpenDoorSessions } from "./modules/auth/testers";
 import { runtimeDeps } from "./runtime";
 import { Worker } from "./worker/worker";
@@ -40,7 +40,11 @@ const notifyWorker = process.env.NOTIFY_WORKER === "0" ? null : new Worker({ ...
 notifyWorker?.start();
 if (notifyWorker) deps.log.info("notify worker started", { workerId: `${config.workerId}-notify` });
 
+// WhatsApp off (WA_ENABLED not 1): jobs left for its worker rest until it is on again.
+const stopRest = restWhileOff(deps, config);
+
 function shutdown() {
+  stopRest();
   notifyWorker?.stop();
   server.close();
   void deps.db.close().then(() => process.exit(0));

@@ -137,6 +137,11 @@ export class WhatsappRuntime {
     this.outbox.clear();
   }
 
+  /** The places the gateway sends booking requests for to this number. */
+  private venuesOn(hash: string): string[] {
+    return (this.gw?.ctx.venues.all() ?? []).filter((v) => v.phoneHash === hash && v.optedIn).map((v) => v.venueId);
+  }
+
   private build(): PeopleGateway {
     const deps = this.deps;
     const access = { phoneOf: (h: string) => this.gw?.ctx.vault.get(h as never) };
@@ -152,7 +157,7 @@ export class WhatsappRuntime {
       sendKeys: new PgSendKeys(deps.db, this.lease, (tx, id) => this.saveSent(tx, id)),
       ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
       personSaysNo: (to, kind, plain) => personSaysNo(deps.db, to, access.phoneOf(to), kind, plain ? this.said : null),
-      noWaits: (to, line, plain) => noWaits(deps.db, to, access.phoneOf(to), line, plain, this.said),
+      noWaits: (to, line, plain) => noWaits(deps.db, to, access.phoneOf(to), line, plain, this.said, line === "venue" ? this.venuesOn(to) : []),
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
       // The 1:1 plan flow. Tilly's words are fixed copy and rules; in local and test runs over the
       // in-memory fake the suggestions are the fixture ones. On a real site, and over any transport that can reach a phone,

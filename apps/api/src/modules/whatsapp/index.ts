@@ -13,6 +13,7 @@ import { mountWhatsappWebhook } from "./webhook";
 export { loadWhatsappConfig, type WhatsappConfig } from "./config";
 export { whatsappRoutes } from "./contract";
 export { enqueueWhatsapp, type WhatsappCommand, whatsappJobHandlers, whatsappNotifyOutbox, queueTimers } from "./jobs";
+export { restWhileOff } from "./rest";
 export { WhatsappRuntime } from "./runtime";
 
 /**

@@ -27,21 +27,54 @@ export interface Answer {
 /**
  * The accounts behind a number: the one whose number it is now, else the ones it was linked to. `owner` is set
  * for the first. `digits`: the number itself, from the gateway's vault. An account marked for deletion counts too:
- * its no holds. `deleting`: when they asked for that.
+ * its no holds. `deleting`: when they last asked for that.
  */
 export async function accountsBehind(tx: Tx, hash: string, digits: string | undefined): Promise<{ userId: string; owner: boolean; deleting: Date | null }[]> {
   return tx<{ userId: string; owner: boolean; deleting: Date | null }[]>`
     with own as (select private.user_by_phone(${digits ? `+${digits}` : null}) as id)
     select u.id as user_id, u.id is not distinct from (select id from own) as owner,
-           case when u.deleted_at is not null then
+           case when u.deleted_at is not null then greatest(
              coalesce((select max(r.created_at) from public.data_requests r where r.user_id = u.id and r.type = 'delete'
-                                                                             and r.status in ('received', 'in_progress')), u.updated_at) end as deleting
+                                                                             and r.status in ('received', 'in_progress')), u.updated_at),
+             -- Asked again: the first date stands, and the no is saved anew (consents/deletion.ts).
+             (select max(c.at) from public.consents c where c.user_id = u.id and c.type = 'whatsapp_reminders' and not c.granted
+                                                        and c.wording_version = ${DELETION_WORDING})) end as deleting
       from public.users u
      where u.id in (select id from own
                     union select user_id from public.whatsapp_contacts where phone_hash = ${hash}
                     union select member_ref::uuid from public.whatsapp_member_links
                      where phone_hash = ${hash} and member_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
      order by u.id`;
+}
+
+/** Accounts read at a time when a number is looked for by its hash. */
+const BATCH = 1000;
+
+/**
+ * Does an account that stays have this number? One that is not to be deleted, and was there at `at`, when the number
+ * was to be forgotten: a new account on an old number has given no answer yet. `digits`: the number, while the gateway
+ * holds it. Without it, and with `search`, every account's own number is hashed and compared, in memory; that is only
+ * for a number that is gone from the table and still has a yes.
+ */
+export async function accountStays(db: Db, hash: string, digits: string | undefined, at: Date, search: ((phone: string) => string) | null): Promise<boolean> {
+  const [known] = await db.service(null, (tx) => tx`
+    select 1 from public.users u
+     where u.deleted_at is null and u.created_at <= ${at}
+       and u.id in (select private.user_by_phone(${digits ? `+${digits}` : null})
+                    union select user_id from public.whatsapp_contacts where phone_hash = ${hash}
+                    union select member_ref::uuid from public.whatsapp_member_links
+                     where phone_hash = ${hash} and member_ref ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+     limit 1`);
+  if (known) return true;
+  if (digits || !search) return false;
+  for (let after = "00000000-0000-0000-0000-000000000000"; ; ) {
+    const rows = await db.service(null, (tx) => tx<{ id: string; phone: string | null }[]>`
+      select id, private.decrypt_contact(phone_enc) as phone from public.users
+       where phone_enc is not null and deleted_at is null and created_at <= ${at} and id > ${after} order by id limit ${BATCH}`);
+    if (rows.some((r) => r.phone && search(r.phone) === hash)) return true;
+    if (rows.length < BATCH) return false;
+    after = rows.at(-1)!.id;
+  }
 }
 
 /**
